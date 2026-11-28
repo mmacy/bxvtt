@@ -5,6 +5,7 @@ import {
   useContext,
   useId,
   useMemo,
+  useRef,
   type FocusEvent,
   type HTMLAttributes,
   type ReactElement,
@@ -114,13 +115,66 @@ const NAVIGATION_KEYS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'Ar
 /** Whether the last input was a key that moves focus, rather than a pointer or a key that acts. */
 let navigating = true;
 let trackingInput = false;
+/** When the person last pressed a key, pressed a pointer, moved a pointer, or turned a wheel. */
+let lastInputAt = 0;
+/** Whether a scroll event is being dispatched now. */
+let scrolling = false;
 
-/** Records whether the person last moved focus with the keyboard, for {@link openOnKeyboardFocus}. */
+/**
+ * Records whether the person last moved focus with the keyboard, for {@link openOnKeyboardFocus}, and when they
+ * last gave any input or the page last scrolled, for {@link isFocusScroll}. The listeners capture on the document
+ * and the window before any tooltip opens, so they run before the tooltip's own scroll listener.
+ */
 function trackInput(): void {
   if (trackingInput || typeof document === 'undefined') return;
   trackingInput = true;
-  document.addEventListener('keydown', (event) => (navigating = NAVIGATION_KEYS.has(event.key)), true);
-  document.addEventListener('pointerdown', () => (navigating = false), true);
+  const input = () => (lastInputAt = performance.now());
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      navigating = NAVIGATION_KEYS.has(event.key);
+      input();
+    },
+    true,
+  );
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      navigating = false;
+      input();
+    },
+    true,
+  );
+  document.addEventListener('pointermove', input, true);
+  document.addEventListener('wheel', input, { capture: true, passive: true });
+  window.addEventListener(
+    'scroll',
+    () => {
+      scrolling = true;
+      window.setTimeout(() => (scrolling = false), 0);
+    },
+    { capture: true, passive: true },
+  );
+}
+
+/** How long after keyboard focus the browser's scroll that brings the control into view can arrive. */
+const FOCUS_SCROLL_MS = 1000;
+
+/**
+ * Whether a request to close a tooltip comes from the scroll that keyboard focus caused. A tooltip closes when a
+ * container around its trigger scrolls, and the browser scrolls a control into view a frame after Tab focuses it,
+ * so without this check the tooltip of a control below the fold closes as soon as it opens.
+ *
+ * @param focusedAt - When keyboard focus opened the tooltip, or `null` when focus didn't open it or has left the
+ *   trigger.
+ */
+function isFocusScroll(focusedAt: number | null): boolean {
+  return (
+    scrolling &&
+    focusedAt !== null &&
+    lastInputAt <= focusedAt &&
+    performance.now() - focusedAt < FOCUS_SCROLL_MS
+  );
 }
 
 /**
@@ -193,10 +247,17 @@ export function Tooltip({
   const outer = useContext(TooltipTriggerContext);
   const [isOpen, setOpen] = useControllableState(open, false, onOpenChange);
   const trigger = useMemo<TooltipTriggerValue>(() => ({ reveal: () => setOpen(true) }), [setOpen]);
+  const focusedAt = useRef<number | null>(null);
   if (outer) return <Slot.Root {...triggerProps}>{children}</Slot.Root>;
-  const { 'aria-describedby': describedBy, onFocus, ...passed } = triggerProps;
+  const { 'aria-describedby': describedBy, onFocus, onBlur, ...passed } = triggerProps;
   const tip = (
-    <TooltipPrimitive.Root open={isOpen} onOpenChange={setOpen}>
+    <TooltipPrimitive.Root
+      open={isOpen}
+      onOpenChange={(next) => {
+        if (!next && isFocusScroll(focusedAt.current)) return;
+        setOpen(next);
+      }}
+    >
       <TooltipTriggerContext.Provider value={trigger}>
         <TooltipPrimitive.Trigger
           asChild
@@ -205,6 +266,11 @@ export function Tooltip({
           onFocus={(event) => {
             onFocus?.(event);
             openOnKeyboardFocus(event);
+            focusedAt.current = event.defaultPrevented ? null : performance.now();
+          }}
+          onBlur={(event) => {
+            onBlur?.(event);
+            focusedAt.current = null;
           }}
         >
           {describe ? children : <WithoutDescription keep={describedBy}>{children}</WithoutDescription>}

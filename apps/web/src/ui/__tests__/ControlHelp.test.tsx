@@ -1,5 +1,5 @@
 import './cleanup';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -147,6 +147,32 @@ describe('unavailable controls', () => {
     await user.tab();
     expect(button).toHaveFocus();
     expect(await screen.findByRole('tooltip')).toHaveTextContent(REASON);
+  });
+
+  it('keeps its reason open through the scroll that brings it into view, and closes on a later scroll', async () => {
+    const user = userEvent.setup();
+    render(
+      <div data-testid="scroller" style={{ overflow: 'auto', height: 40 }}>
+        <Button disabled disabledReason="Flarg has no curse that remove curse can lift.">
+          Remove curse
+        </Button>
+        <Button disabled disabledReason="Flarg isn't dead.">
+          Raise dead
+        </Button>
+      </div>,
+    );
+    const scroller = screen.getByTestId('scroller');
+    await user.tab();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Raise dead' })).toHaveFocus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent("Flarg isn't dead.");
+    // The browser scrolls the focused button into view a frame after focus, with no input in between.
+    fireEvent.scroll(scroller);
+    expect(screen.getByRole('tooltip')).toHaveTextContent("Flarg isn't dead.");
+    // A scroll after the person does something else closes it, as any tooltip closes when its trigger scrolls.
+    await user.keyboard('{Shift}');
+    fireEvent.scroll(scroller);
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
   });
 
   it('shows its reason on hover', async () => {

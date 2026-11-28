@@ -156,8 +156,10 @@ test.describe('town', () => {
     await expect(sam.page.getByRole('tooltip')).toContainText(
       'Flarg has no curse that remove curse can lift.',
     );
+    // When raise dead sits below the fold, the browser scrolls to it, and the reason stays open through that scroll.
     await sam.page.keyboard.press('Tab');
     await expect(raise).toBeFocused();
+    await expect(sam.page.getByRole('tooltip')).toContainText("Flarg isn't dead.");
     await raise.press('Enter');
 
     // Cure light wounds costs 20 gp: Flarg's 19 gp and 1 gp from Tinks. The purchase names the cleric level the
