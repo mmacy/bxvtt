@@ -1,35 +1,25 @@
 /** The temple: each healing service with its price, who is treated, and who pays. */
 import {
   describeEvents,
+  describeRejection,
   formatCoins,
   formatGold,
   healingServiceDescription,
   healingServiceLabel,
 } from '@bxvtt/shared/text';
-import type { MemberView } from '@bxvtt/shared/bxapi';
+import type { MemberView, PlayerView } from '@bxvtt/shared/bxapi';
 import { useMemo, useState } from 'react';
 import {
   canSendCommand,
-  useIsReferee,
+  toParamMap,
   useParty,
   usePermissionContext,
   usePlayerView,
   useSendCommand,
   useTextContext,
 } from '@/app';
-import {
-  Badge,
-  Banner,
-  Button,
-  CoinPurse,
-  ConditionChip,
-  EmptyState,
-  Field,
-  HpBar,
-  NumberInput,
-  Panel,
-} from '@/ui';
-import { partyGoldPieces, readPurse } from './inventory';
+import { Badge, Banner, Button, CoinPurse, ConditionChip, EmptyState, HpBar, Panel } from '@/ui';
+import { readPurse } from './inventory';
 import { memberStatus, neediestFirst } from './members';
 import { MemberChooser, PlaceHeader } from './parts';
 import { placeName } from './services';
@@ -45,24 +35,65 @@ const SERVICE_ORDER = [
   'raise_dead',
 ];
 
-function orderServices(prices: Record<string, number>, dead: boolean): string[] {
+type Rejection = { code: string; params?: Record<string, unknown> };
+
+/** One thing the patient can buy: a service in its first usage, or another usage of it, such as cure paralysis. */
+interface ServiceRow {
+  key: string;
+  service: string;
+  /** The usage to send as `spell_mode`, or `null` for the service's first usage. */
+  mode: string | null;
+  title: string;
+  detail: string;
+  /** Why the temple would refuse it, or `undefined` when the view doesn't say (a stored view). */
+  rejections: readonly Rejection[] | undefined;
+}
+
+/**
+ * The rows for one patient: one per service, plus one per extra usage directly after its service, with the rows
+ * the temple can perform first. Every answer comes from the view.
+ */
+function serviceRows(view: PlayerView | null, memberId: string): ServiceRow[] {
+  const prices = view?.town_healing_prices ?? {};
   const known = SERVICE_ORDER.filter((service) => service in prices);
   const others = Object.keys(prices).filter((service) => !SERVICE_ORDER.includes(service));
-  const all = [...known, ...others];
-  // For a dead patient, raise dead comes first.
-  return dead ? [...all.filter((s) => s === 'raise_dead'), ...all.filter((s) => s !== 'raise_dead')] : all;
+  const rejections = view?.town_healing_rejections?.[memberId];
+  const modeRejections = view?.town_healing_mode_rejections?.[memberId];
+  const rows: ServiceRow[] = [];
+  for (const service of [...known, ...others]) {
+    const label = healingServiceLabel(service);
+    rows.push({
+      key: service,
+      service,
+      mode: null,
+      title: label,
+      detail: healingServiceDescription(service),
+      rejections: rejections?.[service],
+    });
+    const modes = Object.entries(view?.town_healing_mode_names?.[service] ?? {});
+    for (const [mode, name] of modes.slice(1)) {
+      rows.push({
+        key: `${service}:${mode}`,
+        service,
+        mode,
+        title: name,
+        detail: `Uses the ${label.toLowerCase()} spell.`,
+        rejections: modeRejections?.[service]?.[mode],
+      });
+    }
+  }
+  const open = (row: ServiceRow) => (row.rejections ?? []).length === 0;
+  return [...rows.filter(open), ...rows.filter((row) => !open(row))];
 }
 
 export function Temple() {
   const view = usePlayerView();
   const party = useParty();
   const permissionContext = usePermissionContext();
-  const referee = useIsReferee();
   const ctx = useTextContext();
   const { send, pending } = useSendCommand();
   const patientId = useTownUi((s) => s.buyerId);
   const setPatientId = useTownUi((s) => s.setBuyerId);
-  const [level, setLevel] = useState<number | null>(null);
   const [outcome, setOutcome] = useState<{
     tone: 'success' | 'warning';
     title: string;
@@ -77,22 +108,25 @@ export function Temple() {
     ordered.find((member) => canAct(member).allowed) ??
     ordered[0] ??
     null;
-  // With a coin other than gold in any purse, only bxapi can say whether the party can pay, so no Buy button waits on it.
-  const partyGold = partyGoldPieces(party.map(readPurse));
+  const funds = view?.town_healing_funds_gp ?? null;
 
   if (patient === null) return <EmptyState icon="heart" title="No party members to treat" />;
   const permission = canAct(patient);
   const status = memberStatus(patient);
 
-  const buy = async (service: string) => {
+  const buy = async (row: ServiceRow) => {
     setOutcome(null);
     setPatientId(patient.id);
     const command: { command_type: string } & Record<string, unknown> = {
       command_type: 'purchase_healing',
       character_id: patient.id,
-      service,
+      service: row.service,
     };
-    if (level !== null) command.caster_level = level;
+    if (row.mode !== null) command.spell_mode = row.mode;
+    else {
+      const level = view?.town_healing_caster_levels?.[patient.id]?.[row.service];
+      if (level !== undefined) command.caster_level = level;
+    }
     const result = await send(command, { display: 'inline' });
     if (result.status === 'accepted') {
       const lines = describeEvents(result.result.events, ctx, {
@@ -101,7 +135,7 @@ export function Temple() {
       }).map((line) => line.text);
       setOutcome({
         tone: 'success',
-        title: `${healingServiceLabel(service)} for ${patient.name}`,
+        title: `${row.title} for ${patient.name}`,
         lines: lines.length > 0 ? lines : ['Service complete.'],
       });
     } else if (result.status === 'refused' || result.status === 'error' || result.status === 'skipped') {
@@ -151,28 +185,31 @@ export function Temple() {
       <div className={styles.grid}>
         <Panel title="Temple services" meta={`For ${patient.name}`}>
           <ul className={styles.services}>
-            {orderServices(prices, status.dead).map((service) => {
-              const price = prices[service] ?? 0;
-              const short = partyGold !== null && partyGold < price;
+            {serviceRows(view, patient.id).map((row) => {
+              const price = prices[row.service] ?? 0;
+              const rejection = row.rejections?.[0];
+              const reason = !permission.allowed
+                ? permission.reason
+                : rejection !== undefined
+                  ? describeRejection({ code: rejection.code, params: toParamMap(rejection.params) }, ctx)
+                  : funds !== null && price > 0 && price > funds
+                    ? `The party can pay ${formatGold(funds)}, and this costs ${formatGold(price)}.`
+                    : null;
               return (
-                <li key={service} className={styles.service}>
+                <li key={row.key} className={styles.service}>
                   <div className={styles.serviceText}>
-                    <h3 className={styles.serviceName}>{healingServiceLabel(service)}</h3>
-                    <p className={styles.serviceDetail}>{healingServiceDescription(service)}</p>
+                    <h3 className={styles.serviceName}>{row.title}</h3>
+                    <p className={styles.serviceDetail}>{row.detail}</p>
                   </div>
                   <span className={styles.price}>{price === 0 ? 'Free' : formatGold(price)}</span>
                   <Button
                     variant="secondary"
                     icon="heart"
                     loading={pending}
-                    disabled={!permission.allowed || short}
-                    disabledReason={
-                      permission.allowed
-                        ? `The party has ${formatGold(partyGold ?? 0)}, and this costs ${formatGold(price)}.`
-                        : permission.reason
-                    }
-                    aria-label={`Buy ${healingServiceLabel(service).toLowerCase()} for ${patient.name}`}
-                    onClick={() => void buy(service)}
+                    disabled={reason !== null}
+                    disabledReason={reason ?? undefined}
+                    aria-label={`Buy ${row.title.toLowerCase()} for ${patient.name}`}
+                    onClick={() => void buy(row)}
                   >
                     Buy
                   </Button>
@@ -180,14 +217,6 @@ export function Temple() {
               );
             })}
           </ul>
-          {referee && (
-            <Field
-              label="Cleric level (optional)"
-              hint="Leave blank to use the minimum caster level for the spell."
-            >
-              <NumberInput value={level} onChange={setLevel} min={1} width={4} className={styles.level} />
-            </Field>
-          )}
         </Panel>
 
         <div className={styles.side}>

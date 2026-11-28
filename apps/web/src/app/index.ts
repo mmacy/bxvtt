@@ -19,6 +19,7 @@ export { DEFAULT_PREFERENCES, PLAYBACK_SPEEDS, usePreferences, useReduceMotion }
 export { AppKitProvider } from './AppKitProvider';
 export { DOCS_URL, SiteInfo } from './SiteInfo';
 export type { SiteInfoProps } from './SiteInfo';
+export { YoursBadge } from './YoursBadge';
 export type { DockTabId, MapThemeName, MotionPreference, PlaybackSpeed, Preferences } from './preferences';
 export {
   canActForParty,

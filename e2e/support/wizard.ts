@@ -40,10 +40,10 @@ export function wizard(page: Page): Locator {
 
 /** The lobby's wizard button, which reads "Resume character" while an unfinished character waits. */
 export function wizardButton(page: Page, label: 'Create a character' | 'Resume character'): Locator {
-  return page.getByRole('region', { name: 'Your characters' }).getByRole('button', { name: label });
+  return page.getByRole('region', { name: 'Your other characters' }).getByRole('button', { name: label });
 }
 
-/** Opens the wizard from the lobby's "Your characters" section. */
+/** Opens the wizard from the lobby's "Your other characters" section. */
 export async function openWizard(
   page: Page,
   label: 'Create a character' | 'Resume character' = 'Create a character',

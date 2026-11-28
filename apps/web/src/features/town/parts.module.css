@@ -49,6 +49,13 @@
   line-height: var(--leading-snug);
 }
 
+.choiceNameLine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
 .choiceName {
   color: var(--color-text-strong);
   font-weight: var(--weight-semibold);

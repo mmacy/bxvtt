@@ -40,7 +40,7 @@ Select your name at the top right of the home page, the join page, or the lobby 
 
 ## Create a character
 
-In the lobby, locate **Your characters** inside the **Party** panel and select **Create a character**. A seven-step wizard opens. The wizard rolls your ability scores for this table, under the table's rules, so open it from the lobby of the table where you want to play the character. Once you roll ability scores, your choices save in your browser for each table, and the server keeps the hit points and gold you roll, so reloading the page shows the same rolls.
+In the lobby, locate **Your other characters** inside the **Party** panel and select **Create a character**. A seven-step wizard opens. The wizard rolls your ability scores for this table, under the table's rules, so open it from the lobby of the table where you want to play the character. Once you roll ability scores, your choices save in your browser for each table, and the server keeps the hit points and gold you roll, so reloading the page shows the same rolls.
 
 To stop partway, select **Close** or press `Escape`. A click outside the wizard doesn't close it. While you have an unfinished character at the table, the lobby button reads **Resume character** and reopens the wizard with your choices in place. To discard an unfinished character, open the wizard and select **Start over**, which step 2 describes.
 
@@ -68,7 +68,7 @@ Your referee chooses the rules for creating a character, and you can read them b
 
 If you rolled ability scores before tables stored their rules, the wizard tells you that your earlier ability scores no longer count and offers **Roll ability scores** again.
 
-Each character you create joins the **Party** list when the wizard closes. If adding it to the party fails, a message says so and the character waits under **Your characters** with an **Add to party** button. Your character keeps a record of the rules it was built under. If you add it to another table, that table's referee sees whether the rules match and whether you rolled it elsewhere, and decides whether to keep it. When the referee starts the game, each character on the roster becomes a **seat** (the link assigning control of that character during play to you).
+Each character you create joins the **Party** list when the wizard closes. If adding it to the party fails, a message says so and the character waits under **Your other characters** with an **Add to party** button. Your character keeps a record of the rules it was built under. If you add it to another table, that table's referee sees whether the rules match and whether you rolled it elsewhere, and decides whether to keep it. When the referee starts the game, each character on the roster becomes a **seat** (the link assigning control of that character during play to you).
 
 ## Wait in the lobby
 
@@ -76,8 +76,8 @@ Before play starts, everyone gathers in the lobby. The screenshot shows the refe
 
 ![The table lobby as the referee sees it, with four party members in marching order, the Table rules summary under them, and the start, people, invite, and settings panels beside them](../images/lobby.webp)
 
-- **Party** displays the characters in marching order, where the top rows form the front rank. Select any character's name to inspect their sheet (and **Delete character** if you own them and want to remove them permanently). You can pull your own character off the roster with the remove button on the character's row (named, for example, **Remove Wren from party**), while the referee controls the final marching order.
-- **Your characters** lists any characters you created earlier (or removed from the roster) that are not currently in **Party**. Select **Add to party** if a character is waiting here. Its button opens the character wizard and reads **Create a character**, or **Resume character** while you have an unfinished character at this table.
+- **Party** displays the characters in marching order, where the top rows form the front rank. Your characters carry a **Yours** badge, and every other card names the player who plays it. The same badge marks your characters during play. Select any character's name to inspect their sheet (and **Delete character** if you own them and want to remove them permanently). You can pull your own character off the roster with the remove button on the character's row (named, for example, **Remove Wren from party**), while the referee controls the final marching order.
+- **Your other characters** lists any characters you created earlier (or removed from the roster) that are not currently in **Party**. Select **Add to party** if a character is waiting here. Its button opens the character wizard and reads **Create a character**, or **Resume character** while you have an unfinished character at this table.
 - **People at the table** shows everyone who joined, with a green indicator for members currently online.
 - **Table menu** in the page header contains **Leave table**. Leaving takes your characters out of the party, and you need the table's invite link to come back. You keep your characters for another table.
 - **Table rules** summarizes how characters are created and how the game plays, under a badge that names the starting rules. Only a referee can change them.

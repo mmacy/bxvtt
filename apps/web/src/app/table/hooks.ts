@@ -202,6 +202,21 @@ export function useMySeats(): readonly string[] {
   return useMemo(() => seats.filter((s) => s.user_id === userId).map((s) => s.member_id), [seats, userId]);
 }
 
+/**
+ * Whether a party member is the viewer's own: the viewer holds the member's seat. A referee who holds a seat owns
+ * its member too, and an empty seat belongs to nobody. The answer reads the seats every table member already
+ * receives, so it reveals nothing new about other players.
+ *
+ * @returns A function that takes a `MemberView.id` and returns `true` for the viewer's own member.
+ */
+export function useIsYours(): (memberId: string) => boolean {
+  const mine = useMySeats();
+  return useMemo(() => {
+    const set = new Set(mine);
+    return (memberId: string) => set.has(memberId);
+  }, [mine]);
+}
+
 /** The caller: the member who speaks for the party, and whether it is this user. */
 export function useCaller(): { member: Member | null; isMe: boolean } {
   const callerId = useTableStore((s) =>

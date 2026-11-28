@@ -182,10 +182,29 @@ describe('PartyPanel', () => {
       expect(row.textContent).toBe(member.name);
     });
     expect(rows[0]).toHaveAccessibleDescription(
-      /^(You|.+), level \d+ .+, \d+ of \d+ hit points, armour class/,
+      /^(yours|.+), level \d+ .+, \d+ of \d+ hit points, armour class/,
     );
     await user.click(rows[1] as HTMLElement);
     expect(useTableUi.getState().sheetMemberId).toBe(party[1]?.id);
+  });
+
+  it("marks the viewer's members with the Yours badge and others with the player's name", () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const game = snapshot.game;
+    const mine = game?.seats.find((seat) => seat.user_id === snapshot.user?.id);
+    const theirs = game?.seats.find((seat) => seat.user_id !== null && seat.user_id !== snapshot.user?.id);
+    if (!mine || !theirs)
+      throw new Error('The fixture needs a seat for the viewer and one for another player.');
+    renderWithTable(<PartyPanel />, { snapshot });
+    const row = (name: string) =>
+      screen.getByRole('button', { name, description: /Opens the character sheet/ });
+    expect(row(mine.name)).toHaveAccessibleDescription(/^yours, level/);
+    expect(row(theirs.name)).not.toHaveAccessibleDescription(/^yours/);
+    const order = screen.getByRole('list', { name: 'Marching order' });
+    expect(within(order).getAllByText('Yours')).toHaveLength(
+      game?.seats.filter((seat) => seat.user_id === snapshot.user?.id).length ?? 0,
+    );
+    expect(within(order).queryByText('You')).not.toBeInTheDocument();
   });
 
   it('names each row with only the text its button shows, whatever state the member is in', () => {

@@ -85,4 +85,4 @@ You enter the lobby as the table's referee, with *The Drowned Bell* selected by 
 ## Next steps
 
 - **Invite friends over the internet:** A server on `127.0.0.1` is reachable only from your own machine. Follow [Play over the internet](share-online.md) to publish your table with `npm run share`.
-- **Play solo right now:** Select **Create a character** under **Your characters** to build a party, then select **Start game**. Press `Shift+L` during play to turn off the **Referee lens** so you explore without map spoilers. See [Join a table and make a character](../playing/getting-started.md) and [Run the game behind the screen](../refereeing/running-the-game.md#play-solo).
+- **Play solo right now:** Select **Create a character** under **Your other characters** to build a party, then select **Start game**. Press `Shift+L` during play to turn off the **Referee lens** so you explore without map spoilers. See [Join a table and make a character](../playing/getting-started.md) and [Run the game behind the screen](../refereeing/running-the-game.md#play-solo).

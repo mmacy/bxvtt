@@ -18,8 +18,9 @@ import {
   useSeats,
   useSendCommand,
   useTableUi,
-  useTableUser,
   useTextContext,
+  useIsYours,
+  YoursBadge,
 } from '@/app';
 import {
   AcShield,
@@ -98,7 +99,7 @@ export function PartyPanel() {
     member.preparable_spells.length > 0;
   const seats = useSeats();
   const members = useMembers();
-  const me = useTableUser();
+  const isYours = useIsYours();
   const openSheet = useTableUi((s) => s.openCharacterSheet);
   const reorderLegal = useLegalCommand('reorder_party');
   const reorderPermission = useCanSend('reorder_party');
@@ -314,9 +315,7 @@ export function PartyPanel() {
                   member={member}
                   rank={index + 1}
                   color={owner?.color}
-                  controller={
-                    owner ? { name: owner.name, label: owner.user_id === me?.id ? 'You' : owner.name } : null
-                  }
+                  controller={owner ? { name: owner.name, yours: isYours(member.id) } : null}
                   light={showLight ? (light.lights.find((l) => l.memberId === member.id) ?? null) : null}
                   effects={(view?.effects ?? []).filter(
                     (e) => e.character_id === member.id && e.kind !== 'light',
@@ -351,7 +350,8 @@ interface MemberRowProps {
   member: MemberView;
   rank: number;
   color: string | undefined;
-  controller: { name: string; label: string } | null;
+  /** The player in the member's seat, and whether it is the viewer. */
+  controller: { name: string; yours: boolean } | null;
   /** The light the member carries, when one burns. */
   light: MemberLight | null;
   effects: Array<{ kind: string; remaining_rounds: number | null }>;
@@ -372,7 +372,7 @@ function MemberRow({ member, rank, color, controller, light, effects, onOpen }: 
   const conditions = member.conditions.filter((c) => c !== 'dead');
   const detailId = useId();
   const details = [
-    controller ? controller.label : 'empty seat',
+    controller ? (controller.yours ? 'yours' : controller.name) : 'empty seat',
     `level ${member.level} ${classInSentence(memberClassName(member))}`,
     `${member.current_hp} of ${member.max_hp} hit points`,
     `armour class ${member.armour_class}`,
@@ -412,10 +412,14 @@ function MemberRow({ member, rank, color, controller, light, effects, onOpen }: 
                 {member.name}
               </button>
             </Tooltip>
-            {controller ? (
+            {controller?.yours ? (
+              <span className={styles.controller} aria-hidden="true">
+                <YoursBadge />
+              </span>
+            ) : controller ? (
               <span className={styles.controller} aria-hidden="true">
                 <Avatar name={controller.name} color={color} size="xs" decorative />
-                <span className={styles.controllerName}>{controller.label}</span>
+                <span className={styles.controllerName}>{controller.name}</span>
               </span>
             ) : (
               <span className={styles.empty} aria-hidden="true">

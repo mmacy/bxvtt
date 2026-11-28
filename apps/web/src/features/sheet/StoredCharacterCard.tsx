@@ -1,6 +1,6 @@
 import { classLabel } from '@bxvtt/shared/text';
 import { useState, type ReactNode } from 'react';
-import { getApi, tokenClass, useApiAction, useMyCharacters, useStoredCharacter } from '@/app';
+import { YoursBadge, getApi, tokenClass, useApiAction, useMyCharacters, useStoredCharacter } from '@/app';
 import { Banner, Button, Card, ConfirmDialog, Drawer, Skeleton, TokenPortrait, Tooltip, toast } from '@/ui';
 import { RuleLinksContext } from './RuleLink';
 import { StoredSheet } from './StoredSheet';
@@ -12,8 +12,8 @@ export interface StoredCharacterCardProps {
   characterId: string;
   /** What the roster or the character list already knows, to show before anything loads. */
   summary: { name: string; class_id: string; level: number };
-  /** The player who owns the character, shown on roster cards. */
-  owner?: { name: string; color: string } | null;
+  /** The player who owns the character, shown on roster cards. `yours` shows the **Yours** badge in the name's place. */
+  owner?: { name: string; color: string; yours?: boolean } | null;
   /** Controls the lobby puts on the card, such as reorder and remove buttons. */
   actions?: ReactNode;
   /**
@@ -52,7 +52,11 @@ export function StoredCharacterCard({
             Level {summary.level} {classLabel(summary.class_id)}
             {owner ? <span className="visually-hidden-inline">,</span> : null}
           </span>
-          {owner ? (
+          {owner?.yours ? (
+            <span className={styles.owner}>
+              <YoursBadge />
+            </span>
+          ) : owner ? (
             <span className={styles.owner}>
               <span className="visually-hidden-inline">played by </span>
               {owner.name}
