@@ -169,6 +169,49 @@ export function lookupJudgements(
   };
 }
 
+/**
+ * How long a failed answer stays shared before the next component that asks sends a new request. The server waits as
+ * long before it asks bxapi again for a failed preview of the stored declarations.
+ */
+export const FAILED_ANSWER_MS = 5000;
+
+/**
+ * Returns the answer already asked for under `key`, or asks with `ask` and keeps the answer, so components that ask
+ * the same share one request. A successful answer stays until the cache passes `limit` entries. An answer that
+ * `failed` says failed stays for {@link FAILED_ANSWER_MS} and is then forgotten, so a preview that failed once is
+ * asked again rather than left unjudged for the rest of the state.
+ *
+ * @param cache - The answers, by key.
+ * @param key - The state and the request, as one string.
+ * @param limit - How many answers to keep.
+ * @param ask - Sends the request.
+ * @param failed - Whether an answer is a failure.
+ */
+export function sharedAnswer<T>(
+  cache: Map<string, Promise<T>>,
+  key: string,
+  limit: number,
+  ask: () => Promise<T>,
+  failed: (answer: T) => boolean,
+): Promise<T> {
+  const known = cache.get(key);
+  if (known !== undefined) return known;
+  const promise = ask();
+  cache.set(key, promise);
+  void promise.then((answer) => {
+    if (!failed(answer)) return;
+    setTimeout(() => {
+      if (cache.get(key) === promise) cache.delete(key);
+    }, FAILED_ANSWER_MS);
+  });
+  // Keep only the recent states.
+  if (cache.size > limit) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  return promise;
+}
+
 /** The answers already asked for, by state and candidates, so components that ask the same share one request. */
 const answers = new Map<string, Promise<Judgements>>();
 
@@ -189,17 +232,13 @@ export function cachedJudgements(
   key: string,
   candidates: readonly PreviewCandidate[],
 ): Promise<Judgements> {
-  let promise = answers.get(key);
-  if (promise === undefined) {
-    promise = judgeCandidates(candidates, (batch) => getApi().previewCandidates(tableId, batch));
-    answers.set(key, promise);
-    // Keep only the recent states.
-    if (answers.size > 40) {
-      const oldest = answers.keys().next().value;
-      if (oldest !== undefined) answers.delete(oldest);
-    }
-  }
-  return promise;
+  return sharedAnswer(
+    answers,
+    key,
+    40,
+    () => judgeCandidates(candidates, (batch) => getApi().previewCandidates(tableId, batch)),
+    (answer) => answer.unavailable,
+  );
 }
 
 /**
@@ -217,16 +256,24 @@ export function useJudgements(
   const tableId = useTableId();
   const key = `${tableId}|${state}|${JSON.stringify(candidates)}`;
   const [answer, setAnswer] = useState<{ key: string; result: Judgements } | null>(null);
+  // Counts the retries after a failed answer, so the effect asks again once the failure is forgotten.
+  const [retries, setRetries] = useState(0);
   useEffect(() => {
     if (!enabled || candidates.length === 0) return;
     let cancelled = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     void cachedJudgements(tableId, key, candidates).then((result) => {
-      if (!cancelled) setAnswer((previous) => (previous?.key === key ? previous : { key, result }));
+      if (cancelled) return;
+      setAnswer((previous) =>
+        previous?.key === key && previous.result === result ? previous : { key, result },
+      );
+      if (result.unavailable) retry = setTimeout(() => setRetries((n) => n + 1), FAILED_ANSWER_MS);
     });
     return () => {
       cancelled = true;
+      clearTimeout(retry);
     };
-  }, [key, enabled, candidates, tableId]);
+  }, [key, enabled, candidates, tableId, retries]);
   if (!enabled || candidates.length === 0) return NO_JUDGEMENTS;
   return lookupJudgements(candidates, answer?.key === key ? answer.result : null);
 }

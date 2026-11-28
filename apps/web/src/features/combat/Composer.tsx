@@ -873,7 +873,9 @@ function SpellTargets({
   const modeOptions = spellModeOptions(modes, name);
   // The catalog's usage of the same key, for its words and its effect.
   const prose = form?.modes.find((m) => m.key === mode.key);
-  // A spell that harms or hinders goes at monsters, and any other at the party. The session still checks it.
+  // A spell that harms or hinders goes at monsters, and any other at the party. The session still checks it. No
+  // view field says which side a usage aims at (mmacy/osrlib-python#421). Read that field and delete this guess
+  // once the engine adds it.
   const effect = prose?.effect?.kind ?? null;
   const atMonsters = effect === 'damage' || effect === 'condition';
   const atParty = !atMonsters || effect === null;
@@ -888,7 +890,9 @@ function SpellTargets({
   const byGroup = mode.target_group !== 'none';
   const byTargets = !byGroup && (targeting === 'single' || targeting === 'up_to_n');
   // A usage that takes one target per missile is judged one target at a time, so bxapi counts too few targets in
-  // each answer. The cast sends exactly the member's count, so that rejection doesn't apply to it.
+  // each answer. The cast sends exactly the member's count, so that rejection doesn't apply to it. Every other
+  // rejection still shows. Delete this filter once the engine judges such a candidate with the member's count
+  // (mmacy/osrlib-python#420).
   const targetRejections = (id: string) => {
     const found = judged.rejections(member.id, base, 'targets', id);
     return found && missiles !== undefined && missiles > 1

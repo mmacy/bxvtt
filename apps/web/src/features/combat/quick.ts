@@ -11,7 +11,7 @@ import type { DeclarationBody, PreviewCandidate } from '@bxvtt/shared/protocol';
 import { groupName, type TextContext } from '@bxvtt/shared/text';
 import { useEffect, useState } from 'react';
 import { getApi, useTableId } from '@/app';
-import { candidate, judgeCandidates, type PreviewCandidates } from './judge';
+import { candidate, FAILED_ANSWER_MS, judgeCandidates, sharedAnswer, type PreviewCandidates } from './judge';
 import {
   attackBody,
   attackManner,
@@ -225,8 +225,14 @@ export async function pickQuickActions(
   return picked;
 }
 
+/** The quick actions of one answer, and whether bxapi's preview failed, so the answer is asked for again later. */
+interface QuickPick {
+  picked: Record<string, QuickAction | null>;
+  failed: boolean;
+}
+
 /** The answers already asked for, by state, so the board and the action bar share one set of requests. */
-const answers = new Map<string, Promise<Record<string, QuickAction | null>>>();
+const answers = new Map<string, Promise<QuickPick>>();
 
 /** Forgets the answers. Tests call it between cases. */
 export function resetQuickActions(): void {
@@ -268,29 +274,45 @@ export function useQuickActions(
   const [answer, setAnswer] = useState<{ key: string; picked: Record<string, QuickAction | null> } | null>(
     null,
   );
+  // Counts the retries after a failed answer, so the effect asks again once the failure is forgotten.
+  const [retries, setRetries] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
-    let promise = answers.get(key);
-    if (promise === undefined) {
-      promise = pickQuickActions(lists, gear, ctx, (candidates) =>
-        getApi().previewCandidates(tableId, candidates),
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const promise = sharedAnswer(
+      answers,
+      key,
+      20,
+      async () => {
+        let failed = false;
+        const picked = await pickQuickActions(lists, gear, ctx, async (candidates) => {
+          try {
+            const result = await getApi().previewCandidates(tableId, candidates);
+            if (result.unavailable) failed = true;
+            return result;
+          } catch (error) {
+            failed = true;
+            throw error;
+          }
+        });
+        return { picked, failed };
+      },
+      (answer) => answer.failed,
+    );
+    void promise.then(({ picked, failed }) => {
+      if (cancelled) return;
+      // The effect runs again whenever the caller builds new lists, so it sets the answer only once per answer.
+      setAnswer((previous) =>
+        previous?.key === key && previous.picked === picked ? previous : { key, picked },
       );
-      answers.set(key, promise);
-      // Keep only the recent states.
-      if (answers.size > 20) {
-        const oldest = answers.keys().next().value;
-        if (oldest !== undefined) answers.delete(oldest);
-      }
-    }
-    void promise.then((picked) => {
-      // The effect runs again whenever the caller builds new lists, so it sets the answer only once per state.
-      if (!cancelled) setAnswer((previous) => (previous?.key === key ? previous : { key, picked }));
+      if (failed) retry = setTimeout(() => setRetries((n) => n + 1), FAILED_ANSWER_MS);
     });
     return () => {
       cancelled = true;
+      clearTimeout(retry);
     };
-  }, [key, enabled, lists, gear, ctx, tableId]);
+  }, [key, enabled, lists, gear, ctx, tableId, retries]);
   if (!enabled) return { actions: null, pending: false };
   return { actions: answer?.picked ?? null, pending: answer?.key !== key };
 }

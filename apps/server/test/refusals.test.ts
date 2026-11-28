@@ -230,6 +230,26 @@ describe('previewing the declarations of a battle round', () => {
     await expect(alice.client.previewCandidates(tableId, many)).rejects.toSatisfy((error) =>
       isProblem(error, 'validation_error'),
     );
+    // At bxapi's limits, 64 candidates with 256 target IDs between them, bxapi judges every one in one request.
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `monster-${String(i + 1000)}`);
+    const atLimit = Array.from({ length: 64 }, (_, i) => ({
+      member_id: 'character-0003',
+      declaration: { action: 'cast' as const, spell_id: 'magic_missile', spell_mode: 'missiles' },
+      target_field: 'targets' as const,
+      // The IDs name nothing, so the server drops them all for a player. The referee's request carries them.
+      target_ids: ids(4).map((id) => `${id}-${i}`),
+    }));
+    const calls = previewCalls;
+    const judged = await referee.client.previewCandidates(tableId, atLimit);
+    expect(previewCalls - calls).toBe(1);
+    expect(judged.unavailable).toBe(false);
+    expect(judged.judgements.every((j) => Object.keys(j?.rejections ?? {}).length === 4)).toBe(true);
+    const overTargets = atLimit.map((c, i) =>
+      i === 0 ? { ...c, target_ids: [...c.target_ids, 'one-more'] } : c,
+    );
+    await expect(referee.client.previewCandidates(tableId, overTargets)).rejects.toSatisfy((error) =>
+      isProblem(error, 'validation_error'),
+    );
   });
 
   it('answers a player only for the targets the player view lists', async () => {
@@ -262,6 +282,22 @@ describe('previewing the declarations of a battle round', () => {
     // The referee may name any ID.
     const forReferee = await referee.client.previewCandidates(tableId, [candidate]);
     expect(Object.keys(forReferee.judgements[0]?.rejections ?? {})).toEqual(candidate.target_ids);
+  });
+
+  it("refuses a player a candidate for a member in another player's seat", async () => {
+    const bob = await createUser(server, 'Bob');
+    const code = (await referee.client.getTable(tableId)).invite_code;
+    if (code === undefined) throw new Error('The referee reads no invite code.');
+    await bob.client.joinTable(code);
+    const candidate = {
+      member_id: 'character-0003',
+      declaration: { action: 'attack' as const },
+      target_field: 'target_group_id' as const,
+      target_ids: [group()],
+    };
+    await expect(bob.client.previewCandidates(tableId, [candidate])).rejects.toSatisfy((error) =>
+      isProblem(error, 'forbidden'),
+    );
   });
 
   it('answers nobody outside the table', async () => {
