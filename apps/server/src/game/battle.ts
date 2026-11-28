@@ -346,6 +346,9 @@ export class BattleService {
         encounter: before.view.encounter,
         party: before.view.party,
       });
+    } else {
+      // Any later command means the battle's end isn't the newest one any more, so nothing reads it again.
+      this.ends.delete(live.tableId);
     }
     if (!inBattle(live)) {
       this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', live.tableId);
@@ -369,6 +372,11 @@ export class BattleService {
   forgetTable(tableId: string): void {
     this.previews.delete(tableId);
     this.ends.delete(tableId);
+  }
+
+  /** How many tables' battle ends the server holds in memory. Tests read it. */
+  get heldEnds(): number {
+    return this.ends.size;
   }
 
   /**

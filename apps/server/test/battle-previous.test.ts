@@ -178,7 +178,13 @@ describe("last round's declarations", () => {
     expect(forBob?.encounter.groups.map((g) => g.id)).toEqual([group()]);
     expect(forBob?.party.map((m) => m.id)).toEqual(['character-0001', 'character-0002', 'character-0003']);
     // Once anyone acts, the battle's end isn't the newest command, and the server gives nothing.
+    // Someone outside the table reads nothing.
+    const outsider = await createUser(server, 'Oscar');
+    await expect(outsider.client.getBattleEnd(tableId)).rejects.toThrow();
+    expect(server.server.ctx.game.battle.heldEnds).toBe(1);
     await referee.client.sendCommand(tableId, { command_type: 'rest', kind: 'turn' });
     expect(await bob.client.getBattleEnd(tableId)).toBeNull();
+    // The server lets go of it then, so it holds nothing it will never serve.
+    expect(server.server.ctx.game.battle.heldEnds).toBe(0);
   });
 });

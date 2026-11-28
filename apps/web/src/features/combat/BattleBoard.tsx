@@ -59,6 +59,7 @@ import {
   type MemberGear,
 } from './model';
 import { useCombatPeople, type CombatPeople } from './people';
+import { useViewportWidth } from './phoneView';
 import { PlaybackStrip } from './PlaybackStrip';
 import { trackFromView, type TrackMember } from './playback';
 import {
@@ -198,6 +199,12 @@ export function useRepeatLastRound(quicks: QuickAnswer): {
 }
 
 /**
+ * The longest a round's playback waits for the next round's declarations after its feed entry and game state have
+ * arrived, in milliseconds. They normally follow at once, so a longer wait means they were lost.
+ */
+export const DECLARATIONS_WAIT_MS = 2000;
+
+/**
  * The battle overlay: the range track, each member's declaration for the round, who the table waits for, the
  * resolve control, and the playback of each resolved round.
  */
@@ -282,6 +289,12 @@ export function BattleBoard() {
   const [declaredHigh, setDeclaredHigh] = useState(declaredAt);
   if (declaredAt !== null && (declaredHigh === null || declaredAt > declaredHigh))
     setDeclaredHigh(declaredAt);
+  // Declarations that never come, as when their push fails, hold the round back only briefly.
+  useEffect(() => {
+    if (declaredAt === null || revision === null || (declaredHigh ?? 0) >= revision) return;
+    const timer = setTimeout(() => setDeclaredHigh(revision), DECLARATIONS_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [declaredAt, declaredHigh, revision]);
   const waitForDeclarations = declaredAt !== null;
   const accept = useCallback(
     (entry: GameEntry) =>
@@ -332,7 +345,9 @@ export function BattleBoard() {
   // the battle, not of that command.
   const endRevision = useRef<number | null>(null);
   const ended = liveEncounter === null;
-  const holdKey = `${String(collapsed)}|${composing ?? ''}`;
+  // A new window width, as when a phone rotates, lays the board out anew, so the held height goes with it.
+  const viewportWidth = useViewportWidth();
+  const holdKey = `${String(collapsed)}|${composing ?? ''}|${viewportWidth}`;
   useLayoutEffect(() => {
     const node = board.current;
     if (!node) return;

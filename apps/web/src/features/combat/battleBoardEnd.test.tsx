@@ -1,10 +1,11 @@
+import type { FeedEntry } from '@bxvtt/shared/protocol';
 import { act, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
-import { BattleBoard } from './BattleBoard';
+import { BattleBoard, DECLARATIONS_WAIT_MS } from './BattleBoard';
 import { resetCombatMemory } from './memory';
-import { resetCombatUi } from './state';
+import { resetCombatUi, useCombatUi } from './state';
 
 beforeEach(() => {
   resetCombatMemory();
@@ -53,6 +54,13 @@ describe('the battle board at the end of a battle', () => {
     expect(board().querySelector('footer')).toBeNull();
     expect(board().style.minHeight).toBe('694px');
     expect(screen.getByRole('button', { name: 'Board options' })).toBeInTheDocument();
+
+    // The phone rotates: the board lays out anew at the new width and holds that height instead.
+    act(() => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: window.innerWidth + 200 });
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(board().style.minHeight).toBe('594px');
   });
 
   it("lets go of the ended battle's height when a pursuit turns back into a battle", () => {
@@ -78,5 +86,40 @@ describe('the battle board at the end of a battle', () => {
     // The party turns and fights before the board went away: the new battle is live, at its own height.
     act(() => store.setState({ game: { ...game, revision: game.revision + 2 } }));
     expect(board().style.minHeight).toBe('');
+  });
+});
+
+describe('the battle board when a round arrives', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("plays the round after a short wait when the next round's declarations never come", () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const snapshot = fixtureSnapshot('battle', 'player');
+    const { store } = renderWithTable(<BattleBoard />, { snapshot });
+    const game = store.getState().game;
+    if (!game) throw new Error('The fixture has no game.');
+    const entry: FeedEntry = {
+      seq: (snapshot.feed.entries.at(-1)?.seq ?? 0) + 1,
+      created_at: '2026-11-28T05:20:00Z',
+      user_id: null,
+      visibility: 'everyone',
+      to: [],
+      kind: 'game',
+      command_type: 'resolve_battle_round',
+      revision: game.revision + 1,
+      session_id: game.session_id,
+      messages: [],
+      events: [
+        { event_type: 'battle_round', code: 'battle.round.started', visibility: 'player', round: 1 },
+      ] as never,
+    };
+    // The feed entry and the game state arrive, and the declarations' push is lost.
+    act(() => {
+      store.getState().receive({ type: 'feed', entry });
+      store.getState().receive({ type: 'game', game: { ...game, revision: entry.revision } });
+    });
+    expect(useCombatUi.getState().playing).toBe(false);
+    act(() => vi.advanceTimersByTime(DECLARATIONS_WAIT_MS));
+    expect(useCombatUi.getState().playing).toBe(true);
   });
 });

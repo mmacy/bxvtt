@@ -2,10 +2,24 @@
  * The phone battle view: below the phone breakpoint, a battle and the summary that follows it fill the stage
  * instead of floating over the map. **Map** hides the view to show the map, and **Back to the battle** returns.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useCombatStage } from '@/app';
 import { breakpoints, Button, useMediaQuery } from '@/ui';
 import { useCombatUi } from './state';
+
+function subscribeResize(onChange: () => void): () => void {
+  window.addEventListener('resize', onChange);
+  return () => window.removeEventListener('resize', onChange);
+}
+
+/** The window's width in CSS pixels, which changes when the window resizes or a phone rotates. */
+export function useViewportWidth(): number {
+  return useSyncExternalStore(
+    subscribeResize,
+    () => window.innerWidth,
+    () => 0,
+  );
+}
 
 /** Whether the screen is below the phone breakpoint, where the battle fills the stage. */
 export function usePhoneWidth(): boolean {
