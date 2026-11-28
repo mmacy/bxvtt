@@ -145,6 +145,9 @@ export function useGazeGroups(encounter: EncounterView | null): string[] {
   return gazers;
 }
 
+/** The declaration of a close in without an attack, without its target. */
+const CLOSE_BODY: DeclarationBody = { action: 'move', move: 'close' };
+
 /** The declaration of a use of an item, without its target. */
 function itemUseBody(itemId: string): DeclarationBody {
   return { action: 'use_item', item_id: itemId };
@@ -157,7 +160,7 @@ function giveBody(itemId: string): DeclarationBody {
 
 /**
  * Every candidate on a member's menu, for bxapi to judge at each target the view lists when the composer opens:
- * each attack with each weapon choice, with and without a back-stab when the member may back-stab, each targeted
+ * each attack with each weapon choice, with and without a back-stab when the member may back-stab, each close in, each targeted
  * usage of each memorized spell, and each use or hand-over of an item at the groups or allies it can aim at.
  *
  * @param member - The member.
@@ -194,6 +197,7 @@ export function composerCandidates(
       }
     }
   }
+  if (groups.length > 0) add(CLOSE_BODY, 'target_group_id', groups);
   for (const spell of memorizedSpells(member)) {
     const forms = [spell.reversed];
     if (!spell.reversed && member.reverses_at === 'cast' && spellModes(view, spell.spellId, true).length > 0)
@@ -402,6 +406,7 @@ export function Composer({
             member={member}
             encounter={encounter}
             ctx={ctx}
+            judged={judged}
             current={current}
             refusal={refusal}
             pending={pending}
@@ -1110,11 +1115,12 @@ function MoveChoices({
   member,
   encounter,
   ctx,
+  judged,
   current = null,
   refusal = null,
   pending,
   onSubmit,
-}: ChoiceProps & { ctx: TextContext }) {
+}: ChoiceProps & { ctx: TextContext; judged: JudgementLookup }) {
   const moving = current?.action === 'move' ? current.move : null;
   const [replacement, setReplacement] = useState('none');
   const immobile = encounter.immobile.includes(member.id);
@@ -1130,10 +1136,11 @@ function MoveChoices({
       <div className={styles.tiles}>
         {liveGroups(encounter).map((group) => {
           const distance = memberDistance(group, member.id);
-          // bxapi's front rank says the member is in melee with the group, so a close would go nowhere.
-          const engaged = group.front_rank.includes(member.id)
-            ? `${member.name} is already in melee with ${theGroup(viewLabels(group))}.`
-            : null;
+          // bxapi's preview judges each close, so the tile is disabled only on its refusal.
+          const verdict = rowVerdict(
+            judged.rejections(member.id, CLOSE_BODY, 'target_group_id', group.id),
+            ctx,
+          );
           return (
             <Tile
               key={group.id}
@@ -1141,12 +1148,13 @@ function MoveChoices({
               title={`Close in on ${theGroup(viewLabels(group))}`}
               meta={formatFeet(distance, 'short')}
               note="Move toward them without attacking."
-              disabledReason={stuck ?? engaged}
+              disabledReason={verdict.disabledReason}
+              position={verdict.position}
               refusal={refusal}
               label={`Close in on ${theGroup(viewLabels(group))}`}
               selected={moving === 'close' && current?.target_group_id === group.id}
               pending={pending}
-              onClick={() => void onSubmit({ action: 'move', move: 'close', target_group_id: group.id })}
+              onClick={() => void onSubmit({ ...CLOSE_BODY, target_group_id: group.id })}
             />
           );
         })}

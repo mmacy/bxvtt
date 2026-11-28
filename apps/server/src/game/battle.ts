@@ -11,12 +11,18 @@ import type {
   User,
 } from '@bxvtt/shared/protocol';
 import {
+  CheckDeclarationRequest,
   DeclarationBody,
   PreviewCandidatesRequest,
   ResolveRoundRequest,
   SaveDeclarationRequest,
 } from '@bxvtt/shared/protocol';
-import type { CandidateJudgement, PreviewCandidate, PreviewCandidatesResult } from '@bxvtt/shared/protocol';
+import type {
+  CandidateJudgement,
+  DeclarationCheck,
+  PreviewCandidate,
+  PreviewCandidatesResult,
+} from '@bxvtt/shared/protocol';
 import type { Context } from '../context';
 import { json, str } from '../db';
 import { ApiError, parseBody } from '../errors';
@@ -51,6 +57,11 @@ interface Preview {
   projection: RoundProjection | null;
   /** When the preview failed, in milliseconds since the epoch, or `null` when it succeeded. */
   failedAt: number | null;
+}
+
+/** A refusal as a comparable key: its member, its code, and its params. */
+function refusalKey(refusal: DeclarationRefusal): string {
+  return JSON.stringify([refusal.member_id, refusal.code, refusal.params]);
 }
 
 /**
@@ -413,6 +424,65 @@ export class BattleService {
   }
 
   /**
+   * Previews one declaration in the whole plan, in place of the member's own, and stores nothing. The web client
+   * checks the one-click choice it is about to offer this way, because bxapi's candidate judgement reports only the
+   * candidate's own rejections, so a choice it accepts can still push another member's saved close and attack out
+   * of the front rank. Remove this when bxapi's judgement reports that (mmacy/osrlib-python#424).
+   *
+   * The declaration is accepted when the preview refuses neither it nor another member's saved declaration that the
+   * preview of the stored plan accepts. When either preview fails, the server can't vouch for it.
+   *
+   * @param tableId - The table ID.
+   * @param user - The user asking.
+   * @param role - The user's role.
+   * @param memberId - The declarer.
+   * @param declaration - The declaration, parsed.
+   */
+  async checkDeclaration(
+    tableId: string,
+    user: User,
+    role: Role,
+    memberId: string,
+    declaration: DeclarationBody,
+  ): Promise<DeclarationCheck> {
+    const live = await this.game.require(tableId);
+    const answer = (accepted: boolean, unavailable = false): DeclarationCheck => ({
+      revision: live.revision,
+      accepted,
+      unavailable,
+    });
+    const declarers = live.view.encounter?.declarers ?? [];
+    // A client a push behind can ask after the battle ends or after the member falls. Nothing is accepted then.
+    if (!inBattle(live) || !declarers.includes(memberId)) return answer(false);
+    this.checkMember(live, user, role, memberId);
+    const { declarations: stored } = this.stored(live);
+    const saved = declarers.flatMap((id) => stored[id] ?? []);
+    const declarations = declarers.flatMap((id) =>
+      id === memberId ? [{ ...declaration, character_id: memberId }] : (stored[id] ?? []),
+    );
+    let result: BattleRoundPreview;
+    try {
+      result = await this.ctx.bxapi.post<BattleRoundPreview>(
+        `/v1/sessions/${encodeURIComponent(live.sessionId)}/battle-round/preview`,
+        { declarations },
+      );
+    } catch (error) {
+      this.ctx.log.warn({ err: error, table: tableId }, 'could not preview a declaration in the plan');
+      return answer(false, true);
+    }
+    if ((result.rejections[memberId] ?? []).length > 0) return answer(false);
+    // The plan as stored, so a refusal another member already has doesn't count. That preview is cached for each
+    // revision and plan.
+    const before = saved.length === 0 ? null : await this.preview(live, saved);
+    if (before?.failedAt != null) return answer(false, true);
+    const known = new Set((before?.refusals ?? []).map(refusalKey));
+    const breaks = previewRefusals(result.rejections, declarers).some(
+      (refusal) => refusal.member_id !== memberId && !known.has(refusalKey(refusal)),
+    );
+    return answer(!breaks);
+  }
+
+  /**
    * Resolves the round on request.
    *
    * @param tableId - The table ID.
@@ -601,6 +671,14 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
     const role = ctx.tables.requireMember(tableId, user);
     const body = parseBody(PreviewCandidatesRequest, request);
     return battle.previewCandidates(tableId, user, role, body.candidates);
+  });
+
+  app.post('/api/tables/:tableId/game/declarations/check', async (request) => {
+    const { tableId } = TableParams.parse(request.params);
+    const user = ctx.auth.user(request);
+    const role = ctx.tables.requireMember(tableId, user);
+    const body = parseBody(CheckDeclarationRequest, request);
+    return battle.checkDeclaration(tableId, user, role, body.member_id, body.declaration);
   });
 
   app.post('/api/tables/:tableId/game/declarations/resolve', async (request) => {

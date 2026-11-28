@@ -199,6 +199,47 @@ describe('previewing the declarations of a battle round', () => {
     expect(result.judgements[0]?.attack_kinds[group()]).toBe('melee');
   });
 
+  it("checks a declaration in the whole plan, and refuses one that makes another member's saved declaration fail", async () => {
+    const commands = commandCalls;
+    // Tess's saved hide works only because Brenna's saved close and attack takes her place in the front rank. A
+    // hold for Brenna would leave Tess in front, so the plan refuses the hide. bxapi's candidate judgement accepts
+    // the hold, because it reports only Brenna's own rejections (mmacy/osrlib-python#424).
+    const judged = await alice.client.previewCandidates(tableId, [
+      {
+        member_id: 'character-0002',
+        declaration: { action: 'move', move: 'close' },
+        target_field: 'target_group_id',
+        target_ids: [group()],
+      },
+    ]);
+    expect(judged.judgements[0]?.rejections[group()]).toBeDefined();
+    const hold = await alice.client.checkDeclaration(tableId, 'character-0002', { action: 'hold' });
+    expect(hold).toEqual({ revision: game.revision, accepted: false, unavailable: false });
+    const close = await alice.client.checkDeclaration(tableId, 'character-0002', {
+      action: 'attack',
+      move: 'close',
+      target_group_id: group(),
+    });
+    expect(close.accepted).toBe(true);
+    // Mira's hold breaks nothing, and a member who can't act is never accepted.
+    expect(
+      (await alice.client.checkDeclaration(tableId, 'character-0003', { action: 'hold' })).accepted,
+    ).toBe(true);
+    expect(
+      (await alice.client.checkDeclaration(tableId, 'character-0099', { action: 'hold' })).accepted,
+    ).toBe(false);
+    const state = await alice.client.getDeclarations(tableId);
+    expect(state?.declarations['character-0002']).toMatchObject({ action: 'attack', move: 'close' });
+    expect(commandCalls).toBe(commands);
+    previewFails = true;
+    try {
+      const down = await alice.client.checkDeclaration(tableId, 'character-0003', { action: 'hold' });
+      expect(down).toEqual({ revision: game.revision, accepted: false, unavailable: true });
+    } finally {
+      previewFails = false;
+    }
+  });
+
   it("leaves out a candidate for a member who can't act, without failing the request", async () => {
     const result = await alice.client.previewCandidates(tableId, [
       {

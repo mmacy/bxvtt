@@ -235,6 +235,33 @@ export const PreviewCandidatesResult = z.object({
 export type PreviewCandidatesResult = z.infer<typeof PreviewCandidatesResult>;
 
 /**
+ * Body of `POST /api/tables/{table_id}/game/declarations/check`: one declaration for a declarer, to preview in the
+ * whole plan in place of the member's own, without storing it. The seat's user or a referee may send it. A client
+ * checks a one-click choice this way before it offers it, because a candidate's judgement reports only the
+ * candidate's own rejections and not whether it makes another member's saved declaration fail
+ * (mmacy/osrlib-python#424).
+ */
+export const CheckDeclarationRequest = z.strictObject({
+  member_id: MemberId,
+  declaration: DeclarationBody,
+});
+/** Body of `POST /api/tables/{table_id}/game/declarations/check`. */
+export type CheckDeclarationRequest = z.infer<typeof CheckDeclarationRequest>;
+
+/**
+ * Response of `POST /api/tables/{table_id}/game/declarations/check`. `accepted` is true when bxapi's preview of the
+ * plan refuses neither the declaration nor any saved declaration that it accepted before. It is false when the
+ * member can't act, the battle ended, or the preview failed, and `unavailable` then says whether the preview failed.
+ */
+export const DeclarationCheck = z.object({
+  revision: z.number().int(),
+  accepted: z.boolean(),
+  unavailable: z.boolean(),
+});
+/** Response of `POST /api/tables/{table_id}/game/declarations/check`. */
+export type DeclarationCheck = z.infer<typeof DeclarationCheck>;
+
+/**
  * Body of `POST /api/tables/{table_id}/game/declarations/resolve`. The caller or a referee may resolve a round
  * once every declarer has declared. A referee may pass `fill_with_hold` to resolve early, and the server then
  * declares `hold` for each member who hasn't declared. It never replaces a stored declaration, even one the

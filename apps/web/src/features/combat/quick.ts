@@ -177,21 +177,40 @@ export function quickAction(
 }
 
 /**
- * Picks each member's quick action: the first of their candidates that bxapi's preview accepts, from one request
- * that carries every member's candidates. Each candidate is judged in place of its member's saved declaration,
- * beside everyone else's. A member whose checked candidates are all refused, or whose candidates went unjudged
- * because the request failed, gets the first choice that needs no judgement, or no quick action.
+ * Previews one declaration in the whole plan and says whether the session would accept it and every saved
+ * declaration it accepted before. `unavailable` is true when the preview failed.
+ */
+export type CheckDeclaration = (
+  memberId: string,
+  body: DeclarationBody,
+) => Promise<{ accepted: boolean; unavailable: boolean }>;
+
+/** The most choices a member's quick action checks in the whole plan before it gives up, as 0.6.0 did. */
+export const MAX_PLAN_CHECKS = 3;
+
+/**
+ * Picks each member's quick action: the first of their candidates that bxapi accepts, from one request that carries
+ * every member's candidates. Each candidate is judged in place of its member's saved declaration, beside everyone
+ * else's.
+ *
+ * A candidate's judgement reports only its own rejections, so a choice it accepts can still make another member's
+ * saved declaration fail, such as a close and attack that takes the last place in the front rank. So the choice is
+ * checked once more in the whole plan before the board offers it (mmacy/osrlib-python#424: remove the check when
+ * the judgement reports that). A member gets at most {@link MAX_PLAN_CHECKS} such checks. Past them, or when a check
+ * fails, the member gets the next choice that needs no judgement, such as Hold, or no quick action.
  *
  * @param lists - Each member's candidates, best first, from {@link quickCandidates}.
- * @param members - Each member's gear, to name weapons.
+ * @param gear - Each member's gear, to name weapons.
  * @param ctx - The text context.
- * @param preview - Sends one preview request.
+ * @param preview - Sends one candidate preview request.
+ * @param check - Checks one declaration in the whole plan.
  */
 export async function pickQuickActions(
   lists: Readonly<Record<string, readonly QuickCandidate[]>>,
   gear: Readonly<Record<string, MemberGear>>,
   ctx: TextContext,
   preview: PreviewCandidates,
+  check: CheckDeclaration,
 ): Promise<Record<string, QuickAction | null>> {
   const sent: PreviewCandidate[] = [];
   // Where each member's candidates sit in the request, by their place in the member's list.
@@ -205,23 +224,36 @@ export async function pickQuickActions(
     });
   }
   const answer = await judgeCandidates(sent, preview);
-  const picked: Record<string, QuickAction | null> = {};
-  for (const [memberId, list] of Object.entries(lists)) {
+  const pickFor = async (memberId: string, list: readonly QuickCandidate[]): Promise<QuickAction | null> => {
     const memberGear = gear[memberId] ?? { wielded: [], items: [] };
-    picked[memberId] = null;
+    let checks = 0;
     for (const [place, entry] of list.entries()) {
       const index = positions[memberId]?.[place];
-      if (index === undefined) {
-        picked[memberId] = quickAction(entry, null, ctx, memberGear);
-        break;
-      }
-      if (entry.type === 'unchecked') continue;
+      if (index === undefined) return quickAction(entry, null, ctx, memberGear);
+      if (entry.type === 'unchecked' || checks >= MAX_PLAN_CHECKS) continue;
       const judgement = answer.judgements[index];
       if (!judgement || (judgement.rejections[entry.group] ?? null)?.length !== 0) continue;
-      picked[memberId] = quickAction(entry, judgement.attack_kinds[entry.group] ?? null, ctx, memberGear);
-      break;
+      const action = quickAction(entry, judgement.attack_kinds[entry.group] ?? null, ctx, memberGear);
+      if (action.body === null) return action;
+      checks += 1;
+      let verdict: { accepted: boolean; unavailable: boolean };
+      try {
+        verdict = await check(memberId, action.body);
+      } catch {
+        verdict = { accepted: false, unavailable: true };
+      }
+      if (verdict.accepted) return action;
+      // Without an answer nothing more can be checked, so only a choice that needs no check remains.
+      if (verdict.unavailable) checks = MAX_PLAN_CHECKS;
     }
-  }
+    return null;
+  };
+  const entries = Object.entries(lists);
+  const results = await Promise.all(entries.map(([memberId, list]) => pickFor(memberId, list)));
+  const picked: Record<string, QuickAction | null> = {};
+  entries.forEach(([memberId], index) => {
+    picked[memberId] = results[index] ?? null;
+  });
   return picked;
 }
 
@@ -286,16 +318,31 @@ export function useQuickActions(
       20,
       async () => {
         let failed = false;
-        const picked = await pickQuickActions(lists, gear, ctx, async (candidates) => {
-          try {
-            const result = await getApi().previewCandidates(tableId, candidates);
-            if (result.unavailable) failed = true;
-            return result;
-          } catch (error) {
-            failed = true;
-            throw error;
-          }
-        });
+        const picked = await pickQuickActions(
+          lists,
+          gear,
+          ctx,
+          async (candidates) => {
+            try {
+              const result = await getApi().previewCandidates(tableId, candidates);
+              if (result.unavailable) failed = true;
+              return result;
+            } catch (error) {
+              failed = true;
+              throw error;
+            }
+          },
+          async (memberId, body) => {
+            try {
+              const result = await getApi().checkDeclaration(tableId, memberId, body);
+              if (result.unavailable) failed = true;
+              return result;
+            } catch (error) {
+              failed = true;
+              throw error;
+            }
+          },
+        );
         return { picked, failed };
       },
       (answer) => answer.failed,

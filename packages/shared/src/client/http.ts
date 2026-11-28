@@ -20,6 +20,7 @@ import type {
   CreateTableRequest,
   CreateUserResponse,
   DeclarationBody,
+  DeclarationCheck,
   DeclarationsState,
   PreviewCandidate,
   PreviewCandidatesResult,
@@ -906,6 +907,24 @@ export class BxvttClient {
   ): Promise<PreviewCandidatesResult> {
     return this.request('POST', `/api/tables/${enc(tableId)}/game/declarations/preview`, {
       body: { candidates },
+    });
+  }
+
+  /**
+   * Previews one declaration in the whole plan, in place of the member's own, without storing it, and says whether
+   * the session would accept it and every saved declaration it accepted before.
+   *
+   * @param tableId - The table ID.
+   * @param memberId - A declarer the user declares for.
+   * @param declaration - The declaration.
+   */
+  checkDeclaration(
+    tableId: string,
+    memberId: string,
+    declaration: DeclarationBody,
+  ): Promise<DeclarationCheck> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/game/declarations/check`, {
+      body: { member_id: memberId, declaration },
     });
   }
 

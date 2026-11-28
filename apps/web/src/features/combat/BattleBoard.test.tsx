@@ -1,3 +1,4 @@
+import { contextFromPlayerView, describeRejection } from '@bxvtt/shared/text';
 import type { DeclarationsState, FeedEntry } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -14,6 +15,7 @@ import { resetCombatUi } from './state';
 function stubRules(api: FakeApi) {
   // bxapi's preview accepts every quick action unless a test says otherwise.
   api.previewCandidates.mockImplementation(async (_tableId, candidates) => acceptAll(candidates));
+  api.checkDeclaration.mockResolvedValue({ revision: 0, accepted: true, unavailable: false });
   api.rules.mockImplementation(async (path: string) => {
     if (path === 'classes/cleric') return { id: 'cleric', abilities: [{ tag: 'turn_undead' }] } as never;
     if (path.startsWith('classes/')) return { id: path.slice(8), abilities: [] } as never;
@@ -861,39 +863,51 @@ describe('BattleBoard', () => {
     expect(within(row('Wren')).queryByRole('button', { name: /^Back-stab/ })).not.toBeInTheDocument();
   });
 
-  it("disables the Close in tile for a member already in melee, from the group's front rank", async () => {
+  it('judges the Close in tile with the preview, and disables it only on its refusal', async () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = withLists({ role: 'referee' });
-    const group = snapshot.game?.view.encounter?.groups[0];
-    if (!group) throw new Error('No group in the fixture.');
+    const view = snapshot.game?.view;
+    const group = view?.encounter?.groups[0];
+    if (!view || !group) throw new Error('No group in the fixture.');
+    // Wren already stands in the goblins' front rank. The client doesn't judge that: bxapi does.
     group.front_rank = ['character-0002'];
-    const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
+    const refusal = { code: 'battle.declaration.cannot_move', params: { character: 'character-0002' } };
+    let refuseClose = false;
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
+      judgeWith(candidates, (c) => (refuseClose && c.declaration.action === 'move' ? refusal : null)),
+    );
+    const { user, unmount } = renderWithTable(<BattleBoard />, { snapshot, api });
     await user.click(within(row('Wren')).getByRole('button', { name: /Declare for Wren|Actions/ }));
     let composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Move' }));
+    const open = await within(composer).findByRole('button', { name: /^Close in on/ });
+    await waitFor(() => expect(api.previewCandidates).toHaveBeenCalled());
+    expect(open).not.toHaveAttribute('aria-disabled');
+    expect(open).toHaveAccessibleDescription('Move toward them without attacking.');
+    unmount();
+    resetJudgements();
+    resetQuickActions();
+    refuseClose = true;
+    const second = renderWithTable(<BattleBoard />, { snapshot, api });
+    await second.user.click(within(row('Wren')).getByRole('button', { name: /Declare for Wren|Actions/ }));
+    composer = screen.getByRole('region', { name: 'Declare for Wren' });
+    await second.user.click(within(composer).getByRole('radio', { name: 'Move' }));
     const close = within(composer).getByRole('button', { name: /^Close in on/ });
-    expect(close).toHaveAttribute('aria-disabled', 'true');
-    expect(close).toHaveAccessibleDescription('Wren is already in melee with the goblins.');
+    await waitFor(() => expect(close).toHaveAttribute('aria-disabled', 'true'));
+    expect(close).toHaveAccessibleDescription(describeRejection(refusal, contextFromPlayerView(view)));
     const retreat = within(composer).getByRole('button', { name: 'Retreat' });
     expect(retreat).toHaveAccessibleDescription('Turn and run without attacking.');
     // The trade-places choice has a visible label, and its options are the members.
     const trade = within(composer).getByRole('combobox', { name: 'Trade places with' });
     expect(within(composer).getByText('Trade places with')).toBeVisible();
-    await user.click(trade);
+    await second.user.click(trade);
     expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual([
       'No one',
       'Brenna',
       'Osric',
       'Tamsin',
     ]);
-    await user.keyboard('{Escape}');
-    await user.click(within(row('Tamsin')).getByRole('button', { name: /Declare for Tamsin|Actions/ }));
-    composer = screen.getByRole('region', { name: 'Declare for Tamsin' });
-    await user.click(within(composer).getByRole('radio', { name: 'Move' }));
-    expect(within(composer).getByRole('button', { name: /^Close in on/ })).toHaveAccessibleDescription(
-      'Move toward them without attacking.',
-    );
   });
 
   it('gives the Hide tab one line that sets up the back-stab, without restating who may hide', async () => {

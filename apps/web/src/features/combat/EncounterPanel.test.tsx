@@ -19,6 +19,7 @@ import { resetCombatUi } from './state';
 function stubRules(api: FakeApi) {
   // bxapi's preview accepts every quick action unless a test says otherwise.
   api.previewCandidates.mockImplementation(async (_tableId, candidates) => acceptAll(candidates));
+  api.checkDeclaration.mockResolvedValue({ revision: 0, accepted: true, unavailable: false });
   api.rules.mockImplementation(async (path: string) => {
     if (path === 'classes/cleric') return { id: 'cleric', abilities: [{ tag: 'turn_undead' }] } as never;
     return { id: path, abilities: [] } as never;
