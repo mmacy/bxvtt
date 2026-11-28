@@ -1,3 +1,4 @@
+import type { SpellModeView } from '@bxvtt/shared/bxapi';
 import type { CommandResult, StoredCharacter } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
 import { act, screen, waitFor, within } from '@testing-library/react';
@@ -37,6 +38,15 @@ describe('withoutPointers', () => {
       'Up to 2d8 Hit Dice (creatures of 4 Hit Dice or fewer).',
     );
   });
+
+  it('keeps the lines of the prose apart', () => {
+    expect(withoutPointers('Roll on the table.\n(see below) for more\nTornado\n, then').split('\n')).toEqual([
+      'Roll on the table.',
+      ' for more',
+      'Tornado',
+      ', then',
+    ]);
+  });
 });
 
 describe('readInventory', () => {
@@ -71,6 +81,67 @@ describe('readInventory', () => {
     expect(inventory.wielded[0]).toMatchObject({ name: 'Sword', commandId: 'sword' });
     expect(inventory.valuables[0]).toMatchObject({ name: 'Gem', valueGp: 50, commandId: 'valuable-0001' });
     expect(inventory.purse).toEqual({ pp: 0, gp: 12, ep: 0, sp: 0, cp: 0 });
+  });
+
+  it('merges the stacks of one mundane item into one row with the total, in the place of the first', () => {
+    const torch = { id: 'torch', name: 'Torches (6)', item_type: 'gear' };
+    const inventory = readInventory({
+      items: [
+        { instance_type: 'item', template: torch, quantity: 6 },
+        {
+          instance_type: 'magic_item',
+          instance_id: 'magic-item-0001',
+          display: 'a potion',
+          identified: false,
+        },
+        { instance_type: 'item', template: torch, quantity: 6 },
+        { instance_type: 'item', template: torch, quantity: 6 },
+        {
+          instance_type: 'magic_item',
+          instance_id: 'magic-item-0002',
+          display: 'a potion',
+          identified: false,
+        },
+      ],
+    });
+    expect(inventory.pack.map((e) => [e.key, e.name, e.quantity])).toEqual([
+      ['pack:torch', '18 torches', 18],
+      ['pack:magic-item-0001', 'Potion', 1],
+      ['pack:magic-item-0002', 'Potion', 1],
+    ]);
+  });
+
+  it('keeps two stacks of one item apart when the view tells them apart', () => {
+    const inventory = readInventory({
+      items: [
+        { instance_type: 'item', template: { id: 'torch', item_type: 'gear' }, quantity: 6 },
+        { instance_type: 'item', template: { id: 'torch', item_type: 'gear', burnt: true }, quantity: 2 },
+      ],
+    });
+    expect(inventory.pack.map((e) => e.quantity)).toEqual([6, 2]);
+    expect(new Set(inventory.pack.map((e) => e.key)).size).toBe(2);
+  });
+
+  it("reads an identified scroll's spells, and none for a scroll without the key", () => {
+    const { pack } = readInventory({
+      items: [
+        {
+          instance_type: 'magic_item',
+          instance_id: 'magic-item-0001',
+          template_id: 'spell_scroll_2',
+          name: 'Spell Scroll (2 spells)',
+          identified: true,
+          spells: ['sleep', 'sleep'],
+        },
+        {
+          instance_type: 'magic_item',
+          instance_id: 'magic-item-0002',
+          template_id: 'cursed_scroll',
+          identified: true,
+        },
+      ],
+    });
+    expect(pack.map((e) => e.spells)).toEqual([['sleep', 'sleep'], null]);
   });
 
   it('shows a valuable by its name as written, and a piece with no name by its kind', () => {
@@ -197,7 +268,8 @@ describe('CharacterSheet', () => {
     expect(
       screen.getByRole('group', { name: new RegExp(`^Strength ${brenna?.scores.str}`) }),
     ).toBeInTheDocument();
-    expect(screen.getByText('You play this character')).toBeInTheDocument();
+    expect(screen.getByText('Yours')).toBeInTheDocument();
+    expect(screen.queryByText('You play this character')).not.toBeInTheDocument();
   });
 
   it('unequips a worn item for a member in the player’s seat', async () => {
@@ -550,6 +622,23 @@ function spellApi() {
 
 type ViewMember = NonNullable<ReturnType<typeof fixtureSnapshot>['game']>['view']['party'][number];
 
+/** One usage as the view's `spell_modes` states it: a single-target usage unless the overrides say otherwise. */
+function modeView(key: string, displayName: string, overrides: Partial<SpellModeView> = {}): SpellModeView {
+  return {
+    key,
+    display_name: displayName,
+    manual: false,
+    targeting: 'single',
+    min_targets: 1,
+    max_targets: 1,
+    one_target_per_missile: false,
+    scroll_missile_count: null,
+    accepts_cells: false,
+    target_group: 'none',
+    ...overrides,
+  };
+}
+
 /**
  * The town snapshot with one member changed into a caster, and the view's spell maps set. The fixture's Osric is a
  * 1st-level cleric with five empty slots, and Wren is a thief.
@@ -561,17 +650,28 @@ function casterSnapshot(
     names?: Record<string, string>;
     levels?: Record<string, number>;
     reversed?: Record<string, string>;
+    modes?: Record<string, SpellModeView[]>;
+    reversedModes?: Record<string, SpellModeView[]>;
   },
 ) {
   const snapshot = fixtureSnapshot('town', 'player');
   const view = snapshot.game?.view;
   const base = view?.party[index];
   if (!view || !base) throw new Error('no member');
-  const caster = { ...base, memorized_spells: [], learnable_spells: [], ...member };
+  const caster = {
+    ...base,
+    memorized_spells: [],
+    learnable_spells: [],
+    missile_counts: {},
+    reversed_missile_counts: {},
+    ...member,
+  };
   view.party[index] = caster;
   view.spell_names = { ...view.spell_names, ...spells.names };
   view.spell_levels = { ...view.spell_levels, ...spells.levels };
   view.reversed_spell_names = { ...view.reversed_spell_names, ...spells.reversed };
+  view.spell_modes = { ...view.spell_modes, ...spells.modes };
+  view.reversed_spell_modes = { ...view.reversed_spell_modes, ...spells.reversedModes };
   return { snapshot, caster };
 }
 
@@ -593,6 +693,15 @@ function mageSnapshot(member: Partial<ViewMember> = {}) {
       names: { sleep: 'Sleep', light_mu: 'Light' },
       levels: { sleep: 1, light_mu: 1 },
       reversed: { light_mu: 'Darkness' },
+      modes: {
+        sleep: [modeView('cast', 'Cast', { targeting: 'hd_budget', max_targets: null })],
+        light_mu: [
+          modeView('conjure', 'Conjure light', { accepts_cells: true }),
+          modeView('blind', 'Blind a creature'),
+          modeView('cancel', 'Cancel darkness', { accepts_cells: true }),
+        ],
+      },
+      reversedModes: { light_mu: [modeView('darkness', 'Darkness', { accepts_cells: true })] },
     },
   );
 }
@@ -863,6 +972,8 @@ describe('the spells tab, from the view', () => {
         names: { lantern_ward: 'Lantern Ward' },
         levels: { lantern_ward: 1 },
         reversed: { lantern_ward: 'Lantern Snuff' },
+        modes: { lantern_ward: [modeView('cast', 'Cast')] },
+        reversedModes: { lantern_ward: [modeView('snuff', 'Snuff')] },
       },
     );
     const api = spellApi();
@@ -1040,8 +1151,7 @@ describe('the spells tab, from the view', () => {
     await openSpells(user);
     await user.click(screen.getByRole('button', { name: 'Cast' }));
     const dialog = await screen.findByRole('dialog', { name: 'Cast Light' });
-    // The spell's details load before the form choice could show.
-    await within(dialog).findByText('Light does something.');
+    await within(dialog).findByRole('radiogroup', { name: 'How to cast' });
     expect(within(dialog).queryByRole('checkbox', { name: /instead/ })).toBeNull();
   });
 
@@ -1303,5 +1413,299 @@ describe('names the player view states', () => {
     expect(effectLabel('ember_lash', ctx)).toBe('Ember Lash');
     expect(effectLabel('light', ctx)).toBe('Light');
     expect(effectLabel('protection_from_evil')).toBe('Protection from evil');
+  });
+});
+
+/** Puts the party in the priory's first level, so a usage that accepts a cell can take the party's. */
+function inDungeon(snapshot: ReturnType<typeof fixtureSnapshot>) {
+  const view = snapshot.game?.view;
+  if (!view) throw new Error('no view');
+  view.location = {
+    kind: 'dungeon',
+    dungeon_id: 'priory',
+    level_number: 1,
+    position: [14, 22],
+    facing: 'north',
+  };
+}
+
+describe('the cast dialog, from the spell usages in the view', () => {
+  it('offers where the party stands only for a usage that accepts a cell, and drops it on a switch', async () => {
+    const { snapshot, caster } = mageSnapshot({ memorized_spells: [{ spell_id: 'light_mu' }] });
+    inDungeon(snapshot);
+    const api = spellApi();
+    api.sendCommand.mockResolvedValue(accepted(snapshot));
+    const { user } = renderWithTable(<CharacterSheet memberId={caster.id} onClose={() => {}} />, {
+      snapshot,
+      api,
+    });
+    await openSpells(user);
+    await user.click(screen.getByRole('button', { name: 'Cast' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cast Light' });
+    await user.click(within(dialog).getByRole('combobox', { name: 'Target' }));
+    await user.click(await screen.findByRole('option', { name: 'Where the party stands' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Blind a creature' }));
+    const cast = within(dialog).getByRole('button', { name: 'Cast' });
+    expect(cast).toHaveAccessibleDescription('Choose a target first.');
+    await user.click(within(dialog).getByRole('combobox', { name: 'Target' }));
+    expect(screen.queryByRole('option', { name: 'Where the party stands' })).toBeNull();
+    await user.click(await screen.findByRole('option', { name: 'Brenna' }));
+    await user.click(cast);
+    await waitFor(() =>
+      expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({
+        mode: 'blind',
+        targets: ['character-0001'],
+      }),
+    );
+  });
+
+  it('sends no target for a usage that takes none, and says who it affects', async () => {
+    const { snapshot, caster } = mageSnapshot({
+      spell_book: ['shield'],
+      preparable_spells: ['shield'],
+      memorized_spells: [{ spell_id: 'shield' }],
+    });
+    const view = snapshot.game?.view;
+    if (!view) throw new Error('no view');
+    view.spell_names.shield = 'Shield';
+    view.spell_modes.shield = [
+      modeView('shield', 'Shield', { targeting: 'self', min_targets: 0, max_targets: 0 }),
+    ];
+    const api = spellApi();
+    api.sendCommand.mockResolvedValue(accepted(snapshot));
+    const { user } = renderWithTable(<CharacterSheet memberId={caster.id} onClose={() => {}} />, {
+      snapshot,
+      api,
+    });
+    await openSpells(user);
+    await user.click(screen.getByRole('button', { name: 'Cast' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cast Shield' });
+    expect(within(dialog).getByText('The spell affects Wren.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cast' }));
+    await waitFor(() => expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ targets: [] }));
+  });
+
+  it("shows one picker per missile from the caster's missile count, and says when the referee decides", async () => {
+    const { snapshot, caster } = mageSnapshot({
+      spell_book: ['magic_missile'],
+      preparable_spells: ['magic_missile'],
+      memorized_spells: [{ spell_id: 'magic_missile' }],
+      missile_counts: { magic_missile: 3 },
+    });
+    const view = snapshot.game?.view;
+    if (!view) throw new Error('no view');
+    view.spell_names.magic_missile = 'Magic Missile';
+    view.spell_modes.magic_missile = [
+      modeView('missiles', 'Missiles', {
+        targeting: 'up_to_n',
+        max_targets: null,
+        one_target_per_missile: true,
+        scroll_missile_count: 1,
+      }),
+      modeView('ask', 'Ask the referee', {
+        manual: true,
+        targeting: null,
+        min_targets: 0,
+        max_targets: null,
+      }),
+    ];
+    const api = spellApi();
+    api.sendCommand.mockResolvedValue(accepted(snapshot));
+    const { user } = renderWithTable(<CharacterSheet memberId={caster.id} onClose={() => {}} />, {
+      snapshot,
+      api,
+    });
+    await openSpells(user);
+    await user.click(screen.getByRole('button', { name: 'Cast' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cast Magic Missile' });
+    const group = within(dialog).getByRole('group', { name: 'Missiles' });
+    expect(within(group).getAllByRole('combobox')).toHaveLength(3);
+    expect(within(dialog).queryByText('The referee decides what this does.')).toBeNull();
+    // Outside a battle every option is a party member, so no missile is aimed until the player aims it.
+    expect(within(dialog).getByRole('button', { name: 'Cast' })).toHaveAttribute('aria-disabled', 'true');
+    for (const [picker, target] of [
+      ['Missile 1', 'Brenna'],
+      ['Missile 2', 'Wren (self)'],
+      ['Missile 3', 'Brenna'],
+    ] as const) {
+      await user.click(within(group).getByRole('combobox', { name: picker }));
+      await user.click(await screen.findByRole('option', { name: target }));
+    }
+    await user.click(within(dialog).getByRole('button', { name: 'Cast' }));
+    await waitFor(() =>
+      expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({
+        mode: 'missiles',
+        targets: ['character-0001', caster.id, 'character-0001'],
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Cast' }));
+    const again = await screen.findByRole('dialog', { name: 'Cast Magic Missile' });
+    await user.click(within(again).getByRole('radio', { name: 'Ask the referee' }));
+    expect(within(again).getByText('The referee decides what this does.')).toBeInTheDocument();
+  });
+
+  it('shows the text before a table, and a link to the full text in the rules', async () => {
+    const { snapshot, caster } = mageSnapshot({ memorized_spells: [{ spell_id: 'sleep' }] });
+    const api = createFakeApi();
+    api.fullCatalog.mockResolvedValue({
+      catalog: 'spells',
+      total: 1,
+      items: [
+        spellTemplate('sleep', 'Sleep', {
+          modes: [
+            {
+              key: 'cast',
+              display_name: 'Cast',
+              prose:
+                'Creatures fall asleep.\nBehaviour: Roll below.\n| 2d6 | Behaviour |\n| --- | --- |\n| 2-5 | Snore |',
+            },
+          ],
+        }),
+      ],
+    } as never);
+    const { user } = renderWithTable(<CharacterSheet memberId={caster.id} onClose={() => {}} />, {
+      snapshot,
+      api,
+    });
+    await openSpells(user);
+    const [about] = await screen.findAllByRole('button', { name: 'About Sleep' });
+    if (!about) throw new Error('no info button');
+    await user.click(about);
+    expect(await screen.findByText('Creatures fall asleep.')).toBeInTheDocument();
+    expect(screen.getByText('Roll below.')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Full text of Sleep' })).toBeInTheDocument();
+  });
+});
+
+describe('the scroll dialog, from the scroll in the view', () => {
+  function scrollSnapshot(items: unknown[]) {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const view = snapshot.game?.view;
+    const brenna = view?.party[0];
+    if (!view || !brenna) throw new Error('no view');
+    const inventory = brenna.inventory as { items: unknown[] };
+    inventory.items = [...items, ...inventory.items];
+    view.spell_names = { ...view.spell_names, sleep: 'Sleep', light_mu: 'Light' };
+    view.spell_modes = {
+      ...view.spell_modes,
+      sleep: [modeView('cast', 'Cast', { targeting: 'hd_budget', max_targets: null })],
+      light_mu: [
+        modeView('conjure', 'Conjure light', { accepts_cells: true }),
+        modeView('blind', 'Blind a creature'),
+      ],
+    };
+    return { snapshot, brenna };
+  }
+  const scroll = (id: string, spells?: string[]) => ({
+    instance_type: 'magic_item',
+    instance_id: id,
+    template_id: spells ? 'spell_scroll_2' : 'cursed_scroll',
+    name: spells ? 'Spell Scroll' : 'Cursed Scroll',
+    identified: true,
+    cursed: !spells,
+    ...(spells ? { spells } : {}),
+  });
+
+  async function openUse(user: ReturnType<typeof renderWithTable>['user'], name: string) {
+    await user.click(await screen.findByRole('tab', { name: 'Inventory' }));
+    await user.click(screen.getByRole('button', { name: `Actions for ${name}` }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Use' }));
+  }
+
+  it("reads a scroll's one spell with no spell picker and no potion target", async () => {
+    const { snapshot, brenna } = scrollSnapshot([scroll('magic-item-0101', ['sleep'])]);
+    const api = createFakeApi();
+    api.sendCommand.mockResolvedValue(accepted(snapshot));
+    const { user } = renderWithTable(<CharacterSheet memberId={brenna.id} onClose={() => {}} />, {
+      snapshot,
+      api,
+    });
+    await openUse(user, 'Spell Scroll');
+    const dialog = await screen.findByRole('dialog', { name: 'Read Sleep' });
+    expect(within(dialog).queryByRole('radiogroup', { name: 'Spell' })).toBeNull();
+    expect(within(dialog).queryByRole('combobox', { name: 'Target' })).toBeNull();
+    expect(dialog).not.toHaveAccessibleDescription(/round/);
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Brenna' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Read scroll' }));
+    await waitFor(() =>
+      expect(api.sendCommand.mock.calls[0]?.[1]).toEqual({
+        command_type: 'use_item',
+        character_id: brenna.id,
+        item_id: 'magic-item-0101',
+        spell_id: 'sleep',
+        mode: 'cast',
+        targets: [brenna.id],
+      }),
+    );
+  });
+
+  it("offers each of a scroll's spells once, with its count, and the chosen spell's usages", async () => {
+    const { snapshot, brenna } = scrollSnapshot([
+      scroll('magic-item-0101', ['light_mu', 'sleep', 'light_mu']),
+    ]);
+    inDungeon(snapshot);
+    const { user } = renderWithTable(<CharacterSheet memberId={brenna.id} onClose={() => {}} />, {
+      snapshot,
+    });
+    await openUse(user, 'Spell Scroll');
+    const dialog = await screen.findByRole('dialog', { name: 'Read the scroll' });
+    const spells = within(dialog).getByRole('radiogroup', { name: 'Spell' });
+    expect(within(spells).getAllByRole('radio')).toHaveLength(2);
+    expect(within(spells).getByRole('radio', { name: 'Light ×2' })).toBeChecked();
+    expect(within(dialog).getByRole('radiogroup', { name: 'How to cast' })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('combobox', { name: 'Target' }));
+    expect(await screen.findByRole('option', { name: 'Where the party stands' })).toBeInTheDocument();
+  });
+
+  it('moves focus to the pack heading when the read uses up the scroll', async () => {
+    const { snapshot, brenna } = scrollSnapshot([scroll('magic-item-0101', ['sleep'])]);
+    const api = createFakeApi();
+    api.sendCommand.mockResolvedValue(accepted(scrollSnapshot([]).snapshot));
+    const { user } = renderWithTable(<CharacterSheet memberId={brenna.id} onClose={() => {}} />, {
+      snapshot,
+      api,
+    });
+    await openUse(user, 'Spell Scroll');
+    const dialog = await screen.findByRole('dialog', { name: 'Read Sleep' });
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Brenna' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Read scroll' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Read Sleep' })).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Actions for Spell Scroll' })).toBeNull();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Pack' })).toHaveFocus());
+  });
+
+  it('uses a scroll with no spells as any magic item', async () => {
+    const { snapshot, brenna } = scrollSnapshot([scroll('magic-item-0101')]);
+    const { user } = renderWithTable(<CharacterSheet memberId={brenna.id} onClose={() => {}} />, {
+      snapshot,
+    });
+    await openUse(user, 'Cursed Scroll');
+    const dialog = await screen.findByRole('dialog', { name: 'Use cursed scroll' });
+    expect(within(dialog).queryByRole('radiogroup')).toBeNull();
+    expect(within(dialog).queryByText(/Some magic items/)).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Use item' })).toBeInTheDocument();
+  });
+});
+
+describe('one row per item', () => {
+  it('shows stacks of one item as one row with one light button', async () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const brenna = snapshot.game?.view.party[0];
+    if (!brenna) throw new Error('no member');
+    const inventory = brenna.inventory as { items: Array<Record<string, unknown>> };
+    const torches = inventory.items.filter(
+      (item) => (item.template as { id?: string } | undefined)?.id === 'torch',
+    );
+    const first = torches[0];
+    if (!first) throw new Error('no torches');
+    inventory.items.push({ ...first }, { ...first });
+    const total = torches.reduce((sum, t) => sum + Number(t.quantity), 0) + 2 * Number(first.quantity);
+    const { user } = renderWithTable(<CharacterSheet memberId={brenna.id} onClose={() => {}} />, {
+      snapshot,
+    });
+    await user.click(await screen.findByRole('tab', { name: 'Inventory' }));
+    expect(screen.getAllByText(`${total} torches`)).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Light a torch' })).toHaveLength(1);
   });
 });

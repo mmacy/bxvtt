@@ -191,6 +191,24 @@ describe('members', () => {
   });
 });
 
+describe('stacks in the pack', () => {
+  it('reads stacks of one item as one stack, so the outfitter lists it once', () => {
+    const brenna = structuredClone(fixtureSnapshot('town', 'player').game?.view.party[0]);
+    if (!brenna) throw new Error('No Brenna.');
+    const inventory = brenna.inventory as { items: unknown[] };
+    const torches = inventory.items.find(
+      (item) => (item as { template?: { id?: string } }).template?.id === 'torch',
+    );
+    if (!torches) throw new Error('No torches.');
+    inventory.items = [...inventory.items, structuredClone(torches)];
+    expect(
+      readInventory(brenna)
+        .items.filter((item) => item.id === 'torch')
+        .map((item) => item.quantity),
+    ).toEqual([12]);
+  });
+});
+
 describe('valuables in the pack', () => {
   it('shows a valuable by its name as written, and a piece with no name by its kind', () => {
     const brenna = structuredClone(fixtureSnapshot('town', 'player').game?.view.party[0]);

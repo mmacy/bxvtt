@@ -9,6 +9,8 @@ import {
   formatHitDice,
   formatMovement,
   formatSaveAs,
+  linesBeforeTable,
+  proseBlocks,
   proseLines,
   scoreRange,
   splitLabel,
@@ -177,5 +179,76 @@ describe('table formatters', () => {
       '6',
       '7-9',
     ]);
+  });
+});
+
+describe('proseBlocks', () => {
+  it('turns a run of pipe lines into a table and leaves every other line a paragraph', () => {
+    const lines = proseLines(
+      'Behaviour: Roll each round.\nSubject Behaviour\n| 2d6 | Behaviour |\n| --- | --- |\n| 2-5 | Attack **caster’s** group |\n| 6-8 | No action |\nAfter the table.',
+    );
+    expect(proseBlocks(lines)).toEqual([
+      { kind: 'line', text: 'Behaviour: Roll each round.' },
+      { kind: 'line', text: 'Subject Behaviour' },
+      {
+        kind: 'table',
+        header: ['2d6', 'Behaviour'],
+        rows: [
+          ['2-5', 'Attack caster’s group'],
+          ['6-8', 'No action'],
+        ],
+      },
+      { kind: 'line', text: 'After the table.' },
+    ]);
+  });
+
+  it('keeps the second line of a table when it is not a delimiter', () => {
+    expect(proseBlocks(['| a | b |', '| 1 | 2 |'])).toEqual([
+      { kind: 'table', header: ['a', 'b'], rows: [['1', '2']] },
+    ]);
+  });
+});
+
+describe('proseBlocks with malformed tables', () => {
+  it('keeps an escaped pipe inside its cell', () => {
+    expect(proseBlocks(['| Roll | Result |', '| --- | --- |', '| 1 | Left \\| right |'])).toEqual([
+      { kind: 'table', header: ['Roll', 'Result'], rows: [['1', 'Left | right']] },
+    ]);
+  });
+
+  it('pads ragged rows to the widest row', () => {
+    expect(proseBlocks(['| a | b |', '| --- | --- |', '| 1 |', '| 2 | 3 | 4 |'])).toEqual([
+      {
+        kind: 'table',
+        header: ['a', 'b', ''],
+        rows: [
+          ['1', '', ''],
+          ['2', '3', '4'],
+        ],
+      },
+    ]);
+  });
+
+  it('reads a run that opens with the delimiter as a table with no header', () => {
+    expect(proseBlocks(['Before.', '| --- | --- |', '| 1 | 2 |'])).toEqual([
+      { kind: 'line', text: 'Before.' },
+      { kind: 'table', header: [], rows: [['1', '2']] },
+    ]);
+  });
+
+  it('leaves a sentence with a pipe in it a paragraph', () => {
+    expect(proseBlocks(['Roll 1d6 | 1d8 for damage.'])).toEqual([
+      { kind: 'line', text: 'Roll 1d6 | 1d8 for damage.' },
+    ]);
+  });
+});
+
+describe('linesBeforeTable', () => {
+  it('stops at the first table and says it did', () => {
+    expect(linesBeforeTable(['One.', 'Two.', '| a |', '| --- |', 'Three.'])).toEqual({
+      lines: ['One.', 'Two.'],
+      cut: true,
+    });
+    expect(linesBeforeTable(['One.'])).toEqual({ lines: ['One.'], cut: false });
   });
 });

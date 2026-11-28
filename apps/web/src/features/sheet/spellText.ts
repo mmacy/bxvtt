@@ -11,12 +11,13 @@ export function spellRange(range: string): string {
 
 /**
  * Catalog prose without its pointers to other text, such as "(see below)" or "(see Hit point modifiers)", which
- * refer to pages of the rulebook that a card or dialog doesn't show.
+ * refer to pages of the rulebook that a card or dialog doesn't show. It works within each line, so the lines of
+ * prose stay apart.
  */
 export function withoutPointers(text: string): string {
   return text
-    .replace(/\s*\(see\b[^)]*\)/gi, '')
-    .replace(/\s+([.,;:])/g, '$1')
+    .replace(/[ \t]*\(see\b[^)\n]*\)/gi, '')
+    .replace(/[ \t]+([.,;:])/g, '$1')
     .trim();
 }
 

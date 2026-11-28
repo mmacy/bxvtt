@@ -39,6 +39,81 @@ export function proseLines(text: string): string[] {
     .filter((line) => line.length > 0);
 }
 
+/** One part of catalog prose: a line, which shows as a paragraph, or a run of pipe-table lines. */
+export type ProseBlock =
+  { kind: 'line'; text: string } | { kind: 'table'; header: string[]; rows: string[][] };
+
+function isTableLine(line: string): boolean {
+  return line.trimStart().startsWith('|');
+}
+
+/**
+ * The cells of a pipe-table line such as `| 2-5 | Attack caster’s group |`, trimmed and without markup. An escaped
+ * pipe (`\|`) stays in its cell as a pipe.
+ */
+export function tableCells(line: string): string[] {
+  return line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/(?<!\\)\|$/, '')
+    .split(/(?<!\\)\|/)
+    .map((cell) => stripMarkup(cell.replace(/\\\|/g, '|')));
+}
+
+/** Pads each row with empty cells to the widest row, so every column has a cell in every row. */
+function squared(header: string[], rows: string[][]): { header: string[]; rows: string[][] } {
+  const width = Math.max(header.length, ...rows.map((row) => row.length));
+  const pad = (row: string[]) => [...row, ...Array.from({ length: width - row.length }, () => '')];
+  return { header: header.length === 0 ? [] : pad(header), rows: rows.map(pad) };
+}
+
+/** Whether a pipe-table line is the delimiter under the header, such as `| --- | :---: |`. */
+function isDelimiter(line: string): boolean {
+  const cells = tableCells(line);
+  return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell));
+}
+
+/**
+ * Groups prose lines into paragraphs and tables. A run of lines that start with `|` is a table: the first line is
+ * its header, and the delimiter line under it is dropped. Every other line, a heading or a stat line included, is a
+ * paragraph, because the text doesn't mark a heading.
+ *
+ * @param lines - The prose's lines, as `proseLines` returns them.
+ */
+export function proseBlocks(lines: readonly string[]): ProseBlock[] {
+  const blocks: ProseBlock[] = [];
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index] ?? '';
+    if (!isTableLine(line)) {
+      blocks.push({ kind: 'line', text: line });
+      index += 1;
+      continue;
+    }
+    const run: string[] = [];
+    while (index < lines.length && isTableLine(lines[index] ?? '')) {
+      run.push(lines[index] ?? '');
+      index += 1;
+    }
+    const [head = '', ...rest] = run;
+    // A run that opens with the delimiter has no header row.
+    const headless = isDelimiter(head);
+    const body = headless ? rest : rest[0] !== undefined && isDelimiter(rest[0]) ? rest.slice(1) : rest;
+    blocks.push({ kind: 'table', ...squared(headless ? [] : tableCells(head), body.map(tableCells)) });
+  }
+  return blocks;
+}
+
+/**
+ * The prose's lines before its first table, for a place that shows a summary and links to the whole text.
+ *
+ * @param lines - The prose's lines, as `proseLines` returns them.
+ */
+export function linesBeforeTable(lines: readonly string[]): { lines: string[]; cut: boolean } {
+  const at = lines.findIndex(isTableLine);
+  return at === -1 ? { lines: [...lines], cut: false } : { lines: lines.slice(0, at), cut: true };
+}
+
 export interface LabelledLine {
   label: string | null;
   text: string;
