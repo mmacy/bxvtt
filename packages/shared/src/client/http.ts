@@ -20,7 +20,9 @@ import type {
   CreateTableRequest,
   CreateUserResponse,
   DeclarationBody,
+  DeclarationCheck,
   DeclarationsState,
+  PreviewCandidate,
   PreviewCandidatesResult,
   DiceRollRequest,
   DiceRollResponse,
@@ -893,17 +895,36 @@ export class BxvttClient {
   }
 
   /**
-   * Asks which candidate declarations the session would accept beside the stored ones, without storing them.
+   * Asks bxapi to judge candidate declarations at each of their targets, beside the stored declarations, without
+   * storing anything.
    *
    * @param tableId - The table ID.
-   * @param candidates - A candidate declaration for each of some members who haven't declared, by member ID.
+   * @param candidates - The candidates, each for a declarer the user declares for.
    */
   previewCandidates(
     tableId: string,
-    candidates: Record<string, DeclarationBody>,
+    candidates: readonly PreviewCandidate[],
   ): Promise<PreviewCandidatesResult> {
     return this.request('POST', `/api/tables/${enc(tableId)}/game/declarations/preview`, {
       body: { candidates },
+    });
+  }
+
+  /**
+   * Previews one declaration in the whole plan, in place of the member's own, without storing it, and says whether
+   * the session would accept it and every saved declaration it accepted before.
+   *
+   * @param tableId - The table ID.
+   * @param memberId - A declarer the user declares for.
+   * @param declaration - The declaration.
+   */
+  checkDeclaration(
+    tableId: string,
+    memberId: string,
+    declaration: DeclarationBody,
+  ): Promise<DeclarationCheck> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/game/declarations/check`, {
+      body: { member_id: memberId, declaration },
     });
   }
 

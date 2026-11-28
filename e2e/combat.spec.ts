@@ -100,7 +100,7 @@ test.describe('encounters', () => {
   test('fleeing from hostile monsters starts a pursuit that the caller can keep running', async ({
     crew,
   }) => {
-    // With seed 2, three zombies that the referee brings in are hostile and give chase.
+    // With seed 2, three zombies that the referee brings in are hostile and pursue the party.
     const table = await combatTable(crew, { seed: 2 });
     const { sam, ann, ruth, tableId } = table;
     await send(ruth.client, tableId, {
@@ -117,14 +117,26 @@ test.describe('encounters', () => {
       .getByRole('list', { name: 'Encounter actions' })
       .getByRole('button', { name: 'Flee' })
       .click();
-    await sam.page
-      .getByRole('dialog', { name: 'Flee' })
-      .getByRole('option', { name: /^Run\b/ })
-      .click();
+    // bxapi's evade answers decide the menu. Nobody in the party carries rations, so Drop food is disabled with
+    // the reason in place of its description, and the party can still run or scatter its coins.
+    const menu = sam.page.getByRole('dialog', { name: 'Flee' });
+    const food = menu.getByRole('option', { name: /^Drop food\b/ });
+    await expect(food).toHaveAttribute('aria-disabled', 'true');
+    await expect(food).toContainText('No living party member carries food.');
+    await expect(food).not.toContainText('Tempt hungry pursuers with food.');
+    await expect(menu.getByRole('option', { name: /^Scatter coins\b/ })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await expect(menu.getByRole('option', { name: /^Scatter coins\b/ })).toContainText(
+      'Tempt clever pursuers with every coin.',
+    );
+    await menu.getByRole('option', { name: /^Run\b/ }).click();
 
     for (const actor of [sam, ann]) {
       const chase = encounterPanel(actor.page);
-      await expect(chase.getByRole('heading', { name: 'The zombies give chase' })).toBeVisible();
+      // No view field says which groups pursue, so the heading names none.
+      await expect(chase.getByRole('heading', { name: 'The party flees' })).toBeVisible();
       await expect(chase.getByText(/^The pursuers are \d+ feet behind$/)).toBeVisible();
     }
     await shot(sam.page, 'pursuit');
@@ -300,11 +312,17 @@ test.describe('battle', () => {
     await expect(declarationRow(ann.page, 'Flarg')).toContainText('Close in on the goblins');
     await expect(battleBoard(ann.page)).toContainText('1 of 4 declared');
 
-    // Ann opens Mazpar's choices. Her dagger is thrown, so the attack reads as a throw (D-301).
+    // bxapi judges Mazpar's dagger attack from 30 feet as a missile attack, so her quick action is a throw.
+    await expect(
+      declarationRow(ann.page, 'Mazpar').getByRole('button', { name: 'Throw a dagger at the goblins' }),
+    ).toBeVisible();
+    // Ann opens Mazpar's choices. The attack row reads as a throw too (D-301).
     await declarationRow(ann.page, 'Mazpar').getByRole('button', { name: 'Actions' }).click();
     const composer = ann.page.getByRole('region', { name: 'Declare for Mazpar' });
     await expect(composer.getByRole('radio', { name: 'Attack' })).toBeChecked();
-    await expect(composer.getByRole('button', { name: 'Throw: the goblins, 30 feet away' })).toBeVisible();
+    const throwRow = composer.getByRole('button', { name: 'Throw: the goblins, 30 feet away' });
+    await expect(throwRow).toBeVisible();
+    await expect(throwRow).toContainText('Throws a dagger.');
     await expect(composer).not.toContainText(/shoot/i);
     // She aims her magic missile at the second goblin instead.
     await composer
@@ -325,6 +343,16 @@ test.describe('battle', () => {
     // Clarence stands in the back rank with no missile weapon, so the board suggests that he holds (F-207), and Ann
     // sends him in by choice.
     await expect(clarence).toBeVisible();
+    // Clarence can't reach the goblins this round, so bxapi refuses every attack on them, and the row says so with
+    // a badge and can't be chosen.
+    await clarence
+      .getByRole('radiogroup', { name: 'What Clarence does this round' })
+      .getByRole('radio', { name: 'Attack' })
+      .click();
+    const unreachable = clarence.getByRole('button', { name: /: the goblins, 30 feet away$/ });
+    await expect(unreachable).toHaveAttribute('aria-disabled', 'true');
+    await expect(unreachable).toContainText('Too far');
+    await shot(ann.page, 'battle-too-far');
     await declareCloseIn(ann.page, 'Clarence', 'the goblins');
     await declaring(sam.page, () =>
       declarationRow(sam.page, 'Tinks')

@@ -11,6 +11,7 @@ import {
   useDeclarations,
   useEncounter,
   useFeed,
+  useIsYours,
   useParty,
   useReduceMotion,
   useRefereeLens,
@@ -20,6 +21,7 @@ import {
   useTableSettings,
   useTableStoreApi,
   useTextContext,
+  YoursBadge,
 } from '@/app';
 import {
   Avatar,
@@ -57,7 +59,13 @@ import {
 import { useCombatPeople, type CombatPeople } from './people';
 import { PlaybackStrip } from './PlaybackStrip';
 import { trackFromView, type TrackMember } from './playback';
-import { quickCandidates, useQuickActions, type QuickAction, type QuickAnswer } from './quick';
+import {
+  quickCandidates,
+  useQuickActions,
+  type QuickAction,
+  type QuickAnswer,
+  type QuickCandidate,
+} from './quick';
 import { RangeTrack } from './RangeTrack';
 import { MonsterRoster, RefereeActions } from './RefereeTools';
 import { useCombatUi } from './state';
@@ -96,9 +104,10 @@ export function useBattleQuickActions(enabled: boolean): QuickAnswer {
   const ctx = useTextContext();
   const people = useCombatPeople();
   const projection = currentProjection(declarations, revision);
-  const lists = useMemo(() => {
-    const result: Record<string, QuickAction[]> = {};
-    if (encounter === null) return result;
+  const { lists, gear } = useMemo(() => {
+    const result: Record<string, QuickCandidate[]> = {};
+    const gearOf: Record<string, MemberGear> = {};
+    if (encounter === null) return { lists: result, gear: gearOf };
     const declared = declarations?.declared ?? [];
     const backStab = stealthLists(encounter, projection).canBackStab;
     for (const member of party) {
@@ -108,15 +117,17 @@ export function useBattleQuickActions(enabled: boolean): QuickAnswer {
         !people.isMine(member.id)
       )
         continue;
-      result[member.id] = quickCandidates(member, encounter, memberGear(member, ctx), ctx, {
+      const gear = memberGear(member, ctx);
+      gearOf[member.id] = gear;
+      result[member.id] = quickCandidates(member, encounter, gear, {
         casts: memberCasts(member),
         canBackStab: backStab.includes(member.id),
       });
     }
-    return result;
+    return { lists: result, gear: gearOf };
   }, [encounter, party, declarations, projection, people, ctx]);
   const state = `${revision ?? ''}|${JSON.stringify(declarations?.declarations ?? {})}`;
-  return useQuickActions(lists, state, enabled && encounter !== null);
+  return useQuickActions(lists, gear, ctx, state, enabled && encounter !== null);
 }
 
 /** The icon of each kind of suggestion. */
@@ -507,6 +518,7 @@ function MemberRow({
   onDeclared,
 }: MemberRowProps) {
   const permission = useCanDeclare(member.id);
+  const isYours = useIsYours();
   const { declare, clear, pending } = useSendDeclaration();
   const repeat = useRepeatLastRound();
   const declarer = encounter.declarers.includes(member.id);
@@ -613,7 +625,11 @@ function MemberRow({
         <div className={styles.memberWho}>
           <span className={styles.memberName}>
             {member.name}
-            {!mine && owner && <span className={styles.memberOwner}>{owner.name}</span>}
+            {isYours(member.id) ? (
+              <YoursBadge />
+            ) : (
+              !mine && owner && <span className={styles.memberOwner}>{owner.name}</span>
+            )}
             {/* The view lists who is hiding, never whether the hide worked, and so does the board. During
                 playback the badge waits, so it never shows before the hide plays. */}
             {!playing && encounter.hiding.includes(member.id) && (

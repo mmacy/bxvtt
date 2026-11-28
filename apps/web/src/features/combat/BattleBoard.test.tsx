@@ -1,3 +1,4 @@
+import { contextFromPlayerView, describeRejection } from '@bxvtt/shared/text';
 import type { DeclarationsState, FeedEntry } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -7,14 +8,14 @@ import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/rend
 import { BattleBoard } from './BattleBoard';
 import { resetCombatMemory } from './memory';
 import { resetQuickActions } from './quick';
+import { acceptAll, judgeWith } from './judge.fixtures';
+import { resetJudgements } from './judge';
 import { resetCombatUi } from './state';
 
 function stubRules(api: FakeApi) {
   // bxapi's preview accepts every quick action unless a test says otherwise.
-  api.previewCandidates.mockImplementation(async (_tableId, candidates) => ({
-    revision: 0,
-    accepted: Object.keys(candidates),
-  }));
+  api.previewCandidates.mockImplementation(async (_tableId, candidates) => acceptAll(candidates));
+  api.checkDeclaration.mockResolvedValue({ revision: 0, accepted: true, unavailable: false });
   api.rules.mockImplementation(async (path: string) => {
     if (path === 'classes/cleric') return { id: 'cleric', abilities: [{ tag: 'turn_undead' }] } as never;
     if (path.startsWith('classes/')) return { id: path.slice(8), abilities: [] } as never;
@@ -32,6 +33,7 @@ beforeEach(() => {
   resetCombatMemory();
   resetCombatUi();
   resetQuickActions();
+  resetJudgements();
 });
 
 /**
@@ -248,15 +250,24 @@ describe('BattleBoard', () => {
       ],
     };
     let answer: () => void = () => undefined;
-    api.previewCandidates.mockImplementation(async () => {
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) => {
       await new Promise<void>((resolve) => (answer = resolve));
-      return { revision: 0, accepted: [] };
+      return judgeWith(candidates, () => ({ code: 'combat.attack.out_of_range' }));
     });
     renderWithTable(<BattleBoard />, { snapshot, api });
+    // Wren's shot with the sling is one candidate of one request, at the nearest group.
     await waitFor(() =>
-      expect(api.previewCandidates).toHaveBeenCalledWith(expect.any(String), {
-        'character-0002': { action: 'attack', target_group_id: 'group-0001' },
-      }),
+      expect(api.previewCandidates).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.arrayContaining([
+          {
+            member_id: 'character-0002',
+            declaration: { action: 'attack', weapon_id: 'sling' },
+            target_field: 'target_group_id',
+            target_ids: ['group-0001'],
+          },
+        ]),
+      ),
     );
     expect(within(row('Wren')).queryByRole('button', { name: /goblins/ })).not.toBeInTheDocument();
     await act(async () => answer());
@@ -275,7 +286,7 @@ describe('BattleBoard', () => {
     api.previewCandidates.mockImplementation(async (_tableId, candidates) => {
       calls += 1;
       if (calls > 1) await new Promise<void>((resolve) => (release = resolve));
-      return { revision: 0, accepted: Object.keys(candidates) };
+      return acceptAll(candidates);
     });
     const { user, store } = renderWithTable(<BattleBoard />, { snapshot, api });
     const quick = await within(row('Wren')).findByRole('button', { name: /goblins/ });
@@ -319,31 +330,245 @@ describe('BattleBoard', () => {
     expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, 'character-0002', { action: 'hold' });
   });
 
-  it('offers an attack on a group however far it stands, and leaves the reach to the preview', async () => {
-    const api = createFakeApi();
-    stubRules(api);
+  /** The battle fixture with Wren wielding a dagger, far behind the others. */
+  function farWren() {
     const snapshot = fixtureSnapshot('battle', 'player');
-    const encounter = snapshot.game?.view.encounter;
+    const view = snapshot.game?.view;
+    const encounter = view?.encounter;
     const group = encounter?.groups[0];
-    if (!encounter || !group) throw new Error('No group in the fixture.');
-    // Wren stands far behind the others, out of any reach the browser could work out.
+    const wren = view?.party.find((m) => m.id === 'character-0002');
+    if (!encounter || !group || !wren) throw new Error('No group in the fixture.');
     group.member_distance_feet['character-0002'] = 400;
     group.front_rank = [];
     encounter.advance_feet = { ...encounter.advance_feet, 'character-0002': -300 };
+    wren.inventory = {
+      ...wren.inventory,
+      wielded: [
+        {
+          instance_type: 'item',
+          template: { item_type: 'weapon', id: 'dagger', name: 'Dagger', qualities: ['melee', 'missile'] },
+          quantity: 1,
+        },
+      ],
+    };
+    return snapshot;
+  }
+
+  async function openAttack(user: ReturnType<typeof renderWithTable>['user']) {
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    const composer = screen.getByRole('region', { name: 'Declare for Wren' });
+    await user.click(within(composer).getByRole('radio', { name: 'Attack' }));
+    return composer;
+  }
+
+  it('offers the first attack the preview accepts at a group, and words it from the melee or missile answer', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = farWren();
+    // bxapi refuses Wren's attack from where she stands, and accepts a close that stops short and throws.
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
+      judgeWith(
+        candidates,
+        (c) =>
+          c.declaration.action === 'attack' && c.declaration.move !== 'close'
+            ? { code: 'combat.attack.out_of_range' }
+            : null,
+        'missile',
+      ),
+    );
+    api.declare.mockResolvedValue(snapshot.declarations as DeclarationsState);
+    const { user, store } = renderWithTable(<BattleBoard />, { snapshot, api });
+    const composer = await openAttack(user);
+    const close = await within(composer).findByRole('button', { name: /^Close in and throw: the goblins/ });
+    expect(close).not.toHaveAttribute('aria-disabled');
+    expect(close).toHaveAccessibleDescription('Closes in, then throws a dagger.');
+    await user.click(close);
+    expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, 'character-0002', {
+      action: 'attack',
+      weapon_id: 'dagger',
+      move: 'close',
+      target_group_id: 'group-0001',
+    });
+  });
+
+  it('marks a group the member can’t reach with Too far, and says why to a screen reader only', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = farWren();
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
+      judgeWith(candidates, () => ({
+        code: 'combat.attack.out_of_reach',
+        params: { character: 'character-0002', distance_feet: 400 },
+      })),
+    );
+    const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
+    const composer = await openAttack(user);
+    const tile = await within(composer).findByRole('button', { name: /^Close in and attack: the goblins/ });
+    await waitFor(() => expect(tile).toHaveAttribute('aria-disabled', 'true'));
+    expect(within(tile).getByText('Too far').closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(tile).toHaveAccessibleDescription(/Wren/);
+    expect(tile).not.toHaveTextContent(/Closes in/);
+  });
+
+  it('disables a group with the refusal’s text for any other refusal', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = farWren();
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
+      judgeWith(candidates, () => ({
+        code: 'battle.declaration.weapon_not_wielded',
+        params: { character: 'character-0002' },
+      })),
+    );
+    const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
+    const composer = await openAttack(user);
+    const tile = await within(composer).findByRole('button', { name: /: the goblins/ });
+    await waitFor(() => expect(tile).toHaveAttribute('aria-disabled', 'true'));
+    expect(within(tile).queryByText('Too far')).toBeNull();
+    expect(tile.textContent).toMatch(/Wren/);
+  });
+
+  it('keeps every group open when the preview fails', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = farWren();
+    api.previewCandidates.mockRejectedValue(new Error('down'));
+    const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
+    const composer = await openAttack(user);
+    await waitFor(() => expect(api.previewCandidates).toHaveBeenCalled());
+    expect(within(composer).getByRole('button', { name: /: the goblins/ })).not.toHaveAttribute(
+      'aria-disabled',
+    );
+  });
+
+  /** The battle fixture with Wren as a magic-user whose magic missile shoots three missiles. */
+  function missileCaster() {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('battle', 'player');
+    const view = snapshot.game?.view;
+    const wren = view?.party.find((m) => m.id === 'character-0002');
+    const goblins = view?.encounter?.groups[0]?.members ?? [];
+    if (!view || !wren || goblins.length < 2) throw new Error('The fixture needs two goblins.');
+    Object.assign(wren, {
+      class_id: 'magic_user',
+      spell_book: ['magic_missile'],
+      memorized_spells: [{ spell_id: 'magic_missile' }],
+      missile_counts: { magic_missile: 3 },
+    });
+    view.spell_names = { ...view.spell_names, magic_missile: 'Magic Missile' };
+    view.spell_modes = {
+      ...view.spell_modes,
+      magic_missile: [
+        {
+          key: 'missiles',
+          display_name: 'Missiles',
+          manual: false,
+          targeting: 'up_to_n',
+          min_targets: 1,
+          max_targets: null,
+          one_target_per_missile: true,
+          scroll_missile_count: 1,
+          accepts_cells: false,
+          target_group: 'none',
+        },
+      ],
+    };
+    api.fullCatalog.mockResolvedValue({
+      catalog: 'spells',
+      total: 1,
+      items: [
+        {
+          id: 'magic_missile',
+          name: 'Magic Missile',
+          spell_list: 'magic_user',
+          level: 1,
+          range: '150 feet',
+          duration: 'Instant',
+          intro: 'Missiles of force.',
+          modes: [
+            {
+              key: 'missiles',
+              display_name: 'Missiles',
+              prose: 'Missiles of force.',
+              effect: { kind: 'damage' },
+            },
+          ],
+        },
+      ],
+    } as never);
+    return { api, snapshot, view, goblins };
+  }
+
+  it('aims one picker per magic missile, each at the first goblin the preview accepts', async () => {
+    const { api, snapshot, goblins } = missileCaster();
+    const first = goblins[0]?.id ?? '';
+    // bxapi judges each goblin alone, so it counts too few missiles everywhere, and the first goblin is too far.
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
+      judgeWith(candidates, (c, target) =>
+        c.declaration.action !== 'cast'
+          ? null
+          : target === first
+            ? { code: 'magic.cast.out_of_range', params: { character: 'character-0002', target } }
+            : { code: 'magic.cast.target_count', params: { character: 'character-0002' } },
+      ),
+    );
     api.declare.mockResolvedValue(snapshot.declarations as DeclarationsState);
     const { user, store } = renderWithTable(<BattleBoard />, { snapshot, api });
     await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
-    await user.click(within(composer).getByRole('radio', { name: 'Attack' }));
-    const close = within(composer).getByRole('button', { name: /^Close in and attack: the goblins/ });
-    expect(close).not.toHaveAttribute('aria-disabled');
-    expect(composer).not.toHaveTextContent(/Out of (reach|range)/);
-    await user.click(close);
+    await user.click(within(composer).getByRole('radio', { name: 'Cast' }));
+    expect(await within(composer).findByText('Missiles')).toBeInTheDocument();
+    const pickers = within(composer).getAllByRole('combobox', { name: /^Missile \d$/ });
+    expect(pickers.map((p) => p.getAttribute('aria-label'))).toEqual(['Missile 1', 'Missile 2', 'Missile 3']);
+    const second = goblins[1]?.id ?? '';
+    const cast = await within(composer).findByRole('button', { name: /^Cast magic missile at 3 targets/i });
+    await waitFor(() => expect(cast).not.toHaveAttribute('aria-disabled'));
+    await user.click(cast);
     expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, 'character-0002', {
-      action: 'attack',
-      target_group_id: 'group-0001',
-      move: 'close',
+      action: 'cast',
+      spell_id: 'magic_missile',
+      spell_mode: 'missiles',
+      targets: [second, second, second],
     });
+  });
+
+  it('gives a missile option refused for another reason the refusal as its description', async () => {
+    const { api, snapshot, view, goblins } = missileCaster();
+    const first = goblins[0]?.id ?? '';
+    const invisible = {
+      code: 'battle.declaration.invisible_target',
+      params: { character: 'character-0002', target: first },
+    };
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
+      judgeWith(candidates, (c, target) =>
+        c.declaration.action === 'cast' && target === first ? invisible : null,
+      ),
+    );
+    const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    const composer = screen.getByRole('region', { name: 'Declare for Wren' });
+    await user.click(within(composer).getByRole('radio', { name: 'Cast' }));
+    const [picker] = await within(composer).findAllByRole('combobox', { name: /^Missile \d$/ });
+    if (!picker) throw new Error('No picker.');
+    await waitFor(() => expect(api.previewCandidates).toHaveBeenCalled());
+    await user.click(picker);
+    const options = await screen.findAllByRole('option');
+    const refused = options.find((o) => o.getAttribute('aria-disabled') === 'true');
+    expect(refused).toHaveTextContent(describeRejection(invisible, contextFromPlayerView(view)));
+  });
+
+  it("marks the viewer's own members Yours, a referee's seat included, and names other players", () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const player = renderWithTable(<BattleBoard />, { snapshot: fixtureSnapshot('battle', 'player'), api });
+    expect(within(row('Wren')).getByText('Yours')).toBeInTheDocument();
+    expect(within(row('Osric')).queryByText('Yours')).toBeNull();
+    player.unmount();
+    // The referee holds Osric's and Tamsin's seats.
+    renderWithTable(<BattleBoard />, { snapshot: fixtureSnapshot('battle', 'referee'), api });
+    expect(within(row('Osric')).getByText('Yours')).toBeInTheDocument();
+    expect(within(row('Wren')).queryByText('Yours')).toBeNull();
   });
 
   it('shows a refused declaration next to its member', () => {
@@ -650,8 +875,13 @@ describe('BattleBoard', () => {
     stubRules(api);
     const snapshot = withLists({ projection: { can_back_stab: ['character-0002'] } });
     api.declare.mockResolvedValue(snapshot.declarations as DeclarationsState);
+    // The goblins stand 30 feet off, within Wren's move, so bxapi accepts a back-stab only once she closes in.
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
+      judgeWith(candidates, (c) =>
+        c.declaration.move === 'close' ? null : { code: 'combat.attack.out_of_reach' },
+      ),
+    );
     const { user, store } = renderWithTable(<BattleBoard />, { snapshot, api });
-    // The goblins stand 30 feet off, within Wren's move, so she closes in to strike.
     const quick = await within(row('Wren')).findByRole('button', {
       name: 'Back-stab the goblins, closing in',
     });
@@ -677,39 +907,51 @@ describe('BattleBoard', () => {
     expect(within(row('Wren')).queryByRole('button', { name: /^Back-stab/ })).not.toBeInTheDocument();
   });
 
-  it("disables the Close in tile for a member already in melee, from the group's front rank", async () => {
+  it('judges the Close in tile with the preview, and disables it only on its refusal', async () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = withLists({ role: 'referee' });
-    const group = snapshot.game?.view.encounter?.groups[0];
-    if (!group) throw new Error('No group in the fixture.');
+    const view = snapshot.game?.view;
+    const group = view?.encounter?.groups[0];
+    if (!view || !group) throw new Error('No group in the fixture.');
+    // Wren already stands in the goblins' front rank. The client doesn't judge that: bxapi does.
     group.front_rank = ['character-0002'];
-    const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
+    const refusal = { code: 'battle.declaration.cannot_move', params: { character: 'character-0002' } };
+    let refuseClose = false;
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
+      judgeWith(candidates, (c) => (refuseClose && c.declaration.action === 'move' ? refusal : null)),
+    );
+    const { user, unmount } = renderWithTable(<BattleBoard />, { snapshot, api });
     await user.click(within(row('Wren')).getByRole('button', { name: /Declare for Wren|Actions/ }));
     let composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Move' }));
+    const open = await within(composer).findByRole('button', { name: /^Close in on/ });
+    await waitFor(() => expect(api.previewCandidates).toHaveBeenCalled());
+    expect(open).not.toHaveAttribute('aria-disabled');
+    expect(open).toHaveAccessibleDescription('Move toward them without attacking.');
+    unmount();
+    resetJudgements();
+    resetQuickActions();
+    refuseClose = true;
+    const second = renderWithTable(<BattleBoard />, { snapshot, api });
+    await second.user.click(within(row('Wren')).getByRole('button', { name: /Declare for Wren|Actions/ }));
+    composer = screen.getByRole('region', { name: 'Declare for Wren' });
+    await second.user.click(within(composer).getByRole('radio', { name: 'Move' }));
     const close = within(composer).getByRole('button', { name: /^Close in on/ });
-    expect(close).toHaveAttribute('aria-disabled', 'true');
-    expect(close).toHaveAccessibleDescription('Wren is already in melee with the goblins.');
+    await waitFor(() => expect(close).toHaveAttribute('aria-disabled', 'true'));
+    expect(close).toHaveAccessibleDescription(describeRejection(refusal, contextFromPlayerView(view)));
     const retreat = within(composer).getByRole('button', { name: 'Retreat' });
     expect(retreat).toHaveAccessibleDescription('Turn and run without attacking.');
     // The trade-places choice has a visible label, and its options are the members.
     const trade = within(composer).getByRole('combobox', { name: 'Trade places with' });
     expect(within(composer).getByText('Trade places with')).toBeVisible();
-    await user.click(trade);
+    await second.user.click(trade);
     expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual([
       'No one',
       'Brenna',
       'Osric',
       'Tamsin',
     ]);
-    await user.keyboard('{Escape}');
-    await user.click(within(row('Tamsin')).getByRole('button', { name: /Declare for Tamsin|Actions/ }));
-    composer = screen.getByRole('region', { name: 'Declare for Tamsin' });
-    await user.click(within(composer).getByRole('radio', { name: 'Move' }));
-    expect(within(composer).getByRole('button', { name: /^Close in on/ })).toHaveAccessibleDescription(
-      'Move toward them without attacking.',
-    );
   });
 
   it('gives the Hide tab one line that sets up the back-stab, without restating who may hide', async () => {

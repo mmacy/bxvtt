@@ -1133,3 +1133,8 @@
     animation: none;
   }
 }
+
+/* A position badge on a tile with no meta sits at the end of the title line. */
+.tileBadgeEnd {
+  margin-left: auto;
+}
