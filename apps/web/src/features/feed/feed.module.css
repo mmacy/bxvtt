@@ -24,6 +24,12 @@
   flex: 1;
 }
 
+.whose {
+  display: flex;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--border-hair) solid var(--color-border);
+}
+
 .search {
   display: grid;
   gap: var(--space-1);
@@ -877,4 +883,49 @@
   .newPill {
     animation: none;
   }
+}
+
+/* An engine roll in the Rolls view: the die or a dice icon, what was rolled, its outcome, and its dice. */
+.engineRoll {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 3px var(--space-1-5);
+}
+
+.engineRollLead {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--color-text-subtle);
+}
+
+.engineRollText {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.engineRollHead {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+}
+
+.engineRollLabel {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-strong);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.engineRollDetail {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
 }

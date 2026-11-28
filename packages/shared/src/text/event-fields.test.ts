@@ -643,9 +643,9 @@ describe('refusals of a battle declaration', () => {
     ).toBe('Tomas is 5 feet from Goblin 2, too far to attack in melee.');
     expect(
       rej('magic.cast.target_count', { character: 'character-0003', expected: 1, supplied: 3, mode: 'x' }),
-    ).toBe("Tomas' spell takes 1 target in this mode, but you chose 3.");
+    ).toBe("Tomas's spell takes 1 target in this mode, but you chose 3.");
     expect(rej('magic.cast.unknown_target', { character: 'character-0003', target: 'monster-0002' })).toBe(
-      "Tomas' target has fallen or isn't here.",
+      "Tomas's target has fallen or isn't here.",
     );
     expect(rej('battle.declaration.no_target', { character: 'character-0002', group: 'group-0001' })).toBe(
       'No targets remain in the goblins for Wren to strike.',
@@ -782,13 +782,19 @@ describe('creatures named as the table calls them', () => {
         'monster-0002': { label: 'robed corpse', label_plural: 'robed corpses', name: 'Robed corpse' },
       },
     });
-    expect(describeEvents([slain], later)[0]?.text).toBe('A robed corpse is slain.');
+    expect(describeEvents([slain], later)[0]?.text).toBe(
+      'The party defeats a robed corpse, worth 25 experience points.',
+    );
     const two = extendContextWithEntryNames(emptyContext(), {
       monsters: {
         'monster-0002': { label: 'robed corpse', label_plural: 'robed corpses', name: 'Robed corpse 2' },
       },
     });
-    expect(describeEvents([slain], two)[0]?.text).toBe('Robed corpse 2 is slain.');
+    // A list of defeats reads by kind and count, so the table name stays with the single line.
+    expect(describeEvent(slain, two).text).toBe('Robed corpse 2 is slain.');
+    expect(describeEvents([slain], two)[0]?.text).toBe(
+      'The party defeats a robed corpse, worth 25 experience points.',
+    );
   });
 
   it("keeps a referee's real name for an NPC, and the table name for a monster", () => {

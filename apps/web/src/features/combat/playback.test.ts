@@ -155,6 +155,33 @@ describe('buildBeats', () => {
     expect(hit?.roll).toEqual({ natural: 15, modifier: -1, total: 14, hit: true });
     expect(hit?.lines[0]?.text).toMatch(/Brenna hits/);
   });
+
+  it('names a group by how many were alive at each beat', () => {
+    const ctx = emptyContext();
+    ctx.groups['group-0001'] = { label: 'goblin', labelPlural: 'goblins', count: 1, size: 2 };
+    const moved = (distance: number) =>
+      p({
+        event_type: 'group_moved',
+        code: 'battle.group.moved',
+        group_id: 'group-0001',
+        distance_feet: distance,
+      });
+    const events = [
+      moved(10),
+      p({ event_type: 'death', code: 'combat.death.died', target_id: 'monster-0001' }),
+      moved(5),
+    ];
+    const beats = buildBeats(events, ctx, {
+      includeReferee: false,
+      lookup,
+      groupCounts: { alive: { 'group-0001': 2 }, monsterGroups: { 'monster-0001': 'group-0001' } },
+    });
+    const lines = beats.flatMap((beat) => beat.lines.map((line) => line.text));
+    expect(lines.filter((text) => text.includes('feet away'))).toEqual([
+      'The goblins are now 10 feet away.',
+      'The goblin is now 5 feet away.',
+    ]);
+  });
 });
 
 describe('the pace of a beat', () => {

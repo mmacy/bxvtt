@@ -3,8 +3,14 @@
  * pace each viewer can read and set, with pause, step, skip, and replay. Each viewer's playback is their own and
  * never holds up the table. With reduced motion, nothing plays by itself.
  */
-import type { GameEntry } from '@bxvtt/shared/protocol';
-import { describeGameEntry, extendContextWithEntryNames, idKind, type EventLine } from '@bxvtt/shared/text';
+import { memberTest, redactForPlayers, type GameEntry } from '@bxvtt/shared/protocol';
+import {
+  describeGameEntry,
+  entryGroupCounts,
+  extendContextWithEntryNames,
+  idKind,
+  type EventLine,
+} from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import {
@@ -198,11 +204,18 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
 
   const items = useMemo(
     () =>
-      entries.map((entry): PlaybackItem => {
-        const events = entry.events as AnyEvent[];
+      entries.map((original): PlaybackItem => {
         // The entry's own names label each monster by its group, even after a reload or once the encounter
         // has closed. The round's attacks and spells, and those labels, place each monster's numbers on its group.
-        const named = extendContextWithEntryNames(ctx, entry.names);
+        const named = extendContextWithEntryNames(ctx, original.names);
+        // A referee with the lens off reads a monster's roll as a player does: the outcome, without the numbers.
+        const entry: GameEntry = lens
+          ? original
+          : {
+              ...original,
+              ...redactForPlayers(original.events, original.messages, memberTest(Object.keys(named.members))),
+            };
+        const events = entry.events as AnyEvent[];
         const before = snapshotBefore(tableId, entry.revision);
         const pairs = new Map(monsterGroupsFromRound(events, declaredGroups(tableId)));
         const groups = before?.encounter?.groups ?? [];
@@ -220,7 +233,12 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
         const built =
           entry.command_type === 'parley'
             ? whole()
-            : buildBeats(events, named, { includeReferee: lens, messages: entry.messages, lookup: local });
+            : buildBeats(events, named, {
+                includeReferee: lens,
+                messages: entry.messages,
+                lookup: local,
+                groupCounts: entryGroupCounts(entry.names),
+              });
         const beats = built.length > 0 ? built : whole();
         const start = before ? trackFromView(before.encounter, before.party) : null;
         return {

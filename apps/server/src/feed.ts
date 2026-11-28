@@ -9,7 +9,14 @@ import type {
   SystemNoticeCode,
   User,
 } from '@bxvtt/shared/protocol';
-import { FeedQuery, LIMITS, parseRollCommand, PostFeedRequest } from '@bxvtt/shared/protocol';
+import {
+  FeedQuery,
+  LIMITS,
+  memberTest,
+  parseRollCommand,
+  PostFeedRequest,
+  redactForPlayers,
+} from '@bxvtt/shared/protocol';
 import { callBxapi } from './bxapi';
 import type { Context } from './context';
 import type { Row } from './db';
@@ -177,6 +184,17 @@ export class FeedStore {
       // An entry from before the server recorded names. Fill in what the server knows of its session now.
       const names = this.ctx.game.namesFor(str(row, 'table_id'), body.session_id, body.events);
       if (names !== undefined) body.names = names;
+    }
+    if (body.kind === 'game' && role !== 'referee') {
+      // A player's copy is redacted when it's written. An entry stored before the server left out the numbers
+      // behind a monster's roll still holds them, so they come out again as the entry is read.
+      const redacted = redactForPlayers(
+        body.events,
+        body.messages ?? body.events.map(() => ''),
+        memberTest(Object.keys(body.names?.members ?? {})),
+      );
+      body.events = redacted.events;
+      if (body.messages !== undefined) body.messages = redacted.messages;
     }
     return {
       seq: num(row, 'seq'),

@@ -110,9 +110,10 @@ async function bothAnswers(
     const start = ws.messages.length;
     const body = await send(target);
     await new Promise((resolve) => setTimeout(resolve, 150));
+    // Presence and the server's heartbeat arrive on their own clock, whichever request is running.
     const messages: ServerMessage[] = ws.messages
       .slice(start)
-      .filter((message) => message.type !== 'presence');
+      .filter((message) => message.type !== 'presence' && message.type !== 'heartbeat');
     return { text: withoutId({ body, messages }, target), body };
   };
   const first = await answer(hidden);

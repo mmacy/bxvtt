@@ -679,6 +679,14 @@ export interface EntryLabelLike {
   count?: number;
   /** For a group, the most it has had alive. */
   size?: number;
+  /** For a group, how many of it were alive before the command ran. */
+  count_before?: number;
+  /** For a monster, the group it was in before the command ran. */
+  group_id?: string;
+  /** For a monster with `group_id`, `true` when it was down before the command ran. */
+  defeated_before?: boolean;
+  /** For a monster that the command moved to a new group, the group it was in after the command. */
+  group_after?: string;
   /** For a monster, what the table called it in its encounter, such as `Goblin 2`. */
   name?: string;
 }
@@ -1063,6 +1071,16 @@ export function groupName(
   // A proper name takes no article: `Mag Corrie`, or `Mag's bodyguards` for several.
   if (isProperLabel(known.label)) return one === false ? known.labelPlural : known.label;
   return one === true ? `the ${known.label}` : `the ${known.labelPlural}`;
+}
+
+/**
+ * Whether an ID names a group of several creatures, so its name is a plural: a group the context knows with more
+ * than one, or a group it doesn't know, which reads as "the monsters". A party, a member, or a monster is one.
+ */
+export function isPluralGroup(id: string | null | undefined, ctx: TextContext): boolean {
+  if (!id || idKind(id) !== 'group') return false;
+  const known = ctx.groups[id];
+  return known === undefined || groupIsSingle(known) !== true;
 }
 
 /**

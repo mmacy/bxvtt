@@ -3,7 +3,7 @@
  * the reader, with repeats dropped, each line weighed by how much it matters to the story, and runs of battle
  * movement folded into one expandable line.
  */
-import type { GameEntry } from '@bxvtt/shared/protocol';
+import { memberTest, redactForPlayers, type GameEntry } from '@bxvtt/shared/protocol';
 import {
   describeGameEntry,
   extendContextWithEntryNames,
@@ -99,6 +99,21 @@ export function visibleEvents(entry: GameEntry, lens: boolean): GameEntry['event
   return entry.events.filter((event) => (event as { visibility?: string }).visibility !== 'referee');
 }
 
+/**
+ * An entry as the reader reads it. A referee with the lens on reads every number. Anyone else reads the numbers
+ * behind a monster's roll left out, through the redaction the server applies to a player's copy, so a referee
+ * with the lens off sees what a player sees. The server already sends a player that copy.
+ *
+ * @param entry - The game entry.
+ * @param lens - Whether the reader is a referee with the lens on.
+ * @param ctx - The text context, whose members are the party.
+ */
+export function readerEntry(entry: GameEntry, lens: boolean, ctx: TextContext): GameEntry {
+  if (lens) return entry;
+  const members = memberTest([...Object.keys(ctx.members), ...Object.keys(entry.names?.members ?? {})]);
+  return { ...entry, ...redactForPlayers(entry.events, entry.messages, members) };
+}
+
 const ROUND = /^Round (\d+) begins\.$/;
 
 /**
@@ -112,7 +127,11 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
   // The text layer narrates the whole entry with the names the server recorded and the member who acted. The
   // same names tell a party member from a monster when a line is weighed.
   const ctx = extendContextWithEntryNames(base, entry.names);
-  const described = describeGameEntry(entry, base, options.lens ? {} : { only: 'player' });
+  const described = describeGameEntry(
+    readerEntry(entry, options.lens, ctx),
+    base,
+    options.lens ? {} : { only: 'player' },
+  );
   let headline: string | null = null;
   const lines: NarratedLine[] = [];
   described.forEach((line, index) => {

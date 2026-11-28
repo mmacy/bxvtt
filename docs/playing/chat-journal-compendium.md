@@ -38,7 +38,7 @@ To build rolls with buttons instead of typing formulas, select **Dice tray**:
 
 ### Filter and search the feed
 
-Use the segmented bar at the top of the feed to view **All**, **Chat**, **Rolls**, or **Game** entries (referees with the referee lens on also have a **Hidden from players** filter, shown as an eye icon, for secret rolls and referee events). Select **Search feed** to filter loaded messages by text, or scroll to the top and select **Load older entries** to page backward through earlier history.
+Use the segmented bar at the top of the feed to view **All**, **Chat**, **Rolls**, or **Game** entries (referees with the referee lens on also have a **Hidden from players** filter, shown as an eye icon, for secret rolls and referee events). **Rolls** lists every roll you can see: the rolls people make with `/roll` or the dice tray, and each roll the game makes, such as an attack, damage, a saving throw, or initiative, under the round or action it belongs to. A player sees a monster's roll by its outcome, such as **Hit** or **Saved**, and the referee also sees its dice. Under **Rolls**, choose **Yours** to list only your own rolls and the rolls for the characters you play now, or, for a referee, the rolls for the monsters and the rolls only the referee sees. Select **Search feed** to filter loaded messages by text, or scroll to the top and select **Load older entries** to page backward through earlier history.
 
 ## Track quests, chronicle entries, and shared notes
 

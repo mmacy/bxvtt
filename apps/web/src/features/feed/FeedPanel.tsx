@@ -1,6 +1,8 @@
 import type { FeedEntry } from '@bxvtt/shared/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  useGame,
+  useIsReferee,
   usePreferences,
   useFeed,
   useMembers,
@@ -26,6 +28,7 @@ import {
   type SegmentedOption,
 } from '@/ui';
 import { buildRows, estimateRowHeight, RowCache, type FeedFilter, type FeedRow } from './model/rows';
+import { rollLister, type RollsWhose } from './model/rolls';
 import { readLastSeen, writeLastSeen } from './model/storage';
 import { announcementFor } from './announce';
 import { usePageVisible } from './usePageVisible';
@@ -56,6 +59,11 @@ const FILTER_EMPTY: Record<FeedFilter, { title: string; description: string }> =
   },
 };
 
+const WHOSE_OPTIONS: SegmentedOption[] = [
+  { value: 'everyone', label: 'Everyone' },
+  { value: 'yours', label: 'Yours' },
+];
+
 const getKey = (row: FeedRow) => row.key;
 const renderRow = (row: FeedRow) => <FeedRowView row={row} />;
 
@@ -72,6 +80,9 @@ export function FeedPanel() {
   const selfId = me?.id ?? null;
 
   const [filter, setFilter] = useState<FeedFilter>('all');
+  const [whose, setWhose] = useState<RollsWhose>('everyone');
+  const referee = useIsReferee();
+  const seats = useGame()?.seats;
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [atBottom, setAtBottom] = useState(true);
@@ -140,6 +151,13 @@ export function FeedPanel() {
     (entry: FeedEntry) => searchText(entry, { ctx, lens, nameOf }),
     [ctx, lens, nameOf],
   );
+  // The engine rolls of each game entry, worked out once per entry while the reader stays the same.
+  const rollsOf = useMemo(
+    () => rollLister(ctx, lens, whose, { userId: selfId, referee, seats: seats ?? [] }),
+    [ctx, lens, whose, selfId, referee, seats],
+  );
+  const showRolls = activeFilter === 'rolls';
+
   const [rowCache] = useState(() => new RowCache());
   const rows = useMemo(() => {
     const built = buildRows(feed, {
@@ -150,9 +168,11 @@ export function FeedPanel() {
       textOf,
       unreadAfter,
       now: new Date(),
+      whose,
+      rollsOf,
     });
     return rowCache.reuse(built);
-  }, [rowCache, feed, selfId, lens, activeFilter, searchOpen, query, textOf, unreadAfter]);
+  }, [rowCache, feed, selfId, lens, activeFilter, searchOpen, query, textOf, unreadAfter, whose, rollsOf]);
 
   const view: FeedView = useMemo(
     () => ({
@@ -161,11 +181,12 @@ export function FeedPanel() {
       ctx,
       query: searchOpen ? query : '',
       hiddenOnly: activeFilter === 'hidden',
+      rollsOf: showRolls ? rollsOf : null,
       nameOf,
       memberOf,
       animate,
     }),
-    [selfId, lens, ctx, searchOpen, query, activeFilter, nameOf, memberOf, animate],
+    [selfId, lens, ctx, searchOpen, query, activeFilter, showRolls, rollsOf, nameOf, memberOf, animate],
   );
 
   // Start at the unread divider when there is one, and go back to it when the feed is shown again.
@@ -234,6 +255,13 @@ export function FeedPanel() {
           ? `No loaded entries match “${query.trim()}”. Load older entries to search further back.`
           : `No feed entries match “${query.trim()}”.`,
       };
+    } else if (activeFilter === 'rolls' && whose === 'yours') {
+      empty = {
+        title: 'None of your rolls yet',
+        description: referee
+          ? 'Rolls you make and rolls for the monsters show here.'
+          : 'Rolls you make and rolls for your characters show here.',
+      };
     } else if (activeFilter !== 'all') {
       empty = FILTER_EMPTY[activeFilter];
     } else {
@@ -284,6 +312,17 @@ export function FeedPanel() {
             }}
           />
         </div>
+        {showRolls && (
+          <div className={styles.whose}>
+            <SegmentedControl
+              aria-label="Whose rolls"
+              size="sm"
+              options={WHOSE_OPTIONS}
+              value={whose}
+              onValueChange={(value) => setWhose(value as RollsWhose)}
+            />
+          </div>
+        )}
         {searchOpen && (
           <div className={styles.search}>
             <SearchInput

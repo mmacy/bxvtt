@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { memberTest, redactForPlayers, type GameEvent } from '../protocol';
 import {
   commandFieldOptionLabel,
   commandFieldText,
@@ -147,13 +148,13 @@ describe('rejections', () => {
     [
       'magic.cast.unknown_target',
       { character: 'character-0002', target: 'monster-0099' },
-      "Tomas' target has fallen or isn't here.",
+      "Tomas's target has fallen or isn't here.",
     ],
     ['magic.cast.unknown_target', { target: 'monster-0099' }, "That target has fallen or isn't here."],
     [
       'items.use.unknown_target',
       { character: 'character-0002', target: 'monster-0099' },
-      "Tomas' target isn't here.",
+      "Tomas's target isn't here.",
     ],
     ['items.use.unknown_target', { target: 'monster-0099' }, "That target isn't here."],
     [
@@ -378,7 +379,7 @@ describe('events', () => {
     const lines = describeEvents([{ ...hit, defender_id: 'monster-0007' }, defeated], emptyContext());
     expect(lines.map((line) => line.text)).toEqual([
       'A party member hits a skeleton with a sword.',
-      'A skeleton is slain.',
+      'The party defeats a skeleton, worth 10 experience points.',
     ]);
     expect(extendContextWithEvents(emptyContext(), [defeated]).monsters['monster-0007']?.label).toBe(
       'skeleton',
@@ -1117,5 +1118,72 @@ describe('the event fields of osrlib 2.12, and the events stored before them', (
     expect(itemName('valuable-0001', extendContextWithEvents(ctx, [sold]))).toBe(
       itemName('valuable-0001', ctx),
     );
+  });
+});
+
+describe('the defeats that close an encounter (D-3)', () => {
+  const defeat = (monster_id: string, outcome: string, xp: number) => ({
+    event_type: 'monster_defeated',
+    code: 'battle.monster.defeated',
+    visibility: 'player',
+    monster_id,
+    template_id: 'goblin',
+    outcome,
+    xp,
+  });
+
+  it('reads the slain as one line and the routed as another, by kind and count', () => {
+    const lines = describeEvents(
+      [
+        { event_type: 'battle_ended', code: 'battle.ended.victory', visibility: 'player' },
+        defeat('monster-0001', 'slain', 5),
+        defeat('monster-0002', 'slain', 5),
+        defeat('monster-0003', 'routed', 5),
+      ],
+      emptyContext(),
+    );
+    expect(lines.map((line) => [line.text, line.detail])).toEqual([
+      ['The party wins the battle.', undefined],
+      ['The party defeats 2 goblins, worth 10 experience points.', undefined],
+      ['The party drives off a goblin, worth 5 experience points.', undefined],
+    ]);
+  });
+
+  it('names each kind in a mixed run, and a monster the reader has no name for', () => {
+    const ctx = emptyContext();
+    ctx.monsters['monster-0004'] = { label: 'orc', labelPlural: 'orcs', tableName: 'Orc' };
+    const lines = describeEvents(
+      [
+        defeat('monster-0001', 'slain', 5),
+        { ...defeat('monster-0004', 'slain', 10), template_id: 'orc' },
+        defeat('monster-0002', 'slain', 5),
+        { ...defeat('monster-0009', 'slain', 0), template_id: 'adventure:robed_thing' },
+      ],
+      ctx,
+    );
+    expect(lines.map((line) => line.text)).toEqual([
+      'The party defeats 2 goblins, an orc, and a monster, worth 20 experience points.',
+    ]);
+  });
+
+  it("ends a player's line after the monsters, because the experience value gives away Hit Dice", () => {
+    const run = [
+      defeat('monster-0001', 'slain', 5),
+      defeat('monster-0002', 'slain', 5),
+      defeat('monster-0003', 'routed', 5),
+    ];
+    const player = redactForPlayers(run as unknown as GameEvent[], [], memberTest([])).events;
+    expect(player.some((event) => 'xp' in event)).toBe(false);
+    expect(
+      describeEvents(player, emptyContext()).map((line) => [line.text, line.detail, line.amount]),
+    ).toEqual([
+      ['The party defeats 2 goblins.', undefined, undefined],
+      ['The party drives off a goblin.', undefined, undefined],
+    ]);
+    expect(describeEvent(player[0] as GameEvent, emptyContext()).detail).toBeUndefined();
+    expect(describeEvents(run, emptyContext()).map((line) => line.text)).toEqual([
+      'The party defeats 2 goblins, worth 10 experience points.',
+      'The party drives off a goblin, worth 5 experience points.',
+    ]);
   });
 });

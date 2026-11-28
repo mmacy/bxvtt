@@ -14,6 +14,7 @@ export * from './game';
 export * from './health';
 export * from './notes';
 export * from './problems';
+export * from './redact';
 export * from './rejoin';
 export * from './rules';
 export * from './rulesets';

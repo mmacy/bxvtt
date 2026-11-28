@@ -22,6 +22,9 @@ export interface DieProps {
   style?: CSSProperties;
 }
 
+/** The largest size, in pixels, that draws as a small die. */
+const SMALL_DIE = 32;
+
 function crayon(color: string | undefined): string | undefined {
   if (!color) return undefined;
   return isPlayerColorId(color) ? playerColorHex(color) : color;
@@ -46,7 +49,11 @@ function SingleDie({
   const text = blank ? (sides === 6 ? '' : `d${sides}`) : label;
   // Underline 6 and 9 so they read correctly on dice that can show both.
   const underline = (label === '6' || label === '9') && sides !== 6;
-  const fontSize = blank ? g.label.size * 0.5 : text.length > 1 ? g.label.size * 0.82 : g.label.size;
+  // A small die, such as the 24 px die of a feed row, draws its numeral larger and with a thinner outline, so it
+  // still reads at that size.
+  const small = size <= SMALL_DIE;
+  const base = blank ? g.label.size * 0.5 : text.length > 1 ? g.label.size * 0.82 : g.label.size;
+  const fontSize = small && !blank ? base * 1.2 : base;
   return (
     <svg
       viewBox="-4 -4 108 108"
@@ -72,7 +79,7 @@ function SingleDie({
           textAnchor="middle"
           dominantBaseline="central"
           fontSize={fontSize}
-          className={cx(styles.numeral, blank && styles.blankLabel)}
+          className={cx(styles.numeral, small && styles.smallNumeral, blank && styles.blankLabel)}
         >
           {text}
         </text>

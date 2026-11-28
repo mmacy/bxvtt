@@ -1,7 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { GameEntry, GameState } from '@bxvtt/shared/protocol';
-import { describeEvent, describeEvents, emptyContext, extendContextWithEntryNames } from '@bxvtt/shared/text';
+import {
+  describeEvent,
+  describeEvents,
+  describeGameEntry,
+  emptyContext,
+  extendContextWithEntryNames,
+} from '@bxvtt/shared/text';
 import { findRepoRoot } from '../src/config';
 import type { TestServer, TestUser } from './helpers';
 import { createCharacter, createTable, createUser, findRefereeData, startServer } from './helpers';
@@ -95,7 +101,7 @@ describe('names on feed entries', () => {
     for (const entry of entries) {
       for (const monsterId of monsterIdsIn(entry)) {
         // Two goblins: each has its group's label and its number in the encounter, from the player view.
-        expect(entry.names?.monsters[monsterId]).toEqual({
+        expect(entry.names?.monsters[monsterId]).toMatchObject({
           label: 'goblin',
           label_plural: 'goblins',
           name: monsterId === 'monster-0001' ? 'Goblin 1' : 'Goblin 2',
@@ -125,8 +131,51 @@ describe('names on feed entries', () => {
     const backfilled = await battleEntries(alice, tableId);
     // The server still knows the members and each monster's label. The groups of an encounter that has ended,
     // which only an entry written at the time holds, are gone.
-    const known = (entry: GameEntry) => ({ members: entry.names?.members, monsters: entry.names?.monsters });
+    // The group each monster was in before a command, which only an entry written at the time holds, is gone too.
+    const known = (entry: GameEntry) => ({
+      members: entry.names?.members,
+      monsters: Object.fromEntries(
+        Object.entries(entry.names?.monsters ?? {}).map(([id, { group_id: _group, ...label }]) => [
+          id,
+          label,
+        ]),
+      ),
+    });
     expect(backfilled.map(known)).toEqual(entries.map(known));
+  });
+
+  it('names a group by how many were alive at each event of the round', async () => {
+    const tableId = await table('builtin-barrow', 13);
+    await alice.client.sendCommand(tableId, { command_type: 'enter_dungeon', dungeon_id: 'barrow' });
+    await referee.client.sendCommand(tableId, {
+      command_type: 'spawn_monsters',
+      template_id: 'goblin',
+      count_fixed: 2,
+      distance_feet: 30,
+    });
+    const engaged = await alice.client.sendCommand(tableId, { command_type: 'engage_battle' });
+    const group = engaged.game.view.encounter?.groups[0];
+    expect(group?.count).toBe(2);
+    if (group === undefined) return;
+    // The first two in the marching order close in and attack. The others hold.
+    const declarers = engaged.game.view.encounter?.declarers ?? [];
+    for (const [index, memberId] of declarers.entries()) {
+      await alice.client.declare(
+        tableId,
+        memberId,
+        index < 2 ? { action: 'attack', target_group_id: group.id, move: 'close' } : { action: 'hold' },
+      );
+    }
+    const [entry] = await battleEntries(alice, tableId);
+    expect(entry).toBeDefined();
+    if (entry === undefined) return;
+    // Both goblins close to 10', and Goblin 1 dies later in the round.
+    expect(entry.names?.groups[group.id]).toMatchObject({ count: 1, size: 2, count_before: 2 });
+    expect(entry.names?.monsters['monster-0001']?.group_id).toBe(group.id);
+    const lines = describeGameEntry(entry, emptyContext(), { only: 'player' }).map((line) => line.text);
+    expect(lines).toContain('The goblins are now 10 feet away.');
+    expect(lines).toContain('Goblin 1 dies.');
+    expect(lines.indexOf('The goblins are now 10 feet away.')).toBeLessThan(lines.indexOf('Goblin 1 dies.'));
   });
 
   it('stores the label players see for a disguised monster, never its true name', async () => {

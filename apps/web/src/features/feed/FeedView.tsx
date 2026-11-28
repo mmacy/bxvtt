@@ -1,7 +1,8 @@
-import type { Member } from '@bxvtt/shared/protocol';
+import type { GameEntry, Member } from '@bxvtt/shared/protocol';
 import type { TextContext } from '@bxvtt/shared/text';
 import { createContext, useContext, type ReactNode } from 'react';
 import type { MarkupNode } from './model/markup';
+import type { EngineRoll } from './model/rolls';
 import styles from './feed.module.css';
 
 /** What every feed row needs to know about the reader and the table. */
@@ -14,6 +15,11 @@ export interface FeedView {
   query: string;
   /** Show only what players can't see. */
   hiddenOnly: boolean;
+  /**
+   * In the Rolls filter, the engine rolls a game entry lists, already narrowed to the reader's for "Yours". A game
+   * entry then shows these rows in place of its lines. `null` in every other filter.
+   */
+  rollsOf: ((entry: GameEntry) => readonly EngineRoll[]) | null;
   nameOf: (userId: string | null | undefined) => string;
   memberOf: (userId: string | null | undefined) => Member | null;
   /** Whether a roll arrived while the reader watched, so it should tumble. */
