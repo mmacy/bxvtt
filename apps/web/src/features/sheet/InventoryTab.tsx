@@ -1,6 +1,6 @@
 import type { MemberView, SpellModeView } from '@bxvtt/shared/bxapi';
 import { capitalizeFirst, count, creatureNames, groupName, spellName } from '@bxvtt/shared/text';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   useCanControlMember,
   useEncounter,
@@ -122,6 +122,9 @@ export function InventoryTab({ member, model }: TabProps) {
   const here = useHere();
   const [transfer, setTransfer] = useState<{ mode: 'give' | 'drop'; entryKey: string | null } | null>(null);
   const [using, setUsing] = useState<InventoryEntry | null>(null);
+  // Using, giving, or dropping the last of an item removes the row whose menu opened the dialog, so focus returns
+  // to the pack's heading.
+  const packHeading = useRef<HTMLHeadingElement>(null);
 
   const lights = (view?.effects ?? []).filter((e) => e.character_id === member.id && e.kind === 'light');
   const anyAction = [equip, unequip, give, drop, use, light, extinguish].some((c) => c.legal !== null);
@@ -348,7 +351,7 @@ export function InventoryTab({ member, model }: TabProps) {
 
       <section className={styles.section} aria-labelledby="inv-pack">
         <div className={styles.sectionHeader}>
-          <h3 id="inv-pack" className={styles.sectionTitle}>
+          <h3 id="inv-pack" ref={packHeading} tabIndex={-1} className={styles.sectionTitle}>
             Pack
           </h3>
           <span className={styles.itemActions}>
@@ -409,10 +412,18 @@ export function InventoryTab({ member, model }: TabProps) {
           member={member}
           model={model}
           initialKey={transfer.entryKey}
+          returnFocus={packHeading}
           onClose={() => setTransfer(null)}
         />
       )}
-      {using && <UseItemDialog member={member} entry={using} onClose={() => setUsing(null)} />}
+      {using && (
+        <UseItemDialog
+          member={member}
+          entry={using}
+          returnFocus={packHeading}
+          onClose={() => setUsing(null)}
+        />
+      )}
     </div>
   );
 }
@@ -422,11 +433,13 @@ interface TransferProps {
   member: MemberView;
   model: SheetModel;
   initialKey: string | null;
+  /** Where focus goes when the dialog's action removed the row that opened it. */
+  returnFocus: RefObject<HTMLElement | null>;
   onClose: () => void;
 }
 
 /** Gives items and coins to another member, or drops them on the party's cell. */
-function TransferDialog({ mode, member, model, initialKey, onClose }: TransferProps) {
+function TransferDialog({ mode, member, model, initialKey, returnFocus, onClose }: TransferProps) {
   const party = useParty();
   const { send, pending } = useSendCommand();
   const recipients = party.filter((m) => m.id !== member.id);
@@ -484,6 +497,7 @@ function TransferDialog({ mode, member, model, initialKey, onClose }: TransferPr
         if (!open) onClose();
       }}
       title={title}
+      returnFocus={returnFocus}
       description={
         mode === 'give'
           ? 'Choose items or coins to hand to another party member.'
@@ -604,10 +618,13 @@ const NO_MODES: readonly SpellModeView[] = [];
 function UseItemDialog({
   member,
   entry,
+  returnFocus,
   onClose,
 }: {
   member: MemberView;
   entry: InventoryEntry;
+  /** Where focus goes when reading or using the item removed its row. */
+  returnFocus: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
   const party = useParty();
@@ -681,6 +698,7 @@ function UseItemDialog({
         if (!open) onClose();
       }}
       title={title}
+      returnFocus={returnFocus}
       size="md"
       footer={
         <>
@@ -739,6 +757,7 @@ function UseItemDialog({
             plan={plan}
             options={options}
             targets={targets}
+            chosen={chosen}
             onChange={setChosen}
             affects={member.name}
           />

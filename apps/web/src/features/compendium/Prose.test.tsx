@@ -31,4 +31,17 @@ describe('Prose', () => {
     expect(screen.getByText('Subject Behaviour').tagName).toBe('P');
     expect(screen.queryByText(/---/)).toBeNull();
   });
+
+  it('sets a table with no header row without column headers', () => {
+    render(<Prose text={'| --- | --- |\n| 2-5 | Snore |'} />);
+    const region = screen.getByRole('region', { name: 'Table' });
+    expect(within(region).queryAllByRole('columnheader')).toHaveLength(0);
+    expect(within(region).getByRole('rowheader', { name: '2-5' })).toBeInTheDocument();
+  });
+
+  it('shows markup in the text as text', () => {
+    const { container } = render(<Prose text={'<img src=x onerror=alert(1)>\n| <b>a</b> | b |'} />);
+    expect(container.querySelector('img, b')).toBeNull();
+    expect(screen.getByText('<img src=x onerror=alert(1)>')).toBeInTheDocument();
+  });
 });

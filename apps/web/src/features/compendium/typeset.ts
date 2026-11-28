@@ -47,14 +47,24 @@ function isTableLine(line: string): boolean {
   return line.trimStart().startsWith('|');
 }
 
-/** The cells of a pipe-table line such as `| 2-5 | Attack caster’s group |`, trimmed and without markup. */
+/**
+ * The cells of a pipe-table line such as `| 2-5 | Attack caster’s group |`, trimmed and without markup. An escaped
+ * pipe (`\|`) stays in its cell as a pipe.
+ */
 export function tableCells(line: string): string[] {
   return line
     .trim()
     .replace(/^\|/, '')
-    .replace(/\|$/, '')
-    .split('|')
-    .map((cell) => stripMarkup(cell));
+    .replace(/(?<!\\)\|$/, '')
+    .split(/(?<!\\)\|/)
+    .map((cell) => stripMarkup(cell.replace(/\\\|/g, '|')));
+}
+
+/** Pads each row with empty cells to the widest row, so every column has a cell in every row. */
+function squared(header: string[], rows: string[][]): { header: string[]; rows: string[][] } {
+  const width = Math.max(header.length, ...rows.map((row) => row.length));
+  const pad = (row: string[]) => [...row, ...Array.from({ length: width - row.length }, () => '')];
+  return { header: header.length === 0 ? [] : pad(header), rows: rows.map(pad) };
 }
 
 /** Whether a pipe-table line is the delimiter under the header, such as `| --- | :---: |`. */
@@ -86,8 +96,10 @@ export function proseBlocks(lines: readonly string[]): ProseBlock[] {
       index += 1;
     }
     const [head = '', ...rest] = run;
-    const body = rest[0] !== undefined && isDelimiter(rest[0]) ? rest.slice(1) : rest;
-    blocks.push({ kind: 'table', header: tableCells(head), rows: body.map(tableCells) });
+    // A run that opens with the delimiter has no header row.
+    const headless = isDelimiter(head);
+    const body = headless ? rest : rest[0] !== undefined && isDelimiter(rest[0]) ? rest.slice(1) : rest;
+    blocks.push({ kind: 'table', ...squared(headless ? [] : tableCells(head), body.map(tableCells)) });
   }
   return blocks;
 }

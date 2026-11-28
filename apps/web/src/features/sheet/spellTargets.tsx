@@ -55,7 +55,8 @@ export function targetOptions(
 
 /**
  * The targets to send, from what the player chose. A choice the options no longer offer, such as the cell after a
- * switch to a usage that works only on creatures, is dropped. Each missile picker starts on the first option.
+ * switch to a usage that works only on creatures, is dropped. Each missile picker starts empty, because outside a
+ * battle the first option is a party member.
  */
 export function chosenTargets(
   plan: TargetPlan,
@@ -70,9 +71,7 @@ export function chosenTargets(
     case 'one':
       return offered(chosen[0]) ? [chosen[0]] : [];
     case 'missiles':
-      return Array.from({ length: plan.count }, (_, i) =>
-        offered(chosen[i]) ? chosen[i] : options[0]?.value,
-      ).filter((value): value is string => value !== undefined);
+      return chosen.slice(0, plan.count).filter(offered);
     case 'many':
       return chosen.filter(offered);
   }
@@ -89,6 +88,7 @@ export function SpellTargets({
   plan,
   options,
   targets,
+  chosen,
   onChange,
   affects,
 }: {
@@ -96,6 +96,8 @@ export function SpellTargets({
   options: readonly TargetOption[];
   /** The targets as `chosenTargets` returns them. */
   targets: readonly string[];
+  /** What the player chose, by picker, which the missile pickers show. */
+  chosen: readonly string[];
   onChange: (targets: string[]) => void;
   /** Who a usage that takes no target affects, such as the caster's name. */
   affects: string;
@@ -123,9 +125,14 @@ export function SpellTargets({
               key={i}
               size="sm"
               aria-label={`Missile ${i + 1}`}
-              value={targets[i] ?? ''}
-              onValueChange={(value) => onChange(targets.map((t, at) => (at === i ? value : t)))}
+              value={options.some((o) => o.value === chosen[i]) ? (chosen[i] ?? '') : ''}
+              onValueChange={(value) =>
+                onChange(
+                  Array.from({ length: plan.count }, (_, at) => (at === i ? value : (chosen[at] ?? ''))),
+                )
+              }
               options={[...options]}
+              placeholder="Choose a target"
             />
           ))}
         </fieldset>

@@ -209,6 +209,40 @@ describe('proseBlocks', () => {
   });
 });
 
+describe('proseBlocks with malformed tables', () => {
+  it('keeps an escaped pipe inside its cell', () => {
+    expect(proseBlocks(['| Roll | Result |', '| --- | --- |', '| 1 | Left \\| right |'])).toEqual([
+      { kind: 'table', header: ['Roll', 'Result'], rows: [['1', 'Left | right']] },
+    ]);
+  });
+
+  it('pads ragged rows to the widest row', () => {
+    expect(proseBlocks(['| a | b |', '| --- | --- |', '| 1 |', '| 2 | 3 | 4 |'])).toEqual([
+      {
+        kind: 'table',
+        header: ['a', 'b', ''],
+        rows: [
+          ['1', '', ''],
+          ['2', '3', '4'],
+        ],
+      },
+    ]);
+  });
+
+  it('reads a run that opens with the delimiter as a table with no header', () => {
+    expect(proseBlocks(['Before.', '| --- | --- |', '| 1 | 2 |'])).toEqual([
+      { kind: 'line', text: 'Before.' },
+      { kind: 'table', header: [], rows: [['1', '2']] },
+    ]);
+  });
+
+  it('leaves a sentence with a pipe in it a paragraph', () => {
+    expect(proseBlocks(['Roll 1d6 | 1d8 for damage.'])).toEqual([
+      { kind: 'line', text: 'Roll 1d6 | 1d8 for damage.' },
+    ]);
+  });
+});
+
 describe('linesBeforeTable', () => {
   it('stops at the first table and says it did', () => {
     expect(linesBeforeTable(['One.', 'Two.', '| a |', '| --- |', 'Three.'])).toEqual({

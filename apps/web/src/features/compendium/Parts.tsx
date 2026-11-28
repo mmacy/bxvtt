@@ -61,17 +61,19 @@ export function Inline({ items, separator = ', ' }: { items: readonly ReactNode[
 /** A pipe table from catalog prose, with its first column as row headers. */
 function ProseTable({ header, rows }: { header: readonly string[]; rows: readonly string[][] }) {
   return (
-    <ScrollTable label={`Table: ${header.join(', ')}`}>
+    <ScrollTable label={header.length > 0 ? `Table: ${header.join(', ')}` : 'Table'}>
       <table className={styles.ruleTable}>
-        <thead>
-          <tr>
-            {header.map((cell, index) => (
-              <th key={index} scope="col">
-                {cell}
-              </th>
-            ))}
-          </tr>
-        </thead>
+        {header.length > 0 && (
+          <thead>
+            <tr>
+              {header.map((cell, index) => (
+                <th key={index} scope="col">
+                  {cell}
+                </th>
+              ))}
+            </tr>
+          </thead>
+        )}
         <tbody>
           {rows.map((row, rowIndex) => (
             <tr key={rowIndex}>

@@ -365,14 +365,14 @@
 .ruleTable tbody th {
   position: sticky;
   left: 0;
-  background: var(--color-paper);
+  background: var(--color-surface-1);
   color: var(--color-text-strong);
   font-weight: var(--weight-semibold);
   white-space: nowrap;
 }
 
 .ruleTable tbody td {
-  background: var(--color-paper);
+  background: var(--color-surface-1);
 }
 
 .ruleTable tbody tr:last-child th,
@@ -382,7 +382,7 @@
 
 .ruleTable tbody tr:nth-child(even) th,
 .ruleTable tbody tr:nth-child(even) td {
-  background: color-mix(in srgb, var(--color-surface-sunken) 45%, var(--color-paper));
+  background: color-mix(in srgb, var(--color-surface-sunken) 45%, var(--color-surface-1));
 }
 
 .ruleTable tbody tr:hover th,

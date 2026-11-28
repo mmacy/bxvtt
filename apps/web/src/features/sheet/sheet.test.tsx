@@ -1521,8 +1521,16 @@ describe('the cast dialog, from the spell usages in the view', () => {
     const group = within(dialog).getByRole('group', { name: 'Missiles' });
     expect(within(group).getAllByRole('combobox')).toHaveLength(3);
     expect(within(dialog).queryByText('The referee decides what this does.')).toBeNull();
-    await user.click(within(group).getByRole('combobox', { name: 'Missile 2' }));
-    await user.click(await screen.findByRole('option', { name: 'Wren (self)' }));
+    // Outside a battle every option is a party member, so no missile is aimed until the player aims it.
+    expect(within(dialog).getByRole('button', { name: 'Cast' })).toHaveAttribute('aria-disabled', 'true');
+    for (const [picker, target] of [
+      ['Missile 1', 'Brenna'],
+      ['Missile 2', 'Wren (self)'],
+      ['Missile 3', 'Brenna'],
+    ] as const) {
+      await user.click(within(group).getByRole('combobox', { name: picker }));
+      await user.click(await screen.findByRole('option', { name: target }));
+    }
     await user.click(within(dialog).getByRole('button', { name: 'Cast' }));
     await waitFor(() =>
       expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({
@@ -1648,6 +1656,23 @@ describe('the scroll dialog, from the scroll in the view', () => {
     expect(within(dialog).getByRole('radiogroup', { name: 'How to cast' })).toBeInTheDocument();
     await user.click(within(dialog).getByRole('combobox', { name: 'Target' }));
     expect(await screen.findByRole('option', { name: 'Where the party stands' })).toBeInTheDocument();
+  });
+
+  it('moves focus to the pack heading when the read uses up the scroll', async () => {
+    const { snapshot, brenna } = scrollSnapshot([scroll('magic-item-0101', ['sleep'])]);
+    const api = createFakeApi();
+    api.sendCommand.mockResolvedValue(accepted(scrollSnapshot([]).snapshot));
+    const { user } = renderWithTable(<CharacterSheet memberId={brenna.id} onClose={() => {}} />, {
+      snapshot,
+      api,
+    });
+    await openUse(user, 'Spell Scroll');
+    const dialog = await screen.findByRole('dialog', { name: 'Read Sleep' });
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Brenna' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Read scroll' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Read Sleep' })).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Actions for Spell Scroll' })).toBeNull();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Pack' })).toHaveFocus());
   });
 
   it('uses a scroll with no spells as any magic item', async () => {

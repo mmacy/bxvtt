@@ -6,6 +6,7 @@
  */
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import { capitalizeFirst } from '@bxvtt/shared/text';
+import { mergeStacks } from '../sheet/model';
 
 /** The five coin metals a purse holds. */
 export interface Purse {
@@ -103,7 +104,7 @@ export function readPurse(member: MemberView): Purse {
 }
 
 /**
- * Reads what a member carries.
+ * Reads what a member carries. Identical stacks of one mundane item in the same place read as one stack.
  *
  * @param member - A member of `PlayerView.party`.
  * @returns The purse, the stacks (equipped first), and the valuables.
@@ -113,7 +114,7 @@ export function readInventory(member: MemberView): MemberInventory {
   const equippedInstances = [
     inventory?.worn_armour,
     inventory?.shield,
-    ...list(inventory?.wielded),
+    ...mergeStacks(list(inventory?.wielded)),
     ...list(inventory?.rings),
   ];
   const items: CarriedItem[] = [];
@@ -121,7 +122,7 @@ export function readInventory(member: MemberView): MemberInventory {
     const item = readInstance(value, true);
     if (item !== null) items.push(item);
   }
-  for (const value of list(inventory?.items)) {
+  for (const value of mergeStacks(list(inventory?.items))) {
     const item = readInstance(value, false);
     if (item !== null) items.push(item);
   }

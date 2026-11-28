@@ -677,6 +677,7 @@ function CastDialog({
             plan={plan}
             options={options}
             targets={targets}
+            chosen={chosen}
             onChange={setChosen}
             affects={member.name}
           />
