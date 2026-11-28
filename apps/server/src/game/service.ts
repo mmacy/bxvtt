@@ -15,7 +15,12 @@ import type {
   StartGameRequest,
   User,
 } from '@bxvtt/shared/protocol';
-import { REFEREE_VIEW_OMITTED_FIELDS } from '@bxvtt/shared/protocol';
+import {
+  memberTest,
+  REFEREE_VIEW_OMITTED_FIELDS,
+  redactForPlayers,
+  type IsMember,
+} from '@bxvtt/shared/protocol';
 import { BxapiProblem, BxapiUnreachable, callBxapi, isMissingSession, toApiError } from '../bxapi';
 import type { Context } from '../context';
 import { str } from '../db';
@@ -74,14 +79,18 @@ export function refereeState(view: RefereeView): RefereeState {
 }
 
 /**
- * Splits a command outcome's events and messages into the player projection.
+ * Splits a command outcome's events and messages into the player projection: the events with player visibility,
+ * with the numbers behind each monster's roll left out (see {@link redactForPlayers}). This is the one place the
+ * player's copy of a command's events is made.
  *
  * @param events - Every event, in order.
  * @param messages - One message per event, in the same order.
+ * @param isMember - Whether an ID is a party member's.
  */
 export function playerEvents(
   events: GameEvent[],
   messages: string[],
+  isMember: IsMember,
 ): { events: GameEvent[]; messages: string[] } {
   const keep: GameEvent[] = [];
   const lines: string[] = [];
@@ -91,7 +100,12 @@ export function playerEvents(
       lines.push(messages[index] ?? '');
     }
   });
-  return { events: keep, messages: lines };
+  return redactForPlayers(keep, lines, isMember);
+}
+
+/** Whether an ID is a member of the party, by the player views before and after a command. */
+function partyTest(...views: Array<PlayerView | undefined>): IsMember {
+  return memberTest(views.flatMap((view) => (view?.party ?? []).map((member) => member.id)));
 }
 
 /** The commands that name a treasure cache in `feature_id`. */
@@ -657,7 +671,7 @@ export class GameService {
       const projected =
         role === 'referee'
           ? { events: outcome.events, messages: outcome.messages }
-          : playerEvents(outcome.events, outcome.messages);
+          : playerEvents(outcome.events, outcome.messages, partyTest(outcome.view, live.view));
       return {
         accepted: outcome.accepted,
         // osrlib refuses a target that the player view doesn't list as it refuses an ID that doesn't exist, and
@@ -884,7 +898,7 @@ export class GameService {
     if (outcome.view !== undefined) live.view = outcome.view;
     live.referee = null;
     learnLabels(live.labels, live.view);
-    const forPlayers = playerEvents(outcome.events, outcome.messages);
+    const forPlayers = playerEvents(outcome.events, outcome.messages, partyTest(previous, live.view));
     try {
       const commands = await this.ctx.bxapi.get<SessionCommands>(
         `/v1/sessions/${encodeURIComponent(live.sessionId)}/commands`,
@@ -921,6 +935,7 @@ export class GameService {
         clock_rounds: live.view.clock_rounds,
         names: entryNames(forPlayers.events, live.labels, itemNames(live.view, forPlayers.events, previous), {
           view: live.view,
+          before: previous,
           dungeons: dungeonNames(live.view),
           actorId: meta.class === 'referee' ? null : meta.actorId,
         }),
@@ -937,6 +952,7 @@ export class GameService {
         clock_rounds: live.view.clock_rounds,
         names: entryNames(outcome.events, live.labels, itemNames(live.view, outcome.events, previous), {
           view: live.view,
+          before: previous,
           dungeons: dungeonNames(live.view),
           actorId: meta.actorId,
         }),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent, PlayerView } from '@bxvtt/shared/protocol';
-import { entryNames, itemNames, newLabelBook } from './labels';
+import { entryNames, itemNames, learnLabels, newLabelBook } from './labels';
 
 /** A player view that names some items. */
 function view(names: Record<string, string>, plurals: Record<string, string> = {}): PlayerView {
@@ -145,5 +145,73 @@ describe('item names for a feed entry', () => {
     expect(names.one.get('valuable-0001')).toBe("Ossor's Eye");
     expect(names.many.has('valuable-0001')).toBe(false);
     expect(names.phrases.get('valuable-0001')).toBe("Ossor's Eye");
+  });
+});
+
+describe('group counts from before a command', () => {
+  /** A player view of an encounter with these groups. */
+  function encounter(
+    groups: Array<{ id: string; count: number; members: Array<[string, 'alive' | 'defeated']> }>,
+  ): PlayerView {
+    return {
+      party: [],
+      encounter: {
+        groups: groups.map((group) => ({
+          id: group.id,
+          label: 'goblin',
+          label_plural: 'goblins',
+          count: group.count,
+          members: group.members.map(([id, status]) => ({ id, status })),
+        })),
+      },
+    } as unknown as PlayerView;
+  }
+
+  it('records the count the players saw before the command, and each living monster’s group', () => {
+    const before = encounter([
+      {
+        id: 'group-0001',
+        count: 1,
+        members: [
+          ['monster-0001', 'defeated'],
+          ['monster-0002', 'alive'],
+        ],
+      },
+    ]);
+    const after = encounter([
+      {
+        id: 'group-0001',
+        count: 0,
+        members: [
+          ['monster-0001', 'defeated'],
+          ['monster-0002', 'defeated'],
+        ],
+      },
+    ]);
+    const book = newLabelBook();
+    learnLabels(book, before);
+    const death = {
+      event_type: 'death',
+      code: 'combat.death.died',
+      visibility: 'player',
+      target_id: 'monster-0002',
+    };
+    const names = entryNames([death as unknown as GameEvent], book, itemNames(after), {
+      view: after,
+      before,
+    });
+    expect(names.groups['group-0001']).toMatchObject({ count: 0, count_before: 1 });
+    expect(names.monsters['monster-0002']?.group_id).toBe('group-0001');
+    expect(names.monsters['monster-0001']).toBeUndefined();
+  });
+
+  it('adds nothing for a group the entry does not name, or without the view from before', () => {
+    const before = encounter([{ id: 'group-0002', count: 3, members: [['monster-0005', 'alive']] }]);
+    const book = newLabelBook();
+    const names = entryNames([], book, itemNames(encounter([])), { view: encounter([]), before });
+    expect(names.groups).toEqual({});
+    expect(names.monsters).toEqual({});
+    const without = entryNames([], book, itemNames(before), { view: before });
+    expect(without.groups['group-0002']?.count_before).toBeUndefined();
   });
 });

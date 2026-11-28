@@ -12,6 +12,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Changes that can break a client:
+
+- `GameEvent` in `@bxvtt/shared/protocol` (and in `@bxvtt/shared/text`) makes `modifier` optional on `attack_rolled` and `saving_throw_rolled`, and `new_level` and `hp_lost` optional on `level_drained`, because a player's copy of a monster's roll leaves them out.
+
+### Changed
+
+- **A player sees only the outcome of a monster's roll (`@bxvtt/server`, `@bxvtt/shared/protocol`, `@bxvtt/shared/text`):** What the server sends a player, in feed entries, the WebSocket, the command result, the feed history, and `GET /api/tables/{table_id}/game/events`, leaves out the numbers behind a monster's roll (mmacy/bxvtt#90). An attack by a monster or an NPC has no `roll`, `modifier`, `total`, `required`, or `natural`. An attack on a monster has no `defender_ac` or `required`. A monster's saving throw has no `roll`, `modifier`, or `required`, and a drained monster has no `new_level` or `hp_lost`. bxapi's line for each such event in `messages` loses its numbers too. A member's own roll, modifier, and total stay, and so do the outcome code, the damage, and the referee's copy. The server applies `redactForPlayers` from `@bxvtt/shared/protocol` when it writes an entry and again when it reads one, so an entry stored before this change reads the same way. The text layer gives a player's monster attack and monster save no detail line.
+
+### Fixed
+
+- **A group reads as one or several as it stood at each line (`@bxvtt/server`, `@bxvtt/web`, `@bxvtt/shared/text`, `@bxvtt/shared/protocol`):** A battle round's lines named a monster group by how many of it were alive after the round. So two goblins that closed to 10' before one of them died read "The goblin is now 10 feet away.", and a lone goblin that ran from a group of two read "The goblins break and run." The server now records in a feed entry's `names` each group's living count before the command (`EntryLabel.count_before`) and the group of each living monster (`EntryLabel.group_id`), both from the player view. `describeGameEntry` and the battle playback count each group down at every death in the round, through the new `entryGroupCounts`, `advanceGroupCounts`, and the `groupCounts` option of `describeEvents`. The move, close, flee, escape, and missed-melee lines read by that count. Both fields are optional, and an entry stored before this change reads as it did.
+
 ## [0.7.0] - 2026-11-28
 
 This release needs `bxapi` 0.3.0 or later, which is built on `osrlib` 2.12.0. Release 0.6.0 needed a `bxapi` built on `osrlib` 2.10.0. This release was built and tested against `bxapi` 0.3.0 (tag `v0.3.0`, commit `faf734e`). Update and restart `bxapi` before you start this version. With an older engine, the server refuses every game request, ability roll, and WebSocket snapshot with `503 bxapi_outdated`, and `GET /api/health` reports `bxapi.outdated`. `SCHEMA_VERSION` stays at `8`, so the server starts on a 0.6.0 database without a migration. Three changes can break a client of the HTTP or WebSocket protocol or the `@bxvtt/shared/client` SDK, and the list after this paragraph names each one.

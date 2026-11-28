@@ -7,12 +7,14 @@
  */
 import type { EncounterView, MemberView } from '@bxvtt/shared/bxapi';
 import {
+  advanceGroupCounts,
   conditionLabel,
   describeEvents,
   extendContextWithEvents,
   idKind,
   type EventIcon,
   type EventLine,
+  type GroupCounts,
   type LooseEvent,
   type TextContext,
 } from '@bxvtt/shared/text';
@@ -439,6 +441,11 @@ export interface BeatOptions {
   /** bxapi's messages, one for each event, for event types the text layer doesn't know. */
   messages?: readonly string[];
   lookup: MonsterGroupLookup;
+  /**
+   * How many of each group are alive before the round, from `entryGroupCounts`, so each beat names a group as it
+   * stood then. Without it, every beat reads by the context's counts.
+   */
+  groupCounts?: GroupCounts | undefined;
 }
 
 /**
@@ -458,9 +465,15 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
   });
   const messageOf = new Map(kept.map((k) => [k.event, k.message]));
   const beats: Beat[] = [];
+  let counts = options.groupCounts;
   for (const slice of sliceBeats(kept.map((k) => k.event))) {
     const messages = slice.map((e) => messageOf.get(e) ?? '');
-    const lines = describeEvents(slice, learned, { messages, collapseChecks: false });
+    const lines = describeEvents(slice, learned, {
+      messages,
+      collapseChecks: false,
+      ...(counts === undefined ? {} : { groupCounts: counts }),
+    });
+    if (counts !== undefined) counts = advanceGroupCounts(counts, slice);
     if (lines.length === 0) continue;
     // Two slices can say the same thing, such as a member gaining the dead condition and then dying. They play
     // as one beat, so the strip never shows the same sentence twice.

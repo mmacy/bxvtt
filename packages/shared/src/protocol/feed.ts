@@ -54,6 +54,17 @@ export const EntryLabel = z.object({
   /** For a group, the most it has had alive, so a group whose last member fell still reads as one or several. */
   size: z.number().int().optional(),
   /**
+   * For a group, how many of it were alive before the command ran, from the player view. The text counts down
+   * from it at each death in the entry's events, so each line reads singular or plural for the group as it stood
+   * at that event. An entry stored before the server recorded it has none, and reads by `count` and `size` as before.
+   */
+  count_before: z.number().int().optional(),
+  /**
+   * For a monster, the group it was in before the command ran, from the player view, so a death in the entry's
+   * events lowers that group's count. Missing for a group, and for an entry stored before the server recorded it.
+   */
+  group_id: z.string().optional(),
+  /**
    * For a monster, its name in the encounter where the entry was written, such as `Goblin 2` or `Ogre`, from
    * `creatureNames`. Missing for a group, and for a monster that the player view no longer listed.
    */

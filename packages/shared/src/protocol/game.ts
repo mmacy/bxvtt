@@ -4,8 +4,29 @@ import { MemberId, TableId, UserId, displayString } from './common';
 
 export type { EventPage, PlayerView, RefereeView, Rejection };
 
-/** One game event as bxapi serializes it. Each event has `event_type`, `code`, and `visibility`. */
-export type GameEvent = CommandOutcome['events'][number];
+/** One game event exactly as bxapi serializes it. */
+type BxapiEvent = CommandOutcome['events'][number];
+
+/**
+ * One game event as the bxvtt server sends it. Each event has `event_type`, `code`, and `visibility`.
+ *
+ * It is bxapi's event, except that a player's copy leaves out the numbers behind a monster's roll, so a player
+ * sees only its outcome. The server removes them from these events, and these fields are optional here:
+ *
+ * - `attack_rolled`: an attack by a monster has no `roll`, `modifier`, `total`, `required`, or `natural`, and an
+ *   attack on a monster has no `defender_ac` or `required`.
+ * - `saving_throw_rolled`: a monster's saving throw has no `roll`, `modifier`, or `required`.
+ * - `level_drained`: a drained monster has no `new_level` or `hp_lost`.
+ *
+ * A referee's copy has every field.
+ */
+export type GameEvent = BxapiEvent extends infer Event
+  ? Event extends { event_type: 'attack_rolled' | 'saving_throw_rolled' }
+    ? Omit<Event, 'modifier'> & { modifier?: number }
+    : Event extends { event_type: 'level_drained' }
+      ? Omit<Event, 'new_level' | 'hp_lost'> & { new_level?: number; hp_lost?: number }
+      : Event
+  : never;
 
 /**
  * How the server decides who may send a command:

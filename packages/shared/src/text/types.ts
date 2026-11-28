@@ -1,7 +1,10 @@
 import type { components } from '../bxapi';
 
-/** Any event that a bxapi command outcome or event page can contain. */
-export type GameEvent = components['schemas']['CommandOutcome']['events'][number];
+/**
+ * Any event that a bxapi command outcome or event page can contain, as the bxvtt server sends it: a player's copy
+ * leaves out the numbers behind a monster's roll (see the protocol's `GameEvent`).
+ */
+export type { GameEvent } from '../protocol/game';
 
 /** A rejection from a refused command, or from a refused character creation step. */
 export type GameRejection = components['schemas']['Rejection'];

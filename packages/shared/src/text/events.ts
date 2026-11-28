@@ -60,6 +60,7 @@ import {
   type Coins,
   type TimeUnitName,
 } from './format';
+import { advanceGroupCounts, entryGroupCounts, withGroupCounts, type GroupCounts } from './group-counts';
 import { removeDashes, humanizeMessage } from './humanize';
 import {
   battleMoveVerb,
@@ -303,16 +304,20 @@ function attackWeapon(attackName: string, attackerId: string, ctx: TextContext):
 }
 
 function rollDetail(event: {
+  code: string;
   roll?: number | null;
-  modifier: number;
+  modifier?: number;
   total?: number | null;
   required?: number | null;
   defender_ac?: number | null;
   natural?: number | null;
-}): string {
-  if (event.roll === null || event.roll === undefined) return 'No roll needed.';
-  const total = event.total ?? event.roll + event.modifier;
-  const parts = [`Rolled ${event.roll} ${signed(event.modifier)} = ${total}`];
+}): string | undefined {
+  if (event.code === 'combat.attack.auto_hit' || event.roll === null) return 'No roll needed.';
+  // A player's copy of a monster's attack has no roll: the server keeps only its outcome.
+  if (event.roll === undefined) return undefined;
+  const modifier = event.modifier ?? 0;
+  const total = event.total ?? event.roll + modifier;
+  const parts = [`Rolled ${event.roll} ${signed(modifier)} = ${total}`];
   if (event.required !== null && event.required !== undefined) parts.push(`needed ${event.required}`);
   let text = parts.join(', ');
   if (event.defender_ac !== null && event.defender_ac !== undefined)
@@ -570,10 +575,13 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       const target = entityName(event.target_id, ctx);
       const versus = saveVersus(event.category);
       const party = isParty(event.target_id, ctx);
+      // A player's copy of a monster's saving throw has no roll: the server keeps only its outcome.
       const detail =
-        event.roll === null || event.roll === undefined
+        event.roll === null
           ? 'No roll needed.'
-          : `Rolled ${event.roll} ${signed(event.modifier)}${event.required !== null && event.required !== undefined ? `, needed ${event.required} or more` : ''}.`;
+          : event.roll === undefined
+            ? undefined
+            : `Rolled ${event.roll} ${signed(event.modifier ?? 0)}${event.required !== null && event.required !== undefined ? `, needed ${event.required} or more` : ''}.`;
       if (event.code === 'combat.save.auto') {
         return {
           text: `${target} automatically saves versus ${versus}.`,
@@ -786,12 +794,18 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         };
       }
       const lost = event.levels_lost === 1 ? `a ${unit}` : `${event.levels_lost} ${pluralize(unit)}`;
-      const detailParts = [`Maximum hit points lowered by ${event.hp_lost}.`];
+      // A player's copy of a drained monster has no new Hit Dice or hit points: the server keeps only the loss.
+      const detailParts =
+        event.hp_lost === undefined ? [] : [`Maximum hit points lowered by ${event.hp_lost}.`];
       if (event.xp_after !== null && event.xp_after !== undefined)
         detailParts.push(`Experience is now ${formatInteger(event.xp_after)}.`);
+      const now =
+        event.new_level === undefined
+          ? ''
+          : ` and is now ${party ? `level ${event.new_level}` : count(event.new_level, 'Hit Die', 'Hit Dice')}`;
       return {
-        text: `${target} loses ${lost} and is now ${party ? `level ${event.new_level}` : `${count(event.new_level, 'Hit Die', 'Hit Dice')}`}.`,
-        detail: detailParts.join(' '),
+        text: `${target} loses ${lost}${now}.`,
+        ...(detailParts.length === 0 ? {} : { detail: detailParts.join(' ') }),
         category: 'damage',
         tone: party ? 'danger' : 'good',
         icon: 'wound',
@@ -2234,6 +2248,13 @@ export interface DescribeEventsOptions {
    * this module doesn't know. With `only`, each message still goes with its own event.
    */
   messages?: readonly string[];
+  /**
+   * How many of each group are alive at the first event, from
+   * [`entryGroupCounts`][entryGroupCounts]. Each death in the events then takes one off its group, so a line
+   * that names a group reads singular or plural for the group as it stood at that event. Without it, every
+   * line reads by the context's counts.
+   */
+  groupCounts?: GroupCounts;
 }
 
 /** True when an event is visible to players. */
@@ -2266,13 +2287,15 @@ export function describeEvents(
     const message = messages[index];
     return message === undefined ? {} : { message };
   };
-  const learned = extendContextWithEvents(ctx, list as readonly LearnableEvent[]);
+  const base = extendContextWithEvents(ctx, list as readonly LearnableEvent[]);
+  const contextAt = groupCountContexts(base, list, options.groupCounts);
   const lines: EventLine[] = [];
   // The last hit point report for each creature, so a report that repeats it can be dropped.
   const lastReport = new Map<string, string>();
   for (let index = 0; index < list.length; index += 1) {
     const event = list[index];
     if (event === undefined) continue;
+    const learned = contextAt(index);
     if (dropRedundant && event.event_type === 'hit_points_reported') {
       const target = String(event.target_id);
       const numbers = `${String(event.current_hp)}/${String(event.max_hp)}`;
@@ -2472,6 +2495,30 @@ export function describeEvents(
   return lines;
 }
 
+/**
+ * The context for each event of a list: `base` with each group's living count at that event, or `base` itself
+ * without `counts`.
+ */
+function groupCountContexts(
+  base: TextContext,
+  list: ReadonlyArray<GameEvent | LooseEvent>,
+  counts: GroupCounts | undefined,
+): (index: number) => TextContext {
+  if (counts === undefined) return () => base;
+  const contexts: TextContext[] = [];
+  let current = counts;
+  let context = withGroupCounts(base, current);
+  for (const event of list) {
+    contexts.push(context);
+    const next = advanceGroupCounts(current, [event]);
+    if (next !== current) {
+      current = next;
+      context = withGroupCounts(base, current);
+    }
+  }
+  return (index) => contexts[index] ?? context;
+}
+
 /** The parts of a bxvtt game feed entry that its text needs. A protocol `GameEntry` fits it. */
 export interface GameEntryLike {
   command_type: string | null;
@@ -2503,8 +2550,10 @@ export function describeGameEntry(
   options: Omit<DescribeEventsOptions, 'messages'> = {},
 ): EventLine[] {
   const context = extendContextWithEntryNames(ctx, entry.names);
+  const counts = options.groupCounts ?? entryGroupCounts(entry.names);
   const described = describeEvents(entry.events, context, {
     ...options,
+    ...(counts === undefined ? {} : { groupCounts: counts }),
     ...(entry.messages === undefined ? {} : { messages: entry.messages }),
   });
   const lines = cappedAwards(described, entry, context);

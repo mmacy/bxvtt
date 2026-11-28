@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { EventPage } from '@bxvtt/shared/protocol';
+import type { EventPage, GameEvent } from '@bxvtt/shared/protocol';
+import { memberTest, redactForPlayers } from '@bxvtt/shared/protocol';
 import {
   CommandRequest,
   EventsQuery,
@@ -69,13 +70,21 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
       throw new ApiError('referee_required', 'Only a referee can view referee events.');
     }
     const live = await game.require(tableId);
-    return callBxapi(() =>
+    const page = await callBxapi(() =>
       ctx.bxapi.get<EventPage>(`/v1/sessions/${encodeURIComponent(live.sessionId)}/events`, {
         after: query.after,
         limit: query.limit,
         visibility: query.visibility ?? 'player',
       }),
     );
+    if (role === 'referee') return page;
+    // A player sees only the outcome of a monster's roll, as in the feed.
+    const redacted = redactForPlayers(
+      page.events as unknown as GameEvent[],
+      page.messages,
+      memberTest(live.view.party.map((member) => member.id)),
+    );
+    return { ...page, events: redacted.events, messages: redacted.messages };
   });
 
   app.get('/api/tables/:tableId/game/referee', async (request) => {

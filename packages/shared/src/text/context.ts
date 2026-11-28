@@ -679,6 +679,10 @@ export interface EntryLabelLike {
   count?: number;
   /** For a group, the most it has had alive. */
   size?: number;
+  /** For a group, how many of it were alive before the command ran. */
+  count_before?: number;
+  /** For a monster, the group it was in before the command ran. */
+  group_id?: string;
   /** For a monster, what the table called it in its encounter, such as `Goblin 2`. */
   name?: string;
 }

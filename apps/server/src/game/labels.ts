@@ -162,13 +162,21 @@ function strings(value: unknown, into: Set<string>): Set<string> {
  * @param events - The events of one copy of a feed entry.
  * @param book - The session's labels.
  * @param items - The item names a player can see, from {@link itemNames}.
- * @param context - The player view after the command, the dungeon names, and the member who acted.
+ * @param context - The player view after the command, the player view before it, the dungeon names, and the
+ *   member who acted. With `before`, each group of its encounter that the entry names gets `count_before`, its
+ *   living count then, and each living monster of those groups that the entry names gets `group_id`. Both come
+ *   from the player view, so they say only what a player could already see.
  */
 export function entryNames(
   events: readonly GameEvent[],
   book: LabelBook,
   items: ItemNames,
-  context: { view?: PlayerView; dungeons?: Readonly<Record<string, string>>; actorId?: string | null } = {},
+  context: {
+    view?: PlayerView;
+    before?: PlayerView;
+    dungeons?: Readonly<Record<string, string>>;
+    actorId?: string | null;
+  } = {},
 ): EntryNames {
   const names: EntryNames = {
     members: {},
@@ -207,6 +215,18 @@ export function entryNames(
     if (phrase !== undefined && names.valuable_phrases !== undefined) names.valuable_phrases[id] = phrase;
     const dungeon = context.dungeons?.[id];
     if (dungeon !== undefined && names.dungeons !== undefined) names.dungeons[id] = dungeon;
+  }
+  // The living counts before the command, so the text can count each group down through the round.
+  const before = context.before?.encounter?.groups ?? [];
+  for (const group of before) {
+    const named = names.groups[group.id];
+    if (named !== undefined) names.groups[group.id] = { ...named, count_before: group.count };
+  }
+  for (const creature of creatureNames(before)) {
+    const named = names.monsters[creature.id];
+    if (creature.status !== 'alive' || named === undefined || names.groups[creature.group_id] === undefined)
+      continue;
+    names.monsters[creature.id] = { ...named, group_id: creature.group_id };
   }
   return names;
 }

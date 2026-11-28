@@ -4,7 +4,13 @@
  * never holds up the table. With reduced motion, nothing plays by itself.
  */
 import type { GameEntry } from '@bxvtt/shared/protocol';
-import { describeGameEntry, extendContextWithEntryNames, idKind, type EventLine } from '@bxvtt/shared/text';
+import {
+  describeGameEntry,
+  entryGroupCounts,
+  extendContextWithEntryNames,
+  idKind,
+  type EventLine,
+} from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import {
@@ -220,7 +226,12 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
         const built =
           entry.command_type === 'parley'
             ? whole()
-            : buildBeats(events, named, { includeReferee: lens, messages: entry.messages, lookup: local });
+            : buildBeats(events, named, {
+                includeReferee: lens,
+                messages: entry.messages,
+                lookup: local,
+                groupCounts: entryGroupCounts(entry.names),
+              });
         const beats = built.length > 0 ? built : whole();
         const start = before ? trackFromView(before.encounter, before.party) : null;
         return {
