@@ -162,7 +162,7 @@ export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): R
       return row({
         label:
           skill === undefined || who === undefined
-            ? "The trap's roll to spring"
+            ? "The trap's chance to spring"
             : `${possessive(memberName(who, ctx))} roll to ${skill}`,
         owner: referee,
       });

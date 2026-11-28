@@ -132,6 +132,26 @@ describe('whose rolls', () => {
     const empty = { userId: RUTH, referee: true, seats: [{ member_id: 'character-0001', user_id: null }] };
     expect(isReadersRoll(flargs.owner, empty)).toBe(true);
   });
+
+  it('gives a player both of their characters, and a referee in a seat that character but no other player’s', () => {
+    const both = [
+      { member_id: 'character-0001', user_id: SAM },
+      { member_id: 'character-0002', user_id: SAM },
+    ];
+    const flarg = { kind: 'creature', id: 'character-0001' } as const;
+    const mazpar = { kind: 'creature', id: 'character-0002' } as const;
+    expect(isReadersRoll(flarg, { userId: SAM, referee: false, seats: both })).toBe(true);
+    expect(isReadersRoll(mazpar, { userId: SAM, referee: false, seats: both })).toBe(true);
+    const ruthPlays = [
+      { member_id: 'character-0001', user_id: RUTH },
+      { member_id: 'character-0002', user_id: ADA },
+    ];
+    expect(isReadersRoll(flarg, { userId: RUTH, referee: true, seats: ruthPlays })).toBe(true);
+    expect(isReadersRoll(mazpar, { userId: RUTH, referee: true, seats: ruthPlays })).toBe(false);
+    expect(
+      isReadersRoll({ kind: 'creature', id: 'monster-0001' }, { userId: SAM, referee: false, seats: both }),
+    ).toBe(false);
+  });
 });
 
 describe('the Rolls filter', () => {

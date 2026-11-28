@@ -1147,4 +1147,21 @@ describe('the defeats that close an encounter (D-3)', () => {
       ['The party drives off a goblin, worth 5 experience points.', undefined],
     ]);
   });
+
+  it('names each kind in a mixed run, and a monster the reader has no name for', () => {
+    const ctx = emptyContext();
+    ctx.monsters['monster-0004'] = { label: 'orc', labelPlural: 'orcs', tableName: 'Orc' };
+    const lines = describeEvents(
+      [
+        defeat('monster-0001', 'slain', 5),
+        { ...defeat('monster-0004', 'slain', 10), template_id: 'orc' },
+        defeat('monster-0002', 'slain', 5),
+        { ...defeat('monster-0009', 'slain', 0), template_id: 'adventure:robed_thing' },
+      ],
+      ctx,
+    );
+    expect(lines.map((line) => line.text)).toEqual([
+      'The party defeats 2 goblins, an orc, and a monster, worth 20 experience points.',
+    ]);
+  });
 });
