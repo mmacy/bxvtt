@@ -21,6 +21,7 @@ import type {
   CreateUserResponse,
   DeclarationBody,
   DeclarationsState,
+  PreviewCandidate,
   PreviewCandidatesResult,
   DiceRollRequest,
   DiceRollResponse,
@@ -893,14 +894,15 @@ export class BxvttClient {
   }
 
   /**
-   * Asks which candidate declarations the session would accept beside the stored ones, without storing them.
+   * Asks bxapi to judge candidate declarations at each of their targets, beside the stored declarations, without
+   * storing anything.
    *
    * @param tableId - The table ID.
-   * @param candidates - A candidate declaration for each of some members who haven't declared, by member ID.
+   * @param candidates - The candidates, each for a declarer the user declares for.
    */
   previewCandidates(
     tableId: string,
-    candidates: Record<string, DeclarationBody>,
+    candidates: readonly PreviewCandidate[],
   ): Promise<PreviewCandidatesResult> {
     return this.request('POST', `/api/tables/${enc(tableId)}/game/declarations/preview`, {
       body: { candidates },

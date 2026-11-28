@@ -1,12 +1,19 @@
 /**
  * Pure helpers that read the encounter view and the party's sheets to offer combat choices.
  *
- * Nothing here decides what the rules allow. The helpers read facts the view states (each group's `front_rank`,
- * the wielded weapons' qualities, and the encounter's `immobile` and `reloading` lists) and turn them into the
- * choices to offer a member. They never judge whether an attack, a spell, or a touch reaches its target: bxapi's
- * round preview judges each declaration once it's declared, and the board shows its refusal next to the member.
+ * Nothing here decides what the rules allow. The helpers read facts the view states (the wielded weapons'
+ * qualities, and the encounter's `immobile` list) and turn them into the choices to offer a member. They never
+ * judge whether an attack, a spell, or a touch reaches its target: bxapi's round preview judges each candidate at
+ * each target, and each declaration once it's declared.
  */
-import type { BattleDeclaration, EncounterGroupView, EncounterView, MemberView } from '@bxvtt/shared/bxapi';
+import type {
+  BattleDeclaration,
+  EncounterGroupView,
+  EncounterView,
+  MemberView,
+  PlayerView,
+  SpellModeView,
+} from '@bxvtt/shared/bxapi';
 import type {
   DeclarationBody,
   DeclarationRefusal,
@@ -234,92 +241,106 @@ export function memberGap(encounter: EncounterView | null, a: string, b: string)
 // Attacks ------------------------------------------------------------------------------------------------------
 
 /**
- * One way a member can attack a group this round. The client never judges whether the attack reaches: bxapi's
- * round preview does that once the player declares it, and the board shows its refusal.
- *
- * - `melee`: the member is in the group's `front_rank`, so they attack where they stand.
- * - `missile`: the member wields a missile weapon they can fire this round, so they shoot or throw from where they
- *   stand.
- * - `close`: the member closes on the group and attacks it in the same round.
+ * One way a member could attack, for bxapi's round preview to judge at each group: from where the member stands, or
+ * closing in first, with one weapon. The client never judges whether it reaches. The preview says whether the
+ * session would accept it at each group, and whether it would be a melee or a missile attack there.
  */
-export interface AttackPlan {
-  group: EncounterGroupView;
-  /** The member's distance to the group, from `member_distance_feet`. */
-  distance: number;
-  kind: 'melee' | 'missile' | 'close';
-  /** The wielded weapon the attack names in its words, or `null` when the member has none for it. */
+export interface AttackOption {
+  /** Whether the member closes in on the group before attacking. */
+  close: boolean;
+  /** The wielded weapon the attack names, or `null` for an unarmed attack. */
   weapon: WeaponInfo | null;
-  /** One line about the attack for the choice, such as "Shoots with a sling.". */
-  note: string;
-  /** Why the member can't make this attack this round, from a list bxapi states, or `null`. */
-  reason: string | null;
+  /** The declaration without its target, as the preview judges it. */
+  body: DeclarationBody;
+}
+
+/** The wielded weapon a melee attack takes: the one the player chose, or a real melee weapon before a gear item. */
+export function meleeWeapon(gear: MemberGear, weaponId: string | null = null): WeaponInfo | null {
+  const chosen = weaponId === null ? null : (gear.wielded.find((w) => w.id === weaponId) ?? null);
+  return (
+    chosen ?? gear.wielded.find((w) => w.melee && !w.improvised) ?? gear.wielded.find((w) => w.melee) ?? null
+  );
+}
+
+/** The declaration of an attack with a weapon, without its target. */
+export function attackBody(
+  weapon: WeaponInfo | null,
+  options: { close?: boolean; backStab?: boolean } = {},
+): DeclarationBody {
+  const body: DeclarationBody = { action: 'attack' };
+  if (weapon) body.weapon_id = weapon.id;
+  if (options.close) body.move = 'close';
+  if (options.backStab) body.back_stab = true;
+  return body;
 }
 
 /**
- * The attacks a member can declare on a group, from the facts the view states: the group's `front_rank`, the
- * wielded weapons' qualities, and the encounter's `reloading` and `immobile` lists. A member in the front rank
- * attacks where they stand. Anyone else can shoot with a missile weapon and can close in and attack. Whether a
- * shot or a close reaches is bxapi's to say, so every choice stays open.
+ * The attacks a member could make on any group, in the order a row takes the first one the preview accepts: from
+ * where the member stands with the chosen weapon (or the wielded melee weapon), from where they stand with each
+ * other wielded missile weapon, then closing in with the melee weapon. A member bxapi lists as `immobile` gets no
+ * close.
  *
  * @param member - The attacking member.
  * @param encounter - The encounter view.
- * @param group - The target group.
  * @param gear - The member's gear.
- * @param weaponId - A wielded weapon the player chose, or `null` to let the session choose.
+ * @param weaponId - A wielded weapon the player chose, or `null` to try each.
+ * @param backStab - Whether every attack is a back-stab.
  */
-export function attackPlans(
+export function attackOptions(
   member: MemberView,
   encounter: EncounterView,
-  group: EncounterGroupView,
   gear: MemberGear,
   weaponId: string | null = null,
-): AttackPlan[] {
-  const distance = memberDistance(group, member.id);
-  const chosen = weaponId === null ? null : (gear.wielded.find((w) => w.id === weaponId) ?? null);
-  const melee =
-    chosen ?? gear.wielded.find((w) => w.melee && !w.improvised) ?? gear.wielded.find((w) => w.melee) ?? null;
-  const strikes = melee ? `strikes with ${melee.name}` : 'strikes unarmed';
-  const base = { group, distance };
-  if (group.front_rank.includes(member.id)) {
-    return [{ ...base, kind: 'melee', weapon: melee, note: `${capitalize(strikes)}.`, reason: null }];
+  backStab = false,
+): AttackOption[] {
+  const melee = meleeWeapon(gear, weaponId);
+  const options: AttackOption[] = [{ close: false, weapon: melee, body: attackBody(melee, { backStab }) }];
+  if (weaponId === null) {
+    for (const weapon of gear.wielded) {
+      if (!weapon.missile || weapon.id === melee?.id) continue;
+      options.push({ close: false, weapon, body: attackBody(weapon, { backStab }) });
+    }
   }
-  const plans: AttackPlan[] = [];
-  const reloading = encounter.reloading.includes(member.id);
-  const missiles = (chosen ? [chosen] : gear.wielded).filter((w) => w.missile);
-  const missile = missiles.find((w) => !(reloading && w.reload));
-  // A weapon bxapi lists as reloading can't shoot this round. It stays in the list, unavailable with the reason, so
-  // the shot doesn't vanish without a word.
-  const reloadingWeapon = missile ? undefined : missiles.find((w) => reloading && w.reload);
-  const shooter = missile ?? reloadingWeapon;
-  if (shooter) {
-    plans.push({
-      ...base,
-      kind: 'missile',
-      weapon: shooter,
-      note: shooter.thrown ? `Throws ${shooter.name}.` : `Shoots with ${shooter.name}.`,
-      reason: missile ? null : `${member.name} is reloading ${shooter.name} this round.`,
-    });
+  if (!encounter.immobile.includes(member.id)) {
+    options.push({ close: true, weapon: melee, body: attackBody(melee, { close: true, backStab }) });
   }
-  plans.push({
-    ...base,
-    kind: 'close',
-    weapon: melee,
-    note: `Closes in, then ${strikes}.`,
-    reason: encounter.immobile.includes(member.id) ? `${member.name} can't move this round.` : null,
-  });
-  return plans;
+  return options;
 }
 
-/** The declaration for an attack plan. */
-export function attackDeclaration(
-  plan: AttackPlan,
-  options: { weaponId?: string | null; backStab?: boolean } = {},
-): DeclarationBody {
-  const body: DeclarationBody = { action: 'attack', target_group_id: plan.group.id };
-  if (options.weaponId) body.weapon_id = options.weaponId;
-  if (plan.kind === 'close') body.move = 'close';
-  if (options.backStab) body.back_stab = true;
-  return body;
+/** How an attack would go, from the option and the preview's `attack_kinds`. */
+export type AttackManner = 'strike' | 'throw' | 'shoot';
+
+/**
+ * Whether an attack strikes, throws, or shoots, from the preview's answer. A missile attack with a weapon that is
+ * thrown, such as a dagger, throws it.
+ *
+ * @param option - The attack.
+ * @param kind - The preview's `attack_kinds` entry for the target, or `null` when it has none.
+ */
+export function attackManner(option: AttackOption, kind: 'melee' | 'missile' | null): AttackManner {
+  const missile = kind === 'missile' || (kind === null && option.weapon !== null && !option.weapon.melee);
+  if (!missile) return 'strike';
+  return option.weapon?.thrown ? 'throw' : 'shoot';
+}
+
+/** The note of an attack row, such as "Closes in, then throws a dagger.". It describes the plan. */
+export function attackNote(option: AttackOption, manner: AttackManner): string {
+  const weapon = option.weapon?.name;
+  const act =
+    manner === 'throw'
+      ? `throws ${weapon ?? 'it'}`
+      : manner === 'shoot'
+        ? `shoots with ${weapon ?? 'it'}`
+        : weapon
+          ? `strikes with ${weapon}`
+          : 'strikes unarmed';
+  return option.close ? `Closes in, then ${act}.` : `${capitalize(act)}.`;
+}
+
+/** The verb of an attack row's accessible name, such as "Close in and throw". */
+export function attackVerb(option: AttackOption, manner: AttackManner): string {
+  const verb = manner === 'throw' ? 'throw' : manner === 'shoot' ? 'shoot' : 'attack';
+  return option.close ? `Close in and ${verb}` : capitalize(verb);
 }
 
 export interface SuggestionFacts {
@@ -610,6 +631,23 @@ export function memorizedSpells(
     else list.push({ spellId, reversed, copies: 1 });
   }
   return list;
+}
+
+/**
+ * The usages of a spell form as the player view states them, from `spell_modes`, or `reversed_spell_modes` for the
+ * reverse. Each says how it takes its targets. A spell the view doesn't list has none.
+ *
+ * @param view - The player view.
+ * @param spellId - The spell.
+ * @param reversed - Whether the form is the reverse.
+ */
+export function spellModes(view: PlayerView | null, spellId: string, reversed: boolean): SpellModeView[] {
+  return (reversed ? view?.reversed_spell_modes : view?.spell_modes)?.[spellId] ?? [];
+}
+
+/** The declaration of a cast in one usage, without its target. */
+export function castBody(spellId: string, modeKey: string, reversed: boolean): DeclarationBody {
+  return { action: 'cast', spell_id: spellId, spell_mode: modeKey, ...(reversed ? { reversed: true } : {}) };
 }
 
 /** One way to cast a spell, as a spell template states it. */

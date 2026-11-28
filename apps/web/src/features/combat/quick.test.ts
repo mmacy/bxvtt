@@ -1,10 +1,11 @@
 import type { EncounterGroupView, EncounterView, MemberView } from '@bxvtt/shared/bxapi';
-import type { DeclarationBody } from '@bxvtt/shared/protocol';
+import type { PreviewCandidate } from '@bxvtt/shared/protocol';
 import { contextFromPlayerView } from '@bxvtt/shared/text';
 import { describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
-import { memberGear } from './model';
-import { MAX_PREVIEWS, pickQuickActions, quickCandidates, type QuickAction } from './quick';
+import { acceptAll, judgeWith } from './judge.fixtures';
+import { memberGear, type MemberGear, type WeaponInfo } from './model';
+import { pickQuickActions, quickCandidates, type QuickCandidate } from './quick';
 
 function battle() {
   const snapshot = fixtureSnapshot('battle', 'player');
@@ -37,33 +38,26 @@ const sling = {
   quantity: 1,
 };
 
-const bodies = (list: readonly QuickAction[]) => list.map((c) => c.body);
+const bodies = (list: readonly QuickCandidate[]) =>
+  list.map((c) => (c.type === 'attack' ? c.option.body : c.type === 'close' ? c.body : null));
 
 describe('quickCandidates', () => {
   const facts = { casts: false };
 
-  it('strikes first the group a member already stands against', () => {
+  it('tries an attack from where the member stands at the nearest group, before anything else', () => {
     const { encounter, party, ctx } = battle();
     const brenna = member(party, 'Brenna');
-    const engaged = withGroup(encounter, { front_rank: [brenna.id] });
-    const list = quickCandidates(brenna, engaged, memberGear(brenna, ctx), ctx, facts);
-    expect(list[0]).toMatchObject({
-      kind: 'melee',
-      body: { action: 'attack', target_group_id: 'group-0001' },
-    });
+    const list = quickCandidates(brenna, encounter, memberGear(brenna, ctx), facts);
+    expect(list[0]).toMatchObject({ type: 'attack', group: 'group-0001', option: { close: false } });
   });
 
-  it('lists a shot at the nearest group however far it is, for bxapi to judge', () => {
+  it('lists a shot with each missile weapon at the nearest group however far it is, for bxapi to judge', () => {
     const { encounter, party, ctx } = battle();
     const wren = member(party, 'Wren');
     const armed = { ...wren, inventory: { ...wren.inventory, wielded: [sling] } };
     const far = withGroup(encounter, { member_distance_feet: { [wren.id]: 900 } });
-    const list = quickCandidates(armed, far, memberGear(armed, ctx), ctx, facts);
-    expect(list[0]).toMatchObject({
-      kind: 'missile',
-      checked: true,
-      body: { action: 'attack', target_group_id: 'group-0001' },
-    });
+    const list = quickCandidates(armed, far, memberGear(armed, ctx), facts);
+    expect(bodies(list)).toContainEqual({ action: 'attack', weapon_id: 'sling' });
   });
 
   it('offers the Cast tab to a caster with a spell ready, without asking bxapi', () => {
@@ -72,105 +66,133 @@ describe('quickCandidates', () => {
       ...member(party, 'Osric'),
       memorized_spells: [{ spell_id: 'cure_light_wounds', reversed: false }],
     };
-    const list = quickCandidates(osric, encounter, memberGear(osric, ctx), ctx, { casts: true });
-    expect(list.at(-1)).toMatchObject({ kind: 'cast', body: null, checked: false });
+    const list = quickCandidates(osric, encounter, memberGear(osric, ctx), { casts: true });
+    expect(list.at(-1)).toMatchObject({ type: 'unchecked', action: { kind: 'cast', body: null } });
   });
 
   it('tries closing in and attacking, then only closing in, for an armoured front-line fighter', () => {
     const { encounter, party, ctx } = battle();
     const brenna = member(party, 'Brenna');
-    const list = quickCandidates(brenna, encounter, memberGear(brenna, ctx), ctx, facts);
-    expect(bodies(list)).toEqual([
-      { action: 'attack', target_group_id: 'group-0001', move: 'close' },
-      { action: 'move', move: 'close', target_group_id: 'group-0001' },
+    const list = quickCandidates(brenna, encounter, memberGear(brenna, ctx), facts);
+    expect(bodies(list).slice(-2)).toEqual([
+      { action: 'attack', weapon_id: expect.any(String), move: 'close' },
+      { action: 'move', move: 'close' },
     ]);
-    expect(list.map((c) => c.label)).toEqual(['Attack the goblins, closing in', 'Close in on the goblins']);
   });
 
-  it('holds a back-rank member with nothing to try, with no reason under the name', () => {
+  it('holds a back-rank member with no missile weapon once bxapi refuses the attack', () => {
     const { encounter, party, ctx } = battle();
     const brenna = member(party, 'Brenna');
     const back = { ...encounter, front_rank: ['character-0002'] };
-    const list = quickCandidates(brenna, back, memberGear(brenna, ctx), ctx, facts);
-    expect(list).toEqual([
-      { kind: 'hold', label: 'Hold', body: { action: 'hold' }, reason: null, checked: false },
-    ]);
+    const list = quickCandidates(brenna, back, memberGear(brenna, ctx), facts);
+    expect(list.at(-1)).toMatchObject({
+      type: 'unchecked',
+      action: { kind: 'hold', body: { action: 'hold' } },
+    });
   });
 
   it('puts a back-stab first for a member bxapi lists in can_back_stab', () => {
     const { encounter, party, ctx } = battle();
     const wren = member(party, 'Wren');
-    const list = quickCandidates(wren, encounter, memberGear(wren, ctx), ctx, {
-      casts: false,
-      canBackStab: true,
-    });
-    expect(list[0]?.body).toMatchObject({ action: 'attack', back_stab: true, move: 'close' });
+    const list = quickCandidates(wren, encounter, memberGear(wren, ctx), { casts: false, canBackStab: true });
+    expect(bodies(list).slice(0, 2)).toEqual([
+      expect.objectContaining({ action: 'attack', back_stab: true }),
+      expect.objectContaining({ action: 'attack', back_stab: true, move: 'close' }),
+    ]);
   });
 });
 
 describe('pickQuickActions', () => {
-  const attack: QuickAction = {
-    kind: 'close',
-    label: 'Attack the goblins, closing in',
-    body: { action: 'attack', target_group_id: 'g', move: 'close' },
-    reason: null,
-    checked: true,
+  const dagger: WeaponInfo = {
+    id: 'dagger',
+    name: 'a dagger',
+    melee: true,
+    missile: true,
+    reload: false,
+    thrown: true,
+    improvised: false,
   };
-  const close: QuickAction = {
-    kind: 'close',
-    label: 'Close in on the goblins',
-    body: { action: 'move', move: 'close', target_group_id: 'g' },
-    reason: null,
-    checked: true,
+  const gear: MemberGear = { wielded: [dagger], items: [] };
+  const stand: QuickCandidate = {
+    type: 'attack',
+    group: 'group-0001',
+    option: { close: false, weapon: dagger, body: { action: 'attack', weapon_id: 'dagger' } },
+    backStab: false,
   };
-  const cast: QuickAction = {
-    kind: 'cast',
-    label: 'Choose a spell',
-    body: null,
-    reason: null,
-    checked: false,
+  const closeAttack: QuickCandidate = {
+    type: 'attack',
+    group: 'group-0001',
+    option: { close: true, weapon: dagger, body: { action: 'attack', weapon_id: 'dagger', move: 'close' } },
+    backStab: false,
   };
+  const close: QuickCandidate = {
+    type: 'close',
+    group: 'group-0001',
+    body: { action: 'move', move: 'close' },
+  };
+  const cast: QuickCandidate = {
+    type: 'unchecked',
+    action: { kind: 'cast', label: 'Choose a spell', body: null, reason: null, checked: false },
+  };
+  const { ctx } = battle();
 
-  it('takes the first candidate bxapi accepts, judging every member’s candidate in one request', async () => {
-    // bxapi refuses the close and attack, which falls short, and accepts the plain close.
-    const preview = vi.fn(async (candidates: Record<string, DeclarationBody>) => ({
-      revision: 1,
-      accepted: Object.keys(candidates).filter((id) => candidates[id]?.action !== 'attack'),
-    }));
+  it('judges every member’s candidates in one request, and takes the first that bxapi accepts', async () => {
+    // bxapi refuses Flarg's attack from where he stands, and accepts the close and attack, which ends in a throw.
+    const preview = vi.fn(async (candidates: readonly PreviewCandidate[]) =>
+      judgeWith(
+        candidates,
+        (c) =>
+          c.member_id === 'flarg' && c.declaration.move !== 'close'
+            ? { code: 'combat.attack.out_of_reach' }
+            : null,
+        'missile',
+      ),
+    );
     const picked = await pickQuickActions(
-      { flarg: [attack, close], tinks: [close], mazpar: [cast] },
+      { flarg: [stand, closeAttack, close], mazpar: [stand], tinks: [cast] },
+      { flarg: gear, mazpar: gear, tinks: gear },
+      ctx,
       preview,
     );
-    expect(picked).toEqual({ flarg: close, tinks: close, mazpar: cast });
-    expect(preview).toHaveBeenCalledTimes(2);
-    expect(preview.mock.calls[0]?.[0]).toEqual({ flarg: attack.body, tinks: close.body });
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]?.[0]).toHaveLength(4);
+    expect(picked.flarg).toMatchObject({
+      kind: 'missile',
+      label: 'Close in and throw a dagger at the goblins',
+      body: { action: 'attack', weapon_id: 'dagger', move: 'close', target_group_id: 'group-0001' },
+    });
+    expect(picked.mazpar?.label).toBe('Throw a dagger at the goblins');
+    expect(picked.tinks).toEqual(cast.type === 'unchecked' ? cast.action : null);
+  });
+
+  it('labels an attack bxapi judges as melee by the weapon', async () => {
+    const preview = vi.fn(async (candidates: readonly PreviewCandidate[]) => acceptAll(candidates, 'melee'));
+    const picked = await pickQuickActions({ flarg: [stand] }, { flarg: gear }, ctx, preview);
+    expect(picked.flarg).toMatchObject({ kind: 'melee', label: 'Attack the goblins with a dagger' });
   });
 
   it('offers nothing for a member whose candidates bxapi all refuses', async () => {
-    const preview = vi.fn(async () => ({ revision: 1, accepted: [] }));
-    expect(await pickQuickActions({ flarg: [attack, close] }, preview)).toEqual({ flarg: null });
+    const preview = vi.fn(async (candidates: readonly PreviewCandidate[]) =>
+      judgeWith(candidates, () => ({ code: 'combat.attack.out_of_reach' })),
+    );
+    expect(await pickQuickActions({ flarg: [stand, close] }, { flarg: gear }, ctx, preview)).toEqual({
+      flarg: null,
+    });
   });
 
-  it(`asks at most ${MAX_PREVIEWS} times, and offers nothing it couldn't confirm`, async () => {
-    const preview = vi.fn(async () => ({ revision: 1, accepted: [] }));
-    const many = [attack, close, attack, close, attack];
-    expect(await pickQuickActions({ flarg: many }, preview)).toEqual({ flarg: null });
-    expect(preview).toHaveBeenCalledTimes(MAX_PREVIEWS);
-  });
-
-  it('offers nothing to check when a request fails', async () => {
+  it('offers nothing to check when the request fails', async () => {
     const preview = vi.fn(async () => {
       throw new Error('down');
     });
-    expect(await pickQuickActions({ flarg: [attack], mazpar: [cast] }, preview)).toEqual({
-      flarg: null,
-      mazpar: cast,
-    });
+    expect(
+      await pickQuickActions({ flarg: [stand], mazpar: [cast] }, { flarg: gear, mazpar: gear }, ctx, preview),
+    ).toEqual({ flarg: null, mazpar: cast.type === 'unchecked' ? cast.action : null });
   });
 
   it('asks nothing when no candidate needs checking', async () => {
-    const preview = vi.fn(async () => ({ revision: 1, accepted: [] }));
-    expect(await pickQuickActions({ mazpar: [cast] }, preview)).toEqual({ mazpar: cast });
+    const preview = vi.fn(async (candidates: readonly PreviewCandidate[]) => acceptAll(candidates));
+    const picked = await pickQuickActions({ mazpar: [cast] }, { mazpar: gear }, ctx, preview);
+    expect(picked.mazpar?.kind).toBe('cast');
     expect(preview).not.toHaveBeenCalled();
   });
 });

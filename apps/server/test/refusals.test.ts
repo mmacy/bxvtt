@@ -34,8 +34,6 @@ describe('previewing the declarations of a battle round', () => {
   let previewFails = false;
   /** Makes bxapi's preview answer as an osrlib older than 2.8 does, without `can_hide` and `can_back_stab`. */
   let previewWithoutLists = false;
-  /** Adds a rejection of Tess's saved declaration to a preview that judges a candidate for Mira. */
-  let candidateBreaksTess = false;
 
   beforeAll(async () => {
     const bell = await readFile(`${findRepoRoot()}/adventures/the-drowned-bell.json`, 'utf8');
@@ -47,22 +45,6 @@ describe('previewing the declarations of a battle round', () => {
       if (method === 'POST' && path.endsWith('/battle-round/preview')) {
         previewCalls += 1;
         if (previewFails) throw new Error('bxapi is down');
-        if (candidateBreaksTess) {
-          const body = (
-            options as { body?: { declarations?: Array<{ character_id: string; action: string }> } }
-          )?.body;
-          const mira = body?.declarations?.find((d) => d.character_id === 'character-0003');
-          if (mira?.action === 'hold') {
-            const result = (await original(method, path, options)) as {
-              rejections: Record<string, unknown[]>;
-            };
-            const rejection = {
-              code: 'battle.declaration.hide_in_front_rank',
-              params: { character: 'character-0001' },
-            };
-            return { ...result, rejections: { ...result.rejections, 'character-0001': [rejection] } };
-          }
-        }
         if (previewWithoutLists) {
           const result = (await original(method, path, options)) as Record<string, unknown>;
           const { can_hide: _hide, can_back_stab: _backStab, ...older } = result;
@@ -172,40 +154,144 @@ describe('previewing the declarations of a battle round', () => {
     expect(previewCalls).toBe(before);
   });
 
-  it('previews candidates for members who have not declared, beside the stored declarations, and stores nothing', async () => {
+  it('judges candidates at each target beside the stored declarations, and stores nothing', async () => {
     const commands = commandCalls;
-    // Mira stands 30 feet from the goblins, so a melee attack without closing in won't work, and a hold will.
-    const strike = await alice.client.previewCandidates(tableId, {
-      'character-0003': { action: 'attack', target_group_id: group() },
-    });
-    expect(strike).toEqual({ revision: game.revision, accepted: [] });
-    const hold = await alice.client.previewCandidates(tableId, { 'character-0003': { action: 'hold' } });
-    expect(hold.accepted).toEqual(['character-0003']);
+    const goblins = (game.view.encounter?.groups[0]?.members ?? []).map((m) => m.id);
+    expect(goblins.length).toBeGreaterThan(0);
+    const result = await alice.client.previewCandidates(tableId, [
+      // Mira stands 30 feet from the goblins. The session says how she would attack from there.
+      {
+        member_id: 'character-0003',
+        declaration: { action: 'attack' },
+        target_field: 'target_group_id',
+        target_ids: [group()],
+      },
+      {
+        member_id: 'character-0003',
+        declaration: { action: 'cast', spell_id: 'magic_missile', spell_mode: 'missiles' },
+        target_field: 'targets',
+        target_ids: goblins,
+      },
+    ]);
+    expect(result.revision).toBe(game.revision);
+    expect(result.unavailable).toBe(false);
+    const [attack, cast] = result.judgements;
+    expect(Object.keys(attack?.rejections ?? {})).toEqual([group()]);
+    expect(['melee', 'missile']).toContain(attack?.attack_kinds[group()]);
+    for (const id of goblins) expect(cast?.rejections[id]).toEqual([]);
     const state = await alice.client.getDeclarations(tableId);
     expect(state?.declared).toEqual(['character-0001', 'character-0002']);
     expect(commandCalls).toBe(commands);
   });
 
-  it('accepts no candidate that would make a saved declaration fail', async () => {
-    candidateBreaksTess = true;
-    try {
-      const result = await alice.client.previewCandidates(tableId, { 'character-0003': { action: 'hold' } });
-      expect(result.accepted).toEqual([]);
-    } finally {
-      candidateBreaksTess = false;
-    }
+  it('judges a candidate for a member who has declared in place of their declaration', async () => {
+    // Tess's saved hide works only because Brenna closes in. A close and attack for Brenna is judged in place of
+    // her own close, so it works too.
+    const result = await alice.client.previewCandidates(tableId, [
+      {
+        member_id: 'character-0002',
+        declaration: { action: 'attack', move: 'close' },
+        target_field: 'target_group_id',
+        target_ids: [group()],
+      },
+    ]);
+    expect(result.judgements[0]?.rejections[group()]).toEqual([]);
+    expect(result.judgements[0]?.attack_kinds[group()]).toBe('melee');
   });
 
-  it('never accepts a candidate for a member who has already declared, without failing the request', async () => {
-    const result = await alice.client.previewCandidates(tableId, { 'character-0001': { action: 'hold' } });
-    expect(result.accepted).toEqual([]);
+  it("leaves out a candidate for a member who can't act, without failing the request", async () => {
+    const result = await alice.client.previewCandidates(tableId, [
+      {
+        member_id: 'character-0099',
+        declaration: { action: 'attack' },
+        target_field: 'target_group_id',
+        target_ids: [group()],
+      },
+    ]);
+    expect(result).toEqual({ revision: game.revision, judgements: [null], unavailable: false });
+  });
+
+  it('refuses a fighting withdrawal as a candidate, and a request over the limits', async () => {
+    const withdrawal = alice.client.previewCandidates(tableId, [
+      {
+        member_id: 'character-0003',
+        declaration: { action: 'move', move: 'fighting_withdrawal' },
+        target_field: 'target_group_id',
+        target_ids: [group()],
+      },
+    ]);
+    await expect(withdrawal).rejects.toSatisfy((error) => isProblem(error, 'validation_error'));
+    const many = Array.from({ length: 65 }, () => ({
+      member_id: 'character-0003',
+      declaration: { action: 'hold' as const },
+      target_field: 'targets' as const,
+      target_ids: [],
+    }));
+    await expect(alice.client.previewCandidates(tableId, many)).rejects.toSatisfy((error) =>
+      isProblem(error, 'validation_error'),
+    );
+  });
+
+  it('answers a player only for the targets the player view lists', async () => {
+    const shown = new Set(
+      (game.view.encounter?.groups ?? []).flatMap((g) => [g.id, ...g.members.map((m) => m.id)]),
+    );
+    const refereeState = await referee.client.getRefereeState(tableId);
+    const hidden = [
+      ...refereeState.monsters.map((monster) => monster.id).filter((id) => !shown.has(id)),
+      'monster-0099',
+    ];
+    const goblin = game.view.encounter?.groups[0]?.members[0]?.id ?? '';
+    const candidate = {
+      member_id: 'character-0003',
+      declaration: { action: 'cast' as const, spell_id: 'magic_missile', spell_mode: 'missiles' },
+      target_field: 'targets' as const,
+      target_ids: [goblin, ...hidden],
+    };
+    const response = await fetch(`${server.url}/api/tables/${tableId}/game/declarations/preview`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${alice.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ candidates: [candidate] }),
+    });
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    for (const id of hidden) expect(text).not.toContain(`"${id}"`);
+    expect(findRefereeData([text])).toEqual([]);
+    const forPlayer = JSON.parse(text) as Awaited<ReturnType<typeof alice.client.previewCandidates>>;
+    expect(Object.keys(forPlayer.judgements[0]?.rejections ?? {})).toEqual([goblin]);
+    // The referee may name any ID.
+    const forReferee = await referee.client.previewCandidates(tableId, [candidate]);
+    expect(Object.keys(forReferee.judgements[0]?.rejections ?? {})).toEqual(candidate.target_ids);
   });
 
   it('answers nobody outside the table', async () => {
     const outsider = await createUser(server, 'Olive');
-    await expect(
-      outsider.client.previewCandidates(tableId, { 'character-0003': { action: 'hold' } }),
-    ).rejects.toSatisfy((error) => isProblem(error, 'not_found'));
+    const candidate = {
+      member_id: 'character-0003',
+      declaration: { action: 'attack' as const },
+      target_field: 'target_group_id' as const,
+      target_ids: [group()],
+    };
+    await expect(outsider.client.previewCandidates(tableId, [candidate])).rejects.toSatisfy((error) =>
+      isProblem(error, 'not_found'),
+    );
+  });
+
+  it('says the preview is unavailable when bxapi fails, and judges nothing', async () => {
+    previewFails = true;
+    try {
+      const result = await alice.client.previewCandidates(tableId, [
+        {
+          member_id: 'character-0003',
+          declaration: { action: 'attack' },
+          target_field: 'target_group_id',
+          target_ids: [group()],
+        },
+      ]);
+      expect(result).toEqual({ revision: game.revision, judgements: [null], unavailable: true });
+    } finally {
+      previewFails = false;
+    }
   });
 
   it("shows a player the same preview rejection as the referee for a creature the player view doesn't list", async () => {

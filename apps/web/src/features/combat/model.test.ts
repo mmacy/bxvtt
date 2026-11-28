@@ -9,7 +9,10 @@ import {
   blockedReason,
   blockingMembers,
   describeDeclaration,
-  attackPlans,
+  attackManner,
+  attackNote,
+  attackOptions,
+  attackVerb,
   memberGear,
   nearestGroup,
   refusalTexts,
@@ -48,66 +51,48 @@ const sling = {
   quantity: 1,
 };
 
-describe('attackPlans', () => {
-  it('offers to close in and attack a group the member doesn’t stand against, however far it is', () => {
-    const { encounter, party } = battle();
-    const brenna = { ...member(party, 'Brenna'), encounter_rate_feet: 20 };
-    const group = withGroup(encounter, { member_distance_feet: { [brenna.id]: 200 } }).groups[0];
-    if (!group) throw new Error('No group.');
-    const plans = attackPlans(brenna, encounter, group, memberGear(brenna, emptyContext()));
-    expect(plans.map((p) => [p.kind, p.reason])).toEqual([['close', null]]);
-    expect(plans[0]?.distance).toBe(200);
-  });
+describe('attackOptions', () => {
+  const dagger = {
+    instance_type: 'item',
+    template: { item_type: 'weapon', id: 'dagger', name: 'Dagger', qualities: ['melee', 'missile'] },
+    quantity: 1,
+  };
 
-  it('attacks where the member stands when they are in the group’s front rank', () => {
-    const { encounter, party } = battle();
-    const brenna = member(party, 'Brenna');
-    const group = withGroup(encounter, { front_rank: [brenna.id], member_distance_feet: { [brenna.id]: 5 } })
-      .groups[0];
-    if (!group) throw new Error('No group.');
-    expect(
-      attackPlans(brenna, encounter, group, memberGear(brenna, emptyContext())).map((p) => p.kind),
-    ).toEqual(['melee']);
-  });
-
-  it('offers a shot with a wielded missile weapon at any distance, and a close beside it', () => {
+  it('tries the melee weapon from where the member stands, each missile weapon, then a close', () => {
     const { encounter, party } = battle();
     const wren = member(party, 'Wren');
-    const armed = { ...wren, inventory: { ...wren.inventory, wielded: [sling] } };
-    const group = withGroup(encounter, { member_distance_feet: { [wren.id]: 500 } }).groups[0];
-    if (!group) throw new Error('No group.');
-    const plans = attackPlans(armed, encounter, group, memberGear(armed, emptyContext()));
-    expect(plans.map((p) => p.kind)).toEqual(['missile', 'close']);
-    expect(plans[0]?.weapon?.id).toBe('sling');
-  });
-
-  it('keeps a reloading weapon’s shot, unavailable with the reason, for a member bxapi lists as reloading', () => {
-    const { encounter, party } = battle();
-    const wren = member(party, 'Wren');
-    const crossbow = {
-      ...sling,
-      template: { ...sling.template, id: 'crossbow', name: 'Crossbow', qualities: ['missile', 'reload'] },
-    };
-    const armed = { ...wren, inventory: { ...wren.inventory, wielded: [crossbow] } };
-    const group = encounter.groups[0];
-    if (!group) throw new Error('No group.');
-    const reloading = { ...encounter, reloading: [wren.id] };
-    const plans = attackPlans(armed, reloading, group, memberGear(armed, emptyContext()));
-    expect(plans.map((p) => [p.kind, p.reason])).toEqual([
-      ['missile', 'Wren is reloading a crossbow this round.'],
-      ['close', null],
+    const armed = { ...wren, inventory: { ...wren.inventory, wielded: [dagger, sling] } };
+    const options = attackOptions(armed, encounter, memberGear(armed, emptyContext()));
+    expect(options.map((o) => o.body)).toEqual([
+      { action: 'attack', weapon_id: 'dagger' },
+      { action: 'attack', weapon_id: 'sling' },
+      { action: 'attack', weapon_id: 'dagger', move: 'close' },
     ]);
   });
 
-  it('says the member can’t move when bxapi lists them as immobile', () => {
+  it('tries only the chosen weapon, and no close for a member bxapi lists as immobile', () => {
     const { encounter, party } = battle();
-    const brenna = member(party, 'Brenna');
-    const stuck = { ...encounter, immobile: [brenna.id] };
-    const group = stuck.groups[0];
-    if (!group) throw new Error('No group.');
-    expect(attackPlans(brenna, stuck, group, memberGear(brenna, emptyContext()))[0]?.reason).toBe(
-      "Brenna can't move this round.",
-    );
+    const wren = member(party, 'Wren');
+    const armed = { ...wren, inventory: { ...wren.inventory, wielded: [dagger, sling] } };
+    const stuck = { ...encounter, immobile: [wren.id] };
+    const options = attackOptions(armed, stuck, memberGear(armed, emptyContext()), 'sling', true);
+    expect(options.map((o) => o.body)).toEqual([{ action: 'attack', weapon_id: 'sling', back_stab: true }]);
+  });
+
+  it('words each attack from bxapi’s melee or missile answer, as the plan', () => {
+    const { encounter, party } = battle();
+    const wren = member(party, 'Wren');
+    const armed = { ...wren, inventory: { ...wren.inventory, wielded: [dagger, sling] } };
+    const [stand, shot, close] = attackOptions(armed, encounter, memberGear(armed, emptyContext()));
+    if (!stand || !shot || !close) throw new Error('Missing options.');
+    expect(attackNote(stand, attackManner(stand, 'melee'))).toBe('Strikes with a dagger.');
+    expect(attackNote(stand, attackManner(stand, 'missile'))).toBe('Throws a dagger.');
+    expect(attackNote(shot, attackManner(shot, 'missile'))).toBe('Shoots with a sling.');
+    expect(attackNote(close, attackManner(close, 'missile'))).toBe('Closes in, then throws a dagger.');
+    expect(attackVerb(close, attackManner(close, 'missile'))).toBe('Close in and throw');
+    expect(attackVerb(close, attackManner(close, 'melee'))).toBe('Close in and attack');
+    const unarmed = attackOptions(wren, encounter, { wielded: [], items: [] });
+    expect(unarmed[0] && attackNote(unarmed[0], 'strike')).toBe('Strikes unarmed.');
   });
 });
 

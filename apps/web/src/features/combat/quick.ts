@@ -2,22 +2,26 @@
  * The quick action: each member's highlighted one-click choice on the battle board and the action bar.
  *
  * The client never judges whether an attack reaches. It lists each member's plausible choices in order, from facts
- * the view states, and asks bxapi's round preview which of them the session would accept beside the declarations
- * already saved. The quick action is the first choice bxapi accepts, so clicking it never holds up the round.
+ * the view states, and sends them all as candidates in one round preview request, which bxapi judges beside the
+ * declarations already saved. The quick action is the first choice bxapi accepts, so clicking it never declares a
+ * choice the session would refuse as the plan stands.
  */
 import type { EncounterView, MemberView } from '@bxvtt/shared/bxapi';
-import type { DeclarationBody, PreviewCandidatesResult } from '@bxvtt/shared/protocol';
+import type { DeclarationBody, PreviewCandidate } from '@bxvtt/shared/protocol';
 import { groupName, type TextContext } from '@bxvtt/shared/text';
 import { useEffect, useState } from 'react';
 import { getApi, useTableId } from '@/app';
+import { candidate, judgeCandidates, type PreviewCandidates } from './judge';
 import {
-  attackDeclaration,
-  attackPlans,
+  attackBody,
+  attackManner,
   describeDeclaration,
   hasArmour,
   liveGroups,
+  meleeWeapon,
   memberDistance,
   memorizedSpells,
+  type AttackOption,
   type MemberGear,
   type SuggestionFacts,
 } from './model';
@@ -43,72 +47,72 @@ export interface QuickFacts extends SuggestionFacts {
 }
 
 /**
- * A member's plausible one-click choices, best first. Every choice that declares an attack or a move waits for
- * bxapi's preview, and the board offers the first one it accepts:
+ * One of a member's plausible choices: an attack or a close in on a group, which bxapi judges, or a choice it
+ * needn't judge.
+ */
+export type QuickCandidate =
+  | {
+      type: 'attack';
+      group: string;
+      option: AttackOption;
+      backStab: boolean;
+    }
+  | { type: 'close'; group: string; body: DeclarationBody }
+  | { type: 'unchecked'; action: QuickAction };
+
+/**
+ * A member's plausible one-click choices, best first. bxapi judges every attack and move, and the board offers
+ * the first one it accepts:
  *
- * 1. A back-stab on the nearest group, for a member bxapi lists in `can_back_stab`.
- * 2. A melee attack on a group whose `front_rank` holds the member.
- * 3. A shot or a throw at the nearest group with a wielded missile weapon the member can fire (`reloading`).
+ * 1. A back-stab on the nearest group, for a member bxapi lists in `can_back_stab`, from where they stand and
+ *    then closing in.
+ * 2. An attack on the nearest group from where the member stands, with the wielded melee weapon.
+ * 3. An attack on the nearest group from where the member stands, with each wielded missile weapon.
  * 4. The Cast tab, for a member with a spell memorized. It never casts for them.
  * 5. For a member who looks like a front-line fighter (in the party's `front_rank`, wielding a real melee weapon,
  *    wearing armour or a shield, of a class that casts no spells, and not `immobile`): closing in and attacking
  *    the nearest group, then closing in without attacking.
- * 6. Holding, only for a member with no choice above.
+ * 6. Holding, for any other member without a missile weapon.
  *
  * @param member - The member.
  * @param encounter - The encounter view.
  * @param gear - The member's gear.
- * @param ctx - The text context.
  * @param facts - What the class catalog and bxapi's lists say about the member.
  */
 export function quickCandidates(
   member: MemberView,
   encounter: EncounterView | null,
   gear: MemberGear,
-  ctx: TextContext,
   facts: QuickFacts,
-): QuickAction[] {
+): QuickCandidate[] {
   if (encounter === null) return [];
   const groups = liveGroups(encounter);
-  if (groups.length === 0) return [];
-  const byDistance = [...groups].sort((a, b) => memberDistance(a, member.id) - memberDistance(b, member.id));
-  const nearest = byDistance[0];
+  const nearest = [...groups].sort((a, b) => memberDistance(a, member.id) - memberDistance(b, member.id))[0];
   if (!nearest) return [];
-  const list: QuickAction[] = [];
-  const nearestPlans = attackPlans(member, encounter, nearest, gear);
+  const group = nearest.id;
+  const list: QuickCandidate[] = [];
+  const melee = meleeWeapon(gear);
+  const immobile = encounter.immobile.includes(member.id);
+  const attack = (weapon: typeof melee, close: boolean, backStab: boolean): QuickCandidate => ({
+    type: 'attack',
+    group,
+    option: { close, weapon, body: attackBody(weapon, { close, backStab }) },
+    backStab,
+  });
 
   if (facts.canBackStab) {
-    const plan = nearestPlans.find((p) => p.kind !== 'missile' && p.reason === null);
-    if (plan) {
-      const body: DeclarationBody = { ...attackDeclaration(plan), back_stab: true };
-      const label = `Back-stab ${groupName(nearest.id, ctx)}${body.move === 'close' ? ', closing in' : ''}`;
-      list.push({ kind: 'melee', label, body, reason: null, checked: true });
-    }
+    list.push(attack(melee, false, true));
+    if (!immobile) list.push(attack(melee, true, true));
   }
-  const engaged = byDistance.find((g) => g.front_rank.includes(member.id));
-  if (engaged) {
-    const plan = attackPlans(member, encounter, engaged, gear)[0];
-    if (plan) {
-      const body = attackDeclaration(plan);
-      list.push({
-        kind: 'melee',
-        label: describeDeclaration(body, ctx, gear),
-        body,
-        reason: null,
-        checked: true,
-      });
-    }
-  }
-  const shot = nearestPlans.find((p) => p.kind === 'missile' && p.reason === null);
-  if (shot?.weapon) {
-    const group = groupName(nearest.id, ctx);
-    const label = shot.weapon.thrown
-      ? `Throw ${shot.weapon.name} at ${group}`
-      : `Shoot at ${group} with ${shot.weapon.name}`;
-    list.push({ kind: 'missile', label, body: attackDeclaration(shot), reason: null, checked: true });
+  list.push(attack(melee, false, false));
+  for (const weapon of gear.wielded) {
+    if (weapon.missile && weapon.id !== melee?.id) list.push(attack(weapon, false, false));
   }
   if (memorizedSpells(member).length > 0) {
-    list.push({ kind: 'cast', label: 'Choose a spell', body: null, reason: null, checked: false });
+    list.push({
+      type: 'unchecked',
+      action: { kind: 'cast', label: 'Choose a spell', body: null, reason: null, checked: false },
+    });
     return list;
   }
   const fighter =
@@ -116,92 +120,107 @@ export function quickCandidates(
     gear.wielded.some((w) => w.melee && !w.improvised) &&
     hasArmour(member) &&
     !facts.casts &&
-    !encounter.immobile.includes(member.id);
-  if (fighter && !engaged) {
-    const close = nearestPlans.find((p) => p.kind === 'close');
-    if (close) {
-      const attack = attackDeclaration(close);
-      list.push({
-        kind: 'close',
-        label: describeDeclaration(attack, ctx, gear),
-        body: attack,
-        reason: null,
-        checked: true,
-      });
-      const move: DeclarationBody = { action: 'move', move: 'close', target_group_id: nearest.id };
-      list.push({
-        kind: 'close',
-        label: describeDeclaration(move, ctx, gear),
-        body: move,
-        reason: null,
-        checked: true,
-      });
-    }
-  }
-  if (list.length === 0) {
-    list.push({ kind: 'hold', label: 'Hold', body: { action: 'hold' }, reason: null, checked: false });
+    !immobile;
+  if (fighter) {
+    list.push(attack(melee, true, false));
+    list.push({ type: 'close', group, body: { action: 'move', move: 'close' } });
+  } else if (!gear.wielded.some((w) => w.missile)) {
+    // A member with no way to strike from afar who isn't a front-line fighter holds when bxapi refuses the attack.
+    list.push({
+      type: 'unchecked',
+      action: { kind: 'hold', label: 'Hold', body: { action: 'hold' }, reason: null, checked: false },
+    });
   }
   return list;
 }
 
-/** The most preview requests one state of the round may make. */
-export const MAX_PREVIEWS = 3;
-
-/** Asks bxapi which candidates it would accept beside the saved declarations. */
-export type PreviewCandidates = (
-  candidates: Record<string, DeclarationBody>,
-) => Promise<PreviewCandidatesResult>;
+/** The candidate that bxapi judges for a quick candidate, or `null` for one it needn't judge. */
+function previewOf(memberId: string, entry: QuickCandidate): PreviewCandidate | null {
+  if (entry.type === 'unchecked') return null;
+  const body = entry.type === 'attack' ? entry.option.body : entry.body;
+  return candidate(memberId, body, 'target_group_id', [entry.group]);
+}
 
 /**
- * Picks each member's quick action: the first of their candidates that bxapi's preview accepts. Each request holds
- * the current candidate of every member, so the candidates are judged beside each other's planned moves, as they
- * would be if the player clicked every suggestion. A member whose candidate is refused moves on to the next one,
- * and the next request judges it. After {@link MAX_PREVIEWS} requests, or when a request fails, a member whose
- * current candidate bxapi hasn't accepted gets no quick action.
+ * The quick action for a candidate bxapi accepted, with its label from the preview's `attack_kinds`.
+ *
+ * @param entry - The candidate.
+ * @param kind - The preview's `attack_kinds` entry for the group, or `null` when it has none.
+ * @param ctx - The text context.
+ * @param gear - The member's gear, to name weapons.
+ */
+export function quickAction(
+  entry: QuickCandidate,
+  kind: 'melee' | 'missile' | null,
+  ctx: TextContext,
+  gear: MemberGear,
+): QuickAction {
+  if (entry.type === 'unchecked') return entry.action;
+  if (entry.type === 'close') {
+    const body = { ...entry.body, target_group_id: entry.group };
+    return { kind: 'close', label: describeDeclaration(body, ctx, gear), body, reason: null, checked: true };
+  }
+  const { option, backStab } = entry;
+  const body: DeclarationBody = { ...option.body, target_group_id: entry.group };
+  const the = groupName(entry.group, ctx);
+  const weapon = option.weapon?.name;
+  const manner = attackManner(option, kind);
+  let label: string;
+  if (backStab) label = `Back-stab ${the}${option.close ? ', closing in' : ''}`;
+  else if (manner === 'throw')
+    label = option.close ? `Close in and throw ${weapon} at ${the}` : `Throw ${weapon} at ${the}`;
+  else if (manner === 'shoot')
+    label = option.close ? `Close in and shoot at ${the} with ${weapon}` : `Shoot at ${the} with ${weapon}`;
+  else label = `Attack ${the}${weapon ? ` with ${weapon}` : ''}${option.close ? ', closing in' : ''}`;
+  const icon: QuickAction['kind'] = manner !== 'strike' ? 'missile' : option.close ? 'close' : 'melee';
+  return { kind: icon, label, body, reason: null, checked: true };
+}
+
+/**
+ * Picks each member's quick action: the first of their candidates that bxapi's preview accepts, from one request
+ * that carries every member's candidates. Each candidate is judged in place of its member's saved declaration,
+ * beside everyone else's. A member whose checked candidates are all refused, or whose candidates went unjudged
+ * because the request failed, gets the first choice that needs no judgement, or no quick action.
  *
  * @param lists - Each member's candidates, best first, from {@link quickCandidates}.
+ * @param members - Each member's gear, to name weapons.
+ * @param ctx - The text context.
  * @param preview - Sends one preview request.
  */
 export async function pickQuickActions(
-  lists: Readonly<Record<string, readonly QuickAction[]>>,
+  lists: Readonly<Record<string, readonly QuickCandidate[]>>,
+  gear: Readonly<Record<string, MemberGear>>,
+  ctx: TextContext,
   preview: PreviewCandidates,
 ): Promise<Record<string, QuickAction | null>> {
-  const index: Record<string, number> = {};
-  const accepted: Record<string, number | undefined> = {};
-  const members = Object.keys(lists);
-  for (const id of members) index[id] = 0;
-  const current = (id: string): QuickAction | undefined => lists[id]?.[index[id] ?? 0];
-  for (let attempt = 0; attempt < MAX_PREVIEWS; attempt += 1) {
-    const candidates: Record<string, DeclarationBody> = {};
-    for (const id of members) {
-      const candidate = current(id);
-      if (candidate?.checked && candidate.body) candidates[id] = candidate.body;
-    }
-    if (Object.keys(candidates).length === 0) break;
-    let result: PreviewCandidatesResult;
-    try {
-      result = await preview(candidates);
-    } catch {
+  const sent: PreviewCandidate[] = [];
+  // Where each member's candidates sit in the request, by their place in the member's list.
+  const positions: Record<string, Array<number | undefined>> = {};
+  for (const [memberId, list] of Object.entries(lists)) {
+    positions[memberId] = list.map((entry) => {
+      const c = previewOf(memberId, entry);
+      if (c === null) return undefined;
+      sent.push(c);
+      return sent.length - 1;
+    });
+  }
+  const answer = await judgeCandidates(sent, preview);
+  const picked: Record<string, QuickAction | null> = {};
+  for (const [memberId, list] of Object.entries(lists)) {
+    const memberGear = gear[memberId] ?? { wielded: [], items: [] };
+    picked[memberId] = null;
+    for (const [place, entry] of list.entries()) {
+      const index = positions[memberId]?.[place];
+      if (index === undefined) {
+        picked[memberId] = quickAction(entry, null, ctx, memberGear);
+        break;
+      }
+      if (entry.type === 'unchecked') continue;
+      const judgement = answer.judgements[index];
+      if (!judgement || (judgement.rejections[entry.group] ?? null)?.length !== 0) continue;
+      picked[memberId] = quickAction(entry, judgement.attack_kinds[entry.group] ?? null, ctx, memberGear);
       break;
     }
-    let moved = false;
-    for (const id of Object.keys(candidates)) {
-      if (result.accepted.includes(id)) {
-        accepted[id] = index[id];
-      } else {
-        accepted[id] = undefined;
-        index[id] = (index[id] ?? 0) + 1;
-        moved = true;
-      }
-    }
-    if (!moved) break;
-  }
-  const picked: Record<string, QuickAction | null> = {};
-  for (const id of members) {
-    const candidate = current(id);
-    if (candidate === undefined) picked[id] = null;
-    else if (!candidate.checked) picked[id] = candidate;
-    else picked[id] = accepted[id] === index[id] ? candidate : null;
   }
   return picked;
 }
@@ -231,12 +250,16 @@ export interface QuickAnswer {
  * choice that could be clicked, or a gap.
  *
  * @param lists - Each member's candidates, from {@link quickCandidates}, for the members who can take one now.
+ * @param gear - Each member's gear, to name weapons.
+ * @param ctx - The text context.
  * @param state - What the answer depends on besides the candidates: the game's revision and the saved
  *   declarations.
  * @param enabled - Whether to ask at all, such as not once the battle has ended.
  */
 export function useQuickActions(
-  lists: Readonly<Record<string, readonly QuickAction[]>>,
+  lists: Readonly<Record<string, readonly QuickCandidate[]>>,
+  gear: Readonly<Record<string, MemberGear>>,
+  ctx: TextContext,
   state: string,
   enabled: boolean,
 ): QuickAnswer {
@@ -250,7 +273,9 @@ export function useQuickActions(
     let cancelled = false;
     let promise = answers.get(key);
     if (promise === undefined) {
-      promise = pickQuickActions(lists, (candidates) => getApi().previewCandidates(tableId, candidates));
+      promise = pickQuickActions(lists, gear, ctx, (candidates) =>
+        getApi().previewCandidates(tableId, candidates),
+      );
       answers.set(key, promise);
       // Keep only the recent states.
       if (answers.size > 20) {
@@ -265,7 +290,7 @@ export function useQuickActions(
     return () => {
       cancelled = true;
     };
-  }, [key, enabled, lists, tableId]);
+  }, [key, enabled, lists, gear, ctx, tableId]);
   if (!enabled) return { actions: null, pending: false };
   return { actions: answer?.picked ?? null, pending: answer?.key !== key };
 }

@@ -135,27 +135,101 @@ export const DeclarationsState = z.object({
 /** The declarations for the current battle round. */
 export type DeclarationsState = z.infer<typeof DeclarationsState>;
 
+/** The most candidates one preview request may carry. bxapi sets the same limit. */
+export const MAX_PREVIEW_CANDIDATES = 64;
+/** The most target IDs one preview request may carry, over all its candidates. bxapi sets the same limit. */
+export const MAX_PREVIEW_TARGETS = 256;
+
+/** Whether a declaration leaves the field a candidate's targets go in at its default. */
+function leavesTargetOpen(candidate: {
+  declaration: DeclarationBody;
+  target_field: 'target_group_id' | 'targets';
+}): boolean {
+  return candidate.target_field === 'target_group_id'
+    ? candidate.declaration.target_group_id == null
+    : (candidate.declaration.targets ?? []).length === 0;
+}
+
 /**
- * Body of `POST /api/tables/{table_id}/game/declarations/preview`: a candidate declaration for each of some members
- * who haven't declared, keyed by member ID. The seat's user or a referee may send a candidate for a member. The
- * server asks bxapi to preview the candidates beside the stored declarations and stores nothing, so a client can
- * learn which one-click choices the session would accept before offering them.
+ * One action a member could declare, to judge at each of several targets: bxapi's `BattleCandidate`, with the
+ * member named in `member_id`. `declaration` is complete except for the field that `target_field` names, which it
+ * leaves out. A fighting withdrawal or a retreat can't be a candidate, because it takes no target. A client saves
+ * one as a declaration, and the stored declarations' preview judges it.
+ */
+export const PreviewCandidate = z
+  .strictObject({
+    member_id: MemberId,
+    declaration: DeclarationBody,
+    target_field: z.enum(['target_group_id', 'targets']),
+    target_ids: z
+      .array(z.string().min(1).max(100))
+      .max(MAX_PREVIEW_TARGETS)
+      .refine((ids) => new Set(ids).size === ids.length, 'No target ID may repeat.'),
+  })
+  .refine(leavesTargetOpen, 'The declaration must leave the field that target_field names empty.')
+  .refine(
+    (candidate) =>
+      candidate.declaration.move !== 'fighting_withdrawal' && candidate.declaration.move !== 'retreat',
+    "A fighting withdrawal or a retreat can't be a candidate.",
+  );
+/** One action a member could declare, to judge at each of several targets. */
+export type PreviewCandidate = z.infer<typeof PreviewCandidate>;
+
+/**
+ * Body of `POST /api/tables/{table_id}/game/declarations/preview`: the candidates to judge, for declarers in seats
+ * the user holds, or any declarer for a referee. The server asks bxapi to judge each candidate at each of its
+ * targets, in place of the member's own stored declaration and beside everyone else's, and stores nothing. So a
+ * client learns which targets each choice on a member's menu reaches before the player picks one. At most
+ * {@link MAX_PREVIEW_CANDIDATES} candidates and {@link MAX_PREVIEW_TARGETS} target IDs over all of them.
  */
 export const PreviewCandidatesRequest = z.strictObject({
   candidates: z
-    .record(z.string(), DeclarationBody)
-    .refine((candidates) => Object.keys(candidates).length <= 20, 'At most 20 candidates.'),
+    .array(PreviewCandidate)
+    .max(MAX_PREVIEW_CANDIDATES)
+    .refine(
+      (candidates) =>
+        candidates.reduce((total, candidate) => total + candidate.target_ids.length, 0) <=
+        MAX_PREVIEW_TARGETS,
+      `At most ${MAX_PREVIEW_TARGETS} target IDs over all candidates.`,
+    ),
 });
 /** Body of `POST /api/tables/{table_id}/game/declarations/preview`. */
 export type PreviewCandidatesRequest = z.infer<typeof PreviewCandidatesRequest>;
 
+/** One reason bxapi would refuse a candidate at a target: a rejection code and its params. */
+export const CandidateRejection = z.object({
+  code: z.string(),
+  params: z.record(z.string(), z.unknown()),
+});
+/** One reason bxapi would refuse a candidate at a target. */
+export type CandidateRejection = z.infer<typeof CandidateRejection>;
+
 /**
- * Response of `POST /api/tables/{table_id}/game/declarations/preview`: the revision the preview judged, and the
- * members whose candidates the session would accept beside the stored declarations and the other candidates.
+ * bxapi's answer for one candidate: `rejections` has an entry for each target the server judged, empty when the
+ * session would accept the candidate there. `attack_kinds` says whether an `attack` would be a melee or a missile
+ * attack at a target, for each target the session judged that far. Both describe the plan as it stands: a monster
+ * that moves first can change them when the round resolves.
+ *
+ * For a player, the server judges only the targets the player view lists, so a target ID the view doesn't show
+ * has no entry.
+ */
+export const CandidateJudgement = z.object({
+  rejections: z.record(z.string(), z.array(CandidateRejection)),
+  attack_kinds: z.record(z.string(), z.enum(['melee', 'missile'])),
+});
+/** bxapi's answer for one candidate. */
+export type CandidateJudgement = z.infer<typeof CandidateJudgement>;
+
+/**
+ * Response of `POST /api/tables/{table_id}/game/declarations/preview`: the revision the preview judged, and one
+ * entry per candidate, in the order of the request. An entry is `null` for a candidate the server didn't judge,
+ * such as one for a member who can no longer act, from a client a push behind. `unavailable` is true when bxapi's
+ * preview failed, and then every entry is `null`.
  */
 export const PreviewCandidatesResult = z.object({
   revision: z.number().int(),
-  accepted: z.array(MemberId),
+  judgements: z.array(CandidateJudgement.nullable()),
+  unavailable: z.boolean(),
 });
 /** Response of `POST /api/tables/{table_id}/game/declarations/preview`. */
 export type PreviewCandidatesResult = z.infer<typeof PreviewCandidatesResult>;

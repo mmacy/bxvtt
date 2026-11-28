@@ -1,6 +1,7 @@
 import type { EncounterGroupView, EncounterView, MemberView } from '@bxvtt/shared/bxapi';
 import {
   conditionLabel,
+  describeRejection,
   formatFeet,
   joinList,
   memberName,
@@ -21,6 +22,7 @@ import {
   useTableId,
   useTableStoreApi,
   useTextContext,
+  toParamMap,
 } from '@/app';
 import {
   Badge,
@@ -112,8 +114,9 @@ export function EncounterPanel() {
   const present = encounter.groups.filter((g) => !g.fled && g.count > 0);
   const gap = encounter.pursuit_gap_feet;
   const stance = encounter.stance;
+  // No player view field says which groups pursue (mmacy/osrlib-python#410), so the chase names none.
   const title = commands.pursuit
-    ? `${capitalizeFirst(joinList(present.map((g) => theGroup(viewLabels(g)))))} ${present.length === 1 && present[0]?.count === 1 ? 'gives' : 'give'} chase`
+    ? 'The party flees'
     : `The party meets ${joinList(present.map((g) => countedGroup(viewLabels(g))))}`;
 
   return (
@@ -322,31 +325,25 @@ function Option({
   );
 }
 
-/** The catalog IDs of the rations that bxapi's `evade` drops as food. */
+/** The ways to flee, each an `evade` `drop` value. */
+export type FleeDrop = 'none' | 'treasure' | 'food';
+
 /**
- * Why the party can't scatter coins or drop food as it flees, or `null` when it may. bxapi decides what it accepts as
- * bait, so this disables a choice only when nobody in the party, living or dead, carries anything that could be:
- * no coin in any purse, or no item whose template states `ration: true` in its `params`. A choice it leaves enabled
- * can still be refused, with bxapi's reason.
+ * Why bxapi would refuse each way to flee, from the encounter's `evade_rejections`: the text of the first
+ * rejection under each `drop` value, or `null` when the session would accept it. An empty map, on a stored view or
+ * in a battle, refuses nothing.
+ *
+ * @param encounter - The encounter view.
+ * @param ctx - The text context.
  */
-export function fleeBaitReasons(party: readonly MemberView[]): {
-  treasure: string | null;
-  food: string | null;
-} {
-  const coins = party.some((m) => {
-    const purse = (m.inventory as { purse?: Record<string, number> } | null)?.purse ?? {};
-    return Object.values(purse).some((amount) => amount > 0);
-  });
-  const food = party.some((m) => {
-    const items =
-      (m.inventory as { items?: Array<{ template?: { params?: Record<string, unknown> | null } }> } | null)
-        ?.items ?? [];
-    return items.some((item) => item.template?.params?.ration === true);
-  });
-  return {
-    treasure: coins ? null : 'No one in the party has any coins.',
-    food: food ? null : 'No one in the party carries food.',
+export function fleeReasons(encounter: EncounterView, ctx: TextContext): Record<FleeDrop, string | null> {
+  // A view recorded before osrlib 2.11 has no map at all.
+  const rejections: EncounterView['evade_rejections'] | undefined = encounter.evade_rejections;
+  const reason = (drop: FleeDrop): string | null => {
+    const first = rejections?.[drop]?.[0];
+    return first ? describeRejection({ code: first.code, params: toParamMap(first.params) }, ctx) : null;
   };
+  return { none: reason('none'), treasure: reason('treasure'), food: reason('food') };
 }
 
 function reasonFor(commands: EncounterCommands, type: string, memberId?: string): string | null {
@@ -369,7 +366,9 @@ function PartyOptions({
   // One sentence above the choices says who chooses for the party, instead of the same refusal beside every
   // choice. Each button still gives its own reason on hover and focus.
   const partyReason = commands.partyPermission.reason;
-  const baitReasons = fleeBaitReasons(party);
+  const fleeing = fleeReasons(encounter, ctx);
+  // Flee opens the menu while any way to flee works, and says why when none does.
+  const cannotFlee = fleeing.none !== null && fleeing.treasure !== null && fleeing.food !== null;
   const able = party.filter((m) => encounter.declarers.includes(m.id));
   const turnerClasses = useTurnerClasses(able.map((m) => m.class_id));
   const turners = able.filter((m) => turnerClasses.includes(m.class_id));
@@ -429,7 +428,7 @@ function PartyOptions({
       icon: 'footprints',
       label: 'Flee',
       description: 'Flee before battle begins. Hostile monsters pursue if they can.',
-      disabledReason: reasonFor(commands, 'evade'),
+      disabledReason: reasonFor(commands, 'evade') ?? (cannotFlee ? fleeing.none : null),
       party: true,
       loading: busy('evade'),
       popover: {
@@ -438,31 +437,30 @@ function PartyOptions({
           <List
             aria-label="How to flee"
             onValueChange={(drop) => {
-              commands.flee(drop as 'none' | 'treasure' | 'food');
+              commands.flee(drop as FleeDrop);
               close();
             }}
           >
             {(
               [
-                ['none', 'Run', 'Drop nothing.', null],
-                [
-                  'treasure',
-                  'Scatter coins',
-                  "Empty everyone's purse to tempt clever pursuers.",
-                  baitReasons.treasure,
-                ],
-                ['food', 'Drop food', 'Drop food to slow them down.', baitReasons.food],
+                ['none', 'Run', 'Drop nothing.'],
+                ['treasure', 'Scatter coins', 'Tempt clever pursuers with every coin.'],
+                ['food', 'Drop food', 'Tempt hungry pursuers with food.'],
               ] as const
-            ).map(([drop, label, hint, reason]) => (
-              <ListItem
-                key={drop}
-                value={drop}
-                title={label}
-                description={hint}
-                disabled={reason !== null}
-                disabledReason={reason}
-              />
-            ))}
+            ).map(([drop, label, hint]) => {
+              const reason = fleeing[drop];
+              // A disabled item shows its reason in place of its description.
+              return (
+                <ListItem
+                  key={drop}
+                  value={drop}
+                  title={label}
+                  {...(reason === null ? { description: hint } : {})}
+                  disabled={reason !== null}
+                  disabledReason={reason}
+                />
+              );
+            })}
           </List>
         ),
       },

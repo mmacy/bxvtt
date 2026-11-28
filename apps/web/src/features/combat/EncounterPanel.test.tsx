@@ -1,5 +1,6 @@
 import type { CommandResult, GameState } from '@bxvtt/shared/protocol';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { contextFromPlayerView, describeRejection, type ParamMap } from '@bxvtt/shared/text';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ShortcutLayer } from '@/app';
@@ -7,18 +8,17 @@ import { ActionBar } from '@/ui';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { CombatActions, resolveRoundReason } from './CombatActions';
-import { EncounterPanel, fleeBaitReasons } from './EncounterPanel';
+import { EncounterPanel } from './EncounterPanel';
 import { spawnMissing } from './RefereeTools';
 import { resetCombatMemory } from './memory';
 import { resetQuickActions } from './quick';
+import { acceptAll } from './judge.fixtures';
+import { resetJudgements } from './judge';
 import { resetCombatUi } from './state';
 
 function stubRules(api: FakeApi) {
   // bxapi's preview accepts every quick action unless a test says otherwise.
-  api.previewCandidates.mockImplementation(async (_tableId, candidates) => ({
-    revision: 0,
-    accepted: Object.keys(candidates),
-  }));
+  api.previewCandidates.mockImplementation(async (_tableId, candidates) => acceptAll(candidates));
   api.rules.mockImplementation(async (path: string) => {
     if (path === 'classes/cleric') return { id: 'cleric', abilities: [{ tag: 'turn_undead' }] } as never;
     return { id: path, abilities: [] } as never;
@@ -42,6 +42,7 @@ beforeEach(() => {
   resetCombatMemory();
   resetCombatUi();
   resetQuickActions();
+  resetJudgements();
 });
 
 describe('EncounterPanel', () => {
@@ -456,32 +457,101 @@ describe('Give items', () => {
   });
 });
 
-describe('fleeing with bait', () => {
-  it('disables scattering coins or dropping food only when nobody in the party carries any', () => {
-    const party = fixtureSnapshot('encounter', 'player').game?.view.party ?? [];
-    // A ration is any item whose template says so, whatever its ID.
-    const rations = {
-      instance_type: 'item',
-      quantity: 3,
-      template: { id: 'some_food', name: 'Some food', params: { ration: true } },
-    };
-    const poor = party.map((m) => ({
-      ...m,
-      inventory: { ...m.inventory, purse: { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 }, items: [] },
-    }));
-    expect(fleeBaitReasons(poor)).toEqual({
-      treasure: 'No one in the party has any coins.',
-      food: 'No one in the party carries food.',
-    });
-    const [first, ...rest] = poor;
-    if (!first) throw new Error('No party.');
-    // Bait on a dead member still counts, because bxapi decides who can drop it.
-    const dead = {
-      ...first,
-      conditions: ['dead'],
-      inventory: { ...first.inventory, items: [rations], purse: { pp: 0, gp: 1, ep: 0, sp: 0, cp: 0 } },
-    };
-    expect(fleeBaitReasons([dead, ...rest])).toEqual({ treasure: null, food: null });
+describe('fleeing', () => {
+  const noFood = { code: 'encounter.evade.nothing_to_drop', params: { drop: 'food' } };
+  const stuck = { code: 'encounter.evade.cannot_move', params: { character: 'character-0001' } };
+  const overloaded = { code: 'encounter.evade.cannot_move', params: { reason: 'overloaded' } };
+
+  type Rejections = NonNullable<GameState['view']['encounter']>['evade_rejections'];
+  type Rejection = NonNullable<Rejections[string]>[number];
+
+  function withRejections(rejections: Rejections) {
+    const snapshot = fixtureSnapshot('encounter', 'player');
+    const encounter = snapshot.game?.view.encounter;
+    if (!encounter) throw new Error('No encounter in the fixture.');
+    encounter.evade_rejections = rejections;
+    return snapshot;
+  }
+
+  function text(rejection: Rejection, snapshot: ReturnType<typeof withRejections>) {
+    const view = snapshot.game?.view;
+    if (!view) throw new Error('No view.');
+    return describeRejection(
+      { code: rejection.code, params: rejection.params as ParamMap },
+      contextFromPlayerView(view),
+    );
+  }
+
+  it('disables only the drops that bxapi would refuse, with the reason in place of the description', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = withRejections({ none: [], treasure: [], food: [noFood] });
+    const { user } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    await user.click(screen.getByRole('button', { name: 'Flee' }));
+    const menu = await screen.findByRole('listbox', { name: 'How to flee' });
+    const food = within(menu).getByRole('option', { name: /Drop food/ });
+    expect(food).toHaveAttribute('aria-disabled', 'true');
+    expect(food).toHaveTextContent(text(noFood, snapshot));
+    expect(food).not.toHaveTextContent('Tempt hungry pursuers with food.');
+    const coins = within(menu).getByRole('option', { name: /Scatter coins/ });
+    expect(coins).not.toHaveAttribute('aria-disabled', 'true');
+    expect(coins).toHaveTextContent('Tempt clever pursuers with every coin.');
+    expect(within(menu).getByRole('option', { name: /Run/ })).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('keeps Flee open while a drop works, and disables plain flight from the action bar', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    // An overloaded party can still flee by scattering its coins.
+    const snapshot = withRejections({ none: [overloaded], treasure: [], food: [overloaded] });
+    const { user } = renderWithTable(
+      <>
+        <EncounterPanel />
+        <ActionBar aria-label="Party actions">
+          <CombatActions />
+        </ActionBar>
+      </>,
+      { snapshot, api },
+    );
+    const [panelFlee, barFlee] = screen.getAllByRole('button', { name: /^Flee/ });
+    expect(barFlee).toHaveAttribute('aria-disabled', 'true');
+    expect(panelFlee).not.toHaveAttribute('aria-disabled', 'true');
+    if (!panelFlee) throw new Error('No Flee.');
+    await user.click(panelFlee);
+    const menu = await screen.findByRole('listbox', { name: 'How to flee' });
+    expect(within(menu).getByRole('option', { name: /Run/ })).toHaveTextContent(text(overloaded, snapshot));
+  });
+
+  it('disables Flee with the reason when no way to flee works', () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = withRejections({ none: [stuck], treasure: [stuck], food: [stuck, noFood] });
+    renderWithTable(<EncounterPanel />, { snapshot, api });
+    const flee = screen.getByRole('button', { name: 'Flee' });
+    expect(flee).toHaveAttribute('aria-disabled', 'true');
+    expect(flee).toHaveAccessibleDescription(text(stuck, snapshot));
+  });
+
+  it('refuses nothing from an empty map', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = withRejections({});
+    const { user } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    await user.click(screen.getByRole('button', { name: 'Flee' }));
+    const menu = await screen.findByRole('listbox', { name: 'How to flee' });
+    for (const option of within(menu).getAllByRole('option'))
+      expect(option).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('names no group as the pursuer during a chase', () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = withRejections({});
+    const encounter = snapshot.game?.view.encounter;
+    if (!encounter) throw new Error('No encounter.');
+    encounter.pursuit_gap_feet = 60;
+    renderWithTable(<EncounterPanel />, { snapshot, api });
+    expect(screen.getByRole('heading', { name: 'The party flees' })).toBeInTheDocument();
   });
 });
 

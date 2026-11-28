@@ -1,7 +1,8 @@
-import type { EncounterGroupView, EncounterView, MemberView } from '@bxvtt/shared/bxapi';
-import type { DeclarationBody } from '@bxvtt/shared/protocol';
+import type { EncounterGroupView, EncounterView, MemberView, PlayerView } from '@bxvtt/shared/bxapi';
+import type { CandidateRejection, DeclarationBody, PreviewCandidate } from '@bxvtt/shared/protocol';
 import {
   conditionLabel,
+  describeRejection,
   formatFeet,
   joinList,
   memberName,
@@ -19,10 +20,13 @@ import {
   useRulesEntry,
   useSendDeclaration,
   useSpellDetail,
+  usePlayerView,
   useTextContext,
+  toParamMap,
   type ClassDetail,
 } from '@/app';
 import {
+  Badge,
   Banner,
   Button,
   Card,
@@ -31,27 +35,33 @@ import {
   Field,
   Icon,
   RadioGroup,
+  SectionLabel,
   SegmentedControl,
   Select,
   Skeleton,
   type IconName,
 } from '@/ui';
 import {
-  attackDeclaration,
+  attackManner,
+  attackNote,
+  attackOptions,
+  attackVerb,
   carries,
+  castBody,
   currentProjection,
   liveGroups,
   memberDistance,
-  attackPlans,
   memberGap,
   memorizedSpells,
   spellModeOptions,
+  spellModes,
   spellRangeText,
   stealthLists,
   usableItems,
   type CarriedItem,
   type MemberGear,
 } from './model';
+import { candidate, candidateKey, positionBadge, useJudgements, type JudgementLookup } from './judge';
 import { withoutPointers } from '../sheet/spellText';
 import styles from './combat.module.css';
 import { useEncounterCreatures } from './text';
@@ -135,6 +145,77 @@ export function useGazeGroups(encounter: EncounterView | null): string[] {
   return gazers;
 }
 
+/** The declaration of a use of an item, without its target. */
+function itemUseBody(itemId: string): DeclarationBody {
+  return { action: 'use_item', item_id: itemId };
+}
+
+/** The declaration of handing over an item, without its target. */
+function giveBody(itemId: string): DeclarationBody {
+  return { action: 'give_item', item_id: itemId };
+}
+
+/**
+ * Every candidate on a member's menu, for bxapi to judge at each target the view lists when the composer opens:
+ * each attack with each weapon choice, with and without a back-stab when the member may back-stab, each targeted
+ * usage of each memorized spell, and each use or hand-over of an item at the groups or allies it can aim at.
+ *
+ * @param member - The member.
+ * @param encounter - The encounter view.
+ * @param gear - The member's gear.
+ * @param view - The player view, for the spells' usages.
+ * @param monsterIds - The living monsters the view lists.
+ * @param canStab - Whether the composer offers a back-stab.
+ */
+export function composerCandidates(
+  member: MemberView,
+  encounter: EncounterView,
+  gear: MemberGear,
+  view: PlayerView | null,
+  monsterIds: readonly string[],
+  canStab: boolean,
+): PreviewCandidate[] {
+  const groups = liveGroups(encounter).map((g) => g.id);
+  const others = encounter.declarers.filter((id) => id !== member.id);
+  const list: PreviewCandidate[] = [];
+  const seen = new Set<string>();
+  const add = (body: DeclarationBody, field: PreviewCandidate['target_field'], ids: readonly string[]) => {
+    const key = candidateKey(member.id, body, field);
+    if (ids.length === 0 || seen.has(key)) return;
+    seen.add(key);
+    list.push(candidate(member.id, body, field, ids));
+  };
+  if (groups.length > 0) {
+    for (const weaponId of [null, ...gear.wielded.map((w) => w.id)]) {
+      for (const stab of canStab ? [false, true] : [false]) {
+        for (const option of attackOptions(member, encounter, gear, weaponId, stab)) {
+          add(option.body, 'target_group_id', groups);
+        }
+      }
+    }
+  }
+  for (const spell of memorizedSpells(member)) {
+    const forms = [spell.reversed];
+    if (!spell.reversed && member.reverses_at === 'cast' && spellModes(view, spell.spellId, true).length > 0)
+      forms.push(true);
+    for (const reversed of forms) {
+      for (const mode of spellModes(view, spell.spellId, reversed)) {
+        const body = castBody(spell.spellId, mode.key, reversed);
+        if (mode.target_group !== 'none') add(body, 'target_group_id', groups);
+        else if (mode.targeting === 'single' || mode.targeting === 'up_to_n')
+          add(body, 'targets', [...encounter.declarers, ...monsterIds]);
+      }
+    }
+  }
+  for (const item of usableItems(gear)) {
+    if (item.kind === 'potion' || item.kind === 'scroll') continue;
+    add(itemUseBody(item.id), 'target_group_id', groups);
+    if (item.kind === 'staff') add(itemUseBody(item.id), 'targets', others);
+  }
+  for (const item of gear.items) add(giveBody(item.id), 'targets', others);
+  return list;
+}
+
 export interface ComposerProps {
   member: MemberView;
   encounter: EncounterView;
@@ -192,6 +273,17 @@ export function Composer({
   if ((canHide || savedHide) && !hideOffered) setHideOffered(true);
   if (hideOffered) tabs.push('hide');
   tabs.push('hold');
+
+  const view = usePlayerView();
+  const creatures = useEncounterCreatures();
+  const declarations = useDeclarations();
+  const revision = useRevision();
+  const canStab = lists.canBackStab.includes(member.id) || current?.back_stab === true;
+  const live = new Set(groups.map((g) => g.id));
+  const monsterIds = creatures.filter((c) => c.status === 'alive' && live.has(c.group_id)).map((c) => c.id);
+  const candidates = composerCandidates(member, encounter, gear, view, monsterIds, canStab);
+  const judgedState = `${revision ?? ''}|${JSON.stringify(declarations?.declarations ?? {})}`;
+  const judged = useJudgements(candidates, judgedState, true);
 
   const usableTabs = tabs.filter((t) => t !== 'cast' || spells.length > 0);
   const initial = tabFor(current?.action ?? suggested?.action) ?? usableTabs[0] ?? 'hold';
@@ -285,6 +377,8 @@ export function Composer({
             encounter={encounter}
             gear={gear}
             canBackStab={lists.canBackStab.includes(member.id)}
+            judged={judged}
+            ctx={ctx}
             current={current}
             refusal={refusal}
             pending={pending}
@@ -296,6 +390,7 @@ export function Composer({
             member={member}
             encounter={encounter}
             ctx={ctx}
+            judged={judged}
             current={current}
             refusal={refusal}
             pending={pending}
@@ -319,6 +414,7 @@ export function Composer({
             encounter={encounter}
             items={usable}
             ctx={ctx}
+            judged={judged}
             current={current}
             refusal={refusal}
             pending={pending}
@@ -331,6 +427,7 @@ export function Composer({
             encounter={encounter}
             gear={gear}
             ctx={ctx}
+            judged={judged}
             current={current}
             refusal={refusal}
             pending={pending}
@@ -423,6 +520,8 @@ interface TileProps {
   meta?: ReactNode;
   note?: ReactNode;
   disabledReason?: string | null;
+  /** A refusal for where the member stands, shown as a badge, with its sentence for a screen reader. */
+  position?: PositionRefusal | null;
   /** bxapi's refusal of the saved choice, shown in place of the note on the selected tile. */
   refusal?: string | null;
   icon?: IconName;
@@ -438,6 +537,7 @@ function Tile({
   meta,
   note,
   disabledReason,
+  position,
   refusal,
   icon,
   label,
@@ -445,17 +545,18 @@ function Tile({
   pending,
   selected,
 }: TileProps) {
-  const disabled = Boolean(disabledReason) || pending;
+  const refused = Boolean(disabledReason) || Boolean(position);
+  const disabled = refused || pending;
   // The label names the tile, so the note or the reason it shows is its description.
   const detail = useId();
   const shownRefusal = selected ? refusal : null;
-  const described = disabledReason || shownRefusal || note ? detail : undefined;
+  const described = disabledReason || position || shownRefusal || note ? detail : undefined;
   return (
     <Card
       padding="none"
       interactive={!disabled}
       selected={selected}
-      className={cx(styles.tile, disabledReason && styles.tileDisabled)}
+      className={cx(styles.tile, refused && styles.tileDisabled)}
     >
       <button
         type="button"
@@ -472,8 +573,18 @@ function Tile({
           {icon && <Icon name={icon} size={14} />}
           {title}
           {meta && <span className={styles.tileMeta}>{meta}</span>}
+          {/* The sentence below says the same, once, for a screen reader. */}
+          {position && (
+            <span aria-hidden="true" className={cx(!meta && styles.tileBadgeEnd)}>
+              <Badge tone="neutral">{position.badge}</Badge>
+            </span>
+          )}
         </span>
-        {disabledReason ? (
+        {position ? (
+          <span id={detail} className="visually-hidden">
+            {position.sentence}
+          </span>
+        ) : disabledReason ? (
           <span id={detail} className={styles.tileReason}>
             {disabledReason}
           </span>
@@ -491,6 +602,43 @@ function Tile({
       </button>
     </Card>
   );
+}
+
+/** A refusal that says the member can't reach a target from where they stand this round. */
+interface PositionRefusal {
+  /** The badge text, such as "Too far". */
+  badge: string;
+  /** bxapi's refusal, in words. */
+  sentence: string;
+}
+
+/** How a target row shows bxapi's refusal of it: a badge for where the member stands, or a reason. */
+interface RowVerdict {
+  position: PositionRefusal | null;
+  disabledReason: string | null;
+}
+
+const OPEN: RowVerdict = { position: null, disabledReason: null };
+
+/**
+ * How a target row shows bxapi's judgement: open while there's no answer or when the session would accept it, a
+ * badge for a refusal about where the member stands, and the refusal's text for any other.
+ *
+ * @param rejections - bxapi's rejections at the target, or `null` with no answer.
+ * @param ctx - The text context.
+ */
+function rowVerdict(rejections: readonly CandidateRejection[] | null, ctx: TextContext): RowVerdict {
+  const first = rejections?.[0];
+  if (!first) return OPEN;
+  const sentence = rejectionText(first, ctx);
+  const badge = positionBadge(first.code);
+  return badge
+    ? { position: { badge, sentence }, disabledReason: null }
+    : { position: null, disabledReason: sentence };
+}
+
+function rejectionText(rejection: CandidateRejection, ctx: TextContext): string {
+  return describeRejection({ code: rejection.code, params: toParamMap(rejection.params) }, ctx);
 }
 
 function groupTitle(group: EncounterGroupView): string {
@@ -528,11 +676,13 @@ function AttackChoices({
   encounter,
   gear,
   canBackStab,
+  judged,
+  ctx,
   current = null,
   refusal = null,
   pending,
   onSubmit,
-}: ChoiceProps & { gear: MemberGear; canBackStab: boolean }) {
+}: ChoiceProps & { gear: MemberGear; canBackStab: boolean; judged: JudgementLookup; ctx: TextContext }) {
   const [weaponId, setWeaponId] = useState<string>('auto');
   // bxapi lists who can back-stab this round. A saved back-stab stays visible so the player can change it, and the
   // row shows bxapi's reason when it won't work.
@@ -541,9 +691,8 @@ function AttackChoices({
   // A saved attack keeps its choice. Otherwise a member in the list starts on a back-stab, the reason they're in it.
   const [stab, setStab] = useState(savedAttack ? savedAttack.back_stab === true : canBackStab);
   const stabbing = stab && canStab;
-  // A back-stab is a melee attack, so it takes the wielded melee weapon unless the player chose one.
-  const melee = gear.wielded.find((w) => w.melee)?.id ?? null;
-  const chosen = weaponId !== 'auto' ? weaponId : stabbing ? melee : null;
+  const chosen = weaponId !== 'auto' ? weaponId : null;
+  const options = attackOptions(member, encounter, gear, chosen, stabbing);
   return (
     <div className={styles.choiceStack}>
       {(gear.wielded.length > 1 || canStab) && (
@@ -575,46 +724,44 @@ function AttackChoices({
         </div>
       )}
       <div className={styles.tiles}>
-        {liveGroups(encounter).flatMap((group) => {
-          // One row per group: the first way the member can attack it, which bxapi's preview then judges. A
-          // weapon that is reloading keeps its row, unavailable, and the next way to attack follows it.
-          const plans = attackPlans(member, encounter, group, gear, chosen);
-          const first = plans[0];
-          const shown =
-            first?.kind === 'missile' && first.reason !== null ? plans.slice(0, 2) : plans.slice(0, 1);
-          return shown.map((plan) => {
-            const conditions = groupConditions(group);
-            const verb =
-              plan.kind === 'missile'
-                ? plan.weapon?.thrown
-                  ? 'Throw'
-                  : 'Shoot'
-                : plan.kind === 'close'
-                  ? 'Close in and attack'
-                  : 'Attack';
-            const body = attackDeclaration(plan, { weaponId: chosen, backStab: stabbing });
-            return (
-              <Tile
-                key={`${group.id}-${plan.kind}`}
-                icon={
-                  plan.kind === 'missile' ? (plan.weapon?.thrown ? 'target' : 'weapon-bow') : 'weapon-sword'
-                }
-                title={groupTitle(group)}
-                meta={groupMeta(group, plan.distance)}
-                note={conditions ? `${plan.note} ${capitalize(conditions)}.` : plan.note}
-                disabledReason={plan.reason}
-                refusal={refusal}
-                label={`${verb}: ${theGroup(viewLabels(group))}, ${formatFeet(plan.distance)} away`}
-                selected={
-                  current?.action === 'attack' &&
-                  current.target_group_id === group.id &&
-                  (shown.length === 1 || (current.move === 'close') === (plan.kind === 'close'))
-                }
-                pending={pending}
-                onClick={() => void onSubmit(body)}
-              />
-            );
-          });
+        {liveGroups(encounter).map((group) => {
+          // One row per group: the first attack bxapi's preview accepts there. With no answer, the row offers the
+          // first attack, and bxapi's refusal shows once it's declared.
+          const answers = options.map((option) =>
+            judged.rejections(member.id, option.body, 'target_group_id', group.id),
+          );
+          const judgedHere = answers.some((answer) => answer !== null);
+          const acceptedAt = answers.findIndex((answer) => answer !== null && answer.length === 0);
+          const closeAt = options.findIndex((option) => option.close);
+          const shownAt = acceptedAt >= 0 ? acceptedAt : judgedHere && closeAt >= 0 ? closeAt : 0;
+          const option = options[shownAt];
+          if (!option) return null;
+          const verdict = acceptedAt >= 0 ? OPEN : rowVerdict(answers[shownAt] ?? null, ctx);
+          const kind = judged.attackKind(member.id, option.body, group.id);
+          const manner = attackManner(option, kind);
+          const distance = memberDistance(group, member.id);
+          const conditions = groupConditions(group);
+          const note = acceptedAt >= 0 ? attackNote(option, manner) : null;
+          return (
+            <Tile
+              key={group.id}
+              icon={manner === 'throw' ? 'target' : manner === 'shoot' ? 'weapon-bow' : 'weapon-sword'}
+              title={groupTitle(group)}
+              meta={groupMeta(group, distance)}
+              note={
+                note && conditions
+                  ? `${note} ${capitalize(conditions)}.`
+                  : (note ?? (conditions ? `${capitalize(conditions)}.` : null))
+              }
+              disabledReason={verdict.disabledReason}
+              position={verdict.position}
+              refusal={refusal}
+              label={`${attackVerb(option, manner)}: ${theGroup(viewLabels(group))}, ${formatFeet(distance)} away`}
+              selected={current?.action === 'attack' && current.target_group_id === group.id}
+              pending={pending}
+              onClick={() => void onSubmit({ ...option.body, target_group_id: group.id })}
+            />
+          );
         })}
       </div>
     </div>
@@ -631,11 +778,12 @@ function CastChoices({
   member,
   encounter,
   ctx,
+  judged,
   current = null,
   refusal = null,
   pending,
   onSubmit,
-}: ChoiceProps & { ctx: TextContext }) {
+}: ChoiceProps & { ctx: TextContext; judged: JudgementLookup }) {
   const spells = memorizedSpells(member);
   // A saved cast opens on its spell, so its refusal shows under it.
   const saved = current?.action === 'cast' ? current : null;
@@ -671,6 +819,7 @@ function CastChoices({
           spellId={selected.spellId}
           memorizedReversed={selected.reversed}
           ctx={ctx}
+          judged={judged}
           current={saved?.spell_id === selected.spellId ? saved : null}
           refusal={saved?.spell_id === selected.spellId ? refusal : null}
           pending={pending}
@@ -687,20 +836,24 @@ function SpellTargets({
   spellId,
   memorizedReversed,
   ctx,
+  judged,
   current = null,
   refusal = null,
   pending,
   onSubmit,
-}: ChoiceProps & { spellId: string; memorizedReversed: boolean; ctx: TextContext }) {
+}: ChoiceProps & { spellId: string; memorizedReversed: boolean; ctx: TextContext; judged: JudgementLookup }) {
   const entry = useSpellDetail(spellId);
+  const view = usePlayerView();
   const creatures = useEncounterCreatures();
   const spell = entry.data;
   const [modeKey, setModeKey] = useState<string | null>(null);
   const [reversed, setReversed] = useState(memorizedReversed);
   const [targets, setTargets] = useState<string[]>([]);
+  // The missiles the player aimed, by picker. An unset picker aims at the first monster bxapi accepts.
+  const [aimed, setAimed] = useState<Record<number, string>>({});
   // A reversed form has its own ways to cast it, with their own keys.
   const form = reversed && spell?.reversed_form ? spell.reversed_form : spell;
-  const modes = form?.modes ?? [];
+  const modes = spellModes(view, spellId, reversed);
   const mode = modes.find((m) => m.key === modeKey) ?? modes[0];
   if (entry.loading) return <Skeleton lines={2} />;
   if (!spell || !mode)
@@ -708,24 +861,44 @@ function SpellTargets({
       <p className={styles.choiceHint}>This spell&apos;s details didn&apos;t load. Try again in a moment.</p>
     );
 
-  const targeting = mode.targeting?.mode ?? null;
+  const targeting = mode.targeting ?? null;
   const name = capitalize(spellFormName(spellId, reversed, ctx));
   // A divine caster chooses the form as they cast. An arcane caster chose it when memorizing the copy.
-  const choosesForm = spell.reversed_form && member.reverses_at === 'cast' && !memorizedReversed;
-  const base: DeclarationBody = {
-    action: 'cast',
-    spell_id: spellId,
-    spell_mode: mode.key,
-    ...(reversed ? { reversed: true } : {}),
-  };
+  const choosesForm =
+    spell.reversed_form &&
+    spellModes(view, spellId, true).length > 0 &&
+    member.reverses_at === 'cast' &&
+    !memorizedReversed;
+  const base = castBody(spellId, mode.key, reversed);
   const modeOptions = spellModeOptions(modes, name);
-  const single = targeting === 'single';
+  // The catalog's usage of the same key, for its words and its effect.
+  const prose = form?.modes.find((m) => m.key === mode.key);
   // A spell that harms or hinders goes at monsters, and any other at the party. The session still checks it.
-  const effect = mode.effect?.kind ?? null;
+  const effect = prose?.effect?.kind ?? null;
   const atMonsters = effect === 'damage' || effect === 'condition';
   const atParty = !atMonsters || effect === null;
+  // A view recorded before osrlib 2.12 has no counts, and the composer then leaves the count to bxapi.
+  const counts: Record<string, number> | undefined = reversed
+    ? member.reversed_missile_counts
+    : member.missile_counts;
+  const missiles = mode.one_target_per_missile ? counts?.[spellId] : undefined;
+  const single = targeting === 'single' || missiles === 1;
   const toggle = (id: string) =>
     setTargets((list) => (list.includes(id) ? list.filter((t) => t !== id) : single ? [id] : [...list, id]));
+  const byGroup = mode.target_group !== 'none';
+  const byTargets = !byGroup && (targeting === 'single' || targeting === 'up_to_n');
+  // A usage that takes one target per missile is judged one target at a time, so bxapi counts too few targets in
+  // each answer. The cast sends exactly the member's count, so that rejection doesn't apply to it.
+  const targetRejections = (id: string) => {
+    const found = judged.rejections(member.id, base, 'targets', id);
+    return found && missiles !== undefined && missiles > 1
+      ? found.filter((r) => r.code !== 'magic.cast.target_count')
+      : found;
+  };
+  const chipReason = (id: string) => {
+    const first = targetRejections(id)?.[0];
+    return first ? rejectionText(first, ctx) : null;
+  };
 
   const living = encounter.declarers;
   const groupsById = new Map(liveGroups(encounter).map((g) => [g.id, g]));
@@ -734,6 +907,16 @@ function SpellTargets({
     const group = groupsById.get(creature.group_id);
     return group && creature.status === 'alive' ? [{ creature, group }] : [];
   });
+  const firstAccepted = monsters.find(({ creature }) => targetRejections(creature.id)?.length === 0);
+  const pickers =
+    byTargets && missiles !== undefined && missiles > 1 && monsters.length > 0
+      ? Array.from(
+          { length: missiles },
+          (_, index) => aimed[index] ?? firstAccepted?.creature.id ?? monsters[0]?.creature.id ?? '',
+        )
+      : null;
+  const chosenTargets = pickers ?? targets;
+  const castReason = pickers ? (pickers.map(chipReason).find((reason) => reason !== null) ?? null) : null;
 
   return (
     <div className={styles.choiceStack}>
@@ -741,7 +924,7 @@ function SpellTargets({
         {spellRangeText(spell)}
         {form?.duration ? ` · ${form.duration}` : ''}
         {/* With several modes, each radio below names its mode, so the hint stops at the range and duration. */}
-        {modes.length > 1 ? '' : ` · ${withoutPointers(firstSentence(mode.prose || spell.intro))}`}
+        {modes.length > 1 ? '' : ` · ${withoutPointers(firstSentence(prose?.prose || spell.intro))}`}
       </p>
       {(modes.length > 1 || choosesForm) && (
         <div className={styles.optionRow}>
@@ -753,6 +936,7 @@ function SpellTargets({
               onValueChange={(value) => {
                 setModeKey(value);
                 setTargets([]);
+                setAimed({});
               }}
               options={modeOptions}
             />
@@ -765,22 +949,26 @@ function SpellTargets({
                 setReversed(checked);
                 setModeKey(null);
                 setTargets([]);
+                setAimed({});
               }}
             />
           )}
         </div>
       )}
 
-      {(targeting === 'area' || targeting === 'hd_budget') && (
+      {byGroup && (
         <div className={styles.tiles}>
           {liveGroups(encounter).map((group) => {
             const distance = memberDistance(group, member.id);
+            const verdict = rowVerdict(judged.rejections(member.id, base, 'target_group_id', group.id), ctx);
             return (
               <Tile
                 key={group.id}
                 icon="spell"
                 title={groupTitle(group)}
                 meta={groupMeta(group, distance)}
+                disabledReason={verdict.disabledReason}
+                position={verdict.position}
                 refusal={refusal}
                 selected={current?.target_group_id === group.id}
                 label={`Cast ${name} at ${theGroup(viewLabels(group))}`}
@@ -792,7 +980,7 @@ function SpellTargets({
         </div>
       )}
 
-      {(targeting === 'self' || targeting === null || targeting === 'gaze') && (
+      {!byGroup && !byTargets && (
         <div className={styles.choiceRow}>
           <Button
             size="sm"
@@ -807,35 +995,43 @@ function SpellTargets({
         </div>
       )}
 
-      {(targeting === 'single' || targeting === 'up_to_n') && (
+      {byTargets && (
         <>
-          {atParty && (
+          {atParty && !pickers && (
             <div className={styles.chipGroup} role="group" aria-label="Party members">
               <span className={styles.chipLabel}>Party</span>
-              {living.map((id) => (
-                <Button
-                  key={id}
-                  size="sm"
-                  variant={targets.includes(id) ? 'primary' : 'ghost'}
-                  aria-pressed={targets.includes(id)}
-                  onClick={() => toggle(id)}
-                >
-                  {id === member.id ? `${memberName(id, ctx)} (self)` : memberName(id, ctx)}
-                </Button>
-              ))}
+              {living.map((id) => {
+                const reason = chipReason(id);
+                return (
+                  <Button
+                    key={id}
+                    size="sm"
+                    variant={targets.includes(id) ? 'primary' : 'ghost'}
+                    aria-pressed={targets.includes(id)}
+                    disabled={reason !== null}
+                    disabledReason={reason}
+                    onClick={() => toggle(id)}
+                  >
+                    {id === member.id ? `${memberName(id, ctx)} (self)` : memberName(id, ctx)}
+                  </Button>
+                );
+              })}
             </div>
           )}
-          {atMonsters && monsters.length > 0 && (
+          {atMonsters && monsters.length > 0 && !pickers && (
             <div className={styles.chipGroup} role="group" aria-label="Monsters">
               <span className={styles.chipLabel}>Monsters</span>
               {monsters.map(({ creature }) => {
                 const chosen = targets.includes(creature.id);
+                const reason = chipReason(creature.id);
                 return (
                   <Button
                     key={creature.id}
                     size="sm"
                     variant={chosen ? 'primary' : 'ghost'}
                     aria-pressed={chosen}
+                    disabled={reason !== null}
+                    disabledReason={reason}
                     onClick={() => toggle(creature.id)}
                   >
                     {creature.name}
@@ -844,19 +1040,44 @@ function SpellTargets({
               })}
             </div>
           )}
+          {pickers && (
+            <div className={styles.missilePickers}>
+              <SectionLabel level="none">Missiles</SectionLabel>
+              {pickers.map((value, index) => (
+                <Select
+                  // The pickers are a fixed list, one per missile, so the index is their identity.
+                  key={`missile-${index}`}
+                  size="sm"
+                  aria-label={`Missile ${index + 1}`}
+                  value={value}
+                  onValueChange={(id) => setAimed((list) => ({ ...list, [index]: id }))}
+                  options={monsters.map(({ creature }) => {
+                    const first = targetRejections(creature.id)?.[0];
+                    const badge = first ? positionBadge(first.code) : null;
+                    return {
+                      value: creature.id,
+                      label: creature.name,
+                      disabled: first !== undefined,
+                      ...(badge ? { description: badge } : {}),
+                    };
+                  })}
+                />
+              ))}
+            </div>
+          )}
           <div className={styles.choiceRow}>
             <Button
               size="sm"
               variant="secondary"
               icon="spell"
               loading={pending}
-              disabled={targets.length === 0}
-              disabledReason="Choose a target first."
-              onClick={() => void onSubmit({ ...base, targets })}
+              disabled={chosenTargets.length === 0 || castReason !== null}
+              disabledReason={castReason ?? 'Choose a target first.'}
+              onClick={() => void onSubmit({ ...base, targets: chosenTargets })}
             >
               Cast {name}
-              {targets.length > 0
-                ? ` at ${targets.length === 1 ? targetName(targets[0] ?? '', ctx) : `${targets.length} targets`}`
+              {chosenTargets.length > 0
+                ? ` at ${chosenTargets.length === 1 ? targetName(chosenTargets[0] ?? '', ctx) : `${chosenTargets.length} targets`}`
                 : ''}
             </Button>
             {refusal && (current?.targets ?? []).length > 0 && (
@@ -975,11 +1196,12 @@ function ItemChoices({
   encounter,
   items,
   ctx,
+  judged,
   current = null,
   refusal = null,
   pending,
   onSubmit,
-}: ChoiceProps & { items: CarriedItem[]; ctx: TextContext }) {
+}: ChoiceProps & { items: CarriedItem[]; ctx: TextContext; judged: JudgementLookup }) {
   const used = current?.action === 'use_item' ? current : null;
   // The refusal of a saved use, for the item it names.
   const refusalFor = (itemId: string) => (used?.item_id === itemId ? refusal : null);
@@ -1057,11 +1279,17 @@ function ItemChoices({
             <div className={styles.tiles}>
               {liveGroups(encounter).map((group) => {
                 const distance = memberDistance(group, member.id);
+                const verdict = rowVerdict(
+                  judged.rejections(member.id, itemUseBody(item.id), 'target_group_id', group.id),
+                  ctx,
+                );
                 return (
                   <Tile
                     key={group.id}
                     title={groupTitle(group)}
                     meta={groupMeta(group, distance)}
+                    disabledReason={verdict.disabledReason}
+                    position={verdict.position}
                     note={
                       thrown
                         ? `Throws it ${formatFeet(distance)}.`
@@ -1071,9 +1299,7 @@ function ItemChoices({
                     selected={used?.item_id === item.id && used.target_group_id === group.id}
                     refusal={refusalFor(item.id)}
                     pending={pending}
-                    onClick={() =>
-                      void onSubmit({ action: 'use_item', item_id: item.id, target_group_id: group.id })
-                    }
+                    onClick={() => void onSubmit({ ...itemUseBody(item.id), target_group_id: group.id })}
                   />
                 );
               })}
@@ -1095,16 +1321,22 @@ function ItemChoices({
                   .filter((id) => id !== member.id)
                   .map((id) => {
                     const gap = memberGap(encounter, member.id, id);
+                    const verdict = rowVerdict(
+                      judged.rejections(member.id, itemUseBody(item.id), 'targets', id),
+                      ctx,
+                    );
                     return (
                       <Tile
                         key={id}
                         title={memberName(id, ctx)}
                         meta={gap === null ? undefined : formatFeet(gap, 'short')}
+                        disabledReason={verdict.disabledReason}
+                        position={verdict.position}
                         label={`Use ${item.name} on ${memberName(id, ctx)}`}
                         selected={used?.item_id === item.id && used.targets?.[0] === id}
                         refusal={refusalFor(item.id)}
                         pending={pending}
-                        onClick={() => void onSubmit({ action: 'use_item', item_id: item.id, targets: [id] })}
+                        onClick={() => void onSubmit({ ...itemUseBody(item.id), targets: [id] })}
                       />
                     );
                   })}
@@ -1121,11 +1353,12 @@ function GiveChoices({
   encounter,
   gear,
   ctx,
+  judged,
   current = null,
   refusal = null,
   pending,
   onSubmit,
-}: ChoiceProps & { gear: MemberGear; ctx: TextContext }) {
+}: ChoiceProps & { gear: MemberGear; ctx: TextContext; judged: JudgementLookup }) {
   const given = current?.action === 'give_item' ? current : null;
   // The choice is read against the gear on every render, so an item given away meanwhile never stays chosen.
   const [chosenItem, setItemId] = useState(given?.item_id ?? '');
@@ -1149,17 +1382,20 @@ function GiveChoices({
       <div className={styles.tiles}>
         {others.map((id) => {
           const gap = memberGap(encounter, member.id, id);
+          const verdict = rowVerdict(judged.rejections(member.id, giveBody(itemId), 'targets', id), ctx);
           return (
             <Tile
               key={id}
               icon="hand"
               title={memberName(id, ctx)}
               meta={gap === null ? undefined : formatFeet(gap, 'short')}
+              disabledReason={verdict.disabledReason}
+              position={verdict.position}
               label={`Give it to ${memberName(id, ctx)}`}
               selected={given?.targets?.[0] === id}
               refusal={refusal}
               pending={pending}
-              onClick={() => void onSubmit({ action: 'give_item', item_id: itemId, targets: [id] })}
+              onClick={() => void onSubmit({ ...giveBody(itemId), targets: [id] })}
             />
           );
         })}

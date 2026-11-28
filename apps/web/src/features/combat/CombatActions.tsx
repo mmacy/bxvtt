@@ -20,6 +20,7 @@ import {
   useBattleQuickActions,
   useRepeatLastRound,
 } from './BattleBoard';
+import { fleeReasons } from './EncounterPanel';
 import { blockedNote, blockedReason, blockingMembers, ROUND_REFUSED_REASON } from './model';
 import { useCombatPeople } from './people';
 import { useCombatUi } from './state';
@@ -108,6 +109,8 @@ export function resolveRoundReason(facts: {
 
 function EncounterActions() {
   const commands = useEncounterCommands();
+  const encounter = useEncounter();
+  const ctx = useTextContext();
   const speaker = commands.speaker;
   const allowed = (type: string) => commands.legal(type) && commands.can(type).allowed && !commands.pending;
   // `canSendCommand` explains a command that isn't legal now too, from the command catalog. While a command is on
@@ -120,8 +123,11 @@ function EncounterActions() {
   const wait = () => {
     if (allowed('wait')) commands.wait();
   };
+  // Flee from the action bar drops nothing, so bxapi's answer for `none` decides it.
+  const runReason = encounter ? fleeReasons(encounter, ctx).none : null;
+  const fleeReason = reason('evade') ?? runReason;
   const flee = () => {
-    if (allowed('evade')) commands.flee('none');
+    if (allowed('evade') && runReason === null) commands.flee('none');
   };
   const fight = () => {
     if (allowed('engage_battle')) commands.fight();
@@ -205,8 +211,8 @@ function EncounterActions() {
           keys="shift+f"
           icon="footprints"
           onClick={flee}
-          disabled={!allowed('evade')}
-          reason={reason('evade')}
+          disabled={!allowed('evade') || runReason !== null}
+          reason={fleeReason}
           loading={commands.pendingType === 'evade'}
         />
       )}

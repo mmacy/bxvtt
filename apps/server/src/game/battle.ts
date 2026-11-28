@@ -16,7 +16,7 @@ import {
   ResolveRoundRequest,
   SaveDeclarationRequest,
 } from '@bxvtt/shared/protocol';
-import type { PreviewCandidatesResult } from '@bxvtt/shared/protocol';
+import type { CandidateJudgement, PreviewCandidate, PreviewCandidatesResult } from '@bxvtt/shared/protocol';
 import type { Context } from '../context';
 import { json, str } from '../db';
 import { ApiError, parseBody } from '../errors';
@@ -53,9 +53,18 @@ interface Preview {
   failedAt: number | null;
 }
 
-/** A refusal as a comparable key: its member, its code, and its params. */
-function refusalKey(refusal: DeclarationRefusal): string {
-  return JSON.stringify([refusal.member_id, refusal.code, refusal.params]);
+/**
+ * The IDs a player may name as a candidate's target: the groups the encounter view lists, the creatures it lists
+ * in them, and the party's members.
+ */
+function shownTargets(live: LiveGame): Set<string> {
+  const ids = new Set<string>();
+  for (const group of live.view.encounter?.groups ?? []) {
+    ids.add(group.id);
+    for (const creature of group.members) ids.add(creature.id);
+  }
+  for (const member of live.view.party) ids.add(member.id);
+  return ids;
 }
 
 /** How long the server waits before it asks bxapi again for a preview that failed. */
@@ -322,70 +331,85 @@ export class BattleService {
   }
 
   /**
-   * Asks bxapi which candidate declarations it would accept beside the stored ones, and stores nothing. The web
-   * client offers a one-click choice only when bxapi accepts it, so it never suggests a choice that would hold up
-   * the round. Each candidate is for a declarer who hasn't declared, in a seat the user holds unless the user is a
-   * referee. A candidate for a member who has declared or can't act is never accepted, and no candidate is accepted
-   * when the candidates would make a saved declaration fail.
+   * Asks bxapi to judge candidate declarations at each of their targets, and stores nothing. Each candidate is
+   * judged in place of its member's stored declaration, beside everyone else's, so the composer can mark which
+   * targets each choice reaches and the board can offer a one-click choice that the session would accept. Each
+   * candidate is for a declarer in a seat the user holds, unless the user is a referee.
+   *
+   * A player's candidates are judged only at the targets the player view lists: the groups, the creatures in them,
+   * and the party. The server drops any other target ID before it asks bxapi, so the answer has no entry for it,
+   * and a player never learns anything about an ID the view doesn't show.
    *
    * @param tableId - The table ID.
    * @param user - The user asking.
    * @param role - The user's role.
-   * @param candidates - A candidate declaration for each member, by member ID.
+   * @param candidates - The candidates, parsed.
    */
   async previewCandidates(
     tableId: string,
     user: User,
     role: Role,
-    candidates: Record<string, DeclarationBody>,
+    candidates: readonly PreviewCandidate[],
   ): Promise<PreviewCandidatesResult> {
     const live = await this.game.require(tableId);
-    // A client a push behind can ask just after the battle ends. Nothing is accepted then.
-    if (!inBattle(live)) return { revision: live.revision, accepted: [] };
-    const { declarations: stored } = this.stored(live);
-    const declarers = live.view.encounter?.declarers ?? [];
-    // A candidate for a member who has declared, or who can no longer act, comes from a client a push behind. The
-    // preview leaves it out and doesn't accept it, rather than failing the request.
-    const judged = Object.keys(candidates).filter(
-      (memberId) => declarers.includes(memberId) && stored[memberId] === undefined,
-    );
-    for (const memberId of judged) this.checkMember(live, user, role, memberId);
-    const declarations = declarers.flatMap((memberId) => {
-      const candidate = judged.includes(memberId) ? candidates[memberId] : undefined;
-      if (candidate !== undefined) return [{ ...candidate, character_id: memberId }];
-      return stored[memberId] ?? [];
+    const none = (unavailable: boolean): PreviewCandidatesResult => ({
+      revision: live.revision,
+      judgements: candidates.map(() => null),
+      unavailable,
     });
+    // A client a push behind can ask just after the battle ends. Nothing is judged then.
+    if (!inBattle(live)) return none(false);
+    const declarers = live.view.encounter?.declarers ?? [];
+    // A candidate for a member who can no longer act comes from a client a push behind. The server leaves it out,
+    // rather than failing the request.
+    const judged = candidates.flatMap((candidate, index) =>
+      declarers.includes(candidate.member_id) ? [{ candidate, index }] : [],
+    );
+    for (const { candidate } of judged) this.checkMember(live, user, role, candidate.member_id);
+    const shown = role === 'referee' ? null : shownTargets(live);
+    const sent = judged.map(({ candidate }) => ({
+      declaration: { ...candidate.declaration, character_id: candidate.member_id },
+      target_field: candidate.target_field,
+      target_ids: shown === null ? candidate.target_ids : candidate.target_ids.filter((id) => shown.has(id)),
+    }));
+    if (sent.length === 0) return none(false);
+    const { declarations: stored } = this.stored(live);
+    const declarations = declarers.flatMap((memberId) => stored[memberId] ?? []);
     let result: BattleRoundPreview;
     try {
       result = await this.ctx.bxapi.post<BattleRoundPreview>(
         `/v1/sessions/${encodeURIComponent(live.sessionId)}/battle-round/preview`,
-        { declarations },
+        { declarations, candidates: sent },
       );
     } catch (error) {
-      // Without bxapi's answer the server can't vouch for any candidate, so it accepts none.
+      // Without bxapi's answer the server can't vouch for any target, so the client offers every one unchecked.
       this.ctx.log.warn({ err: error, table: tableId }, 'could not preview the candidate declarations');
-      return { revision: live.revision, accepted: [] };
+      return none(true);
     }
-    // A candidate must not make a saved declaration fail. The stored declarations' own preview is cached, so this
-    // usually costs no request. When the candidates add a rejection to a saved declaration, the server can't tell
-    // which candidate caused it, so it accepts none of them.
-    const saved = declarers.flatMap((memberId) => stored[memberId] ?? []);
-    const before = saved.length === 0 ? null : await this.preview(live, saved);
-    const known = new Set((before?.refusals ?? []).map(refusalKey));
-    const breaksSaved =
-      before?.failedAt != null ||
-      previewRefusals(result.rejections, declarers).some(
-        (refusal) =>
-          refusal.member_id !== null &&
-          !judged.includes(refusal.member_id) &&
-          !known.has(refusalKey(refusal)),
+    const answers = result.candidates ?? [];
+    if (answers.length !== sent.length) {
+      this.ctx.log.warn(
+        { table: tableId },
+        'the battle round preview judged a different number of candidates',
       );
-    return {
-      revision: live.revision,
-      accepted: breaksSaved
-        ? []
-        : judged.filter((memberId) => (result.rejections[memberId] ?? []).length === 0),
-    };
+      return none(true);
+    }
+    const judgements: PreviewCandidatesResult['judgements'] = candidates.map(() => null);
+    judged.forEach(({ index }, position) => {
+      const answer = answers[position];
+      const targets = sent[position]?.target_ids ?? [];
+      if (answer === undefined) return;
+      // Only the targets the server sent, so the answer names nothing the request didn't.
+      const rejections: CandidateJudgement['rejections'] = {};
+      const kinds: CandidateJudgement['attack_kinds'] = {};
+      for (const id of targets) {
+        rejections[id] = (answer.rejections[id] ?? []).map((r) => ({ code: r.code, params: r.params }));
+        const kind = answer.attack_kinds[id];
+        if (kind === 'melee' || kind === 'missile') kinds[id] = kind;
+      }
+      judgements[index] = { rejections, attack_kinds: kinds };
+    });
+    return { revision: live.revision, judgements, unavailable: false };
   }
 
   /**

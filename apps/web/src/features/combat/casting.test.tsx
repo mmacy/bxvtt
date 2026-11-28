@@ -1,3 +1,4 @@
+import type { SpellModeView } from '@bxvtt/shared/bxapi';
 import type { FeedEntry } from '@bxvtt/shared/protocol';
 import { screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -12,6 +13,28 @@ beforeEach(() => {
   resetCombatMemory();
   resetCombatUi();
 });
+
+/** A usage as the player view's `spell_modes` states it. */
+export function modeView(
+  key: string,
+  displayName: string,
+  targeting: SpellModeView['targeting'],
+  extra: Partial<SpellModeView> = {},
+): SpellModeView {
+  return {
+    key,
+    display_name: displayName,
+    manual: false,
+    targeting,
+    min_targets: targeting === 'single' ? 1 : 0,
+    max_targets: targeting === 'single' ? 1 : null,
+    one_target_per_missile: false,
+    scroll_missile_count: null,
+    accepts_cells: false,
+    target_group: targeting === 'hd_budget' ? 'optional' : targeting === 'area' ? 'required' : 'none',
+    ...extra,
+  };
+}
 
 function game(events: unknown[], seq: number): FeedEntry {
   return {
@@ -155,6 +178,11 @@ describe('a caster with nothing to cast', () => {
     view.spell_names = { ...view.spell_names, light_mu: 'Light' };
     view.spell_levels = { ...view.spell_levels, light_mu: 1 };
     view.reversed_spell_names = { ...view.reversed_spell_names, light_mu: 'Darkness' };
+    view.spell_modes = { ...view.spell_modes, light_mu: [modeView('light', 'Light', 'single')] };
+    view.reversed_spell_modes = {
+      ...view.reversed_spell_modes,
+      light_mu: [modeView('darkness', 'Darkness', 'single')],
+    };
     return { api, snapshot };
   }
 
@@ -246,6 +274,13 @@ describe('a caster with nothing to cast', () => {
     });
     view.spell_names = { ...view.spell_names, sleep: 'Sleep' };
     view.spell_levels = { ...view.spell_levels, sleep: 1 };
+    view.spell_modes = {
+      ...view.spell_modes,
+      sleep: [
+        modeView('single_4_plus', 'Put a creature with 4+1 Hit Dice to sleep', 'single'),
+        modeView('hd_budget', 'Put creatures of 4 Hit Dice or lower to sleep', 'hd_budget'),
+      ],
+    };
     const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
     const row = screen.getAllByRole('listitem').find((li) => within(li).queryByText('Wren', { exact: true }));
     if (!row) throw new Error('No row for Wren.');
