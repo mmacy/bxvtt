@@ -12,7 +12,9 @@ import {
 import { useState } from 'react';
 import type { ClassDetail } from '@/app';
 import { Badge, Checkbox, IconButton, Popover, RadioGroup, Skeleton, cx } from '@/ui';
-import { spellDuration, spellRange, withoutPointers } from '../sheet/spellText';
+import { Prose } from '../compendium/Parts';
+import { spellDuration, spellRange } from '../sheet/spellText';
+import { spellLines, spellTexts } from '../sheet/SpellProse';
 import { ALIGNMENTS, type Alignment } from './draft';
 import type { ClassMagic } from './tables';
 import { RuleLink } from '../sheet/RuleLink';
@@ -82,10 +84,7 @@ function SpellCard({
           <Skeleton lines={4} />
         ) : (
           <div className={styles.spellProse}>
-            {detail.data.intro && <p>{withoutPointers(detail.data.intro)}</p>}
-            {detail.data.modes.map((mode) => (
-              <p key={mode.key}>{withoutPointers(mode.prose)}</p>
-            ))}
+            <Prose compact lines={spellLines(spellTexts(detail.data))} />
             <p>
               <RuleLink entry={{ kind: 'spells', id: spell.id }}>{spell.name}</RuleLink>
             </p>

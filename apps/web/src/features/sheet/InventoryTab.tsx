@@ -1,14 +1,14 @@
-import type { MemberView } from '@bxvtt/shared/bxapi';
-import { capitalizeFirst, classLabel, count, creatureNames, groupName } from '@bxvtt/shared/text';
+import type { MemberView, SpellModeView } from '@bxvtt/shared/bxapi';
+import { capitalizeFirst, count, creatureNames, groupName, spellName } from '@bxvtt/shared/text';
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   useCanControlMember,
   useEncounter,
   useHere,
   useParty,
+  usePartyLocation,
   usePlayerView,
   useSendCommand,
-  useSpellCatalog,
   useTextContext,
   type CompendiumEntry,
 } from '@/app';
@@ -17,15 +17,14 @@ import {
   Banner,
   Button,
   Checkbox,
-  Combobox,
   CoinPurse,
   ConditionChip,
   Dialog,
   DropdownMenu,
   IconButton,
   Field,
-  Icon,
   NumberInput,
+  RadioGroup,
   Select,
   cx,
   type MenuEntry,
@@ -33,10 +32,10 @@ import {
 import { effectLabel, effectRemaining, useMemberCommand } from './actions';
 import { ItemDetailButton } from './ItemDetail';
 import { RuleLink } from './RuleLink';
-import { withoutPointers } from './spellText';
+import { UsageChoice } from './SpellsTab';
+import { chosenTargets, needsTarget, SpellTargets, targetOptions, targetPlan } from './spellTargets';
 import { equippedEntries, type InventoryEntry, type Purse, type SheetModel } from './model';
 import styles from './sheet.module.css';
-import { useSpellDetail } from './catalogs';
 
 const COINS: Array<keyof Purse> = ['pp', 'gp', 'ep', 'sp', 'cp'];
 const COIN_NAMES: Record<keyof Purse, string> = {
@@ -290,7 +289,13 @@ export function InventoryTab({ member, model }: TabProps) {
             )}
             {light.legal &&
               inventory.pack
-                .filter((entry) => entry.kind === 'item' && LIGHT_SOURCES.has(entry.commandId))
+                .filter(
+                  (entry, index, all) =>
+                    entry.kind === 'item' &&
+                    LIGHT_SOURCES.has(entry.commandId) &&
+                    all.findIndex((other) => other.kind === 'item' && other.commandId === entry.commandId) ===
+                      index,
+                )
                 .map((entry) => (
                   <Button
                     key={entry.key}
@@ -583,7 +588,19 @@ function TransferDialog({ mode, member, model, initialKey, onClose }: TransferPr
   );
 }
 
-/** Uses a magic item: drinks a potion, reads a scroll, or works a wand, staff, or rod. */
+/** The distinct spells on a scroll, in the order its `spells` lists them, with how many times each is there. */
+export function scrollSpells(spells: readonly string[]): Array<{ spellId: string; count: number }> {
+  const counts = new Map<string, number>();
+  for (const id of spells) counts.set(id, (counts.get(id) ?? 0) + 1);
+  return [...counts].map(([spellId, count]) => ({ spellId, count }));
+}
+
+const NO_MODES: readonly SpellModeView[] = [];
+
+/**
+ * Uses a magic item: drinks a potion, reads a scroll, or works a wand, staff, or rod. An identified spell scroll
+ * offers the spells its `spells` lists, with the usages the view's `spell_modes` gives each one.
+ */
 function UseItemDialog({
   member,
   entry,
@@ -595,18 +612,24 @@ function UseItemDialog({
 }) {
   const party = useParty();
   const encounter = useEncounter();
+  const location = usePartyLocation();
+  const view = usePlayerView();
   const ctx = useTextContext();
-  const spells = useSpellCatalog();
   const { send, pending } = useSendCommand();
   const [target, setTarget] = useState<string>('self');
-  const [spellId, setSpellId] = useState<string | null>(null);
-  const [mode, setMode] = useState<string>('');
-  const [targets, setTargets] = useState<string[]>([]);
+  const [chosenSpell, setSpellId] = useState<string | null>(null);
+  const [modeKey, setModeKey] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const scroll = /scroll/i.test(entry.name);
-  const spell = useSpellDetail(scroll && spellId ? spellId : null);
+  const onScroll = scrollSpells(entry.spells ?? []);
+  const scroll = onScroll.length > 0;
+  // The first spell starts chosen, because a read with no spell named takes the first one.
+  const spellId = onScroll.find((s) => s.spellId === chosenSpell)?.spellId ?? onScroll[0]?.spellId ?? null;
+  const spellLabel = (id: string) => capitalizeFirst(spellName(id, ctx));
+  const modes = (spellId === null ? undefined : view?.spell_modes[spellId]) ?? NO_MODES;
+  const mode = modes.find((m) => m.key === modeKey) ?? modes[0];
 
-  const targetOptions = [
+  const targetOptionsForDevice = [
     { value: 'self', label: `${member.name} (the user)` },
     ...party.filter((m) => m.id !== member.id).map((m) => ({ value: m.id, label: m.name })),
     ...(encounter?.groups ?? [])
@@ -615,12 +638,24 @@ function UseItemDialog({
   ];
   // A scroll's spell goes at creatures by ID, as `cast_spell.targets` does: party members, and the living
   // creatures the player view lists in the encounter.
-  const creatureOptions = [
+  const creatures = [
     ...party.map((m) => ({ value: m.id, label: m.name })),
     ...creatureNames(encounter?.groups)
       .filter((creature) => creature.status === 'alive')
       .map((creature) => ({ value: creature.id, label: creature.name })),
   ];
+  const cell =
+    location?.kind === 'dungeon' && location.position
+      ? `cell:${location.dungeon_id}:${location.level_number}:${location.position[0]},${location.position[1]}`
+      : null;
+  const plan = scroll && mode ? targetPlan(mode, mode.scroll_missile_count) : null;
+  const options = mode ? targetOptions(mode, creatures, cell) : [];
+  const targets = plan ? chosenTargets(plan, options, chosen) : [];
+  const missing = mode !== undefined && plan !== null && needsTarget(mode, plan, targets);
+  const only = onScroll.length === 1 ? onScroll[0] : undefined;
+  const title = only
+    ? `Read ${spellLabel(only.spellId)}`
+    : `${scroll ? 'Read' : 'Use'} ${entry.name.toLowerCase()}`;
 
   const submit = async () => {
     setError(null);
@@ -629,10 +664,11 @@ function UseItemDialog({
       character_id: member.id,
       item_id: entry.commandId,
     };
-    if (target !== 'self') command.target_id = target;
-    if (scroll && spellId) command.spell_id = spellId;
-    if (scroll && mode) command.mode = mode;
-    if (scroll && targets.length > 0) command.targets = targets;
+    if (scroll) {
+      if (spellId) command.spell_id = spellId;
+      if (mode) command.mode = mode.key;
+      command.targets = targets;
+    } else if (target !== 'self') command.target_id = target;
     const result = await send(command, { display: 'inline' });
     if (result.status === 'accepted') onClose();
     else if (result.status !== 'conflict') setError(result.message);
@@ -644,16 +680,22 @@ function UseItemDialog({
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      title={`Use ${entry.name.toLowerCase()}`}
-      description="Using a magic item takes a round and reveals what it is."
+      title={title}
       size="md"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" icon="spell" loading={pending} onClick={() => void submit()}>
-            Use item
+          <Button
+            variant="primary"
+            icon="spell"
+            loading={pending}
+            disabled={missing}
+            disabledReason={missing ? 'Choose a target first.' : undefined}
+            onClick={() => void submit()}
+          >
+            {scroll ? 'Read scroll' : 'Use item'}
           </Button>
         </>
       }
@@ -664,63 +706,43 @@ function UseItemDialog({
             {error}
           </Banner>
         )}
-        <Field
-          label="Target"
-          hint="Choose who drinks a potion, or choose a target for a wand, staff, or rod."
-        >
-          <Select value={target} onValueChange={setTarget} options={targetOptions} />
-        </Field>
-        {scroll && (
-          <>
-            <Field label="Spell to read" hint="Leave blank to read the first spell on the scroll.">
-              <Combobox
-                value={spellId}
-                onChange={(value) => {
-                  setSpellId(value);
-                  setMode('');
-                }}
-                placeholder="Search spells"
-                options={(spells.data ?? []).map((spell) => ({
-                  value: spell.id,
-                  label: spell.name,
-                  description: `${classLabel(spell.spell_list)}, level ${spell.level}`,
-                }))}
-              />
-            </Field>
-            {spell.data && spell.data.modes.length > 1 && (
-              <Field label="Casting mode">
-                <Select
-                  value={mode}
-                  onValueChange={setMode}
-                  placeholder="Default usage"
-                  options={spell.data.modes.map((m) => ({
-                    value: m.key,
-                    label: m.display_name,
-                    description: withoutPointers(m.prose),
-                  }))}
-                />
-              </Field>
-            )}
-            {creatureOptions.length > 0 && (
-              <fieldset className={styles.section}>
-                <legend className={styles.slotLabel}>Targets</legend>
-                {creatureOptions.map((o) => (
-                  <Checkbox
-                    key={o.value}
-                    label={o.label}
-                    checked={targets.includes(o.value)}
-                    onCheckedChange={(checked) =>
-                      setTargets((all) => (checked ? [...all, o.value] : all.filter((t) => t !== o.value)))
-                    }
-                  />
-                ))}
-              </fieldset>
-            )}
-          </>
+        {!scroll && (
+          <Field
+            label="Target"
+            hint="Choose who drinks a potion, or choose a target for a wand, staff, or rod."
+          >
+            <Select value={target} onValueChange={setTarget} options={targetOptionsForDevice} />
+          </Field>
         )}
-        <p className={styles.note}>
-          <Icon name="info" size={14} /> Some magic items work only for certain classes.
-        </p>
+        {onScroll.length > 1 && (
+          <Field label="Spell">
+            <RadioGroup
+              aria-label="Spell"
+              value={spellId ?? undefined}
+              onValueChange={(value) => {
+                setSpellId(value);
+                setModeKey(null);
+                setChosen([]);
+              }}
+              options={onScroll.map((s) => ({
+                value: s.spellId,
+                label: s.count > 1 ? `${spellLabel(s.spellId)} ×${s.count}` : spellLabel(s.spellId),
+              }))}
+            />
+          </Field>
+        )}
+        {scroll && spellId !== null && (
+          <UsageChoice modes={modes} mode={mode} name={spellLabel(spellId)} onChange={setModeKey} />
+        )}
+        {plan && (
+          <SpellTargets
+            plan={plan}
+            options={options}
+            targets={targets}
+            onChange={setChosen}
+            affects={member.name}
+          />
+        )}
       </div>
     </Dialog>
   );

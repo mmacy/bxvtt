@@ -1,4 +1,4 @@
-import type { MemberView, PlayerView } from '@bxvtt/shared/bxapi';
+import type { MemberView, PlayerView, SpellModeView } from '@bxvtt/shared/bxapi';
 import { capitalizeFirst, ordinal, spellFormName, type TextContext } from '@bxvtt/shared/text';
 import { useMemo, useRef, useState, type RefObject } from 'react';
 import {
@@ -22,12 +22,13 @@ import {
   NumberInput,
   Popover,
   RadioGroup,
-  Select,
   Skeleton,
 } from '@/ui';
 import { spellModeOptions, spellRangeText } from '../combat/model';
 import { useMemberCommand } from './actions';
-import { spellDuration, spellRange, withoutPointers } from './spellText';
+import { spellDuration, spellRange } from './spellText';
+import { SpellProse, spellTexts } from './SpellProse';
+import { chosenTargets, needsTarget, SpellTargets, targetOptions, targetPlan } from './spellTargets';
 import { RuleLink } from './RuleLink';
 import type { SheetModel } from './model';
 import styles from './sheet.module.css';
@@ -75,26 +76,9 @@ export function SpellDetailBody({ spellId }: { spellId: string }) {
           </>
         )}
       </dl>
-      {showIntro(spell) && <p className={styles.detailProse}>{withoutPointers(spell.intro)}</p>}
-      {spell.modes.map((mode) => (
-        <p key={mode.key} className={styles.detailProse}>
-          {withoutPointers(mode.prose)}
-        </p>
-      ))}
+      <SpellProse spellId={spellId} name={spell.name} inCatalog={entry.inCatalog} texts={spellTexts(spell)} />
     </div>
   );
-}
-
-/**
- * Whether a spell's details show its summary: it has one, and no mode's text starts with the same words, as an
- * adventure's own spell often does.
- */
-function showIntro(spell: { intro: string; modes: ReadonlyArray<{ prose: string }> }): boolean {
-  const summary = withoutPointers(spell.intro)
-    .replace(/[.!?]+$/, '')
-    .trim();
-  if (summary === '') return false;
-  return !spell.modes.some((mode) => withoutPointers(mode.prose).startsWith(summary));
 }
 
 function SpellInfo({ spellId, name }: { spellId: string; name: string }) {
@@ -570,7 +554,13 @@ const PREPARE_FOCUS = { selector: '[role="spinbutton"]' };
 const CAST_FOCUS = { selector: '[role="radio"][data-state="checked"], [role="combobox"]' };
 const LEARN_FOCUS = { selector: '[role="combobox"]' };
 
-/** Casts a memorized spell outside battle, with its usage and targets. */
+/** Usages with no entry, for a spell a stored view doesn't describe. */
+const NO_MODES: readonly SpellModeView[] = [];
+
+/**
+ * Casts a memorized spell outside battle, with its usage and targets. The usages and what each one takes come from
+ * the view's `spell_modes` and `reversed_spell_modes`, and the text from the spell's details.
+ */
 function CastDialog({
   member,
   copy,
@@ -585,37 +575,42 @@ function CastDialog({
   const entry = useSpellDetail(copy.spellId);
   const party = useParty();
   const ctx = useTextContext();
-  const reversedName = usePlayerView()?.reversed_spell_names[copy.spellId];
+  const view = usePlayerView();
+  const reversedName = view?.reversed_spell_names[copy.spellId];
   const location = usePartyLocation();
   const { send, pending } = useSendCommand();
   const [reversed, setReversed] = useState(copy.reversed);
   const [modeKey, setModeKey] = useState<string | null>(null);
-  const [targets, setTargets] = useState<string[]>([]);
+  const [chosen, setChosen] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const spell = entry.data;
   // A reversed form has its own ways to cast it, with their own keys.
-  const form = reversed && spell?.reversed_form ? spell.reversed_form : spell;
-  const modes = form?.modes ?? [];
+  const modes =
+    (reversed ? view?.reversed_spell_modes[copy.spellId] : view?.spell_modes[copy.spellId]) ?? NO_MODES;
   const mode = modes.find((m) => m.key === modeKey) ?? modes[0];
-  const targeting = mode?.targeting?.mode ?? 'single';
+  const form = reversed && spell?.reversed_form ? spell.reversed_form : spell;
+  const prose = form?.modes.find((m) => m.key === mode?.key)?.prose;
   // A divine caster chooses the form as they cast. An arcane caster chose it when memorizing the copy.
   const choosesForm = member.reverses_at === 'cast' && reversedName !== undefined && !copy.reversed;
   const cell =
     location?.kind === 'dungeon' && location.position
       ? `cell:${location.dungeon_id}:${location.level_number}:${location.position[0]},${location.position[1]}`
       : null;
-  const options = [
-    ...party.map((m) => ({ value: m.id, label: m.id === member.id ? `${m.name} (self)` : m.name })),
-    ...(cell ? [{ value: cell, label: 'Where the party stands' }] : []),
-  ];
+  const creatures = party.map((m) => ({
+    value: m.id,
+    label: m.id === member.id ? `${m.name} (self)` : m.name,
+  }));
+  const missiles = (reversed ? member.reversed_missile_counts : member.missile_counts)[copy.spellId];
+  const plan = mode ? targetPlan(mode, missiles) : null;
+  const options = mode ? targetOptions(mode, creatures, cell) : [];
+  const targets = plan ? chosenTargets(plan, options, chosen) : [];
   // The title names the form being cast, so it follows the "instead" checkbox.
   const name = nameOf(copy.spellId, reversed, ctx);
-  const needsTarget = mode !== undefined && targeting !== 'self' && targets.length === 0;
+  const missing = mode !== undefined && plan !== null && needsTarget(mode, plan, targets);
 
   const submit = async () => {
     if (!mode) return;
     setError(null);
-    const chosen = targeting === 'self' ? [member.id] : targets;
     const result = await send(
       {
         command_type: 'cast_spell',
@@ -623,7 +618,7 @@ function CastDialog({
         spell_id: copy.spellId,
         mode: mode.key,
         reversed,
-        targets: chosen,
+        targets,
       },
       { display: 'inline' },
     );
@@ -649,15 +644,9 @@ function CastDialog({
           <Button
             variant="primary"
             icon="spell"
-            loading={pending || entry.loading}
-            disabled={!mode || needsTarget}
-            disabledReason={
-              entry.failed
-                ? `${name}'s details didn't load. Close this and try again.`
-                : needsTarget
-                  ? 'Choose a target first.'
-                  : undefined
-            }
+            loading={pending}
+            disabled={!mode || missing}
+            disabledReason={missing ? 'Choose a target first.' : undefined}
             onClick={() => void submit()}
           >
             Cast
@@ -667,57 +656,66 @@ function CastDialog({
     >
       <div className={styles.form}>
         {error && <Banner tone="warning">{error}</Banner>}
-        {entry.loading && <Skeleton lines={3} />}
-        {choosesForm && spell?.reversed_form && (
+        {choosesForm && (
           <Checkbox
             label={`Cast ${capitalizeFirst(reversedName)} instead`}
             checked={reversed}
             onCheckedChange={(checked) => {
               setReversed(checked);
               setModeKey(null);
-              setTargets([]);
+              setChosen([]);
             }}
           />
         )}
-        {modes.length > 1 && (
-          <Field label="How to cast">
-            <RadioGroup
-              aria-label="How to cast"
-              value={mode?.key}
-              onValueChange={setModeKey}
-              options={spellModeOptions(modes, name)}
-            />
-          </Field>
+        <UsageChoice modes={modes} mode={mode} name={name} onChange={setModeKey} />
+        {entry.loading && <Skeleton lines={3} />}
+        {prose !== undefined && (
+          <SpellProse spellId={copy.spellId} name={name} texts={[prose]} inCatalog={entry.inCatalog} />
         )}
-        {modes.length === 1 && mode && <p className={styles.detailProse}>{withoutPointers(mode.prose)}</p>}
-        {mode && targeting === 'self' && <p className={styles.note}>The spell affects {member.name}.</p>}
-        {mode && targeting === 'single' && (
-          <Field label="Target">
-            <Select
-              value={targets[0] ?? ''}
-              onValueChange={(value) => setTargets([value])}
-              options={options}
-              placeholder="Choose a target"
-            />
-          </Field>
-        )}
-        {mode && targeting !== 'self' && targeting !== 'single' && (
-          <fieldset className={styles.section}>
-            <legend className={styles.slotLabel}>Targets</legend>
-            {options.map((o) => (
-              <Checkbox
-                key={o.value}
-                label={o.label}
-                checked={targets.includes(o.value)}
-                onCheckedChange={(checked) =>
-                  setTargets((all) => (checked ? [...all, o.value] : all.filter((t) => t !== o.value)))
-                }
-              />
-            ))}
-          </fieldset>
+        {plan && (
+          <SpellTargets
+            plan={plan}
+            options={options}
+            targets={targets}
+            onChange={setChosen}
+            affects={member.name}
+          />
         )}
       </div>
     </Dialog>
+  );
+}
+
+/**
+ * The choice of a spell's usage, when it has more than one, with the hint a usage the referee resolves needs. The
+ * scroll dialog uses it too.
+ */
+export function UsageChoice({
+  modes,
+  mode,
+  name,
+  onChange,
+}: {
+  modes: readonly SpellModeView[];
+  mode: SpellModeView | undefined;
+  /** The spell's name, which labels a form with one usage. */
+  name: string;
+  onChange: (key: string) => void;
+}) {
+  return (
+    <>
+      {modes.length > 1 && (
+        <Field label="How to cast">
+          <RadioGroup
+            aria-label="How to cast"
+            value={mode?.key}
+            onValueChange={onChange}
+            options={spellModeOptions(modes, name)}
+          />
+        </Field>
+      )}
+      {mode?.manual && <p className={styles.note}>The referee decides what this does.</p>}
+    </>
   );
 }
 

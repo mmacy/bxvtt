@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import styles from './book.module.css';
 import { anchorId, sectionInfo, type EntryKind, type SectionId } from './model';
 import { useNavigation } from './navigation';
-import { proseLines, splitLabel } from './typeset';
+import { proseBlocks, proseLines, splitLabel } from './typeset';
 
 /** A cross-link to another entry. It is a button, so it works with the keyboard and keeps the drawer open. */
 export function EntryLink({
@@ -58,21 +58,62 @@ export function Inline({ items, separator = ', ' }: { items: readonly ReactNode[
   );
 }
 
-/** Catalog prose: one paragraph per line, with a `Label:` at the start of a line set as a run-in head. */
+/** A pipe table from catalog prose, with its first column as row headers. */
+function ProseTable({ header, rows }: { header: readonly string[]; rows: readonly string[][] }) {
+  return (
+    <ScrollTable label={`Table: ${header.join(', ')}`}>
+      <table className={styles.ruleTable}>
+        <thead>
+          <tr>
+            {header.map((cell, index) => (
+              <th key={index} scope="col">
+                {cell}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, rowIndex) => (
+            <tr key={rowIndex}>
+              {row.map((cell, index) =>
+                index === 0 ? (
+                  <th key={index} scope="row">
+                    {cell}
+                  </th>
+                ) : (
+                  <td key={index}>{cell}</td>
+                ),
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </ScrollTable>
+  );
+}
+
+/**
+ * Catalog prose: one paragraph per line, with a `Label:` at the start of a line set as a run-in head, and each run
+ * of pipe-table lines as a table. The compendium, the character sheet, and the wizard all show spell text with it.
+ */
 export function Prose({
   text,
   lines,
   className,
+  compact = false,
 }: {
   text?: string;
   lines?: readonly string[];
   className?: string;
+  /** Sets the prose at the surrounding text size and width, for a popover or a dialog. */
+  compact?: boolean;
 }) {
-  const all = lines ?? proseLines(text ?? '');
+  const blocks = proseBlocks(lines ?? proseLines(text ?? ''));
   return (
-    <div className={cx(styles.prose, className)}>
-      {all.map((raw, index) => {
-        const { label, text: body } = splitLabel(raw.trim());
+    <div className={cx(styles.prose, compact && styles.proseCompact, className)}>
+      {blocks.map((block, index) => {
+        if (block.kind === 'table') return <ProseTable key={index} header={block.header} rows={block.rows} />;
+        const { label, text: body } = splitLabel(block.text.trim());
         return (
           <p key={index}>
             {label !== null && <strong className={styles.runIn}>{label}.</strong>} {body}

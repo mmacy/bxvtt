@@ -55,6 +55,11 @@ export interface InventoryEntry {
   qualities: string[];
   /** A gem's or jewel's value in gold pieces. */
   valueGp: number | null;
+  /**
+   * The spell IDs left on an identified spell scroll, in the order a read takes them, with a spell once for each
+   * time it's on the scroll. `null` for anything else, an unidentified scroll and a scroll with no spells included.
+   */
+  spells: string[] | null;
 }
 
 /** A character's inventory, sorted by where each thing sits. */
@@ -189,6 +194,9 @@ export function readEntry(
       cursed: value.cursed === true || value.cursed_revealed === true,
       qualities: qualitiesOf(value, null),
       valueGp: null,
+      spells: Array.isArray(value.spells)
+        ? value.spells.filter((id): id is string => typeof id === 'string')
+        : null,
     };
   }
   if (value.instance_type === 'valuable') {
@@ -211,6 +219,7 @@ export function readEntry(
       cursed: false,
       qualities: [],
       valueGp: typeof value.value_gp === 'number' ? value.value_gp : null,
+      spells: null,
     };
   }
   const template = isRecord(value.template) ? value.template : null;
@@ -232,7 +241,48 @@ export function readEntry(
     cursed: false,
     qualities: qualitiesOf(value, template),
     valueGp: null,
+    spells: null,
   };
+}
+
+/** A JSON text of a value with its object keys sorted, so two equal values give the same text. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (isRecord(value)) {
+    const keys = Object.keys(value).sort();
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+/**
+ * Merges the stacks of one mundane item into one entry with the total quantity, in the place of the first stack.
+ * Only stacks that the view shows as equal in every field but `quantity` merge, so two stacks the engine could
+ * tell apart keep their own rows. A magic item, a gem, or a piece of jewellery has its own instance ID and never
+ * merges.
+ *
+ * @param values - The serialized entries of one slot, such as `inventory.items`.
+ */
+export function mergeStacks(values: readonly unknown[]): unknown[] {
+  const merged: unknown[] = [];
+  const byShape = new Map<string, number>();
+  for (const value of values) {
+    if (!isRecord(value) || value.instance_type !== 'item') {
+      merged.push(value);
+      continue;
+    }
+    const { quantity, ...rest } = value;
+    const shape = canonical(rest);
+    const at = byShape.get(shape);
+    const existing = at === undefined ? undefined : merged[at];
+    if (at === undefined || !isRecord(existing)) {
+      byShape.set(shape, merged.length);
+      merged.push({ ...value, quantity: Math.max(1, num(quantity, 1)) });
+    } else {
+      merged[at] = { ...existing, quantity: num(existing.quantity, 1) + Math.max(1, num(quantity, 1)) };
+    }
+  }
+  return merged;
 }
 
 /**
@@ -243,10 +293,21 @@ export function readEntry(
  */
 export function readInventory(raw: unknown, ctx: TextContext = emptyContext()): InventoryModel {
   const inv = isRecord(raw) ? raw : {};
-  const list = (value: unknown, slot: ItemSlot) =>
-    (Array.isArray(value) ? value : [])
+  const list = (value: unknown, slot: ItemSlot) => {
+    const keys = new Set<string>();
+    return mergeStacks(Array.isArray(value) ? value : [])
       .map((entry, index) => readEntry(entry, slot, index, ctx))
-      .filter((entry): entry is InventoryEntry => entry !== null);
+      .filter((entry): entry is InventoryEntry => entry !== null)
+      .map((entry) => {
+        // A merged mundane item is keyed by its catalog ID. Two stacks of one item that didn't merge keep the
+        // positional key for the second.
+        if (entry.kind !== 'item') return entry;
+        const key = `${slot}:${entry.commandId}`;
+        if (keys.has(key)) return entry;
+        keys.add(key);
+        return { ...entry, key };
+      });
+  };
   return {
     armour: readEntry(inv.worn_armour, 'armour', 0, ctx),
     shield: readEntry(inv.shield, 'shield', 0, ctx),

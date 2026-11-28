@@ -10,6 +10,7 @@ import {
 } from '@/app';
 import {
   Avatar,
+  Badge,
   ConditionChip,
   Drawer,
   EmptyState,
@@ -107,10 +108,14 @@ function SheetContent({ memberId, initialTab }: { memberId: string; initialTab: 
   const effects = (view?.effects ?? []).filter((e) => e.character_id === memberId);
   const deprivation = view?.deprivation[memberId];
 
-  const who = controller.owner ? (
+  const who = controller.mine ? (
+    <Badge tone="neutral" appearance="outline">
+      Yours
+    </Badge>
+  ) : controller.owner ? (
     <>
       <Avatar name={controller.owner.name} color={controller.owner.color} size="xs" decorative />
-      {controller.mine ? 'You play this character' : `Played by ${controller.owner.name}`}
+      {`Played by ${controller.owner.name}`}
     </>
   ) : (
     'Empty seat. The referee plays this character.'

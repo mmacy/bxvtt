@@ -1,0 +1,141 @@
+/**
+ * The character sheet on osrlib 2.12.0: the cast dialog reads each usage's targets from `spell_modes`, a spell
+ * scroll offers only its own spells, the pack shows one row per item, and spell text with a table renders it.
+ */
+import type { Page } from '@playwright/test';
+import { expect, test, type Crew } from './support/fixtures';
+import { ADVENTURES, enterDungeon, openTable, send, setupTable } from './support/table';
+
+/** Ruth referees, and Sam plays Mazpar, a magic-user who knows Light, with two scrolls and three lots of torches. */
+async function setup(crew: Crew) {
+  const ruth = await crew.person('Ruth');
+  const sam = await crew.person('Sam');
+  const { table, path } = await setupTable({
+    name: 'Sheet',
+    referee: ruth,
+    players: [sam],
+    adventure: ADVENTURES.barrow,
+    party: [{ owner: sam, name: 'Mazpar', classId: 'magic_user', spells: ['light_mu'] }],
+  });
+  const tableId = table.id;
+  const mazpar = 'character-0001';
+  await send(sam.client, tableId, { command_type: 'rest', kind: 'night' });
+  await send(sam.client, tableId, {
+    command_type: 'prepare_spells',
+    character_id: mazpar,
+    selections: [{ spell_id: 'light_mu' }],
+  });
+  for (const item_id of ['spell_scroll_1', 'cursed_scroll', 'torch', 'torch']) {
+    await send(ruth.client, tableId, { command_type: 'grant_item', character_id: mazpar, item_id });
+  }
+  const game = await sam.client.getGame(tableId);
+  const member = game.view.party.find((m) => m.id === mazpar);
+  const items = ((member?.inventory as { items?: Array<{ instance_id?: string }> } | undefined)?.items ?? [])
+    .map((item) => item.instance_id)
+    .filter((id): id is string => id !== undefined);
+  for (const item_id of items) {
+    await send(ruth.client, tableId, { command_type: 'identify_item', character_id: mazpar, item_id });
+  }
+  const state = await enterDungeon(sam.client, tableId, 'barrow');
+  const scrollEntry = (
+    state.view.party[0]?.inventory as { items: Array<{ template_id?: string; spells?: string[] }> }
+  ).items.find((item) => item.template_id === 'spell_scroll_1');
+  const scrollSpell = scrollEntry?.spells?.[0];
+  if (scrollSpell === undefined) throw new Error('The spell scroll has no spell.');
+  const torches = (
+    state.view.party[0]?.inventory as { items: Array<{ template?: { id?: string }; quantity: number }> }
+  ).items
+    .filter((item) => item.template?.id === 'torch')
+    .reduce((sum, item) => sum + item.quantity, 0);
+  return { ruth, sam, tableId, path, scrollSpellName: state.view.spell_names[scrollSpell] ?? '', torches };
+}
+
+async function openSheet(page: Page) {
+  await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+  await page
+    .getByRole('list', { name: 'Marching order' })
+    .getByRole('button', { name: 'Mazpar', exact: true })
+    .click();
+  const sheet = page.getByRole('dialog', { name: /Mazpar/ });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+test.describe('the character sheet', () => {
+  test('the cast dialog offers where the party stands only for a usage that accepts a cell', async ({
+    crew,
+  }) => {
+    const { sam, path, tableId } = await setup(crew);
+    await openTable(sam.page, path);
+    const sheet = await openSheet(sam.page);
+    await expect(sheet.getByText('Yours', { exact: true })).toBeVisible();
+    await sheet.getByRole('tab', { name: 'Spells' }).click();
+    await sheet.getByRole('button', { name: 'Cast' }).click();
+    const dialog = sam.page.getByRole('dialog', { name: 'Cast Light' });
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByRole('radio', { name: 'Blind a creature' }).click();
+    await dialog.getByRole('combobox', { name: 'Target' }).click();
+    await expect(sam.page.getByRole('option', { name: 'Mazpar (self)' })).toBeVisible();
+    await expect(sam.page.getByRole('option', { name: 'Where the party stands' })).toHaveCount(0);
+    await sam.page.keyboard.press('Escape');
+
+    await dialog.getByRole('radio', { name: 'Conjure light' }).click();
+    await dialog.getByRole('combobox', { name: 'Target' }).click();
+    await sam.page.getByRole('option', { name: 'Where the party stands' }).click();
+    await dialog.getByRole('button', { name: 'Cast' }).click();
+    await expect(dialog).toBeHidden();
+    const game = await sam.client.getGame(tableId);
+    expect(game.view.party[0]?.memorized_spells).toEqual([]);
+  });
+
+  test('a scroll offers only its own spell, a cursed scroll none, and torches show as one row', async ({
+    crew,
+  }) => {
+    const { sam, path, scrollSpellName, torches } = await setup(crew);
+    await openTable(sam.page, path);
+    const sheet = await openSheet(sam.page);
+    await sheet.getByRole('tab', { name: 'Inventory' }).click();
+    const panel = sheet.getByRole('tabpanel', { name: 'Inventory' });
+
+    await expect(panel.getByText(`${torches} torches`, { exact: true })).toHaveCount(1);
+    await expect(panel.getByRole('button', { name: 'Light a torch' })).toHaveCount(1);
+
+    await panel.getByRole('button', { name: /^Actions for Spell Scroll/ }).click();
+    await sam.page.getByRole('menuitem', { name: 'Use' }).click();
+    const read = sam.page.getByRole('dialog', { name: `Read ${scrollSpellName}` });
+    await expect(read).toBeVisible();
+    await expect(read.getByRole('radiogroup', { name: 'Spell' })).toHaveCount(0);
+    await expect(read.getByRole('combobox', { name: 'Target' })).toHaveCount(0);
+    await expect(read.getByRole('button', { name: 'Read scroll' })).toBeVisible();
+    await read.getByRole('button', { name: 'Cancel' }).click();
+
+    await panel.getByRole('button', { name: 'Actions for Cursed Scroll' }).click();
+    await sam.page.getByRole('menuitem', { name: 'Use' }).click();
+    const use = sam.page.getByRole('dialog', { name: 'Use cursed scroll' });
+    await expect(use).toBeVisible();
+    await expect(use.getByRole('radiogroup')).toHaveCount(0);
+    await expect(use.getByRole('button', { name: 'Use item' })).toBeVisible();
+  });
+
+  test("the rules reference shows a spell's table, with a header row", async ({ crew }) => {
+    const { sam, path } = await setup(crew);
+    await openTable(sam.page, path);
+    await sam.page.setViewportSize({ width: 390, height: 844 });
+    await sam.page.keyboard.press('b');
+    const book = sam.page.getByRole('dialog', { name: 'Rules reference' });
+    await expect(book).toBeVisible();
+    await book.getByRole('combobox', { name: 'Search the rules' }).fill('confusion');
+    await book
+      .getByRole('option', { name: /^Confusion/ })
+      .first()
+      .click();
+    const region = book.getByRole('region', { name: 'Table: 2d6, Behaviour' });
+    await expect(region).toBeVisible();
+    await expect(region.getByRole('columnheader', { name: 'Behaviour' })).toBeVisible();
+    await expect(region.getByRole('rowheader', { name: '6-8' })).toBeVisible();
+    await expect(book).not.toContainText('| --- |');
+    const overflow = await sam.page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(overflow).toBe(false);
+  });
+});

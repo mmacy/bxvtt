@@ -202,6 +202,13 @@
   line-height: var(--leading-relaxed);
 }
 
+/* Prose in a popover or a dialog: the surrounding text size, at the container's width. */
+.proseCompact {
+  max-width: none;
+  font-size: inherit;
+  line-height: inherit;
+}
+
 .runIn {
   color: var(--color-text-strong);
   font-weight: var(--weight-bold);
