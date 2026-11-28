@@ -311,6 +311,97 @@ describe('fleeing and escaping groups', () => {
   });
 });
 
+describe('the melee on the track during playback', () => {
+  const lookup = () => 'group-0001';
+  /** The fixture's battle, with the whole party in melee with the goblins 5 feet past the line, as before round 3 of seed 7. */
+  function engaged() {
+    const { encounter, party } = battle();
+    if (!encounter) throw new Error('No encounter in the fixture.');
+    const ids = party.map((m) => m.id);
+    const start = trackFromView(
+      {
+        ...encounter,
+        advance_feet: Object.fromEntries(ids.map((id) => [id, 25])),
+        groups: encounter.groups.map((g) => ({ ...g, distance_feet: 30, front_rank: ids })),
+      },
+      party,
+    );
+    return { start, ids };
+  }
+
+  it('takes a group that breaks and runs out of melee once it moves away (seed 7, round 3)', () => {
+    const { start, ids } = engaged();
+    // The events of that round, up to the goblin's move.
+    const fled = applyEvent(
+      start,
+      p({ event_type: 'monster_fled', code: 'battle.side.fled', group_id: 'group-0001' }),
+      lookup,
+    );
+    // It broke, but it still stands where it fought until it moves.
+    expect(fled.groups['group-0001']).toMatchObject({ fleeing: true, frontRank: ids });
+    const ran = applyEvent(
+      fled,
+      p({ event_type: 'group_moved', code: 'battle.group.moved', group_id: 'group-0001', distance_feet: 90 }),
+      lookup,
+    );
+    expect(ran.groups['group-0001']).toMatchObject({ distance: 90, fleeing: true, frontRank: [] });
+  });
+
+  it('keeps the melee of a group that closes in', () => {
+    const { start, ids } = engaged();
+    const closer = applyEvent(
+      start,
+      p({ event_type: 'group_moved', code: 'battle.group.moved', group_id: 'group-0001', distance_feet: 28 }),
+      lookup,
+    );
+    expect(closer.groups['group-0001']?.frontRank).toEqual(ids);
+  });
+
+  it('takes a member who dies or turns to stone out of the front rank', () => {
+    const { start, ids } = engaged();
+    const [first, second] = ids;
+    if (!first || !second) throw new Error('The fixture needs two members.');
+    const died = applyEvent(
+      start,
+      p({ event_type: 'death', code: 'combat.death.died', target_id: first }),
+      lookup,
+    );
+    expect(died.groups['group-0001']?.frontRank).not.toContain(first);
+    const stone = applyEvent(
+      died,
+      p({
+        event_type: 'condition_gained',
+        code: 'effects.condition.gained',
+        target_id: second,
+        condition: 'petrified',
+      }),
+      lookup,
+    );
+    expect(stone.groups['group-0001']?.frontRank).toEqual(ids.filter((id) => id !== first && id !== second));
+  });
+});
+
+describe('a monster that gets back up', () => {
+  it('counts it on its group again', () => {
+    const { encounter, party } = battle();
+    const lookup = () => 'group-0001';
+    const start = trackFromView(encounter, party);
+    const count = start.groups['group-0001']?.count ?? 0;
+    const died = applyEvent(
+      start,
+      p({ event_type: 'death', code: 'combat.death.died', target_id: 'monster-0002' }),
+      lookup,
+    );
+    const back = applyEvent(
+      died,
+      p({ event_type: 'monster_revived', code: 'effects.regeneration.revived', target_id: 'monster-0002' }),
+      lookup,
+    );
+    expect(died.groups['group-0001']?.count).toBe(count - 1);
+    expect(back.groups['group-0001']?.count).toBe(count);
+  });
+});
+
 describe('a hide attempt', () => {
   it('plays as a beat on the member, and never says whether it worked', () => {
     const { view } = battle();

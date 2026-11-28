@@ -122,7 +122,33 @@ export function tokenFor(id: string | null, lookup: MonsterGroupLookup): string 
   return lookup(id);
 }
 
-/** Applies one event to the battlefield. Returns a new state when anything changed. */
+/** Changes every group's front rank, and returns the same state when none changed. */
+function mapFrontRanks(state: TrackState, change: (frontRank: string[]) => string[]): TrackState {
+  let changed = false;
+  const groups: Record<string, TrackGroup> = {};
+  for (const [id, group] of Object.entries(state.groups)) {
+    const frontRank = change(group.frontRank);
+    const same =
+      frontRank.length === group.frontRank.length && frontRank.every((m, i) => m === group.frontRank[i]);
+    groups[id] = same ? group : { ...group, frontRank };
+    if (!same) changed = true;
+  }
+  return changed ? { ...state, groups } : state;
+}
+
+/** Takes a member who fell out of every front rank. */
+function outOfFrontRanks(state: TrackState, memberId: string): TrackState {
+  return mapFrontRanks(state, (rank) => rank.filter((m) => m !== memberId));
+}
+
+/**
+ * Applies one event to the battlefield. Returns a new state when anything changed.
+ *
+ * Each group's front rank starts as the view had it before the round, and changes only where an event says so: a
+ * group that moves away leaves its melee, and a member who falls leaves every front rank. A member who closes in,
+ * withdraws, or trades places joins or leaves no front rank during playback, because no event says who the front
+ * rank holds after a move. The view after the round shows it.
+ */
 export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGroupLookup): TrackState {
   const member = (id: string | null) => (id !== null ? state.members[id] : undefined);
   const withMember = (id: string, patch: Partial<TrackMember>): TrackState => {
@@ -143,7 +169,12 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
     }
     case 'group_moved': {
       const distance = num(event, 'distance_feet');
-      return distance !== null ? withGroup(str(event, 'group_id'), () => ({ distance })) : state;
+      // A group that draws off, such as a broken group running, leaves the melee it was in.
+      return distance !== null
+        ? withGroup(str(event, 'group_id'), (g) =>
+            distance > g.distance ? { distance, frontRank: [] } : { distance },
+          )
+        : state;
     }
     case 'damage_dealt': {
       const target = str(event, 'target_id');
@@ -160,9 +191,12 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
     case 'death': {
       const target = str(event, 'target_id');
       const m = member(target);
-      if (m) return withMember(m.id, { down: true, hp: Math.min(m.hp, 0), advance: null });
+      if (m)
+        return outOfFrontRanks(withMember(m.id, { down: true, hp: Math.min(m.hp, 0), advance: null }), m.id);
       return withGroup(tokenFor(target, lookup), (g) => ({ count: Math.max(0, g.count - 1) }));
     }
+    case 'monster_revived':
+      return withGroup(tokenFor(str(event, 'target_id'), lookup), (g) => ({ count: g.count + 1 }));
     case 'condition_gained':
     case 'condition_removed': {
       const target = str(event, 'target_id');
@@ -174,10 +208,9 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
         const conditions = gained
           ? [...new Set([...m.conditions, condition])]
           : m.conditions.filter((c) => c !== condition);
-        return withMember(m.id, {
-          conditions,
-          down: m.down || (gained && (condition === 'dead' || condition === 'petrified')),
-        });
+        const falls = gained && (condition === 'dead' || condition === 'petrified');
+        const next = withMember(m.id, { conditions, down: m.down || falls });
+        return falls ? outOfFrontRanks(next, m.id) : next;
       }
       // A group's dead are counted off its size, not listed as a condition.
       if (condition === 'dead') return state;
