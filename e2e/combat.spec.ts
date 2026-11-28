@@ -1185,31 +1185,48 @@ test.describe('the phone battle view', () => {
   }
 });
 
-/** The battle board's place and size in one animation frame, with the playback strip's height while a beat shows. */
-interface BoardSample {
+/** The battle board, or the summary that takes its place, in one animation frame. */
+interface FrameSample {
+  /** Which panel is on screen: the battle board, the fight's summary, or neither. */
+  panel: 'board' | 'summary' | 'none';
   top: number;
   height: number;
+  width: number;
   /** Whether a beat is on screen, playing or paused: the strip shows Play or Pause. */
   playing: boolean;
-  strip: number | null;
-  gone: boolean;
+  /** The height of each of the panel's children, for the report when a check fails. */
+  parts: string;
 }
 
-/** Records the battle board's place and size in every animation frame from now on. */
-async function recordBoard(page: Page): Promise<void> {
+/** Records the battle board, or the summary after it, in every animation frame from now on. */
+async function recordFrames(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const samples: BoardSample[] = [];
-    (window as unknown as { boardSamples: BoardSample[] }).boardSamples = samples;
+    const samples: FrameSample[] = [];
+    (window as unknown as { panelFrames: FrameSample[] }).panelFrames = samples;
     const tick = () => {
-      const board = document.querySelector('[role="region"][aria-label^="Battle, round"]');
-      if (board === null) {
-        samples.push({ top: 0, height: 0, playing: false, strip: null, gone: true });
+      const regions = [...document.querySelectorAll('[role="region"]')];
+      const board = regions.find((r) => r.getAttribute('aria-label')?.startsWith('Battle, round'));
+      const summary = regions.find((r) =>
+        /are (beaten|driven off)$/.test(r.getAttribute('aria-label') ?? ''),
+      );
+      const panel = board ?? summary;
+      if (panel === undefined) {
+        samples.push({ panel: 'none', top: 0, height: 0, width: 0, playing: false, parts: '' });
       } else {
-        const box = board.getBoundingClientRect();
-        const key = board.querySelector('button[aria-keyshortcuts="K"]');
-        // The Play or Pause button sits in the strip's controls, inside the strip.
-        const strip = key?.parentElement?.parentElement?.getBoundingClientRect().height ?? null;
-        samples.push({ top: box.top, height: box.height, playing: key !== null, strip, gone: false });
+        const box = panel.getBoundingClientRect();
+        const parts = [...panel.children]
+          .map(
+            (child) => `${child.tagName.toLowerCase()}:${Math.round(child.getBoundingClientRect().height)}`,
+          )
+          .join(' ');
+        samples.push({
+          panel: board ? 'board' : 'summary',
+          top: box.top,
+          height: box.height,
+          width: box.width,
+          playing: panel.querySelector('button[aria-keyshortcuts="K"]') !== null,
+          parts,
+        });
       }
       requestAnimationFrame(tick);
     };
@@ -1217,91 +1234,94 @@ async function recordBoard(page: Page): Promise<void> {
   });
 }
 
-/** The recorded samples, split into one run for each round's playback, with the sample just before each run. */
-async function playbackRuns(page: Page): Promise<Array<{ before: BoardSample | null; run: BoardSample[] }>> {
-  const samples = await page.evaluate(
-    () => (window as unknown as { boardSamples: BoardSample[] }).boardSamples,
-  );
-  const runs: Array<{ before: BoardSample | null; run: BoardSample[] }> = [];
-  samples.forEach((sample, index) => {
-    if (!sample.playing) return;
-    const previous = samples[index - 1] ?? null;
-    const current = runs.at(-1);
-    if (previous?.playing && current) current.run.push(sample);
-    else runs.push({ before: previous, run: [sample] });
-  });
-  return runs;
-}
-
 /** The largest difference between two values in a list, or 0 for an empty list. */
 function spread(values: readonly number[]): number {
   return values.length === 0 ? 0 : Math.max(...values) - Math.min(...values);
 }
 
-test.describe('the board holds still while a round plays (R-4)', () => {
-  // Each width runs with each round paused at its start and with each round playing by itself, over the two seeds.
-  for (const [seed, size, startPaused] of [
-    [1981, { width: 1440, height: 900 }, true],
-    [1981, { width: 390, height: 844 }, false],
-    [7, { width: 1440, height: 900 }, false],
-    [7, { width: 390, height: 844 }, true],
-  ] as const) {
-    test(`seed ${seed} at ${size.width} px, ${startPaused ? 'each round paused at its start' : 'each round playing by itself'}: the board keeps its place and size on every beat and when the last round arrives`, async ({
-      crew,
-    }) => {
-      const table = await combatTable(crew, { seed, playbackSpeed: 'fast', startPaused });
-      const { sam, tableId } = table;
-      await walkIntoGuardroom(sam.client, tableId);
-      await send(sam.client, tableId, { command_type: 'engage_battle' });
-      await sam.page.setViewportSize(size);
-      await openTable(sam.page, table.path);
-      const board = battleBoard(sam.page);
-      await expect(board).toBeVisible();
-      await recordBoard(sam.page);
+test.describe('the board keeps one place and size through a whole battle (R-4)', () => {
+  for (const seed of [1981, 7]) {
+    for (const size of [
+      { width: 1440, height: 900 },
+      { width: 390, height: 844 },
+    ]) {
+      for (const startPaused of [true, false]) {
+        test(`seed ${seed} at ${size.width} px, ${startPaused ? 'each round paused at its start' : 'each round playing by itself'}`, async ({
+          crew,
+        }) => {
+          const table = await combatTable(crew, { seed, playbackSpeed: 'fastest', startPaused });
+          const { sam, ruth, tableId } = table;
+          await walkIntoGuardroom(sam.client, tableId);
+          await send(sam.client, tableId, { command_type: 'engage_battle' });
+          // Sam plays at this width, and Ruth referees at 1440 px, where her footer holds Resolve now.
+          await sam.page.setViewportSize(size);
+          const viewers = [
+            { page: sam.page, width: size.width },
+            { page: ruth.page, width: 1440 },
+          ];
+          for (const { page } of viewers) {
+            await openTable(page, table.path);
+            await expect(battleBoard(page).getByRole('heading', { name: 'Round 1' })).toBeVisible();
+            await recordFrames(page);
+          }
 
-      let rounds = 0;
-      for (; rounds < 12; rounds += 1) {
-        const game = await fightThroughSdk(table, () => false, 1);
-        const key = board.getByRole('button', { name: /^(Play|Pause)$/ });
-        if (startPaused) {
-          await board.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 30_000 });
-        } else {
-          await sam.page.waitForFunction(
-            (count) =>
-              (window as unknown as { boardSamples: BoardSample[] }).boardSamples.filter(
-                (s, i, all) => s.playing && !all[i - 1]?.playing,
-              ).length > count,
-            rounds,
-            { timeout: 30_000 },
-          );
-        }
-        await expect(key).toHaveCount(0, { timeout: 60_000 });
-        if (game.mode !== 'battle') break;
-      }
-      await expect(sam.page.getByRole('region', { name: /are (beaten|driven off)$/ })).toBeVisible({
-        timeout: 30_000,
-      });
+          // Round after round: the players declare, the round resolves, and each viewer watches it to the end.
+          for (let round = 0; round < 12; round += 1) {
+            const game = await fightThroughSdk(table, () => false, 1);
+            for (const { page } of viewers) {
+              const board = battleBoard(page);
+              if (startPaused)
+                await board.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 30_000 });
+              await expect(board.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveCount(0, {
+                timeout: 60_000,
+              });
+            }
+            if (game.mode !== 'battle') break;
+          }
 
-      const runs = await playbackRuns(sam.page);
-      await test
-        .info()
-        .attach('board-samples.json', { body: JSON.stringify(runs), contentType: 'application/json' });
-      expect(runs).toHaveLength(rounds + 1);
-      for (const { run } of runs) {
-        // From the first beat to the last, the board's top edge and height don't move, and neither does the strip.
-        expect(spread(run.map((s) => s.top))).toBeLessThanOrEqual(1);
-        expect(spread(run.map((s) => s.height))).toBeLessThanOrEqual(1);
-        expect(spread(run.flatMap((s) => (s.strip === null ? [] : [s.strip])))).toBeLessThanOrEqual(1);
+          for (const { page, width } of viewers) {
+            const summary = page.getByRole('region', { name: /are (beaten|driven off)$/ });
+            await expect(summary).toBeVisible({ timeout: 30_000 });
+            // The summary's height settles from the board's (`--duration-slow`).
+            await page.waitForTimeout(1000);
+            const frames = await page.evaluate(
+              () => (window as unknown as { panelFrames: FrameSample[] }).panelFrames,
+            );
+            await test.info().attach(`frames-${width}.json`, {
+              body: JSON.stringify(frames),
+              contentType: 'application/json',
+            });
+            const boardFrames = frames.filter((f) => f.panel === 'board');
+            const summaryFrames = frames.filter((f) => f.panel === 'summary');
+            // Every round played here, and the board gave way to the summary with nothing in between.
+            expect(boardFrames.some((f) => f.playing)).toBe(true);
+            expect(frames.findIndex((f) => f.panel === 'summary')).toBe(
+              frames.findLastIndex((f) => f.panel === 'board') + 1,
+            );
+            // From round 1 at rest, through each round's arrival, its playback, and the last round's hold, the
+            // board keeps one top edge and one height.
+            expect(spread(boardFrames.map((f) => f.top))).toBeLessThanOrEqual(1);
+            expect(spread(boardFrames.map((f) => f.height))).toBeLessThanOrEqual(1);
+
+            // Spec section 1 (E-10, F-12): the summary takes the board's place at the board's width. Over the
+            // map, its height then changes from the board's to fit the summary, so its bottom edge stays where the
+            // board's was and its first frame has the board's height. In the phone battle view, it fills the same
+            // frame as the board.
+            const last = boardFrames.at(-1);
+            const first = summaryFrames[0];
+            const settled = summaryFrames.at(-1);
+            if (!last || !first || !settled) throw new Error('The board or the summary never showed.');
+            expect(Math.abs(first.width - last.width)).toBeLessThanOrEqual(1);
+            expect(Math.abs(first.height - last.height)).toBeLessThanOrEqual(1);
+            expect(Math.abs(settled.top + settled.height - (last.top + last.height))).toBeLessThanOrEqual(1);
+            if (width < 640) {
+              expect(Math.abs(settled.top - last.top)).toBeLessThanOrEqual(1);
+              expect(Math.abs(settled.height - last.height)).toBeLessThanOrEqual(1);
+            }
+          }
+        });
       }
-      // When the last round's result arrives, the board keeps the place and size it had at rest before it.
-      const last = runs.at(-1);
-      const before = last?.before;
-      const first = last?.run[0];
-      if (!before || !first) throw new Error('The last round never played.');
-      expect(before.gone).toBe(false);
-      expect(Math.abs(first.top - before.top)).toBeLessThanOrEqual(1);
-      expect(Math.abs(first.height - before.height)).toBeLessThanOrEqual(1);
-    });
+    }
   }
 });
 

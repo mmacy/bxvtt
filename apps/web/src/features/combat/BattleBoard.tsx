@@ -523,10 +523,11 @@ export function BattleBoard() {
         />
       )}
 
-      {/* The strip stays while a composer is open, so the last round's result and Replay never leave the board. On a
-          phone, during playback it sticks to the bottom of the view, so the beat stays in sight wherever the player
-          has scrolled. */}
-      <div className={cx(phone && playback.playing && styles.stripStuck)}>
+      {/* The strip stays while a composer is open, so the last round's result and Replay never leave the board. Its
+          slot keeps one height in every state, even when the strip has nothing to say, so the board never changes
+          size when a round arrives or ends. On a phone, during playback it sticks to the bottom of the view, so the
+          beat stays in sight wherever the player has scrolled. */}
+      <div className={cx(styles.stripSlot, phone && playback.playing && styles.stripStuck)}>
         <PlaybackStrip
           playback={playback}
           ctx={ctx}

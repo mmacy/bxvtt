@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { useCombatStage } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
-import { RestoreAftermath } from './Aftermath';
+import { BATTLE_END_WAIT_MS, RestoreAftermath } from './Aftermath';
 import { resetCombatMemory } from './memory';
 
 /** The entry of a battle's last round, which the party won, at the given revision. */
@@ -98,6 +98,27 @@ describe('the summary of a battle that ended before this browser opened the tabl
       unmount();
       useCombatStage.getState().reset();
     }
+  });
+
+  it('shows the summary without a track when the battle-end request hangs', async () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    snapshot.feed.entries.push(lastRound(snapshot, snapshot.game?.revision ?? 0));
+    const api = createFakeApi();
+    api.getBattleEnd.mockReturnValue(new Promise(() => {}));
+    renderWithTable(
+      <>
+        <RestoreAftermath />
+        <Slot />
+      </>,
+      { snapshot, api },
+    );
+    const summary = await screen.findByRole(
+      'region',
+      { name: 'The goblin is beaten' },
+      { timeout: BATTLE_END_WAIT_MS + 1000 },
+    );
+    expect(within(summary).queryByRole('figure', { name: /^Battlefield/ })).toBeNull();
+    expect(within(summary).getByRole('button', { name: 'Replay last round' })).toBeInTheDocument();
   });
 
   it('shows nothing once anyone has acted since the battle ended', () => {

@@ -481,6 +481,9 @@ export function battleJustEnded(state: ReturnType<TableStore['getState']>): bool
   );
 }
 
+/** The longest a reload waits for the battle as it stood before it shows the summary without a track, in ms. */
+export const BATTLE_END_WAIT_MS = 1500;
+
 /**
  * Shows the summary of a battle that ended just before this browser opened the table, at rest, with the last round
  * ready to replay. It checks once, when the table's game and feed first arrive. The server holds the battle as it
@@ -503,8 +506,12 @@ export function RestoreAftermath() {
       if (useCombatStage.getState().aftermath === null && battleJustEnded(store.getState()))
         showAftermath(store, { played: true, restored: true });
     };
-    getApi()
-      .getBattleEnd(tableId)
+    // A request that hangs never holds the summary back: past the wait, it shows without a track.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), BATTLE_END_WAIT_MS);
+    });
+    Promise.race([getApi().getBattleEnd(tableId), timeout])
       .then((end) => {
         if (end !== null && end.end_revision === store.getState().game?.revision)
           recordSnapshot({ tableId, revision: end.revision, encounter: end.encounter, party: end.party });
@@ -512,7 +519,10 @@ export function RestoreAftermath() {
       .catch(() => {
         // Without the battle as it stood, the summary shows everything but the track.
       })
-      .finally(show);
+      .finally(() => {
+        clearTimeout(timer);
+        show();
+      });
   }, [ready, store]);
   return null;
 }

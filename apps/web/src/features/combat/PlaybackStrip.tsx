@@ -7,7 +7,7 @@ import {
   memberName,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { formatShortcut, PLAYBACK_SPEEDS, usePreferences, useReduceMotion, useShortcut } from '@/app';
 import {
   ariaKeyShortcuts,
@@ -159,19 +159,11 @@ export function PlaybackStrip({
             <Icon name={first ? lineIcon(first.icon) : 'info'} size={20} />
           )}
         </div>
-        {/* Every beat of the round sits hidden in the same cell as the beat on screen, so the strip takes the
-            height of the round's tallest beat at this width, from the first beat to the last, and the board
-            around it never moves. */}
-        <div className={styles.stripBody}>
-          <div className={styles.stripSizer} aria-hidden="true">
-            {current.beats.map((sized) => (
-              <BeatText key={sized.index} beat={sized} className={styles.stripSized} ghost />
-            ))}
-          </div>
+        <StripText>
           <div className={styles.stripLive} role="status" aria-live="polite" aria-atomic="true">
             <BeatText beat={beat} className={styles.stripText} key={`${current.seq}-${beatIndex}`} />
           </div>
-        </div>
+        </StripText>
         <PlaybackControls playback={playback} focus={focus} />
       </div>
     );
@@ -189,29 +181,31 @@ export function PlaybackStrip({
         <div className={styles.stripDie} aria-hidden="true">
           <Icon name="battle" size={20} />
         </div>
-        <div className={styles.stripLive} role="status" aria-live="polite" aria-atomic="true">
-          <div className={styles.stripText}>
-            <SectionLabel level="none">{title}</SectionLabel>
-            {chips.length > 0 ? (
-              <ul className={styles.chips}>
-                {chips.map((chip) => (
-                  <li
-                    key={chip.text}
-                    className={cx(
-                      styles.chip,
-                      chip.tone === 'good' && styles.chipGood,
-                      chip.tone === 'bad' && styles.chipBad,
-                    )}
-                  >
-                    {chip.text}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={styles.stripSub}>{finalLine}</p>
-            )}
+        <StripText>
+          <div className={styles.stripLive} role="status" aria-live="polite" aria-atomic="true">
+            <div className={styles.stripText}>
+              <SectionLabel level="none">{title}</SectionLabel>
+              {chips.length > 0 ? (
+                <ul className={styles.chips}>
+                  {chips.map((chip) => (
+                    <li
+                      key={chip.text}
+                      className={cx(
+                        styles.chip,
+                        chip.tone === 'good' && styles.chipGood,
+                        chip.tone === 'bad' && styles.chipBad,
+                      )}
+                    >
+                      {chip.text}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className={styles.stripSub}>{finalLine}</p>
+              )}
+            </div>
           </div>
-        </div>
+        </StripText>
         {last.beats.length > 0 && <ReplayControl replay={replay} focus={focus} />}
       </div>
     );
@@ -222,28 +216,41 @@ export function PlaybackStrip({
 }
 
 /**
- * Text drawn by CSS from an attribute, so it takes room on screen without being in the document's text: the hidden
- * copies that size the strip never match a search for the text on screen, and a screen reader never reads them.
+ * Text drawn by CSS from an attribute, so it takes room on screen without being in the document's text. A control
+ * keeps the width of its widest form with it, and a search for the text on screen never matches it.
  */
 function GhostText({ text }: { text: string }) {
   return <span className={styles.ghostText} data-text={text} />;
 }
 
 /**
- * A beat's lines: the first line, up to two more, a count of the rest, and the first line's dice. A `ghost` copy
- * takes the same room with its text drawn by CSS, to size the strip.
+ * The strip's text, which scrolls inside the strip when it runs longer than the board's fixed strip can show. While
+ * it overflows, it takes keyboard focus, so a keyboard user can scroll it too. A screen reader reads the whole
+ * line from the live region inside it either way.
  */
-function BeatText({
-  beat,
-  className,
-  ghost = false,
-}: {
-  beat: Beat;
-  className: string | undefined;
-  ghost?: boolean;
-}) {
+function StripText({ children }: { children: ReactNode }) {
+  const node = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  useLayoutEffect(() => {
+    const element = node.current;
+    if (!element) return;
+    if (typeof ResizeObserver === 'undefined') return;
+    // The observer reports each element once as it starts to watch it, and again whenever its size changes.
+    const observer = new ResizeObserver(() => setOverflows(element.scrollHeight > element.clientHeight + 1));
+    observer.observe(element);
+    for (const child of element.children) observer.observe(child);
+    return () => observer.disconnect();
+  });
+  return (
+    <div ref={node} className={styles.stripBody} tabIndex={overflows ? 0 : undefined}>
+      {children}
+    </div>
+  );
+}
+
+/** A beat's lines: the first line, up to two more, a count of the rest, and the first line's dice. */
+function BeatText({ beat, className }: { beat: Beat; className: string | undefined }) {
   const [first, ...rest] = beat.lines;
-  const text = (value: string) => (ghost ? <GhostText text={value} /> : value);
   return (
     <div className={className}>
       {first && (
@@ -257,19 +264,19 @@ function BeatText({
         >
           {beat.referee && (
             <Badge tone="referee" appearance="outline">
-              {text('Referee')}
+              Referee
             </Badge>
           )}{' '}
-          {text(first.text)}
+          {first.text}
         </p>
       )}
       {rest.slice(0, 2).map((line, i) => (
         <p key={i} className={styles.stripSub}>
-          {text(line.text)}
+          {line.text}
         </p>
       ))}
-      {rest.length > 2 && <p className={styles.stripSub}>{text(`And ${rest.length - 2} more.`)}</p>}
-      {first?.detail && <p className={styles.stripDetail}>{text(first.detail)}</p>}
+      {rest.length > 2 && <p className={styles.stripSub}>And {rest.length - 2} more.</p>}
+      {first?.detail && <p className={styles.stripDetail}>{first.detail}</p>}
     </div>
   );
 }

@@ -122,6 +122,9 @@ test.describe('the character sheet', () => {
     const { sam, path } = await setup(crew);
     await openTable(sam.page, path);
     await sam.page.setViewportSize({ width: 390, height: 844 });
+    // The play screen loads in parts, and B is its shortcut, so wait until the phone layout of the play screen
+    // shows: the table panels' button exists only there.
+    await expect(sam.page.getByRole('button', { name: 'Open table panels' })).toBeVisible();
     await sam.page.keyboard.press('b');
     const book = sam.page.getByRole('dialog', { name: 'Rules reference' });
     await expect(book).toBeVisible();

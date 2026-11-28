@@ -245,31 +245,61 @@
   min-height: var(--space-16);
 }
 
-/* The beat on screen and, hidden under it, every beat of the round, in one grid cell. The cell takes the tallest
-   beat's height, so the strip keeps one height through the round. */
+/* The strip's text. On the battle board it scrolls inside the strip's fixed height when a line runs too long. */
 .stripBody {
   display: grid;
   flex: 1 1 12rem;
   min-width: 0;
 }
 
-.stripBody > .stripLive,
-.stripSizer,
-.stripSized {
-  grid-area: 1 / 1;
+/*
+ * The battle board's strip has one height in every state: declaring, a round playing or paused, and the last
+ * round's hold, so the board never changes size when a round arrives or ends. The height fits the tallest beat
+ * the strip shows (a first line over two lines, two more lines, "And {n} more.", and the dice) at the text's
+ * width, and a longer beat scrolls inside it. Below the phone breakpoint the controls take a line of their own, so
+ * the text is wider but the controls add a row.
+ */
+.stripSlot {
+  --strip-line: calc(var(--text-sm) * var(--leading-normal));
+  --strip-lines: 5;
+  --strip-controls: 0px;
+  flex: none;
+  height: calc(
+    var(--strip-lines) * var(--strip-line) + 4 * var(--space-0-5) + 2 * var(--space-2) + 2 *
+      var(--border-hair) + var(--strip-controls)
+  );
 }
 
-.stripSizer {
+.stripSlot > .strip {
   display: grid;
-  min-width: 0;
-  visibility: hidden;
-  pointer-events: none;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+  height: 100%;
+  min-height: 0;
 }
 
-.stripSized {
-  display: grid;
-  gap: var(--space-0-5);
-  min-width: 0;
+.stripSlot .stripBody {
+  align-self: stretch;
+  align-content: safe center;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+@media (max-width: 639px) {
+  .stripSlot {
+    --strip-lines: 7;
+    --strip-controls: calc(var(--control-md) + var(--space-2));
+  }
+
+  .stripSlot > .strip {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .stripSlot .stripControls {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Text that keeps the width of its widest form: the form on screen and the hidden one share one grid cell. */
@@ -1221,6 +1251,25 @@
 
 /* At phone width the referee's Monsters and Collapse leave too little room for the decorative icon and the round
    heading side by side, so the icon gives way and the heading stays on the first line. */
+/*
+ * Over the map, the board keeps one height from the first round to the last. A row never wraps its controls under
+ * its status, and the footer always keeps room for its two lines and a row of controls, such as **Declare same as
+ * last round** or the referee's **Resolve now**, whether or not they show.
+ */
+@media (min-width: 640px) {
+  .memberMain,
+  .memberActions {
+    flex-wrap: nowrap;
+  }
+
+  .boardFoot {
+    min-height: calc(
+      var(--space-2) + var(--border-hair) + 2 * var(--space-5) + var(--space-2) + var(--control-sm)
+    );
+    align-content: start;
+  }
+}
+
 @media (max-width: 640px) {
   .boardTitle > svg:first-child {
     display: none;
