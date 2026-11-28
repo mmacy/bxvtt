@@ -128,6 +128,24 @@ describe('how a fight ended', () => {
     expect(xpSentence(awarded)).toMatch(/^Experience awarded: .+ 5 XP\.$/);
   });
 
+  it('never lists an award of nothing, and has no sentence when every award is nothing', () => {
+    const award = (id: string, gained: number): AnyEvent => ({
+      event_type: 'xp_awarded',
+      code: 'xp.awarded',
+      character_id: id,
+      gained,
+    });
+    const some = summarizeFight(
+      ended('battle.ended.victory', [award('character-0001', 5), award('character-0002', 0)]),
+      emptyContext(),
+    );
+    const sentence = xpSentence(some) ?? '';
+    expect(sentence).toMatch(/ 5 XP\.$/);
+    expect(sentence).not.toMatch(/\b0 XP/);
+    const none = summarizeFight(ended('battle.ended.victory', [award('character-0001', 0)]), emptyContext());
+    expect(xpSentence(none)).toBeNull();
+  });
+
   it('says every member has fallen in a defeat', () => {
     expect(summarizeFight(ended('battle.ended.defeat'), emptyContext()).sentence).toBe(
       'Every party member has fallen.',

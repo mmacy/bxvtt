@@ -407,13 +407,15 @@ export function closeAftermath(): void {
  * @param options.played - Whether the last round has already played here, or can't be known to have, so the summary
  *   starts at rest. The battle board passes it, because it played the round before it unmounted.
  * @param options.fromHeight - The height of the board the summary replaces, in pixels.
+ * @param options.endRevision - The revision the fight ended at, when the game may have moved on since, as when
+ *   someone acts while this browser still plays the last round. Defaults to the game's revision.
  */
 export function showAftermath(
   store: TableStore,
-  options: { played?: boolean; fromHeight?: number | null } = {},
+  options: { played?: boolean; fromHeight?: number | null; endRevision?: number | null } = {},
 ): void {
   const state = store.getState();
-  const endRevision = state.game?.revision;
+  const endRevision = options.endRevision ?? state.game?.revision;
   if (endRevision === undefined) return;
   const games = state.feed.filter((e) => e.kind === 'game');
   const afterSeq = options.played

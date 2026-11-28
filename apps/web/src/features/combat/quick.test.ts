@@ -370,6 +370,42 @@ describe('pickOffers', () => {
     expect(on.flarg).toEqual(hold.type === 'unchecked' ? hold.action : null);
   });
 
+  it('checks last round’s action in the whole plan when it has no one target, and disables it on the engine’s refusal', async () => {
+    const preview = vi.fn(async (candidates: readonly PreviewCandidate[]) => acceptAll(candidates));
+    // A magic missile at three goblins can't be a candidate, and the copy was spent when it was cast.
+    const missiles: DeclarationBody = {
+      action: 'cast',
+      spell_id: 'magic_missile',
+      spell_mode: 'missiles',
+      targets: ['monster-0001', 'monster-0002', 'monster-0001'],
+    };
+    const spent = vi.fn(async () => ({
+      accepted: false,
+      unavailable: false,
+      rejections: [{ code: 'magic.cast.not_memorized', params: { spell: 'magic_missile', reversed: false } }],
+    }));
+    const picked = await pickOffers(
+      { flarg: { previous: missiles, suggestions: null } },
+      { flarg: gear },
+      ctx,
+      preview,
+      spent,
+    );
+    expect(spent).toHaveBeenCalledWith('flarg', missiles);
+    expect(picked.flarg?.source).toBe('previous');
+    expect(picked.flarg?.refused).toBeTruthy();
+    expect(picked.flarg?.refused).not.toBe(BREAKS_ANOTHER_REASON);
+    // A hide the session would accept is offered enabled, after the same check.
+    const hide = await pickOffers(
+      { flarg: { previous: { action: 'hide' }, suggestions: null } },
+      { flarg: gear },
+      ctx,
+      preview,
+      passes,
+    );
+    expect(hide.flarg).toMatchObject({ source: 'previous', refused: null, body: { action: 'hide' } });
+  });
+
   it('disables last round’s action when it would break another member’s saved action', async () => {
     const preview = vi.fn(async (candidates: readonly PreviewCandidate[]) => acceptAll(candidates));
     const refuses = vi.fn(async () => ({ accepted: false, unavailable: false }));

@@ -12,7 +12,9 @@
  */
 import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useCombatStage } from './combatStage';
+import { useTableStore } from './table/context';
 import { useGameMode, useRevision } from './table/hooks';
+import type { TableState } from './table/store';
 
 /** How long the shell waits for playback to start after the game ends, in milliseconds. */
 export const END_GRACE_MS = 1500;
@@ -39,16 +41,38 @@ function isFight(mode: string | null): boolean {
  * @param mode - The mode after it.
  */
 export function holdsMode(previous: string | null, mode: string | null): boolean {
-  if (previous === mode) return false;
+  // A game that goes away, as when the table returns to its lobby, leaves nothing to hold.
+  if (previous === mode || mode === null) return false;
   return previous === 'battle' || (isEnded(mode) && isFight(previous));
+}
+
+/**
+ * Whether the game's entry at `revision` ended a battle in a round: `true` when it has a `battle_ended` event,
+ * `false` when it has none, as when the referee ends the encounter, and `null` while the entry hasn't arrived.
+ *
+ * @param state - The table store's state.
+ * @param revision - The revision the battle left `battle` at.
+ * @param session - The game's session, since a restored save starts another one with its own revisions.
+ */
+export function roundEndedBattle(
+  state: Pick<TableState, 'feed'>,
+  revision: number,
+  session: string | null,
+): boolean | null {
+  const entry = state.feed.findLast(
+    (e) => e.kind === 'game' && e.revision === revision && e.session_id === session,
+  );
+  if (entry === undefined || entry.kind !== 'game') return null;
+  return entry.events.some((e) => e.event_type === 'battle_ended');
 }
 
 /**
  * The mode to show: the game's mode, or the fight's mode while the round that ended the fight plays back. The
  * hold ends when playback stops (it finished, or the viewer skipped it), when playback hasn't started within
  * {@link END_GRACE_MS}, when a running playback goes {@link END_STALL_MS} without a new beat, or when the game's
- * revision moves past the one that ended the fight, because someone has acted since. While the viewer has paused,
- * the hold lasts until they resume or skip.
+ * revision moves past the one that ended the fight, because someone has acted since. A battle that ends without a
+ * round, such as when the referee ends the encounter or restores a save, has no last round to play, so it holds
+ * nothing. While the viewer has paused, the hold lasts until they resume or skip.
  */
 export function useHeldMode(): string | null {
   const mode = useGameMode();
@@ -56,17 +80,29 @@ export function useHeldMode(): string | null {
   const playing = useCombatStage((s) => s.playing);
   const paused = useCombatStage((s) => s.paused);
   const beat = useCombatStage((s) => s.beat);
-  const [previous, setPrevious] = useState(mode);
+  const session = useTableStore((s) => s.game?.session_id ?? null);
+  const [previous, setPrevious] = useState({ mode, session });
   const [held, setHeld] = useState<{ mode: string | null; revision: number | null } | null>(null);
+  const heldRevision = held?.mode === 'battle' ? held.revision : null;
+  const byRound = useTableStore((s) =>
+    heldRevision === null ? null : roundEndedBattle(s, heldRevision, session),
+  );
   const started = useRef(0);
   const sawPlayback = useRef(false);
 
   // A battle that ends, or a fight that ends the game, holds the fight on screen. Any other change of mode ends a
   // hold, and so does any command after the one that ended the fight.
-  if (mode !== previous) {
-    setPrevious(mode);
-    setHeld(holdsMode(previous, mode) ? { mode: previous, revision } : null);
+  // A restored save is another game, so nothing of the old one stays on screen.
+  if (mode !== previous.mode || session !== previous.session) {
+    setPrevious({ mode, session });
+    setHeld(
+      session === previous.session && holdsMode(previous.mode, mode)
+        ? { mode: previous.mode, revision }
+        : null,
+    );
   } else if (held !== null && revision !== null && held.revision !== null && revision > held.revision) {
+    setHeld(null);
+  } else if (byRound === false) {
     setHeld(null);
   }
 

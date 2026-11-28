@@ -528,10 +528,15 @@ export class BattleService {
     declaration: DeclarationBody,
   ): Promise<DeclarationCheck> {
     const live = await this.game.require(tableId);
-    const answer = (accepted: boolean, unavailable = false): DeclarationCheck => ({
+    const answer = (
+      accepted: boolean,
+      unavailable = false,
+      rejections: DeclarationCheck['rejections'] = [],
+    ): DeclarationCheck => ({
       revision: live.revision,
       accepted,
       unavailable,
+      rejections,
     });
     const declarers = live.view.encounter?.declarers ?? [];
     // A client a push behind can ask after the battle ends or after the member falls. Nothing is accepted then.
@@ -552,7 +557,9 @@ export class BattleService {
       this.ctx.log.warn({ err: error, table: tableId }, 'could not preview a declaration in the plan');
       return answer(false, true);
     }
-    if ((result.rejections[memberId] ?? []).length > 0) return answer(false);
+    // The member's own rejections are what saving the declaration would show the whole table.
+    const own = (result.rejections[memberId] ?? []).map((r) => ({ code: r.code, params: r.params }));
+    if (own.length > 0) return answer(false, false, own);
     // The plan as stored, so a refusal another member already has doesn't count. That preview is cached for each
     // revision and plan.
     const before = saved.length === 0 ? null : await this.preview(live, saved);

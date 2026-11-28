@@ -1126,9 +1126,12 @@ test.describe('the phone battle view', () => {
       await expect(board).toBeHidden();
       const back = sam.page.getByRole('button', { name: /^Back to the battle/ });
       await expect(back).toBeVisible();
+      // Focus moves with the player: to Back to the battle, and then back to Map.
+      await expect(back).toBeFocused();
       await expect(sam.page.getByRole('toolbar', { name: 'Map tools' })).toBeVisible();
       await back.click();
       await expect(board).toBeVisible();
+      await expect(board.getByRole('button', { name: 'Map', exact: true })).toBeFocused();
       await expect(board.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
     });
   }

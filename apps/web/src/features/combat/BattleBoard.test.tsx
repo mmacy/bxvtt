@@ -2,7 +2,7 @@ import { contextFromPlayerView, describeRejection } from '@bxvtt/shared/text';
 import type { DeclarationsState, FeedEntry } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ShortcutLayer, usePreferences } from '@/app';
+import { DEFAULT_PREFERENCES, ShortcutLayer, usePreferences } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable as renderTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { BattleBoard } from './BattleBoard';
@@ -1456,7 +1456,9 @@ describe("the row's offer: last round's action, and suggestions as a setting", (
   it('offers only Actions in round 1 when suggestions are off, as they are by default', async () => {
     const api = createFakeApi();
     stubRules(api);
-    render(fixtureSnapshot('battle', 'player'), api, false);
+    // A new browser has no stored setting, so the board reads the default.
+    expect(DEFAULT_PREFERENCES.suggestActions).toBe(false);
+    renderTable(<BattleBoard />, { snapshot: fixtureSnapshot('battle', 'player'), api });
     const wren = row('Wren');
     expect(within(wren).getByText('Not declared yet')).toBeInTheDocument();
     expect(

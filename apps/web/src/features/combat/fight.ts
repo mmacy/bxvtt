@@ -275,8 +275,10 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
  * @param options.referee - Whether the viewer is a referee with the lens on.
  */
 export function xpSentence(summary: FightSummary, options: { referee?: boolean } = {}): string | null {
-  if (summary.awards.length > 0) {
-    const parts = summary.awards.map((a) => `${a.name} ${a.xp} XP`);
+  // A member who gained nothing, such as one held back by the one-level limit, isn't listed with 0 XP.
+  const gained = summary.awards.filter((a) => a.xp > 0);
+  if (gained.length > 0) {
+    const parts = gained.map((a) => `${a.name} ${a.xp} XP`);
     return `Experience awarded: ${joinList(parts)}.`;
   }
   if (options.referee && summary.xpTotal > 0)

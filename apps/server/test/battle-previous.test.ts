@@ -121,6 +121,18 @@ describe("last round's declarations", () => {
     }
   });
 
+  it('still previews the plan when a stored attack names a withdrawal, which no candidate can make', async () => {
+    const state = await bob.client.declare(tableId, 'character-0002', {
+      action: 'attack',
+      move: 'fighting_withdrawal',
+      target_group_id: group(),
+    });
+    expect(state.preview_unavailable).toBe(false);
+    expect(state.projection).not.toBeNull();
+    expect(state.projection?.attack_kinds?.['character-0002']).toBeUndefined();
+    await bob.client.clearDeclaration(tableId, 'character-0002');
+  });
+
   it('keeps them across a restart', async () => {
     await server.close({ keepInBxapi: true });
     server = await startServer({ dataDir });

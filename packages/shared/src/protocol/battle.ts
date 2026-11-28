@@ -271,6 +271,12 @@ export const DeclarationCheck = z.object({
   revision: z.number().int(),
   accepted: z.boolean(),
   unavailable: z.boolean(),
+  /**
+   * Every reason the session would refuse the declaration itself, with the codes and params of the plan's own
+   * refusals, or an empty list when only another member's saved declaration would fail, or nothing was judged.
+   * Optional in the type so that the web fixtures captured before it compile. This server always sends it.
+   */
+  rejections: z.array(CandidateRejection).optional(),
 });
 /** Response of `POST /api/tables/{table_id}/game/declarations/check`. */
 export type DeclarationCheck = z.infer<typeof DeclarationCheck>;

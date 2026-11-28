@@ -193,7 +193,12 @@ export function quickAction(
 export type CheckDeclaration = (
   memberId: string,
   body: DeclarationBody,
-) => Promise<{ accepted: boolean; unavailable: boolean }>;
+) => Promise<{
+  accepted: boolean;
+  unavailable: boolean;
+  /** Why the session would refuse the declaration itself, when it would. */
+  rejections?: ReadonlyArray<{ code: string; params: Record<string, unknown> }>;
+}>;
 
 /** The most choices a member's quick action checks in the whole plan before it gives up, as 0.6.0 did. */
 export const MAX_PLAN_CHECKS = 3;
@@ -302,7 +307,7 @@ export async function pickOffers(
     });
   }
   const answer = await judgeCandidates(sent, preview);
-  const runCheck = async (memberId: string, body: DeclarationBody) => {
+  const runCheck = async (memberId: string, body: DeclarationBody): ReturnType<CheckDeclaration> => {
     try {
       return await check(memberId, body);
     } catch {
@@ -358,9 +363,21 @@ export async function pickOffers(
     if (input.previous !== null) {
       const original = declarationBody(input.previous);
       const variants = variantsOf[memberId] ?? [];
-      // A hold, a hide, or a retreat needs no candidate, and nothing can be checked without an answer.
-      if (variants.length === 0 || answer.unavailable) return offerPrevious(original, null, null);
       let refusal: string | null = null;
+      if (variants.length === 0) {
+        // The session accepts a hold whatever the plan. Any other action without one target, such as a hide, a
+        // retreat, or a magic missile at several monsters, can't be a candidate, so the whole plan judges it: a
+        // spell cast last round may be spent, and a monster it aimed at may be dead.
+        if (original.action === 'hold') return offerPrevious(original, null, null);
+        const verdict = await runCheck(memberId, original);
+        if (verdict.accepted || verdict.unavailable) return offerPrevious(original, null, null);
+        const own = verdict.rejections?.[0];
+        refusal = own ? rejectionText(own) : BREAKS_ANOTHER_REASON;
+        const suggestion = input.suggestions === null ? null : await suggest(memberId, input.suggestions);
+        return suggestion ?? offerPrevious(original, null, refusal);
+      }
+      // Nothing can be checked without an answer.
+      if (answer.unavailable) return offerPrevious(original, null, null);
       for (const [place, variant] of variants.entries()) {
         const judgement = answer.judgements[previousAt[memberId]?.[place] ?? -1];
         // The server judges a candidate only for a member who can still act, so there is nothing to go on.
@@ -375,7 +392,8 @@ export async function pickOffers(
         }
         const verdict = await runCheck(memberId, variant.body);
         if (verdict.accepted || verdict.unavailable) return offerPrevious(variant.body, kind, null);
-        refusal ??= BREAKS_ANOTHER_REASON;
+        const own = verdict.rejections?.[0];
+        refusal ??= own ? rejectionText(own) : BREAKS_ANOTHER_REASON;
       }
       const suggestion = input.suggestions === null ? null : await suggest(memberId, input.suggestions);
       return suggestion ?? offerPrevious(original, null, refusal ?? BREAKS_ANOTHER_REASON);

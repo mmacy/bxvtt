@@ -304,14 +304,25 @@ export function BattleBoard() {
   // plays and the rows lose their controls. The shell unmounts it once this viewer's playback of that round ends.
   const board = useRef<HTMLDivElement>(null);
   const endHeight = useRef<number | null>(null);
+  // The revision the battle ended at. Someone may act before this viewer's playback ends, and the summary is of
+  // the battle, not of that command.
+  const endRevision = useRef<number | null>(null);
   const [minHeight, setMinHeight] = useState<number | null>(null);
   const ended = liveEncounter === null;
   useLayoutEffect(() => {
-    if (!ended || endHeight.current !== null) return;
+    // A pursuit can turn back into a battle while the board is still up, and that battle ends on its own. The
+    // board holds a height only while a battle has ended.
+    if (!ended) {
+      endHeight.current = null;
+      endRevision.current = null;
+      return;
+    }
+    if (endHeight.current !== null) return;
     const height = board.current?.getBoundingClientRect().height ?? 0;
     endHeight.current = height;
+    endRevision.current = store.getState().game?.revision ?? null;
     setMinHeight(height);
-  }, [ended]);
+  }, [ended, store]);
 
   // When the battle ends and its last round has played, the summary takes the board's place over the map.
   useEffect(
@@ -319,7 +330,11 @@ export function BattleBoard() {
       useCombatUi.getState().setComposing(null);
       const mode = store.getState().game?.mode;
       if (mode === 'exploring' || mode === 'town')
-        showAftermath(store, { played: true, fromHeight: endHeight.current });
+        showAftermath(store, {
+          played: true,
+          fromHeight: endHeight.current,
+          endRevision: endRevision.current,
+        });
     },
     [store],
   );
@@ -336,6 +351,14 @@ export function BattleBoard() {
   const quicks = useBattleQuickActions(liveEncounter !== null);
   const laneRows = useLaneRows();
   const setMapShown = useCombatUi((s) => s.setMapShown);
+  // Back to the battle hands focus back to Map, which the player left the battle view with.
+  const mapShown = useCombatUi((s) => s.mapShown);
+  const mapButton = useRef<HTMLButtonElement>(null);
+  const wasMapShown = useRef(mapShown);
+  useEffect(() => {
+    if (wasMapShown.current && !mapShown) mapButton.current?.focus();
+    wasMapShown.current = mapShown;
+  }, [mapShown]);
   // On a phone the battle fills the screen, and each round that starts playing scrolls the view to its top, so the
   // track and the strip show together.
   const playingSeq = playback.current?.seq ?? null;
@@ -368,7 +391,7 @@ export function BattleBoard() {
     <div
       ref={board}
       className={cx(styles.board, phone && styles.boardPhone, phone && styles.boardFull)}
-      style={minHeight !== null ? { minHeight: `${minHeight}px` } : undefined}
+      style={ended && minHeight !== null ? { minHeight: `${minHeight}px` } : undefined}
       aria-label={`Battle, round ${round}`}
       role="region"
     >
@@ -405,7 +428,7 @@ export function BattleBoard() {
         )}
         {!holding && <BoardOptions phone={phone} />}
         {phone ? (
-          <Button size="md" variant="ghost" icon="map" onClick={() => setMapShown(true)}>
+          <Button ref={mapButton} size="md" variant="ghost" icon="map" onClick={() => setMapShown(true)}>
             Map
           </Button>
         ) : (

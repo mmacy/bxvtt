@@ -1,8 +1,11 @@
+import type { FeedEntry } from '@bxvtt/shared/protocol';
 import { act, fireEvent, screen, within } from '@testing-library/react';
+import { isValidElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { END_GRACE_MS, END_STALL_MS, ShortcutLayer, useCombatStage, useTableUi } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
+import type { AftermathProps } from '@/features/combat/Aftermath';
 import { PlayShell } from './PlayShell';
 
 describe('PlayShell', () => {
@@ -134,7 +137,11 @@ describe('PlayShell at the end of a game', () => {
     if (!game) throw new Error('The fixture has no game.');
     return {
       ...result,
-      end: () => act(() => result.store.setState({ game: { ...game, mode: 'game_over' } })),
+      // The round that ends the game comes at the next revision, with its own entry.
+      end: () =>
+        act(() =>
+          result.store.setState({ game: { ...game, mode: 'game_over', revision: game.revision + 1 } }),
+        ),
     };
   }
 
@@ -197,6 +204,7 @@ describe('PlayShell at the end of a game', () => {
 describe('PlayShell at the end of a battle', () => {
   afterEach(() => {
     vi.useRealTimers();
+    current = null;
     act(() => useCombatStage.getState().reset());
   });
 
@@ -259,6 +267,89 @@ describe('PlayShell at the end of a battle', () => {
     expect(screen.getByRole('region', { name: /^Battle, round/ })).toBeInTheDocument();
     actAgain();
     expect(screen.queryByRole('region', { name: /^Battle, round/ })).not.toBeInTheDocument();
+  });
+
+  /** The feed entry a command produced at `revision`, with the given events. */
+  function entryAt(revision: number, events: string[]): FeedEntry {
+    const game = store().getState().game;
+    const feed = store().getState().feed;
+    return {
+      seq: (feed.at(-1)?.seq ?? 0) + 1,
+      created_at: '2026-11-28T05:20:00Z',
+      user_id: null,
+      visibility: 'everyone',
+      to: [],
+      kind: 'game',
+      command_type: 'resolve_battle_round',
+      revision,
+      session_id: game?.session_id ?? '',
+      messages: [],
+      events: events.map((event_type) => ({ event_type, code: event_type, visibility: 'player' })) as never,
+    };
+  }
+  let current: ReturnType<typeof endTheBattle> | null = null;
+  const store = () => {
+    if (current === null) throw new Error('No table is open.');
+    return current.store;
+  };
+  const pausedOnARound = () => {
+    act(() => useCombatStage.getState().setPlaying(true));
+    act(() => useCombatStage.getState().setProgress('12-0', true));
+  };
+
+  it('holds nothing while paused when the referee ends the encounter, because no round ended the battle', () => {
+    current = endTheBattle();
+    pausedOnARound();
+    current.end();
+    const revision = store().getState().game?.revision ?? 0;
+    act(() =>
+      store().setState({ feed: [...store().getState().feed, entryAt(revision, ['encounter_ended'])] }),
+    );
+    expect(screen.queryByRole('region', { name: /^Battle, round/ })).not.toBeInTheDocument();
+    expect(within(topBarMode()).getByText('Exploring')).toBeInTheDocument();
+  });
+
+  it('keeps holding while paused when the round that ended the battle arrives', () => {
+    current = endTheBattle();
+    pausedOnARound();
+    current.end();
+    const revision = store().getState().game?.revision ?? 0;
+    act(() =>
+      store().setState({
+        feed: [...store().getState().feed, entryAt(revision, ['battle_round', 'battle_ended'])],
+      }),
+    );
+    act(() => vi.advanceTimersByTime(END_STALL_MS * 2));
+    expect(screen.getByRole('region', { name: /^Battle, round/ })).toBeInTheDocument();
+  });
+
+  it('holds nothing when a restored save replaces the game, even while paused', () => {
+    current = endTheBattle();
+    pausedOnARound();
+    const game = store().getState().game;
+    if (!game) throw new Error('The fixture has no game.');
+    act(() =>
+      store().setState({
+        game: {
+          ...game,
+          session_id: 'session-restored',
+          mode: 'exploring',
+          view: { ...game.view, encounter: null },
+        },
+      }),
+    );
+    expect(screen.queryByRole('region', { name: /^Battle, round/ })).not.toBeInTheDocument();
+    expect(within(topBarMode()).getByText('Exploring')).toBeInTheDocument();
+  });
+
+  it('sums up the battle, not the command someone sent while this viewer still watched', () => {
+    current = endTheBattle();
+    pausedOnARound();
+    current.end();
+    const ended = store().getState().game?.revision ?? 0;
+    current.actAgain();
+    const aftermath = useCombatStage.getState().aftermath;
+    expect(isValidElement<AftermathProps>(aftermath) && aftermath.props.endRevision).toBe(ended);
   });
 
   it('shows a browser that opens the table after a battle ended the game as it is, with no hold', () => {
