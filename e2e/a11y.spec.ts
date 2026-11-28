@@ -302,7 +302,7 @@ test.describe('axe on the table rules', () => {
 
     await sam.seedAbilityRolls([5]);
     await sam.page
-      .getByRole('region', { name: 'Your characters' })
+      .getByRole('region', { name: 'Your other characters' })
       .getByRole('button', { name: 'Create a character' })
       .click();
     const dialog = sam.page.getByRole('dialog', { name: 'Create a character' });

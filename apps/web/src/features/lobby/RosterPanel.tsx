@@ -154,9 +154,7 @@ export function RosterPanel() {
                   <StoredCharacterCard
                     characterId={entry.character_id}
                     summary={entry}
-                    owner={
-                      owner ? { name: mine ? `${owner.name} (you)` : owner.name, color: owner.color } : null
-                    }
+                    owner={owner ? { name: owner.name, color: owner.color, yours: mine } : null}
                     status={
                       referee ? <CreationRulesMark entry={entry} settings={table.settings} /> : undefined
                     }
@@ -270,7 +268,7 @@ function MyCharacters({ onJoined }: { onJoined: (name: string) => void }) {
     <section className={styles.mine} aria-labelledby="my-characters">
       <div className={styles.mineHeader}>
         <h3 id="my-characters" className={styles.subTitle}>
-          Your characters
+          Your other characters
         </h3>
         {unfinished ? (
           <Button size="sm" variant="secondary" iconEnd="arrow-right" onClick={() => setWizardOpen(true)}>

@@ -760,42 +760,177 @@ describe('the temple and what the party can pay', () => {
   /** The service buttons for Brenna, who the fixture's referee treats first. */
   const buy = (service: string) => screen.getByRole('button', { name: `Buy ${service} for Brenna` });
 
-  it('disables a service that costs more than the party carries, and keeps the rest and a free one enabled', async () => {
+  it('disables a service that costs more than the party can pay, and keeps the rest and a free one enabled', async () => {
     const snapshot = fixtureSnapshot('town', 'referee');
     const view = snapshot.game?.view;
     if (!view) throw new Error('No view.');
     view.town_healing_prices = { ...view.town_healing_prices, cure_disease: 0 };
+    view.town_healing_funds_gp = 150;
     const { api, user } = setup(snapshot);
     await user.click(screen.getByRole('tab', { name: 'Temple' }));
-    // The fixture party carries 303 gp in gold pieces alone.
     const dear = buy('raise dead');
     expect(dear).toHaveAttribute('aria-disabled', 'true');
-    expect(dear).toHaveAccessibleDescription('The party has 303 gp, and this costs 1,000 gp.');
+    expect(dear).toHaveAccessibleDescription('The party can pay 150 gp, and this costs 1,000 gp.');
     await user.click(dear);
     expect(api.sendCommand).not.toHaveBeenCalled();
     // The reason is the one place that says it, so no sentence repeats it under the service.
-    expect(
-      screen.queryByText(/The party has 303 gp, and this costs/, { selector: 'p' }),
-    ).not.toBeInTheDocument();
-    expect(buy('remove curse')).not.toHaveAttribute('aria-disabled');
+    expect(screen.queryByText(/The party can pay 150 gp/, { selector: 'p' })).not.toBeInTheDocument();
+    expect(buy('neutralize poison')).not.toHaveAttribute('aria-disabled');
     const free = buy('cure disease');
     expect(free).not.toHaveAttribute('aria-disabled');
     expect(screen.getByText('Free')).toBeInTheDocument();
   });
 
-  it('leaves the decision to bxapi when a purse holds a coin other than gold', async () => {
+  it("leaves the decision to bxapi when the view doesn't state the party's funds", async () => {
     const snapshot = fixtureSnapshot('town', 'referee');
-    const brenna = snapshot.game?.view.party.find((member) => member.name === 'Brenna');
-    const purse = (brenna?.inventory as { purse?: Record<string, number> } | undefined)?.purse;
-    if (!purse) throw new Error('No purse.');
-    purse.sp = 5000;
+    const view = snapshot.game?.view;
+    if (!view) throw new Error('No view.');
+    view.town_healing_funds_gp = null;
     const { user } = setup(snapshot);
     await user.click(screen.getByRole('tab', { name: 'Temple' }));
     expect(buy('raise dead')).not.toHaveAttribute('aria-disabled');
   });
 });
 
-describe('the temple and a dead member', () => {
+/** A `town.healing.no_effect` rejection, as the view lists it. */
+function noEffect(character: string, item: string, reason: string) {
+  return { code: 'town.healing.no_effect', params: { character, item, reason } };
+}
+
+describe('the temple and what the engine would refuse', () => {
+  /** A referee's view two days after Osric died, with Brenna hurt and Wren paralysed. */
+  function withAnswers() {
+    const snapshot = fixtureSnapshot('town', 'referee');
+    const view = snapshot.game?.view;
+    const osric = view?.party.find((member) => member.name === 'Osric');
+    const brenna = view?.party.find((member) => member.name === 'Brenna');
+    const wren = view?.party.find((member) => member.name === 'Wren');
+    if (!view || !osric || !brenna || !wren) throw new Error('The fixture party changed.');
+    wren.conditions = ['paralyzed'];
+    osric.conditions = ['dead'];
+    osric.current_hp = 0;
+    brenna.current_hp = 1;
+    const services = Object.keys(view.town_healing_prices);
+    view.town_healing_funds_gp = 5000;
+    view.town_healing_rejections = {
+      [osric.id]: Object.fromEntries(
+        services.map((s) => [s, s === 'raise_dead' ? [] : [noEffect(osric.id, s, 'dead')]]),
+      ),
+      [brenna.id]: Object.fromEntries(
+        services.map((s) => [
+          s,
+          s === 'cure_light_wounds' || s === 'cure_serious_wounds'
+            ? []
+            : [noEffect(brenna.id, s, 'not_dead')],
+        ]),
+      ),
+    };
+    view.town_healing_caster_levels = {
+      [osric.id]: { raise_dead: 8 },
+      [brenna.id]: { cure_light_wounds: 2, cure_serious_wounds: 4 },
+    };
+    view.town_healing_mode_names = {
+      cure_light_wounds: { heal: 'Heal a living subject', cure_paralysis: 'Cure paralysis' },
+    };
+    view.town_healing_mode_rejections = {
+      [osric.id]: {
+        cure_light_wounds: {
+          heal: [noEffect(osric.id, 'cure_light_wounds', 'dead')],
+          cure_paralysis: [noEffect(osric.id, 'cure_light_wounds', 'dead')],
+        },
+      },
+      [wren.id]: {
+        cure_light_wounds: {
+          heal: [noEffect(wren.id, 'cure_light_wounds', 'full_hit_points')],
+          cure_paralysis: [],
+        },
+      },
+      [brenna.id]: {
+        cure_light_wounds: {
+          heal: [],
+          cure_paralysis: [noEffect(brenna.id, 'cure_light_wounds', 'not_paralysed')],
+        },
+      },
+    };
+    return { snapshot, osric, brenna, wren };
+  }
+
+  it('lists what the patient can buy first, and disables the rest with the reason', async () => {
+    const { snapshot } = withAnswers();
+    const { user } = setup(snapshot);
+    await user.click(screen.getByRole('tab', { name: 'Temple' }));
+    await user.click(await screen.findByRole('button', { name: /^Brenna/ }));
+    const names = screen
+      .getAllByRole('button', { name: /^Buy .* for Brenna$/ })
+      .map((button) => button.getAttribute('aria-label'));
+    expect(names).toEqual([
+      'Buy cure light wounds for Brenna',
+      'Buy cure serious wounds for Brenna',
+      'Buy cure paralysis for Brenna',
+      'Buy cure disease for Brenna',
+      'Buy neutralize poison for Brenna',
+      'Buy remove curse for Brenna',
+      'Buy raise dead for Brenna',
+    ]);
+    const paralysis = screen.getByRole('button', { name: 'Buy cure paralysis for Brenna' });
+    expect(paralysis).toHaveAttribute('aria-disabled', 'true');
+    expect(paralysis).toHaveAccessibleDescription("Brenna isn't paralysed.");
+    expect(screen.getByText('Uses the cure light wounds spell.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Buy raise dead for Brenna' })).toHaveAccessibleDescription(
+      "Brenna isn't dead.",
+    );
+    expect(screen.getByRole('button', { name: 'Buy cure light wounds for Brenna' })).not.toHaveAttribute(
+      'aria-disabled',
+    );
+  });
+
+  it('sends raise dead with the cleric level from the view, and has no level field', async () => {
+    const { snapshot, osric } = withAnswers();
+    const { api, user, store } = setup(snapshot);
+    const game = store.getState().game;
+    if (!game) throw new Error('No game.');
+    api.sendCommand.mockResolvedValue(accepted(game, []));
+    await user.click(screen.getByRole('tab', { name: 'Temple' }));
+    await user.click(await screen.findByRole('button', { name: /^Osric/ }));
+    const buttons = screen.getAllByRole('button', { name: /^Buy .* for Osric$/ });
+    expect(buttons[0]?.getAttribute('aria-label')).toBe('Buy raise dead for Osric');
+    expect(screen.queryByText(/Cleric level/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Buy raise dead for Osric' }));
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        store.getState().tableId,
+        { command_type: 'purchase_healing', character_id: osric.id, service: 'raise_dead', caster_level: 8 },
+        game.revision,
+      ),
+    );
+  });
+
+  it('sends the paralysis cure as a usage of cure light wounds, with no cleric level', async () => {
+    const { snapshot, wren } = withAnswers();
+    const { api, user, store } = setup(snapshot);
+    const game = store.getState().game;
+    if (!game) throw new Error('No game.');
+    api.sendCommand.mockResolvedValue(accepted(game, []));
+    await user.click(screen.getByRole('tab', { name: 'Temple' }));
+    await user.click(await screen.findByRole('button', { name: /^Wren/ }));
+    await user.click(screen.getByRole('button', { name: 'Buy cure paralysis for Wren' }));
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        store.getState().tableId,
+        {
+          command_type: 'purchase_healing',
+          character_id: wren.id,
+          service: 'cure_light_wounds',
+          spell_mode: 'cure_paralysis',
+        },
+        game.revision,
+      ),
+    );
+    expect(await screen.findByText('Cure paralysis for Wren')).toBeInTheDocument();
+  });
+});
+
+describe('the temple and a dead member in a stored view', () => {
   function withDeadOsric() {
     const snapshot = fixtureSnapshot('town', 'referee');
     const osric = snapshot.game?.view.party.find((member) => member.name === 'Osric');
@@ -805,38 +940,32 @@ describe('the temple and a dead member', () => {
     return snapshot;
   }
 
-  it('names the button "Osric, dead" and lists raise dead first', async () => {
+  it('names the button "Osric, yours, dead" for the referee who plays him', async () => {
     const { user } = setup(withDeadOsric());
     await user.click(screen.getByRole('tab', { name: 'Temple' }));
     const group = await screen.findByRole('group', { name: 'Patient' });
-    expect(within(group).getByRole('button', { name: 'Osric, dead' })).toBeInTheDocument();
+    expect(within(group).getByRole('button', { name: 'Osric, yours, dead' })).toBeInTheDocument();
     expect(within(group).getByRole('button', { name: /^Brenna, \d+ of \d+ hp$/ })).toBeInTheDocument();
-    const buttons = screen.getAllByRole('button', { name: /^Buy .* for Osric$/ });
-    expect(buttons[0]).toHaveAccessibleName('Buy raise dead for Osric');
+    expect(
+      within(within(group).getByRole('button', { name: /^Osric/ })).getByText('Yours'),
+    ).toBeInTheDocument();
   });
 
-  it("shows bxapi's refusal when a service can't help a dead member", async () => {
+  it("shows bxapi's refusal when the view doesn't say what the temple can do", async () => {
     const { api, user, store } = setup(withDeadOsric());
     const game = store.getState().game;
     if (!game) throw new Error('No game.');
     api.sendCommand.mockResolvedValue(
-      refused(game, 'town.healing.no_effect', { service: 'cure_light_wounds' }),
+      refused(game, 'town.healing.no_effect', {
+        item: 'cure_light_wounds',
+        character: 'character-0003',
+        reason: 'dead',
+      }),
     );
     await user.click(screen.getByRole('tab', { name: 'Temple' }));
     await user.click(await screen.findByRole('button', { name: 'Buy cure light wounds for Osric' }));
     expect(await screen.findByText("Couldn't treat Osric")).toBeInTheDocument();
     expect(api.sendCommand).toHaveBeenCalled();
-  });
-
-  it('shows the cleric level field to a referee only', async () => {
-    const referee = setup(fixtureSnapshot('town', 'referee'));
-    await referee.user.click(screen.getByRole('tab', { name: 'Temple' }));
-    expect(await screen.findByText('Cleric level (optional)')).toBeInTheDocument();
-    referee.unmount();
-    const player = setup(fixtureSnapshot('town', 'player'));
-    await player.user.click(screen.getByRole('tab', { name: 'Temple' }));
-    await screen.findByRole('group', { name: 'Patient' });
-    expect(screen.queryByText('Cleric level (optional)')).not.toBeInTheDocument();
   });
 });
 
@@ -896,7 +1025,7 @@ describe('member choosers name what they show', () => {
       expect(words(button.getAttribute('aria-label') ?? '')).toContain(words(button.textContent ?? ''));
     }
     expect(chooserButtons(temple).map((button) => button.getAttribute('aria-label'))).toContain(
-      'Osric, dead',
+      'Osric, yours, dead',
     );
     await user.click(screen.getByRole('tab', { name: 'Outfitter' }));
     const shopping = await screen.findByRole('group', { name: 'Shopping for' });
@@ -930,5 +1059,26 @@ describe('town tokens', () => {
     };
     expect(colorFor('Brenna')).toBe(colorOf(sam.color));
     expect(colorFor('Osric')).toBe(colorOf(ruth.color));
+  });
+});
+
+describe('which characters are yours', () => {
+  it("marks Sam's members as yours on the square and in the temple chooser, and names Ruth on hers", async () => {
+    const { user } = setup(fixtureSnapshot('town', 'player'));
+    const member = (name: string) =>
+      within(screen.getByRole('tabpanel', { name: 'Town square' }))
+        .getAllByRole('listitem')
+        .find((item) => within(item).queryByRole('heading', { name, level: 3 }) !== null);
+    const brenna = member('Brenna');
+    const osric = member('Osric');
+    if (!brenna || !osric) throw new Error('The square lists no Brenna or Osric.');
+    expect(within(brenna).getByText('Yours')).toBeInTheDocument();
+    expect(within(brenna).queryByText('Sam')).not.toBeInTheDocument();
+    expect(within(osric).queryByText('Yours')).not.toBeInTheDocument();
+    expect(within(osric).getByText('Ruth')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Temple' }));
+    const group = await screen.findByRole('group', { name: 'Patient' });
+    expect(within(group).getByRole('button', { name: /^Wren, yours, / })).toBeInTheDocument();
+    expect(within(group).getByRole('button', { name: /^Osric, / })).not.toHaveAccessibleName(/yours/);
   });
 });

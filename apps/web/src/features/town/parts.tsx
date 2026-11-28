@@ -1,18 +1,26 @@
 /** Small pieces that several parts of the town share: seat owners, member choosers, and the purse line. */
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import type { ReactNode } from 'react';
-import { memberClassName, tokenClass, useMembers, useSeats } from '@/app';
+import { YoursBadge, memberClassName, tokenClass, useIsYours, useMembers, useSeats } from '@/app';
 import { Avatar, CoinPurse, Icon, TokenPortrait, cx, type IconName, type TokenSize } from '@/ui';
 import { readPurse } from './inventory';
 import { memberStatus } from './members';
 import styles from './parts.module.css';
 
-/** The player at a member's seat, with whether they are online. */
+/** The player at a member's seat, with whether they are online, or the **Yours** badge for the viewer's own. */
 export function SeatOwner({ memberId, className }: { memberId: string; className?: string }) {
   const seats = useSeats();
   const members = useMembers();
+  const isYours = useIsYours();
   const seat = seats.find((candidate) => candidate.member_id === memberId);
   const owner = seat?.user_id ? members.find((member) => member.user_id === seat.user_id) : undefined;
+  if (isYours(memberId)) {
+    return (
+      <span className={cx(styles.owner, className)}>
+        <YoursBadge />
+      </span>
+    );
+  }
   if (owner === undefined) {
     return <span className={cx(styles.owner, className)}>The referee plays this character</span>;
   }
@@ -86,8 +94,8 @@ export interface MemberChooserProps {
 }
 
 /**
- * A row of buttons that picks one member. Each button shows the member's token and name, and `aria-pressed`
- * marks the chosen one.
+ * A row of buttons that picks one member. Each button shows the member's token and name, with the **Yours** badge
+ * on the viewer's own members, and `aria-pressed` marks the chosen one.
  */
 export function MemberChooser({
   members,
@@ -99,22 +107,32 @@ export function MemberChooser({
   description,
   className,
 }: MemberChooserProps) {
+  const isYours = useIsYours();
   return (
     <div role="group" aria-label={label} className={cx(styles.chooser, className)}>
       {members.map((member) => {
         const status = memberStatus(member);
+        const yours = isYours(member.id);
         return (
           <button
             key={member.id}
             type="button"
             className={cx(styles.choice, value === member.id && styles.chosen)}
             aria-pressed={value === member.id}
-            aria-label={`${member.name}, ${description ? description(member) : status.dead ? 'dead' : classLine(member)}`}
+            aria-label={`${member.name}, ${yours ? 'yours, ' : ''}${description ? description(member) : status.dead ? 'dead' : classLine(member)}`}
             onClick={() => onChange(member.id)}
           >
             <MemberToken member={member} size={32} />
             <span className={styles.choiceText}>
-              <span className={styles.choiceName}>{member.name}</span>{' '}
+              <span className={styles.choiceNameLine}>
+                <span className={styles.choiceName}>{member.name}</span>
+                {yours && (
+                  <>
+                    {' '}
+                    <YoursBadge />
+                  </>
+                )}
+              </span>{' '}
               <span className={styles.choiceMeta}>
                 {meta ? meta(member) : status.dead ? 'Dead' : classLine(member)}
               </span>

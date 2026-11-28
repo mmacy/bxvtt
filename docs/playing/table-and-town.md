@@ -52,9 +52,11 @@ The **Ready for the dungeon?** card checks whether the party has prepared spells
 
 1. Select **Temple** (`T`).
 2. Choose a character under **Patient**.
-3. Select **Buy** beside a temple service: **Cure light wounds**, **Cure serious wounds**, **Cure disease**, **Neutralize poison**, **Remove curse**, or **Raise dead**.
+3. Select **Buy** beside a temple service: **Cure light wounds**, **Cure paralysis**, **Cure serious wounds**, **Cure disease**, **Neutralize poison**, **Remove curse**, or **Raise dead**.
 
-The whole party shares temple fees. `bxapi` charges the patient's purse first, then the other members' purses in marching order, dead members included. Each purse pays what its coins are worth in whole gold pieces, so silver, electrum, platinum, and copper count, and any value under one gold piece stays in the purse. `bxapi` refuses the purchase when the purses together hold fewer whole gold pieces than the price. A fallen character with an empty purse can still be raised when the other purses cover the fee. A **Buy** button is unavailable, with the reason on hover and keyboard focus, when the party's gold pieces can't cover the price. If any purse holds another coin, the button stays available and `bxapi` decides. Referees also see an optional **Cleric level (optional)** input when an adventure or house ruling calls for a higher-level caster.
+The services the patient can use come first. A **Buy** button is unavailable when the temple can't help the patient, with the reason on hover and keyboard focus, such as "Tinks already has all their hit points." or "Flarg has been dead too long for any temple cleric to raise." The temple sends a cleric of the level each service needs, so raise dead reaches as far back as any temple cleric can.
+
+The whole party shares temple fees. `bxapi` charges the patient's purse first, then the other members' purses in marching order, dead members included. Each purse pays what its coins are worth in whole gold pieces, so silver, electrum, platinum, and copper count, and any value under one gold piece stays in the purse. `bxapi` refuses the purchase when the purses together hold fewer whole gold pieces than the price. A fallen character with an empty purse can still be raised when the other purses cover the fee. A **Buy** button is also unavailable when the party can't pay the price, and its reason says what the party can pay.
 
 ### Sell gems and jewellery
 

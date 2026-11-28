@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import { expect, readFeedLines, test } from './support/fixtures';
 import { stagedTable } from './support/states';
-import { openTable } from './support/table';
+import { openTable, send } from './support/table';
 import { AFTER_DELVE, purseOf, returnToTown, townTable } from './support/town';
 
 /** Matches a coins list that holds this many gold pieces. The coin icon adds a letter to the text. */
@@ -98,36 +98,93 @@ test.describe('town', () => {
     const alice = await crew.person('Alice');
     const table = await townTable(ruth, sam, alice);
     await returnToTown(table);
+    // The party carries 113 gp. Taking 20 gp from Tinks leaves 93, less than cure serious wounds costs.
+    const tinks = (await ruth.client.getGame(table.table.id)).view.party.find((m) => m.name === 'Tinks');
+    await send(ruth.client, table.table.id, {
+      command_type: 'remove_coins',
+      character_id: tinks?.id ?? '',
+      coins: { gp: 20 },
+    });
     for (const actor of [sam, alice]) await openTable(actor.page, table.path);
+    // Every temple purchase Sam's browser sends, in order.
+    const purchases: Array<Record<string, unknown>> = [];
+    sam.page.on('request', (request) => {
+      if (request.method() !== 'POST' || !request.url().endsWith('/game/commands')) return;
+      const body = request.postDataJSON() as { command?: Record<string, unknown> } | null;
+      if (body?.command?.command_type === 'purchase_healing') purchases.push(body.command);
+    });
 
     await openTownTab(sam.page, 'Temple');
     const patients = sam.page.getByRole('group', { name: 'Patient' });
-    await expect(patients.getByRole('button', { name: /^Flarg, 7 of 10 hp/ })).toHaveAttribute(
+    await expect(patients.getByRole('button', { name: /^Flarg, yours, 7 of 10 hp/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
+    // No cleric level to choose, for anyone.
+    await expect(sam.page.getByText(/Cleric level/)).toHaveCount(0);
 
-    // Raise dead costs more than the party carries, so its button is unavailable and a keyboard user hears why.
+    // The services Flarg can use come first. The rest say why the temple can't help him.
+    const services = sam.page
+      .getByRole('tabpanel', { name: 'Temple' })
+      .getByRole('button', { name: /^Buy / });
+    await expect
+      .poll(() => services.evaluateAll((buttons) => buttons.map((b) => b.getAttribute('aria-label'))))
+      .toEqual([
+        'Buy cure light wounds for Flarg',
+        'Buy cure serious wounds for Flarg',
+        'Buy cure paralysis for Flarg',
+        'Buy cure disease for Flarg',
+        'Buy neutralize poison for Flarg',
+        'Buy remove curse for Flarg',
+        'Buy raise dead for Flarg',
+      ]);
+    await expect(
+      sam.page.getByRole('button', { name: 'Buy cure paralysis for Flarg' }),
+    ).toHaveAccessibleDescription("Flarg isn't paralysed.");
+    // Cure serious wounds would help, but the party can't pay for it.
+    await expect(
+      sam.page.getByRole('button', { name: 'Buy cure serious wounds for Flarg' }),
+    ).toHaveAccessibleDescription('The party can pay 93 gp, and this costs 100 gp.');
+
+    // A keyboard user hears why raise dead is unavailable, and pressing it sends nothing.
     const raise = sam.page.getByRole('button', { name: 'Buy raise dead for Flarg' });
     await expect(raise).toHaveAttribute('aria-disabled', 'true');
-    await expect(raise).toHaveAccessibleDescription(/The party has \d+ gp, and this costs 1,000 gp\./);
-    // Tab reaches it from the service above, and the reason shows on focus.
-    await sam.page.getByRole('button', { name: 'Buy remove curse for Flarg' }).focus();
+    await expect(raise).toHaveAccessibleDescription("Flarg isn't dead.");
+    // Tab moves through the unavailable services, and the reason shows on focus.
+    await sam.page.getByRole('button', { name: 'Buy neutralize poison for Flarg' }).focus();
+    await sam.page.keyboard.press('Tab');
+    await expect(sam.page.getByRole('tooltip')).toContainText(
+      'Flarg has no curse that remove curse can lift.',
+    );
+    // When raise dead sits below the fold, the browser scrolls to it, and the reason stays open through that scroll.
     await sam.page.keyboard.press('Tab');
     await expect(raise).toBeFocused();
-    await expect(sam.page.getByRole('tooltip')).toContainText('and this costs 1,000 gp.');
+    await expect(sam.page.getByRole('tooltip')).toContainText("Flarg isn't dead.");
     await raise.press('Enter');
-    await expect(
-      sam.page.getByRole('tabpanel', { name: 'Temple' }).getByText("Couldn't treat Flarg"),
-    ).toHaveCount(0);
-    expect(purseOf(await sam.client.getGame(table.table.id), 'Flarg')).toBe(AFTER_DELVE.purses.Flarg);
 
-    // Cure light wounds costs 20 gp: Flarg's 19 gp and 1 gp from Tinks.
+    // Cure light wounds costs 20 gp: Flarg's 19 gp and 1 gp from Tinks. The purchase names the cleric level the
+    // view gives.
+    const before = (await sam.client.getGame(table.table.id)).view;
+    const flargId = before.party.find((m) => m.name === 'Flarg')?.id ?? '';
+    const level = before.town_healing_caster_levels[flargId]?.cure_light_wounds;
+    expect(level).toBeDefined();
     await sam.page.getByRole('button', { name: 'Buy cure light wounds for Flarg' }).click();
+    await expect(
+      sam.page.getByRole('tabpanel', { name: 'Temple' }).getByText('Cure light wounds for Flarg'),
+    ).toBeVisible();
     await expect(marchingRow(alice.page, 'Flarg')).toHaveAccessibleDescription(/, (8|9|10) of 10 hit points/);
+    // The purchase has settled, so any command the Enter on raise dead sent would be listed before it.
+    expect(purchases).toEqual([
+      {
+        command_type: 'purchase_healing',
+        character_id: flargId,
+        service: 'cure_light_wounds',
+        caster_level: level,
+      },
+    ]);
     const game = await sam.client.getGame(table.table.id);
     expect(purseOf(game, 'Flarg')).toBe(0);
-    expect(purseOf(game, 'Tinks')).toBe(AFTER_DELVE.purses.Tinks - 1);
+    expect(purseOf(game, 'Tinks')).toBe(AFTER_DELVE.purses.Tinks - 21);
   });
 
   test('selling treasure pays each member who carried it', async ({ crew }) => {

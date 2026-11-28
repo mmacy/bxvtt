@@ -78,7 +78,7 @@ async function expectSeat(page: Page): Promise<void> {
   await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
   const order = page.getByRole('list', { name: 'Marching order' });
   await expect(order.getByRole('button', { name: 'Flarg', exact: true })).toHaveAccessibleDescription(
-    /^You, level 1 fighter/,
+    /^yours, level 1 fighter/,
   );
   await expect(order.getByRole('button', { name: 'Clarence', exact: true })).toHaveAccessibleDescription(
     /^Ruth, /,

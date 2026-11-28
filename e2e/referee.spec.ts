@@ -415,7 +415,7 @@ test.describe('referee tools', () => {
     await expect(actions.getByRole('button', { name: 'Search' })).toBeDisabled();
     const order = sam.page.getByRole('list', { name: 'Marching order' });
     await expect(order.getByRole('listitem').filter({ hasText: 'Tinks' })).toContainText('Ruth');
-    await expect(order.getByRole('listitem').filter({ hasText: 'Flarg' })).toContainText('You');
+    await expect(order.getByRole('listitem').filter({ hasText: 'Flarg' })).toContainText('Yours');
   });
 
   test('the caller on a phone: the dot opens its tooltip from the keyboard, and no caller reads "No caller"', async ({

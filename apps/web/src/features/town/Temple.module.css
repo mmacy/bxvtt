@@ -126,7 +126,3 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-
-.level {
-  max-width: 150px;
-}

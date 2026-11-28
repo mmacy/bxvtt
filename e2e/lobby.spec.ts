@@ -185,7 +185,7 @@ test.describe('first run and lobby', () => {
     await ruth.page.goto(`/tables/${table.id}`);
     await sam.page.goto(`/tables/${table.id}`);
 
-    const mine = sam.page.getByRole('region', { name: 'Your characters' });
+    const mine = sam.page.getByRole('region', { name: 'Your other characters' });
     await mine
       .getByRole('listitem')
       .filter({ hasText: 'Flarg' })
@@ -197,7 +197,7 @@ test.describe('first run and lobby', () => {
       .getByRole('button', { name: 'Add to party' })
       .click();
     await ruth.page
-      .getByRole('region', { name: 'Your characters' })
+      .getByRole('region', { name: 'Your other characters' })
       .getByRole('listitem')
       .filter({ hasText: 'Clarence' })
       .getByRole('button', { name: 'Add to party' })
@@ -209,6 +209,12 @@ test.describe('first run and lobby', () => {
     await expect(order(sam.page)).toHaveCount(3);
     await expect(order(ruth.page).nth(0)).toContainText('Flarg');
     await expect(sam.page.getByText('3 in marching order')).toBeVisible();
+    // Sam's cards carry the Yours badge, and the referee's card names her.
+    await expect(order(sam.page).filter({ hasText: 'Flarg' })).toContainText('Yours');
+    await expect(order(sam.page).filter({ hasText: 'Clarence' })).toContainText('Ruth');
+    await expect(order(sam.page).filter({ hasText: 'Clarence' })).not.toContainText('Yours');
+    await expect(order(ruth.page).filter({ hasText: 'Flarg' })).toContainText('Sam');
+    await expect(order(sam.page).filter({ hasText: '(you)' })).toHaveCount(0);
 
     // The referee moves Clarence to the front. Sam sees the new order.
     await ruth.page.getByRole('button', { name: 'Move Clarence forward' }).click();
@@ -447,6 +453,6 @@ test.describe('first run and lobby', () => {
       sam.page
         .getByRole('list', { name: 'Marching order' })
         .getByRole('button', { name: 'Flarg', exact: true }),
-    ).toHaveAccessibleDescription(/^You, /);
+    ).toHaveAccessibleDescription(/^yours, /);
   });
 });
