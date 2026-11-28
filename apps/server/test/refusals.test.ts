@@ -339,6 +339,43 @@ describe('previewing the declarations of a battle round', () => {
     await expect(bob.client.previewCandidates(tableId, [candidate])).rejects.toSatisfy((error) =>
       isProblem(error, 'forbidden'),
     );
+    // The plan check answers only for a member in the caller's seat too.
+    await expect(
+      bob.client.checkDeclaration(tableId, 'character-0003', { action: 'hold' }),
+    ).rejects.toSatisfy((error) => isProblem(error, 'forbidden'));
+  });
+
+  it('checks a withdrawal in the whole plan, and refuses a malformed check before it asks bxapi', async () => {
+    const calls = previewCalls;
+    const check = (body: unknown) =>
+      fetch(`${server.url}/api/tables/${tableId}/game/declarations/check`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${alice.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    for (const body of [
+      { member_id: 'character-0003', declaration: { action: 'dance' } },
+      { member_id: 'character-0003' },
+      { member_id: 'character-0003', declaration: { action: 'hold' }, extra: true },
+    ]) {
+      const response = await check(body);
+      expect(response.status).toBe(422);
+      expect(((await response.json()) as { code?: string }).code).toBe('validation_error');
+    }
+    expect(previewCalls).toBe(calls);
+    // A withdrawal has no target, so the plan check, not the candidate preview, is where it gets judged.
+    const withdrawal = await alice.client.checkDeclaration(tableId, 'character-0003', {
+      action: 'move',
+      move: 'fighting_withdrawal',
+    });
+    expect(withdrawal.unavailable).toBe(false);
+    expect(typeof withdrawal.accepted).toBe('boolean');
+    // A character_id in the body never redirects the check to another member.
+    const other = await alice.client.checkDeclaration(tableId, 'character-0003', {
+      character_id: 'character-0001',
+      action: 'hold',
+    });
+    expect(other.accepted).toBe(true);
   });
 
   it('answers nobody outside the table', async () => {

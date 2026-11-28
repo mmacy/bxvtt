@@ -1418,7 +1418,7 @@ function GiveChoices({
 
 function TurnChoice({ member, encounter, current = null, refusal = null, pending, onSubmit }: ChoiceProps) {
   const undead = liveGroups(encounter).filter((g) => g.categories.includes('undead'));
-  const reason = undead.length === 0 ? 'None of the monsters here are undead.' : null;
+  const reason = undead.length === 0 ? 'None of these monsters are undead.' : null;
   return (
     <div className={styles.tiles}>
       <Tile
