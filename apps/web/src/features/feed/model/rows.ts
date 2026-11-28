@@ -6,6 +6,7 @@
 import type { ChatEntry, FeedEntry, GameEntry, RollEntry, SystemEntry } from '@bxvtt/shared/protocol';
 import { commandInfo } from '@bxvtt/shared/text';
 import { movementSteps, visibleEvents, type PartyStep } from './narrate';
+import type { EngineRoll, RollsWhose } from './rolls';
 
 /** Which entries the feed shows. `hidden` is for a referee with the lens on. */
 export type FeedFilter = 'all' | 'chat' | 'game' | 'rolls' | 'hidden';
@@ -52,6 +53,30 @@ export interface RowOptions {
   now: Date;
   /** The time zone to show days in. Tests set it. */
   timeZone?: string;
+  /** Whose rolls the Rolls filter lists. Defaults to everyone's. */
+  whose?: RollsWhose;
+  /**
+   * The engine rolls of a game entry that the Rolls filter lists, already narrowed to the reader's when `whose`
+   * is `yours`. Without it, the Rolls filter lists hand rolls alone.
+   */
+  rollsOf?: (entry: GameEntry) => readonly EngineRoll[];
+}
+
+/** The engine rolls of an entry that match a search, by their label and detail. */
+export function matchingRolls(rolls: readonly EngineRoll[], query: string): readonly EngineRoll[] {
+  const folded = foldText(query.trim());
+  if (folded === '') return rolls;
+  return rolls.filter((roll) => foldText(`${roll.label} ${roll.detail ?? ''}`).includes(folded));
+}
+
+/** Whether the Rolls filter lists an entry: a hand roll, or a game entry with an engine roll it lists. */
+function inRolls(entry: FeedEntry, options: RowOptions, query: string): boolean {
+  if (entry.kind === 'roll') {
+    if (options.whose === 'yours' && entry.user_id !== options.selfId) return false;
+    return query === '' || foldText(options.textOf(entry)).includes(query);
+  }
+  if (entry.kind !== 'game' || options.rollsOf === undefined) return false;
+  return matchingRolls(options.rollsOf(entry), query).length > 0;
 }
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
@@ -102,6 +127,7 @@ function matchesFilter(entry: FeedEntry, filter: FeedFilter): boolean {
     case 'chat':
       return entry.kind === 'chat';
     case 'rolls':
+      // The Rolls filter reads `inRolls`, which also lists a game entry's engine rolls.
       return entry.kind === 'roll';
     case 'game':
       return entry.kind === 'game' || entry.kind === 'system';
@@ -194,8 +220,12 @@ export function buildRows(entries: readonly FeedEntry[], options: RowOptions): F
 
   for (const entry of entries) {
     if (!isEntryVisible(entry, options.selfId, options.lens)) continue;
-    if (!matchesFilter(entry, options.filter)) continue;
-    if (query !== '' && !foldText(options.textOf(entry)).includes(query)) continue;
+    if (options.filter === 'rolls') {
+      if (!inRolls(entry, options, query)) continue;
+    } else {
+      if (!matchesFilter(entry, options.filter)) continue;
+      if (query !== '' && !foldText(options.textOf(entry)).includes(query)) continue;
+    }
 
     const created = new Date(time(entry));
     const day = dayKey(created, options.timeZone);
@@ -233,7 +263,9 @@ export function buildRows(entries: readonly FeedEntry[], options: RowOptions): F
       }
       lastSession = entry.session_id;
       const movement =
-        query === '' && options.filter !== 'hidden' ? movementSteps(entry, options.lens) : null;
+        query === '' && options.filter !== 'hidden' && options.filter !== 'rolls'
+          ? movementSteps(entry, options.lens)
+          : null;
       const group = commandGroup(entry);
       const before = rows.at(-1);
       const last = before?.type === 'command' ? before.entries.at(-1) : undefined;

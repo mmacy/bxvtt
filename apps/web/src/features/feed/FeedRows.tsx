@@ -7,6 +7,7 @@ import { movementRunText, narrateEntry, type NarratedLine, type NarrationItem } 
 import {
   commandLabel,
   isRefereeCommand,
+  matchingRolls,
   type CommandPart,
   type FeedRow,
   type MessageEntry,
@@ -14,6 +15,7 @@ import {
 import { formatDateTime, formatTime, systemSentence } from './model/text';
 import { directionArrow, eventIcon, systemIcon } from './icons';
 import { Highlight, Markup, useFeedView } from './FeedView';
+import { EngineRollRow } from './EngineRollRow';
 import { RollCard } from './RollCard';
 import styles from './feed.module.css';
 
@@ -230,7 +232,7 @@ function LineView({ line }: { line: NarratedLine }) {
         <Highlight text={text} query={view.query} />
       </span>
       {hidden && (
-        <span className={styles.hiddenMark} aria-hidden="true" title="Hidden from players">
+        <span className={styles.hiddenMark} aria-hidden="true">
           <Icon name="eye-off" size={12} />
         </span>
       )}
@@ -396,6 +398,19 @@ function StepsLine({ part }: { part: Extract<CommandPart, { kind: 'steps' }> }) 
   );
 }
 
+/** The engine rolls of one entry, in the Rolls filter. */
+function EntryRolls({ entry }: { entry: GameEntry }) {
+  const { rollsOf, query } = useFeedView();
+  const rolls = useMemo(() => matchingRolls(rollsOf?.(entry) ?? [], query), [entry, rollsOf, query]);
+  return (
+    <>
+      {rolls.map((roll) => (
+        <EngineRollRow key={roll.key} roll={roll} />
+      ))}
+    </>
+  );
+}
+
 /** The lines of one entry inside a command group. */
 function EntryLines({ entry }: { entry: GameEntry }) {
   const view = useFeedView();
@@ -468,6 +483,8 @@ const CommandBlock = memo(function CommandBlock({ row }: { row: Extract<FeedRow,
         {parts.map((part) =>
           part.kind === 'steps' ? (
             <StepsLine key={part.key} part={part} />
+          ) : view.rollsOf !== null ? (
+            <EntryRolls key={part.key} entry={part.entry} />
           ) : (
             <EntryLines key={part.key} entry={part.entry} />
           ),

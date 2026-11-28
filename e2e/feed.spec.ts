@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test';
 import { SCREENS_DIR } from './support/env';
 import { expect, expectNoRawText, readFeedLines, test, type Actor, type Crew } from './support/fixtures';
 import { dungeonTable, lightTorch, openScene, partyActions, pickFromMenu, scenePanel } from './support/map';
+import { combatTable, walkIntoGuardroom } from './support/combat';
 import { enterDungeon, openTable, placeParty, send, setupTable } from './support/table';
 
 /** Opens the feed tab. */
@@ -282,6 +283,63 @@ test.describe('journal', () => {
       'Reeve Tamsin Hale pays 100 gp for Gashnak.\nThe ferryman wants 5 gp each.\nBuy rope before we cross.',
     );
   });
+});
+
+test("the Rolls tab lists the fight's rolls, and a player reads a monster's roll by its outcome", async ({
+  crew,
+}) => {
+  test.setTimeout(120_000);
+  const table = await combatTable(crew, { autoResolve: false });
+  const { ruth, sam, tableId } = table;
+  await walkIntoGuardroom(sam.client, tableId);
+  await send(sam.client, tableId, { command_type: 'engage_battle' });
+  // Everyone holds, so the goblins close in and attack.
+  for (let round = 0; round < 3; round += 1) {
+    const game = await ruth.client.getGame(tableId);
+    if (game.mode !== 'battle') break;
+    await ruth.client.resolveRound(tableId, true);
+  }
+  for (const actor of [sam, ruth]) {
+    await openTable(actor.page, table.path);
+    await openFeed(actor.page);
+  }
+  await post(ruth.page, '/roll 1d20 for the weather');
+  for (const actor of [sam, ruth]) {
+    await actor.page
+      .getByRole('radiogroup', { name: 'Filter feed' })
+      .getByRole('radio', { name: 'Rolls' })
+      .click();
+  }
+
+  // Sam sees every roll by default: the referee's open roll, the initiative, and the goblins' attacks.
+  const samFeed = feed(sam.page);
+  await expect(samFeed.getByText('For the weather', { exact: true })).toBeVisible();
+  await expect(samFeed.getByText('Initiative', { exact: true }).first()).toBeVisible();
+  const goblinAttack = samFeed.getByText(/^Goblin \d's attack on /).first();
+  await expect(goblinAttack).toBeVisible();
+  // The goblins' numbers stay with the referee.
+  expect((await readFeedLines(sam.page)).join('\n')).not.toMatch(/needed \d+/);
+  await expect(
+    feed(ruth.page)
+      .getByText(/needed \d+/)
+      .first(),
+  ).toBeVisible();
+
+  // Yours narrows Sam's to his own rolls and Ruth's to the goblins'.
+  for (const actor of [sam, ruth]) {
+    await actor.page
+      .getByRole('radiogroup', { name: 'Whose rolls' })
+      .getByRole('radio', { name: 'Yours' })
+      .click();
+  }
+  await expect(samFeed.getByText(/^Goblin \d's attack on /)).toHaveCount(0);
+  await expect(samFeed.getByText('For the weather', { exact: true })).toHaveCount(0);
+  await expect(
+    feed(ruth.page)
+      .getByText(/^Goblin \d's attack on /)
+      .first(),
+  ).toBeVisible();
+  await sam.page.screenshot({ path: `${SCREENS_DIR}/feed-rolls-sam.png` });
 });
 
 test('entering the dungeon writes the landing to the journal and the feed', async ({ crew }) => {

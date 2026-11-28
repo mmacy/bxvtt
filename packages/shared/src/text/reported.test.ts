@@ -1224,7 +1224,7 @@ describe('the final QA pass (R-504, R-505, R-518, R-521)', () => {
       ]),
       ctx,
     ).map((line) => line.text);
-    expect(lines).toEqual(['A goblin is slain.']);
+    expect(lines).toEqual(['The party defeats a goblin, worth 5 experience points.']);
   });
 });
 

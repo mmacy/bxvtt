@@ -2428,6 +2428,16 @@ export function describeEvents(
         .some((later) => later.event_type === 'death' && later.target_id === target);
       if (followed) continue;
     }
+    if (dropRedundant && event.event_type === 'monster_defeated') {
+      // An encounter closes with a defeat for every monster, slain rounds before or routed now. Each one on a
+      // line of its own reads as a second death, so the run reads as one line for the slain and one for the routed.
+      let end = index;
+      while (end + 1 < list.length && list[end + 1]?.event_type === 'monster_defeated') end += 1;
+      const run = list.slice(index, end + 1) as Extract<GameEvent, { event_type: 'monster_defeated' }>[];
+      lines.push(...defeatLines(run, learned));
+      index = end;
+      continue;
+    }
     if (collapse && isQuietCheck(event)) {
       let end = index;
       while (end + 1 < list.length && isQuietCheck(list[end + 1])) end += 1;
@@ -2517,6 +2527,46 @@ function groupCountContexts(
     }
   }
   return (index) => contexts[index] ?? context;
+}
+
+/**
+ * One line for the monsters a run of `monster_defeated` events slew, and one for those it routed, by kind and
+ * count: "The party defeats 2 goblins, worth 10 experience points."
+ */
+function defeatLines(
+  run: ReadonlyArray<Extract<GameEvent, { event_type: 'monster_defeated' }>>,
+  ctx: TextContext,
+): EventLine[] {
+  const lines: EventLine[] = [];
+  for (const routed of [false, true]) {
+    const defeats = run.filter((event) => (event.outcome === 'routed') === routed);
+    const first = defeats[0];
+    if (first === undefined) continue;
+    const kinds = new Map<string, { label: string; plural: string | undefined; count: number }>();
+    for (const event of defeats) {
+      const known = ctx.monsters[event.monster_id];
+      const labels = known ?? monsterTemplateLabels(event.template_id);
+      const label = labels?.label ?? 'monster';
+      const plural = labels?.labelPlural;
+      const kind = kinds.get(label) ?? { label, plural, count: 0 };
+      kind.count += 1;
+      kinds.set(label, kind);
+    }
+    const xp = defeats.reduce((sum, event) => sum + event.xp, 0);
+    const who = joinList(
+      [...kinds.values()].map((kind) => countedLabel(kind.label, kind.plural, kind.count)),
+    );
+    const worth = xp > 0 ? `, worth ${count(xp, 'experience point')}` : '';
+    // The experience is in the sentence, so the line has no detail.
+    const { detail: _detail, ...line } = describeEvent(first, ctx);
+    lines.push({
+      ...line,
+      text: `The party ${routed ? 'drives off' : 'defeats'} ${who}${worth}.`,
+      actorIds: defeats.map((event) => event.monster_id),
+      amount: xp,
+    });
+  }
+  return lines;
 }
 
 /** The parts of a bxvtt game feed entry that its text needs. A protocol `GameEntry` fits it. */

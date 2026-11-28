@@ -782,13 +782,19 @@ describe('creatures named as the table calls them', () => {
         'monster-0002': { label: 'robed corpse', label_plural: 'robed corpses', name: 'Robed corpse' },
       },
     });
-    expect(describeEvents([slain], later)[0]?.text).toBe('A robed corpse is slain.');
+    expect(describeEvents([slain], later)[0]?.text).toBe(
+      'The party defeats a robed corpse, worth 25 experience points.',
+    );
     const two = extendContextWithEntryNames(emptyContext(), {
       monsters: {
         'monster-0002': { label: 'robed corpse', label_plural: 'robed corpses', name: 'Robed corpse 2' },
       },
     });
-    expect(describeEvents([slain], two)[0]?.text).toBe('Robed corpse 2 is slain.');
+    // A list of defeats reads by kind and count, so the table name stays with the single line.
+    expect(describeEvent(slain, two).text).toBe('Robed corpse 2 is slain.');
+    expect(describeEvents([slain], two)[0]?.text).toBe(
+      'The party defeats a robed corpse, worth 25 experience points.',
+    );
   });
 
   it("keeps a referee's real name for an NPC, and the table name for a monster", () => {
