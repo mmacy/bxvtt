@@ -53,6 +53,10 @@ const TOKEN_WITH_HP = 37;
 /** About how wide the label row's labels run, in pixels, to keep them apart. */
 const FRONT_LABEL_PX = 60;
 const PARTY_LABEL_PX = 56;
+/** The width of the "Fallen" label at the row's start, as `track.module.css` sets it. */
+const FALLEN_LABEL_PX = 60;
+/** The room kept between two labels in the label row (`--space-1`). */
+const LABEL_GAP_PX = 4;
 /** Vertical room for one group's token and labels, for groups that stand at the same distance. */
 /** A group's token, its name, its distance, and a condition line, with a small gap below. */
 const GROUP_HEIGHT = 86;
@@ -458,7 +462,25 @@ export function RangeTrack({
       return anchorPx >= px(0) && anchorPx - bandWidth < px(0) + PARTY_LABEL_PX;
     });
   const partyLabelShift = coveringFront.length > 0 ? Math.max(...coveringFront) - px(0) : 0;
-  const showPartyLabel = laneWidth === 0 || partyLabelShift <= FRONT_LABEL_PX;
+  // A band at the line puts its label first and the party line's beside it. A band that has advanced would push
+  // the party line's label far from the line, so the label sits just before the band's label instead, when the
+  // row has room there: clear of the lane's start, the "Fallen" label, and every "Behind" label.
+  const partyLabelPlace = ((): CSSProperties | null => {
+    if (laneWidth === 0 || partyLabelShift <= FRONT_LABEL_PX) {
+      return { left: at(0, Math.max(0, partyLabelShift)) };
+    }
+    const covering = party.ranks.filter((r) => px(r.anchor) >= px(0));
+    const right = Math.min(...covering.map((r) => px(r.anchor) - bandWidth)) - LABEL_GAP_PX;
+    const left = right - PARTY_LABEL_PX;
+    const clearOf = (start: number, end: number) => end <= left || start >= right;
+    const fallenClear = fallen.length === 0 || clearOf(0, FALLEN_LABEL_PX);
+    const behindClear = party.ranks.every((r) => {
+      if (r.behind === 0) return true;
+      const end = px(r.anchor) - bandWidth - BAND_GAP;
+      return clearOf(end - FRONT_LABEL_PX, end);
+    });
+    return left >= 0 && fallenClear && behindClear ? { left: `${left}px` } : null;
+  })();
 
   return (
     <figure
@@ -680,8 +702,8 @@ export function RangeTrack({
             )}
           </span>
         ))}
-        {showPartyLabel && (
-          <span className={styles.lineLabel} style={{ left: at(0, Math.max(0, partyLabelShift)) }}>
+        {partyLabelPlace !== null && (
+          <span className={styles.lineLabel} style={partyLabelPlace}>
             Party line
           </span>
         )}

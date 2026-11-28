@@ -22,7 +22,7 @@ import {
   SectionLabel,
   useMediaQuery,
 } from '@/ui';
-import { lineIcon, type RoundDigest } from './playback';
+import { lineIcon, type Beat, type RoundDigest } from './playback';
 import { SPEEDS } from './transport';
 import type { PlaybackItem, PlaybackView } from './usePlayback';
 import styles from './combat.module.css';
@@ -141,7 +141,7 @@ export function PlaybackStrip({
   });
 
   if (beat !== null && current !== null) {
-    const [first, ...rest] = beat.lines;
+    const first = beat.lines[0];
     return (
       <div className={cx(styles.strip, styles.stripPlaying, beat.referee && styles.stripReferee)}>
         <div className={styles.stripDie} aria-hidden="true">
@@ -159,32 +159,17 @@ export function PlaybackStrip({
             <Icon name={first ? lineIcon(first.icon) : 'info'} size={20} />
           )}
         </div>
-        <div className={styles.stripLive} role="status" aria-live="polite" aria-atomic="true">
-          <div className={styles.stripText} key={`${current.seq}-${beatIndex}`}>
-            {first && (
-              <p
-                className={cx(
-                  styles.stripLine,
-                  first.tone === 'bad' || first.tone === 'danger'
-                    ? styles.toneBad
-                    : first.tone === 'good' && styles.toneGood,
-                )}
-              >
-                {beat.referee && (
-                  <Badge tone="referee" appearance="outline">
-                    Referee
-                  </Badge>
-                )}{' '}
-                {first.text}
-              </p>
-            )}
-            {rest.slice(0, 2).map((line, i) => (
-              <p key={i} className={styles.stripSub}>
-                {line.text}
-              </p>
+        {/* Every beat of the round sits hidden in the same cell as the beat on screen, so the strip takes the
+            height of the round's tallest beat at this width, from the first beat to the last, and the board
+            around it never moves. */}
+        <div className={styles.stripBody}>
+          <div className={styles.stripSizer} aria-hidden="true">
+            {current.beats.map((sized) => (
+              <BeatText key={sized.index} beat={sized} className={styles.stripSized} ghost />
             ))}
-            {rest.length > 2 && <p className={styles.stripSub}>And {rest.length - 2} more.</p>}
-            {first?.detail && <p className={styles.stripDetail}>{first.detail}</p>}
+          </div>
+          <div className={styles.stripLive} role="status" aria-live="polite" aria-atomic="true">
+            <BeatText beat={beat} className={styles.stripText} key={`${current.seq}-${beatIndex}`} />
           </div>
         </div>
         <PlaybackControls playback={playback} focus={focus} />
@@ -234,6 +219,59 @@ export function PlaybackStrip({
 
   if (idle === null) return null;
   return <IdleStrip text={idle} />;
+}
+
+/**
+ * Text drawn by CSS from an attribute, so it takes room on screen without being in the document's text: the hidden
+ * copies that size the strip never match a search for the text on screen, and a screen reader never reads them.
+ */
+function GhostText({ text }: { text: string }) {
+  return <span className={styles.ghostText} data-text={text} />;
+}
+
+/**
+ * A beat's lines: the first line, up to two more, a count of the rest, and the first line's dice. A `ghost` copy
+ * takes the same room with its text drawn by CSS, to size the strip.
+ */
+function BeatText({
+  beat,
+  className,
+  ghost = false,
+}: {
+  beat: Beat;
+  className: string | undefined;
+  ghost?: boolean;
+}) {
+  const [first, ...rest] = beat.lines;
+  const text = (value: string) => (ghost ? <GhostText text={value} /> : value);
+  return (
+    <div className={className}>
+      {first && (
+        <p
+          className={cx(
+            styles.stripLine,
+            first.tone === 'bad' || first.tone === 'danger'
+              ? styles.toneBad
+              : first.tone === 'good' && styles.toneGood,
+          )}
+        >
+          {beat.referee && (
+            <Badge tone="referee" appearance="outline">
+              {text('Referee')}
+            </Badge>
+          )}{' '}
+          {text(first.text)}
+        </p>
+      )}
+      {rest.slice(0, 2).map((line, i) => (
+        <p key={i} className={styles.stripSub}>
+          {text(line.text)}
+        </p>
+      ))}
+      {rest.length > 2 && <p className={styles.stripSub}>{text(`And ${rest.length - 2} more.`)}</p>}
+      {first?.detail && <p className={styles.stripDetail}>{text(first.detail)}</p>}
+    </div>
+  );
 }
 
 /** When the strip's controls last unmounted with keyboard focus inside them, from `performance.now()`. */
@@ -341,8 +379,15 @@ function PlaybackControls({ playback, focus }: { playback: PlaybackView; focus: 
       <span className="visually-hidden" aria-live="polite">
         {paused ? 'Playback paused.' : ''}
       </span>
-      <span className={styles.stripCount} aria-hidden="true">
-        {beatIndex + 1}/{total}
+      {/* The count and the Play or Pause text keep the width of their widest form, so the controls never rewrap
+          between beats or between playing and paused. */}
+      <span className={cx(styles.stripCount, styles.steady)} aria-hidden="true">
+        <span>
+          {beatIndex + 1}/{total}
+        </span>
+        <span className={styles.steadyHidden}>
+          <GhostText text={`${total}/${total}`} />
+        </span>
       </span>
       <IconButton
         icon="step-back"
@@ -366,7 +411,12 @@ function PlaybackControls({ playback, focus }: { playback: PlaybackView; focus: 
         aria-keyshortcuts={ariaKeyShortcuts(PLAYBACK_KEYS.pause)}
         onClick={playback.togglePause}
       >
-        {paused ? 'Play' : 'Pause'}
+        <span className={styles.steady}>
+          <span>{paused ? 'Play' : 'Pause'}</span>
+          <span className={styles.steadyHidden} aria-hidden="true">
+            <GhostText text={paused ? 'Pause' : 'Play'} />
+          </span>
+        </span>
       </Button>
       <IconButton
         icon="step-forward"

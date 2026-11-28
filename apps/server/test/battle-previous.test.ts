@@ -165,4 +165,20 @@ describe("last round's declarations", () => {
     expect(after).toBeNull();
     expect(server.server.ctx.db.get('SELECT count(*) AS n FROM previous_declarations')).toEqual({ n: 0 });
   });
+
+  it('gives every member the battle as it stood before the command that ended it, until the game moves on', async () => {
+    const ended = await bob.client.getGame(tableId);
+    const forBob = await bob.client.getBattleEnd(tableId);
+    const forReferee = await referee.client.getBattleEnd(tableId);
+    expect(forBob).not.toBeNull();
+    expect(forBob).toEqual(forReferee);
+    expect(forBob?.end_revision).toBe(ended.revision);
+    expect(forBob?.revision).toBeLessThan(ended.revision);
+    expect(forBob?.encounter.in_battle).toBe(true);
+    expect(forBob?.encounter.groups.map((g) => g.id)).toEqual([group()]);
+    expect(forBob?.party.map((m) => m.id)).toEqual(['character-0001', 'character-0002', 'character-0003']);
+    // Once anyone acts, the battle's end isn't the newest command, and the server gives nothing.
+    await referee.client.sendCommand(tableId, { command_type: 'rest', kind: 'turn' });
+    expect(await bob.client.getBattleEnd(tableId)).toBeNull();
+  });
 });

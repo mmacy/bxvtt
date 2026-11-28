@@ -9,6 +9,7 @@ import {
   scopedStorage,
   treasureRowText,
   useCanSend,
+  useCombatStage,
   useHere,
   useLegalCommand,
   usePlayerTextContext,
@@ -330,6 +331,14 @@ export function ScenePanel() {
       setOpen(false);
     }
     setLast({ area: areaId, cell });
+  }
+  // While the fight's summary is open, the card folds to its title bar, because the summary already holds the pick
+  // up and take rows (E-21). Expanding it stacks it above the summary. A card pinned open comes back afterwards.
+  const summaryOpen = useCombatStage((s) => s.aftermath !== null);
+  const [summaryWas, setSummaryWas] = useState(false);
+  if (summaryOpen !== summaryWas) {
+    setSummaryWas(summaryOpen);
+    setOpen(summaryOpen ? false : pinned);
   }
   useEffect(() => {
     if (!fresh) return;

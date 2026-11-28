@@ -1,10 +1,11 @@
 import type { FeedEntry } from '@bxvtt/shared/protocol';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useCombatStage } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
-import { renderWithTable } from '@/app/testing/renderWithTable';
+import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { RestoreAftermath } from './Aftermath';
+import { resetCombatMemory } from './memory';
 
 /** The entry of a battle's last round, which the party won, at the given revision. */
 function lastRound(snapshot: Snapshot, revision: number): FeedEntry {
@@ -44,7 +45,10 @@ function Slot() {
 }
 
 describe('the summary of a battle that ended before this browser opened the table', () => {
-  afterEach(() => useCombatStage.getState().reset());
+  afterEach(() => {
+    useCombatStage.getState().reset();
+    resetCombatMemory();
+  });
 
   it('shows at rest, with the last round ready to replay', async () => {
     const snapshot = fixtureSnapshot('exploring', 'player');
@@ -61,6 +65,39 @@ describe('the summary of a battle that ended before this browser opened the tabl
     // It doesn't play the round by itself, because a reload can't tell whether the viewer watched it.
     expect(screen.queryByRole('button', { name: 'Play' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument();
+  });
+
+  it('draws the range track from the battle as the server kept it, and none when the server has nothing', async () => {
+    const battle = fixtureSnapshot('battle', 'player').game?.view;
+    if (!battle?.encounter) throw new Error('The fixture has no battle.');
+    for (const kept of [true, false]) {
+      resetCombatMemory();
+      const snapshot = fixtureSnapshot('exploring', 'player');
+      const revision = snapshot.game?.revision ?? 0;
+      snapshot.feed.entries.push(lastRound(snapshot, revision));
+      const api = createFakeApi();
+      api.getBattleEnd.mockResolvedValue(
+        kept
+          ? {
+              end_revision: revision,
+              revision: revision - 1,
+              encounter: battle.encounter,
+              party: battle.party,
+            }
+          : null,
+      );
+      const { unmount } = renderWithTable(
+        <>
+          <RestoreAftermath />
+          <Slot />
+        </>,
+        { snapshot, api },
+      );
+      const summary = await screen.findByRole('region', { name: 'The goblin is beaten' });
+      expect(within(summary).queryAllByRole('figure', { name: /^Battlefield/ })).toHaveLength(kept ? 1 : 0);
+      unmount();
+      useCombatStage.getState().reset();
+    }
   });
 
   it('shows nothing once anyone has acted since the battle ended', () => {

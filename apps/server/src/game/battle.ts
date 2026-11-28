@@ -1,8 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { BattleRoundPreview } from '@bxvtt/shared/bxapi';
+import type { BattleRoundPreview, PlayerView } from '@bxvtt/shared/bxapi';
 import type {
   BattleDeclaration,
+  BattleEnd,
   DeclarationRefusal,
   DeclarationsState,
   ResolveRoundResult,
@@ -107,6 +108,11 @@ const PREVIEW_RETRY_MS = 5000;
 export class BattleService {
   /** The latest preview of each table's stored declarations. */
   private readonly previews = new Map<string, Preview>();
+  /**
+   * Each table's last battle as the player view stated it just before the command that ended it, with the session
+   * it belongs to. The server holds it in memory only, so a restart forgets it.
+   */
+  private readonly ends = new Map<string, BattleEnd & { sessionId: string }>();
 
   /**
    * @param ctx - The server's services.
@@ -325,11 +331,22 @@ export class BattleService {
 
   /**
    * Clears declarations that no longer apply after an accepted command: all of them, and the previous round's,
-   * when the battle ended, and those of earlier rounds otherwise. The caller holds the table's lock.
+   * when the battle ended, and those of earlier rounds otherwise. When the command ended a battle, keeps the
+   * battle as it stood before the command, for {@link battleEnd}. The caller holds the table's lock.
    *
    * @param live - The game after the command.
+   * @param before - The player view and the revision before the command.
    */
-  afterAcceptedLocked(live: LiveGame): void {
+  afterAcceptedLocked(live: LiveGame, before?: { view: PlayerView; revision: number }): void {
+    if (before?.view.encounter?.in_battle === true && !inBattle(live)) {
+      this.ends.set(live.tableId, {
+        sessionId: live.sessionId,
+        end_revision: live.revision,
+        revision: before.revision,
+        encounter: before.view.encounter,
+        party: before.view.party,
+      });
+    }
     if (!inBattle(live)) {
       this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', live.tableId);
       this.ctx.db.run('DELETE FROM previous_declarations WHERE table_id = ?', live.tableId);
@@ -351,6 +368,21 @@ export class BattleService {
    */
   forgetTable(tableId: string): void {
     this.previews.delete(tableId);
+    this.ends.delete(tableId);
+  }
+
+  /**
+   * The battle as it stood just before the command that ended it, while that command is still the game's newest,
+   * or `null`. Every member reads it, because it is the player view that every member already read.
+   *
+   * @param live - The game.
+   */
+  battleEnd(live: LiveGame): BattleEnd | null {
+    const end = this.ends.get(live.tableId);
+    if (end === undefined || end.sessionId !== live.sessionId || end.end_revision !== live.revision)
+      return null;
+    const { sessionId: _session, ...body } = end;
+    return body;
   }
 
   /**
@@ -731,6 +763,13 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
     ctx.tables.requireMember(tableId, ctx.auth.user(request));
     const live = await ctx.game.require(tableId);
     return reply.type('application/json').send(JSON.stringify(await battle.state(live)));
+  });
+
+  app.get('/api/tables/:tableId/game/battle-end', async (request, reply) => {
+    const { tableId } = TableParams.parse(request.params);
+    ctx.tables.requireMember(tableId, ctx.auth.user(request));
+    const live = await ctx.game.require(tableId);
+    return reply.type('application/json').send(JSON.stringify(battle.battleEnd(live)));
   });
 
   app.put('/api/tables/:tableId/game/declarations/:memberId', async (request) => {

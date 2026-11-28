@@ -42,6 +42,7 @@ export default tseslint.config(
       '**/node_modules/**',
       '.data/**',
       '.bxapi/**',
+      'unpublished-adventures/**',
       'packages/shared/src/bxapi/schema.d.ts',
       'playwright-report/**',
       'test-results/**',

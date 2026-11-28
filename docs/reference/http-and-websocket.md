@@ -180,6 +180,7 @@ Every route that answers with a `TableDetail` builds it for the caller's role af
 | `POST /tables/{t}/game/declarations/preview` | `previewCandidates(tableId, candidates)` | Seat holder or referee, for each candidate's member | `PreviewCandidatesResult` |
 | `POST /tables/{t}/game/declarations/check` | `checkDeclaration(tableId, memberId, declaration)` | Seat holder or referee | `DeclarationCheck` |
 | `POST /tables/{t}/game/declarations/resolve` | `resolveRound(tableId, fillWithHold?)` | Party-command sender (early fill requires referee) | `ResolveRoundResult` |
+| `GET /tables/{t}/game/battle-end` | `getBattleEnd(tableId)` | Table member | `BattleEnd` (the player view's encounter and party just before the command that ended the last battle, while that command is the game's newest) or `null`. The server holds it in memory, so it is `null` after a restart. |
 | `GET /tables/{t}/saves` | `listSaves(tableId)` | Table member | `SaveList` |
 | `POST /tables/{t}/saves` | `createSave(tableId, label?)` | Table member | `SaveEntry` |
 | `PATCH /tables/{t}/saves/{save_id}` | `renameSave(tableId, saveId, label)` | Save creator or referee | `SaveEntry` |

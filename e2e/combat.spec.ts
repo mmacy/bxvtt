@@ -922,6 +922,43 @@ test.describe('choosing an action (R-7, R-8, R-9)', () => {
     await expect(hide).not.toHaveAttribute('aria-disabled', 'true');
     await expect(hideTab).toBeChecked();
   });
+
+  test('the party line keeps its label when the front rank has advanced off it (A-21)', async ({ crew }) => {
+    const table = await combatTable(crew, { suggestActions: false });
+    const { sam, tableId, memberId } = table;
+    const game = await walkIntoGuardroom(sam.client, tableId);
+    await send(sam.client, tableId, { command_type: 'engage_battle' });
+    await openTable(sam.page, table.path);
+    const board = battleBoard(sam.page);
+    await expect(board).toBeVisible();
+
+    // Flarg and Tinks close in, and the others hold, so the front rank stands 5 feet past the party line.
+    const goblins = game.view.encounter?.groups[0]?.id ?? '';
+    const before = (await sam.client.getGame(tableId)).revision;
+    for (const name of ['Flarg', 'Tinks'])
+      await sam.client.declare(tableId, memberId(name), {
+        action: 'move',
+        move: 'close',
+        target_group_id: goblins,
+      });
+    for (const name of ['Clarence', 'Mazpar'])
+      await table.ann.client.declare(tableId, memberId(name), { action: 'hold' });
+    await waitForGame(sam.client, tableId, (next) => next.revision > before, 'round 1 to resolve');
+    await expect(board.getByText('Round 1 result')).toBeVisible({ timeout: 30_000 });
+
+    const track = board.getByRole('figure', { name: /^Battlefield/ });
+    await expect(track).toContainText('Flarg, front rank');
+    await expect(track).not.toContainText('Clarence, front rank');
+    await expect(track.getByText('Front rank', { exact: true })).toBeVisible();
+    const line = track.getByText('Party line', { exact: true });
+    await expect(line).toBeVisible();
+    // The two labels sit side by side in the label row, and neither covers the other.
+    const front = await track.getByText('Front rank', { exact: true }).boundingBox();
+    const party = await line.boundingBox();
+    if (!front || !party) throw new Error('A label has no box.');
+    expect(party.x + party.width <= front.x || front.x + front.width <= party.x).toBe(true);
+    await shot(sam.page, 'party-line-advanced');
+  });
 });
 
 test.describe('each round starts paused (#87)', () => {
@@ -986,10 +1023,10 @@ test.describe('the end of a battle (#86)', () => {
   }) => {
     // Everyone's rounds start paused, so the last round waits on its first beat for each viewer.
     const table = await combatTable(crew, { playbackSpeed: 'fastest', startPaused: true });
-    const { sam, ann, tableId } = table;
+    const { sam, ann, ruth, tableId } = table;
     await walkIntoGuardroom(sam.client, tableId);
     await send(sam.client, tableId, { command_type: 'engage_battle' });
-    for (const actor of [sam, ann]) await openTable(actor.page, table.path);
+    for (const actor of [sam, ann, ruth]) await openTable(actor.page, table.path);
     const board = battleBoard(sam.page);
     await expect(board).toBeVisible();
     const width = Math.round((await board.boundingBox())?.width ?? 0);
@@ -1032,10 +1069,21 @@ test.describe('the end of a battle (#86)', () => {
     await expect(annSummary.getByRole('button', { name: 'Replay last round' })).toBeVisible();
     await expect(annSummary.getByRole('button', { name: 'Pause', exact: true })).toHaveCount(0);
 
-    // Sam skips with Esc. The summary takes the board's place at the board's width and stays.
+    // Ruth skips with the action bar's Skip playback, and focus moves to Replay last round (E-19).
+    const ruthBar = ruth.page.getByRole('toolbar', { name: 'Party actions' });
+    await ruthBar.getByRole('button', { name: /^Skip playback/ }).click({ timeout: 30_000 });
+    await expect(
+      ruth.page
+        .getByRole('region', { name: 'The goblins are beaten' })
+        .getByRole('button', { name: 'Replay last round' }),
+    ).toBeFocused();
+
+    // Sam skips with Esc. The summary takes the board's place at the board's width and stays, and focus, which
+    // was on the page, moves to Replay last round.
     await sam.page.keyboard.press('Escape');
     const summary = sam.page.getByRole('region', { name: 'The goblins are beaten' });
     await expect(summary).toBeVisible();
+    await expect(summary.getByRole('button', { name: 'Replay last round' })).toBeFocused();
     await expect(battleBoard(sam.page)).toHaveCount(0);
     await expect(sam.page.getByRole('banner').getByText('Exploring', { exact: true })).toBeVisible();
     expect(Math.round((await summary.boundingBox())?.width ?? 0)).toBe(width);
@@ -1135,4 +1183,164 @@ test.describe('the phone battle view', () => {
       await expect(board.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
     });
   }
+});
+
+/** The battle board's place and size in one animation frame, with the playback strip's height while a beat shows. */
+interface BoardSample {
+  top: number;
+  height: number;
+  /** Whether a beat is on screen, playing or paused: the strip shows Play or Pause. */
+  playing: boolean;
+  strip: number | null;
+  gone: boolean;
+}
+
+/** Records the battle board's place and size in every animation frame from now on. */
+async function recordBoard(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const samples: BoardSample[] = [];
+    (window as unknown as { boardSamples: BoardSample[] }).boardSamples = samples;
+    const tick = () => {
+      const board = document.querySelector('[role="region"][aria-label^="Battle, round"]');
+      if (board === null) {
+        samples.push({ top: 0, height: 0, playing: false, strip: null, gone: true });
+      } else {
+        const box = board.getBoundingClientRect();
+        const key = board.querySelector('button[aria-keyshortcuts="K"]');
+        // The Play or Pause button sits in the strip's controls, inside the strip.
+        const strip = key?.parentElement?.parentElement?.getBoundingClientRect().height ?? null;
+        samples.push({ top: box.top, height: box.height, playing: key !== null, strip, gone: false });
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+/** The recorded samples, split into one run for each round's playback, with the sample just before each run. */
+async function playbackRuns(page: Page): Promise<Array<{ before: BoardSample | null; run: BoardSample[] }>> {
+  const samples = await page.evaluate(
+    () => (window as unknown as { boardSamples: BoardSample[] }).boardSamples,
+  );
+  const runs: Array<{ before: BoardSample | null; run: BoardSample[] }> = [];
+  samples.forEach((sample, index) => {
+    if (!sample.playing) return;
+    const previous = samples[index - 1] ?? null;
+    const current = runs.at(-1);
+    if (previous?.playing && current) current.run.push(sample);
+    else runs.push({ before: previous, run: [sample] });
+  });
+  return runs;
+}
+
+/** The largest difference between two values in a list, or 0 for an empty list. */
+function spread(values: readonly number[]): number {
+  return values.length === 0 ? 0 : Math.max(...values) - Math.min(...values);
+}
+
+test.describe('the board holds still while a round plays (R-4)', () => {
+  // Each width runs with each round paused at its start and with each round playing by itself, over the two seeds.
+  for (const [seed, size, startPaused] of [
+    [1981, { width: 1440, height: 900 }, true],
+    [1981, { width: 390, height: 844 }, false],
+    [7, { width: 1440, height: 900 }, false],
+    [7, { width: 390, height: 844 }, true],
+  ] as const) {
+    test(`seed ${seed} at ${size.width} px, ${startPaused ? 'each round paused at its start' : 'each round playing by itself'}: the board keeps its place and size on every beat and when the last round arrives`, async ({
+      crew,
+    }) => {
+      const table = await combatTable(crew, { seed, playbackSpeed: 'fast', startPaused });
+      const { sam, tableId } = table;
+      await walkIntoGuardroom(sam.client, tableId);
+      await send(sam.client, tableId, { command_type: 'engage_battle' });
+      await sam.page.setViewportSize(size);
+      await openTable(sam.page, table.path);
+      const board = battleBoard(sam.page);
+      await expect(board).toBeVisible();
+      await recordBoard(sam.page);
+
+      let rounds = 0;
+      for (; rounds < 12; rounds += 1) {
+        const game = await fightThroughSdk(table, () => false, 1);
+        const key = board.getByRole('button', { name: /^(Play|Pause)$/ });
+        if (startPaused) {
+          await board.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 30_000 });
+        } else {
+          await sam.page.waitForFunction(
+            (count) =>
+              (window as unknown as { boardSamples: BoardSample[] }).boardSamples.filter(
+                (s, i, all) => s.playing && !all[i - 1]?.playing,
+              ).length > count,
+            rounds,
+            { timeout: 30_000 },
+          );
+        }
+        await expect(key).toHaveCount(0, { timeout: 60_000 });
+        if (game.mode !== 'battle') break;
+      }
+      await expect(sam.page.getByRole('region', { name: /are (beaten|driven off)$/ })).toBeVisible({
+        timeout: 30_000,
+      });
+
+      const runs = await playbackRuns(sam.page);
+      await test
+        .info()
+        .attach('board-samples.json', { body: JSON.stringify(runs), contentType: 'application/json' });
+      expect(runs).toHaveLength(rounds + 1);
+      for (const { run } of runs) {
+        // From the first beat to the last, the board's top edge and height don't move, and neither does the strip.
+        expect(spread(run.map((s) => s.top))).toBeLessThanOrEqual(1);
+        expect(spread(run.map((s) => s.height))).toBeLessThanOrEqual(1);
+        expect(spread(run.flatMap((s) => (s.strip === null ? [] : [s.strip])))).toBeLessThanOrEqual(1);
+      }
+      // When the last round's result arrives, the board keeps the place and size it had at rest before it.
+      const last = runs.at(-1);
+      const before = last?.before;
+      const first = last?.run[0];
+      if (!before || !first) throw new Error('The last round never played.');
+      expect(before.gone).toBe(false);
+      expect(Math.abs(first.top - before.top)).toBeLessThanOrEqual(1);
+      expect(Math.abs(first.height - before.height)).toBeLessThanOrEqual(1);
+    });
+  }
+});
+
+test.describe('the summary after a reload (R-4, E-31)', () => {
+  test('a reload and a second tab show the same summary as the browser that watched, with the range track', async ({
+    crew,
+  }) => {
+    const table = await combatTable(crew, { seed: 1981 });
+    const { sam, ann, tableId } = table;
+    await walkIntoGuardroom(sam.client, tableId);
+    await send(sam.client, tableId, { command_type: 'engage_battle' });
+    for (const actor of [sam, ann]) await openTable(actor.page, table.path);
+    const game = await fightThroughSdk(table);
+    expect(game.mode).toBe('exploring');
+
+    // Ann watched the battle to its end.
+    const watched = ann.page.getByRole('region', { name: 'The goblins are beaten' });
+    await expect(watched).toBeVisible({ timeout: 30_000 });
+    await expect(watched.getByRole('figure', { name: /^Battlefield/ })).toBeVisible();
+    const size = async (locator: Locator) => Math.round((await locator.boundingBox())?.height ?? 0);
+    // The summary's height settles from the board's.
+    await ann.page.waitForTimeout(1000);
+    const height = await size(watched);
+
+    // Sam reloads, and his second tab opens the table after the battle ended.
+    await sam.page.reload();
+    const second = await sam.context.newPage();
+    await openTable(second, table.path);
+    for (const page of [sam.page, second]) {
+      const summary = page.getByRole('region', { name: 'The goblins are beaten' });
+      await expect(summary).toBeVisible({ timeout: 30_000 });
+      const track = summary.getByRole('figure', { name: /^Battlefield/ });
+      await expect(track).toBeVisible();
+      await expect(track).toContainText('Slain');
+      await expect(summary.getByRole('button', { name: 'Replay last round' })).toBeVisible();
+      await page.waitForTimeout(1000);
+      expect(Math.abs((await size(summary)) - height)).toBeLessThanOrEqual(1);
+    }
+    await shot(sam.page, 'summary-after-reload');
+    await second.close();
+  });
 });

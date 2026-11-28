@@ -361,15 +361,20 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
   });
 
   await test.step('the party picks up what the clerk and the bandit dropped, and leaves the trapped strongbox', async () => {
-    // The fight's summary, at the board's width with its track, covers the lower part of the scene card, so Sam
-    // closes it first.
+    // While the fight's summary is open, the scene card folds to its title bar, and Sam picks up from the
+    // summary, which holds the same row (E-21).
     const summary = sam.page.getByRole('region', { name: /are beaten$/ });
+    const scene = sam.page.getByRole('region', { name: 'Current location' });
+    await expect(scene.getByRole('button', { name: 'Show description' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await summary.getByRole('button', { name: 'Pick up', exact: true }).click();
+    await expect(summary.getByRole('button', { name: 'Pick up', exact: true })).toHaveCount(0);
+    await shot(sam.page, 'counting-room-pickup');
     await summary.getByRole('button', { name: 'Close' }).click();
     await expect(summary).toHaveCount(0);
-    const scene = sam.page.getByRole('region', { name: 'Current location' });
-    await scene.getByRole('button', { name: 'Pick up dropped goods' }).click();
     await expect(scene.getByRole('button', { name: 'Pick up dropped goods' })).toHaveCount(0);
-    await shot(sam.page, 'counting-room-pickup');
   });
 
   await test.step('the party climbs to the captain’s loft, where the captain attacks at once', async () => {
@@ -421,16 +426,15 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
   });
 
   await test.step('the party takes the captain’s chest and finds the miller’s strongbox', async () => {
-    // The fight's summary covers the lower part of the scene card, so Sam closes it first.
+    // The scene card stays folded while the fight's summary is open, so Sam takes the chest from the summary.
     const summary = sam.page.getByRole('region', { name: /are beaten$/ });
-    await summary.getByRole('button', { name: 'Close' }).click();
-    await expect(summary).toHaveCount(0);
-    const scene = sam.page.getByRole('region', { name: 'Current location' });
-    await scene.getByRole('button', { name: 'Take', exact: true }).click();
+    await summary.getByRole('button', { name: 'Take', exact: true }).click();
     await expect(await openFeed(ann.page)).toContainText("Miller Aske's strongbox", { timeout: 20_000 });
-    const pickUp = scene.getByRole('button', { name: 'Pick up dropped goods' });
+    const pickUp = summary.getByRole('button', { name: 'Pick up', exact: true });
     if ((await pickUp.count()) > 0) await pickUp.click();
     await shot(sam.page, 'captains-loft-treasure');
+    await summary.getByRole('button', { name: 'Close' }).click();
+    await expect(summary).toHaveCount(0);
   });
 
   await test.step('the party walks to the east gatehouse, the portcullis rises, and the table wins', async () => {

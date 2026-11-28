@@ -4,6 +4,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_PREFERENCES, ShortcutLayer, usePreferences } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
+import type { TableStore } from '@/app/table/store';
 import { createFakeApi, renderWithTable as renderTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { BattleBoard } from './BattleBoard';
 import { resetCombatMemory } from './memory';
@@ -108,6 +109,26 @@ function roundEntry(snapshot: Snapshot, offset: number, round: number): FeedEntr
       },
     ] as never,
   };
+}
+
+/**
+ * Receives a resolved round as the server sends it: the feed entry, then the game state and the declarations at
+ * the entry's revision. The board plays a round only once both are here.
+ */
+function receiveRound(store: TableStore, snapshot: Snapshot, offset: number, round: number): void {
+  const entry = roundEntry(snapshot, offset, round);
+  if (entry.kind !== 'game') return;
+  act(() => {
+    store.getState().receive({ type: 'feed', entry });
+    const { game, declarations } = store.getState();
+    if (game && game.revision < entry.revision)
+      store.getState().receive({ type: 'game', game: { ...game, revision: entry.revision } });
+    if (declarations?.active && declarations.revision < entry.revision)
+      store.getState().receive({
+        type: 'declarations',
+        declarations: { ...declarations, revision: entry.revision },
+      });
+  });
 }
 
 describe('BattleBoard', () => {
@@ -1052,7 +1073,7 @@ describe('BattleBoard', () => {
       api,
       preferences: { motion: 'reduce' },
     });
-    act(() => store.getState().receive({ type: 'feed', entry: roundEntry(snapshot, 1, 2) }));
+    receiveRound(store, snapshot, 1, 2);
     expect(await screen.findByText('Round 2 result')).toBeInTheDocument();
     expect(screen.getByText('2 damage taken')).toBeInTheDocument();
     // A replay starts paused, so a viewer who reduces motion steps through it.
@@ -1072,7 +1093,7 @@ describe('BattleBoard', () => {
       api,
       preferences: { motion: 'full', playbackSpeed: 'slow', startPaused: false },
     });
-    act(() => store.getState().receive({ type: 'feed', entry: roundEntry(snapshot, 1, 2) }));
+    receiveRound(store, snapshot, 1, 2);
     expect(await screen.findByText('Round 2 begins.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Pause' }));
     // The button's text is the one signal of the state.
@@ -1080,7 +1101,7 @@ describe('BattleBoard', () => {
     expect(screen.queryByText('Paused')).not.toBeInTheDocument();
 
     // Another player declared and the next round resolved while this viewer was paused.
-    act(() => store.getState().receive({ type: 'feed', entry: roundEntry(snapshot, 2, 3) }));
+    receiveRound(store, snapshot, 2, 3);
     expect(await screen.findByText('Round 3 begins.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
     // The declarations below the strip are the live ones, whatever the playback shows.
@@ -1114,7 +1135,7 @@ describe('BattleBoard', () => {
     // A keyboard user is on Brenna's Change button when the round resolves.
     const change = within(row('Brenna')).getByRole('button', { name: 'Change' });
     change.focus();
-    act(() => store.getState().receive({ type: 'feed', entry: roundEntry(snapshot, 1, 2) }));
+    receiveRound(store, snapshot, 1, 2);
     expect(await screen.findByText('Round 2 begins.')).toBeInTheDocument();
     expect(list).not.toHaveAttribute('inert');
     expect(footer()).not.toHaveAttribute('inert');
@@ -1149,7 +1170,7 @@ describe('BattleBoard', () => {
       api,
       preferences: { motion: 'full' },
     });
-    act(() => store.getState().receive({ type: 'feed', entry: roundEntry(snapshot, 1, 2) }));
+    receiveRound(store, snapshot, 1, 2);
     await user.click(await screen.findByRole('button', { name: 'Playback speed: Normal' }));
     // A screen reader hears which speed is chosen: each speed is a checkable menu item.
     expect(await screen.findByRole('menuitemcheckbox', { name: 'Normal' })).toHaveAttribute(
@@ -1171,7 +1192,7 @@ describe('BattleBoard', () => {
       api,
       preferences: { motion: 'full', playbackSpeed: 'fastest', startPaused: false },
     });
-    act(() => store.getState().receive({ type: 'feed', entry: roundEntry(snapshot, 1, 2) }));
+    receiveRound(store, snapshot, 1, 2);
     // The keyboard user pauses, resumes, and lets the round finish.
     const pause = await screen.findByRole('button', { name: 'Pause' });
     pause.focus();
@@ -1196,7 +1217,7 @@ describe('BattleBoard', () => {
       </>,
       { snapshot, api, preferences: { motion: 'full', playbackSpeed: 'fastest' } },
     );
-    act(() => store.getState().receive({ type: 'feed', entry: roundEntry(snapshot, 1, 2) }));
+    receiveRound(store, snapshot, 1, 2);
     expect(await screen.findByText('Round 2 begins.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
     expect(screen.queryByText('Paused')).not.toBeInTheDocument();
@@ -1206,7 +1227,7 @@ describe('BattleBoard', () => {
     await user.keyboard('k');
     expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
     // The round that follows stops on its first beat too, whether this one has finished or not.
-    act(() => store.getState().receive({ type: 'feed', entry: roundEntry(snapshot, 2, 3) }));
+    receiveRound(store, snapshot, 2, 3);
     expect(await screen.findByText('Round 3 begins.', {}, { timeout: 6000 })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
   });
@@ -1220,7 +1241,7 @@ describe('BattleBoard', () => {
       api,
       preferences: { motion: 'full' },
     });
-    act(() => store.getState().receive({ type: 'feed', entry: roundEntry(snapshot, 1, 2) }));
+    receiveRound(store, snapshot, 1, 2);
     await user.click(await screen.findByRole('button', { name: 'Playback speed: Normal' }));
     const items = await screen.findAllByRole('menuitemcheckbox');
     expect(items.map((item) => item.textContent)).toEqual([
@@ -1246,7 +1267,7 @@ describe('BattleBoard', () => {
       api,
       preferences: { motion: 'reduce', startPaused: false },
     });
-    act(() => store.getState().receive({ type: 'feed', entry: roundEntry(snapshot, 1, 2) }));
+    receiveRound(store, snapshot, 1, 2);
     await user.click(await screen.findByRole('button', { name: 'Replay' }));
     await user.click(await screen.findByRole('button', { name: 'Playback speed: Normal' }));
     const item = await screen.findByRole('menuitemcheckbox', { name: /^Start each round paused/ });
@@ -1549,10 +1570,14 @@ describe("the row's offer: last round's action, and suggestions as a setting", (
       'character-0003': { action: 'hold' },
       'character-0004': { action: 'hold' },
     });
-    render(snapshot, api, false);
+    const { store } = render(snapshot, api, false);
     expect(
       await within(footer()).findByRole('button', { name: 'Declare same as last round' }),
     ).toBeInTheDocument();
+    // Like the rows' offers, it waits while a round plays back, so the footer keeps its height between beats.
+    receiveRound(store, snapshot, 1, 2);
+    expect(await screen.findByText('Round 2 begins.')).toBeInTheDocument();
+    expect(within(footer()).queryByRole('button', { name: 'Declare same as last round' })).toBeNull();
   });
 });
 

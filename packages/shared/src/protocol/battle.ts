@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { BattleDeclaration } from '../bxapi';
+import type { BattleDeclaration, EncounterView, MemberView } from '../bxapi';
 import { MemberId, UserId } from './common';
 import { GameState } from './game';
 
@@ -148,6 +148,24 @@ export const DeclarationsState = z.object({
 });
 /** The declarations for the current battle round. */
 export type DeclarationsState = z.infer<typeof DeclarationsState>;
+
+/**
+ * The battle as the player view stated it just before the command that ended it: the encounter and the party at
+ * `revision`. The battle's summary draws its range track from it, by playing the last round's events on it, in a
+ * browser that didn't watch the battle, such as after a reload. Every member reads the same player view.
+ */
+export const BattleEnd = z.object({
+  /** The revision of the command that ended the battle. */
+  end_revision: z.number().int(),
+  /** The revision just before that command, which `encounter` and `party` describe. */
+  revision: z.number().int(),
+  /** The player view's encounter at `revision`, with `in_battle` set. */
+  encounter: z.custom<EncounterView>(),
+  /** The player view's party at `revision`. */
+  party: z.array(z.custom<MemberView>()),
+});
+/** The battle as it stood just before the command that ended it. */
+export type BattleEnd = z.infer<typeof BattleEnd>;
 
 /** The most candidates one preview request may carry. bxapi sets the same limit. */
 export const MAX_PREVIEW_CANDIDATES = 64;

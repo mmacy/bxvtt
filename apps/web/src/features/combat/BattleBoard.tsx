@@ -1,7 +1,7 @@
 import type { EncounterView, MemberView } from '@bxvtt/shared/bxapi';
 import type { DeclarationBody, DeclarationsState, GameEntry } from '@bxvtt/shared/protocol';
 import { conditionLabel, joinList, memberName, type TextContext } from '@bxvtt/shared/text';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   battleRound,
   tokenClass,
@@ -272,8 +272,26 @@ export function BattleBoard() {
     [feed],
   );
   const startPaused = usePreferences((s) => s.startPaused);
+  // The server sends a round's feed entry, then the game state it produced, then the next round's declarations.
+  // The round starts playing only once all three are here, so the board changes once, in one render, when the
+  // result arrives: the footer shows the next round, or in the last round the rows lose their controls and the
+  // footer goes, in the same render as the first beat.
+  // A declaration saved just before the round resolved can answer with an older state afterwards, so the board
+  // waits for the newest revision the declarations have reached, and a round that started never stops.
+  const declaredAt = declarations?.active ? declarations.revision : null;
+  const [declaredHigh, setDeclaredHigh] = useState(declaredAt);
+  if (declaredAt !== null && (declaredHigh === null || declaredAt > declaredHigh))
+    setDeclaredHigh(declaredAt);
+  const waitForDeclarations = declaredAt !== null;
+  const accept = useCallback(
+    (entry: GameEntry) =>
+      isRound(entry) &&
+      (revision === null || entry.revision <= revision) &&
+      (!waitForDeclarations || entry.revision <= (declaredHigh ?? 0)),
+    [revision, waitForDeclarations, declaredHigh],
+  );
   const playback = usePlayback({
-    accept: isRound,
+    accept,
     history: true,
     historyFrom: battleStart,
     pauseNew: startPaused,
@@ -300,28 +318,51 @@ export function BattleBoard() {
   // The shell holds its end screen, the top bar shows the playing round, and the party panel follows the beats.
   usePublishPlayback(playback, party);
 
-  // When the battle ends, the board stays at the height it had, so its top edge doesn't move while the last round
-  // plays and the rows lose their controls. The shell unmounts it once this viewer's playback of that round ends.
+  // While a round plays back, and while the last round of a battle that has ended plays, the board never gets
+  // shorter than it was at rest before the round, so its top edge doesn't move when the result arrives, between
+  // beats, or when the rows lose their controls and the footer goes in the last round. The render that brings the
+  // result has already changed the board, so the height comes from the last render at rest. Collapse, Expand, and
+  // opening or closing a composer are the player's own changes, so the board follows them. The shell unmounts
+  // the board once this viewer's playback of the last round ends.
   const board = useRef<HTMLDivElement>(null);
+  const restHeight = useRef<number | null>(null);
+  const held = useRef<{ height: number; key: string } | null>(null);
   const endHeight = useRef<number | null>(null);
   // The revision the battle ended at. Someone may act before this viewer's playback ends, and the summary is of
   // the battle, not of that command.
   const endRevision = useRef<number | null>(null);
-  const [minHeight, setMinHeight] = useState<number | null>(null);
   const ended = liveEncounter === null;
+  const holdKey = `${String(collapsed)}|${composing ?? ''}`;
   useLayoutEffect(() => {
-    // A pursuit can turn back into a battle while the board is still up, and that battle ends on its own. The
-    // board holds a height only while a battle has ended.
+    const node = board.current;
+    if (!node) return;
+    if (!playback.playing && !ended) {
+      node.style.minHeight = '';
+      held.current = null;
+      restHeight.current = node.getBoundingClientRect().height;
+      return;
+    }
+    if (held.current !== null && held.current.key !== holdKey) {
+      node.style.minHeight = '';
+      held.current = null;
+      restHeight.current = null;
+    }
+    const height = Math.max(
+      held.current?.height ?? restHeight.current ?? 0,
+      node.getBoundingClientRect().height,
+    );
+    held.current = { height, key: holdKey };
+    node.style.minHeight = `${height}px`;
+    if (ended) endHeight.current = height;
+  });
+  useLayoutEffect(() => {
+    // A pursuit can turn back into a battle while the board is still up, and that battle ends on its own.
     if (!ended) {
       endHeight.current = null;
       endRevision.current = null;
       return;
     }
-    if (endHeight.current !== null) return;
-    const height = board.current?.getBoundingClientRect().height ?? 0;
-    endHeight.current = height;
-    endRevision.current = store.getState().game?.revision ?? null;
-    setMinHeight(height);
+    if (endRevision.current === null) endRevision.current = store.getState().game?.revision ?? null;
   }, [ended, store]);
 
   // When the battle ends and its last round has played, the summary takes the board's place over the map.
@@ -391,7 +432,6 @@ export function BattleBoard() {
     <div
       ref={board}
       className={cx(styles.board, phone && styles.boardPhone, phone && styles.boardFull)}
-      style={ended && minHeight !== null ? { minHeight: `${minHeight}px` } : undefined}
       aria-label={`Battle, round ${round}`}
       role="region"
     >
@@ -426,7 +466,8 @@ export function BattleBoard() {
             Monsters
           </Button>
         )}
-        {!holding && <BoardOptions phone={phone} />}
+        {/* Board options stays during the last round, because a control that goes would give the result away. */}
+        <BoardOptions phone={phone} />
         {phone ? (
           <Button ref={mapButton} size="md" variant="ghost" icon="map" onClick={() => setMapShown(true)}>
             Map
@@ -1037,7 +1078,9 @@ function RoundFooter({
           </div>
         </div>
         <div className={styles.footActions}>
-          {repeatable.length > 1 && !phone && (
+          {/* Like the rows' offers, it waits for the playback to end, so the board doesn't grow between beats when
+              the game's checks of the next round's offers come back. */}
+          {repeatable.length > 1 && !phone && !playing && (
             <Button
               size="sm"
               variant="ghost"

@@ -3,6 +3,7 @@ import { coinParts, describeEvents, joinList, type Coins, type TextContext } fro
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   cachesToTake,
+  getApi,
   pileContentsSentence,
   treasureRowText,
   useCanSend,
@@ -28,6 +29,7 @@ import { RangeTrack } from './RangeTrack';
 import { useCombatPeople } from './people';
 import type { AnyEvent } from './playback';
 import { useLaneRows } from './lane';
+import { recordSnapshot } from './memory';
 import { usePlayback, usePublishPlayback } from './usePlayback';
 import styles from './combat.module.css';
 
@@ -43,6 +45,11 @@ export interface AftermathProps {
   played?: boolean;
   /** The height in pixels of the battle board this summary replaces, so its height changes smoothly from it. */
   fromHeight?: number | null;
+  /**
+   * Whether the browser opened the table after the battle ended, as after a reload, so nothing on the page had
+   * focus to hand on and the summary leaves focus where the page put it.
+   */
+  restored?: boolean;
   onClose: () => void;
 }
 
@@ -55,6 +62,7 @@ export function Aftermath({
   afterSeq,
   played = false,
   fromHeight = null,
+  restored = false,
   onClose,
 }: AftermathProps) {
   const feed = useFeed();
@@ -201,7 +209,7 @@ export function Aftermath({
           </dl>
           <PickUp />
           {playback.last && playback.last.beats.length > 0 && (
-            <ReplayButton rounds={summary.rounds} onClick={playback.replay} />
+            <ReplayButton rounds={summary.rounds} restored={restored} onClick={playback.replay} />
           )}
         </div>
       )}
@@ -209,13 +217,26 @@ export function Aftermath({
   );
 }
 
-/** The summary's Replay, which takes focus when the playback controls it follows had it. */
-function ReplayButton({ rounds, onClick }: { rounds: number; onClick: () => void }) {
+/**
+ * The summary's Replay, which takes focus when focus was lost as the summary appeared: when the playback controls
+ * or the action bar's Skip playback had it, or it was on the page body (E-19). A summary restored after a reload
+ * takes focus only from the strip's controls.
+ */
+function ReplayButton({
+  rounds,
+  restored,
+  onClick,
+}: {
+  rounds: number;
+  restored: boolean;
+  onClick: () => void;
+}) {
   const button = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const active = document.activeElement;
-    if (claimStripFocus() && (active === null || active === document.body)) button.current?.focus();
-  }, []);
+    const claimed = claimStripFocus();
+    if ((claimed || !restored) && (active === null || active === document.body)) button.current?.focus();
+  }, [restored]);
   return (
     <Button
       ref={button}
@@ -409,10 +430,16 @@ export function closeAftermath(): void {
  * @param options.fromHeight - The height of the board the summary replaces, in pixels.
  * @param options.endRevision - The revision the fight ended at, when the game may have moved on since, as when
  *   someone acts while this browser still plays the last round. Defaults to the game's revision.
+ * @param options.restored - Whether the browser opened the table after the battle ended.
  */
 export function showAftermath(
   store: TableStore,
-  options: { played?: boolean; fromHeight?: number | null; endRevision?: number | null } = {},
+  options: {
+    played?: boolean;
+    fromHeight?: number | null;
+    endRevision?: number | null;
+    restored?: boolean;
+  } = {},
 ): void {
   const state = store.getState();
   const endRevision = options.endRevision ?? state.game?.revision;
@@ -430,6 +457,7 @@ export function showAftermath(
         afterSeq={afterSeq}
         played={options.played ?? false}
         fromHeight={options.fromHeight ?? null}
+        restored={options.restored ?? false}
         onClose={closeAftermath}
       />,
     );
@@ -455,7 +483,10 @@ export function battleJustEnded(state: ReturnType<TableStore['getState']>): bool
 
 /**
  * Shows the summary of a battle that ended just before this browser opened the table, at rest, with the last round
- * ready to replay. It checks once, when the table's game and feed first arrive. Renders nothing.
+ * ready to replay. It checks once, when the table's game and feed first arrive. The server holds the battle as it
+ * stood before the last round, so the summary's track plays the round's events from there, as it does in a
+ * browser that watched the battle. When the server no longer holds it, as after a restart, the summary shows no
+ * track, because nothing else states where everyone stood. Renders nothing.
  */
 export function RestoreAftermath() {
   const store = useTableStoreApi();
@@ -466,8 +497,22 @@ export function RestoreAftermath() {
   useEffect(() => {
     if (!ready || checked.current) return;
     checked.current = true;
-    if (battleJustEnded(store.getState()) && useCombatStage.getState().aftermath === null)
-      showAftermath(store, { played: true });
+    if (!battleJustEnded(store.getState())) return;
+    const tableId = store.getState().tableId;
+    const show = () => {
+      if (useCombatStage.getState().aftermath === null && battleJustEnded(store.getState()))
+        showAftermath(store, { played: true, restored: true });
+    };
+    getApi()
+      .getBattleEnd(tableId)
+      .then((end) => {
+        if (end !== null && end.end_revision === store.getState().game?.revision)
+          recordSnapshot({ tableId, revision: end.revision, encounter: end.encounter, party: end.party });
+      })
+      .catch(() => {
+        // Without the battle as it stood, the summary shows everything but the track.
+      })
+      .finally(show);
   }, [ready, store]);
   return null;
 }

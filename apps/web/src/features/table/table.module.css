@@ -230,8 +230,10 @@
   transform: none;
 }
 
+/* The scene panel stacks above the fight's summary when the player expands it (E-21). */
 .overlayCorner {
   position: absolute;
+  z-index: var(--z-raised);
   top: var(--space-3);
   left: var(--space-3);
   max-width: min(380px, calc(100% - 2 * var(--space-3)));

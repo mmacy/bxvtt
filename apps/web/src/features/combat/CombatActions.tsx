@@ -326,7 +326,7 @@ function BattleActions() {
   useShortcut({
     id: 'combat.quick',
     keys: 'a',
-    label: 'Declare the action shown for your next character',
+    label: "Declare or choose your next character's action",
     group,
     enabled: composing === null,
     run: attack,

@@ -245,6 +245,51 @@
   min-height: var(--space-16);
 }
 
+/* The beat on screen and, hidden under it, every beat of the round, in one grid cell. The cell takes the tallest
+   beat's height, so the strip keeps one height through the round. */
+.stripBody {
+  display: grid;
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.stripBody > .stripLive,
+.stripSizer,
+.stripSized {
+  grid-area: 1 / 1;
+}
+
+.stripSizer {
+  display: grid;
+  min-width: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.stripSized {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+/* Text that keeps the width of its widest form: the form on screen and the hidden one share one grid cell. */
+.steady {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.steady > * {
+  grid-area: 1 / 1;
+}
+
+.steadyHidden {
+  visibility: hidden;
+}
+
+.ghostText::before {
+  content: attr(data-text);
+}
+
 .stripCount {
   font-family: var(--font-numeric);
   font-size: var(--text-sm);
