@@ -331,25 +331,27 @@ async function main() {
     await person.call('POST', `/tables/${tableId}/roster`, { character_id: character.id });
     return character;
   };
+  // Every character starts with rations, and Flarg with a tinder box to light the torches, so the top bar's light
+  // and food badges show real totals.
   await create(sam, {
     name: 'Flarg',
     classId: 'fighter',
     seed: 109,
-    buy: ['chainmail', 'shield', 'sword', 'torch'],
+    buy: ['chainmail', 'shield', 'sword', 'torch', 'tinder_box', 'rations_standard'],
     equip: ['chainmail', 'shield', 'sword'],
   });
   await create(sam, {
     name: 'Tinks',
     classId: 'thief',
     seed: 19,
-    buy: ['leather', 'sword', 'thieves_tools', 'torch'],
+    buy: ['leather', 'sword', 'thieves_tools', 'torch', 'rations_standard'],
     equip: ['leather', 'sword'],
   });
   await create(priya, {
     name: 'Clarence',
     classId: 'cleric',
     seed: 63,
-    buy: ['chainmail', 'shield', 'mace', 'holy_symbol'],
+    buy: ['chainmail', 'shield', 'mace', 'holy_symbol', 'rations_standard'],
     equip: ['chainmail', 'shield', 'mace'],
   });
 
@@ -357,7 +359,7 @@ async function main() {
   const theoPage = await newPage(theo, { seedRolls: 9 });
   await theoPage.goto(`${base}/tables/${tableId}`);
   await theoPage
-    .getByRole('region', { name: 'Your characters' })
+    .getByRole('region', { name: 'Your other characters' })
     .getByRole('button', { name: 'Create a character' })
     .click();
   const wizard = theoPage.getByRole('dialog', { name: 'Create a character' });
@@ -445,6 +447,13 @@ async function main() {
   const ids = Object.fromEntries(
     ['Flarg', 'Tinks', 'Clarence', 'Mazpar'].map((name) => [name, memberId(start, name)]),
   );
+
+  // Mazpar, made in the wizard, buys his rations in town.
+  await apis.theo.send({
+    command_type: 'purchase_equipment',
+    character_id: ids.Mazpar,
+    item_ids: ['rations_standard'],
+  });
 
   // Town: Sam shops for Tinks.
   await samPage.getByRole('tab', { name: 'Outfitter' }).click();
