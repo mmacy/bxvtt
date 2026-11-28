@@ -11,10 +11,12 @@ import { cloneContext, type EntryNamesLike, type TextContext } from './context';
 export interface GroupCounts {
   /** How many of each group are alive, by group ID. */
   alive: Readonly<Record<string, number>>;
-  /** The group each monster was in before the command, by monster ID. */
+  /** The group each monster is in at this point, by monster ID. It starts as the group before the command. */
   monsterGroups: Readonly<Record<string, string>>;
-  /** The monsters whose death the counts already took off, so a second event for one doesn't count twice. */
+  /** The monsters that are down at this point, so a second event for one doesn't count twice. */
   fallen?: readonly string[];
+  /** The new group of each monster that a split in the command moves, by monster ID, until the split. */
+  moves?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -30,21 +32,28 @@ export function entryGroupCounts(names: EntryNamesLike | undefined): GroupCounts
   }
   if (Object.keys(alive).length === 0) return undefined;
   const monsterGroups: Record<string, string> = {};
+  const fallen: string[] = [];
+  const moves: Record<string, string> = {};
   for (const [id, monster] of Object.entries(names?.monsters ?? {})) {
-    if (monster.group_id !== undefined) monsterGroups[id] = monster.group_id;
+    if (monster.group_id === undefined) continue;
+    monsterGroups[id] = monster.group_id;
+    if (monster.defeated_before === true) fallen.push(id);
+    else if (monster.group_after !== undefined) moves[id] = monster.group_after;
   }
-  return { alive, monsterGroups };
+  return {
+    alive,
+    monsterGroups,
+    ...(fallen.length > 0 ? { fallen } : {}),
+    ...(Object.keys(moves).length > 0 ? { moves } : {}),
+  };
 }
 
-/** The monster ID a `death` event names, or `undefined` for any other event. */
-function deathOf(event: { event_type: string }): string | undefined {
-  if (event.event_type !== 'death') return undefined;
-  const target = (event as { target_id?: unknown }).target_id;
-  return typeof target === 'string' ? target : undefined;
-}
+/** The events that first name the new group of a split: a turned or frightened part running, or helpless ones left. */
+const SPLIT_EVENTS = new Set(['monster_fled', 'monsters_left_behind']);
 
 /**
- * The group counts after some events: each death of a monster in a counted group takes one off its group.
+ * The group counts after some events. A death takes a monster off its group, a monster getting back up puts it
+ * back, and the event that names the new group of a split moves its monsters there from their old group.
  *
  * @param counts - The counts before the events.
  * @param events - The events, in order.
@@ -53,19 +62,51 @@ export function advanceGroupCounts(
   counts: GroupCounts,
   events: ReadonlyArray<{ event_type: string }>,
 ): GroupCounts {
-  let alive: Record<string, number> | undefined;
+  const alive: Record<string, number> = { ...counts.alive };
+  const groups: Record<string, string> = { ...counts.monsterGroups };
   const fallen = new Set(counts.fallen ?? []);
+  const moves: Record<string, string> = { ...counts.moves };
+  let changed = false;
+  const shift = (group: string, by: number) => {
+    const current = alive[group];
+    if (current === undefined) return;
+    alive[group] = Math.max(0, current + by);
+    changed = true;
+  };
   for (const event of events) {
-    const monster = deathOf(event);
-    if (monster === undefined || fallen.has(monster)) continue;
-    const group = counts.monsterGroups[monster];
-    const current = group === undefined ? undefined : (alive ?? counts.alive)[group];
-    if (group === undefined || current === undefined) continue;
-    alive ??= { ...counts.alive };
-    alive[group] = Math.max(0, current - 1);
-    fallen.add(monster);
+    const record = event as { event_type: string; target_id?: unknown; group_id?: unknown };
+    const target = typeof record.target_id === 'string' ? record.target_id : undefined;
+    const group = target === undefined ? undefined : groups[target];
+    if (record.event_type === 'death' && target !== undefined && group !== undefined && !fallen.has(target)) {
+      shift(group, -1);
+      fallen.add(target);
+      changed = true;
+    } else if (record.event_type === 'monster_revived' && target !== undefined && group !== undefined) {
+      if (fallen.delete(target)) {
+        shift(group, 1);
+        changed = true;
+      }
+    } else if (SPLIT_EVENTS.has(record.event_type) && typeof record.group_id === 'string') {
+      const split = record.group_id;
+      for (const [monster, to] of Object.entries(moves)) {
+        if (to !== split) continue;
+        delete moves[monster];
+        const from = groups[monster];
+        groups[monster] = split;
+        changed = true;
+        if (fallen.has(monster)) continue;
+        if (from !== undefined) shift(from, -1);
+        alive[split] = (alive[split] ?? 0) + 1;
+      }
+    }
   }
-  return alive === undefined ? counts : { ...counts, alive, fallen: [...fallen] };
+  if (!changed) return counts;
+  return {
+    alive,
+    monsterGroups: groups,
+    ...(fallen.size > 0 ? { fallen: [...fallen] } : {}),
+    ...(Object.keys(moves).length > 0 ? { moves } : {}),
+  };
 }
 
 /**

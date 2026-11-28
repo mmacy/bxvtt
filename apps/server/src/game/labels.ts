@@ -164,8 +164,10 @@ function strings(value: unknown, into: Set<string>): Set<string> {
  * @param items - The item names a player can see, from {@link itemNames}.
  * @param context - The player view after the command, the player view before it, the dungeon names, and the
  *   member who acted. With `before`, each group of its encounter that the entry names gets `count_before`, its
- *   living count then, and each living monster of those groups that the entry names gets `group_id`. Both come
- *   from the player view, so they say only what a player could already see.
+ *   living count then, and each monster of those groups that the entry names gets `group_id`, with
+ *   `defeated_before` for one that was down. A living monster that the command moved to a new group gets
+ *   `group_after`, and is named even when no event names it. All of it comes from the player views, so it says only
+ *   what a player could already see.
  */
 export function entryNames(
   events: readonly GameEvent[],
@@ -222,11 +224,23 @@ export function entryNames(
     const named = names.groups[group.id];
     if (named !== undefined) names.groups[group.id] = { ...named, count_before: group.count };
   }
+  // The group each creature of the named groups is in after the command, to find the ones a split moved.
+  const after = new Map(
+    creatureNames(context.view?.encounter?.groups ?? []).map((creature) => [creature.id, creature.group_id]),
+  );
   for (const creature of creatureNames(before)) {
-    const named = names.monsters[creature.id];
-    if (creature.status !== 'alive' || named === undefined || names.groups[creature.group_id] === undefined)
-      continue;
-    names.monsters[creature.id] = { ...named, group_id: creature.group_id };
+    if (names.groups[creature.group_id] === undefined) continue;
+    const moved = after.get(creature.id);
+    const split = creature.status === 'alive' && moved !== undefined && moved !== creature.group_id;
+    // A monster that a split moved belongs in the entry even when no event names it, so its old group counts down.
+    const named = names.monsters[creature.id] ?? (split ? book.monsters.get(creature.id) : undefined);
+    if (named === undefined) continue;
+    names.monsters[creature.id] = {
+      ...named,
+      group_id: creature.group_id,
+      ...(creature.status === 'alive' ? {} : { defeated_before: true }),
+      ...(split ? { group_after: moved } : {}),
+    };
   }
   return names;
 }

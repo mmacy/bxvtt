@@ -5,7 +5,7 @@ import { connect, createCharacter, createFromRoll, createTable, createUser, star
 
 /** The numbers behind a monster's roll that a player never receives. */
 const MONSTER_ATTACK = ['roll', 'modifier', 'total', 'required', 'natural'];
-const ON_A_MONSTER = ['defender_ac', 'required'];
+const ON_A_MONSTER = ['defender_ac', 'required', 'natural'];
 const MONSTER_SAVE = ['roll', 'modifier', 'required'];
 
 const isMonster = (id: unknown) => typeof id === 'string' && !id.startsWith('character-');
@@ -50,6 +50,29 @@ function parsed(texts: readonly string[]): unknown[] {
       return [];
     }
   });
+}
+
+/**
+ * The GET routes under `/api/tables/:tableId` that take no other parameter, from Fastify's route tree as
+ * `printRoutes({ commonPrefix: false })` prints it.
+ */
+function tableGetRoutes(tree: string): string[] {
+  const stack: string[] = [];
+  const routes: string[] = [];
+  for (const line of tree.split('\n')) {
+    const match = /^((?:[│ ] {3})*)[├└]── (\S+)(?: \(([^)]*)\))?/.exec(line);
+    if (match === null) continue;
+    const depth = (match[1] ?? '').length / 4;
+    stack.length = depth;
+    stack.push(match[2] ?? '');
+    const path = stack.join('');
+    const methods = (match[3] ?? '').split(', ');
+    const rest = path.replace('/api/tables/:tableId', '');
+    if (path.startsWith('/api/tables/:tableId') && !rest.includes(':') && methods.includes('GET')) {
+      routes.push(path);
+    }
+  }
+  return routes;
 }
 
 describe("a player sees only the outcome of a monster's roll", () => {
@@ -175,9 +198,43 @@ describe("a player sees only the outcome of a monster's roll", () => {
     expect(monsterNumbers(eventsIn(stale))).toEqual([]);
     expect(eventsIn(stale).length).toBe(eventsIn(history).length);
 
+    // Every table route a player can read with no further ID, including any added later, leaves them out too.
+    const routes = tableGetRoutes(server.server.app.printRoutes({ commonPrefix: false }));
+    expect(routes).toEqual(
+      expect.arrayContaining(['/api/tables/:tableId/feed', '/api/tables/:tableId/game/events']),
+    );
+    const bodies = await Promise.all(
+      routes.map(async (route) => {
+        const response = await fetch(`${server.url}${route.replace(':tableId', tableId)}`, {
+          headers: { authorization: `Bearer ${alice.token}` },
+        });
+        return response.text();
+      }),
+    );
+    expect(monsterNumbers(eventsIn(parsed(bodies)))).toEqual([]);
+
     // A member's own roll stays.
     const own = player.find((event) => event.event_type === 'attack_rolled' && !isMonster(event.attacker_id));
     expect(own).toHaveProperty('roll');
     expect(own).toHaveProperty('total');
+  });
+
+  it("leaves the numbers out of the result of a player's own command", async () => {
+    // Seed 3: the barrow's goblins surprise Cora as she walks in, and attack in the move that opens the battle.
+    const ambushed = (await createTable(referee, [alice], 'Ambush')).id;
+    const fighter = await createCharacter(alice, 'Cora', 'fighter', 11);
+    await alice.client.addToRoster(ambushed, fighter.id);
+    await referee.client.startGame(ambushed, { adventure_id: 'builtin-barrow', seed: 3 });
+    await alice.client.sendCommand(ambushed, { command_type: 'enter_dungeon', dungeon_id: 'barrow' });
+    const results = [];
+    for (const direction of ['east', 'east']) {
+      results.push(await alice.client.sendCommand(ambushed, { command_type: 'move_party', direction }));
+    }
+    const events = eventsIn(results.map((result) => result.events));
+    expect(events.some((event) => event.event_type === 'attack_rolled' && isMonster(event.attacker_id))).toBe(
+      true,
+    );
+    expect(monsterNumbers(events)).toEqual([]);
+    expect(results.flatMap((result) => result.messages).join(' ')).not.toMatch(/needing/);
   });
 });

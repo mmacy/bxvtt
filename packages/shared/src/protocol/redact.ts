@@ -19,8 +19,11 @@ export function memberTest(ids: Iterable<string>): IsMember {
 
 /** The fields a player's copy of a monster's attack leaves out. */
 const ATTACKER_FIELDS = ['roll', 'modifier', 'total', 'required', 'natural'] as const;
-/** The fields a player's copy of an attack on a monster leaves out. */
-const DEFENDER_FIELDS = ['defender_ac', 'required'] as const;
+/**
+ * The fields a player's copy of an attack on a monster leaves out. `natural` is set only when a 1 or a 20 changed
+ * the outcome, so it would say whether the total reached the number needed.
+ */
+const DEFENDER_FIELDS = ['defender_ac', 'required', 'natural'] as const;
 /** The fields a player's copy of a monster's saving throw leaves out. */
 const SAVE_FIELDS = ['roll', 'modifier', 'required'] as const;
 /** The fields a player's copy of a drained monster leaves out. */
@@ -67,7 +70,8 @@ function outcomeMessage(event: GameEvent): string {
  * outcome, as the maintainer decided for mmacy/bxvtt#90. A member's own roll, modifier, and total stay.
  *
  * - An attack by a monster has no `roll`, `modifier`, `total`, `required`, or `natural`.
- * - An attack on a monster has no `defender_ac` or `required`, which would state the monster's armour class.
+ * - An attack on a monster has no `defender_ac`, `required`, or `natural`, which would state or bound the monster's
+ *   armour class.
  * - A monster's saving throw has no `roll`, `modifier`, or `required`.
  * - A drained monster has no `new_level` or `hp_lost`, which would state its Hit Dice and hit points.
  *

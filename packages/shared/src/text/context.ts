@@ -683,6 +683,10 @@ export interface EntryLabelLike {
   count_before?: number;
   /** For a monster, the group it was in before the command ran. */
   group_id?: string;
+  /** For a monster with `group_id`, `true` when it was down before the command ran. */
+  defeated_before?: boolean;
+  /** For a monster that the command moved to a new group, the group it was in after the command. */
+  group_after?: string;
   /** For a monster, what the table called it in its encounter, such as `Goblin 2`. */
   name?: string;
 }

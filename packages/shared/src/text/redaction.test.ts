@@ -94,6 +94,18 @@ describe('a player sees only the outcome of a monster’s roll', () => {
     expect(read(flargHits, true)).toEqual([['Flarg hits Goblin 1 with a sword.', 'Rolled 16 -1 = 15.']]);
   });
 
+  it('leaves out a natural 1 on a member’s attack, which would say the total was enough to hit', () => {
+    const [attack] = flargHits;
+    if (attack === undefined) throw new Error('no attack');
+    const fumble = [
+      { ...attack, code: 'combat.attack.missed', roll: 1, total: 14, natural: 1 },
+    ] as GameEvent[];
+    expect(read(fumble, false)[0]?.[1]).toBe(
+      'Rolled 1 -1 = 14, needed 13 against armour class 6, a natural 1.',
+    );
+    expect(read(fumble, true)[0]?.[1]).toBe('Rolled 1 -1 = 14.');
+  });
+
   it('reads a monster’s saving throw', () => {
     expect(read(goblinSaves, false)).toEqual([
       ['Goblin 1 passes a saving throw versus rods, staves, or spells.', 'Rolled 17 +0, needed 16 or more.'],

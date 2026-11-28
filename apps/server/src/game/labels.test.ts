@@ -205,6 +205,51 @@ describe('group counts from before a command', () => {
     expect(names.monsters['monster-0001']).toBeUndefined();
   });
 
+  it('marks a monster that was down, and names one a split moved though no event names it', () => {
+    const before = encounter([
+      {
+        id: 'group-0001',
+        count: 2,
+        members: [
+          ['monster-0001', 'defeated'],
+          ['monster-0002', 'alive'],
+          ['monster-0003', 'alive'],
+        ],
+      },
+    ]);
+    const after = encounter([
+      {
+        id: 'group-0001',
+        count: 2,
+        members: [
+          ['monster-0001', 'alive'],
+          ['monster-0002', 'alive'],
+        ],
+      },
+      { id: 'group-0002', count: 1, members: [['monster-0003', 'alive']] },
+    ]);
+    const book = newLabelBook();
+    learnLabels(book, before);
+    learnLabels(book, after);
+    const revived = {
+      event_type: 'monster_revived',
+      code: 'effects.regeneration.revived',
+      target_id: 'monster-0001',
+    };
+    const fled = { event_type: 'monster_fled', code: 'battle.side.fled', group_id: 'group-0002' };
+    const names = entryNames([revived, fled] as unknown as GameEvent[], book, itemNames(after), {
+      view: after,
+      before,
+    });
+    expect(names.monsters['monster-0001']).toMatchObject({ group_id: 'group-0001', defeated_before: true });
+    expect(names.monsters['monster-0003']).toMatchObject({
+      group_id: 'group-0001',
+      group_after: 'group-0002',
+    });
+    expect(names.monsters['monster-0003']).not.toHaveProperty('defeated_before');
+    expect(names.monsters['monster-0002']).toBeUndefined();
+  });
+
   it('adds nothing for a group the entry does not name, or without the view from before', () => {
     const before = encounter([{ id: 'group-0002', count: 3, members: [['monster-0005', 'alive']] }]);
     const book = newLabelBook();

@@ -14,7 +14,7 @@ type BxapiEvent = CommandOutcome['events'][number];
  * sees only its outcome. The server removes them from these events, and these fields are optional here:
  *
  * - `attack_rolled`: an attack by a monster has no `roll`, `modifier`, `total`, `required`, or `natural`, and an
- *   attack on a monster has no `defender_ac` or `required`.
+ *   attack on a monster has no `defender_ac`, `required`, or `natural`.
  * - `saving_throw_rolled`: a monster's saving throw has no `roll`, `modifier`, or `required`.
  * - `level_drained`: a drained monster has no `new_level` or `hp_lost`.
  *

@@ -141,6 +141,77 @@ describe('group counts through a round', () => {
     expect(advanceGroupCounts(start, [])).toBe(start);
   });
 
+  it('counts a troll again when it gets back up', () => {
+    const trolls = { label: 'troll', label_plural: 'trolls' };
+    const entry: GameEntryLike = {
+      command_type: 'resolve_battle_round',
+      events: [
+        event('group_moved', 'battle.group.moved', { group_id: 'group-0001', distance_feet: 20 }),
+        event('monster_revived', 'effects.regeneration.revived', { target_id: 'monster-0001' }),
+        event('group_moved', 'battle.group.moved', { group_id: 'group-0001', distance_feet: 10 }),
+      ],
+      names: {
+        members,
+        groups: { 'group-0001': { ...trolls, count: 2, size: 2, count_before: 1 } },
+        monsters: {
+          'monster-0001': { ...trolls, name: 'Troll 1', group_id: 'group-0001', defeated_before: true },
+        },
+        items: {},
+      },
+    };
+    expect(texts(entry)).toEqual([
+      'The troll is now 20 feet away.',
+      'Troll 1 gets back up.',
+      'The trolls are now 10 feet away.',
+    ]);
+  });
+
+  it('moves the monsters a split takes into their new group at the event that names it', () => {
+    const start = {
+      alive: { 'group-0001': 3 },
+      monsterGroups: { 'monster-0001': 'group-0001', 'monster-0002': 'group-0001' },
+      moves: { 'monster-0002': 'group-0002' },
+    };
+    const death = (id: string) => event('death', 'combat.death.died', { target_id: id });
+    const before = advanceGroupCounts(start, [death('monster-0003')]);
+    expect(before).toBe(start);
+    const split = advanceGroupCounts(start, [
+      event('monster_fled', 'battle.side.fled', { group_id: 'group-0002' }),
+    ]);
+    expect(split.alive).toEqual({ 'group-0001': 2, 'group-0002': 1 });
+    // A death after the split comes off the new group.
+    expect(advanceGroupCounts(split, [death('monster-0002')]).alive).toEqual({
+      'group-0001': 2,
+      'group-0002': 0,
+    });
+    // A fled event for a group that no split makes moves nobody.
+    expect(
+      advanceGroupCounts(start, [event('monster_fled', 'battle.side.fled', { group_id: 'group-0001' })]),
+    ).toBe(start);
+  });
+
+  it('reads the old group of a split by the ones who stayed', () => {
+    const entry: GameEntryLike = {
+      command_type: 'resolve_battle_round',
+      events: [
+        event('monster_fled', 'battle.side.fled', { group_id: 'group-0002' }),
+        event('group_moved', 'battle.group.moved', { group_id: 'group-0001', distance_feet: 10 }),
+      ],
+      names: {
+        members,
+        groups: {
+          'group-0001': { ...goblins, count: 1, size: 2, count_before: 2 },
+          'group-0002': { ...goblins, count: 1, size: 1 },
+        },
+        monsters: {
+          'monster-0002': { ...goblins, name: 'Goblin 2', group_id: 'group-0001', group_after: 'group-0002' },
+        },
+        items: {},
+      },
+    };
+    expect(texts(entry)).toEqual(['The goblin breaks and runs.', 'The goblin is now 10 feet away.']);
+  });
+
   it('has no counts for an entry without them', () => {
     expect(entryGroupCounts(undefined)).toBeUndefined();
     expect(entryGroupCounts(round(closeThenDeath, { after: 1, size: 2 }).names)).toBeUndefined();

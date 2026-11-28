@@ -65,6 +65,17 @@ export const EntryLabel = z.object({
    */
   group_id: z.string().optional(),
   /**
+   * For a monster with `group_id` that was down before the command ran, `true`, so it counts again only when it
+   * revives. Missing for a monster that was alive.
+   */
+  defeated_before: z.boolean().optional(),
+  /**
+   * For a living monster that the command moved to a new group, as when a cleric turns some of a group or the
+   * runners leave helpless members behind, the group it was in after the command, from the player view. The text
+   * moves it from `group_id` at the event that names the new group. Missing for a monster whose group didn't change.
+   */
+  group_after: z.string().optional(),
+  /**
    * For a monster, its name in the encounter where the entry was written, such as `Goblin 2` or `Ogre`, from
    * `creatureNames`. Missing for a group, and for a monster that the player view no longer listed.
    */
