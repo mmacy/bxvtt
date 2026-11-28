@@ -214,7 +214,16 @@ describe('previewing the declarations of a battle round', () => {
     ]);
     expect(judged.judgements[0]?.rejections[group()]).toBeDefined();
     const hold = await alice.client.checkDeclaration(tableId, 'character-0002', { action: 'hold' });
-    expect(hold).toEqual({ revision: game.revision, accepted: false, unavailable: false });
+    // Only another member's declaration fails, so the check names no reason of the hold's own.
+    expect(hold).toEqual({ revision: game.revision, accepted: false, unavailable: false, rejections: [] });
+    // A declaration the session refuses itself comes back with bxapi's reasons, as saving it would show them.
+    const unarmed = await alice.client.checkDeclaration(tableId, 'character-0003', {
+      action: 'attack',
+      weapon_id: 'item-9999',
+      target_group_id: group(),
+    });
+    expect(unarmed.accepted).toBe(false);
+    expect(unarmed.rejections?.map((r) => r.code)).toContain('battle.declaration.weapon_not_wielded');
     const close = await alice.client.checkDeclaration(tableId, 'character-0002', {
       action: 'attack',
       move: 'close',
@@ -234,7 +243,7 @@ describe('previewing the declarations of a battle round', () => {
     previewFails = true;
     try {
       const down = await alice.client.checkDeclaration(tableId, 'character-0003', { action: 'hold' });
-      expect(down).toEqual({ revision: game.revision, accepted: false, unavailable: true });
+      expect(down).toEqual({ revision: game.revision, accepted: false, unavailable: true, rejections: [] });
     } finally {
       previewFails = false;
     }

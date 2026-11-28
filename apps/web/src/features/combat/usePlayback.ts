@@ -164,6 +164,11 @@ export interface PlaybackOptions {
   history?: boolean;
   /** The oldest `seq` the history entry may have, such as the entry that started the battle. */
   historyFrom?: number;
+  /**
+   * Whether each new entry stops on its first beat until the viewer plays it, from the viewer's "Start each round
+   * paused" preference. Defaults to `false`, so new entries play by themselves.
+   */
+  pauseNew?: boolean;
 }
 
 /**
@@ -184,6 +189,11 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
   const speed = usePreferences((s) => s.playbackSpeed);
   const setPreference = usePreferences((s) => s.set);
   const accept = options.accept;
+  const pauseNew = options.pauseNew ?? false;
+  const pauseRef = useRef(pauseNew);
+  useEffect(() => {
+    pauseRef.current = pauseNew;
+  }, [pauseNew]);
 
   const entries = useMemo(() => {
     const games = feed.filter((entry): entry is GameEntry => entry.kind === 'game' && accept(entry));
@@ -273,7 +283,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
     tapeRef.current = tape;
   }, [tape]);
   // New entries start, and a paused playback moves on to the newest, in the same render that brings them.
-  const state = syncTransport(transport, tape, !reduce);
+  const state = syncTransport(transport, tape, !reduce, pauseNew);
   if (state !== transport) setTransport(state);
 
   const current = state.at === null ? null : (items.find((item) => item.seq === state.at?.seq) ?? null);
@@ -288,7 +298,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
 
   useEffect(() => {
     if (!running) return;
-    const timer = setTimeout(() => setTransport((s) => tick(s, tapeRef.current)), length);
+    const timer = setTimeout(() => setTransport((s) => tick(s, tapeRef.current, pauseRef.current)), length);
     return () => clearTimeout(timer);
     // The position is in the dependencies so each beat gets its own timer.
   }, [running, length, at?.seq, at?.index]);

@@ -317,7 +317,10 @@ export type AttackManner = 'strike' | 'throw' | 'shoot';
  * @param option - The attack.
  * @param kind - The preview's `attack_kinds` entry for the target, or `null` when it has none.
  */
-export function attackManner(option: AttackOption, kind: 'melee' | 'missile' | null): AttackManner {
+export function attackManner(
+  option: Pick<AttackOption, 'weapon'>,
+  kind: 'melee' | 'missile' | null,
+): AttackManner {
   const missile = kind === 'missile' || (kind === null && option.weapon !== null && !option.weapon.melee);
   if (!missile) return 'strike';
   return option.weapon?.thrown ? 'throw' : 'shoot';
@@ -421,16 +424,43 @@ function declaredItem(itemId: string | null | undefined, gear: MemberGear | null
 }
 
 /**
- * Describes a declaration in a short phrase for the round's list, such as "Attack the goblins, closing in".
+ * Describes an attack in the board's words, such as "Close in and throw a dagger at the goblins". A label that starts
+ * "Close in and" moves and attacks, and "Close in on" (a move) only moves.
+ *
+ * @param option - Whether the member closes in, and the weapon.
+ * @param manner - Whether the attack strikes, throws, or shoots.
+ * @param group - How the target group reads, such as "the goblins".
+ * @param backStab - Whether the attack is a back-stab.
+ */
+export function attackLabel(
+  option: Pick<AttackOption, 'close' | 'weapon'>,
+  manner: AttackManner,
+  group: string,
+  backStab = false,
+): string {
+  const weapon = option.weapon?.name;
+  const close = option.close ? 'Close in and ' : '';
+  if (backStab) return `${close ? 'Close in and back-stab' : 'Back-stab'} ${group}`;
+  if (manner === 'throw' && weapon) return `${close ? 'Close in and throw' : 'Throw'} ${weapon} at ${group}`;
+  if (manner === 'shoot' && weapon)
+    return `${close ? 'Close in and shoot' : 'Shoot'} at ${group} with ${weapon}`;
+  return `${close ? 'Close in and attack' : 'Attack'} ${group}${weapon ? ` with ${weapon}` : ''}`;
+}
+
+/**
+ * Describes a declaration in a short phrase for the round's list, such as "Close in and attack the goblins".
  *
  * @param declaration - The declaration.
  * @param ctx - The text context.
  * @param gear - The declaring member's gear, to name items and weapons.
+ * @param kind - For an attack, whether bxapi's preview judged it a melee or a missile attack, or `null` when no
+ *   answer says. Without one, a weapon that is only a missile weapon shoots, and any other strikes.
  */
 export function describeDeclaration(
   declaration: Partial<BattleDeclaration> | DeclarationBody,
   ctx: TextContext,
   gear: MemberGear | null = null,
+  kind: 'melee' | 'missile' | null = null,
 ): string {
   const d = declaration as Partial<BattleDeclaration>;
   const group = d.target_group_id ? groupName(d.target_group_id, ctx) : null;
@@ -438,10 +468,9 @@ export function describeDeclaration(
   let text: string;
   switch (d.action) {
     case 'attack': {
-      const weapon = d.weapon_id ? gear?.wielded.find((w) => w.id === d.weapon_id) : undefined;
-      text = `${d.back_stab ? 'Back-stab' : 'Attack'} ${group ?? 'the monsters'}`;
-      if (weapon) text += ` with ${weapon.name}`;
-      if (d.move === 'close') text += ', closing in';
+      const weapon = (d.weapon_id ? gear?.wielded.find((w) => w.id === d.weapon_id) : undefined) ?? null;
+      const option = { close: d.move === 'close', weapon };
+      text = attackLabel(option, attackManner(option, kind), group ?? 'the monsters', d.back_stab === true);
       break;
     }
     case 'cast': {
@@ -499,45 +528,6 @@ export function describeDeclaration(
 export function declarationBody(declaration: Partial<BattleDeclaration> | DeclarationBody): DeclarationBody {
   const { character_id: _id, ...rest } = declaration as Record<string, unknown>;
   return rest as DeclarationBody;
-}
-
-/**
- * Why last round's declaration no longer fits, from what the view reports, or `null` when it can be sent
- * again. bxapi still checks it when the round resolves.
- */
-export function repeatProblem(
-  declaration: DeclarationBody,
-  member: MemberView,
-  encounter: EncounterView | null,
-  gear: MemberGear,
-  ctx: TextContext,
-): string | null {
-  const d = declaration as Partial<BattleDeclaration>;
-  if (d.target_group_id) {
-    const group = encounter?.groups.find((g) => g.id === d.target_group_id);
-    if (!group || group.fled || group.count === 0) {
-      return `${capitalize(groupName(d.target_group_id, ctx))} ${group?.fled ? 'have escaped' : 'are gone'}.`;
-    }
-  }
-  if (d.action === 'move' && d.move === 'close' && d.target_group_id && encounter) {
-    const group = encounter.groups.find((g) => g.id === d.target_group_id);
-    if (group && group.front_rank.includes(member.id))
-      return `${member.name} already stands in melee with ${groupName(d.target_group_id, ctx)}.`;
-  }
-  if (d.action === 'cast' && d.spell_id) {
-    const memorized = member.memorized_spells.some((s) => asRecord(s)?.spell_id === d.spell_id);
-    if (!memorized) return `${member.name} has no ${spellName(d.spell_id, ctx)} spell left.`;
-  }
-  if ((d.action === 'use_item' || d.action === 'give_item') && d.item_id) {
-    if (!gear.items.some((item) => item.id === d.item_id))
-      return `${member.name} no longer carries that item.`;
-  }
-  for (const target of d.targets ?? []) {
-    if (target.startsWith('character-') && !(encounter?.declarers.includes(target) ?? false)) {
-      return `${memberName(target, ctx)} can't act this round.`;
-    }
-  }
-  return null;
 }
 
 function capitalize(text: string): string {

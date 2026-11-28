@@ -1,8 +1,11 @@
+import type { FeedEntry } from '@bxvtt/shared/protocol';
 import { act, fireEvent, screen, within } from '@testing-library/react';
+import { isValidElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { END_GRACE_MS, END_STALL_MS, ShortcutLayer, useCombatStage, useTableUi } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
+import type { AftermathProps } from '@/features/combat/Aftermath';
 import { PlayShell } from './PlayShell';
 
 describe('PlayShell', () => {
@@ -134,7 +137,11 @@ describe('PlayShell at the end of a game', () => {
     if (!game) throw new Error('The fixture has no game.');
     return {
       ...result,
-      end: () => act(() => result.store.setState({ game: { ...game, mode: 'game_over' } })),
+      // The round that ends the game comes at the next revision, with its own entry.
+      end: () =>
+        act(() =>
+          result.store.setState({ game: { ...game, mode: 'game_over', revision: game.revision + 1 } }),
+        ),
     };
   }
 
@@ -191,6 +198,165 @@ describe('PlayShell at the end of a game', () => {
     act(() => useCombatStage.getState().setPlaying(false));
     act(() => vi.advanceTimersByTime(0));
     expect(screen.getByText('The party has fallen')).toBeInTheDocument();
+  });
+});
+
+describe('PlayShell at the end of a battle', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    current = null;
+    act(() => useCombatStage.getState().reset());
+  });
+
+  /** A battle that ends with the party exploring again, at the revision after the fixture's. */
+  function endTheBattle() {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const result = renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('battle', 'player') });
+    const game = result.store.getState().game;
+    if (!game) throw new Error('The fixture has no game.');
+    const ended = {
+      ...game,
+      mode: 'exploring',
+      revision: game.revision + 1,
+      view: { ...game.view, encounter: null },
+    };
+    return {
+      ...result,
+      end: () => act(() => result.store.setState({ game: ended })),
+      actAgain: () => act(() => result.store.setState({ game: { ...ended, revision: ended.revision + 1 } })),
+    };
+  }
+
+  const topBarMode = () => {
+    const name = screen.getByRole('heading', { name: 'Thursday at the Drowned Bell' });
+    const topBar = name.closest('header');
+    if (topBar === null) throw new Error('The table name is outside the top bar.');
+    return topBar;
+  };
+
+  it('keeps the battle on screen while the last round plays, with only Skip playback in the action bar', () => {
+    const { end } = endTheBattle();
+    act(() => useCombatStage.getState().setPlaying(true));
+    end();
+    act(() => vi.advanceTimersByTime(END_GRACE_MS * 3));
+    expect(screen.getByRole('region', { name: /^Battle, round/ })).toBeInTheDocument();
+    expect(within(topBarMode()).queryByText('Exploring')).not.toBeInTheDocument();
+    const bar = screen.getByRole('toolbar', { name: 'Party actions' });
+    expect(within(bar).queryByRole('button', { name: /Search/ })).not.toBeInTheDocument();
+    // When the playback reaches rest, the screen shows the game as it is.
+    act(() => useCombatStage.getState().setPlaying(false));
+    act(() => vi.advanceTimersByTime(0));
+    expect(screen.queryByRole('region', { name: /^Battle, round/ })).not.toBeInTheDocument();
+    expect(within(topBarMode()).getByText('Exploring')).toBeInTheDocument();
+  });
+
+  it('never keeps a viewer whose playback never starts in a battle that has ended', () => {
+    const { end } = endTheBattle();
+    end();
+    expect(screen.getByRole('region', { name: /^Battle, round/ })).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(END_GRACE_MS));
+    expect(screen.queryByRole('region', { name: /^Battle, round/ })).not.toBeInTheDocument();
+  });
+
+  it('lets go of the battle at once when anyone acts after it ended, even while this viewer is paused', () => {
+    const { end, actAgain } = endTheBattle();
+    act(() => useCombatStage.getState().setPlaying(true));
+    act(() => useCombatStage.getState().setProgress('12-0', true));
+    end();
+    act(() => vi.advanceTimersByTime(END_STALL_MS * 10));
+    expect(screen.getByRole('region', { name: /^Battle, round/ })).toBeInTheDocument();
+    actAgain();
+    expect(screen.queryByRole('region', { name: /^Battle, round/ })).not.toBeInTheDocument();
+  });
+
+  /** The feed entry a command produced at `revision`, with the given events. */
+  function entryAt(revision: number, events: string[]): FeedEntry {
+    const game = store().getState().game;
+    const feed = store().getState().feed;
+    return {
+      seq: (feed.at(-1)?.seq ?? 0) + 1,
+      created_at: '2026-11-28T05:20:00Z',
+      user_id: null,
+      visibility: 'everyone',
+      to: [],
+      kind: 'game',
+      command_type: 'resolve_battle_round',
+      revision,
+      session_id: game?.session_id ?? '',
+      messages: [],
+      events: events.map((event_type) => ({ event_type, code: event_type, visibility: 'player' })) as never,
+    };
+  }
+  let current: ReturnType<typeof endTheBattle> | null = null;
+  const store = () => {
+    if (current === null) throw new Error('No table is open.');
+    return current.store;
+  };
+  const pausedOnARound = () => {
+    act(() => useCombatStage.getState().setPlaying(true));
+    act(() => useCombatStage.getState().setProgress('12-0', true));
+  };
+
+  it('holds nothing while paused when the referee ends the encounter, because no round ended the battle', () => {
+    current = endTheBattle();
+    pausedOnARound();
+    current.end();
+    const revision = store().getState().game?.revision ?? 0;
+    act(() =>
+      store().setState({ feed: [...store().getState().feed, entryAt(revision, ['encounter_ended'])] }),
+    );
+    expect(screen.queryByRole('region', { name: /^Battle, round/ })).not.toBeInTheDocument();
+    expect(within(topBarMode()).getByText('Exploring')).toBeInTheDocument();
+  });
+
+  it('keeps holding while paused when the round that ended the battle arrives', () => {
+    current = endTheBattle();
+    pausedOnARound();
+    current.end();
+    const revision = store().getState().game?.revision ?? 0;
+    act(() =>
+      store().setState({
+        feed: [...store().getState().feed, entryAt(revision, ['battle_round', 'battle_ended'])],
+      }),
+    );
+    act(() => vi.advanceTimersByTime(END_STALL_MS * 2));
+    expect(screen.getByRole('region', { name: /^Battle, round/ })).toBeInTheDocument();
+  });
+
+  it('holds nothing when a restored save replaces the game, even while paused', () => {
+    current = endTheBattle();
+    pausedOnARound();
+    const game = store().getState().game;
+    if (!game) throw new Error('The fixture has no game.');
+    act(() =>
+      store().setState({
+        game: {
+          ...game,
+          session_id: 'session-restored',
+          mode: 'exploring',
+          view: { ...game.view, encounter: null },
+        },
+      }),
+    );
+    expect(screen.queryByRole('region', { name: /^Battle, round/ })).not.toBeInTheDocument();
+    expect(within(topBarMode()).getByText('Exploring')).toBeInTheDocument();
+  });
+
+  it('sums up the battle, not the command someone sent while this viewer still watched', () => {
+    current = endTheBattle();
+    pausedOnARound();
+    current.end();
+    const ended = store().getState().game?.revision ?? 0;
+    current.actAgain();
+    const aftermath = useCombatStage.getState().aftermath;
+    expect(isValidElement<AftermathProps>(aftermath) && aftermath.props.endRevision).toBe(ended);
+  });
+
+  it('shows a browser that opens the table after a battle ended the game as it is, with no hold', () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    renderWithTable(<PlayShell />, { snapshot });
+    expect(screen.queryByRole('region', { name: /^Battle, round/ })).not.toBeInTheDocument();
+    expect(within(topBarMode()).getByText('Exploring')).toBeInTheDocument();
   });
 });
 

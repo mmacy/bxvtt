@@ -1,4 +1,4 @@
-import { useCaller, useGameMode, useTableSettings } from '@/app';
+import { useCaller, useShownMode, useTableSettings } from '@/app';
 import { ActionBar, Avatar, Tooltip } from '@/ui';
 import { CombatActions } from '@/features/combat';
 import { ExploreActions } from '@/features/explore';
@@ -49,9 +49,12 @@ function CallerStatus() {
   );
 }
 
-/** The action bar under the stage, filled by the feature for the current mode. */
+/**
+ * The action bar under the stage, filled by the feature for the mode the screen shows, which stays `battle` while
+ * the last round of a battle plays back.
+ */
 export function ShellActionBar() {
-  const mode = useGameMode();
+  const mode = useShownMode();
   return (
     <ActionBar aria-label="Party actions" status={<CallerStatus />}>
       {mode === 'exploring' && <ExploreActions />}

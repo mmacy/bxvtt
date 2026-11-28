@@ -7,8 +7,13 @@ import { USER_COLORS } from '@bxvtt/shared/protocol';
 import { Database, SCHEMA_VERSION } from './db';
 import { standardRuleset } from './rulesets';
 
+/** Takes a new database back to layout version 8, before last round's declarations. */
+const UNDO_VERSION_9 = `
+  DROP TABLE previous_declarations;
+`;
+
 /** Takes a new database back to layout version 7, before the table rules. */
-const UNDO_VERSION_8 = `
+const UNDO_VERSION_8 = `${UNDO_VERSION_9}
   ALTER TABLE tables DROP COLUMN ruleset_json;
   ALTER TABLE tables DROP COLUMN ability_score_rerolls;
   ALTER TABLE tables DROP COLUMN sub_par_restart;
@@ -150,6 +155,24 @@ describe('the database layout', () => {
     expect(db.get("SELECT creation_rules_json FROM characters WHERE id = 'chr_1'")).toEqual({
       creation_rules_json: null,
     });
+    db.close();
+  });
+
+  it("adds the table of last round's declarations to a version 8 database and keeps its declarations", () => {
+    new Database(dir).close();
+    const raw = new DatabaseSync(join(dir, 'bxvtt.db'));
+    raw.exec(`${UNDO_VERSION_9}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
+      INSERT INTO tables (id, name, invite_code, party_control, auto_resolve, autosave, created_by, created_at)
+        VALUES ('tbl_1', 'T', 'code', 'caller', 1, 1, 'usr_1', 'now');
+      INSERT INTO declarations (table_id, session_id, member_id, round, declaration_json, user_id, updated_at)
+        VALUES ('tbl_1', 'ses_1', 'character-0001', 2, '{"action":"hold"}', 'usr_1', 'now');
+      PRAGMA user_version = 8;`);
+    raw.close();
+    const db = new Database(dir);
+    expect(db.get('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION });
+    expect(db.get('SELECT count(*) AS n FROM declarations')).toEqual({ n: 1 });
+    expect(db.get('SELECT count(*) AS n FROM previous_declarations')).toEqual({ n: 0 });
     db.close();
   });
 

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { BattleDeclaration } from '../bxapi';
+import type { BattleDeclaration, EncounterView, MemberView } from '../bxapi';
 import { MemberId, UserId } from './common';
 import { GameState } from './game';
 
@@ -89,6 +89,13 @@ export const RoundProjection = z.object({
    * marching order. From the preview's `can_back_stab`.
    */
   can_back_stab: z.array(MemberId),
+  /**
+   * For each stored `attack` declaration that names a group, keyed by member ID, whether bxapi would make it a
+   * melee or a missile attack, as a candidate's `attack_kinds` says. The board names a declared dagger attack from
+   * afar as a throw with it. A member has no entry when bxapi's checks didn't get that far. Optional in the type so
+   * that the web fixtures captured before it compile. This server always sends it.
+   */
+  attack_kinds: z.record(z.string(), z.enum(['melee', 'missile'])).optional(),
 });
 /** Where everyone would stand once the round's declared moves are made. */
 export type RoundProjection = z.infer<typeof RoundProjection>;
@@ -131,9 +138,34 @@ export const DeclarationsState = z.object({
    * Optional in the type so that the web fixtures captured before it compile. This server always sends it.
    */
   preview_unavailable: z.boolean().optional(),
+  /**
+   * Each member's declaration in the last round the battle resolved, keyed by member ID, with the same fields as a
+   * stored declaration in `declarations`. A member whom a referee's early resolve left to hold has `hold`. Empty in
+   * round 1 and outside a battle. The board offers each member's entry as a one-click choice. Optional in the type
+   * so that the web fixtures captured before it compile. This server always sends it.
+   */
+  previous: z.record(z.string(), DeclarationBody).optional(),
 });
 /** The declarations for the current battle round. */
 export type DeclarationsState = z.infer<typeof DeclarationsState>;
+
+/**
+ * The battle as the player view stated it just before the command that ended it: the encounter and the party at
+ * `revision`. The battle's summary draws its range track from it, by playing the last round's events on it, in a
+ * browser that didn't watch the battle, such as after a reload. Every member reads the same player view.
+ */
+export const BattleEnd = z.object({
+  /** The revision of the command that ended the battle. */
+  end_revision: z.number().int(),
+  /** The revision just before that command, which `encounter` and `party` describe. */
+  revision: z.number().int(),
+  /** The player view's encounter at `revision`, with `in_battle` set. */
+  encounter: z.custom<EncounterView>(),
+  /** The player view's party at `revision`. */
+  party: z.array(z.custom<MemberView>()),
+});
+/** The battle as it stood just before the command that ended it. */
+export type BattleEnd = z.infer<typeof BattleEnd>;
 
 /** The most candidates one preview request may carry. bxapi sets the same limit. */
 export const MAX_PREVIEW_CANDIDATES = 64;
@@ -257,6 +289,12 @@ export const DeclarationCheck = z.object({
   revision: z.number().int(),
   accepted: z.boolean(),
   unavailable: z.boolean(),
+  /**
+   * Every reason the session would refuse the declaration itself, with the codes and params of the plan's own
+   * refusals, or an empty list when only another member's saved declaration would fail, or nothing was judged.
+   * Optional in the type so that the web fixtures captured before it compile. This server always sends it.
+   */
+  rejections: z.array(CandidateRejection).optional(),
 });
 /** Response of `POST /api/tables/{table_id}/game/declarations/check`. */
 export type DeclarationCheck = z.infer<typeof DeclarationCheck>;

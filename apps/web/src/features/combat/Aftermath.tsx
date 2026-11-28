@@ -1,29 +1,35 @@
 import type { GameEntry } from '@bxvtt/shared/protocol';
 import { coinParts, describeEvents, joinList, type Coins, type TextContext } from '@bxvtt/shared/text';
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   cachesToTake,
+  getApi,
   pileContentsSentence,
   treasureRowText,
   useCanSend,
   useCombatStage,
   useFeed,
+  useGame,
   useGameMode,
   useHere,
   usePlayerTextContext,
   useReduceMotion,
+  useRefereeLens,
   useRevision,
   useParty,
   useSendCommand,
+  useTableStoreApi,
   useTextContext,
   type TableStore,
 } from '@/app';
 import { Badge, breakpoints, Button, cx, Icon, useMediaQuery } from '@/ui';
 import { fightEvents, summarizeFight, xpSentence } from './fight';
-import { PlaybackStrip } from './PlaybackStrip';
+import { claimStripFocus, PlaybackStrip } from './PlaybackStrip';
 import { RangeTrack } from './RangeTrack';
 import { useCombatPeople } from './people';
 import type { AnyEvent } from './playback';
+import { useLaneRows } from './lane';
+import { recordSnapshot } from './memory';
 import { usePlayback, usePublishPlayback } from './usePlayback';
 import styles from './combat.module.css';
 
@@ -32,27 +38,55 @@ export interface AftermathProps {
   endRevision: number;
   /** Plays feed entries after this `seq`. */
   afterSeq: number;
+  /**
+   * Whether this viewer has already watched the last round, or can't tell, as after a reload. The summary then
+   * starts at rest, with the round ready to replay.
+   */
+  played?: boolean;
+  /** The height in pixels of the battle board this summary replaces, so its height changes smoothly from it. */
+  fromHeight?: number | null;
+  /**
+   * Whether the browser opened the table after the battle ended, as after a reload, so nothing on the page had
+   * focus to hand on and the summary leaves focus where the page put it.
+   */
+  restored?: boolean;
   onClose: () => void;
 }
 
 /**
- * The end of a fight or an encounter: the last round played back, then how it ended, what the party defeated and
- * what that's worth, what the slain left behind, and who fell.
+ * The end of a fight or an encounter: the last round played back, unless the battle board already played it, then
+ * how it ended, what the party defeated and what that's worth, what the slain left behind, and who fell.
  */
-export function Aftermath({ endRevision, afterSeq, onClose }: AftermathProps) {
+export function Aftermath({
+  endRevision,
+  afterSeq,
+  played = false,
+  fromHeight = null,
+  restored = false,
+  onClose,
+}: AftermathProps) {
   const feed = useFeed();
   const ctx = useTextContext();
   const people = useCombatPeople();
   const reduce = useReduceMotion();
-  // Below the phone breakpoint the compact lane has no room for stacked tokens, so the track keeps its full height.
+  // Below the phone breakpoint the summary fills the phone battle view, with touch-sized controls.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
+  // The track keeps the battle's lane height, at every width.
+  const laneRows = useLaneRows();
   const mode = useGameMode();
   const revision = useRevision();
+  const here = useHere();
+  const lens = useRefereeLens();
   const accept = useCallback((entry: GameEntry) => entry.revision === endRevision, [endRevision]);
-  const playback = usePlayback({ afterSeq, accept });
+  const playback = usePlayback(
+    played ? { afterSeq, accept, history: true, historyFrom: afterSeq } : { afterSeq, accept },
+  );
   // The party panel and the top bar follow the last round while it plays here, and settle when it ends.
   usePublishPlayback(playback, useParty());
-  const end = feed.find((e) => e.kind === 'game' && e.revision === endRevision && e.seq > afterSeq);
+  // Once played, the last entry is the history the summary starts from, at `afterSeq` itself.
+  const end = feed.find(
+    (e) => e.kind === 'game' && e.revision === endRevision && (played ? e.seq >= afterSeq : e.seq > afterSeq),
+  );
   const summary = useMemo(() => {
     if (!end) return null;
     const fight = fightEvents(feed, end.seq, ctx);
@@ -65,42 +99,81 @@ export function Aftermath({ endRevision, afterSeq, onClose }: AftermathProps) {
     else if (revision !== null && revision >= endRevision + 4) onClose();
   }, [mode, revision, endRevision, onClose]);
 
+  // Esc closes the summary only on a fresh key press: not a held key's repeats, and not the press that skipped the
+  // last round's playback and brought the summary up.
+  const mountedAt = useRef(Infinity);
+  useEffect(() => {
+    mountedAt.current = performance.now();
+  }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !playback.playing) onClose();
+      if (event.key !== 'Escape' || event.repeat || event.timeStamp < mountedAt.current) return;
+      if (!playback.playing) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, playback.playing]);
 
+  // The summary's height changes smoothly from the board's, which it replaces in the same place.
+  const [minHeight, setMinHeight] = useState<number | null>(fromHeight);
+  useEffect(() => {
+    if (minHeight === null) return;
+    const frame = requestAnimationFrame(() => setMinHeight(null));
+    return () => cancelAnimationFrame(frame);
+  }, [minHeight]);
+
+  // The title goes into its live region after the summary mounts, so a screen reader announces it once.
+  const title = useRef<HTMLHeadingElement>(null);
+  const titleText = summary?.title ?? '';
+  useLayoutEffect(() => {
+    if (title.current) title.current.textContent = titleText;
+  }, [titleText]);
+
   if (summary === null) return null;
-  const xp = xpSentence(summary);
+  const xp = xpSentence(summary, { referee: lens });
   const good = summary.outcome === 'victory' || summary.outcome === 'parley' || summary.outcome === 'turned';
+  // At rest, the track shows how the fight ended, from the last round's final beat.
+  const rest = playback.last;
+  const track = playback.track ?? (rest ? (rest.states.at(-1) ?? rest.start) : null);
+  // The pick up row lists the pile, so the facts leave out what was left behind.
+  const pileShown = here?.pile != null;
   return (
-    <section className={cx(styles.board, styles.aftermath)} aria-label={summary.title} role="region">
+    <section
+      className={cx(
+        styles.board,
+        styles.aftermath,
+        phone && styles.boardFull,
+        !reduce && !phone && styles.aftermathResize,
+      )}
+      style={minHeight !== null ? { minHeight: `${minHeight}px` } : undefined}
+      aria-label={summary.title}
+      role="region"
+    >
       <header className={cx(styles.boardHead, styles.headKeepClose)}>
         <div className={styles.boardTitle}>
           <Icon name={good ? 'flag' : summary.outcome === 'defeat' ? 'skull' : 'footprints'} size={18} />
-          <h2 className={styles.heading}>{summary.title}</h2>
+          <div className={styles.aftermathTitle} aria-live="polite" aria-atomic="true">
+            <h2 ref={title} className={styles.heading} />
+          </div>
           {summary.rounds > 0 && (
             <Badge tone="neutral">
               {summary.rounds} {summary.rounds === 1 ? 'round' : 'rounds'}
             </Badge>
           )}
         </div>
-        <Button size="sm" variant="ghost" icon="close" shortcut="Esc" onClick={onClose}>
+        <Button size={phone ? 'md' : 'sm'} variant="ghost" icon="close" shortcut="Esc" onClick={onClose}>
           Close
         </Button>
       </header>
-      {playback.track && (
+      {track && (
         <RangeTrack
-          track={playback.track}
+          track={track}
           colors={people.colors}
           focus={playback.beat?.focus}
           pops={playback.beat?.pops}
           popKey={playback.current ? `${playback.current.seq}-${playback.beatIndex}` : undefined}
           animate={!reduce}
-          compact={!phone}
+          laneRows={laneRows}
         />
       )}
       {playback.playing ? (
@@ -121,7 +194,7 @@ export function Aftermath({ endRevision, afterSeq, onClose }: AftermathProps) {
                 <dd>{xp}</dd>
               </div>
             )}
-            {summary.loot.length > 0 && (
+            {summary.loot.length > 0 && !pileShown && (
               <div className={styles.fact}>
                 <dt>Left behind</dt>
                 <dd>{capitalize(joinList(summary.loot))}.</dd>
@@ -136,23 +209,49 @@ export function Aftermath({ endRevision, afterSeq, onClose }: AftermathProps) {
           </dl>
           <PickUp />
           {playback.last && playback.last.beats.length > 0 && (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="rotate"
-              tooltip={
-                summary.rounds > 0
-                  ? 'Play the last round again, then return to this summary'
-                  : 'Play how the encounter ended again, then return to this summary'
-              }
-              onClick={playback.replay}
-            >
-              {summary.rounds > 0 ? 'Replay last round' : 'Replay encounter'}
-            </Button>
+            <ReplayButton rounds={summary.rounds} restored={restored} onClick={playback.replay} />
           )}
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * The summary's Replay, which takes focus when focus was lost as the summary appeared: when the playback controls
+ * or the action bar's Skip playback had it, or it was on the page body (E-19). A summary restored after a reload
+ * takes focus only from the strip's controls.
+ */
+function ReplayButton({
+  rounds,
+  restored,
+  onClick,
+}: {
+  rounds: number;
+  restored: boolean;
+  onClick: () => void;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    const claimed = claimStripFocus();
+    if ((claimed || !restored) && (active === null || active === document.body)) button.current?.focus();
+  }, [restored]);
+  return (
+    <Button
+      ref={button}
+      size="sm"
+      variant="ghost"
+      icon="rotate"
+      tooltip={
+        rounds > 0
+          ? 'Play the last round again, then return to this summary'
+          : 'Play how the encounter ended again, then return to this summary'
+      }
+      onClick={onClick}
+    >
+      {rounds > 0 ? 'Replay last round' : 'Replay encounter'}
+    </Button>
   );
 }
 
@@ -323,18 +422,107 @@ export function closeAftermath(): void {
 
 /**
  * Shows the aftermath in the shell's after-fight slot, when the battle board or the encounter panel unmounts at
- * the end of a fight.
+ * the end of a fight, or when a browser opens the table just after a battle ended.
  *
  * @param store - The table store, to read the revision the fight ended at and the feed so far.
+ * @param options.played - Whether the last round has already played here, or can't be known to have, so the summary
+ *   starts at rest. The battle board passes it, because it played the round before it unmounted.
+ * @param options.fromHeight - The height of the board the summary replaces, in pixels.
+ * @param options.endRevision - The revision the fight ended at, when the game may have moved on since, as when
+ *   someone acts while this browser still plays the last round. Defaults to the game's revision.
+ * @param options.restored - Whether the browser opened the table after the battle ended.
  */
-export function showAftermath(store: TableStore): void {
+export function showAftermath(
+  store: TableStore,
+  options: {
+    played?: boolean;
+    fromHeight?: number | null;
+    endRevision?: number | null;
+    restored?: boolean;
+  } = {},
+): void {
   const state = store.getState();
-  const endRevision = state.game?.revision;
+  const endRevision = options.endRevision ?? state.game?.revision;
   if (endRevision === undefined) return;
-  const afterSeq = state.feed.filter((e) => e.kind === 'game' && e.revision < endRevision).at(-1)?.seq ?? 0;
+  const games = state.feed.filter((e) => e.kind === 'game');
+  const afterSeq = options.played
+    ? (games.filter((e) => e.revision === endRevision).at(-1)?.seq ?? 0)
+    : (games.filter((e) => e.revision < endRevision).at(-1)?.seq ?? 0);
   useCombatStage
     .getState()
     .showAftermath(
-      <Aftermath key={endRevision} endRevision={endRevision} afterSeq={afterSeq} onClose={closeAftermath} />,
+      <Aftermath
+        key={endRevision}
+        endRevision={endRevision}
+        afterSeq={afterSeq}
+        played={options.played ?? false}
+        fromHeight={options.fromHeight ?? null}
+        restored={options.restored ?? false}
+        onClose={closeAftermath}
+      />,
     );
+}
+
+/**
+ * Whether the game's newest entry ended a battle and nothing has happened since, so a browser that opens the table
+ * now shows the fight's summary at rest.
+ *
+ * @param state - The table store's state.
+ */
+export function battleJustEnded(state: ReturnType<TableStore['getState']>): boolean {
+  const game = state.game;
+  if (!game || (game.mode !== 'exploring' && game.mode !== 'town')) return false;
+  const newest = state.feed.filter((e) => e.kind === 'game').at(-1);
+  return (
+    newest !== undefined &&
+    newest.kind === 'game' &&
+    newest.revision === game.revision &&
+    newest.events.some((e) => e.event_type === 'battle_ended')
+  );
+}
+
+/** The longest a reload waits for the battle as it stood before it shows the summary without a track, in ms. */
+export const BATTLE_END_WAIT_MS = 1500;
+
+/**
+ * Shows the summary of a battle that ended just before this browser opened the table, at rest, with the last round
+ * ready to replay. It checks once, when the table's game and feed first arrive. The server holds the battle as it
+ * stood before the last round, so the summary's track plays the round's events from there, as it does in a
+ * browser that watched the battle. When the server no longer holds it, as after a restart, the summary shows no
+ * track, because nothing else states where everyone stood. Renders nothing.
+ */
+export function RestoreAftermath() {
+  const store = useTableStoreApi();
+  const game = useGame();
+  const feed = useFeed();
+  const checked = useRef(false);
+  const ready = game !== null && feed.length > 0;
+  useEffect(() => {
+    if (!ready || checked.current) return;
+    checked.current = true;
+    if (!battleJustEnded(store.getState())) return;
+    const tableId = store.getState().tableId;
+    const show = () => {
+      if (useCombatStage.getState().aftermath === null && battleJustEnded(store.getState()))
+        showAftermath(store, { played: true, restored: true });
+    };
+    // A request that hangs never holds the summary back: past the wait, it shows without a track.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), BATTLE_END_WAIT_MS);
+    });
+    Promise.race([getApi().getBattleEnd(tableId), timeout])
+      .then((end) => {
+        if (end !== null && end.end_revision === store.getState().game?.revision)
+          recordSnapshot({ tableId, revision: end.revision, encounter: end.encounter, party: end.party });
+      })
+      .catch(() => {
+        // Without the battle as it stood, the summary shows everything but the track.
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        show();
+      });
+  }, [ready, store]);
+  return null;
 }

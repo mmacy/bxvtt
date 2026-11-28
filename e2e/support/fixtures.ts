@@ -27,7 +27,17 @@ export interface PersonOptions {
    * The combat playback speed stored in the browser. Defaults to `fastest`, so a spec that isn't about playback
    * spends as little time on it as a player who chose the fastest speed. A spec about playback passes `normal`.
    */
-  playbackSpeed?: 'slow' | 'normal' | 'fast' | 'fastest';
+  playbackSpeed?: 'slowest' | 'slow' | 'normal' | 'fast' | 'fastest';
+  /**
+   * Whether each battle round starts paused on its first beat, as it does by default in a new browser. Defaults to
+   * `false`, so rounds play by themselves; a spec about the paused start passes `true`.
+   */
+  startPaused?: boolean;
+  /**
+   * The battle board's "Suggest actions" setting stored in the browser. Defaults to `true`, so a spec that drives a
+   * fight through each row's one-click action has one in round 1. A spec about the default passes `false`.
+   */
+  suggestActions?: boolean;
 }
 
 /** One person at the table: a user, an SDK client, and a browser. */
@@ -185,7 +195,11 @@ async function newActor(browser: Browser, name: string, options: PersonOptions):
           localStorage: [
             {
               name: 'bxvtt.preferences',
-              value: JSON.stringify({ playbackSpeed: options.playbackSpeed ?? 'fastest' }),
+              value: JSON.stringify({
+                playbackSpeed: options.playbackSpeed ?? 'fastest',
+                startPaused: options.startPaused ?? false,
+                suggestActions: options.suggestActions ?? true,
+              }),
             },
             ...(user !== null && token !== null
               ? [{ name: 'bxvtt.identity', value: JSON.stringify({ token, user }) }]

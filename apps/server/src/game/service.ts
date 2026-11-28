@@ -892,6 +892,7 @@ export class GameService {
    */
   async afterAcceptedLocked(live: LiveGame, outcome: CommandOutcome, meta: CommandMeta): Promise<void> {
     const previous = live.view;
+    const previousRevision = live.revision;
     live.revision = outcome.revision;
     live.mode = outcome.mode;
     live.ended = outcome.ended;
@@ -960,7 +961,7 @@ export class GameService {
         xp_gained: xpGained,
       },
     });
-    this.battle.afterAcceptedLocked(live);
+    this.battle.afterAcceptedLocked(live, { view: previous, revision: previousRevision });
     await this.saves.autosaveAfterLocked(live, previous);
     await this.pushStateLocked(live.tableId);
     await this.battle.pushLocked(live.tableId);

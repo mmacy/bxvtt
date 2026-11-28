@@ -17,6 +17,7 @@ import {
   type DockTabId,
 } from '@/app';
 import { Dock, ErrorBoundary, TableLayout, type DockTab } from '@/ui';
+import { usePhoneBattleView } from '@/features/combat';
 import { FeedPanel } from '@/features/feed';
 import { JournalPanel } from '@/features/journal';
 import { SavesDialog } from '@/features/referee';
@@ -192,6 +193,7 @@ export function PlayShell() {
   const tab: DockTabId = storedTab === 'referee' && !lens ? 'party' : storedTab;
   const unread = useUnreadFeed(tab === 'feed' && !dockCollapsed);
   const ended = mode === 'game_over' || mode === 'victory';
+  const phoneBattle = usePhoneBattleView(mode);
   const inDungeon = location?.kind === 'dungeon';
   const selectTab = (next: string) => {
     if (next === 'party' || next === 'feed' || next === 'journal' || next === 'referee') {
@@ -233,7 +235,8 @@ export function PlayShell() {
     <ShownModeProvider mode={mode}>
       <TableLayout
         topBar={<ShellTopBar />}
-        toolRail={<MapToolRail mapTools={inDungeon && !ended} />}
+        // The phone battle view covers the stage, and the map tools have nothing to act on.
+        toolRail={phoneBattle ? undefined : <MapToolRail mapTools={inDungeon && !ended} />}
         stage={panel('The stage', <Stage />)}
         dock={<Dock aria-label="Table panels" tabs={tabs} value={tab} onValueChange={selectTab} />}
         dockLabel="Table panels"

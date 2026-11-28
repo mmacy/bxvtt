@@ -14,6 +14,12 @@ interface CombatUiState {
   /** Whether the referee's monster list and tools are open. */
   refereeOpen: boolean;
   setRefereeOpen: (open: boolean) => void;
+  /** Whether the phone battle view is hidden so the player can look at the map. */
+  mapShown: boolean;
+  setMapShown: (shown: boolean) => void;
+  /** The beat on screen and the round's number of beats, while a round plays back on the board, or `null`. */
+  beatOf: { index: number; total: number } | null;
+  setBeatOf: (beatOf: { index: number; total: number } | null) => void;
   /** Whether a round is playing back, and how to skip it. */
   playing: boolean;
   skip: (() => void) | null;
@@ -27,6 +33,13 @@ export const useCombatUi = create<CombatUiState>()((set) => ({
   setCollapsed: (collapsed) => set({ collapsed }),
   refereeOpen: false,
   setRefereeOpen: (refereeOpen) => set({ refereeOpen }),
+  mapShown: false,
+  setMapShown: (mapShown) => set({ mapShown }),
+  beatOf: null,
+  setBeatOf: (beatOf) =>
+    set((state) =>
+      state.beatOf?.index === beatOf?.index && state.beatOf?.total === beatOf?.total ? state : { beatOf },
+    ),
   playing: false,
   skip: null,
   setPlayback: (playing, skip) => set({ playing, skip }),
@@ -34,5 +47,13 @@ export const useCombatUi = create<CombatUiState>()((set) => ({
 
 /** Resets the shared state. Tests call it between cases. */
 export function resetCombatUi(): void {
-  useCombatUi.setState({ composing: null, collapsed: false, refereeOpen: false, playing: false, skip: null });
+  useCombatUi.setState({
+    composing: null,
+    collapsed: false,
+    refereeOpen: false,
+    mapShown: false,
+    beatOf: null,
+    playing: false,
+    skip: null,
+  });
 }

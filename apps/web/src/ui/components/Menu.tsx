@@ -28,6 +28,8 @@ export type MenuEntry =
       checked: boolean;
       onCheckedChange: (checked: boolean) => void;
       disabled?: boolean;
+      /** Why the item can't be changed, shown under its label while `disabled` is true. Its check mark stays. */
+      disabledReason?: string | null;
     }
   | { type: 'separator' }
   | { type: 'label'; label: string }
@@ -54,6 +56,8 @@ interface MenuParts {
       'aria-keyshortcuts'?: string;
       'aria-disabled'?: boolean;
       'aria-describedby'?: string;
+      'aria-checked'?: boolean;
+      role?: string;
       'data-disabled'?: string;
     }
   >;
@@ -79,17 +83,21 @@ function UnavailableItem({
   icon,
   reason,
   danger,
+  checked,
 }: {
   parts: MenuParts;
   label: string;
   icon?: IconName;
   reason: string;
   danger?: boolean;
+  /** For a checkbox item, whether it is checked, so it keeps its role and state. */
+  checked?: boolean;
 }) {
   const reasonId = useId();
   return (
     <parts.Item
       className={cx(styles.item, styles.unavailable, danger && styles.danger)}
+      {...(checked === undefined ? {} : { role: 'menuitemcheckbox', 'aria-checked': checked })}
       aria-disabled={true}
       data-disabled=""
       aria-describedby={reasonId}
@@ -123,6 +131,18 @@ function renderEntries(entries: MenuEntry[], parts: MenuParts): ReactNode {
           icon={entry.icon}
           reason={entry.disabledReason}
           danger={entry.type !== 'submenu' && entry.danger}
+        />
+      );
+    }
+    if (entry.type === 'checkbox' && entry.disabled && entry.disabledReason) {
+      return (
+        <UnavailableItem
+          key={key}
+          parts={parts}
+          label={entry.label}
+          icon={entry.checked ? 'check' : undefined}
+          checked={entry.checked}
+          reason={entry.disabledReason}
         />
       );
     }

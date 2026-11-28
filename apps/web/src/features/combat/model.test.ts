@@ -16,7 +16,6 @@ import {
   memberGear,
   nearestGroup,
   refusalTexts,
-  repeatProblem,
   usableItems,
 } from './model';
 
@@ -115,6 +114,40 @@ describe('nearestGroup', () => {
 });
 
 describe('describeDeclaration', () => {
+  it('starts every move and attack with "Close in and", and a move alone with "Close in on"', () => {
+    const ctx = contextFromPlayerView(battle().view);
+    const weapon = (id: string, name: string, melee: boolean, thrown: boolean) => ({
+      id,
+      name,
+      melee,
+      missile: true,
+      reload: false,
+      thrown,
+      improvised: false,
+    });
+    const gear = {
+      wielded: [weapon('dagger', 'a dagger', true, true), weapon('short_bow', 'a short bow', false, false)],
+      items: [],
+    };
+    const attack = (body: Partial<DeclarationBody>, kind: 'melee' | 'missile' | null = null) =>
+      describeDeclaration({ action: 'attack', target_group_id: 'group-0001', ...body }, ctx, gear, kind);
+    expect(attack({ weapon_id: 'dagger' }, 'melee')).toBe('Attack the goblins with a dagger');
+    expect(attack({ weapon_id: 'dagger' }, 'missile')).toBe('Throw a dagger at the goblins');
+    expect(attack({ weapon_id: 'dagger', move: 'close' }, 'missile')).toBe(
+      'Close in and throw a dagger at the goblins',
+    );
+    expect(attack({ weapon_id: 'dagger', move: 'close' }, 'melee')).toBe(
+      'Close in and attack the goblins with a dagger',
+    );
+    // Without bxapi's answer, a weapon that is only a missile weapon still shoots.
+    expect(attack({ weapon_id: 'short_bow' })).toBe('Shoot at the goblins with a short bow');
+    expect(attack({ move: 'close', back_stab: true })).toBe('Close in and back-stab the goblins');
+    expect(attack({ back_stab: true })).toBe('Back-stab the goblins');
+    expect(describeDeclaration({ action: 'move', move: 'close', target_group_id: 'group-0001' }, ctx)).toBe(
+      'Close in on the goblins',
+    );
+  });
+
   it('names a hide as the button the player pressed', () => {
     const ctx = contextFromPlayerView(battle().view);
     expect(describeDeclaration({ action: 'hide' }, ctx)).toBe('Hide in shadows');
@@ -129,7 +162,7 @@ describe('describeDeclaration', () => {
     const { view } = battle();
     const ctx = contextFromPlayerView(view);
     expect(describeDeclaration({ action: 'attack', target_group_id: 'group-0001', move: 'close' }, ctx)).toBe(
-      'Attack the goblins, closing in',
+      'Close in and attack the goblins',
     );
     expect(describeDeclaration({ action: 'move', move: 'fighting_withdrawal' }, ctx)).toBe(
       'Fighting withdrawal',
@@ -162,25 +195,6 @@ describe('describeDeclaration', () => {
         gear,
       ),
     ).toBe('Give Wren a potion to drink');
-  });
-});
-
-describe('repeatProblem', () => {
-  it('refuses to repeat an attack on a group that fled', () => {
-    const { view, encounter, party } = battle();
-    const ctx = contextFromPlayerView(view);
-    const brenna = member(party, 'Brenna');
-    const fled = withGroup(encounter, { fled: true });
-    expect(
-      repeatProblem(
-        { action: 'attack', target_group_id: 'group-0001' },
-        brenna,
-        fled,
-        memberGear(brenna, ctx),
-        ctx,
-      ),
-    ).toBe('The goblins have escaped.');
-    expect(repeatProblem({ action: 'hold' }, brenna, fled, memberGear(brenna, ctx), ctx)).toBeNull();
   });
 });
 
@@ -281,23 +295,6 @@ describe('monster targets by ID', () => {
     expect(
       describeDeclaration({ action: 'cast', spell_id: 'magic_missile', targets: ['monster-0002'] }, ctx),
     ).toBe('Cast Magic Missile at Goblin 2');
-  });
-});
-
-describe('repeating last round after the situation changed', () => {
-  it('repeats an attack wherever the member stands, and leaves the reach to the preview', () => {
-    const { view, encounter, party } = battle();
-    const ctx = contextFromPlayerView(view);
-    const brenna = { ...member(party, 'Brenna'), encounter_rate_feet: 40 };
-    expect(
-      repeatProblem(
-        { action: 'attack', target_group_id: 'group-0001' },
-        brenna,
-        encounter,
-        memberGear(brenna, ctx),
-        ctx,
-      ),
-    ).toBeNull();
   });
 });
 

@@ -1,7 +1,7 @@
 import type { EncounterView, MemberView } from '@bxvtt/shared/bxapi';
 import type { DeclarationBody, DeclarationsState, GameEntry } from '@bxvtt/shared/protocol';
 import { conditionLabel, joinList, memberName, type TextContext } from '@bxvtt/shared/text';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   battleRound,
   tokenClass,
@@ -13,6 +13,7 @@ import {
   useFeed,
   useIsYours,
   useParty,
+  usePreferences,
   useReduceMotion,
   useRefereeLens,
   useRevision,
@@ -31,6 +32,7 @@ import {
   Button,
   ConfirmDialog,
   cx,
+  DropdownMenu,
   HpBar,
   Icon,
   IconButton,
@@ -41,7 +43,8 @@ import {
 import { showAftermath } from './Aftermath';
 import { memberCasts } from './casting';
 import { Composer } from './Composer';
-import { previousDeclaration, recordSnapshot, rememberDeclarations, useCombatMemory } from './memory';
+import { distanceLine, useLaneRows } from './lane';
+import { recordSnapshot, rememberDeclarations, useCombatMemory } from './memory';
 import {
   declarationBody,
   describeDeclaration,
@@ -51,20 +54,20 @@ import {
   blockingMembers,
   ROUND_REFUSED_REASON,
   refusalTexts,
-  repeatProblem,
   stealthLists,
   currentProjection,
   type MemberGear,
 } from './model';
 import { useCombatPeople, type CombatPeople } from './people';
+import { useViewportWidth } from './phoneView';
 import { PlaybackStrip } from './PlaybackStrip';
 import { trackFromView, type TrackMember } from './playback';
 import {
   quickCandidates,
   useQuickActions,
+  type OfferInput,
   type QuickAction,
   type QuickAnswer,
-  type QuickCandidate,
 } from './quick';
 import { RangeTrack } from './RangeTrack';
 import { MonsterRoster, RefereeActions } from './RefereeTools';
@@ -90,9 +93,9 @@ function isRound(entry: GameEntry): boolean {
 export type { QuickAction } from './quick';
 
 /**
- * Each quick action for the members this user declares for and who haven't declared, and whether bxapi's answer
- * for the current state is still out. The board and the action bar build the same lists, so they share one set of
- * preview requests.
+ * Each offer for the members this user declares for and who haven't declared, and whether bxapi's answer for the
+ * current state is still out: last round's action, or a suggestion when this browser's "Suggest actions" setting is
+ * on. The board and the action bar build the same lists, so they share one set of preview requests.
  *
  * @param enabled - Whether to ask, such as not once the battle has ended.
  */
@@ -103,9 +106,10 @@ export function useBattleQuickActions(enabled: boolean): QuickAnswer {
   const revision = useRevision();
   const ctx = useTextContext();
   const people = useCombatPeople();
+  const suggest = usePreferences((s) => s.suggestActions);
   const projection = currentProjection(declarations, revision);
   const { lists, gear } = useMemo(() => {
-    const result: Record<string, QuickCandidate[]> = {};
+    const result: Record<string, OfferInput> = {};
     const gearOf: Record<string, MemberGear> = {};
     if (encounter === null) return { lists: result, gear: gearOf };
     const declared = declarations?.declared ?? [];
@@ -117,15 +121,22 @@ export function useBattleQuickActions(enabled: boolean): QuickAnswer {
         !people.isMine(member.id)
       )
         continue;
+      const previous = declarations?.previous?.[member.id] ?? null;
+      if (previous === null && !suggest) continue;
       const gear = memberGear(member, ctx);
       gearOf[member.id] = gear;
-      result[member.id] = quickCandidates(member, encounter, gear, {
-        casts: memberCasts(member),
-        canBackStab: backStab.includes(member.id),
-      });
+      result[member.id] = {
+        previous,
+        suggestions: suggest
+          ? quickCandidates(member, encounter, gear, {
+              casts: memberCasts(member),
+              canBackStab: backStab.includes(member.id),
+            })
+          : null,
+      };
     }
     return { lists: result, gear: gearOf };
-  }, [encounter, party, declarations, projection, people, ctx]);
+  }, [encounter, party, declarations, projection, people, ctx, suggest]);
   const state = `${revision ?? ''}|${JSON.stringify(declarations?.declarations ?? {})}`;
   return useQuickActions(lists, gear, ctx, state, enabled && encounter !== null);
 }
@@ -139,11 +150,22 @@ export const QUICK_ICONS: Record<QuickAction['kind'], IconName> = {
   hold: 'pause',
 };
 
-/** What the quick action's button does, for its tooltip: declare the choice, or open the member's spells. */
+/**
+ * What the offer's button does, for its tooltip: declare last round's action again, declare the suggestion, or open
+ * the member's spells. A "Close in on" suggestion that takes the place of a refused close and attack gives bxapi's
+ * reason instead.
+ */
 export function quickTooltip(quick: QuickAction, name: string): string {
+  if (quick.source === 'previous') return `Declare last round's action again for ${name}`;
+  if (quick.note) return quick.note;
   return quick.body
     ? `Declare this for ${name}, and change it any time before the round resolves`
     : `Open ${name}'s spells to choose one to declare`;
+}
+
+/** The icon of an offer's button: the repeat icon for last round's action, and the action's icon otherwise. */
+export function offerIcon(quick: QuickAction): IconName {
+  return quick.source === 'previous' ? 'rotate' : QUICK_ICONS[quick.kind];
 }
 
 /** The tooltip of a control that repeats last round's declarations, naming the members it declares for. */
@@ -151,27 +173,25 @@ export function repeatTooltip(repeatable: ReadonlyArray<{ memberId: string }>, c
   return `Repeat last round's actions for ${joinList(repeatable.map((r) => memberName(r.memberId, ctx)))}`;
 }
 
-/** Repeats last round's declaration for each of the given members that has one and still fits. */
-export function useRepeatLastRound(): {
+/**
+ * Repeats last round's action for each of the given members whose offer is last round's action and bxapi accepts
+ * it, from the offers {@link useBattleQuickActions} picked.
+ *
+ * @param quicks - The offers, by member.
+ */
+export function useRepeatLastRound(quicks: QuickAnswer): {
   candidates: (memberIds: readonly string[]) => Array<{ memberId: string; body: DeclarationBody }>;
   run: (memberIds: readonly string[]) => Promise<void>;
 } {
-  const tableId = useTableId();
-  const encounter = useEncounter();
-  const party = useParty();
-  const declarations = useDeclarations();
-  const memory = useCombatMemory((s) => s.declarations);
-  const ctx = useTextContext();
   const { declare } = useSendDeclaration();
-  const round = declarations?.round ?? 0;
   const candidates = (memberIds: readonly string[]) =>
-    memberIds.flatMap((memberId) => {
-      const member = party.find((m) => m.id === memberId);
-      const body = previousDeclaration(memory, tableId, memberId, round);
-      if (!member || !body || !encounter?.declarers.includes(memberId)) return [];
-      if (repeatProblem(body, member, encounter, memberGear(member, ctx), ctx) !== null) return [];
-      return [{ memberId, body }];
-    });
+    quicks.pending
+      ? []
+      : memberIds.flatMap((memberId) => {
+          const offer = quicks.actions?.[memberId];
+          if (!offer || offer.source !== 'previous' || offer.refused || !offer.body) return [];
+          return [{ memberId, body: offer.body }];
+        });
   const run = async (memberIds: readonly string[]) => {
     for (const { memberId, body } of candidates(memberIds)) await declare(memberId, body);
   };
@@ -179,18 +199,26 @@ export function useRepeatLastRound(): {
 }
 
 /**
+ * The longest a round's playback waits for the next round's declarations after its feed entry and game state have
+ * arrived, in milliseconds. They normally follow at once, so a longer wait means they were lost.
+ */
+export const DECLARATIONS_WAIT_MS = 2000;
+
+/**
  * The battle overlay: the range track, each member's declaration for the round, who the table waits for, the
  * resolve control, and the playback of each resolved round.
  */
 export function BattleBoard() {
-  const liveEncounter = useEncounter();
+  const viewEncounter = useEncounter();
+  // The battle, while one runs. A pursuit after the party flees is an encounter, not a battle.
+  const liveEncounter = viewEncounter?.in_battle ? viewEncounter : null;
   const tableId = useTableId();
-  // When the round that ends the game resolves, the view has no encounter any more, but the shell keeps the board
-  // on screen while that round plays back. The board then shows the encounter as it last stood.
+  // When the round that ends the battle resolves, the view has no battle any more, but the shell keeps the board
+  // on screen while that round plays back. The board then shows the battle as it last stood.
   const lastEncounter = useCombatMemory(
     (s) =>
-      s.snapshots.filter((snap) => snap.tableId === tableId && snap.encounter !== null).at(-1)?.encounter ??
-      null,
+      s.snapshots.filter((snap) => snap.tableId === tableId && snap.encounter?.in_battle === true).at(-1)
+        ?.encounter ?? null,
   );
   const encounter = liveEncounter ?? lastEncounter;
   const party = useParty();
@@ -230,12 +258,16 @@ export function BattleBoard() {
     if (revision !== null) recordSnapshot({ tableId, revision, encounter: liveEncounter, party });
   }, [tableId, revision, liveEncounter, party]);
 
+  // The playback of a round reads which group each member aimed at. Last round's declarations come from the server,
+  // so a reload still has them.
   useEffect(() => {
     if (!declarations?.active) return;
+    const round = declarations.round ?? 0;
+    if (declarations.previous) rememberDeclarations(tableId, round - 1, declarations.previous);
     const bodies: Record<string, DeclarationBody> = {};
     for (const [memberId, declaration] of Object.entries(declarations.declarations))
       bodies[memberId] = declarationBody(declaration);
-    rememberDeclarations(tableId, declarations.round ?? 0, bodies);
+    rememberDeclarations(tableId, round, bodies);
   }, [declarations, tableId]);
 
   const feed = useFeed();
@@ -246,21 +278,119 @@ export function BattleBoard() {
         .at(-1)?.seq ?? 0,
     [feed],
   );
-  const playback = usePlayback({ accept: isRound, history: true, historyFrom: battleStart });
+  const startPaused = usePreferences((s) => s.startPaused);
+  // The server sends a round's feed entry, then the game state it produced, then the next round's declarations.
+  // The round starts playing only once all three are here, so the board changes once, in one render, when the
+  // result arrives: the footer shows the next round, or in the last round the rows lose their controls and the
+  // footer goes, in the same render as the first beat.
+  // A declaration saved just before the round resolved can answer with an older state afterwards, so the board
+  // waits for the newest revision the declarations have reached, and a round that started never stops.
+  const declaredAt = declarations?.active ? declarations.revision : null;
+  const [declaredHigh, setDeclaredHigh] = useState(declaredAt);
+  if (declaredAt !== null && (declaredHigh === null || declaredAt > declaredHigh))
+    setDeclaredHigh(declaredAt);
+  // Declarations that never come, as when their push fails, hold the round back only briefly.
+  useEffect(() => {
+    if (declaredAt === null || revision === null || (declaredHigh ?? 0) >= revision) return;
+    const timer = setTimeout(() => setDeclaredHigh(revision), DECLARATIONS_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [declaredAt, declaredHigh, revision]);
+  const waitForDeclarations = declaredAt !== null;
+  const accept = useCallback(
+    (entry: GameEntry) =>
+      isRound(entry) &&
+      (revision === null || entry.revision <= revision) &&
+      (!waitForDeclarations || entry.revision <= (declaredHigh ?? 0)),
+    [revision, waitForDeclarations, declaredHigh],
+  );
+  const playback = usePlayback({
+    accept,
+    history: true,
+    historyFrom: battleStart,
+    pauseNew: startPaused,
+  });
   useEffect(() => {
     setPlayback(playback.playing, playback.playing ? playback.skip : null);
   }, [playback.playing, playback.skip, setPlayback]);
   useEffect(() => () => setPlayback(false, null), [setPlayback]);
+  // The beat count, for Back to the battle while a phone player looks at the map.
+  const setBeatOf = useCombatUi((s) => s.setBeatOf);
+  const beatTotal = playback.current?.beats.length ?? 0;
+  const beatPlaying = playback.current !== null;
+  const beatIndex = playback.beatIndex;
+  useEffect(() => {
+    setBeatOf(beatPlaying ? { index: beatIndex + 1, total: beatTotal } : null);
+  }, [beatPlaying, beatIndex, beatTotal, setBeatOf]);
+  useEffect(
+    () => () => {
+      setBeatOf(null);
+      useCombatUi.getState().setMapShown(false);
+    },
+    [setBeatOf],
+  );
   // The shell holds its end screen, the top bar shows the playing round, and the party panel follows the beats.
   usePublishPlayback(playback, party);
 
-  // When the fight ends, the shell unmounts this board. The aftermath plays the last round and sums up the fight
-  // in the same place over the map.
+  // While a round plays back, and while the last round of a battle that has ended plays, the board never gets
+  // shorter than it was at rest before the round, so its top edge doesn't move when the result arrives, between
+  // beats, or when the rows lose their controls and the footer goes in the last round. The render that brings the
+  // result has already changed the board, so the height comes from the last render at rest. Collapse, Expand, and
+  // opening or closing a composer are the player's own changes, so the board follows them. The shell unmounts
+  // the board once this viewer's playback of the last round ends.
+  const board = useRef<HTMLDivElement>(null);
+  const restHeight = useRef<number | null>(null);
+  const held = useRef<{ height: number; key: string } | null>(null);
+  const endHeight = useRef<number | null>(null);
+  // The revision the battle ended at. Someone may act before this viewer's playback ends, and the summary is of
+  // the battle, not of that command.
+  const endRevision = useRef<number | null>(null);
+  const ended = liveEncounter === null;
+  // A new window width, as when a phone rotates, lays the board out anew, so the held height goes with it.
+  const viewportWidth = useViewportWidth();
+  const holdKey = `${String(collapsed)}|${composing ?? ''}|${viewportWidth}`;
+  useLayoutEffect(() => {
+    const node = board.current;
+    if (!node) return;
+    if (!playback.playing && !ended) {
+      node.style.minHeight = '';
+      held.current = null;
+      restHeight.current = node.getBoundingClientRect().height;
+      return;
+    }
+    if (held.current !== null && held.current.key !== holdKey) {
+      node.style.minHeight = '';
+      held.current = null;
+      restHeight.current = null;
+    }
+    const height = Math.max(
+      held.current?.height ?? restHeight.current ?? 0,
+      node.getBoundingClientRect().height,
+    );
+    held.current = { height, key: holdKey };
+    node.style.minHeight = `${height}px`;
+    if (ended) endHeight.current = height;
+  });
+  useLayoutEffect(() => {
+    // A pursuit can turn back into a battle while the board is still up, and that battle ends on its own.
+    if (!ended) {
+      endHeight.current = null;
+      endRevision.current = null;
+      return;
+    }
+    if (endRevision.current === null) endRevision.current = store.getState().game?.revision ?? null;
+  }, [ended, store]);
+
+  // When the battle ends and its last round has played, the summary takes the board's place over the map.
   useEffect(
     () => () => {
       useCombatUi.getState().setComposing(null);
       const mode = store.getState().game?.mode;
-      if (mode === 'exploring' || mode === 'town') showAftermath(store);
+      if (mode === 'exploring' || mode === 'town')
+        showAftermath(store, {
+          played: true,
+          fromHeight: endHeight.current,
+          endRevision: endRevision.current,
+        });
     },
     [store],
   );
@@ -275,6 +405,22 @@ export function BattleBoard() {
   // The board asks for the next round's quick actions while a round plays back, so they are ready when it ends. The
   // rows show them only once the playback ends, since until then they show the beat on screen.
   const quicks = useBattleQuickActions(liveEncounter !== null);
+  const laneRows = useLaneRows();
+  const setMapShown = useCombatUi((s) => s.setMapShown);
+  // Back to the battle hands focus back to Map, which the player left the battle view with.
+  const mapShown = useCombatUi((s) => s.mapShown);
+  const mapButton = useRef<HTMLButtonElement>(null);
+  const wasMapShown = useRef(mapShown);
+  useEffect(() => {
+    if (wasMapShown.current && !mapShown) mapButton.current?.focus();
+    wasMapShown.current = mapShown;
+  }, [mapShown]);
+  // On a phone the battle fills the screen, and each round that starts playing scrolls the view to its top, so the
+  // track and the strip show together.
+  const playingSeq = playback.current?.seq ?? null;
+  useEffect(() => {
+    if (phone && playingSeq !== null) board.current?.scrollTo?.({ top: 0 });
+  }, [phone, playingSeq]);
 
   if (encounter === null) return null;
   // The game ended in this round, and the shell keeps the board up while the round plays back.
@@ -288,6 +434,10 @@ export function BattleBoard() {
   const waiting = declarers.filter((id) => !declared.includes(id));
   const mineToDeclare = mine.some((id) => !declared.includes(id));
   const track = playback.track ?? liveTrack;
+  // A phone has no collapsed board: Map takes its place.
+  const folded = collapsed && !phone;
+  // Every control in the phone battle view is at least the medium size, for touch.
+  const size = phone ? 'md' : 'sm';
   const nextUndeclared = (after: string) => {
     const order = mine.filter((id) => !declared.includes(id) && id !== after);
     return order[0] ?? null;
@@ -295,7 +445,8 @@ export function BattleBoard() {
 
   return (
     <div
-      className={cx(styles.board, phone && styles.boardPhone)}
+      ref={board}
+      className={cx(styles.board, phone && styles.boardPhone, phone && styles.boardFull)}
       aria-label={`Battle, round ${round}`}
       role="region"
     >
@@ -303,7 +454,6 @@ export function BattleBoard() {
         <div className={styles.boardTitle}>
           <Icon name="battle" size={18} />
           <h2 className={styles.heading}>Round {round}</h2>
-          {holding && <Badge tone="neutral">Fight over</Badge>}
           {!holding && encounter.party_free_round && (
             <Badge tone="success" icon="flag">
               Free round: the monsters can't act
@@ -315,9 +465,9 @@ export function BattleBoard() {
             </Badge>
           )}
         </div>
-        {lens && (
+        {lens && !holding && (
           <Button
-            size="sm"
+            size={size}
             variant={refereeOpen ? 'secondary' : 'ghost'}
             icon="referee"
             aria-expanded={refereeOpen}
@@ -331,49 +481,68 @@ export function BattleBoard() {
             Monsters
           </Button>
         )}
-        <Button
-          size="sm"
-          variant="ghost"
-          iconEnd={collapsed ? 'chevron-up' : 'chevron-down'}
-          aria-label={collapsed ? 'Expand the battle board' : 'Collapse the battle board'}
-          aria-expanded={!collapsed}
-          // The list is only in the document while the board is expanded, as the kit's disclosures do it.
-          aria-controls={collapsed || holding ? undefined : listId}
-          onClick={() => setCollapsed(!collapsed)}
-        >
-          {collapsed ? 'Expand' : 'Collapse'}
-        </Button>
+        {/* Board options stays during the last round, because a control that goes would give the result away. */}
+        <BoardOptions phone={phone} />
+        {phone ? (
+          <Button ref={mapButton} size="md" variant="ghost" icon="map" onClick={() => setMapShown(true)}>
+            Map
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="ghost"
+            iconEnd={collapsed ? 'chevron-up' : 'chevron-down'}
+            aria-label={collapsed ? 'Expand the battle board' : 'Collapse the battle board'}
+            aria-expanded={!collapsed}
+            // The list is only in the document while the board is expanded, as the kit's disclosures do it.
+            aria-controls={collapsed ? undefined : listId}
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            {collapsed ? 'Expand' : 'Collapse'}
+          </Button>
+        )}
       </header>
 
-      <RangeTrack
-        track={track}
-        colors={people.colors}
-        focus={playback.beat?.focus}
-        pops={playback.beat?.pops}
-        popKey={playback.current ? `${playback.current.seq}-${playback.beatIndex}` : undefined}
-        selected={composing}
-        animate={!reduce}
-        // Below the phone breakpoint the compact lane has no room for its stacked tokens, so the track keeps
-        // its full height, and Collapse hides the rows.
-        compact={collapsed && !phone}
-        planned={playback.track ? null : (projection?.advance_feet ?? null)}
-      />
+      {folded ? (
+        // A short track could fit the formation only by rearranging it, so the collapsed board says where each
+        // group stands instead. The strip announces each beat, so this line stays quiet.
+        <p className={styles.distanceLine} aria-live="off">
+          {distanceLine(track)}
+        </p>
+      ) : (
+        <RangeTrack
+          track={track}
+          colors={people.colors}
+          focus={playback.beat?.focus}
+          pops={playback.beat?.pops}
+          popKey={playback.current ? `${playback.current.seq}-${playback.beatIndex}` : undefined}
+          selected={composing}
+          animate={!reduce}
+          laneRows={laneRows}
+          planned={playback.track ? null : (projection?.advance_feet ?? null)}
+        />
+      )}
 
-      {/* The strip stays while a composer is open, so the last round's result and Replay never leave the board. */}
-      <PlaybackStrip
-        playback={playback}
-        ctx={ctx}
-        idle={
-          // When everyone has declared, the footer says so and what happens next.
-          composing !== null || waiting.length === 0
-            ? null
-            : mineToDeclare
-              ? 'Declare an action for each of your characters.'
-              : 'Waiting for the party to declare.'
-        }
-      />
+      {/* The strip stays while a composer is open, so the last round's result and Replay never leave the board. Its
+          slot keeps one height in every state, even when the strip has nothing to say, so the board never changes
+          size when a round arrives or ends. On a phone, during playback it sticks to the bottom of the view, so the
+          beat stays in sight wherever the player has scrolled. */}
+      <div className={cx(styles.stripSlot, phone && playback.playing && styles.stripStuck)}>
+        <PlaybackStrip
+          playback={playback}
+          ctx={ctx}
+          idle={
+            // When everyone has declared, the footer says so and what happens next.
+            composing !== null || waiting.length === 0
+              ? null
+              : mineToDeclare
+                ? 'Declare an action for each of your characters.'
+                : 'Waiting for the party to declare.'
+          }
+        />
+      </div>
 
-      {!collapsed && !holding && (
+      {!folded && (
         <>
           {/* While a round plays back, the rows and the footer already show the next round. They dim so the eye
               goes to the playback, but a player can still declare for the next round. */}
@@ -390,15 +559,17 @@ export function BattleBoard() {
                 refusals={refusals.byMember[member.id] ?? []}
                 quick={quicks.actions?.[member.id] ?? null}
                 quickPending={quicks.pending}
+                attackKind={projection?.attack_kinds?.[member.id] ?? null}
                 shown={playback.track?.members[member.id] ?? null}
                 playing={playback.track !== null}
+                ended={holding}
                 composing={composing === member.id}
                 onCompose={(open) => setComposing(open ? member.id : null)}
                 onDeclared={() => setComposing(nextUndeclared(member.id))}
               />
             ))}
           </ul>
-          {lens && refereeOpen && (
+          {lens && refereeOpen && !holding && (
             <section className={styles.refereeBlock} aria-label="Monsters and referee tools">
               <MonsterRoster encounter={encounter} />
               <RefereeActions />
@@ -407,8 +578,9 @@ export function BattleBoard() {
         </>
       )}
 
-      {!holding && (
+      {!holding && !folded && (
         <RoundFooter
+          phone={phone}
           round={battleRound(encounter) ?? 1}
           declarers={declarers}
           declared={declared}
@@ -419,9 +591,32 @@ export function BattleBoard() {
           ctx={ctx}
           waiting={<WaitingSummary waiting={waiting} people={people} ctx={ctx} />}
           playing={playback.playing}
+          quicks={quicks}
         />
       )}
     </div>
+  );
+}
+
+/** The board's options for this browser: whether the rows suggest actions. A phone gets the larger control. */
+function BoardOptions({ phone }: { phone: boolean }) {
+  const suggest = usePreferences((s) => s.suggestActions);
+  const setPreference = usePreferences((s) => s.set);
+  return (
+    <DropdownMenu
+      align="end"
+      trigger={
+        <IconButton size={phone ? 'md' : 'sm'} variant="ghost" icon="settings" label="Board options" />
+      }
+      items={[
+        {
+          type: 'checkbox',
+          label: 'Suggest actions',
+          checked: suggest,
+          onCheckedChange: (checked: boolean) => setPreference('suggestActions', checked),
+        },
+      ]}
+    />
   );
 }
 
@@ -486,6 +681,10 @@ interface MemberRowProps {
    * dims.
    */
   playing: boolean;
+  /**
+   * Whether the battle has ended and its last round plays back, so the row offers nothing and says only who falls.
+   */
+  ended?: boolean;
   encounter: EncounterView;
   declarations: DeclarationsState | null;
   gear: MemberGear;
@@ -496,6 +695,8 @@ interface MemberRowProps {
   quick: QuickAction | null;
   /** Whether bxapi's answer for the current state is still out, so `quick` is the previous one and waits. */
   quickPending: boolean;
+  /** Whether bxapi's preview judges the member's declared attack a melee or a missile attack, or `null`. */
+  attackKind: 'melee' | 'missile' | null;
   composing: boolean;
   onCompose: (open: boolean) => void;
   onDeclared: () => void;
@@ -505,6 +706,7 @@ function MemberRow({
   member,
   shown,
   playing,
+  ended = false,
   encounter,
   declarations,
   gear,
@@ -513,6 +715,7 @@ function MemberRow({
   refusals,
   quick: offered,
   quickPending,
+  attackKind,
   composing,
   onCompose,
   onDeclared,
@@ -520,19 +723,20 @@ function MemberRow({
   const permission = useCanDeclare(member.id);
   const isYours = useIsYours();
   const { declare, clear, pending } = useSendDeclaration();
-  const repeat = useRepeatLastRound();
   const declarer = encounter.declarers.includes(member.id);
+  // On a phone every control in the battle view is at least the medium size, for touch (F-9).
+  const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
+  const controlSize = phone ? 'md' : 'sm';
   const declaration = declarations?.declarations[member.id];
   const owner = people.ownerOf(member.id);
   const mine = people.isMine(member.id);
-  const canAct = permission.allowed && declarer;
+  const canAct = permission.allowed && declarer && !ended;
   // During playback the row follows the beat on screen, and lands on the live state when playback ends.
   const hp = shown ? shown.hp : member.current_hp;
   const dead = shown ? shown.down && shown.conditions.includes('dead') : member.conditions.includes('dead');
   const down = shown ? shown.down || shown.hp <= 0 : dead || member.current_hp <= 0;
   // While a round plays back, the row shows the beat on screen, so it offers nothing to declare yet.
   const quick = mine && canAct && !declaration && !playing ? offered : null;
-  const again = mine && canAct && !declaration ? repeat.candidates([member.id])[0] : undefined;
   const [error, setError] = useState<string | null>(null);
   const reasonId = useId();
   const showReason = refusals.length > 0 && !composing;
@@ -555,7 +759,15 @@ function MemberRow({
   };
 
   let status: React.ReactNode;
-  if (!declarer) {
+  if (ended) {
+    // The battle is over, but this viewer is still watching its last round. The row says only who falls, from the
+    // beat where they fall, so nothing gives the result away.
+    status = shown?.down ? (
+      <span className={styles.statusMuted}>
+        {shown.conditions.includes('dead') ? conditionLabel('dead') : 'Unconscious'}
+      </span>
+    ) : null;
+  } else if (!declarer) {
     // A member who falls this round shows as standing until the beat where they fall.
     status =
       shown && !shown.down ? null : <span className={styles.statusMuted}>{outOfActionText(member)}</span>;
@@ -566,7 +778,7 @@ function MemberRow({
         <Icon name="warning" size={14} />
         <span>
           <span className={styles.declaredLabel}>Won't work: </span>
-          {describeDeclaration(declaration, ctx, gear)}
+          {describeDeclaration(declaration, ctx, gear, attackKind)}
         </span>
       </span>
     );
@@ -576,7 +788,7 @@ function MemberRow({
         <Icon name="check" size={14} />
         <span>
           <span className={styles.declaredLabel}>Declared: </span>
-          {describeDeclaration(declaration, ctx, gear)}
+          {describeDeclaration(declaration, ctx, gear, attackKind)}
         </span>
       </span>
     );
@@ -668,14 +880,16 @@ function MemberRow({
         <div className={styles.memberActions}>
           {canAct && !declaration && !composing && quick && (
             <Button
-              size="sm"
+              size={controlSize}
               variant="secondary"
-              icon={QUICK_ICONS[quick.kind]}
+              icon={offerIcon(quick)}
               loading={pending || quickPending}
+              disabled={Boolean(quick.refused)}
+              disabledReason={quick.refused ?? undefined}
               tooltip={quickTooltip(quick, member.name)}
               onClick={() => {
                 // The previous answer's button stays in place while the new one is out, and can't be used.
-                if (quickPending) return;
+                if (quickPending || quick.refused) return;
                 if (quick.body) void send(quick.body);
                 else onCompose(true);
               }}
@@ -683,19 +897,10 @@ function MemberRow({
               {quick.label}
             </Button>
           )}
-          {again && !composing && (
-            <IconButton
-              icon="rotate"
-              size="sm"
-              variant="ghost"
-              label={`Declare the same as last round: ${describeDeclaration(again.body, ctx, gear)}`}
-              onClick={() => void send(again.body)}
-            />
-          )}
           {canAct && (
             <Button
               ref={actionsButton}
-              size="sm"
+              size={controlSize}
               variant={composing ? 'secondary' : 'ghost'}
               iconEnd={composing ? 'chevron-up' : 'chevron-down'}
               aria-expanded={composing}
@@ -717,7 +922,7 @@ function MemberRow({
           {canAct && declaration && !composing && (
             <IconButton
               icon="close"
-              size="sm"
+              size={controlSize}
               variant="ghost"
               label={`Clear ${member.name}'s action`}
               loading={pending}
@@ -733,7 +938,7 @@ function MemberRow({
           gear={gear}
           current={declaration ? declarationBody(declaration) : null}
           suggested={
-            quick && !quickPending
+            quick && !quickPending && !quick.refused
               ? (quick.body ?? (quick.kind === 'cast' ? { action: 'cast' } : null))
               : null
           }
@@ -801,7 +1006,11 @@ function RoundFooter({
   ctx,
   waiting,
   playing,
+  phone = false,
+  quicks,
 }: {
+  /** Whether the board is the phone battle view, where the action bar already holds the note and Resolve round. */
+  phone?: boolean;
   /** The round being declared. */
   round: number;
   declarers: string[];
@@ -816,12 +1025,14 @@ function RoundFooter({
   waiting: React.ReactNode;
   /** Whether a resolved round is playing back, which dims the footer. */
   playing: boolean;
+  /** The offers, by member, from {@link useBattleQuickActions}. */
+  quicks: QuickAnswer;
 }) {
   const settings = useTableSettings();
   const canResolve = useCanResolveRound();
   const canResolveEarly = useCanResolveRound({ early: true });
   const { resolve, pending } = useSendDeclaration();
-  const repeat = useRepeatLastRound();
+  const repeat = useRepeatLastRound(quicks);
   const [confirming, setConfirming] = useState(false);
   const caller = useCaller();
   const missing = declarers.filter((id) => !declared.includes(id));
@@ -847,7 +1058,7 @@ function RoundFooter({
         <div className={styles.progressBlock}>
           {/* A status, not an alert: nothing is wrong yet, and the round can still resolve. It stays mounted
               while the flag holds, so it is announced once. */}
-          {unchecked && (
+          {unchecked && !phone && (
             <p role="status" className={cx(styles.progressNote, styles.uncheckedNote)}>
               <Icon name="info" size={14} />
               <span>
@@ -866,22 +1077,26 @@ function RoundFooter({
                 </span>{' '}
                 declared for round {round}
               </span>
-              {waiting}
+              {!phone && waiting}
             </div>
-            <span className={styles.progressNote}>
-              {roundStartNote({
-                auto,
-                everyone,
-                refused: refusedNames.length > 0 ? refusedNames : general.length > 0,
-                canResolve: canResolve.allowed,
-                early,
-                caller: caller.isMe ? null : (caller.member?.name ?? null),
-              })}
-            </span>
+            {!phone && (
+              <span className={styles.progressNote}>
+                {roundStartNote({
+                  auto,
+                  everyone,
+                  refused: refusedNames.length > 0 ? refusedNames : general.length > 0,
+                  canResolve: canResolve.allowed,
+                  early,
+                  caller: caller.isMe ? null : (caller.member?.name ?? null),
+                })}
+              </span>
+            )}
           </div>
         </div>
         <div className={styles.footActions}>
-          {repeatable.length > 1 && (
+          {/* Like the rows' offers, it waits for the playback to end, so the board doesn't grow between beats when
+              the game's checks of the next round's offers come back. */}
+          {repeatable.length > 1 && !phone && !playing && (
             <Button
               size="sm"
               variant="ghost"
@@ -892,9 +1107,10 @@ function RoundFooter({
               Declare same as last round
             </Button>
           )}
+          {/* On a phone the referee keeps Resolve now here, because the action bar doesn't offer it. */}
           {early && (
             <Button
-              size="sm"
+              size={phone ? 'md' : 'sm'}
               variant="ghost"
               icon="flag"
               tooltip="Resolve the round at once, and anyone who hasn't declared holds"
@@ -905,11 +1121,14 @@ function RoundFooter({
               Resolve now
             </Button>
           )}
+          {/* On a phone the action bar offers Resolve round when the table resolves by hand, so the footer shows it
+              only when the bar doesn't. */}
           {everyone &&
             (canResolve.allowed || canResolveEarly.allowed) &&
-            (!auto || general.length > 0 || blocked !== null) && (
+            (!auto || general.length > 0 || blocked !== null) &&
+            !(phone && canResolve.allowed && !auto && general.length === 0 && blocked === null) && (
               <Button
-                size="sm"
+                size={phone ? 'md' : 'sm'}
                 variant="primary"
                 icon="play"
                 loading={pending}

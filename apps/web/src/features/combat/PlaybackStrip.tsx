@@ -7,8 +7,8 @@ import {
   memberName,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { useCallback, useLayoutEffect, useRef } from 'react';
-import { formatShortcut, PLAYBACK_SPEEDS, useShortcut } from '@/app';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { formatShortcut, PLAYBACK_SPEEDS, usePreferences, useReduceMotion, useShortcut } from '@/app';
 import {
   ariaKeyShortcuts,
   Badge,
@@ -22,7 +22,7 @@ import {
   SectionLabel,
   useMediaQuery,
 } from '@/ui';
-import { lineIcon, type RoundDigest } from './playback';
+import { lineIcon, type Beat, type RoundDigest } from './playback';
 import { SPEEDS } from './transport';
 import type { PlaybackItem, PlaybackView } from './usePlayback';
 import styles from './combat.module.css';
@@ -141,7 +141,7 @@ export function PlaybackStrip({
   });
 
   if (beat !== null && current !== null) {
-    const [first, ...rest] = beat.lines;
+    const first = beat.lines[0];
     return (
       <div className={cx(styles.strip, styles.stripPlaying, beat.referee && styles.stripReferee)}>
         <div className={styles.stripDie} aria-hidden="true">
@@ -159,34 +159,11 @@ export function PlaybackStrip({
             <Icon name={first ? lineIcon(first.icon) : 'info'} size={20} />
           )}
         </div>
-        <div className={styles.stripLive} role="status" aria-live="polite" aria-atomic="true">
-          <div className={styles.stripText} key={`${current.seq}-${beatIndex}`}>
-            {first && (
-              <p
-                className={cx(
-                  styles.stripLine,
-                  first.tone === 'bad' || first.tone === 'danger'
-                    ? styles.toneBad
-                    : first.tone === 'good' && styles.toneGood,
-                )}
-              >
-                {beat.referee && (
-                  <Badge tone="referee" appearance="outline">
-                    Referee
-                  </Badge>
-                )}{' '}
-                {first.text}
-              </p>
-            )}
-            {rest.slice(0, 2).map((line, i) => (
-              <p key={i} className={styles.stripSub}>
-                {line.text}
-              </p>
-            ))}
-            {rest.length > 2 && <p className={styles.stripSub}>And {rest.length - 2} more.</p>}
-            {first?.detail && <p className={styles.stripDetail}>{first.detail}</p>}
+        <StripText>
+          <div className={styles.stripLive} role="status" aria-live="polite" aria-atomic="true">
+            <BeatText beat={beat} className={styles.stripText} key={`${current.seq}-${beatIndex}`} />
           </div>
-        </div>
+        </StripText>
         <PlaybackControls playback={playback} focus={focus} />
       </div>
     );
@@ -204,29 +181,31 @@ export function PlaybackStrip({
         <div className={styles.stripDie} aria-hidden="true">
           <Icon name="battle" size={20} />
         </div>
-        <div className={styles.stripLive} role="status" aria-live="polite" aria-atomic="true">
-          <div className={styles.stripText}>
-            <SectionLabel level="none">{title}</SectionLabel>
-            {chips.length > 0 ? (
-              <ul className={styles.chips}>
-                {chips.map((chip) => (
-                  <li
-                    key={chip.text}
-                    className={cx(
-                      styles.chip,
-                      chip.tone === 'good' && styles.chipGood,
-                      chip.tone === 'bad' && styles.chipBad,
-                    )}
-                  >
-                    {chip.text}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={styles.stripSub}>{finalLine}</p>
-            )}
+        <StripText>
+          <div className={styles.stripLive} role="status" aria-live="polite" aria-atomic="true">
+            <div className={styles.stripText}>
+              <SectionLabel level="none">{title}</SectionLabel>
+              {chips.length > 0 ? (
+                <ul className={styles.chips}>
+                  {chips.map((chip) => (
+                    <li
+                      key={chip.text}
+                      className={cx(
+                        styles.chip,
+                        chip.tone === 'good' && styles.chipGood,
+                        chip.tone === 'bad' && styles.chipBad,
+                      )}
+                    >
+                      {chip.text}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className={styles.stripSub}>{finalLine}</p>
+              )}
+            </div>
           </div>
-        </div>
+        </StripText>
         {last.beats.length > 0 && <ReplayControl replay={replay} focus={focus} />}
       </div>
     );
@@ -234,6 +213,93 @@ export function PlaybackStrip({
 
   if (idle === null) return null;
   return <IdleStrip text={idle} />;
+}
+
+/**
+ * Text drawn by CSS from an attribute, so it takes room on screen without being in the document's text. A control
+ * keeps the width of its widest form with it, and a search for the text on screen never matches it.
+ */
+function GhostText({ text }: { text: string }) {
+  return <span className={styles.ghostText} data-text={text} />;
+}
+
+/**
+ * The strip's text, which scrolls inside the strip when it runs longer than the board's fixed strip can show. While
+ * it overflows, it takes keyboard focus, so a keyboard user can scroll it too. A screen reader reads the whole
+ * line from the live region inside it either way.
+ */
+function StripText({ children }: { children: ReactNode }) {
+  const node = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  useLayoutEffect(() => {
+    const element = node.current;
+    if (!element) return;
+    if (typeof ResizeObserver === 'undefined') return;
+    // The observer reports each element once as it starts to watch it, and again whenever its size changes.
+    const observer = new ResizeObserver(() => setOverflows(element.scrollHeight > element.clientHeight + 1));
+    observer.observe(element);
+    for (const child of element.children) observer.observe(child);
+    return () => observer.disconnect();
+  });
+  return (
+    <div ref={node} className={styles.stripBody} tabIndex={overflows ? 0 : undefined}>
+      {children}
+    </div>
+  );
+}
+
+/** A beat's lines: the first line, up to two more, a count of the rest, and the first line's dice. */
+function BeatText({ beat, className }: { beat: Beat; className: string | undefined }) {
+  const [first, ...rest] = beat.lines;
+  return (
+    <div className={className}>
+      {first && (
+        <p
+          className={cx(
+            styles.stripLine,
+            first.tone === 'bad' || first.tone === 'danger'
+              ? styles.toneBad
+              : first.tone === 'good' && styles.toneGood,
+          )}
+        >
+          {beat.referee && (
+            <Badge tone="referee" appearance="outline">
+              Referee
+            </Badge>
+          )}{' '}
+          {first.text}
+        </p>
+      )}
+      {rest.slice(0, 2).map((line, i) => (
+        <p key={i} className={styles.stripSub}>
+          {line.text}
+        </p>
+      ))}
+      {rest.length > 2 && <p className={styles.stripSub}>And {rest.length - 2} more.</p>}
+      {first?.detail && <p className={styles.stripDetail}>{first.detail}</p>}
+    </div>
+  );
+}
+
+/** When the strip's controls last unmounted with keyboard focus inside them, from `performance.now()`. */
+let focusLostAt: number | null = null;
+
+/** How long after the strip's controls unmount another control may take the focus they had, in milliseconds. */
+const FOCUS_CLAIM_MS = 2000;
+
+/** Notes that the strip's controls in `node` are unmounting with focus inside them. */
+function noteLostFocus(node: HTMLElement | null): void {
+  if (node?.contains(document.activeElement)) focusLostAt = performance.now();
+}
+
+/**
+ * Whether the strip's controls just unmounted with keyboard focus inside them, such as when the battle board gives
+ * way to the fight's summary. The summary's Replay then takes focus. Answers `true` once.
+ */
+export function claimStripFocus(): boolean {
+  const lost = focusLostAt;
+  focusLostAt = null;
+  return lost !== null && performance.now() - lost < FOCUS_CLAIM_MS;
 }
 
 /** Where keyboard focus goes when the strip swaps its controls: to Replay, or to the pause button. */
@@ -276,13 +342,16 @@ function ReplayControl({ replay, focus }: { replay: () => void; focus: FocusHand
   useLayoutEffect(() => {
     if (claim('replay')) button.current?.focus();
     const node = container.current;
-    return () => leave(node, 'pause');
+    return () => {
+      leave(node, 'pause');
+      noteLostFocus(node);
+    };
   }, [leave, claim]);
   return (
     <div className={cx(styles.stripControls, phone && styles.stripControlsOwnLine)} ref={container}>
       <Button
         ref={button}
-        size="sm"
+        size={phone ? 'md' : 'sm'}
         variant="ghost"
         icon="rotate"
         tooltip="Play the last round again from its first beat"
@@ -301,56 +370,74 @@ function PlaybackControls({ playback, focus }: { playback: PlaybackView; focus: 
   const container = useRef<HTMLDivElement>(null);
   const pause = useRef<HTMLButtonElement>(null);
   const { leave, claim } = focus;
+  // Touch-sized controls in the phone battle view.
+  const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
+  const size = phone ? 'md' : 'sm';
   useLayoutEffect(() => {
     if (claim('pause')) pause.current?.focus();
     const node = container.current;
-    return () => leave(node, 'replay');
+    return () => {
+      leave(node, 'replay');
+      noteLostFocus(node);
+    };
   }, [leave, claim]);
   return (
     <div className={styles.stripControls} ref={container}>
       <span className="visually-hidden" aria-live="polite">
         {paused ? 'Playback paused.' : ''}
       </span>
-      {paused && <Badge tone="neutral">Paused</Badge>}
-      <span className={styles.stripCount} aria-hidden="true">
-        {beatIndex + 1}/{total}
+      {/* The count and the Play or Pause text keep the width of their widest form, so the controls never rewrap
+          between beats or between playing and paused. */}
+      <span className={cx(styles.stripCount, styles.steady)} aria-hidden="true">
+        <span>
+          {beatIndex + 1}/{total}
+        </span>
+        <span className={styles.steadyHidden}>
+          <GhostText text={`${total}/${total}`} />
+        </span>
       </span>
       <IconButton
         icon="step-back"
         label="Step back"
         tooltip="Step back one beat"
         shortcut={formatShortcut(PLAYBACK_KEYS.back)}
-        size="sm"
+        size={size}
         variant="ghost"
         aria-keyshortcuts={ariaKeyShortcuts(PLAYBACK_KEYS.back)}
         disabled={!playback.canStepBack}
         disabledReason="This is the first beat, so there's nothing to step back to."
         onClick={playback.stepBack}
       />
-      <IconButton
+      <Button
         ref={pause}
         icon={paused ? 'play' : 'pause'}
-        label={paused ? 'Resume playback' : 'Pause playback'}
-        tooltip={paused ? undefined : 'Pause playback on this beat'}
+        tooltip={paused ? 'Play the round from this beat' : 'Pause on this beat'}
         shortcut={formatShortcut(PLAYBACK_KEYS.pause)}
-        size="sm"
+        size={size}
         variant={paused ? 'secondary' : 'ghost'}
         aria-keyshortcuts={ariaKeyShortcuts(PLAYBACK_KEYS.pause)}
         onClick={playback.togglePause}
-      />
+      >
+        <span className={styles.steady}>
+          <span>{paused ? 'Play' : 'Pause'}</span>
+          <span className={styles.steadyHidden} aria-hidden="true">
+            <GhostText text={paused ? 'Pause' : 'Play'} />
+          </span>
+        </span>
+      </Button>
       <IconButton
         icon="step-forward"
         label="Step forward"
         tooltip="Step forward one beat"
         shortcut={formatShortcut(PLAYBACK_KEYS.forward)}
-        size="sm"
+        size={size}
         variant="ghost"
         aria-keyshortcuts={ariaKeyShortcuts(PLAYBACK_KEYS.forward)}
         onClick={playback.stepForward}
       />
-      <SpeedMenu playback={playback} />
+      <SpeedMenu playback={playback} size={size} />
       <Button
-        size="sm"
+        size={size}
         variant="ghost"
         icon="skip-forward"
         tooltip="Skip to the end of the round"
@@ -364,15 +451,18 @@ function PlaybackControls({ playback, focus }: { playback: PlaybackView; focus: 
   );
 }
 
-/** Chooses the playback speed, which this browser remembers. */
-function SpeedMenu({ playback }: { playback: PlaybackView }) {
+/** Chooses the playback speed and whether each round starts paused, which this browser remembers. */
+function SpeedMenu({ playback, size }: { playback: PlaybackView; size: 'sm' | 'md' }) {
   const { speed, setSpeed } = playback;
+  const startPaused = usePreferences((s) => s.startPaused);
+  const setPreference = usePreferences((s) => s.set);
+  const reduce = useReduceMotion();
   return (
     <DropdownMenu
       align="end"
       trigger={
         <Button
-          size="sm"
+          size={size}
           variant="ghost"
           iconEnd="chevron-down"
           aria-label={`Playback speed: ${SPEEDS[speed].label}`}
@@ -389,6 +479,17 @@ function SpeedMenu({ playback }: { playback: PlaybackView }) {
           checked: value === speed,
           onCheckedChange: () => setSpeed(value),
         })),
+        { type: 'separator' },
+        {
+          type: 'checkbox',
+          label: 'Start each round paused',
+          checked: reduce || startPaused,
+          onCheckedChange: (checked: boolean) => setPreference('startPaused', checked),
+          disabled: reduce,
+          disabledReason: reduce
+            ? 'Your device is set to reduce motion, so rounds never play by themselves.'
+            : null,
+        },
       ]}
     />
   );

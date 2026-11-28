@@ -1,6 +1,6 @@
 /**
  * What the combat views remember between renders and between mounts: each member's declaration from earlier
- * rounds (for "same as last round"), which monster group a monster belongs to as the events reveal it, and
+ * rounds (so a round's playback knows which group each member aimed at), which monster group a monster belongs to as the events reveal it, and
  * the encounter as it stood at recent revisions (so a round's playback starts from where everyone stood).
  *
  * It lives at module level because the encounter panel and the battle board mount and unmount as the mode
@@ -35,7 +35,7 @@ export const useCombatMemory = create<CombatMemory>()(() => ({
   snapshots: [],
 }));
 
-/** Remembers the declarations of a round, so the next round can repeat them. */
+/** Remembers the declarations of a round, so its playback knows which group each member aimed at. */
 export function rememberDeclarations(
   tableId: string,
   round: number,
@@ -51,17 +51,6 @@ export function rememberDeclarations(
     changed = true;
   }
   if (changed) useCombatMemory.setState({ declarations: next });
-}
-
-/** The member's most recent declaration from a round before `round`, or `null`. */
-export function previousDeclaration(
-  declarations: CombatMemory['declarations'],
-  tableId: string,
-  memberId: string,
-  round: number,
-): DeclarationBody | null {
-  const entry = declarations[`${tableId}:${memberId}`];
-  return entry !== undefined && entry.round < round ? entry.declaration : null;
 }
 
 /** Records which group each monster belongs to. */

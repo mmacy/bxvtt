@@ -1,7 +1,7 @@
 import type { CommandResult } from '@bxvtt/shared/protocol';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { useMapBus } from '@/app';
+import { useCombatStage, useMapBus } from '@/app';
 import { ActionBar } from '@/ui';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { addFeatureAtParty, addPileAtParty, partyCell, setRoomTrap } from '@/app/testing/views';
@@ -242,6 +242,25 @@ describe('ScenePanel', () => {
     expect(screen.getByRole('heading', { name: 'Gatehouse stair' })).toBeInTheDocument();
     expect(screen.getByText(/A flight of worn steps runs down/)).toBeInTheDocument();
     expect(screen.getByText(/The statue is Saint Corvane/)).toBeInTheDocument();
+  });
+
+  it('folds to its title bar while the fight’s summary is open, and expands above it on request (E-21)', async () => {
+    const { snapshot } = exploring();
+    const { user } = renderWithTable(<ScenePanel />, { snapshot });
+    expect(screen.getByRole('button', { name: 'Collapse description' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    act(() => useCombatStage.getState().showAftermath(<p>The goblins are beaten</p>));
+    const show = screen.getByRole('button', { name: 'Show description' });
+    expect(show).toHaveAttribute('aria-expanded', 'false');
+    await user.click(show);
+    expect(screen.getByRole('button', { name: 'Collapse description' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    // Expanding by hand pins the card in this browser, which the other cases don't expect.
+    localStorage.clear();
   });
 
   it('gives an unkeyed place a neutral name', () => {

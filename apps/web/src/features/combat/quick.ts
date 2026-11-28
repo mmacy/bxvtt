@@ -1,20 +1,26 @@
 /**
- * The quick action: each member's highlighted one-click choice on the battle board and the action bar.
+ * The offer: each member's one-click choice on the battle board and the action bar.
  *
- * The client never judges whether an attack reaches. It lists each member's plausible choices in order, from facts
- * the view states, and sends them all as candidates in one round preview request, which bxapi judges beside the
- * declarations already saved. The quick action is the first choice bxapi accepts, so clicking it never declares a
- * choice the session would refuse as the plan stands.
+ * From the second round on, the offer is the action the member declared last round, which the server keeps for the
+ * table. With the browser's "Suggest actions" setting on, a member with no usable action from last round is offered
+ * a suggestion instead: the first of their plausible choices, listed in order from facts the view states, that
+ * bxapi accepts.
+ *
+ * The client never judges whether an action works. It sends last round's action and the suggestions as candidates
+ * in one round preview request, which bxapi judges beside the declarations already saved, so clicking an enabled
+ * offer never declares a choice the session would refuse as the plan stands.
  */
 import type { EncounterView, MemberView } from '@bxvtt/shared/bxapi';
 import type { DeclarationBody, PreviewCandidate } from '@bxvtt/shared/protocol';
-import { groupName, type TextContext } from '@bxvtt/shared/text';
+import { describeRejection, groupName, type TextContext } from '@bxvtt/shared/text';
 import { useEffect, useState } from 'react';
-import { getApi, useTableId } from '@/app';
+import { getApi, toParamMap, useTableId } from '@/app';
 import { candidate, FAILED_ANSWER_MS, judgeCandidates, sharedAnswer, type PreviewCandidates } from './judge';
 import {
   attackBody,
+  attackLabel,
   attackManner,
+  declarationBody,
   describeDeclaration,
   hasArmour,
   liveGroups,
@@ -39,7 +45,19 @@ export interface QuickAction {
    * composer, and a hold, which the session always accepts, don't need it.
    */
   checked: boolean;
+  /** `previous` for the action the member declared last round. A suggestion leaves it out. */
+  source?: 'previous';
+  /** Why bxapi refuses last round's action now, for an offer the board shows disabled, or `null`. */
+  refused?: string | null;
+  /**
+   * bxapi's reason for refusing the close and attack, for a "Close in on" suggestion that takes its place. The
+   * button shows it as its tooltip.
+   */
+  note?: string | null;
 }
+
+/** That last round's action would make another member's declared action fail, when bxapi gives no reason. */
+export const BREAKS_ANOTHER_REASON = 'That would stop another declared action from working.';
 
 export interface QuickFacts extends SuggestionFacts {
   /** Whether bxapi lists the member in `can_back_stab` this round. */
@@ -162,16 +180,8 @@ export function quickAction(
   }
   const { option, backStab } = entry;
   const body: DeclarationBody = { ...option.body, target_group_id: entry.group };
-  const the = groupName(entry.group, ctx);
-  const weapon = option.weapon?.name;
   const manner = attackManner(option, kind);
-  let label: string;
-  if (backStab) label = `Back-stab ${the}${option.close ? ', closing in' : ''}`;
-  else if (manner === 'throw')
-    label = option.close ? `Close in and throw ${weapon} at ${the}` : `Throw ${weapon} at ${the}`;
-  else if (manner === 'shoot')
-    label = option.close ? `Close in and shoot at ${the} with ${weapon}` : `Shoot at ${the} with ${weapon}`;
-  else label = `Attack ${the}${weapon ? ` with ${weapon}` : ''}${option.close ? ', closing in' : ''}`;
+  const label = attackLabel(option, manner, groupName(entry.group, ctx), backStab);
   const icon: QuickAction['kind'] = manner !== 'strike' ? 'missile' : option.close ? 'close' : 'melee';
   return { kind: icon, label, body, reason: null, checked: true };
 }
@@ -183,21 +193,225 @@ export function quickAction(
 export type CheckDeclaration = (
   memberId: string,
   body: DeclarationBody,
-) => Promise<{ accepted: boolean; unavailable: boolean }>;
+) => Promise<{
+  accepted: boolean;
+  unavailable: boolean;
+  /** Why the session would refuse the declaration itself, when it would. */
+  rejections?: ReadonlyArray<{ code: string; params: Record<string, unknown> }>;
+}>;
 
 /** The most choices a member's quick action checks in the whole plan before it gives up, as 0.6.0 did. */
 export const MAX_PLAN_CHECKS = 3;
 
+/** What a member's offer is chosen from: last round's action, and the suggestions when the setting is on. */
+export interface OfferInput {
+  /** The member's declaration last round, from the declarations state's `previous`, or `null` for none. */
+  previous: DeclarationBody | null;
+  /** The member's suggestions, best first, from {@link quickCandidates}, or `null` when suggestions are off. */
+  suggestions: readonly QuickCandidate[] | null;
+}
+
+/** A way to send last round's action again, with the candidate bxapi judges it as. */
+interface PreviousVariant {
+  body: DeclarationBody;
+  candidate: PreviewCandidate;
+  target: string;
+}
+
 /**
- * Picks each member's quick action: the first of their candidates that bxapi accepts, from one request that carries
- * every member's candidates. Each candidate is judged in place of its member's saved declaration, beside everyone
- * else's.
+ * The ways to send last round's action again that bxapi judges, in the order the board offers the first one it
+ * accepts, or an empty list for an action without one target, such as a hold, a hide, or a retreat, which the board
+ * offers without asking. An attack that closed in last round is tried from where the member stands first, so a
+ * member who reached melee is offered the plain attack.
+ *
+ * @param memberId - The member.
+ * @param declaration - Last round's declaration.
+ */
+export function previousVariants(memberId: string, declaration: DeclarationBody): PreviousVariant[] {
+  const body = declarationBody(declaration);
+  const group = body.target_group_id;
+  if (group) {
+    const { target_group_id: _group, ...open } = body;
+    const bodies: DeclarationBody[] = [];
+    if (body.action === 'attack' && body.move === 'close') {
+      const { move: _move, ...standing } = open;
+      bodies.push(standing);
+    }
+    bodies.push(open);
+    return bodies.map((b) => ({
+      body: { ...b, target_group_id: group },
+      candidate: candidate(memberId, b, 'target_group_id', [group]),
+      target: group,
+    }));
+  }
+  const targets = body.targets ?? [];
+  const [only] = targets;
+  if (targets.length === 1 && only !== undefined) {
+    const { targets: _targets, ...open } = body;
+    return [{ body, candidate: candidate(memberId, open, 'targets', [only]), target: only }];
+  }
+  return [];
+}
+
+/** The icon kind of last round's action, for the action bar, which shows no repeat icon. */
+function previousKind(body: DeclarationBody, kind: 'melee' | 'missile' | null): QuickAction['kind'] {
+  if (body.action === 'attack')
+    return kind === 'missile' ? 'missile' : body.move === 'close' ? 'close' : 'melee';
+  if (body.action === 'cast') return 'cast';
+  if (body.action === 'move' && body.move === 'close') return 'close';
+  return 'hold';
+}
+
+/**
+ * Picks each member's offer, from one request that carries every member's candidates. Each candidate is judged in
+ * place of its member's saved declaration, beside everyone else's.
+ *
+ * 1. Last round's action, when bxapi accepts it (or nothing could be checked).
+ * 2. Otherwise, with suggestions on, the first suggestion bxapi accepts.
+ * 3. Otherwise last round's action, disabled, with bxapi's reason.
  *
  * A candidate's judgement reports only its own rejections, so a choice it accepts can still make another member's
  * saved declaration fail, such as a close and attack that takes the last place in the front rank. So the choice is
  * checked once more in the whole plan before the board offers it (mmacy/osrlib-python#424: remove the check when
- * the judgement reports that). A member gets at most {@link MAX_PLAN_CHECKS} such checks. Past them, or when a check
- * fails, the member gets the next choice that needs no judgement, such as Hold, or no quick action.
+ * the judgement reports that). A member gets at most {@link MAX_PLAN_CHECKS} such checks for suggestions. Past them,
+ * or when a check fails, the member gets the next suggestion that needs no judgement, such as Hold, or none.
+ *
+ * @param inputs - Each member's last round's action and suggestions.
+ * @param gear - Each member's gear, to name weapons.
+ * @param ctx - The text context.
+ * @param preview - Sends one candidate preview request.
+ * @param check - Checks one declaration in the whole plan.
+ */
+export async function pickOffers(
+  inputs: Readonly<Record<string, OfferInput>>,
+  gear: Readonly<Record<string, MemberGear>>,
+  ctx: TextContext,
+  preview: PreviewCandidates,
+  check: CheckDeclaration,
+): Promise<Record<string, QuickAction | null>> {
+  const sent: PreviewCandidate[] = [];
+  const push = (c: PreviewCandidate): number => sent.push(c) - 1;
+  // Where each member's candidates sit in the request.
+  const previousAt: Record<string, number[]> = {};
+  const variantsOf: Record<string, PreviousVariant[]> = {};
+  const suggestionAt: Record<string, Array<number | undefined>> = {};
+  for (const [memberId, input] of Object.entries(inputs)) {
+    if (input.previous !== null) {
+      const variants = previousVariants(memberId, input.previous);
+      variantsOf[memberId] = variants;
+      previousAt[memberId] = variants.map((v) => push(v.candidate));
+    }
+    suggestionAt[memberId] = (input.suggestions ?? []).map((entry) => {
+      const c = previewOf(memberId, entry);
+      return c === null ? undefined : push(c);
+    });
+  }
+  const answer = await judgeCandidates(sent, preview);
+  const runCheck = async (memberId: string, body: DeclarationBody): ReturnType<CheckDeclaration> => {
+    try {
+      return await check(memberId, body);
+    } catch {
+      return { accepted: false, unavailable: true };
+    }
+  };
+  const rejectionText = (rejection: { code: string; params: Record<string, unknown> }) =>
+    describeRejection({ code: rejection.code, params: toParamMap(rejection.params) }, ctx);
+
+  const suggest = async (memberId: string, list: readonly QuickCandidate[]): Promise<QuickAction | null> => {
+    const memberGear = gear[memberId] ?? { wielded: [], items: [] };
+    let checks = 0;
+    // bxapi's reason for refusing the close and attack, for the plain close that follows it.
+    let closeRefusal: string | null = null;
+    for (const [place, entry] of list.entries()) {
+      const index = suggestionAt[memberId]?.[place];
+      if (index === undefined) return quickAction(entry, null, ctx, memberGear);
+      if (entry.type === 'unchecked' || checks >= MAX_PLAN_CHECKS) continue;
+      const judgement = answer.judgements[index];
+      const rejections = judgement?.rejections[entry.group] ?? null;
+      if (entry.type === 'attack' && entry.option.close && !entry.backStab) {
+        const first = rejections?.[0];
+        closeRefusal = first ? rejectionText(first) : null;
+      }
+      if (!judgement || rejections?.length !== 0) continue;
+      const action = quickAction(entry, judgement.attack_kinds[entry.group] ?? null, ctx, memberGear);
+      if (entry.type === 'close' && closeRefusal !== null) action.note = closeRefusal;
+      if (action.body === null) return action;
+      checks += 1;
+      const verdict = await runCheck(memberId, action.body);
+      if (verdict.accepted) return action;
+      // Without an answer nothing more can be checked, so only a choice that needs no check remains.
+      if (verdict.unavailable) checks = MAX_PLAN_CHECKS;
+    }
+    return null;
+  };
+
+  const pickFor = async (memberId: string, input: OfferInput): Promise<QuickAction | null> => {
+    const memberGear = gear[memberId] ?? { wielded: [], items: [] };
+    const offerPrevious = (
+      body: DeclarationBody,
+      kind: 'melee' | 'missile' | null,
+      refused: string | null,
+    ): QuickAction => ({
+      kind: previousKind(body, kind),
+      label: describeDeclaration(body, ctx, memberGear, kind),
+      body,
+      reason: null,
+      checked: true,
+      source: 'previous',
+      refused,
+    });
+    if (input.previous !== null) {
+      const original = declarationBody(input.previous);
+      const variants = variantsOf[memberId] ?? [];
+      let refusal: string | null = null;
+      if (variants.length === 0) {
+        // The session accepts a hold whatever the plan. Any other action without one target, such as a hide, a
+        // retreat, or a magic missile at several monsters, can't be a candidate, so the whole plan judges it: a
+        // spell cast last round may be spent, and a monster it aimed at may be dead.
+        if (original.action === 'hold') return offerPrevious(original, null, null);
+        const verdict = await runCheck(memberId, original);
+        if (verdict.accepted || verdict.unavailable) return offerPrevious(original, null, null);
+        const own = verdict.rejections?.[0];
+        refusal = own ? rejectionText(own) : BREAKS_ANOTHER_REASON;
+        const suggestion = input.suggestions === null ? null : await suggest(memberId, input.suggestions);
+        return suggestion ?? offerPrevious(original, null, refusal);
+      }
+      // Nothing can be checked without an answer.
+      if (answer.unavailable) return offerPrevious(original, null, null);
+      for (const [place, variant] of variants.entries()) {
+        const judgement = answer.judgements[previousAt[memberId]?.[place] ?? -1];
+        // The server judges a candidate only for a member who can still act, so there is nothing to go on.
+        if (!judgement) return offerPrevious(original, null, null);
+        const rejections = judgement.rejections[variant.target] ?? [];
+        const kind = judgement.attack_kinds[variant.target] ?? null;
+        const first = rejections[0];
+        if (first) {
+          // The reason shown is the one for the action as declared, which is the last way tried.
+          refusal = rejectionText(first);
+          continue;
+        }
+        const verdict = await runCheck(memberId, variant.body);
+        if (verdict.accepted || verdict.unavailable) return offerPrevious(variant.body, kind, null);
+        const own = verdict.rejections?.[0];
+        refusal ??= own ? rejectionText(own) : BREAKS_ANOTHER_REASON;
+      }
+      const suggestion = input.suggestions === null ? null : await suggest(memberId, input.suggestions);
+      return suggestion ?? offerPrevious(original, null, refusal ?? BREAKS_ANOTHER_REASON);
+    }
+    return input.suggestions === null ? null : suggest(memberId, input.suggestions);
+  };
+
+  const entries = Object.entries(inputs);
+  const results = await Promise.all(entries.map(([memberId, input]) => pickFor(memberId, input)));
+  const picked: Record<string, QuickAction | null> = {};
+  entries.forEach(([memberId], index) => {
+    picked[memberId] = results[index] ?? null;
+  });
+  return picked;
+}
+
+/**
+ * Picks each member's suggestion, as {@link pickOffers} does for a member with no action from last round.
  *
  * @param lists - Each member's candidates, best first, from {@link quickCandidates}.
  * @param gear - Each member's gear, to name weapons.
@@ -205,56 +419,17 @@ export const MAX_PLAN_CHECKS = 3;
  * @param preview - Sends one candidate preview request.
  * @param check - Checks one declaration in the whole plan.
  */
-export async function pickQuickActions(
+export function pickQuickActions(
   lists: Readonly<Record<string, readonly QuickCandidate[]>>,
   gear: Readonly<Record<string, MemberGear>>,
   ctx: TextContext,
   preview: PreviewCandidates,
   check: CheckDeclaration,
 ): Promise<Record<string, QuickAction | null>> {
-  const sent: PreviewCandidate[] = [];
-  // Where each member's candidates sit in the request, by their place in the member's list.
-  const positions: Record<string, Array<number | undefined>> = {};
-  for (const [memberId, list] of Object.entries(lists)) {
-    positions[memberId] = list.map((entry) => {
-      const c = previewOf(memberId, entry);
-      if (c === null) return undefined;
-      sent.push(c);
-      return sent.length - 1;
-    });
-  }
-  const answer = await judgeCandidates(sent, preview);
-  const pickFor = async (memberId: string, list: readonly QuickCandidate[]): Promise<QuickAction | null> => {
-    const memberGear = gear[memberId] ?? { wielded: [], items: [] };
-    let checks = 0;
-    for (const [place, entry] of list.entries()) {
-      const index = positions[memberId]?.[place];
-      if (index === undefined) return quickAction(entry, null, ctx, memberGear);
-      if (entry.type === 'unchecked' || checks >= MAX_PLAN_CHECKS) continue;
-      const judgement = answer.judgements[index];
-      if (!judgement || (judgement.rejections[entry.group] ?? null)?.length !== 0) continue;
-      const action = quickAction(entry, judgement.attack_kinds[entry.group] ?? null, ctx, memberGear);
-      if (action.body === null) return action;
-      checks += 1;
-      let verdict: { accepted: boolean; unavailable: boolean };
-      try {
-        verdict = await check(memberId, action.body);
-      } catch {
-        verdict = { accepted: false, unavailable: true };
-      }
-      if (verdict.accepted) return action;
-      // Without an answer nothing more can be checked, so only a choice that needs no check remains.
-      if (verdict.unavailable) checks = MAX_PLAN_CHECKS;
-    }
-    return null;
-  };
-  const entries = Object.entries(lists);
-  const results = await Promise.all(entries.map(([memberId, list]) => pickFor(memberId, list)));
-  const picked: Record<string, QuickAction | null> = {};
-  entries.forEach(([memberId], index) => {
-    picked[memberId] = results[index] ?? null;
-  });
-  return picked;
+  const inputs: Record<string, OfferInput> = {};
+  for (const [memberId, list] of Object.entries(lists))
+    inputs[memberId] = { previous: null, suggestions: list };
+  return pickOffers(inputs, gear, ctx, preview, check);
 }
 
 /** The quick actions of one answer, and whether bxapi's preview failed, so the answer is asked for again later. */
@@ -283,11 +458,11 @@ export interface QuickAnswer {
 }
 
 /**
- * Each member's quick action for the state of the round. While bxapi's answer for this state is out, it keeps the
+ * Each member's offer for the state of the round. While bxapi's answer for this state is out, it keeps the
  * previous answer and says it's pending, so the board shows the old button as `loading` rather than a stale
  * choice that could be clicked, or a gap.
  *
- * @param lists - Each member's candidates, from {@link quickCandidates}, for the members who can take one now.
+ * @param lists - Each member's last round's action and suggestions, for the members who can take one now.
  * @param gear - Each member's gear, to name weapons.
  * @param ctx - The text context.
  * @param state - What the answer depends on besides the candidates: the game's revision and the saved
@@ -295,7 +470,7 @@ export interface QuickAnswer {
  * @param enabled - Whether to ask at all, such as not once the battle has ended.
  */
 export function useQuickActions(
-  lists: Readonly<Record<string, readonly QuickCandidate[]>>,
+  lists: Readonly<Record<string, OfferInput>>,
   gear: Readonly<Record<string, MemberGear>>,
   ctx: TextContext,
   state: string,
@@ -318,7 +493,7 @@ export function useQuickActions(
       20,
       async () => {
         let failed = false;
-        const picked = await pickQuickActions(
+        const picked = await pickOffers(
           lists,
           gear,
           ctx,

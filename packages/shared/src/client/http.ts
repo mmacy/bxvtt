@@ -21,6 +21,7 @@ import type {
   CreateUserResponse,
   DeclarationBody,
   DeclarationCheck,
+  BattleEnd,
   DeclarationsState,
   PreviewCandidate,
   PreviewCandidatesResult,
@@ -865,6 +866,16 @@ export class BxvttClient {
    */
   getDeclarations(tableId: string): Promise<DeclarationsState | null> {
     return this.request('GET', `/api/tables/${enc(tableId)}/game/declarations`);
+  }
+
+  /**
+   * Reads the battle as it stood just before the command that ended it, or `null` when the game's newest command
+   * didn't end a battle, or the server no longer holds it, as after a restart.
+   *
+   * @param tableId - The table ID.
+   */
+  getBattleEnd(tableId: string): Promise<BattleEnd | null> {
+    return this.request('GET', `/api/tables/${enc(tableId)}/game/battle-end`);
   }
 
   /**

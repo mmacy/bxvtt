@@ -220,7 +220,11 @@ describe("a player sees only the outcome of a monster's roll", () => {
     // Every table route a player can read with no further ID, including any added later, leaves them out too.
     const routes = tableGetRoutes(server.server.app.printRoutes({ commonPrefix: false }));
     expect(routes).toEqual(
-      expect.arrayContaining(['/api/tables/:tableId/feed', '/api/tables/:tableId/game/events']),
+      expect.arrayContaining([
+        '/api/tables/:tableId/feed',
+        '/api/tables/:tableId/game/events',
+        '/api/tables/:tableId/game/battle-end',
+      ]),
     );
     const bodies = await Promise.all(
       routes.map(async (route) => {

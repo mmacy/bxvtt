@@ -1,8 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { BattleRoundPreview } from '@bxvtt/shared/bxapi';
+import type { BattleRoundPreview, PlayerView } from '@bxvtt/shared/bxapi';
 import type {
   BattleDeclaration,
+  BattleEnd,
   DeclarationRefusal,
   DeclarationsState,
   ResolveRoundResult,
@@ -78,6 +79,22 @@ function shownTargets(live: LiveGame): Set<string> {
   return ids;
 }
 
+/**
+ * Whether each stored attack would be a melee or a missile attack, by member, from the judgements of the attacks
+ * sent again as candidates, in the same order.
+ */
+function attackKinds(
+  attacks: ReadonlyArray<BattleDeclaration & { target_group_id: string }>,
+  judgements: ReadonlyArray<{ attack_kinds?: Record<string, string> }>,
+): Record<string, 'melee' | 'missile'> {
+  const kinds: Record<string, 'melee' | 'missile'> = {};
+  attacks.forEach((declaration, index) => {
+    const kind = judgements[index]?.attack_kinds?.[declaration.target_group_id];
+    if (kind === 'melee' || kind === 'missile') kinds[declaration.character_id] = kind;
+  });
+  return kinds;
+}
+
 /** How long the server waits before it asks bxapi again for a preview that failed. */
 const PREVIEW_RETRY_MS = 5000;
 
@@ -91,6 +108,11 @@ const PREVIEW_RETRY_MS = 5000;
 export class BattleService {
   /** The latest preview of each table's stored declarations. */
   private readonly previews = new Map<string, Preview>();
+  /**
+   * Each table's last battle as the player view stated it just before the command that ended it, with the session
+   * it belongs to. The server holds it in memory only, so a restart forgets it.
+   */
+  private readonly ends = new Map<string, BattleEnd & { sessionId: string }>();
 
   /**
    * @param ctx - The server's services.
@@ -138,6 +160,56 @@ export class BattleService {
     return { declarations, declaredBy };
   }
 
+  /**
+   * Each member's declaration in the last round of this battle that bxapi accepted, by member. A row from another
+   * session, or from a round that isn't earlier than the one being declared, doesn't count.
+   */
+  private previous(live: LiveGame): Record<string, DeclarationBody> {
+    const previous: Record<string, DeclarationBody> = {};
+    for (const row of this.ctx.db.all(
+      'SELECT * FROM previous_declarations WHERE table_id = ? AND session_id = ? AND round < ?',
+      live.tableId,
+      live.sessionId,
+      roundOf(live),
+    )) {
+      // Every member reads these, so they keep only bxapi's fields, as the stored declarations do.
+      const parsed = DeclarationBody.safeParse(json<unknown>(row, 'declaration_json'));
+      if (parsed.success) previous[str(row, 'member_id')] = parsed.data;
+    }
+    return previous;
+  }
+
+  /**
+   * Keeps the declarations of a round that bxapi accepted as the table's previous declarations, in place of the
+   * round before's. The caller holds the table's lock.
+   *
+   * @param live - The game as it stood before the round resolved.
+   * @param declarations - The declarations bxapi accepted, one per declarer, including the holds that a referee's
+   *   early resolve filled in.
+   */
+  private keepPrevious(
+    live: LiveGame,
+    declarations: ReadonlyArray<{ character_id: string; action: string }>,
+  ): void {
+    const round = roundOf(live);
+    this.ctx.db.transaction(() => {
+      this.ctx.db.run('DELETE FROM previous_declarations WHERE table_id = ?', live.tableId);
+      for (const declaration of declarations) {
+        const parsed = DeclarationBody.safeParse(declaration);
+        if (!parsed.success) continue;
+        this.ctx.db.run(
+          `INSERT INTO previous_declarations (table_id, session_id, member_id, round, declaration_json)
+           VALUES (?, ?, ?, ?, ?)`,
+          live.tableId,
+          live.sessionId,
+          declaration.character_id,
+          round,
+          JSON.stringify(parsed.data),
+        );
+      }
+    });
+  }
+
   /** The cache key of a set of stored declarations at the game's revision. */
   private previewKey(live: LiveGame, declarations: readonly BattleDeclaration[]): string {
     return `${live.sessionId}#${live.revision}#${JSON.stringify(declarations)}`;
@@ -159,10 +231,23 @@ export class BattleService {
       return cached;
     }
     let preview: Preview;
+    // Each stored attack on a group goes in again as a candidate at its group, judged in its own place, so the
+    // answer says whether it would be a melee or a missile attack.
+    const attacks = declarations.filter(
+      (declaration): declaration is BattleDeclaration & { target_group_id: string } =>
+        declaration.action === 'attack' && typeof declaration.target_group_id === 'string',
+    );
     try {
       const result = await this.ctx.bxapi.post<BattleRoundPreview>(
         `/v1/sessions/${encodeURIComponent(live.sessionId)}/battle-round/preview`,
-        { declarations },
+        {
+          declarations,
+          candidates: attacks.map((declaration) => ({
+            declaration: { ...declaration, target_group_id: null },
+            target_field: 'target_group_id',
+            target_ids: [declaration.target_group_id],
+          })),
+        },
       );
       const { can_hide: canHide, can_back_stab: canBackStab } = result;
       // A preview from before osrlib 2.8 parses with no lists, which would read as "nobody can hide", and the
@@ -178,6 +263,7 @@ export class BattleService {
           front_rank: result.front_rank,
           can_hide: canHide,
           can_back_stab: canBackStab,
+          attack_kinds: attackKinds(attacks, result.candidates ?? []),
         },
         failedAt: null,
       };
@@ -213,6 +299,7 @@ export class BattleService {
       refusals: preview?.refusals ?? [],
       projection: preview?.projection ?? null,
       preview_unavailable: preview?.failedAt != null,
+      previous: this.previous(live),
     };
   }
 
@@ -243,14 +330,29 @@ export class BattleService {
   }
 
   /**
-   * Clears declarations that no longer apply after an accepted command: all of them when the battle ended, and
-   * those of earlier rounds otherwise. The caller holds the table's lock.
+   * Clears declarations that no longer apply after an accepted command: all of them, and the previous round's,
+   * when the battle ended, and those of earlier rounds otherwise. When the command ended a battle, keeps the
+   * battle as it stood before the command, for {@link battleEnd}. The caller holds the table's lock.
    *
    * @param live - The game after the command.
+   * @param before - The player view and the revision before the command.
    */
-  afterAcceptedLocked(live: LiveGame): void {
+  afterAcceptedLocked(live: LiveGame, before?: { view: PlayerView; revision: number }): void {
+    if (before?.view.encounter?.in_battle === true && !inBattle(live)) {
+      this.ends.set(live.tableId, {
+        sessionId: live.sessionId,
+        end_revision: live.revision,
+        revision: before.revision,
+        encounter: before.view.encounter,
+        party: before.view.party,
+      });
+    } else {
+      // Any later command means the battle's end isn't the newest one any more, so nothing reads it again.
+      this.ends.delete(live.tableId);
+    }
     if (!inBattle(live)) {
       this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', live.tableId);
+      this.ctx.db.run('DELETE FROM previous_declarations WHERE table_id = ?', live.tableId);
     } else {
       this.ctx.db.run(
         'DELETE FROM declarations WHERE table_id = ? AND (session_id <> ? OR round <> ?)',
@@ -269,6 +371,26 @@ export class BattleService {
    */
   forgetTable(tableId: string): void {
     this.previews.delete(tableId);
+    this.ends.delete(tableId);
+  }
+
+  /** How many tables' battle ends the server holds in memory. Tests read it. */
+  get heldEnds(): number {
+    return this.ends.size;
+  }
+
+  /**
+   * The battle as it stood just before the command that ended it, while that command is still the game's newest,
+   * or `null`. Every member reads it, because it is the player view that every member already read.
+   *
+   * @param live - The game.
+   */
+  battleEnd(live: LiveGame): BattleEnd | null {
+    const end = this.ends.get(live.tableId);
+    if (end === undefined || end.sessionId !== live.sessionId || end.end_revision !== live.revision)
+      return null;
+    const { sessionId: _session, ...body } = end;
+    return body;
   }
 
   /**
@@ -446,10 +568,15 @@ export class BattleService {
     declaration: DeclarationBody,
   ): Promise<DeclarationCheck> {
     const live = await this.game.require(tableId);
-    const answer = (accepted: boolean, unavailable = false): DeclarationCheck => ({
+    const answer = (
+      accepted: boolean,
+      unavailable = false,
+      rejections: DeclarationCheck['rejections'] = [],
+    ): DeclarationCheck => ({
       revision: live.revision,
       accepted,
       unavailable,
+      rejections,
     });
     const declarers = live.view.encounter?.declarers ?? [];
     // A client a push behind can ask after the battle ends or after the member falls. Nothing is accepted then.
@@ -470,7 +597,9 @@ export class BattleService {
       this.ctx.log.warn({ err: error, table: tableId }, 'could not preview a declaration in the plan');
       return answer(false, true);
     }
-    if ((result.rejections[memberId] ?? []).length > 0) return answer(false);
+    // The member's own rejections are what saving the declaration would show the whole table.
+    const own = (result.rejections[memberId] ?? []).map((r) => ({ code: r.code, params: r.params }));
+    if (own.length > 0) return answer(false, false, own);
     // The plan as stored, so a refusal another member already has doesn't count. That preview is cached for each
     // revision and plan.
     const before = saved.length === 0 ? null : await this.preview(live, saved);
@@ -562,6 +691,8 @@ export class BattleService {
     const command = { command_type: RESOLVE_ROUND, declarations };
     const outcome = await this.game.executeLocked(live, command, requestId, userId);
     if (outcome.accepted) {
+      // Before the game moves on, so the round is the one that resolved. The battle's end clears them again.
+      this.keepPrevious(live, declarations);
       await this.game.afterAcceptedLocked(live, outcome, {
         userId,
         commandType: RESOLVE_ROUND,
@@ -620,6 +751,7 @@ export class BattleService {
         refusals: [],
         projection: null,
         preview_unavailable: false,
+        previous: {},
       }
     );
   }
@@ -639,6 +771,13 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
     ctx.tables.requireMember(tableId, ctx.auth.user(request));
     const live = await ctx.game.require(tableId);
     return reply.type('application/json').send(JSON.stringify(await battle.state(live)));
+  });
+
+  app.get('/api/tables/:tableId/game/battle-end', async (request, reply) => {
+    const { tableId } = TableParams.parse(request.params);
+    ctx.tables.requireMember(tableId, ctx.auth.user(request));
+    const live = await ctx.game.require(tableId);
+    return reply.type('application/json').send(JSON.stringify(battle.battleEnd(live)));
   });
 
   app.put('/api/tables/:tableId/game/declarations/:memberId', async (request) => {

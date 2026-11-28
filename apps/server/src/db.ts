@@ -9,7 +9,7 @@ import { standardRuleset } from './rulesets';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -104,6 +104,22 @@ CREATE INDEX ability_rolls_by_table ON ability_rolls(table_id, owner_user_id);
 ALTER TABLE characters ADD COLUMN creation_rules_json TEXT;
 `;
 
+/**
+ * The table of each member's declaration in the last battle round that resolved, which layout version 9 added. The
+ * board offers it as the member's one-click choice in the next round. The server writes it when bxapi accepts a
+ * round and clears it when the battle ends.
+ */
+const PREVIOUS_DECLARATIONS = `
+CREATE TABLE previous_declarations (
+  table_id TEXT NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  session_id TEXT NOT NULL,
+  member_id TEXT NOT NULL,
+  round INTEGER NOT NULL,
+  declaration_json TEXT NOT NULL,
+  PRIMARY KEY (table_id, member_id)
+);
+`;
+
 /** The SQL that upgrades a database from the version before each key to that version. */
 const MIGRATIONS: Record<number, string> = {
   2: TARGET_HANDLES,
@@ -118,6 +134,7 @@ const MIGRATIONS: Record<number, string> = {
   6: STARTING_ROLLS,
   7: VERSION_7,
   8: VERSION_8,
+  9: PREVIOUS_DECLARATIONS,
 };
 
 const SCHEMA = `
@@ -262,7 +279,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

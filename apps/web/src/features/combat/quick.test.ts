@@ -5,7 +5,15 @@ import { describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { acceptAll, judgeWith } from './judge.fixtures';
 import { memberGear, type MemberGear, type WeaponInfo } from './model';
-import { MAX_PLAN_CHECKS, pickQuickActions, quickCandidates, type QuickCandidate } from './quick';
+import {
+  BREAKS_ANOTHER_REASON,
+  MAX_PLAN_CHECKS,
+  pickOffers,
+  pickQuickActions,
+  previousVariants,
+  quickCandidates,
+  type QuickCandidate,
+} from './quick';
 
 function battle() {
   const snapshot = fixtureSnapshot('battle', 'player');
@@ -256,5 +264,210 @@ describe('pickQuickActions', () => {
       flarg: null,
     });
     expect(down).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('pickOffers', () => {
+  const sword: WeaponInfo = {
+    id: 'sword',
+    name: 'a sword',
+    melee: true,
+    missile: false,
+    reload: false,
+    thrown: false,
+    improvised: false,
+  };
+  const gear: MemberGear = { wielded: [sword], items: [] };
+  const { ctx } = battle();
+  const passes = vi.fn(async () => ({ accepted: true, unavailable: false }));
+  const closeAttack = {
+    action: 'attack',
+    weapon_id: 'sword',
+    move: 'close',
+    target_group_id: 'group-0001',
+  } as const;
+
+  it('sends an attack that closed in last round from where the member stands first, then as declared', () => {
+    expect(previousVariants('flarg', closeAttack).map((v) => v.candidate.declaration)).toEqual([
+      { action: 'attack', weapon_id: 'sword' },
+      { action: 'attack', weapon_id: 'sword', move: 'close' },
+    ]);
+    expect(previousVariants('flarg', { action: 'hold' })).toEqual([]);
+    expect(
+      previousVariants('flarg', { action: 'cast', spell_id: 'sleep', targets: ['monster-0001'] }),
+    ).toEqual([
+      expect.objectContaining({
+        target: 'monster-0001',
+        candidate: expect.objectContaining({ target_field: 'targets' }),
+      }),
+    ]);
+  });
+
+  it('offers the plain attack once the member reaches, with the repeat source', async () => {
+    const preview = vi.fn(async (candidates: readonly PreviewCandidate[]) => acceptAll(candidates, 'melee'));
+    const picked = await pickOffers(
+      { flarg: { previous: closeAttack, suggestions: null } },
+      { flarg: gear },
+      ctx,
+      preview,
+      passes,
+    );
+    expect(picked.flarg).toMatchObject({
+      source: 'previous',
+      refused: null,
+      label: 'Attack the goblins with a sword',
+      body: { action: 'attack', weapon_id: 'sword', target_group_id: 'group-0001' },
+    });
+  });
+
+  it('offers a hold from last round without asking bxapi', async () => {
+    const preview = vi.fn(async (candidates: readonly PreviewCandidate[]) => acceptAll(candidates));
+    const picked = await pickOffers(
+      { flarg: { previous: { action: 'hold' }, suggestions: null } },
+      { flarg: gear },
+      ctx,
+      preview,
+      passes,
+    );
+    expect(picked.flarg).toMatchObject({ label: 'Hold', source: 'previous', refused: null });
+    expect(preview).not.toHaveBeenCalled();
+  });
+
+  it('disables a refused action with the reason for the action as declared, unless a suggestion takes its place', async () => {
+    const preview = vi.fn(async (candidates: readonly PreviewCandidate[]) =>
+      judgeWith(candidates, (c) =>
+        c.declaration.action === 'attack' && c.declaration.weapon_id === 'sword'
+          ? c.declaration.move === 'close'
+            ? {
+                code: 'battle.declaration.unknown_group',
+                params: { character: 'flarg', group: 'group-0001' },
+              }
+            : { code: 'combat.attack.out_of_reach', params: { distance_feet: 30 } }
+          : null,
+      ),
+    );
+    const off = await pickOffers(
+      { flarg: { previous: closeAttack, suggestions: null } },
+      { flarg: gear },
+      ctx,
+      preview,
+      passes,
+    );
+    expect(off.flarg?.label).toBe('Close in and attack the goblins with a sword');
+    expect(off.flarg?.refused).toMatch(/group/i);
+    expect(off.flarg?.refused).not.toMatch(/too far/);
+    const hold: QuickCandidate = {
+      type: 'unchecked',
+      action: { kind: 'hold', label: 'Hold', body: { action: 'hold' }, reason: null, checked: false },
+    };
+    const on = await pickOffers(
+      { flarg: { previous: closeAttack, suggestions: [hold] } },
+      { flarg: gear },
+      ctx,
+      preview,
+      passes,
+    );
+    expect(on.flarg).toEqual(hold.type === 'unchecked' ? hold.action : null);
+  });
+
+  it('checks last round’s action in the whole plan when it has no one target, and disables it on the engine’s refusal', async () => {
+    const preview = vi.fn(async (candidates: readonly PreviewCandidate[]) => acceptAll(candidates));
+    // A magic missile at three goblins can't be a candidate, and the copy was spent when it was cast.
+    const missiles: DeclarationBody = {
+      action: 'cast',
+      spell_id: 'magic_missile',
+      spell_mode: 'missiles',
+      targets: ['monster-0001', 'monster-0002', 'monster-0001'],
+    };
+    const spent = vi.fn(async () => ({
+      accepted: false,
+      unavailable: false,
+      rejections: [{ code: 'magic.cast.not_memorized', params: { spell: 'magic_missile', reversed: false } }],
+    }));
+    const picked = await pickOffers(
+      { flarg: { previous: missiles, suggestions: null } },
+      { flarg: gear },
+      ctx,
+      preview,
+      spent,
+    );
+    expect(spent).toHaveBeenCalledWith('flarg', missiles);
+    expect(picked.flarg?.source).toBe('previous');
+    expect(picked.flarg?.refused).toBeTruthy();
+    expect(picked.flarg?.refused).not.toBe(BREAKS_ANOTHER_REASON);
+    // A hide the session would accept is offered enabled, after the same check.
+    const hide = await pickOffers(
+      { flarg: { previous: { action: 'hide' }, suggestions: null } },
+      { flarg: gear },
+      ctx,
+      preview,
+      passes,
+    );
+    expect(hide.flarg).toMatchObject({ source: 'previous', refused: null, body: { action: 'hide' } });
+  });
+
+  it('disables last round’s action when it would break another member’s saved action', async () => {
+    const preview = vi.fn(async (candidates: readonly PreviewCandidate[]) => acceptAll(candidates));
+    const refuses = vi.fn(async () => ({ accepted: false, unavailable: false }));
+    const picked = await pickOffers(
+      {
+        flarg: {
+          previous: { action: 'move', move: 'close', target_group_id: 'group-0001' },
+          suggestions: null,
+        },
+      },
+      { flarg: gear },
+      ctx,
+      preview,
+      refuses,
+    );
+    expect(picked.flarg?.refused).toBe(BREAKS_ANOTHER_REASON);
+  });
+
+  it('offers last round’s action enabled when the preview fails', async () => {
+    const preview = vi.fn(async () => {
+      throw new Error('down');
+    });
+    const picked = await pickOffers(
+      { flarg: { previous: closeAttack, suggestions: null } },
+      { flarg: gear },
+      ctx,
+      preview,
+      passes,
+    );
+    expect(picked.flarg).toMatchObject({
+      refused: null,
+      label: 'Close in and attack the goblins with a sword',
+    });
+  });
+
+  it('gives a Close in suggestion bxapi’s reason for refusing the close and attack', async () => {
+    const attack: QuickCandidate = {
+      type: 'attack',
+      group: 'group-0001',
+      option: { close: true, weapon: sword, body: { action: 'attack', weapon_id: 'sword', move: 'close' } },
+      backStab: false,
+    };
+    const close: QuickCandidate = {
+      type: 'close',
+      group: 'group-0001',
+      body: { action: 'move', move: 'close' },
+    };
+    const preview = vi.fn(async (candidates: readonly PreviewCandidate[]) =>
+      judgeWith(candidates, (c) =>
+        c.declaration.action === 'attack'
+          ? { code: 'combat.attack.out_of_reach', params: { character: 'flarg', distance_feet: 10 } }
+          : null,
+      ),
+    );
+    const picked = await pickOffers(
+      { flarg: { previous: null, suggestions: [attack, close] } },
+      { flarg: gear },
+      ctx,
+      preview,
+      passes,
+    );
+    expect(picked.flarg?.label).toBe('Close in on the goblins');
+    expect(picked.flarg?.note).toMatch(/10 feet/);
   });
 });
