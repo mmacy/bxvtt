@@ -27,6 +27,7 @@ import {
   groupName,
   isProperLabel,
   idKind,
+  isPluralGroup,
   itemList,
   itemName,
   memberClass,
@@ -49,6 +50,7 @@ import {
   formatInteger,
   formatRealTime,
   joinList,
+  possessive,
   placeInSentence,
   lowerFirst,
   pluralize,
@@ -203,10 +205,6 @@ function actorIdsFrom(ids: ReadonlyArray<string | null | undefined> | undefined)
     if (id && ACTOR_KINDS.has(idKind(id)) && !result.includes(id)) result.push(id);
   }
   return result;
-}
-
-function possessive(name: string): string {
-  return /s$/i.test(name) ? `${name}'` : `${name}'s`;
 }
 
 function nameList(ids: readonly string[], ctx: TextContext): string {
@@ -607,7 +605,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       const held =
         event.held ??
         (event.code === 'combat.morale.held' || (event.code === 'combat.morale.exempt' && event.score >= 12));
-      const owner = possessive(subject.replace(/^[a-z]/, (letter) => letter));
+      const owner = possessive(subject, isPluralGroup(event.subject, ctx));
       const detail =
         event.roll === null || event.roll === undefined
           ? `Morale ${event.score}, so no roll.`
@@ -1686,12 +1684,16 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       const verb = event.outcome === 'routed' ? 'is routed' : 'is slain';
       return {
         text: `${name} ${verb}.`,
-        detail: event.xp > 0 ? `Worth ${formatInteger(event.xp)} experience points.` : undefined,
+        // A player's copy has no experience value, which would give away the monster's Hit Dice.
+        detail:
+          event.xp !== undefined && event.xp > 0
+            ? `Worth ${count(event.xp, 'experience point')}.`
+            : undefined,
         category: 'battle',
         tone: 'good',
         icon: 'skull',
         ids: [event.monster_id],
-        amount: event.xp,
+        ...(event.xp === undefined ? {} : { amount: event.xp }),
       };
     }
     case 'battle_ended':
@@ -2552,18 +2554,22 @@ function defeatLines(
       kind.count += 1;
       kinds.set(label, kind);
     }
-    const xp = defeats.reduce((sum, event) => sum + event.xp, 0);
+    // A player's copy has no experience value, which would give away the monsters' Hit Dice, so its line ends
+    // after the monsters.
+    const xp = defeats.every((event) => event.xp !== undefined)
+      ? defeats.reduce((sum, event) => sum + (event.xp ?? 0), 0)
+      : undefined;
     const who = joinList(
       [...kinds.values()].map((kind) => countedLabel(kind.label, kind.plural, kind.count)),
     );
-    const worth = xp > 0 ? `, worth ${count(xp, 'experience point')}` : '';
+    const worth = xp !== undefined && xp > 0 ? `, worth ${count(xp, 'experience point')}` : '';
     // The experience is in the sentence, so the line has no detail.
     const { detail: _detail, ...line } = describeEvent(first, ctx);
     lines.push({
       ...line,
       text: `The party ${routed ? 'drives off' : 'defeats'} ${who}${worth}.`,
       actorIds: defeats.map((event) => event.monster_id),
-      amount: xp,
+      ...(xp === undefined ? {} : { amount: xp }),
     });
   }
   return lines;

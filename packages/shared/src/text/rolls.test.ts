@@ -126,4 +126,56 @@ describe('engine roll rows', () => {
       describeRoll(event({ event_type: 'battle_round', code: 'battle.round.started', round: 2 }), context()),
     ).toBeNull();
   });
+
+  it("writes 's for every singular name, and a bare apostrophe for a plural group's morale", () => {
+    const ctx = context();
+    ctx.members['character-0002'] = { name: 'Tinks' };
+    ctx.groups['group-0002'] = { label: 'Mag Corrie', labelPlural: "Mag's bodyguards", count: 1, size: 1 };
+    const attack = describeRoll(
+      event({
+        event_type: 'attack_rolled',
+        code: 'combat.attack.missed',
+        attacker_id: 'character-0002',
+        defender_id: 'monster-0002',
+        attack_name: 'Sword',
+        back_stab: false,
+      }),
+      ctx,
+    );
+    expect(attack?.label).toBe("Tinks's attack on Goblin 2");
+    const morale = (subject: string) =>
+      describeRoll(
+        {
+          event_type: 'morale_checked',
+          code: 'combat.morale.held',
+          visibility: 'referee',
+          subject,
+        } as LooseEvent,
+        ctx,
+      )?.label;
+    expect(morale('group-0001')).toBe("The goblins' morale");
+    expect(morale('group-0002')).toBe("Mag Corrie's morale");
+    expect(morale('party')).toBe("The party's morale");
+  });
+
+  it("names the trap's chance to spring, and gives a kind it doesn't know a plain label", () => {
+    const detection = (kind: string, character_id?: string) =>
+      describeRoll(
+        {
+          event_type: 'detection_rolled',
+          code: 'exploration.detection.rolled',
+          visibility: 'referee',
+          kind,
+          chance: 2,
+          roll: 3,
+          passed: false,
+          ...(character_id === undefined ? {} : { character_id }),
+        } as LooseEvent,
+        context(),
+      )?.label;
+    expect(detection('trap_spring')).toBe("The trap's chance to spring");
+    expect(detection('listening', 'character-0001')).toBe("Mazpar's roll to listen at the door");
+    expect(detection('read_runes', 'character-0001')).toBe('Hidden roll');
+    expect(detection('listening')).toBe('Hidden roll');
+  });
 });

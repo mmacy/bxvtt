@@ -10,7 +10,7 @@
 
 .svg {
   overflow: visible;
-  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.55)) drop-shadow(0 6px 8px rgb(0 0 0 / 0.3));
+  filter: var(--shadow-die);
   transition: filter var(--duration-slow) var(--ease-standard);
 }
 
@@ -60,6 +60,10 @@
   font-family: var(--font-numeric);
   font-weight: var(--weight-black);
   letter-spacing: -0.02em;
+}
+
+.smallNumeral {
+  stroke-width: 0.6;
 }
 
 .blankLabel {

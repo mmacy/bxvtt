@@ -17,6 +17,8 @@ type BxapiEvent = CommandOutcome['events'][number];
  *   attack on a monster has no `defender_ac`, `required`, or `natural`.
  * - `saving_throw_rolled`: a monster's saving throw has no `roll`, `modifier`, or `required`.
  * - `level_drained`: a drained monster has no `new_level` or `hp_lost`.
+ * - `monster_defeated`: has no `xp`, because a monster's experience value gives away its Hit Dice. The party's
+ *   award, `xp_awarded`, keeps its amounts.
  *
  * A referee's copy has every field.
  */
@@ -25,7 +27,9 @@ export type GameEvent = BxapiEvent extends infer Event
     ? Omit<Event, 'modifier'> & { modifier?: number }
     : Event extends { event_type: 'level_drained' }
       ? Omit<Event, 'new_level' | 'hp_lost'> & { new_level?: number; hp_lost?: number }
-      : Event
+      : Event extends { event_type: 'monster_defeated' }
+        ? Omit<Event, 'xp'> & { xp?: number }
+        : Event
   : never;
 
 /**

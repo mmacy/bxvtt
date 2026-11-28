@@ -643,9 +643,9 @@ describe('refusals of a battle declaration', () => {
     ).toBe('Tomas is 5 feet from Goblin 2, too far to attack in melee.');
     expect(
       rej('magic.cast.target_count', { character: 'character-0003', expected: 1, supplied: 3, mode: 'x' }),
-    ).toBe("Tomas' spell takes 1 target in this mode, but you chose 3.");
+    ).toBe("Tomas's spell takes 1 target in this mode, but you chose 3.");
     expect(rej('magic.cast.unknown_target', { character: 'character-0003', target: 'monster-0002' })).toBe(
-      "Tomas' target has fallen or isn't here.",
+      "Tomas's target has fallen or isn't here.",
     );
     expect(rej('battle.declaration.no_target', { character: 'character-0002', group: 'group-0001' })).toBe(
       'No targets remain in the goblins for Wren to strike.',

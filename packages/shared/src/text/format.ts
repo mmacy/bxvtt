@@ -10,6 +10,17 @@ export const ROUNDS_PER_TURN = 60;
 export const TURNS_PER_DAY = 144;
 export const ROUNDS_PER_DAY = ROUNDS_PER_TURN * TURNS_PER_DAY;
 
+/**
+ * A name in the possessive: `Tinks's`, `Goblin 2's`, or `the goblins'` for a plural that ends in "s". Every
+ * singular name takes "'s", whatever its last letter.
+ *
+ * @param name - The name.
+ * @param plural - Whether the name is a plural, such as a group of several monsters.
+ */
+export function possessive(name: string, plural = false): string {
+  return plural && /s$/i.test(name) ? `${name}'` : `${name}'s`;
+}
+
 /** Return the string with its first letter in upper case. */
 export function capitalizeFirst(text: string): string {
   return text.length === 0 ? text : text.charAt(0).toUpperCase() + text.slice(1);

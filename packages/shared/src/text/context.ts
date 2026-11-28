@@ -1074,6 +1074,16 @@ export function groupName(
 }
 
 /**
+ * Whether an ID names a group of several creatures, so its name is a plural: a group the context knows with more
+ * than one, or a group it doesn't know, which reads as "the monsters". A party, a member, or a monster is one.
+ */
+export function isPluralGroup(id: string | null | undefined, ctx: TextContext): boolean {
+  if (!id || idKind(id) !== 'group') return false;
+  const known = ctx.groups[id];
+  return known === undefined || groupIsSingle(known) !== true;
+}
+
+/**
  * Whether a group is one creature: `true` when it has one alive, or had one at most; `false` when it has or had
  * several; `undefined` when the context doesn't know its size.
  */

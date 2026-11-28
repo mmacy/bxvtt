@@ -79,7 +79,7 @@ Components and features consume **Roles** and **Scales** only; never reference r
 | Roles | `--color-{role}[-{variant}]` | `--color-surface-2`, `--color-text-muted`, `--color-accent`, `--color-danger-subtle`, `--color-paper-ink` | Semantic colors consumed by components and features. |
 | Scales | `--{scale}-{step}` | `--space-3`, `--text-sm`, `--radius-md`, `--shadow-2`, `--duration-base`, `--ease-out`, `--z-layer` | Spacing, type size, elevation, motion, and z-index steps. |
 
-Additional token groups cover player colors (`--player-{pigment}` and `playerColors` in `tokens.ts`), coins (`--coin-pp` through `--coin-cp`), dice (`--color-die-*`), and layout dimensions (`--control-sm|md|lg`, `--topbar-height`, `--rail-width`, `--actionbar-height`, `--dock-min|default|max`).
+Additional token groups cover player colors (`--player-{pigment}` and `playerColors` in `tokens.ts`), coins (`--coin-pp` through `--coin-cp`), dice (`--color-die-*` and `--shadow-die`), and layout dimensions (`--control-sm|md|lg`, `--topbar-height`, `--rail-width`, `--actionbar-height`, `--dock-min|default|max`).
 
 - **Portal z-index (`--z-layer`, `1200`):** Every portaled overlay (dialogs, drawers, menus, context menus, selects, comboboxes, and popovers) shares `--z-layer` and stacks in DOM open order so menus inside dialogs or nested dialogs layer properly without custom `z-index` values. Toasts (`--z-toast`, `1400`) and tooltips (`--z-tooltip`, `1500`) sit above all portals.
 - **Reduced motion:** `KitProvider` sets `data-motion="reduce"` or `data-motion="full"` on `:root` and exposes `useKitReducedMotion()`. Pair `@media (prefers-reduced-motion: reduce)` (`:root:not([data-motion='full'])`) with `:root[data-motion='reduce']` in CSS animations.

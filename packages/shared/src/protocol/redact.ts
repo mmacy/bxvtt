@@ -28,6 +28,8 @@ const DEFENDER_FIELDS = ['defender_ac', 'required', 'natural'] as const;
 const SAVE_FIELDS = ['roll', 'modifier', 'required'] as const;
 /** The fields a player's copy of a drained monster leaves out. */
 const DRAIN_FIELDS = ['new_level', 'hp_lost'] as const;
+/** The fields a player's copy of a monster's defeat leaves out: its experience value gives away its Hit Dice. */
+const DEFEAT_FIELDS = ['xp'] as const;
 
 /** A copy of an event without some fields, or the event itself when it has none of them. */
 function without(event: GameEvent, fields: readonly string[]): GameEvent {
@@ -56,6 +58,8 @@ function outcomeMessage(event: GameEvent): string {
       const outcome = event.code === 'combat.save.failed' ? 'fails' : 'passes';
       return `${event.target_id} ${outcome} a save versus ${event.category}.`;
     }
+    case 'monster_defeated':
+      return `${event.monster_id} (${event.template_id}) is ${event.outcome}.`;
     case 'level_drained':
       return event.code === 'combat.drain.slain'
         ? `${event.target_id} is drained of all levels and dies.`
@@ -74,6 +78,7 @@ function outcomeMessage(event: GameEvent): string {
  *   armour class.
  * - A monster's saving throw has no `roll`, `modifier`, or `required`.
  * - A drained monster has no `new_level` or `hp_lost`, which would state its Hit Dice and hit points.
+ * - A monster's defeat has no `xp`, which would state its Hit Dice. The party's award, `xp_awarded`, keeps it.
  *
  * An automatic hit or save has no roll to hide, and the outcome code, the damage, and the hit or miss stay.
  *
@@ -94,6 +99,8 @@ export function redactEvent(event: GameEvent, isMember: IsMember): GameEvent {
       return isMember(event.target_id) ? event : without(event, SAVE_FIELDS);
     case 'level_drained':
       return isMember(event.target_id) ? event : without(event, DRAIN_FIELDS);
+    case 'monster_defeated':
+      return without(event, DEFEAT_FIELDS);
     default:
       return event;
   }

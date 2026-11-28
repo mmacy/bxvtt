@@ -615,10 +615,9 @@ test.describe('battle', () => {
       });
       // The summary names what became of each goblin in words, such as "A goblin slain and a goblin routed".
       await expect(summary.getByRole('definition').first()).toContainText(/goblins? (slain|routed)/);
-      await expect(summary.getByRole('term').filter({ hasText: 'Experience' })).toBeVisible();
-      // The summary counts experience in experience points (D-307) and calls the coins dropped goods, as the
-      // scene does (D-308).
-      await expect(summary).toContainText(/worth \d+ experience points/);
+      // A monster's experience value gives away its Hit Dice, so a player's summary never states what the
+      // defeated monsters are worth (spec L-12c). It calls the coins dropped goods, as the scene does (D-308).
+      await expect(summary).not.toContainText(/worth \d+ experience points/);
       await expect(summary).toContainText('Dropped goods lie here.');
       await expect(summary.getByRole('button', { name: 'Pick up', exact: true })).toBeVisible();
       await expect(battleBoard(actor.page)).toHaveCount(0);

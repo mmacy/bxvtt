@@ -23,6 +23,7 @@ import {
 import {
   capitalizeFirst,
   classInSentence,
+  possessive,
   coinName,
   count,
   formatFeet,
@@ -141,10 +142,9 @@ function formatValue(value: ParamValue | null | undefined, format: string, ctx: 
   switch (name) {
     case 'member':
       return memberName(text, ctx);
-    case 'possessive': {
-      const name = memberName(text, ctx);
-      return /s$/i.test(name) ? `${name}'` : `${name}'s`;
-    }
+    case 'possessive':
+      // A member is one person, so the name takes "'s" whatever its last letter: "Tinks's".
+      return possessive(memberName(text, ctx));
     case 'entity':
       return text ? entityName(text, ctx) : 'someone';
     case 'monster':

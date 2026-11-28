@@ -4,8 +4,8 @@
  * only the outcome.
  */
 
-import { capitalizeFirst } from './format';
-import { entityName, groupName, idKind, memberName, type TextContext } from './context';
+import { capitalizeFirst, possessive } from './format';
+import { entityName, groupName, idKind, isPluralGroup, memberName, type TextContext } from './context';
 import { describeEvent } from './events';
 import { saveVersus } from './labels';
 import type { GameEvent, LooseEvent } from './types';
@@ -34,10 +34,6 @@ export interface RollRow {
   refereeOnly: boolean;
   /** The event's type. */
   eventType: string;
-}
-
-function possessive(name: string): string {
-  return /s$/i.test(name) ? `${name}'` : `${name}'s`;
 }
 
 /** A creature's name at the start of a label: "Goblin 2", "A goblin", or "Mazpar". */
@@ -145,7 +141,7 @@ export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): R
     case 'morale_checked': {
       const subject = str(event, 'subject');
       const name = subject === 'party' ? 'The party' : capitalizeFirst(groupName(subject, ctx));
-      return row({ label: `${possessive(name)} morale`, owner: referee });
+      return row({ label: `${possessive(name, isPluralGroup(subject, ctx))} morale`, owner: referee });
     }
     case 'reaction_rolled':
       return row({ label: 'Reaction roll', owner: referee });
@@ -157,15 +153,17 @@ export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): R
     case 'wandering_check':
       return row({ label: 'Wandering monster check', owner: referee });
     case 'detection_rolled': {
-      const skill = DETECTION_SKILLS[str(event, 'kind') ?? ''];
+      const kind = str(event, 'kind');
+      const skill = DETECTION_SKILLS[kind ?? ''];
       const who = str(event, 'character_id');
-      return row({
-        label:
-          skill === undefined || who === undefined
-            ? "The trap's chance to spring"
-            : `${possessive(memberName(who, ctx))} roll to ${skill}`,
-        owner: referee,
-      });
+      // A kind this layer doesn't know, such as one a later osrlib adds, reads as a plain hidden roll.
+      const label =
+        kind === 'trap_spring'
+          ? "The trap's chance to spring"
+          : skill !== undefined && who !== undefined
+            ? `${possessive(memberName(who, ctx))} roll to ${skill}`
+            : 'Hidden roll';
+      return row({ label, owner: referee });
     }
     case 'dice_rolled':
       return row({ label: `Roll of ${str(event, 'expression') ?? 'dice'}`, owner: referee });

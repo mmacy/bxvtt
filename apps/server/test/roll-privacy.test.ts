@@ -37,6 +37,8 @@ function monsterNumbers(events: Record<string, unknown>[]): string[] {
       event.code !== 'combat.save.auto'
     )
       has(MONSTER_SAVE).forEach((key) => found.add(key));
+    // A monster's experience value gives away its Hit Dice.
+    if (event.event_type === 'monster_defeated') has(['xp']).forEach((key) => found.add(key));
   }
   return [...found].sort();
 }
@@ -103,6 +105,13 @@ describe("a player sees only the outcome of a monster's roll", () => {
     );
     await alice.client.addToRoster(tableId, fighter.id);
     await alice.client.addToRoster(tableId, mage.id);
+    // Two more fighters, so the party wins and the goblins' defeats come with their experience value.
+    for (const [name, seed] of [
+      ['Cato', 61],
+      ['Dunn', 62],
+    ] as const) {
+      await alice.client.addToRoster(tableId, (await createCharacter(alice, name, 'fighter', seed)).id);
+    }
     aliceWs = await connect(server, alice, tableId);
     refereeWs = await connect(server, referee, tableId);
     await referee.client.startGame(tableId, { adventure_id: 'builtin-barrow', seed: 7 });
@@ -122,16 +131,21 @@ describe("a player sees only the outcome of a monster's roll", () => {
       character_id: 'character-0002',
       selections: [{ spell_id: 'charm_person' }],
     });
+    // Brenna and Cato fight in the front rank, and Mira casts from behind them.
+    await alice.client.sendCommand(tableId, {
+      command_type: 'reorder_party',
+      order: ['character-0001', 'character-0003', 'character-0002', 'character-0004'],
+    });
     await alice.client.sendCommand(tableId, { command_type: 'enter_dungeon', dungeon_id: 'barrow' });
     for (const direction of ['east', 'east']) {
       await alice.client.sendCommand(tableId, { command_type: 'move_party', direction });
     }
     let game: GameState = (await alice.client.sendCommand(tableId, { command_type: 'engage_battle' })).game;
-    for (let round = 0; game.mode === 'battle' && round < 8; round += 1) {
+    for (let round = 0; game.mode === 'battle' && round < 20; round += 1) {
       const group = game.view.encounter?.groups.find((candidate) => !candidate.fled && candidate.count > 0);
       if (group === undefined) break;
       const goblin = group.members.find((member) => member.status === 'alive')?.id ?? '';
-      // Mira charms a goblin in the first round, which it saves against, and Brenna fights.
+      // Mira charms a goblin in the first round, which it saves against, and the fighters fight.
       const declarers = game.view.encounter?.declarers ?? [];
       if (declarers.includes('character-0002')) {
         await alice.client.declare(
@@ -142,18 +156,22 @@ describe("a player sees only the outcome of a monster's roll", () => {
             : { action: 'hold' },
         );
       }
-      if (declarers.includes('character-0001')) {
-        const far = (group.member_distance_feet?.['character-0001'] ?? 0) > 5;
+      for (const fighter of ['character-0001', 'character-0003', 'character-0004']) {
+        if (!declarers.includes(fighter)) continue;
+        const far = (group.member_distance_feet?.[fighter] ?? 0) > 5;
         await alice.client.declare(
           tableId,
-          'character-0001',
-          far
-            ? { action: 'attack', target_group_id: group.id, move: 'close' }
-            : { action: 'attack', target_group_id: group.id },
+          fighter,
+          fighter === 'character-0004'
+            ? { action: 'hold' }
+            : far
+              ? { action: 'attack', target_group_id: group.id, move: 'close' }
+              : { action: 'attack', target_group_id: group.id },
         );
       }
       game = (await alice.client.resolveRound(tableId)).game;
     }
+    expect(game.mode).toBe('exploring');
 
     // The referee's copy holds every number.
     const refereeFeed = await referee.client.getFeed(tableId, { limit: 200 });
@@ -165,6 +183,7 @@ describe("a player sees only the outcome of a monster's roll", () => {
       'attack_rolled.required',
       'attack_rolled.roll',
       'attack_rolled.total',
+      'monster_defeated.xp',
       'saving_throw_rolled.modifier',
       'saving_throw_rolled.required',
       'saving_throw_rolled.roll',
