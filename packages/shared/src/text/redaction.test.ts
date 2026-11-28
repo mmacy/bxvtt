@@ -106,6 +106,21 @@ describe('a player sees only the outcome of a monster’s roll', () => {
     expect(read(fumble, true)[0]?.[1]).toBe('Rolled 1 -1 = 14.');
   });
 
+  it('leaves a monster’s experience value and true kind out of a player’s line for its defeat', () => {
+    const defeat = {
+      event_type: 'monster_defeated',
+      code: 'battle.monster.defeated',
+      visibility: 'player',
+      monster_id: 'monster-0001',
+      template_id: 'doppelganger',
+      outcome: 'slain',
+      xp: 125,
+    } as unknown as GameEvent;
+    const player = redactForPlayers([defeat], ['monster-0001 (doppelganger) is slain.'], memberTest([]));
+    expect(player.events[0]).not.toHaveProperty('xp');
+    expect(player.messages).toEqual(['monster-0001 is slain.']);
+  });
+
   it('reads a monster’s saving throw', () => {
     expect(read(goblinSaves, false)).toEqual([
       ['Goblin 1 passes a saving throw versus rods, staves, or spells.', 'Rolled 17 +0, needed 16 or more.'],

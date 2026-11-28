@@ -59,7 +59,8 @@ function outcomeMessage(event: GameEvent): string {
       return `${event.target_id} ${outcome} a save versus ${event.category}.`;
     }
     case 'monster_defeated':
-      return `${event.monster_id} (${event.template_id}) is ${event.outcome}.`;
+      // bxapi's line names the monster's true template, which would give away a disguise.
+      return `${event.monster_id} is ${event.outcome}.`;
     case 'level_drained':
       return event.code === 'combat.drain.slain'
         ? `${event.target_id} is drained of all levels and dies.`
