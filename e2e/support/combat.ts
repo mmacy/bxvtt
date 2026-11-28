@@ -33,6 +33,8 @@ export interface CombatTableOptions {
   enter?: boolean;
   /** Everyone's combat playback speed. Defaults to the fixture's `fastest`; a spec about playback passes `normal`. */
   playbackSpeed?: PersonOptions['playbackSpeed'];
+  /** Whether everyone's rounds start paused. Defaults to the fixture's `false`. */
+  startPaused?: boolean;
 }
 
 /**
@@ -40,7 +42,10 @@ export interface CombatTableOptions {
  * the strong party, the party rests a night in town and Mazpar memorizes *magic missile* before it sets out.
  */
 export async function combatTable(crew: Crew, options: CombatTableOptions = {}): Promise<CombatTable> {
-  const browser: PersonOptions = options.playbackSpeed ? { playbackSpeed: options.playbackSpeed } : {};
+  const browser: PersonOptions = {
+    ...(options.playbackSpeed ? { playbackSpeed: options.playbackSpeed } : {}),
+    ...(options.startPaused !== undefined ? { startPaused: options.startPaused } : {}),
+  };
   const ruth = await crew.person('Ruth', browser);
   const sam = await crew.person('Sam', browser);
   const ann = await crew.person('Ann', browser);

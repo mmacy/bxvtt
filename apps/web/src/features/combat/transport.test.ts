@@ -140,4 +140,34 @@ describe('playback speeds', () => {
     const rates = Object.values(SPEEDS).map((speed) => speed.rate);
     expect(rates).toEqual([...rates].sort((a, b) => a - b));
   });
+
+  it('stops a new round on its first beat when rounds start paused, at rest or after the round before', () => {
+    const history = syncTransport(startTransport(10), [round1], true, true);
+    const arrived = syncTransport(history, [round1, round2], true, true);
+    expect(arrived).toMatchObject({ at: { seq: 12, index: 0 }, paused: true });
+    // The viewer plays round 2, and round 3 arrives while it plays. It waits its turn, then stops on its first beat.
+    const playing = togglePause(arrived);
+    const queued = syncTransport(playing, [round1, round2, round3], true, true);
+    expect(queued).toMatchObject({ at: { seq: 12, index: 0 }, paused: false });
+    let next = queued;
+    for (let i = 0; i < 4; i += 1)
+      next = syncTransport(tick(next, [round1, round2, round3], true), [round1, round2, round3], true, true);
+    expect(next).toMatchObject({ at: { seq: 15, index: 0 }, paused: true });
+  });
+
+  it('plays a replay through without stopping, when rounds start paused', () => {
+    const tape = [round1, round2, round3];
+    const rest = skip(syncTransport(startTransport(10), tape, true, true), tape);
+    // Stepping back into round 2 and playing on reaches round 3, which this viewer has seen, without a stop.
+    let state = togglePause(stepBack(stepBack(stepBack(rest, tape), tape), tape));
+    expect(state.at).toEqual({ seq: 12, index: 3 });
+    state = tick(state, tape, true);
+    expect(state).toMatchObject({ at: { seq: 15, index: 0 }, paused: false });
+    expect(replay(rest, tape, false)).toMatchObject({ at: { seq: 15, index: 0 }, paused: false });
+  });
+
+  it('names the very slow speed, which plays at half the normal pace', () => {
+    expect(SPEEDS.slowest).toEqual({ label: 'Very slow', rate: 0.5 });
+    expect(beatLength(1000, 'slowest')).toBe(2000);
+  });
 });

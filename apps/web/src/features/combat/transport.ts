@@ -3,18 +3,21 @@
  * functions over a tape, the resolved entries that have beats, oldest first, so the rules are easy to test.
  *
  * - New entries play by themselves when the playback is at rest. An entry that arrives while another plays waits
- *   its turn, so nobody misses the end of a round.
+ *   its turn, so nobody misses the end of a round. With `pauseNew`, each new entry instead stops on its first beat
+ *   until the viewer plays it, whether it arrives at rest or after the entry before it ends.
  * - An entry that arrives while the playback is paused replaces the paused one: the playback moves to the start
  *   of the newest entry and stays paused, so a viewer who paused never falls more than a round behind. Stepping
  *   back from there reaches the rounds before it.
  * - Stepping forward or back pauses the playback. Stepping back from rest goes to the last beat of the newest
  *   entry, which replays it one beat at a time.
  * - With reduced motion, nothing plays by itself. A replay starts paused, and the viewer steps through it.
+ * - A replay plays from its first beat without pausing, because the viewer asked to watch.
  */
 import type { PlaybackSpeed } from '@/app';
 
 /** Each speed's name and how fast it plays: beats last their normal time divided by `rate`. */
 export const SPEEDS: Record<PlaybackSpeed, { label: string; rate: number }> = {
+  slowest: { label: 'Very slow', rate: 0.5 },
   slow: { label: 'Slow', rate: 0.75 },
   normal: { label: 'Normal', rate: 1 },
   fast: { label: 'Fast', rate: 2 },
@@ -67,11 +70,13 @@ function newest(tape: readonly TapeEntry[]): number | null {
  * @param state - The state.
  * @param tape - The entries with beats, oldest first.
  * @param autoplay - Whether new entries play by themselves. `false` with reduced motion.
+ * @param pauseNew - Whether a new entry stops on its first beat, paused, instead of playing.
  */
 export function syncTransport(
   state: TransportState,
   tape: readonly TapeEntry[],
   autoplay: boolean,
+  pauseNew = false,
 ): TransportState {
   let next = state;
   const latest = newest(tape);
@@ -96,29 +101,44 @@ export function syncTransport(
     if (waiting !== undefined) {
       next =
         autoplay && latest !== null
-          ? { ...next, at: { seq: waiting.seq, index: 0 }, paused: false }
+          ? { ...next, at: { seq: waiting.seq, index: 0 }, paused: pauseNew }
           : { ...next, done: latest ?? next.done };
     }
   }
   return next;
 }
 
-/** Moves one beat forward along the tape. At the end of the newest entry, the playback rests. */
-function forward(state: TransportState, tape: readonly TapeEntry[]): TransportState {
+/**
+ * Moves one beat forward along the tape. At the end of the newest entry, the playback rests. With `pauseNew`, the
+ * first beat of the next entry is paused when that entry hasn't played yet.
+ */
+function forward(state: TransportState, tape: readonly TapeEntry[], pauseNew = false): TransportState {
   if (state.at === null) return state;
   const { seq, index } = state.at;
   const position = tape.findIndex((e) => e.seq === seq);
   const entry = tape[position];
   if (entry !== undefined && index + 1 < entry.beats) return { ...state, at: { seq, index: index + 1 } };
-  const done = Math.max(state.done, seq);
   const following = tape[position + 1];
-  if (following !== undefined) return { ...state, done, at: { seq: following.seq, index: 0 } };
+  // An entry that hasn't played yet is new. One the viewer has already watched plays on, as in a replay.
+  const fresh = following !== undefined && following.seq > state.done;
+  const done = Math.max(state.done, seq);
+  if (following !== undefined)
+    return {
+      ...state,
+      done,
+      at: { seq: following.seq, index: 0 },
+      paused: state.paused || (pauseNew && fresh),
+    };
   return { ...state, done, at: null, paused: false };
 }
 
-/** The next beat, when the timer runs out. */
-export function tick(state: TransportState, tape: readonly TapeEntry[]): TransportState {
-  return state.paused ? state : forward(state, tape);
+/**
+ * The next beat, when the timer runs out.
+ *
+ * @param pauseNew - Whether the next entry's first beat is paused, when the timer runs out on an entry's last beat.
+ */
+export function tick(state: TransportState, tape: readonly TapeEntry[], pauseNew = false): TransportState {
+  return state.paused ? state : forward(state, tape, pauseNew);
 }
 
 /** Pauses on the beat on screen, or resumes from it. Does nothing at rest. */

@@ -8,7 +8,7 @@ import {
   type TextContext,
 } from '@bxvtt/shared/text';
 import { useCallback, useLayoutEffect, useRef } from 'react';
-import { formatShortcut, PLAYBACK_SPEEDS, useShortcut } from '@/app';
+import { formatShortcut, PLAYBACK_SPEEDS, usePreferences, useReduceMotion, useShortcut } from '@/app';
 import {
   ariaKeyShortcuts,
   Badge,
@@ -236,6 +236,27 @@ export function PlaybackStrip({
   return <IdleStrip text={idle} />;
 }
 
+/** When the strip's controls last unmounted with keyboard focus inside them, from `performance.now()`. */
+let focusLostAt: number | null = null;
+
+/** How long after the strip's controls unmount another control may take the focus they had, in milliseconds. */
+const FOCUS_CLAIM_MS = 2000;
+
+/** Notes that the strip's controls in `node` are unmounting with focus inside them. */
+function noteLostFocus(node: HTMLElement | null): void {
+  if (node?.contains(document.activeElement)) focusLostAt = performance.now();
+}
+
+/**
+ * Whether the strip's controls just unmounted with keyboard focus inside them, such as when the battle board gives
+ * way to the fight's summary. The summary's Replay then takes focus. Answers `true` once.
+ */
+export function claimStripFocus(): boolean {
+  const lost = focusLostAt;
+  focusLostAt = null;
+  return lost !== null && performance.now() - lost < FOCUS_CLAIM_MS;
+}
+
 /** Where keyboard focus goes when the strip swaps its controls: to Replay, or to the pause button. */
 type FocusTarget = 'replay' | 'pause';
 
@@ -276,13 +297,16 @@ function ReplayControl({ replay, focus }: { replay: () => void; focus: FocusHand
   useLayoutEffect(() => {
     if (claim('replay')) button.current?.focus();
     const node = container.current;
-    return () => leave(node, 'pause');
+    return () => {
+      leave(node, 'pause');
+      noteLostFocus(node);
+    };
   }, [leave, claim]);
   return (
     <div className={cx(styles.stripControls, phone && styles.stripControlsOwnLine)} ref={container}>
       <Button
         ref={button}
-        size="sm"
+        size={phone ? 'md' : 'sm'}
         variant="ghost"
         icon="rotate"
         tooltip="Play the last round again from its first beat"
@@ -301,17 +325,22 @@ function PlaybackControls({ playback, focus }: { playback: PlaybackView; focus: 
   const container = useRef<HTMLDivElement>(null);
   const pause = useRef<HTMLButtonElement>(null);
   const { leave, claim } = focus;
+  // Touch-sized controls in the phone battle view.
+  const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
+  const size = phone ? 'md' : 'sm';
   useLayoutEffect(() => {
     if (claim('pause')) pause.current?.focus();
     const node = container.current;
-    return () => leave(node, 'replay');
+    return () => {
+      leave(node, 'replay');
+      noteLostFocus(node);
+    };
   }, [leave, claim]);
   return (
     <div className={styles.stripControls} ref={container}>
       <span className="visually-hidden" aria-live="polite">
         {paused ? 'Playback paused.' : ''}
       </span>
-      {paused && <Badge tone="neutral">Paused</Badge>}
       <span className={styles.stripCount} aria-hidden="true">
         {beatIndex + 1}/{total}
       </span>
@@ -320,37 +349,38 @@ function PlaybackControls({ playback, focus }: { playback: PlaybackView; focus: 
         label="Step back"
         tooltip="Step back one beat"
         shortcut={formatShortcut(PLAYBACK_KEYS.back)}
-        size="sm"
+        size={size}
         variant="ghost"
         aria-keyshortcuts={ariaKeyShortcuts(PLAYBACK_KEYS.back)}
         disabled={!playback.canStepBack}
         disabledReason="This is the first beat, so there's nothing to step back to."
         onClick={playback.stepBack}
       />
-      <IconButton
+      <Button
         ref={pause}
         icon={paused ? 'play' : 'pause'}
-        label={paused ? 'Resume playback' : 'Pause playback'}
-        tooltip={paused ? undefined : 'Pause playback on this beat'}
+        tooltip={paused ? 'Play the round from this beat' : 'Pause on this beat'}
         shortcut={formatShortcut(PLAYBACK_KEYS.pause)}
-        size="sm"
+        size={size}
         variant={paused ? 'secondary' : 'ghost'}
         aria-keyshortcuts={ariaKeyShortcuts(PLAYBACK_KEYS.pause)}
         onClick={playback.togglePause}
-      />
+      >
+        {paused ? 'Play' : 'Pause'}
+      </Button>
       <IconButton
         icon="step-forward"
         label="Step forward"
         tooltip="Step forward one beat"
         shortcut={formatShortcut(PLAYBACK_KEYS.forward)}
-        size="sm"
+        size={size}
         variant="ghost"
         aria-keyshortcuts={ariaKeyShortcuts(PLAYBACK_KEYS.forward)}
         onClick={playback.stepForward}
       />
-      <SpeedMenu playback={playback} />
+      <SpeedMenu playback={playback} size={size} />
       <Button
-        size="sm"
+        size={size}
         variant="ghost"
         icon="skip-forward"
         tooltip="Skip to the end of the round"
@@ -364,15 +394,18 @@ function PlaybackControls({ playback, focus }: { playback: PlaybackView; focus: 
   );
 }
 
-/** Chooses the playback speed, which this browser remembers. */
-function SpeedMenu({ playback }: { playback: PlaybackView }) {
+/** Chooses the playback speed and whether each round starts paused, which this browser remembers. */
+function SpeedMenu({ playback, size }: { playback: PlaybackView; size: 'sm' | 'md' }) {
   const { speed, setSpeed } = playback;
+  const startPaused = usePreferences((s) => s.startPaused);
+  const setPreference = usePreferences((s) => s.set);
+  const reduce = useReduceMotion();
   return (
     <DropdownMenu
       align="end"
       trigger={
         <Button
-          size="sm"
+          size={size}
           variant="ghost"
           iconEnd="chevron-down"
           aria-label={`Playback speed: ${SPEEDS[speed].label}`}
@@ -389,6 +422,17 @@ function SpeedMenu({ playback }: { playback: PlaybackView }) {
           checked: value === speed,
           onCheckedChange: () => setSpeed(value),
         })),
+        { type: 'separator' },
+        {
+          type: 'checkbox',
+          label: 'Start each round paused',
+          checked: reduce || startPaused,
+          onCheckedChange: (checked: boolean) => setPreference('startPaused', checked),
+          disabled: reduce,
+          disabledReason: reduce
+            ? 'Your device is set to reduce motion, so rounds never play by themselves.'
+            : null,
+        },
       ]}
     />
   );

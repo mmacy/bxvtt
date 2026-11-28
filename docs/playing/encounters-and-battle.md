@@ -28,7 +28,9 @@ B/X battles resolve simultaneously round by round. Each round, you choose an act
 
 A range track at the top of the battle board shows the distance from the party line to each monster group, and the list below it shows every character who can act this round. A group that breaks and runs stays on the track, marked as fleeing, and you can still aim at it until it escapes. A group that has escaped moves to the track's tray, labeled **Escaped** (or **Gone** when the tray also holds slain monsters). Once anyone has declared a move, the track shows a faded portrait in a dashed ring where each moving character will stand. Party members see one another's actions in real time, so the group can coordinate targets, spells, and movement.
 
-Select **Collapse** at the top right of the board to hide the character rows and keep the range track and the playback. **Expand** brings the rows back, and a board you collapsed stays collapsed from round to round. Opening an action composer never changes the size of the board.
+Select **Collapse** at the top right of the board to fold it to its header, one line that says where each monster group stands (for example, "4 skeletons, 10' away · 2 goblins, in melee"), and the playback. **Expand** brings back the range track and the rows, and a board you collapsed stays collapsed from round to round. Opening an action composer never changes the size of the board.
+
+On a phone, the battle fills the screen between the top bar and the action bar, and the view scrolls as one. During playback the strip sticks to the bottom of the screen, so the beat stays in sight wherever you scroll. Select **Map** to look at the map, and **Back to the battle** to return where you left off. The party panel, the feed, and the journal open from the top bar's dock button, as they do elsewhere on a phone.
 
 ![The battle board in round 1, with faded portraits on the range track where Flarg and Tinks will stand, and Clarence's row saying his attack won't work](../images/battle.webp)
 
@@ -78,23 +80,25 @@ Sometimes the game can't check the actions. The footer then says that actions ca
 
 Once the game accepts the round, it rolls initiative, movement, attacks, damage, saving throws, spells, and morale checks, and the battle board plays the round back one beat at a time. The playback strip narrates each roll, and the range track and the party panel follow the hit points and conditions of the beat on screen. Each beat stays up long enough to read: a short line lasts about a second, an attack with its roll about two and a half seconds, and a death or a spell holds a moment longer.
 
-Playback runs separately in each browser, so pausing or slowing yours never holds up anyone else. Use the controls on the strip to set your own pace:
+Playback runs separately in each browser, so pausing or slowing yours never holds up anyone else. By default, each round stops on its first beat, "Round 2 begins.", until you select **Play**. Use the controls on the strip to set your own pace:
 
-- **Pause playback** (`K`) holds the beat on screen, and **Resume playback** (`K`) continues from it.
+- **Play** (`K`) plays the round from the beat on screen, and **Pause** (`K`) holds the beat on screen.
 - **Step back** (`,`) and **Step forward** (`.`) move one beat at a time and pause there. Stepping back from the first beat of a round reaches the round before it.
-- **Playback speed** offers **Slow**, **Normal**, **Fast**, and **Very fast**. Your browser remembers the speed you choose.
+- **Playback speed** offers **Very slow**, **Slow**, **Normal**, **Fast**, and **Very fast**, and the menu's **Start each round paused** chooses whether each round waits for **Play** or plays by itself. Your browser remembers both.
 - **Skip** (`Esc`) jumps to the end of the round, where the strip sums it up.
-- **Replay** on the summary plays the last round again. Pressing `,` at the summary steps back into the last beat of the last round.
+- **Replay** on the summary plays the last round again from its first beat, without pausing. Pressing `,` at the summary steps back into the last beat of the last round.
 
 While a round plays back, whether it's running or paused, the character rows and the footer dim so that your eye goes to the playback. A row returns to full brightness when you point at it or move keyboard focus into it. You can still declare for the next round while the last one plays back, or skip the playback (`Esc`). A **Hiding** badge appears only after the playback reaches the beat where the character hides. The heading of the board names the round that's playing, and the footer names the round being declared. If the next round resolves while your playback is paused, the strip moves to the start of the new round and stays paused, and stepping back reaches the round you were watching.
 
-If your operating system is set to reduce motion, rounds don't play back by themselves, and the strip shows each round's summary at once. **Replay** then starts paused on the first beat, so you can step through the round.
+If your operating system is set to reduce motion, rounds don't play back by themselves, and the strip shows each round's summary at once. **Replay** then starts paused on the first beat, so you can step through the round, and **Start each round paused** shows as on and can't be changed.
 
 ## Aftermath and end of the game
 
-When a fight concludes and play returns to exploration, an aftermath summary card (titled, for example, **The goblins are beaten** or **The party escaped**) lists defeated monsters, experience earned, fallen party members, and items left behind:
+When the last round of a battle resolves, your screen stays in the battle until your own playback of that round ends: the board keeps its size, the top bar still shows the battle, and the action bar offers only **Skip playback**. Nothing on screen names the result before the round shows it. The rows drop their controls while the round plays, and the footer goes away. Nobody waits for anyone else's playback, and if anyone acts in the game meanwhile, your screen moves on at once. Skipping (`Esc`) shows the result straight away.
+
+When the playback ends, a summary takes the board's place, at the board's width, with the range track as the fight ended. Its title says how the fight ended, for example **The goblins are beaten**, **The goblins are driven off** when every monster ran away or was turned, or **The party escaped**. It lists defeated monsters, experience earned, fallen party members, and what was left behind when the pick up row doesn't already list it. If you open the table, or reload it, just after a battle ended, the summary shows at rest with **Replay last round**:
 
 - **Pick up** collects dropped goods, and the line under "Dropped goods lie here." lists what lies there. Each treasure the party can reach appears as a row with its full description and a **Take** button. When the party has found a trap on a treasure, the row shows a **Trapped** badge and the button reads **Take anyway**, so the table decides. The card never says whether a treasure the party hasn't checked has a trap.
-- Select **Replay last round** to rewatch the decisive round, or **Close** (`Esc`) to dismiss the card.
+- Select **Replay last round** to rewatch the decisive round, or **Close** (`Esc`) to dismiss the summary. The key press that skipped the playback never closes the summary too.
 
 If the party completes an adventure's concluding quest, the **Victory** screen displays the closing narrative, total game time, completed quests, and final party roster. If every party member dies, **The party has fallen** (`Game over`) appears instead. On either end screen, the referee can restore a recent save to continue playing or select **Return to lobby** to start fresh.

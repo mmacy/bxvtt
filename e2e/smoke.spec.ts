@@ -361,6 +361,11 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
   });
 
   await test.step('the party picks up what the clerk and the bandit dropped, and leaves the trapped strongbox', async () => {
+    // The fight's summary, at the board's width with its track, covers the lower part of the scene card, so Sam
+    // closes it first.
+    const summary = sam.page.getByRole('region', { name: /are beaten$/ });
+    await summary.getByRole('button', { name: 'Close' }).click();
+    await expect(summary).toHaveCount(0);
     const scene = sam.page.getByRole('region', { name: 'Current location' });
     await scene.getByRole('button', { name: 'Pick up dropped goods' }).click();
     await expect(scene.getByRole('button', { name: 'Pick up dropped goods' })).toHaveCount(0);
@@ -416,6 +421,10 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
   });
 
   await test.step('the party takes the captain’s chest and finds the miller’s strongbox', async () => {
+    // The fight's summary covers the lower part of the scene card, so Sam closes it first.
+    const summary = sam.page.getByRole('region', { name: /are beaten$/ });
+    await summary.getByRole('button', { name: 'Close' }).click();
+    await expect(summary).toHaveCount(0);
     const scene = sam.page.getByRole('region', { name: 'Current location' });
     await scene.getByRole('button', { name: 'Take', exact: true }).click();
     await expect(await openFeed(ann.page)).toContainText("Miller Aske's strongbox", { timeout: 20_000 });

@@ -2,7 +2,7 @@ import { emptyContext } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { takeOutcome } from './Aftermath';
-import { summarizeFight } from './fight';
+import { summarizeFight, xpSentence } from './fight';
 import { quietRound } from './EncounterPanel';
 import type { AnyEvent } from './playback';
 
@@ -73,6 +73,59 @@ describe('how a fight ended', () => {
     const quiet = summarizeFight([], emptyContext());
     expect(quiet.title).toBe('Encounter ended');
     expect(quiet.sentence).toBe('');
+  });
+
+  it('says the monsters are driven off when every one ran away or was turned', () => {
+    const defeated = (id: string, outcome: string): AnyEvent => ({
+      event_type: 'monster_defeated',
+      code: 'battle.monster.defeated',
+      monster_id: id,
+      template_id: 'goblin',
+      outcome,
+      xp: 5,
+    });
+    const routed = summarizeFight(
+      ended('battle.ended.victory', [defeated('monster-0001', 'routed'), defeated('monster-0002', 'routed')]),
+      emptyContext(),
+    );
+    expect(routed.title).toBe('The goblins are driven off');
+    expect(routed.defeated.map((d) => d.text)).toEqual(['2 goblins driven off']);
+    const one = summarizeFight(
+      ended('battle.ended.victory', [defeated('monster-0001', 'routed')]),
+      emptyContext(),
+    );
+    expect(one.title).toBe('The goblin is driven off');
+    // One slain is enough for the party to have beaten them.
+    const mixed = summarizeFight(
+      ended('battle.ended.victory', [defeated('monster-0001', 'slain'), defeated('monster-0002', 'routed')]),
+      emptyContext(),
+    );
+    expect(mixed.title).toBe('The goblins are beaten');
+    expect(mixed.defeated.map((d) => d.text)).toEqual(['a goblin slain', 'a goblin driven off']);
+  });
+
+  it("reads well in a player's copy of the events, which carries no experience value", () => {
+    const defeated: AnyEvent = {
+      event_type: 'monster_defeated',
+      code: 'battle.monster.defeated',
+      monster_id: 'monster-0001',
+      template_id: 'goblin',
+      outcome: 'slain',
+    };
+    const summary = summarizeFight(ended('battle.ended.victory', [defeated]), emptyContext());
+    expect(summary.defeated.map((d) => d.text)).toEqual(['a goblin slain']);
+    expect(summary.xpTotal).toBe(0);
+    expect(xpSentence(summary)).toBeNull();
+    expect(xpSentence(summary, { referee: true })).toBeNull();
+    // Once the party is awarded, everyone reads the award.
+    const awarded = summarizeFight(
+      ended('battle.ended.victory', [
+        defeated,
+        { event_type: 'xp_awarded', code: 'xp.awarded', character_id: 'character-0001', gained: 5 },
+      ]),
+      emptyContext(),
+    );
+    expect(xpSentence(awarded)).toMatch(/^Experience awarded: .+ 5 XP\.$/);
   });
 
   it('says every member has fallen in a defeat', () => {

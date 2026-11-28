@@ -7,8 +7,14 @@ import {
   useShortcut,
   useShownMode,
 } from '@/app';
-import { Button } from '@/ui';
-import { BattleBoard, EncounterPanel } from '@/features/combat';
+import { breakpoints, Button, cx, useMediaQuery } from '@/ui';
+import {
+  BackToBattle,
+  BattleBoard,
+  EncounterPanel,
+  RestoreAftermath,
+  useBattleMapShown,
+} from '@/features/combat';
 import { ScenePanel } from '@/features/explore';
 import { TownStage } from '@/features/town';
 import { ConnectionBanner } from './ConnectionBanner';
@@ -48,7 +54,7 @@ function PickPrompt() {
  * The after-fight slot: what the combat feature put in `useCombatStage().aftermath`, such as the summary of a
  * finished fight. It shows at the bottom center in every mode that follows a fight, and a new fight clears it.
  */
-function AftermathSlot({ mode }: { mode: string | null }) {
+function AftermathSlot({ mode, phone }: { mode: string | null; phone: boolean }) {
   const aftermath = useCombatStage((s) => s.aftermath);
   const close = useCombatStage((s) => s.closeAftermath);
   const fighting = mode === 'encounter' || mode === 'battle';
@@ -56,8 +62,9 @@ function AftermathSlot({ mode }: { mode: string | null }) {
     if (fighting && aftermath !== null) close();
   }, [fighting, aftermath, close]);
   if (fighting || aftermath === null) return null;
+  // On a phone the summary fills the same frame as the battle it follows.
   return (
-    <div className={styles.overlayBottom} data-slot="aftermath">
+    <div className={phone ? styles.overlayFull : styles.overlayBottom} data-slot="aftermath">
       {aftermath}
     </div>
   );
@@ -76,6 +83,10 @@ function AftermathSlot({ mode }: { mode: string | null }) {
 export function Stage() {
   const mode = useShownMode();
   const location = usePartyLocation();
+  const aftermath = useCombatStage((s) => s.aftermath);
+  // Below the phone breakpoint the battle and the summary after it fill the stage instead of floating over the map.
+  const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
+  const mapShown = useBattleMapShown();
   if (mode === 'game_over' || mode === 'victory') {
     return (
       <div className={styles.stageRoot}>
@@ -105,7 +116,8 @@ export function Stage() {
           <RejoinPrompt />
           <PickPrompt />
         </div>
-        {!inTown && mode === 'exploring' && (
+        {/* On a phone the fight's summary fills the stage, so the scene card shows after Close. */}
+        {!inTown && mode === 'exploring' && !(phone && aftermath !== null) && (
           <div className={styles.overlayCorner}>
             <ScenePanel />
           </div>
@@ -115,12 +127,24 @@ export function Stage() {
             <EncounterPanel />
           </div>
         )}
+        {/* The board keeps one place in the tree at every width, so its playback goes on when the window
+            narrows. On a phone, Map hides the view without unmounting it, so its scroll position and playback
+            stay. */}
         {mode === 'battle' && (
-          <div className={styles.overlayBottom}>
+          <div
+            className={phone ? cx(styles.overlayFull, mapShown && styles.overlayAway) : styles.overlayBottom}
+            inert={phone && mapShown}
+          >
             <BattleBoard />
           </div>
         )}
-        <AftermathSlot mode={mode} />
+        {mode === 'battle' && phone && mapShown && (
+          <div className={styles.overlayBottom}>
+            <BackToBattle />
+          </div>
+        )}
+        <AftermathSlot mode={mode} phone={phone} />
+        <RestoreAftermath />
       </div>
     </div>
   );

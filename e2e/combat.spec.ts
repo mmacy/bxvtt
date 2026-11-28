@@ -363,9 +363,9 @@ test.describe('battle', () => {
     // The last declaration resolves the round by itself, and each page plays it back. Sam pauses his own
     // playback and steps through it by keyboard.
     const board = battleBoard(sam.page);
-    await expect(board.getByRole('button', { name: 'Pause playback' })).toBeVisible({ timeout: 30_000 });
+    await expect(board.getByRole('button', { name: 'Pause', exact: true })).toBeVisible({ timeout: 30_000 });
     await sam.page.keyboard.press('k');
-    await expect(board.getByText('Paused', { exact: true })).toBeVisible();
+    await expect(board.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
     const beat = board.getByRole('status').first();
     const before = await beat.innerText();
     await sam.page.keyboard.press('.');
@@ -571,10 +571,10 @@ test.describe('battle', () => {
 
   test('the party wins through the board and sees the summary of the fight', async ({ crew }) => {
     const table = await combatTable(crew);
-    const { sam, ann, tableId } = table;
+    const { sam, ann, ruth, tableId } = table;
     await walkIntoGuardroom(sam.client, tableId);
     await send(sam.client, tableId, { command_type: 'engage_battle' });
-    for (const actor of [sam, ann]) await openTable(actor.page, table.path);
+    for (const actor of [sam, ann, ruth]) await openTable(actor.page, table.path);
 
     // Each player clicks the suggested action for each of their members, round after round.
     for (let round = 1; round <= 10; round += 1) {
@@ -613,15 +613,22 @@ test.describe('battle', () => {
       await expect(summary.getByRole('term').filter({ hasText: 'Defeated' })).toBeVisible({
         timeout: 30_000,
       });
-      // The summary names what became of each goblin in words, such as "A goblin slain and a goblin routed".
-      await expect(summary.getByRole('definition').first()).toContainText(/goblins? (slain|routed)/);
-      // A monster's experience value gives away its Hit Dice, so a player's summary never states what the
-      // defeated monsters are worth (spec L-12c). It calls the coins dropped goods, as the scene does (D-308).
-      await expect(summary).not.toContainText(/worth \d+ experience points/);
+      // The summary names what became of each goblin in words, such as "A goblin slain and a goblin driven off".
+      await expect(summary.getByRole('definition').first()).toContainText(/goblins? (slain|driven off)/);
+      // A monster's experience value gives away its Hit Dice, so a player sees experience only once it's awarded
+      // (L-12c), and this table awards it later.
+      await expect(summary.getByRole('term').filter({ hasText: 'Experience' })).toHaveCount(0);
+      await expect(summary).not.toContainText(/worth|undefined/);
+      // The summary calls the coins dropped goods, as the scene does (D-308).
       await expect(summary).toContainText('Dropped goods lie here.');
       await expect(summary.getByRole('button', { name: 'Pick up', exact: true })).toBeVisible();
       await expect(battleBoard(actor.page)).toHaveCount(0);
     }
+    // The referee sees what the defeated monsters are worth, in experience points (D-307).
+    const refereeSummary = ruth.page.getByRole('region', { name: 'The goblins are beaten' });
+    await expect(refereeSummary).toBeVisible({ timeout: 30_000 });
+    await expect(refereeSummary.getByRole('term').filter({ hasText: 'Experience' })).toBeVisible();
+    await expect(refereeSummary).toContainText(/worth \d+ experience points/);
     await shot(sam.page, 'aftermath-victory');
     await sam.page
       .getByRole('region', { name: 'The goblins are beaten' })
@@ -667,7 +674,9 @@ test.describe('the battle board keeps its size (#64)', () => {
 
     // Playing back: the stale composer has closed, and the track keeps its height.
     const annBoard = battleBoard(ann.page);
-    await expect(annBoard.getByRole('button', { name: 'Pause playback' })).toBeVisible({ timeout: 30_000 });
+    await expect(annBoard.getByRole('button', { name: 'Pause', exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
     await expect(ann.page.getByRole('region', { name: 'Declare for Mazpar' })).toHaveCount(0);
     expect(await height(ann.page)).toBe(annFull);
     await shot(ann.page, 'board-size-playback');
@@ -687,14 +696,17 @@ test.describe('the battle board keeps its size (#64)', () => {
     await expect(expand).toHaveText('Expand');
     await expect(expand).toHaveAttribute('aria-expanded', 'false');
     await expect(samBoard.getByRole('list', { name: 'Actions this round' })).toHaveCount(0);
-    const compact = await height(sam.page);
-    expect(compact).toBeLessThan(full);
+    // A collapsed board draws no track. One line says where each group stands.
+    await expect(track(sam.page)).toHaveCount(0);
+    await expect(samBoard.getByText(/goblins?, (in melee|\d+' away)/)).toBeVisible();
     for (const name of ['Flarg', 'Tinks'])
       await sam.client.declare(tableId, memberId(name), { action: 'hold' });
     for (const name of ['Clarence', 'Mazpar'])
       await ann.client.declare(tableId, memberId(name), { action: 'hold' });
-    await expect(samBoard.getByRole('button', { name: 'Pause playback' })).toBeVisible({ timeout: 30_000 });
-    expect(await height(sam.page)).toBe(compact);
+    await expect(samBoard.getByRole('button', { name: 'Pause', exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(track(sam.page)).toHaveCount(0);
     await expect(samBoard.getByRole('heading', { name: 'Round 3' })).toBeVisible({ timeout: 30_000 });
     await expect(expand).toBeVisible();
     await shot(sam.page, 'board-size-collapsed');
@@ -795,4 +807,214 @@ test.describe('hide in shadows and back-stab', () => {
     await expect(tinksAgain.getByRole('checkbox', { name: /^Back-stab/ })).toHaveCount(0);
     await expect(tabs(tinksAgain, 'Tinks').getByRole('radio', { name: 'Hide' })).toHaveCount(0);
   });
+});
+
+test.describe('each round starts paused (#87)', () => {
+  test('a new round stops on its first beat with Play, K plays it, and turning the setting off lasts', async ({
+    crew,
+  }) => {
+    // A new browser starts each round paused.
+    const table = await combatTable(crew, { playbackSpeed: 'fastest', startPaused: true });
+    const { sam, ann, tableId, memberId } = table;
+    await walkIntoGuardroom(sam.client, tableId);
+    await send(sam.client, tableId, { command_type: 'engage_battle' });
+    await openTable(sam.page, table.path);
+    const board = battleBoard(sam.page);
+    await expect(board.getByRole('heading', { name: 'Round 1' })).toBeVisible();
+    const holdAll = async () => {
+      for (const name of ['Flarg', 'Tinks'])
+        await sam.client.declare(tableId, memberId(name), { action: 'hold' });
+      for (const name of ['Clarence', 'Mazpar'])
+        await ann.client.declare(tableId, memberId(name), { action: 'hold' });
+    };
+
+    await holdAll();
+    await expect(board.getByText('Round 1 begins.')).toBeVisible({ timeout: 30_000 });
+    await expect(board.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+    await expect(board.getByText('Paused', { exact: true })).toHaveCount(0);
+    await expect(board.getByText(/^1\/\d+$/)).toBeVisible();
+    // It waits on the first beat until Sam plays it.
+    await sam.page.waitForTimeout(2000);
+    await expect(board.getByText('Round 1 begins.')).toBeVisible();
+    await sam.page.keyboard.press('k');
+    await expect(board.getByText('Round 1 result')).toBeVisible({ timeout: 30_000 });
+
+    // Round 2 starts paused too.
+    await holdAll();
+    await expect(board.getByText('Round 2 begins.')).toBeVisible({ timeout: 30_000 });
+    await expect(board.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+    await board.getByRole('button', { name: 'Playback speed: Very fast' }).click();
+    const items = sam.page.getByRole('menuitemcheckbox');
+    await expect(items).toHaveText([
+      'Very slow',
+      'Slow',
+      'Normal',
+      'Fast',
+      'Very fast',
+      'Start each round paused',
+    ]);
+    await sam.page.getByRole('menuitemcheckbox', { name: 'Start each round paused' }).click();
+    await shot(sam.page, 'start-paused-menu');
+    await board.getByRole('button', { name: 'Skip' }).click();
+
+    // After a reload, the next round plays by itself.
+    await sam.page.reload();
+    await expect(board.getByRole('heading', { name: 'Round 3' })).toBeVisible({ timeout: 30_000 });
+    await holdAll();
+    await expect(board.getByRole('button', { name: 'Pause', exact: true })).toBeVisible({ timeout: 30_000 });
+  });
+});
+
+test.describe('the end of a battle (#86)', () => {
+  test('the screen stays in the battle until each viewer’s playback of the last round ends, then the summary takes the board’s place', async ({
+    crew,
+  }) => {
+    // Everyone's rounds start paused, so the last round waits on its first beat for each viewer.
+    const table = await combatTable(crew, { playbackSpeed: 'fastest', startPaused: true });
+    const { sam, ann, tableId } = table;
+    await walkIntoGuardroom(sam.client, tableId);
+    await send(sam.client, tableId, { command_type: 'engage_battle' });
+    for (const actor of [sam, ann]) await openTable(actor.page, table.path);
+    const board = battleBoard(sam.page);
+    await expect(board).toBeVisible();
+    const width = Math.round((await board.boundingBox())?.width ?? 0);
+
+    // A second tab of Sam's plays each round by itself, as a browser with the setting off does.
+    const second = await sam.context.newPage();
+    await second.addInitScript(() =>
+      localStorage.setItem(
+        'bxvtt.preferences',
+        JSON.stringify({ playbackSpeed: 'fastest', startPaused: false }),
+      ),
+    );
+    await openTable(second, table.path);
+
+    const game = await fightThroughSdk(table);
+    expect(game.mode).toBe('exploring');
+
+    // Sam is paused on the last round's first beat: the screen still shows the battle.
+    await expect(board.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(sam.page.getByRole('banner').getByText('Exploring', { exact: true })).toHaveCount(0);
+    await expect(sam.page.getByRole('region', { name: /are beaten$/ })).toHaveCount(0);
+    await expect(board.getByText('Fight over')).toHaveCount(0);
+    expect(Math.round((await board.boundingBox())?.width ?? 0)).toBe(width);
+    const bar = sam.page.getByRole('toolbar', { name: 'Party actions' });
+    await expect(bar.getByRole('button', { name: /^Skip playback/ })).toBeVisible();
+    await expect(bar.getByRole('button', { name: /^Search/ })).toHaveCount(0);
+    await expect(sam.page.getByText('Dropped goods lie here.')).toHaveCount(0);
+    await shot(sam.page, 'battle-end-held');
+
+    // Sam's second tab didn't wait for him: its playback ended, and it shows the summary.
+    await expect(second.getByRole('region', { name: 'The goblins are beaten' })).toBeVisible({
+      timeout: 30_000,
+    });
+    await second.close();
+
+    // Ann reloads during the last round and sees the summary at rest, with the round ready to replay.
+    await ann.page.reload();
+    const annSummary = ann.page.getByRole('region', { name: 'The goblins are beaten' });
+    await expect(annSummary).toBeVisible({ timeout: 30_000 });
+    await expect(annSummary.getByRole('button', { name: 'Replay last round' })).toBeVisible();
+    await expect(annSummary.getByRole('button', { name: 'Pause', exact: true })).toHaveCount(0);
+
+    // Sam skips with Esc. The summary takes the board's place at the board's width and stays.
+    await sam.page.keyboard.press('Escape');
+    const summary = sam.page.getByRole('region', { name: 'The goblins are beaten' });
+    await expect(summary).toBeVisible();
+    await expect(battleBoard(sam.page)).toHaveCount(0);
+    await expect(sam.page.getByRole('banner').getByText('Exploring', { exact: true })).toBeVisible();
+    expect(Math.round((await summary.boundingBox())?.width ?? 0)).toBe(width);
+    await expect(summary.getByRole('figure', { name: /^Battlefield/ })).toBeVisible();
+    await expect(summary.getByRole('term').filter({ hasText: 'Defeated' })).toBeVisible();
+    await expect(summary.getByText('Dropped goods lie here.')).toBeVisible();
+    // The pick up row lists the coins, so the facts don't list them again.
+    await expect(summary.getByRole('term').filter({ hasText: 'Left behind' })).toHaveCount(0);
+    await sam.page.waitForTimeout(500);
+    await expect(summary).toBeVisible();
+    await shot(sam.page, 'battle-end-summary');
+    // A second, fresh Esc closes it.
+    await sam.page.keyboard.press('Escape');
+    await expect(summary).toHaveCount(0);
+  });
+});
+
+test.describe('the phone battle view', () => {
+  for (const [size, party] of [
+    [{ width: 390, height: 844 }, 6],
+    [{ width: 375, height: 667 }, 8],
+  ] as const) {
+    test(`fills the screen at ${size.width} by ${size.height} with ${party} members, and Map shows the map until Back to the battle`, async ({
+      crew,
+    }) => {
+      const ruth = await crew.person('Ruth');
+      const sam = await crew.person('Sam', { startPaused: true });
+      const members = [
+        { owner: sam, name: 'Flarg', classId: 'fighter' as const },
+        { owner: sam, name: 'Huge', classId: 'halfling' as const },
+        { owner: sam, name: 'Clarence', classId: 'cleric' as const },
+        { owner: sam, name: 'Tinks', classId: 'thief' as const, buy: ['leather', 'sword'] },
+        { owner: sam, name: 'Doke', classId: 'dwarf' as const },
+        { owner: sam, name: 'Mazpar', classId: 'magic_user' as const, buy: ['dagger'] },
+        { owner: sam, name: 'Elowen', classId: 'elf' as const },
+        { owner: sam, name: 'Brand', classId: 'fighter' as const },
+      ].slice(0, party);
+      const setup = await setupTable({
+        name: 'Phone',
+        referee: ruth,
+        players: [sam],
+        party: members,
+        seed: 1981,
+        settings: { auto_resolve: true },
+      });
+      const tableId = setup.table.id;
+      await enterDungeon(sam.client, tableId, 'priory');
+      let game = await send(ruth.client, tableId, {
+        command_type: 'spawn_monsters',
+        template_id: 'skeleton',
+        count_fixed: 4,
+        distance_feet: 30,
+      });
+      if (game.mode === 'encounter')
+        game = await send(sam.client, tableId, { command_type: 'engage_battle' });
+      expect(game.mode).toBe('battle');
+
+      await sam.page.setViewportSize(size);
+      await openTable(sam.page, setup.path);
+      const board = battleBoard(sam.page);
+      await expect(board).toBeVisible();
+      // The battle fills the stage at full width, with no tool rail and no Collapse.
+      const box = await board.boundingBox();
+      expect(Math.round(box?.width ?? 0)).toBe(size.width);
+      await expect(sam.page.getByRole('toolbar', { name: 'Map tools' })).toHaveCount(0);
+      await expect(board.getByRole('button', { name: /Collapse/ })).toHaveCount(0);
+      // Nothing runs past the right edge: each row's Actions shows in full.
+      expect(await board.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      for (const button of await board.getByRole('button', { name: 'Actions', exact: true }).all()) {
+        const right = (await button.boundingBox())?.x ?? 0;
+        expect(right + ((await button.boundingBox())?.width ?? 0)).toBeLessThanOrEqual(size.width);
+      }
+      await shot(sam.page, `phone-${party}-${size.width}`);
+
+      // A round resolves: the track and the strip show together.
+      const before = game.revision;
+      for (const seat of game.seats) await sam.client.declare(tableId, seat.member_id, { action: 'hold' });
+      await waitForGame(sam.client, tableId, (next) => next.revision > before, 'round 1 to resolve');
+      const play = board.getByRole('button', { name: 'Play', exact: true });
+      await expect(play).toBeVisible({ timeout: 30_000 });
+      const strip = await play.boundingBox();
+      expect((strip?.y ?? 0) + (strip?.height ?? 0)).toBeLessThanOrEqual(size.height);
+      await expect(board.getByRole('figure', { name: /^Battlefield/ })).toBeInViewport();
+      await shot(sam.page, `phone-${party}-${size.width}-playing`);
+
+      // Map hides the battle and shows the map, and Back to the battle returns to it.
+      await board.getByRole('button', { name: 'Map', exact: true }).click();
+      await expect(board).toBeHidden();
+      const back = sam.page.getByRole('button', { name: /^Back to the battle/ });
+      await expect(back).toBeVisible();
+      await expect(sam.page.getByRole('toolbar', { name: 'Map tools' })).toBeVisible();
+      await back.click();
+      await expect(board).toBeVisible();
+      await expect(board.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+    });
+  }
 });

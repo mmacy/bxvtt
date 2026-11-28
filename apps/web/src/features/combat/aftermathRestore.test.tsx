@@ -1,0 +1,78 @@
+import type { FeedEntry } from '@bxvtt/shared/protocol';
+import { screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { useCombatStage } from '@/app';
+import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
+import { renderWithTable } from '@/app/testing/renderWithTable';
+import { RestoreAftermath } from './Aftermath';
+
+/** The entry of a battle's last round, which the party won, at the given revision. */
+function lastRound(snapshot: Snapshot, revision: number): FeedEntry {
+  const last = snapshot.feed.entries.at(-1)?.seq ?? 0;
+  const player = 'player' as const;
+  return {
+    seq: last + 1,
+    created_at: '2026-11-28T05:20:00Z',
+    user_id: null,
+    visibility: 'everyone',
+    to: [],
+    kind: 'game',
+    command_type: 'resolve_battle_round',
+    revision,
+    session_id: snapshot.game?.session_id ?? '',
+    messages: [],
+    events: [
+      { event_type: 'battle_round', code: 'battle.round.started', visibility: player, round: 3 },
+      { event_type: 'death', code: 'combat.death.died', visibility: player, target_id: 'monster-0002' },
+      { event_type: 'battle_ended', code: 'battle.ended.victory', visibility: player },
+      {
+        event_type: 'monster_defeated',
+        code: 'battle.monster.defeated',
+        visibility: player,
+        monster_id: 'monster-0002',
+        template_id: 'goblin',
+        outcome: 'slain',
+        xp: 5,
+      },
+      { event_type: 'encounter_ended', code: 'encounter.ended', visibility: player, outcome: 'victory' },
+    ] as never,
+  };
+}
+
+function Slot() {
+  return <>{useCombatStage((s) => s.aftermath)}</>;
+}
+
+describe('the summary of a battle that ended before this browser opened the table', () => {
+  afterEach(() => useCombatStage.getState().reset());
+
+  it('shows at rest, with the last round ready to replay', async () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    snapshot.feed.entries.push(lastRound(snapshot, snapshot.game?.revision ?? 0));
+    renderWithTable(
+      <>
+        <RestoreAftermath />
+        <Slot />
+      </>,
+      { snapshot },
+    );
+    expect(await screen.findByRole('region', { name: 'The goblin is beaten' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Replay last round' })).toBeInTheDocument();
+    // It doesn't play the round by itself, because a reload can't tell whether the viewer watched it.
+    expect(screen.queryByRole('button', { name: 'Play' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument();
+  });
+
+  it('shows nothing once anyone has acted since the battle ended', () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    snapshot.feed.entries.push(lastRound(snapshot, (snapshot.game?.revision ?? 0) - 1));
+    renderWithTable(
+      <>
+        <RestoreAftermath />
+        <Slot />
+      </>,
+      { snapshot },
+    );
+    expect(useCombatStage.getState().aftermath).toBeNull();
+  });
+});

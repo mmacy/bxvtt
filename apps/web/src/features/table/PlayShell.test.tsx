@@ -194,6 +194,81 @@ describe('PlayShell at the end of a game', () => {
   });
 });
 
+describe('PlayShell at the end of a battle', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    act(() => useCombatStage.getState().reset());
+  });
+
+  /** A battle that ends with the party exploring again, at the revision after the fixture's. */
+  function endTheBattle() {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const result = renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('battle', 'player') });
+    const game = result.store.getState().game;
+    if (!game) throw new Error('The fixture has no game.');
+    const ended = {
+      ...game,
+      mode: 'exploring',
+      revision: game.revision + 1,
+      view: { ...game.view, encounter: null },
+    };
+    return {
+      ...result,
+      end: () => act(() => result.store.setState({ game: ended })),
+      actAgain: () => act(() => result.store.setState({ game: { ...ended, revision: ended.revision + 1 } })),
+    };
+  }
+
+  const topBarMode = () => {
+    const name = screen.getByRole('heading', { name: 'Thursday at the Drowned Bell' });
+    const topBar = name.closest('header');
+    if (topBar === null) throw new Error('The table name is outside the top bar.');
+    return topBar;
+  };
+
+  it('keeps the battle on screen while the last round plays, with only Skip playback in the action bar', () => {
+    const { end } = endTheBattle();
+    act(() => useCombatStage.getState().setPlaying(true));
+    end();
+    act(() => vi.advanceTimersByTime(END_GRACE_MS * 3));
+    expect(screen.getByRole('region', { name: /^Battle, round/ })).toBeInTheDocument();
+    expect(within(topBarMode()).queryByText('Exploring')).not.toBeInTheDocument();
+    const bar = screen.getByRole('toolbar', { name: 'Party actions' });
+    expect(within(bar).queryByRole('button', { name: /Search/ })).not.toBeInTheDocument();
+    // When the playback reaches rest, the screen shows the game as it is.
+    act(() => useCombatStage.getState().setPlaying(false));
+    act(() => vi.advanceTimersByTime(0));
+    expect(screen.queryByRole('region', { name: /^Battle, round/ })).not.toBeInTheDocument();
+    expect(within(topBarMode()).getByText('Exploring')).toBeInTheDocument();
+  });
+
+  it('never keeps a viewer whose playback never starts in a battle that has ended', () => {
+    const { end } = endTheBattle();
+    end();
+    expect(screen.getByRole('region', { name: /^Battle, round/ })).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(END_GRACE_MS));
+    expect(screen.queryByRole('region', { name: /^Battle, round/ })).not.toBeInTheDocument();
+  });
+
+  it('lets go of the battle at once when anyone acts after it ended, even while this viewer is paused', () => {
+    const { end, actAgain } = endTheBattle();
+    act(() => useCombatStage.getState().setPlaying(true));
+    act(() => useCombatStage.getState().setProgress('12-0', true));
+    end();
+    act(() => vi.advanceTimersByTime(END_STALL_MS * 10));
+    expect(screen.getByRole('region', { name: /^Battle, round/ })).toBeInTheDocument();
+    actAgain();
+    expect(screen.queryByRole('region', { name: /^Battle, round/ })).not.toBeInTheDocument();
+  });
+
+  it('shows a browser that opens the table after a battle ended the game as it is, with no hold', () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    renderWithTable(<PlayShell />, { snapshot });
+    expect(screen.queryByRole('region', { name: /^Battle, round/ })).not.toBeInTheDocument();
+    expect(within(topBarMode()).getByText('Exploring')).toBeInTheDocument();
+  });
+});
+
 describe('PlayShell sheet', () => {
   it('opens a member sheet at the tab the caller names', async () => {
     const { snapshot } = renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('exploring', 'player') });

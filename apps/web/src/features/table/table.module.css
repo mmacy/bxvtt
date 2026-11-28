@@ -237,6 +237,18 @@
   max-width: min(380px, calc(100% - 2 * var(--space-3)));
 }
 
+/* The phone battle view: the whole stage, from the top bar to the action bar. */
+.overlayFull {
+  position: absolute;
+  inset: 0;
+  display: grid;
+}
+
+/* The phone battle view, hidden while the player looks at the map. It keeps its scroll position. */
+.overlayAway {
+  visibility: hidden;
+}
+
 .overlayBottom {
   position: absolute;
   bottom: var(--space-3);

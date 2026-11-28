@@ -5,8 +5,8 @@
  * - The shell renders `aftermath` at the bottom center of the stage, over the map, in every mode that follows a
  *   fight (`exploring` and `town`). The content renders inside the table's providers, so it can use every hook.
  *   The shell clears it when a new encounter starts and when the user leaves the table.
- * - The shell holds the end screen (`game_over` or `victory`) while `playing` is true, so the round that ended
- *   the game plays back first. It waits a short grace period for playback to start. While the playback runs, it
+ * - When a battle ends, the shell keeps it on screen while `playing` is true, so the last round plays back before
+ *   the summary, a pursuit, or the end screen (`game_over` or `victory`) shows. It waits a short grace period for playback to start. While the playback runs, it
  *   waits as long as each new beat arrives in time; publish each beat with `setProgress`. While the viewer has
  *   paused, it waits until they resume or skip.
  * - While a round plays back, the party panel shows `memberStates`, each member's hit points and conditions at the

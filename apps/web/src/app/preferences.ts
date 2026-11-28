@@ -1,6 +1,6 @@
 /**
  * Display preferences, kept in `localStorage` for this browser: the map theme, the dock, the referee lens,
- * sound, and motion. They change only how this browser shows the table, never what the server sends.
+ * sound, motion, and combat playback. They change only how this browser shows the table, never what the server sends.
  */
 import { create } from 'zustand';
 import { useReducedMotion } from '@/ui';
@@ -16,7 +16,7 @@ export type DockTabId = 'party' | 'feed' | 'journal' | 'referee';
 export type MotionPreference = 'system' | 'reduce' | 'full';
 
 /** How fast combat playback runs, from the slowest to the fastest. */
-export const PLAYBACK_SPEEDS = ['slow', 'normal', 'fast', 'fastest'] as const;
+export const PLAYBACK_SPEEDS = ['slowest', 'slow', 'normal', 'fast', 'fastest'] as const;
 export type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number];
 
 export interface Preferences {
@@ -35,6 +35,8 @@ export interface Preferences {
   motion: MotionPreference;
   /** How fast resolved battle rounds play back. */
   playbackSpeed: PlaybackSpeed;
+  /** Whether each resolved battle round stops on its first beat until the viewer plays it. */
+  startPaused: boolean;
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -46,6 +48,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   sound: false,
   motion: 'system',
   playbackSpeed: 'normal',
+  startPaused: true,
 };
 
 const VALIDATORS: { [K in keyof Preferences]: (value: unknown) => value is Preferences[K] } = {
@@ -57,6 +60,7 @@ const VALIDATORS: { [K in keyof Preferences]: (value: unknown) => value is Prefe
   sound: (v): v is boolean => typeof v === 'boolean',
   motion: (v): v is MotionPreference => v === 'system' || v === 'reduce' || v === 'full',
   playbackSpeed: (v): v is PlaybackSpeed => PLAYBACK_SPEEDS.some((speed) => speed === v),
+  startPaused: (v): v is boolean => typeof v === 'boolean',
 };
 
 function readPreferences(): Preferences {

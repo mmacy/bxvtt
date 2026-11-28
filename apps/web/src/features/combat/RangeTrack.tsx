@@ -27,6 +27,8 @@ export interface RangeTrackProps {
    * The track marks each place that differs from where the member stands now.
    */
   planned?: Readonly<Record<string, number>> | null;
+  /** The rows of tokens the lane keeps room for all battle, from `useLaneRows` (A-18b). The Action track draws it. */
+  laneRows?: number;
 }
 
 const TOKEN = 32;

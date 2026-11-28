@@ -55,7 +55,7 @@ const DEFEAT_VERB: Record<string, string> = {
   fled: 'escaped',
   turned: 'turned',
   destroyed: 'destroyed',
-  routed: 'routed',
+  routed: 'driven off',
 };
 
 /**
@@ -104,7 +104,7 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
   let rounds = 0;
   const defeated = new Map<
     string,
-    { label: string; plural: string | undefined; verb: string; count: number; xp: number }
+    { label: string; plural: string | undefined; verb: string; routed: boolean; count: number; xp: number }
   >();
   const awards: FightSummary['awards'] = [];
   const loot: string[] = [];
@@ -144,6 +144,7 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
           label,
           plural: known?.labelPlural,
           verb: DEFEAT_VERB[how] ?? how,
+          routed: how === 'routed',
           count: 0,
           xp: 0,
         };
@@ -225,10 +226,13 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
         return `the ${k.count === 1 ? label : (k.plural ?? pluralize(label))}`;
       });
       const one = kinds.size === 1 && [...kinds.values()][0]?.count === 1;
+      // Every monster ran away or was turned, so none was beaten in the fight.
+      const drivenOff = defeated.size > 0 && [...defeated.values()].every((d) => d.routed);
+      const result = drivenOff ? 'driven off' : 'beaten';
       title =
         names.length > 0
-          ? `${capitalizeFirst(joinList(names))} ${one ? 'is' : 'are'} beaten`
-          : 'The monsters are beaten';
+          ? `${capitalizeFirst(joinList(names))} ${one ? 'is' : 'are'} ${result}`
+          : `The monsters are ${result}`;
       // The title already says the monsters are beaten.
       sentence = '';
       break;
@@ -262,13 +266,20 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
   };
 }
 
-/** One sentence about the experience the defeated monsters are worth. */
-export function xpSentence(summary: FightSummary): string | null {
+/**
+ * One sentence about experience: what bxapi awarded each member, when the entries carry the award, and otherwise,
+ * for a referee only, what the defeated monsters are worth. A monster's experience value gives away its Hit Dice,
+ * so a player's copy of the events leaves it out, and a player sees the sentence only once the party is awarded.
+ *
+ * @param summary - The fight's summary.
+ * @param options.referee - Whether the viewer is a referee with the lens on.
+ */
+export function xpSentence(summary: FightSummary, options: { referee?: boolean } = {}): string | null {
   if (summary.awards.length > 0) {
     const parts = summary.awards.map((a) => `${a.name} ${a.xp} XP`);
     return `Experience awarded: ${joinList(parts)}.`;
   }
-  if (summary.xpTotal > 0)
+  if (options.referee && summary.xpTotal > 0)
     return `The defeated monsters are worth ${summary.xpTotal} experience points to the party.`;
   return null;
 }

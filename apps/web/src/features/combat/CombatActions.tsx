@@ -5,10 +5,10 @@ import {
   useCanResolveRound,
   useDeclarations,
   useEncounter,
-  useGameMode,
   useParty,
   useSendDeclaration,
   useShortcut,
+  useShownMode,
   useTableSettings,
   useTextContext,
 } from '@/app';
@@ -30,10 +30,32 @@ import styles from './combat.module.css';
 /** Why Talk is unavailable when nobody in the party can act, so nobody can speak. */
 const NO_SPEAKER = 'No one in the party can act, so no one can talk to the monsters.';
 
-/** The action bar in `encounter` and `battle` modes: the few primary actions, each with a shortcut. */
+/**
+ * The action bar in `encounter` and `battle` modes: the few primary actions, each with a shortcut. While the last
+ * round of a battle that has ended plays back, the screen still shows the battle, and the bar offers only
+ * **Skip playback**.
+ */
 export function CombatActions() {
-  const mode = useGameMode();
+  const mode = useShownMode();
+  const encounter = useEncounter();
+  if (mode === 'battle' && !encounter?.in_battle) return <EndedBattleActions />;
   return mode === 'battle' ? <BattleActions /> : <EncounterActions />;
+}
+
+/** The bar while the last round of a battle that has ended plays back: only Skip playback, and no other shortcut. */
+function EndedBattleActions() {
+  const playing = useCombatUi((s) => s.playing);
+  const skip = useCombatUi((s) => s.skip);
+  if (!playing || !skip) return null;
+  return (
+    <ActionButton
+      label="Skip playback"
+      tooltip="Skip to the end of the round"
+      keys="escape"
+      icon="skip-forward"
+      onClick={skip}
+    />
+  );
 }
 
 function ActionButton({

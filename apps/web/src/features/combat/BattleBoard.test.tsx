@@ -2,7 +2,7 @@ import { contextFromPlayerView, describeRejection } from '@bxvtt/shared/text';
 import type { DeclarationsState, FeedEntry } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { usePreferences } from '@/app';
+import { ShortcutLayer, usePreferences } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { BattleBoard } from './BattleBoard';
@@ -1036,7 +1036,7 @@ describe('BattleBoard', () => {
     expect(screen.getByText('2 damage taken')).toBeInTheDocument();
     // A replay starts paused, so a viewer who reduces motion steps through it.
     await user.click(screen.getByRole('button', { name: 'Replay' }));
-    expect(screen.getByText('Paused')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
     expect(screen.getByText('Round 2 begins.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Step forward' }));
     expect(screen.getByText(/Brenna takes 2 damage|2 damage/)).toBeInTheDocument();
@@ -1049,25 +1049,26 @@ describe('BattleBoard', () => {
     const { store, user } = renderWithTable(<BattleBoard />, {
       snapshot,
       api,
-      preferences: { motion: 'full', playbackSpeed: 'slow' },
+      preferences: { motion: 'full', playbackSpeed: 'slow', startPaused: false },
     });
     act(() => store.getState().receive({ type: 'feed', entry: roundEntry(snapshot, 1, 2) }));
     expect(await screen.findByText('Round 2 begins.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Pause playback' }));
-    expect(screen.getByText('Paused')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Pause' }));
+    // The button's text is the one signal of the state.
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
+    expect(screen.queryByText('Paused')).not.toBeInTheDocument();
 
     // Another player declared and the next round resolved while this viewer was paused.
     act(() => store.getState().receive({ type: 'feed', entry: roundEntry(snapshot, 2, 3) }));
     expect(await screen.findByText('Round 3 begins.')).toBeInTheDocument();
-    expect(screen.getByText('Paused')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Resume playback' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
     // The declarations below the strip are the live ones, whatever the playback shows.
     expect(footer()).toHaveTextContent('1 of 4 declared');
 
     // One step back reaches the end of the round that was replaced.
     await user.click(screen.getByRole('button', { name: 'Step back' }));
     expect(screen.queryByText('Round 3 begins.')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Resume playback' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
 
     // Skip lands on the summary of the newest round.
     await user.click(screen.getByRole('button', { name: 'Skip' }));
@@ -1147,20 +1148,94 @@ describe('BattleBoard', () => {
     const { store, user } = renderWithTable(<BattleBoard />, {
       snapshot,
       api,
-      preferences: { motion: 'full', playbackSpeed: 'fastest' },
+      preferences: { motion: 'full', playbackSpeed: 'fastest', startPaused: false },
     });
     act(() => store.getState().receive({ type: 'feed', entry: roundEntry(snapshot, 1, 2) }));
     // The keyboard user pauses, resumes, and lets the round finish.
-    const pause = await screen.findByRole('button', { name: 'Pause playback' });
+    const pause = await screen.findByRole('button', { name: 'Pause' });
     pause.focus();
     await user.keyboard('{Enter}');
-    expect(screen.getByRole('button', { name: 'Resume playback' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Play' })).toHaveFocus();
     await user.keyboard('{Enter}');
     const replay = await screen.findByRole('button', { name: 'Replay' }, { timeout: 4000 });
     expect(replay).toHaveFocus();
-    // Replay hands focus back to the pause button.
+    // Replay hands focus back to the pause button, and plays without pausing, because the viewer asked to watch.
     await user.keyboard('{Enter}');
-    expect(screen.getByRole('button', { name: 'Pause playback' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Pause' })).toHaveFocus();
+  });
+
+  it('stops each new round on its first beat with Play, by default, and K plays it', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('battle', 'player');
+    const { store, user } = renderWithTable(
+      <>
+        <BattleBoard />
+        <ShortcutLayer />
+      </>,
+      { snapshot, api, preferences: { motion: 'full', playbackSpeed: 'fastest' } },
+    );
+    act(() => store.getState().receive({ type: 'feed', entry: roundEntry(snapshot, 1, 2) }));
+    expect(await screen.findByText('Round 2 begins.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
+    expect(screen.queryByText('Paused')).not.toBeInTheDocument();
+    // It stays on the first beat until the viewer plays it.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(screen.getByText('Round 2 begins.')).toBeInTheDocument();
+    await user.keyboard('k');
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+    // The round that follows stops on its first beat too, whether this one has finished or not.
+    act(() => store.getState().receive({ type: 'feed', entry: roundEntry(snapshot, 2, 3) }));
+    expect(await screen.findByText('Round 3 begins.', {}, { timeout: 6000 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
+  });
+
+  it('offers the speeds and "Start each round paused" in the speed menu, which this browser remembers', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('battle', 'player');
+    const { store, user } = renderWithTable(<BattleBoard />, {
+      snapshot,
+      api,
+      preferences: { motion: 'full' },
+    });
+    act(() => store.getState().receive({ type: 'feed', entry: roundEntry(snapshot, 1, 2) }));
+    await user.click(await screen.findByRole('button', { name: 'Playback speed: Normal' }));
+    const items = await screen.findAllByRole('menuitemcheckbox');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Very slow',
+      'Slow',
+      'Normal',
+      'Fast',
+      'Very fast',
+      'Start each round paused',
+    ]);
+    const paused = screen.getByRole('menuitemcheckbox', { name: 'Start each round paused' });
+    expect(paused).toHaveAttribute('aria-checked', 'true');
+    await user.click(paused);
+    expect(usePreferences.getState().startPaused).toBe(false);
+  });
+
+  it('shows "Start each round paused" checked and unavailable, with the reason, when motion is reduced', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('battle', 'player');
+    const { store, user } = renderWithTable(<BattleBoard />, {
+      snapshot,
+      api,
+      preferences: { motion: 'reduce', startPaused: false },
+    });
+    act(() => store.getState().receive({ type: 'feed', entry: roundEntry(snapshot, 1, 2) }));
+    await user.click(await screen.findByRole('button', { name: 'Replay' }));
+    await user.click(await screen.findByRole('button', { name: 'Playback speed: Normal' }));
+    const item = await screen.findByRole('menuitemcheckbox', { name: /^Start each round paused/ });
+    expect(item).toHaveAttribute('aria-checked', 'true');
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveAccessibleDescription(
+      'Your device is set to reduce motion, so rounds never play by themselves.',
+    );
+    await user.click(item);
+    expect(usePreferences.getState().startPaused).toBe(false);
   });
 });
 
@@ -1298,7 +1373,14 @@ describe('the board keeps one size through the fight (#64)', () => {
     expect(expand).toHaveAttribute('aria-expanded', 'false');
     // The member list isn't in the document while the board is collapsed, so the button controls nothing then.
     expect(expand).not.toHaveAttribute('aria-controls');
-    expect(screen.getByRole('figure', { name: /^Battlefield/ }).className).not.toBe(before);
+    // A collapsed board draws no track, and says where each group stands in one quiet line instead.
+    expect(screen.queryByRole('figure', { name: /^Battlefield/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Actions this round' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/declared for round/)).not.toBeInTheDocument();
+    const line = screen.getByText(/^\d+ goblins?, /);
+    expect(line).toHaveAttribute('aria-live', 'off');
+    await user.click(expand);
+    expect(screen.getByRole('figure', { name: /^Battlefield/ }).className).toBe(before);
   });
 
   it('closes a composer opened in a round once that round resolves, and keeps one opened for the next round', async () => {

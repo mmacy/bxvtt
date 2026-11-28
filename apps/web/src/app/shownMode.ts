@@ -1,8 +1,9 @@
 /**
- * The mode the play screen shows, which can lag the game's mode for a moment at the end of a game: when a fight
- * ends the game, the shell keeps the fight on screen while the combat feature plays the last round back, and only
- * then swaps to the end screen. A feature that lays itself out by mode, such as the map chrome, reads
- * `useShownMode()` so it matches what the shell shows.
+ * The mode the play screen shows, which can lag the game's mode while the last round of a fight plays back: when a
+ * battle ends, however it ends, the shell keeps the battle on screen while this browser plays the last round, and
+ * only then shows what follows, such as exploring with the fight's summary, a pursuit, or the end screen. The hold
+ * is this browser's alone: nothing about it reaches the server or another browser. A feature that lays itself out
+ * by mode, such as the map chrome or the action bar, reads `useShownMode()` so it matches what the shell shows.
  *
  * ```tsx
  * const mode = useShownMode();
@@ -11,14 +12,14 @@
  */
 import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useCombatStage } from './combatStage';
-import { useGameMode } from './table/hooks';
+import { useGameMode, useRevision } from './table/hooks';
 
 /** How long the shell waits for playback to start after the game ends, in milliseconds. */
 export const END_GRACE_MS = 1500;
 /**
- * The longest the shell holds the end screen back while playback runs without moving on to another beat, in
- * milliseconds. The longest beat lasts about 6.3 seconds (3.5 seconds of reading and a 1.2-second hold, at the
- * slow speed), so a playback that goes this long without a new beat has stopped reporting.
+ * The longest the shell holds the battle on screen while playback runs without moving on to another beat, in
+ * milliseconds. The longest beat lasts about 9.4 seconds (3.5 seconds of reading and a 1.2-second hold, at the
+ * very slow speed), so a playback that goes this long without a new beat has stopped reporting.
  */
 export const END_STALL_MS = 15_000;
 
@@ -31,25 +32,42 @@ function isFight(mode: string | null): boolean {
 }
 
 /**
- * The mode to show: the game's mode, or the fight's mode while the round that ended the game plays back. The
+ * Whether a change of mode holds the old one on screen: a battle that ends, whatever follows it, and an encounter
+ * that ends the game.
+ *
+ * @param previous - The mode before the change.
+ * @param mode - The mode after it.
+ */
+export function holdsMode(previous: string | null, mode: string | null): boolean {
+  if (previous === mode) return false;
+  return previous === 'battle' || (isEnded(mode) && isFight(previous));
+}
+
+/**
+ * The mode to show: the game's mode, or the fight's mode while the round that ended the fight plays back. The
  * hold ends when playback stops (it finished, or the viewer skipped it), when playback hasn't started within
- * {@link END_GRACE_MS}, or when a running playback goes {@link END_STALL_MS} without a new beat. While the
- * viewer has paused, the hold lasts until they resume or skip.
+ * {@link END_GRACE_MS}, when a running playback goes {@link END_STALL_MS} without a new beat, or when the game's
+ * revision moves past the one that ended the fight, because someone has acted since. While the viewer has paused,
+ * the hold lasts until they resume or skip.
  */
 export function useHeldMode(): string | null {
   const mode = useGameMode();
+  const revision = useRevision();
   const playing = useCombatStage((s) => s.playing);
   const paused = useCombatStage((s) => s.paused);
   const beat = useCombatStage((s) => s.beat);
   const [previous, setPrevious] = useState(mode);
-  const [held, setHeld] = useState<string | null>(null);
+  const [held, setHeld] = useState<{ mode: string | null; revision: number | null } | null>(null);
   const started = useRef(0);
   const sawPlayback = useRef(false);
 
-  // A game that ends in a fight holds the fight on screen. Any other change of mode ends a hold.
+  // A battle that ends, or a fight that ends the game, holds the fight on screen. Any other change of mode ends a
+  // hold, and so does any command after the one that ended the fight.
   if (mode !== previous) {
     setPrevious(mode);
-    setHeld(isEnded(mode) && isFight(previous) ? previous : null);
+    setHeld(holdsMode(previous, mode) ? { mode: previous, revision } : null);
+  } else if (held !== null && revision !== null && held.revision !== null && revision > held.revision) {
+    setHeld(null);
   }
 
   useEffect(() => {
@@ -72,7 +90,7 @@ export function useHeldMode(): string | null {
     if (held === null) started.current = 0;
   }, [held]);
 
-  return held ?? mode;
+  return held === null ? mode : held.mode;
 }
 
 const ShownModeContext = createContext<string | null | undefined>(undefined);

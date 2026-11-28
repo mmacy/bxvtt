@@ -510,7 +510,11 @@ describe('summarizeFight', () => {
     expect(summary.title).toBe('The goblins are beaten');
     expect(summary.rounds).toBe(3);
     expect(summary.defeated.map((d) => d.text)).toEqual(['2 goblins slain', 'a goblin escaped']);
-    expect(xpSentence(summary)).toBe('The defeated monsters are worth 15 experience points to the party.');
+    expect(xpSentence(summary, { referee: true })).toBe(
+      'The defeated monsters are worth 15 experience points to the party.',
+    );
+    // A monster's worth gives away its Hit Dice, so a player sees nothing until the party is awarded (L-12c).
+    expect(xpSentence(summary)).toBeNull();
     expect(summary.loot).toEqual(['coins worth 12 gp', 'a dagger']);
     expect(summary.fallen).toEqual(['Wren']);
   });
