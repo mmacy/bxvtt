@@ -1062,12 +1062,15 @@ function SpellTargets({
                   onValueChange={(id) => setAimed((list) => ({ ...list, [index]: id }))}
                   options={monsters.map(({ creature }) => {
                     const first = targetRejections(creature.id)?.[0];
-                    const badge = first ? positionBadge(first.code) : null;
+                    // A position refusal reads as its badge, and any other as the refusal's text, as a chip gives it.
+                    const description = first
+                      ? (positionBadge(first.code) ?? rejectionText(first, ctx))
+                      : null;
                     return {
                       value: creature.id,
                       label: creature.name,
                       disabled: first !== undefined,
-                      ...(badge ? { description: badge } : {}),
+                      ...(description ? { description } : {}),
                     };
                   })}
                 />

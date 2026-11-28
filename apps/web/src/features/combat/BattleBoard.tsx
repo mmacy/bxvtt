@@ -11,6 +11,7 @@ import {
   useDeclarations,
   useEncounter,
   useFeed,
+  useIsYours,
   useParty,
   useReduceMotion,
   useRefereeLens,
@@ -20,6 +21,7 @@ import {
   useTableSettings,
   useTableStoreApi,
   useTextContext,
+  YoursBadge,
 } from '@/app';
 import {
   Avatar,
@@ -516,6 +518,7 @@ function MemberRow({
   onDeclared,
 }: MemberRowProps) {
   const permission = useCanDeclare(member.id);
+  const isYours = useIsYours();
   const { declare, clear, pending } = useSendDeclaration();
   const repeat = useRepeatLastRound();
   const declarer = encounter.declarers.includes(member.id);
@@ -622,10 +625,8 @@ function MemberRow({
         <div className={styles.memberWho}>
           <span className={styles.memberName}>
             {member.name}
-            {owner && owner.user_id === people.userId ? (
-              <Badge tone="neutral" appearance="outline">
-                Yours
-              </Badge>
+            {isYours(member.id) ? (
+              <YoursBadge />
             ) : (
               !mine && owner && <span className={styles.memberOwner}>{owner.name}</span>
             )}

@@ -441,7 +441,8 @@ describe('BattleBoard', () => {
     );
   });
 
-  it('aims one picker per magic missile, each at the first goblin the preview accepts', async () => {
+  /** The battle fixture with Wren as a magic-user whose magic missile shoots three missiles. */
+  function missileCaster() {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = fixtureSnapshot('battle', 'player');
@@ -496,6 +497,11 @@ describe('BattleBoard', () => {
         },
       ],
     } as never);
+    return { api, snapshot, view, goblins };
+  }
+
+  it('aims one picker per magic missile, each at the first goblin the preview accepts', async () => {
+    const { api, snapshot, goblins } = missileCaster();
     const first = goblins[0]?.id ?? '';
     // bxapi judges each goblin alone, so it counts too few missiles everywhere, and the first goblin is too far.
     api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
@@ -525,6 +531,44 @@ describe('BattleBoard', () => {
       spell_mode: 'missiles',
       targets: [second, second, second],
     });
+  });
+
+  it('gives a missile option refused for another reason the refusal as its description', async () => {
+    const { api, snapshot, view, goblins } = missileCaster();
+    const first = goblins[0]?.id ?? '';
+    const invisible = {
+      code: 'battle.declaration.invisible_target',
+      params: { character: 'character-0002', target: first },
+    };
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
+      judgeWith(candidates, (c, target) =>
+        c.declaration.action === 'cast' && target === first ? invisible : null,
+      ),
+    );
+    const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    const composer = screen.getByRole('region', { name: 'Declare for Wren' });
+    await user.click(within(composer).getByRole('radio', { name: 'Cast' }));
+    const [picker] = await within(composer).findAllByRole('combobox', { name: /^Missile \d$/ });
+    if (!picker) throw new Error('No picker.');
+    await waitFor(() => expect(api.previewCandidates).toHaveBeenCalled());
+    await user.click(picker);
+    const options = await screen.findAllByRole('option');
+    const refused = options.find((o) => o.getAttribute('aria-disabled') === 'true');
+    expect(refused).toHaveTextContent(describeRejection(invisible, contextFromPlayerView(view)));
+  });
+
+  it("marks the viewer's own members Yours, a referee's seat included, and names other players", () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const player = renderWithTable(<BattleBoard />, { snapshot: fixtureSnapshot('battle', 'player'), api });
+    expect(within(row('Wren')).getByText('Yours')).toBeInTheDocument();
+    expect(within(row('Osric')).queryByText('Yours')).toBeNull();
+    player.unmount();
+    // The referee holds Osric's and Tamsin's seats.
+    renderWithTable(<BattleBoard />, { snapshot: fixtureSnapshot('battle', 'referee'), api });
+    expect(within(row('Osric')).getByText('Yours')).toBeInTheDocument();
+    expect(within(row('Wren')).queryByText('Yours')).toBeNull();
   });
 
   it('shows a refused declaration next to its member', () => {

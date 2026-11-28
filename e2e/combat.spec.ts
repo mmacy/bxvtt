@@ -122,7 +122,7 @@ test.describe('encounters', () => {
     const menu = sam.page.getByRole('dialog', { name: 'Flee' });
     const food = menu.getByRole('option', { name: /^Drop food\b/ });
     await expect(food).toHaveAttribute('aria-disabled', 'true');
-    await expect(food).toContainText(/food/i);
+    await expect(food).toContainText('No living party member carries food.');
     await expect(food).not.toContainText('Tempt hungry pursuers with food.');
     await expect(menu.getByRole('option', { name: /^Scatter coins\b/ })).not.toHaveAttribute(
       'aria-disabled',
