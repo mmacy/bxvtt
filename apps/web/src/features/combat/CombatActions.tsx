@@ -14,7 +14,7 @@ import {
 } from '@/app';
 import { ActionBarDivider, ActionBarItem, Button } from '@/ui';
 import {
-  QUICK_ICONS,
+  offerIcon,
   quickTooltip,
   repeatTooltip,
   useBattleQuickActions,
@@ -268,7 +268,6 @@ function BattleActions() {
   const canResolve = useCanResolveRound();
   const canResolveEarly = useCanResolveRound({ early: true });
   const { declare, resolve, pending } = useSendDeclaration();
-  const repeat = useRepeatLastRound();
   const playing = useCombatUi((s) => s.playing);
   const skip = useCombatUi((s) => s.skip);
   const setComposing = useCombatUi((s) => s.setComposing);
@@ -284,6 +283,7 @@ function BattleActions() {
   // While a round plays back, the bar offers nothing to declare yet. It shares the board's answer for the round.
   const quicks = useBattleQuickActions(true);
   const quick = nextMember && !playing ? (quicks.actions?.[nextMember.id] ?? null) : null;
+  const repeat = useRepeatLastRound(quicks);
   const repeatable = repeat.candidates(mine.filter((id) => !declared.includes(id)));
   const everyone = declarers.length > 0 && declarers.every((id) => declared.includes(id));
   const waiting = declarers.filter((id) => !declared.includes(id));
@@ -300,15 +300,21 @@ function BattleActions() {
     roundRefused,
   });
 
-  // The bar offers the same highlighted choice as the member's row: it declares it, or opens the Cast tab.
+  // The bar offers the same choice as the member's row: it declares it, or opens the Cast tab. With no offer, it
+  // opens the member's choices.
   const attack = () => {
+    if (!next || playing) return;
+    if (!quick) {
+      openComposer(next);
+      return;
+    }
     // While bxapi's answer for the current state is out, the button shows the previous choice and waits.
-    if (!next || !quick || quicks.pending) return;
+    if (quicks.pending || quick.refused) return;
     if (quick.body) void declare(next, quick.body);
     else openComposer(next);
   };
   const again = () => {
-    if (repeatable.length > 0) void repeat.run(mine);
+    if (repeatable.length > 1) void repeat.run(mine);
   };
   // The round can't resolve while a declared action won't work, so the bar's button and the command palette's
   // action are unavailable then, with the reason, like the board's button.
@@ -320,7 +326,7 @@ function BattleActions() {
   useShortcut({
     id: 'combat.quick',
     keys: 'a',
-    label: 'Declare the suggested action for your next character',
+    label: 'Declare the action shown for your next character',
     group,
     enabled: composing === null,
     run: attack,
@@ -374,15 +380,26 @@ function BattleActions() {
               : `${nextMember.name}: ${quick.label}`
           }
           keys="a"
-          icon={QUICK_ICONS[quick.kind]}
+          icon={offerIcon(quick)}
           onClick={attack}
           loading={pending || quicks.pending}
+          disabled={Boolean(quick.refused)}
+          reason={quick.refused ?? null}
           tooltip={quickTooltip(quick, nextMember.name)}
         />
       )}
-      {repeatable.length > 0 && (
+      {composing === null && nextMember && !quick && !playing && (
         <ActionButton
-          label={repeatable.length > 1 ? 'Declare same as last round for all' : 'Declare same as last round'}
+          label={`Actions for ${nextMember.name}`}
+          keys="a"
+          icon="chevron-down"
+          onClick={attack}
+          tooltip={`Choose ${nextMember.name}'s action for this round`}
+        />
+      )}
+      {repeatable.length > 1 && (
+        <ActionButton
+          label="Declare same as last round for all"
           keys="shift+a"
           icon="rotate"
           onClick={again}

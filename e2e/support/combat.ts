@@ -35,6 +35,8 @@ export interface CombatTableOptions {
   playbackSpeed?: PersonOptions['playbackSpeed'];
   /** Whether everyone's rounds start paused. Defaults to the fixture's `false`. */
   startPaused?: boolean;
+  /** Everyone's "Suggest actions" setting. Defaults to the fixture's `true`. */
+  suggestActions?: boolean;
 }
 
 /**
@@ -45,6 +47,7 @@ export async function combatTable(crew: Crew, options: CombatTableOptions = {}):
   const browser: PersonOptions = {
     ...(options.playbackSpeed ? { playbackSpeed: options.playbackSpeed } : {}),
     ...(options.startPaused !== undefined ? { startPaused: options.startPaused } : {}),
+    ...(options.suggestActions !== undefined ? { suggestActions: options.suggestActions } : {}),
   };
   const ruth = await crew.person('Ruth', browser);
   const sam = await crew.person('Sam', browser);
@@ -206,7 +209,7 @@ export async function declaring(page: Page, action: () => Promise<void>): Promis
 }
 
 /**
- * Declares a member's suggested action, the first button in the member's row. The board opens the next
+ * Declares a member's one-click action, the first button in the member's row: last round's action, or the suggestion. The board opens the next
  * undeclared member's choices after each declaration, which hides that member's suggestion, so this closes any
  * open choices first. Does nothing for a member who can't act or has declared.
  *
@@ -219,7 +222,9 @@ export async function declareSuggested(page: Page, name: string): Promise<boolea
     await close.click();
     await expect(close).toHaveCount(0);
   }
-  const quick = row.getByRole('button', { name: /^(Close in|Attack|Shoot|Throw|Cast|Hold)/ }).first();
+  const quick = row
+    .getByRole('button', { name: /^(Close in|Attack|Shoot|Throw|Cast|Hold|Back-stab|Hide)/ })
+    .first();
   try {
     await quick.waitFor({ timeout: 2000 });
   } catch {

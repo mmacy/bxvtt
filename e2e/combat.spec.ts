@@ -356,7 +356,7 @@ test.describe('battle', () => {
     await declareCloseIn(ann.page, 'Clarence', 'the goblins');
     await declaring(sam.page, () =>
       declarationRow(sam.page, 'Tinks')
-        .getByRole('button', { name: /^Attack the goblins/ })
+        .getByRole('button', { name: /^Close in and attack the goblins/ })
         .click(),
     );
 
@@ -410,7 +410,7 @@ test.describe('battle', () => {
     await sam.client.declare(tableId, memberId('Flarg'), { action: 'attack', target_group_id: goblins });
     await declaring(sam.page, () =>
       declarationRow(sam.page, 'Tinks')
-        .getByRole('button', { name: /^Attack the goblins/ })
+        .getByRole('button', { name: /^Close in and attack the goblins/ })
         .click(),
     );
     await declareCloseIn(ann.page, 'Clarence', 'the goblins');
@@ -770,10 +770,14 @@ test.describe('hide in shadows and back-stab', () => {
     const tabs = (composer: Locator, name: string) =>
       composer.getByRole('radiogroup', { name: `What ${name} does this round` });
 
-    // Round 1: Tinks stands in the front rank, so she has no Hide tab. Wren has one.
+    // Round 1: Tinks stands in the front rank, so her Hide tab says why she can't hide. Wren can.
     const tinks = await openChoices('Tinks');
-    await expect(tabs(tinks, 'Tinks').getByRole('radio', { name: 'Attack' })).toBeVisible();
-    await expect(tabs(tinks, 'Tinks').getByRole('radio', { name: 'Hide' })).toHaveCount(0);
+    await tabs(tinks, 'Tinks').getByRole('radio', { name: 'Hide' }).click();
+    const tinksHide = tinks.getByRole('button', { name: 'Hide in shadows' });
+    await expect(tinksHide).toHaveAttribute('aria-disabled', 'true');
+    await expect(tinksHide).toHaveAccessibleDescription(
+      "Tinks will be in the front rank this round and can't hide there.",
+    );
     const wren = await openChoices('Wren');
     await tabs(wren, 'Wren').getByRole('radio', { name: 'Hide' }).click();
     await expect(wren).toContainText(
@@ -805,7 +809,118 @@ test.describe('hide in shadows and back-stab', () => {
     const tinksAgain = await openChoices('Tinks');
     await tabs(tinksAgain, 'Tinks').getByRole('radio', { name: 'Attack' }).click();
     await expect(tinksAgain.getByRole('checkbox', { name: /^Back-stab/ })).toHaveCount(0);
-    await expect(tabs(tinksAgain, 'Tinks').getByRole('radio', { name: 'Hide' })).toHaveCount(0);
+    await tabs(tinksAgain, 'Tinks').getByRole('radio', { name: 'Hide' }).click();
+    await expect(tinksAgain.getByRole('button', { name: 'Hide in shadows' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+});
+
+test.describe('choosing an action (R-7, R-8, R-9)', () => {
+  test('a new browser offers only Actions in round 1, and round 2 offers last round’s Hold, after a reload too', async ({
+    crew,
+  }) => {
+    const table = await combatTable(crew, { suggestActions: false });
+    const { sam, ann, tableId, memberId } = table;
+    await walkIntoGuardroom(sam.client, tableId);
+    await send(sam.client, tableId, { command_type: 'engage_battle' });
+    for (const actor of [sam, ann]) await openTable(actor.page, table.path);
+
+    // Round 1: nothing is guessed, so every row offers only Actions.
+    for (const [actor, name] of [
+      [sam, 'Flarg'],
+      [sam, 'Tinks'],
+      [ann, 'Clarence'],
+      [ann, 'Mazpar'],
+    ] as const) {
+      await expect(declarationRow(actor.page, name)).toContainText('Not declared yet');
+      await expect(declarationRow(actor.page, name).getByRole('button')).toHaveText(['Actions']);
+    }
+
+    // Mazpar holds, and so does everyone else.
+    const before = (await sam.client.getGame(tableId)).revision;
+    await declareHold(ann.page, 'Mazpar');
+    for (const name of ['Flarg', 'Tinks'])
+      await sam.client.declare(tableId, memberId(name), { action: 'hold' });
+    await ann.client.declare(tableId, memberId('Clarence'), { action: 'hold' });
+    await waitForGame(sam.client, tableId, (next) => next.revision > before, 'round 1 to resolve');
+
+    // Round 2: Mazpar's one button is last round's Hold, and nothing else is offered beside it.
+    const offer = () => declarationRow(ann.page, 'Mazpar').getByRole('button', { name: 'Hold', exact: true });
+    for (let pass = 0; pass < 2; pass += 1) {
+      await expect(battleBoard(ann.page).getByRole('heading', { name: 'Round 2' })).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(offer()).toBeVisible();
+      await expect(offer()).toHaveAccessibleDescription("Declare last round's action again for Mazpar");
+      await expect(declarationRow(ann.page, 'Mazpar').getByRole('button')).toHaveCount(2);
+      if (pass === 0) await ann.page.reload();
+    }
+    await declaring(ann.page, () => offer().click());
+    await expect(declarationRow(sam.page, 'Mazpar')).toContainText('Declared: Hold');
+  });
+
+  test('with suggestions on, one vocabulary says who closes in and attacks and who only closes in', async ({
+    crew,
+  }) => {
+    const table = await combatTable(crew);
+    const { sam, tableId } = table;
+    await walkIntoGuardroom(sam.client, tableId);
+    await send(sam.client, tableId, { command_type: 'engage_battle' });
+    await openTable(sam.page, table.path);
+
+    // Tinks reaches the goblins this round, so her suggestion moves and attacks.
+    await expect(
+      declarationRow(sam.page, 'Tinks').getByRole('button', {
+        name: 'Close in and attack the goblins with a sword',
+      }),
+    ).toBeVisible();
+    // Chainmail slows Flarg, so bxapi refuses his close and attack, and his close in says why.
+    const flarg = declarationRow(sam.page, 'Flarg').getByRole('button', { name: 'Close in on the goblins' });
+    await expect(flarg).toBeVisible();
+    await expect(flarg).toHaveAccessibleDescription(/too far to attack in melee/);
+    await expect(battleBoard(sam.page)).not.toContainText(', closing in');
+  });
+
+  test('a thief in a wide front rank sees why she can’t hide, and can once Flarg’s close moves the line', async ({
+    crew,
+  }) => {
+    const table = await combatTable(crew, { suggestActions: false });
+    const { sam, tableId, memberId } = table;
+    const game = await walkIntoGuardroom(sam.client, tableId);
+    await send(sam.client, tableId, { command_type: 'engage_battle' });
+    await openTable(sam.page, table.path);
+
+    // The guardroom is six abreast, so the track draws all four members in one front rank column.
+    const track = battleBoard(sam.page).getByRole('figure', { name: /^Battlefield/ });
+    for (const name of ['Flarg', 'Tinks', 'Clarence', 'Mazpar'])
+      await expect(track).toContainText(`${name}, front rank`);
+    await expect(track).toContainText('Front rank');
+    await expect(track).not.toContainText('Behind');
+
+    // Before anyone declares, Tinks has a Hide tab, and bxapi says why she can't hide.
+    await declarationRow(sam.page, 'Tinks').getByRole('button', { name: 'Actions' }).click();
+    const composer = sam.page.getByRole('region', { name: 'Declare for Tinks' });
+    const hideTab = composer
+      .getByRole('radiogroup', { name: 'What Tinks does this round' })
+      .getByRole('radio', { name: 'Hide' });
+    await hideTab.click();
+    const hide = composer.getByRole('button', { name: 'Hide in shadows' });
+    await expect(hide).toHaveAttribute('aria-disabled', 'true');
+    await expect(hide).toHaveAccessibleDescription(
+      "Tinks will be in the front rank this round and can't hide there.",
+    );
+
+    // Flarg's planned close puts him ahead of her, so she can hide, and the tab stays where it was.
+    const goblins = game.view.encounter?.groups[0]?.id ?? '';
+    await sam.client.declare(tableId, memberId('Flarg'), {
+      action: 'move',
+      move: 'close',
+      target_group_id: goblins,
+    });
+    await expect(hide).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(hideTab).toBeChecked();
   });
 });
 

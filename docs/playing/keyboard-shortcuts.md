@@ -49,7 +49,7 @@ Press `?` on any screen to inspect the shortcuts active right now, or press `Ctr
 | Keys | Action |
 | --- | --- |
 | `T`, `W`, `Shift+F`, `F` | In an encounter: **Talk**, **Wait**, **Flee**, or **Fight**. |
-| `A` | In battle: declare the suggested action for your next undeclared character. |
+| `A` | In battle: declare the action shown for your next undeclared character, or open their actions when none is shown. |
 | `Shift+A` | In battle: declare the same actions as last round for all of your characters. |
 | `1` to `9` | In battle: open the action composer for your first through ninth character. |
 | `Ctrl+Enter` | In battle: resolve the round (when automatic resolution is off). |

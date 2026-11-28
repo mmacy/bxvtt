@@ -89,6 +89,13 @@ export const RoundProjection = z.object({
    * marching order. From the preview's `can_back_stab`.
    */
   can_back_stab: z.array(MemberId),
+  /**
+   * For each stored `attack` declaration that names a group, keyed by member ID, whether bxapi would make it a
+   * melee or a missile attack, as a candidate's `attack_kinds` says. The board names a declared dagger attack from
+   * afar as a throw with it. A member has no entry when bxapi's checks didn't get that far. Optional in the type so
+   * that the web fixtures captured before it compile. This server always sends it.
+   */
+  attack_kinds: z.record(z.string(), z.enum(['melee', 'missile'])).optional(),
 });
 /** Where everyone would stand once the round's declared moves are made. */
 export type RoundProjection = z.infer<typeof RoundProjection>;
@@ -131,6 +138,13 @@ export const DeclarationsState = z.object({
    * Optional in the type so that the web fixtures captured before it compile. This server always sends it.
    */
   preview_unavailable: z.boolean().optional(),
+  /**
+   * Each member's declaration in the last round the battle resolved, keyed by member ID, with the same fields as a
+   * stored declaration in `declarations`. A member whom a referee's early resolve left to hold has `hold`. Empty in
+   * round 1 and outside a battle. The board offers each member's entry as a one-click choice. Optional in the type
+   * so that the web fixtures captured before it compile. This server always sends it.
+   */
+  previous: z.record(z.string(), DeclarationBody).optional(),
 });
 /** The declarations for the current battle round. */
 export type DeclarationsState = z.infer<typeof DeclarationsState>;

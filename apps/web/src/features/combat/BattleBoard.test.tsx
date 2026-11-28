@@ -4,13 +4,21 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ShortcutLayer, usePreferences } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
-import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
+import { createFakeApi, renderWithTable as renderTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { BattleBoard } from './BattleBoard';
 import { resetCombatMemory } from './memory';
 import { resetQuickActions } from './quick';
 import { acceptAll, judgeWith } from './judge.fixtures';
 import { resetJudgements } from './judge';
 import { resetCombatUi } from './state';
+
+/**
+ * Renders inside a fake table with "Suggest actions" on, because most cases here are about the suggestions. A case
+ * about the default passes `suggestActions: false`.
+ */
+function renderWithTable(...[ui, options = {}]: Parameters<typeof renderTable>) {
+  return renderTable(ui, { ...options, preferences: { suggestActions: true, ...options.preferences } });
+}
 
 function stubRules(api: FakeApi) {
   // bxapi's preview accepts every quick action unless a test says otherwise.
@@ -108,7 +116,7 @@ describe('BattleBoard', () => {
     stubRules(api);
     renderWithTable(<BattleBoard />, { snapshot: fixtureSnapshot('battle', 'player'), api });
     expect(within(row('Brenna')).getByText(/Declared:/)).toBeInTheDocument();
-    expect(within(row('Brenna')).getByText(/Attack the goblins/)).toBeInTheDocument();
+    expect(within(row('Brenna')).getByText(/attack the goblins/)).toBeInTheDocument();
     expect(within(row('Brenna')).getByRole('button', { name: 'Change' })).toBeInTheDocument();
     expect(within(row('Wren')).getByText('Not declared yet')).toBeInTheDocument();
     expect(within(row('Osric')).getByText('Waiting for Ruth')).toBeInTheDocument();
@@ -622,7 +630,7 @@ describe('BattleBoard', () => {
     ];
     renderWithTable(<BattleBoard />, { snapshot, api });
     const brenna = row('Brenna');
-    expect(brenna).toHaveTextContent(/Won't work: Attack the goblins/);
+    expect(brenna).toHaveTextContent(/Won't work: Close in and attack the goblins/);
     expect(within(brenna).queryByText(/Declared:/)).not.toBeInTheDocument();
     const change = within(brenna).getByRole('button', { name: 'Change' });
     expect(change).toHaveAccessibleDescription(/Brenna isn't in the front rank/);
@@ -785,7 +793,7 @@ describe('BattleBoard', () => {
     ).not.toBeInTheDocument();
   });
 
-  it("reads Hide and Back-stab from the preview's lists over the encounter's", async () => {
+  it("reads Back-stab from the preview's list over the encounter's, and shows a thief's Hide tab either way", async () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = withLists({
@@ -795,7 +803,7 @@ describe('BattleBoard', () => {
     const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
     await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
-    expect(within(composer).queryByRole('radio', { name: 'Hide' })).not.toBeInTheDocument();
+    expect(within(composer).getByRole('radio', { name: 'Hide' })).toBeInTheDocument();
     await user.click(within(composer).getByRole('radio', { name: 'Attack' }));
     expect(within(composer).getByRole('checkbox', { name: 'Back-stab' })).toBeChecked();
   });
@@ -827,21 +835,34 @@ describe('BattleBoard', () => {
     expect(within(composer).getByRole('checkbox', { name: 'Back-stab' })).toBeChecked();
   });
 
-  it('keeps the open Hide tab, disabled with a reason, when the member leaves can_hide', async () => {
+  it('keeps the open Hide tab, and disables the hide with bxapi’s reason when the plan puts her in the front rank', async () => {
     const api = createFakeApi();
     stubRules(api);
+    let frontRank = false;
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
+      judgeWith(candidates, (c) =>
+        frontRank && c.declaration.action === 'hide'
+          ? { code: 'battle.declaration.hide_in_front_rank', params: { character: 'character-0002' } }
+          : null,
+      ),
+    );
     const snapshot = withLists({ projection: { can_hide: ['character-0002'] } });
     const { user, store } = renderWithTable(<BattleBoard />, { snapshot, api });
     await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
     const composer = screen.getByRole('region', { name: 'Declare for Wren' });
     await user.click(within(composer).getByRole('radio', { name: 'Hide' }));
-    // Another member's planned move puts Wren in the front rank, so the preview drops her from the list.
+    const hide = within(composer).getByRole('button', { name: 'Hide in shadows' });
+    expect(hide).not.toHaveAttribute('aria-disabled', 'true');
+    // Another member's planned move puts Wren in the front rank, so bxapi refuses her hide.
+    frontRank = true;
     const declarations = structuredClone(store.getState().declarations) as DeclarationsState;
+    declarations.declarations['character-0003'] = { character_id: 'character-0003', action: 'hold' } as never;
     if (declarations.projection) declarations.projection.can_hide = [];
     act(() => store.getState().receive({ type: 'declarations', declarations }));
-    const hide = within(composer).getByRole('button', { name: 'Hide in shadows' });
     await waitFor(() => expect(hide).toHaveAttribute('aria-disabled', 'true'));
-    expect(hide).toHaveAccessibleDescription("Wren can't hide this round.");
+    expect(hide).toHaveAccessibleDescription(
+      "Wren will be in the front rank this round and can't hide there.",
+    );
     expect(within(composer).getByRole('radio', { name: 'Hide' })).toBeChecked();
   });
 
@@ -883,7 +904,7 @@ describe('BattleBoard', () => {
     );
     const { user, store } = renderWithTable(<BattleBoard />, { snapshot, api });
     const quick = await within(row('Wren')).findByRole('button', {
-      name: 'Back-stab the goblins, closing in',
+      name: 'Close in and back-stab the goblins',
     });
     await user.click(quick);
     expect(api.declare).toHaveBeenCalledWith(
@@ -1417,3 +1438,123 @@ describe('the board keeps one size through the fight (#64)', () => {
     expect(screen.getByRole('region', { name: 'Declare for Wren' })).toBeInTheDocument();
   });
 });
+
+describe("the row's offer: last round's action, and suggestions as a setting", () => {
+  /** The battle fixture with last round's declarations set. */
+  function withPrevious(role: 'player' | 'referee', previous: Record<string, object>): Snapshot {
+    const snapshot = fixtureSnapshot('battle', role);
+    const declarations = snapshot.declarations as DeclarationsState;
+    declarations.previous = Object.fromEntries(
+      Object.entries(previous).map(([id, body]) => [id, { character_id: id, ...body }]),
+    ) as DeclarationsState['previous'];
+    return snapshot;
+  }
+  /** Renders with this browser's "Suggest actions" setting as given. */
+  const render = (snapshot: Snapshot, api: FakeApi, suggestActions: boolean) =>
+    renderWithTable(<BattleBoard />, { snapshot, api, preferences: { suggestActions } });
+
+  it('offers only Actions in round 1 when suggestions are off, as they are by default', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    render(fixtureSnapshot('battle', 'player'), api, false);
+    const wren = row('Wren');
+    expect(within(wren).getByText('Not declared yet')).toBeInTheDocument();
+    expect(
+      within(wren)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Actions']);
+    expect(api.previewCandidates).not.toHaveBeenCalled();
+  });
+
+  it('offers last round’s action as the one button, and declares it again', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = withPrevious('player', { 'character-0002': { action: 'hold' } });
+    api.declare.mockResolvedValue(snapshot.declarations as DeclarationsState);
+    const { user, store } = render(snapshot, api, true);
+    const offer = await within(row('Wren')).findByRole('button', { name: 'Hold' });
+    expect(within(row('Wren')).getAllByRole('button')).toHaveLength(2);
+    await user.click(offer);
+    expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, 'character-0002', {
+      action: 'hold',
+    });
+  });
+
+  it('offers the plain attack to a member who closed in and attacked last round and now reaches', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = withPrevious('player', {
+      'character-0002': { action: 'attack', target_group_id: 'group-0001', move: 'close' },
+    });
+    render(snapshot, api, false);
+    expect(
+      await within(row('Wren')).findByRole('button', { name: 'Attack the goblins' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows last round’s action disabled with bxapi’s reason, or the suggestion when suggestions are on', async () => {
+    const reason = {
+      code: 'battle.declaration.unknown_group',
+      params: { character: 'character-0002', group: 'group-0001' },
+    };
+    const refuseLastRound = (api: FakeApi) =>
+      api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
+        judgeWith(candidates, (c) => (c.declaration.action === 'use_item' ? reason : null)),
+      );
+    const previous = {
+      'character-0002': { action: 'use_item', item_id: 'oil', target_group_id: 'group-0001' },
+    };
+    const ctx = contextFromPlayerView(fixtureSnapshot('battle', 'player').game?.view ?? never());
+
+    const api = createFakeApi();
+    stubRules(api);
+    refuseLastRound(api);
+    const first = render(withPrevious('player', previous), api, false);
+    const offer = await within(row('Wren')).findByRole('button', { name: /^Use|^Throw/ });
+    await waitFor(() => expect(offer).toHaveAttribute('aria-disabled', 'true'));
+    expect(offer).toHaveAccessibleDescription(
+      describeRejection({ code: reason.code, params: reason.params }, ctx),
+    );
+    first.unmount();
+
+    resetQuickActions();
+    const second = createFakeApi();
+    stubRules(second);
+    refuseLastRound(second);
+    render(withPrevious('player', previous), second, true);
+    expect(
+      await within(row('Wren')).findByRole('button', { name: /^Attack the goblins/ }),
+    ).toBeInTheDocument();
+    expect(within(row('Wren')).queryByRole('button', { name: /^Use|^Throw/ })).not.toBeInTheDocument();
+  });
+
+  it('turns suggestions on from the board’s options, and every row offers one at once', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const { user } = render(fixtureSnapshot('battle', 'player'), api, false);
+    expect(within(row('Wren')).queryByRole('button', { name: /goblins/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Board options' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Suggest actions' }));
+    expect(await within(row('Wren')).findByRole('button', { name: /goblins/ })).toBeInTheDocument();
+    expect(usePreferences.getState().suggestActions).toBe(true);
+  });
+
+  it('offers Declare same as last round in the footer when two of the viewer’s members can repeat', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = withPrevious('referee', {
+      'character-0003': { action: 'hold' },
+      'character-0004': { action: 'hold' },
+    });
+    render(snapshot, api, false);
+    expect(
+      await within(footer()).findByRole('button', { name: 'Declare same as last round' }),
+    ).toBeInTheDocument();
+  });
+});
+
+/** Fails a test whose fixture lacks what it needs. */
+function never(): never {
+  throw new Error('The fixture is missing a view.');
+}

@@ -33,6 +33,11 @@ export interface PersonOptions {
    * `false`, so rounds play by themselves; a spec about the paused start passes `true`.
    */
   startPaused?: boolean;
+  /**
+   * The battle board's "Suggest actions" setting stored in the browser. Defaults to `true`, so a spec that drives a
+   * fight through each row's one-click action has one in round 1. A spec about the default passes `false`.
+   */
+  suggestActions?: boolean;
 }
 
 /** One person at the table: a user, an SDK client, and a browser. */
@@ -193,6 +198,7 @@ async function newActor(browser: Browser, name: string, options: PersonOptions):
               value: JSON.stringify({
                 playbackSpeed: options.playbackSpeed ?? 'fastest',
                 startPaused: options.startPaused ?? false,
+                suggestActions: options.suggestActions ?? true,
               }),
             },
             ...(user !== null && token !== null

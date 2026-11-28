@@ -8,7 +8,7 @@ sidebar_position: 11
 
 All notable changes to bxvtt are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The release version (the root `package.json` version, which the server reads at startup and the web build reads at build time, and which `GET /api/health` reports) covers the HTTP `/api` and WebSocket `/ws` protocol in `@bxvtt/shared/protocol`, the `@bxvtt/shared/client` TypeScript SDK, server environment variables, and the web client. `SCHEMA_VERSION` (`8` in `apps/server/src/db.ts`) versions the SQLite schema in `.data/bxvtt.db`, which the server migrates forward automatically at startup, whereas `bxapi` (the loopback HTTP rules server) and `osrlib` (its B/X rules engine) version game rules and save documents separately.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The release version (the root `package.json` version, which the server reads at startup and the web build reads at build time, and which `GET /api/health` reports) covers the HTTP `/api` and WebSocket `/ws` protocol in `@bxvtt/shared/protocol`, the `@bxvtt/shared/client` TypeScript SDK, server environment variables, and the web client. `SCHEMA_VERSION` (`9` in `apps/server/src/db.ts`) versions the SQLite schema in `.data/bxvtt.db`, which the server migrates forward automatically at startup, whereas `bxapi` (the loopback HTTP rules server) and `osrlib` (its B/X rules engine) version game rules and save documents separately.
 
 ## [Unreleased]
 
@@ -19,6 +19,10 @@ Changes that can break a client:
 ### Added
 
 - **The Rolls tab lists the game's rolls (`@bxvtt/web`, `@bxvtt/shared/text`):** **Rolls** in the feed lists every roll the reader can see, in feed order: the hand rolls as before, and a row for each roll the game makes, under the round or action it belongs to (mmacy/bxvtt#90). A row names what was rolled for whom, such as "Mazpar's attack on Goblin 2", shows the outcome as a badge (**Hit**, **Miss**, **Saved**, **Failed**, the damage, or who acts first), and shows the dice when the reader may see them, with the d20's face for an attack or a save. A player reads a monster's roll by its outcome alone. A second control, **Everyone** or **Yours**, narrows the list to the reader's own rolls: for a player, the hand rolls they make and the rolls for the characters in their seats now, and for a referee, the hand rolls they make and the rolls for the monsters, for the characters nobody plays, and the rolls only the referee sees. A referee with the lens off reads every roll and game line through the same redaction as a player, in the feed and in the playback strip. `describeRoll` in `@bxvtt/shared/text` describes one roll.
+- From round 2, each character's row offers the action you declared for that character last round, checked by the game, in place of the suggestion and the separate repeat icon. When the game would refuse it now, the button is unavailable and says why. The server remembers last round's actions, so a reload or a second browser still offers them (`DeclarationsState.previous`, and `SCHEMA_VERSION` 9 adds the `previous_declarations` table).
+- **Board options** in the battle board's header has a **Suggest actions** setting for this browser, off by default. With it off, round 1 offers only **Actions**, and the action bar offers **Actions for** the next character.
+- A thief has a **Hide** tab every round. When the game would refuse the hide, such as from the front rank, **Hide in shadows** is unavailable with the game's reason, in place of the tab appearing only once another character declared.
+- The range track draws the party's front rank as the game states it: one column inside a **Front rank** band, however many members it holds, and a **Behind** column for the rest. The lane grows taller to fit.
 
 ### Changed
 
@@ -28,6 +32,7 @@ Changes that can break a client:
 - The summary of a fight in which every monster ran away or was turned reads "The goblins are driven off", and its **Defeated** line says "driven off" in place of "routed". It lists what was left behind only when the pick up row doesn't already list the pile.
 - A collapsed battle board shows one line with each monster group's distance in place of a squashed range track, and hides the rows and the footer.
 - On a phone, the battle and the summary after it fill the screen between the top bar and the action bar, with the playback strip stuck to the bottom during playback, touch-sized controls, and **Map** and **Back to the battle**. A long one-click action on a row truncates with an ellipsis instead of pushing **Actions** off the screen.
+- Moving and attacking share one set of words: an action that starts with "Close in and" moves and attacks, and "Close in on" only moves. ", closing in" is gone. A declared attack reads as a throw or a shot when the game judges it a missile attack (`RoundProjection.attack_kinds`).
 
 ### Fixed
 

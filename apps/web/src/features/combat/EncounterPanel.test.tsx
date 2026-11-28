@@ -12,7 +12,7 @@ import { EncounterPanel } from './EncounterPanel';
 import { spawnMissing } from './RefereeTools';
 import { resetCombatMemory } from './memory';
 import { resetQuickActions } from './quick';
-import { acceptAll } from './judge.fixtures';
+import { acceptAll, judgeWith } from './judge.fixtures';
 import { resetJudgements } from './judge';
 import { resetCombatUi } from './state';
 
@@ -217,6 +217,43 @@ describe('CombatActions', () => {
     );
   });
 
+  it('offers Actions for the next member on the action bar when there is nothing to repeat or suggest', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    renderWithTable(
+      <ActionBar aria-label="Party actions">
+        <CombatActions />
+      </ActionBar>,
+      { snapshot: fixtureSnapshot('battle', 'player'), api },
+    );
+    expect(await screen.findByRole('button', { name: /^Actions for Wren/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Declare for Wren:/ })).not.toBeInTheDocument();
+  });
+
+  it('shows last round’s action on the action bar disabled, with bxapi’s reason, when bxapi refuses it', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
+      judgeWith(candidates, () => ({
+        code: 'battle.declaration.unknown_group',
+        params: { character: 'character-0002', group: 'group-0001' },
+      })),
+    );
+    const snapshot = fixtureSnapshot('battle', 'player');
+    if (snapshot.declarations)
+      snapshot.declarations.previous = {
+        'character-0002': { character_id: 'character-0002', action: 'attack', target_group_id: 'group-0001' },
+      };
+    renderWithTable(
+      <ActionBar aria-label="Party actions">
+        <CombatActions />
+      </ActionBar>,
+      { snapshot, api },
+    );
+    const offer = await screen.findByRole('button', { name: /^Declare for Wren: Attack the goblins/ });
+    await waitFor(() => expect(offer).toHaveAttribute('aria-disabled', 'true'));
+  });
+
   it('declares the next member’s attack from the action bar in a battle', async () => {
     const api = createFakeApi();
     stubRules(api);
@@ -226,7 +263,7 @@ describe('CombatActions', () => {
       <ActionBar aria-label="Party actions">
         <CombatActions />
       </ActionBar>,
-      { snapshot, api },
+      { snapshot, api, preferences: { suggestActions: true } },
     );
     await user.click(await screen.findByRole('button', { name: /^Declare for Wren:/ }));
     expect(api.declare).toHaveBeenCalledWith(

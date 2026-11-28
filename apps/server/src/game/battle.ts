@@ -78,6 +78,22 @@ function shownTargets(live: LiveGame): Set<string> {
   return ids;
 }
 
+/**
+ * Whether each stored attack would be a melee or a missile attack, by member, from the judgements of the attacks
+ * sent again as candidates, in the same order.
+ */
+function attackKinds(
+  attacks: ReadonlyArray<BattleDeclaration & { target_group_id: string }>,
+  judgements: ReadonlyArray<{ attack_kinds?: Record<string, string> }>,
+): Record<string, 'melee' | 'missile'> {
+  const kinds: Record<string, 'melee' | 'missile'> = {};
+  attacks.forEach((declaration, index) => {
+    const kind = judgements[index]?.attack_kinds?.[declaration.target_group_id];
+    if (kind === 'melee' || kind === 'missile') kinds[declaration.character_id] = kind;
+  });
+  return kinds;
+}
+
 /** How long the server waits before it asks bxapi again for a preview that failed. */
 const PREVIEW_RETRY_MS = 5000;
 
@@ -138,6 +154,56 @@ export class BattleService {
     return { declarations, declaredBy };
   }
 
+  /**
+   * Each member's declaration in the last round of this battle that bxapi accepted, by member. A row from another
+   * session, or from a round that isn't earlier than the one being declared, doesn't count.
+   */
+  private previous(live: LiveGame): Record<string, DeclarationBody> {
+    const previous: Record<string, DeclarationBody> = {};
+    for (const row of this.ctx.db.all(
+      'SELECT * FROM previous_declarations WHERE table_id = ? AND session_id = ? AND round < ?',
+      live.tableId,
+      live.sessionId,
+      roundOf(live),
+    )) {
+      // Every member reads these, so they keep only bxapi's fields, as the stored declarations do.
+      const parsed = DeclarationBody.safeParse(json<unknown>(row, 'declaration_json'));
+      if (parsed.success) previous[str(row, 'member_id')] = parsed.data;
+    }
+    return previous;
+  }
+
+  /**
+   * Keeps the declarations of a round that bxapi accepted as the table's previous declarations, in place of the
+   * round before's. The caller holds the table's lock.
+   *
+   * @param live - The game as it stood before the round resolved.
+   * @param declarations - The declarations bxapi accepted, one per declarer, including the holds that a referee's
+   *   early resolve filled in.
+   */
+  private keepPrevious(
+    live: LiveGame,
+    declarations: ReadonlyArray<{ character_id: string; action: string }>,
+  ): void {
+    const round = roundOf(live);
+    this.ctx.db.transaction(() => {
+      this.ctx.db.run('DELETE FROM previous_declarations WHERE table_id = ?', live.tableId);
+      for (const declaration of declarations) {
+        const parsed = DeclarationBody.safeParse(declaration);
+        if (!parsed.success) continue;
+        this.ctx.db.run(
+          `INSERT INTO previous_declarations (table_id, session_id, member_id, round, declaration_json)
+           VALUES (?, ?, ?, ?, ?)`,
+          live.tableId,
+          live.sessionId,
+          declaration.character_id,
+          round,
+          JSON.stringify(parsed.data),
+        );
+      }
+    });
+  }
+
   /** The cache key of a set of stored declarations at the game's revision. */
   private previewKey(live: LiveGame, declarations: readonly BattleDeclaration[]): string {
     return `${live.sessionId}#${live.revision}#${JSON.stringify(declarations)}`;
@@ -159,10 +225,23 @@ export class BattleService {
       return cached;
     }
     let preview: Preview;
+    // Each stored attack on a group goes in again as a candidate at its group, judged in its own place, so the
+    // answer says whether it would be a melee or a missile attack.
+    const attacks = declarations.filter(
+      (declaration): declaration is BattleDeclaration & { target_group_id: string } =>
+        declaration.action === 'attack' && typeof declaration.target_group_id === 'string',
+    );
     try {
       const result = await this.ctx.bxapi.post<BattleRoundPreview>(
         `/v1/sessions/${encodeURIComponent(live.sessionId)}/battle-round/preview`,
-        { declarations },
+        {
+          declarations,
+          candidates: attacks.map((declaration) => ({
+            declaration: { ...declaration, target_group_id: null },
+            target_field: 'target_group_id',
+            target_ids: [declaration.target_group_id],
+          })),
+        },
       );
       const { can_hide: canHide, can_back_stab: canBackStab } = result;
       // A preview from before osrlib 2.8 parses with no lists, which would read as "nobody can hide", and the
@@ -178,6 +257,7 @@ export class BattleService {
           front_rank: result.front_rank,
           can_hide: canHide,
           can_back_stab: canBackStab,
+          attack_kinds: attackKinds(attacks, result.candidates ?? []),
         },
         failedAt: null,
       };
@@ -213,6 +293,7 @@ export class BattleService {
       refusals: preview?.refusals ?? [],
       projection: preview?.projection ?? null,
       preview_unavailable: preview?.failedAt != null,
+      previous: this.previous(live),
     };
   }
 
@@ -243,14 +324,15 @@ export class BattleService {
   }
 
   /**
-   * Clears declarations that no longer apply after an accepted command: all of them when the battle ended, and
-   * those of earlier rounds otherwise. The caller holds the table's lock.
+   * Clears declarations that no longer apply after an accepted command: all of them, and the previous round's,
+   * when the battle ended, and those of earlier rounds otherwise. The caller holds the table's lock.
    *
    * @param live - The game after the command.
    */
   afterAcceptedLocked(live: LiveGame): void {
     if (!inBattle(live)) {
       this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', live.tableId);
+      this.ctx.db.run('DELETE FROM previous_declarations WHERE table_id = ?', live.tableId);
     } else {
       this.ctx.db.run(
         'DELETE FROM declarations WHERE table_id = ? AND (session_id <> ? OR round <> ?)',
@@ -562,6 +644,8 @@ export class BattleService {
     const command = { command_type: RESOLVE_ROUND, declarations };
     const outcome = await this.game.executeLocked(live, command, requestId, userId);
     if (outcome.accepted) {
+      // Before the game moves on, so the round is the one that resolved. The battle's end clears them again.
+      this.keepPrevious(live, declarations);
       await this.game.afterAcceptedLocked(live, outcome, {
         userId,
         commandType: RESOLVE_ROUND,
@@ -620,6 +704,7 @@ export class BattleService {
         refusals: [],
         projection: null,
         preview_unavailable: false,
+        previous: {},
       }
     );
   }

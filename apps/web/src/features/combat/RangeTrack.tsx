@@ -2,6 +2,7 @@ import { capitalizeFirst, conditionLabel, formatFeet, isProperLabel, joinList } 
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { tokenClass, useTableId } from '@/app';
 import { breakpoints, cx, Icon, TokenPortrait, useMediaQuery } from '@/ui';
+import { groupStateText } from './lane';
 import { useCombatMemory } from './memory';
 import { countBadge, countedGroup, groupHeading, theGroup, type GroupLabels } from './names';
 import type { Pop, TrackGroup, TrackMember, TrackState } from './playback';
@@ -27,14 +28,31 @@ export interface RangeTrackProps {
    * The track marks each place that differs from where the member stands now.
    */
   planned?: Readonly<Record<string, number>> | null;
-  /** The rows of tokens the lane keeps room for all battle, from `useLaneRows` (A-18b). The Action track draws it. */
+  /**
+   * How many tokens the party's column has room for: the standing members when the battle started, from
+   * `useLaneRows` (A-18b), which the board fixes for the battle so the lane keeps one height. Without it, the lane
+   * grows only as far as the column drawn now needs.
+   */
   laneRows?: number;
 }
 
 const TOKEN = 32;
-const STACK = 3;
 /** Vertical room for one stacked token with its hit point bar. */
 const ROW = 42;
+/** The lane's height at rest, and the compact lane's, in pixels, as `track.module.css` sets them. */
+const LANE = 156;
+const LANE_COMPACT = 118;
+/** Room above and below the party's column for the ruler and the label row (`--space-8`). */
+const LANE_PAD = 32;
+/** The padding of the front rank band around its tokens (`--space-1`). */
+const BAND_PAD = 4;
+/** The gap between the front rank band and the column behind it (`--space-3`). */
+const BAND_GAP = 12;
+/** The height of a token with its hit point bar under it. */
+const TOKEN_WITH_HP = 37;
+/** About how wide the label row's labels run, in pixels, to keep them apart. */
+const FRONT_LABEL_PX = 60;
+const PARTY_LABEL_PX = 56;
 /** Vertical room for one group's token and labels, for groups that stand at the same distance. */
 /** A group's token, its name, its distance, and a condition line, with a small gap below. */
 const GROUP_HEIGHT = 86;
@@ -94,6 +112,112 @@ export function placeLabels(
   return places;
 }
 
+/** Where one party member's token stands: its stack's place on the scale, and its column and row in the stack. */
+export interface MemberPlace {
+  /** The advance, in feet, of the stack the member stands in. */
+  anchor: number;
+  /** The token's left edge, in pixels from the stack's place on the scale. */
+  offsetPx: number;
+  /** The token's row in its column, from the top, and how many tokens the column has. */
+  row: number;
+  count: number;
+  /** The rank the track states for the member, or `null` when it states none. */
+  rank: 'front' | 'behind' | null;
+}
+
+/** One stack's front rank band, its labels, and how many tokens its columns hold. */
+export interface StackRanks {
+  anchor: number;
+  /** The tokens in the front rank column, or 0 for a stack with no one in the front rank. */
+  front: number;
+  /** The tokens in the column behind it, or 0. */
+  behind: number;
+}
+
+/** The party drawn as columns. */
+export interface PartyLayout {
+  places: Record<string, MemberPlace>;
+  /** The stacks whose ranks the track draws, with a band and labels. Empty while the ranks are hidden. */
+  ranks: StackRanks[];
+  /** The widest stack, in pixels to the left of its place on the scale. */
+  widthPx: number;
+  /** The most tokens in one column. */
+  tallest: number;
+}
+
+/**
+ * Lays the party out as the engine states it. At each stack of members at the same advance, the members in the
+ * view's front rank stand in one column at the stack's place, in marching order, and the others in one column behind
+ * it. The view states only the first rank, so the track never cuts the rest into rows. Without anyone in the front
+ * rank, a stack is one column with no rank.
+ *
+ * @param stacks - Each stack's place on the scale and its members, in marching order.
+ * @param frontRank - The members in the view's front rank.
+ * @param showRanks - Whether the view's ranks still hold, so the track draws the band and the labels.
+ */
+export function layoutParty(
+  stacks: ReadonlyArray<readonly [number, readonly string[]]>,
+  frontRank: ReadonlySet<string>,
+  showRanks: boolean,
+): PartyLayout {
+  const places: Record<string, MemberPlace> = {};
+  const ranks: StackRanks[] = [];
+  let widthPx = 0;
+  let tallest = 0;
+  for (const [anchor, members] of stacks) {
+    const front = members.filter((id) => frontRank.has(id));
+    const behind = members.filter((id) => !frontRank.has(id));
+    if (front.length === 0) {
+      behind.forEach((id, row) => {
+        places[id] = { anchor, offsetPx: -TOKEN, row, count: behind.length, rank: null };
+      });
+      widthPx = Math.max(widthPx, TOKEN + 4);
+      tallest = Math.max(tallest, behind.length);
+      continue;
+    }
+    const bandPx = TOKEN + 2 * BAND_PAD;
+    front.forEach((id, row) => {
+      places[id] = {
+        anchor,
+        offsetPx: -(TOKEN + BAND_PAD),
+        row,
+        count: front.length,
+        rank: showRanks ? 'front' : null,
+      };
+    });
+    behind.forEach((id, row) => {
+      places[id] = {
+        anchor,
+        offsetPx: -(bandPx + BAND_GAP + TOKEN),
+        row,
+        count: behind.length,
+        rank: showRanks ? 'behind' : null,
+      };
+    });
+    if (showRanks) ranks.push({ anchor, front: front.length, behind: behind.length });
+    widthPx = Math.max(widthPx, bandPx + (behind.length > 0 ? BAND_GAP + TOKEN : 0));
+    tallest = Math.max(tallest, front.length, behind.length);
+  }
+  return { places, ranks, widthPx, tallest };
+}
+
+/**
+ * The lane's height and the middle of the party's column, in pixels: the larger of the resting height, room for
+ * `rows` tokens, and room for monster groups that stand at one distance.
+ *
+ * @param rows - How many tokens the party's column has room for.
+ * @param extra - The height monster groups at one distance add.
+ * @param compact - Whether the track is compact.
+ */
+export function laneSize(rows: number, extra: number, compact: boolean): { height: number; center: number } {
+  const base = compact ? LANE_COMPACT : LANE;
+  // Three tokens fit the resting lane (two the compact one), as they always have, so the lane grows past them.
+  const fits = compact ? 2 : 3;
+  const height = Math.max(base, rows > fits ? rows * ROW + LANE_PAD : 0, base + extra);
+  if (height === base) return { height, center: compact ? 58 : 86 };
+  return { height, center: height / 2 + 8 };
+}
+
 /** A tick spacing that gives four to eight ticks across the span. */
 function tickStep(span: number): number {
   for (const step of [5, 10, 20, 30, 50, 100, 200]) if (span / step <= 8) return step;
@@ -113,8 +237,15 @@ function memberLabel(
   member: TrackMember,
   meleeWith: readonly string[] = [],
   planned: number | null = null,
+  rank: MemberPlace['rank'] = null,
 ): string {
-  const parts = [member.name, `${member.hp} of ${member.maxHp} hit points`];
+  const name =
+    rank === 'front'
+      ? `${member.name}, front rank`
+      : rank === 'behind'
+        ? `${member.name}, behind`
+        : member.name;
+  const parts = [name, `${member.hp} of ${member.maxHp} hit points`];
   if (meleeWith.length > 0) parts.push(`in melee with ${joinList(meleeWith)}`);
   if (member.down) parts.push(member.conditions.includes('dead') ? 'dead' : 'unconscious');
   else if (member.advance !== null && member.advance !== 0)
@@ -158,6 +289,7 @@ export function RangeTrack({
   animate,
   compact = false,
   planned = null,
+  laneRows,
 }: RangeTrackProps) {
   // How many each group had at its largest, so a group that was all slain is named in the right number.
   const tableId = useTableId();
@@ -213,52 +345,56 @@ export function RangeTrack({
   const step = tickStep(span);
   const min = Math.floor(low / step) * step;
   const max = Math.ceil(high / step) * step + (high % step === 0 ? step / 2 : 0);
-  const rows = compact ? 2 : STACK;
-  // Stack members who stand at the same advance, up to three high, in columns that spread toward the back.
+  // Stack members who stand at the same advance. Their ranks come from the view's front rank.
   const byAdvance = new Map<number, TrackMember[]>();
   for (const member of standing) {
     const key = member.advance ?? 0;
     byAdvance.set(key, [...(byAdvance.get(key) ?? []), member]);
   }
-  const columnsOf = (groups: Iterable<TrackMember[]>) =>
-    Math.max(1, ...[...groups].map((stack) => Math.ceil(stack.length / rows)));
+  const frontRank = new Set(track.partyFrontRank ?? []);
+  // The view states the ranks for where everyone stood. Once a beat moves a member, they no longer hold.
+  const showRanks =
+    frontRank.size > 0 &&
+    standing.every((m) => track.rankAdvance === undefined || (track.rankAdvance[m.id] ?? null) === m.advance);
+  const sketch = layoutParty(
+    [...byAdvance.entries()].map(([advance, stack]) => [advance, stack.map((m) => m.id)] as const),
+    frontRank,
+    showRanks,
+  );
   const fallenPx = fallen.length > 0 ? 64 : 0;
   const rightPx = 104 + (gone.length > 0 ? 64 : 0);
   // On a narrow track, members a few feet apart would draw their tokens over each other. Stacks closer than a token's
-  // width join the stack in front of them, and its columns spread toward the back. Each token's label still gives
-  // the member's own place.
+  // width join the stack in front of them. Each token's label still gives the member's own place.
   const footPx =
-    laneWidth > 0
-      ? (laneWidth - (8 + columnsOf(byAdvance.values()) * (TOKEN + 4) + fallenPx) - rightPx) / (max - min)
-      : Infinity;
+    laneWidth > 0 ? (laneWidth - (8 + sketch.widthPx + fallenPx) - rightPx) / (max - min) : Infinity;
   const stacks = new Map<number, TrackMember[]>();
-  const anchorOf = new Map<string, number>();
   let anchor: number | null = null;
   let previous: number | null = null;
   for (const advance of [...byAdvance.keys()].sort((a, b) => b - a)) {
     const members = byAdvance.get(advance) ?? [];
     if (anchor === null || previous === null || (previous - advance) * footPx >= TOKEN + 4) anchor = advance;
     stacks.set(anchor, [...(stacks.get(anchor) ?? []), ...members]);
-    for (const member of members) anchorOf.set(member.id, anchor);
     previous = advance;
   }
-  const columns = columnsOf(stacks.values());
-  // Margins in pixels that leave room for the stacked party, the group labels, and the set-aside trays.
-  const leftPx = 8 + columns * (TOKEN + 4) + fallenPx;
+  const party = layoutParty(
+    [...stacks.entries()].map(([at, stack]) => [at, stack.map((m) => m.id)] as const),
+    frontRank,
+    showRanks,
+  );
+  // Margins in pixels that leave room for the party's columns, the group labels, and the set-aside trays.
+  const leftPx = 8 + party.widthPx + fallenPx;
   const stacked = Math.max(
     1,
     ...present.map((g) => present.filter((other) => other.distance === g.distance).length),
   );
-  // Groups at the same distance stack one above another at that distance, so the scale stays true. The lane
-  // grows to fit the stack.
+  // Groups at the same distance stack one above another at that distance, so the scale stays true. The lane is
+  // tall enough for that stack and for the party's tallest column.
   const groupHeight = compact ? GROUP_HEIGHT_COMPACT : GROUP_HEIGHT;
   const extra = (stacked - 1) * groupHeight;
+  const lane = laneSize(Math.max(laneRows ?? 0, party.tallest), extra, compact);
   const laneStyle: CSSProperties | undefined =
-    extra > 0
-      ? ({
-          height: `calc(${compact ? 118 : 156}px + ${extra}px)`,
-          '--center': `calc(${compact ? 58 : 86}px + ${extra / 2}px)`,
-        } as CSSProperties)
+    lane.height !== (compact ? LANE_COMPACT : LANE)
+      ? ({ height: `${lane.height}px`, '--center': `${lane.center}px` } as CSSProperties)
       : undefined;
   const fraction = (feet: number) => (feet - min) / (max - min);
   const at = (feet: number, offsetPx = 0) =>
@@ -294,17 +430,35 @@ export function RangeTrack({
   const popsFor = (id: string) => pops.filter((p) => p.tokenId === id);
   const focusSet = new Set(focus);
 
-  const memberLeft = (member: TrackMember, index: number): string =>
-    at(anchorOf.get(member.id) ?? member.advance ?? 0, -(TOKEN + Math.floor(index / rows) * (TOKEN + 4)));
-  const memberStyle = (member: TrackMember, index: number, count: number): { left: string; top: string } => {
-    const column = Math.floor(index / rows);
-    const row = index % rows;
-    const inColumn = Math.min(rows, count - column * rows);
+  /** The top of a token in row `row` of a column of `count`, centred on the lane's middle. */
+  const rowTop = (row: number, count: number) =>
+    `calc(var(--center) + ${(row - (count - 1) / 2) * ROW - TOKEN / 2}px)`;
+  const memberStyle = (member: TrackMember): { left: string; top: string } => {
+    const place = party.places[member.id];
     return {
-      left: memberLeft(member, index),
-      top: `calc(var(--center) + ${(row - (inColumn - 1) / 2) * ROW - TOKEN / 2}px)`,
+      left: at(place?.anchor ?? member.advance ?? 0, place?.offsetPx ?? -TOKEN),
+      top: rowTop(place?.row ?? 0, place?.count ?? 1),
     };
   };
+  // Planned portraits stand at their planned advance, alone or in one column with the others planned there, in
+  // marching order, with no band and no label.
+  const plannedAt = new Map<number, string[]>();
+  for (const member of standing) {
+    const place = plannedFor(member);
+    if (place !== null) plannedAt.set(place, [...(plannedAt.get(place) ?? []), member.id]);
+  }
+  // The pixel place of a point on the scale, to keep the label row's labels apart.
+  const px = (feet: number) => leftPx + (laneWidth - leftPx - rightPx) * fraction(feet);
+  const bandWidth = TOKEN + 2 * BAND_PAD;
+  // The party line's label moves right of a "Front rank" label that would cover it, and goes when it can't.
+  const coveringFront = party.ranks
+    .map((r) => px(r.anchor) - bandWidth + FRONT_LABEL_PX)
+    .filter((right, index) => {
+      const anchorPx = px(party.ranks[index]?.anchor ?? 0);
+      return anchorPx >= px(0) && anchorPx - bandWidth < px(0) + PARTY_LABEL_PX;
+    });
+  const partyLabelShift = coveringFront.length > 0 ? Math.max(...coveringFront) - px(0) : 0;
+  const showPartyLabel = laneWidth === 0 || partyLabelShift <= FRONT_LABEL_PX;
 
   return (
     <figure
@@ -369,7 +523,7 @@ export function RangeTrack({
                   </span>
                   {nearest !== null && (
                     <span className={styles.groupDistance} style={labelStyle}>
-                      {inMelee ? 'In melee' : `${formatFeet(nearest, 'short')} away`}
+                      {groupStateText(group, track)}
                     </span>
                   )}
                   {Object.keys(group.conditions).length > 0 && (
@@ -386,18 +540,33 @@ export function RangeTrack({
           );
         })}
 
-        {[...stacks.entries()].flatMap(([, stack]) =>
-          stack.flatMap((member, index) => {
-            const place = plannedFor(member);
-            if (place === null) return [];
-            const style = memberStyle(member, index, stack.length);
-            const target = at(place, -TOKEN);
+        {party.ranks.map((rank) => {
+          const count = rank.front;
+          return (
+            <span
+              key={`band-${rank.anchor}`}
+              className={styles.band}
+              style={{
+                left: at(rank.anchor, -bandWidth),
+                width: `${bandWidth}px`,
+                top: `calc(${rowTop(0, count)} - ${BAND_PAD}px)`,
+                height: `${(count - 1) * ROW + TOKEN_WITH_HP + 2 * BAND_PAD}px`,
+              }}
+              aria-hidden="true"
+            />
+          );
+        })}
+
+        {[...plannedAt.entries()].flatMap(([place, ids]) =>
+          ids.flatMap((id, index) => {
+            const member = track.members[id];
+            if (!member) return [];
             const color = colors[member.id];
             return [
               <span
                 key={`${member.id}-planned`}
                 className={styles.planned}
-                style={{ ...style, left: target, borderColor: color }}
+                style={{ left: at(place, -TOKEN), top: rowTop(index, ids.length), borderColor: color }}
                 aria-hidden="true"
               >
                 <TokenPortrait
@@ -413,7 +582,7 @@ export function RangeTrack({
         )}
 
         {[...stacks.entries()].flatMap(([, stack]) =>
-          stack.map((member, index) => (
+          stack.map((member) => (
             <div
               key={member.id}
               className={cx(
@@ -422,11 +591,16 @@ export function RangeTrack({
                 selected === member.id && styles.selected,
                 engaged.has(member.id) && styles.engaged,
               )}
-              style={memberStyle(member, index, stack.length)}
-              title={memberLabel(member, meleeOf(member.id), plannedFor(member))}
+              style={memberStyle(member)}
+              title={memberLabel(
+                member,
+                meleeOf(member.id),
+                plannedFor(member),
+                party.places[member.id]?.rank,
+              )}
             >
               <span className="visually-hidden">
-                {memberLabel(member, meleeOf(member.id), plannedFor(member))}
+                {memberLabel(member, meleeOf(member.id), plannedFor(member), party.places[member.id]?.rank)}
               </span>
               <TokenPortrait
                 name={member.name}
@@ -491,9 +665,26 @@ export function RangeTrack({
       {/* Labels have a row of their own under the lane, so no token or number covers them. */}
       <div className={styles.labels} aria-hidden="true">
         {fallen.length > 0 && <span className={styles.labelStart}>Fallen</span>}
-        <span className={styles.lineLabel} style={{ left: at(0) }}>
-          Party line
-        </span>
+        {party.ranks.map((rank) => (
+          <span key={`front-${rank.anchor}`}>
+            <span className={styles.rankLabel} style={{ left: at(rank.anchor, -bandWidth) }}>
+              Front rank
+            </span>
+            {rank.behind > 0 && (
+              <span
+                className={cx(styles.rankLabel, styles.rankLabelEnd)}
+                style={{ right: `calc(100% - ${at(rank.anchor, -(bandWidth + BAND_GAP))})` }}
+              >
+                Behind
+              </span>
+            )}
+          </span>
+        ))}
+        {showPartyLabel && (
+          <span className={styles.lineLabel} style={{ left: at(0, Math.max(0, partyLabelShift)) }}>
+            Party line
+          </span>
+        )}
         {gone.length > 0 && (
           <span className={styles.labelEnd}>
             {gone.every((g) => g.count === 0) ? 'Slain' : gone.every((g) => g.fled) ? 'Escaped' : 'Gone'}

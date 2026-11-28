@@ -217,7 +217,18 @@ export function composerCandidates(
     if (item.kind === 'staff') add(itemUseBody(item.id), 'targets', others);
   }
   for (const item of gear.items) add(giveBody(item.id), 'targets', others);
+  // A hide takes no target, and bxapi refuses it the same way at any group, so one group is enough.
+  const [firstGroup] = groups;
+  if (hasHideSkill(member) && firstGroup !== undefined) add(HIDE_BODY, 'target_group_id', [firstGroup]);
   return list;
+}
+
+/** The declaration of a hide in shadows. */
+const HIDE_BODY: DeclarationBody = { action: 'hide' };
+
+/** Whether the member has the hide in shadows thief skill, as the player view lists it. */
+export function hasHideSkill(member: MemberView): boolean {
+  return Object.hasOwn(member.thief_skills ?? {}, 'hide_in_shadows');
 }
 
 export interface ComposerProps {
@@ -268,13 +279,14 @@ export function Composer({
   if (usable.length > 0) tabs.push('item');
   if (gear.items.length > 0 && others.length > 0) tabs.push('give');
   if (turnsUndead) tabs.push('turn');
-  // Hide is offered to the members bxapi lists in `can_hide`, and to a member whose saved action is a hide, so the
-  // player can see and change it. Once offered, the tab stays until the composer closes, so a planned move
-  // elsewhere in the party never takes the open tab away.
+  // Hide is offered every round to a member with the hide in shadows skill, whether or not they can hide now, and
+  // to the members bxapi lists in `can_hide` and a member whose saved action is a hide. bxapi's judgement of the
+  // hide enables or disables its button. Once offered, the tab stays until the composer closes.
   const savedHide = current?.action === 'hide';
   const canHide = lists.canHide.includes(member.id);
-  const [hideOffered, setHideOffered] = useState(canHide || savedHide);
-  if ((canHide || savedHide) && !hideOffered) setHideOffered(true);
+  const hideTab = hasHideSkill(member) || canHide || savedHide;
+  const [hideOffered, setHideOffered] = useState(hideTab);
+  if (hideTab && !hideOffered) setHideOffered(true);
   if (hideOffered) tabs.push('hide');
   tabs.push('hold');
 
@@ -288,6 +300,11 @@ export function Composer({
   const candidates = composerCandidates(member, encounter, gear, view, monsterIds, canStab);
   const judgedState = `${revision ?? ''}|${JSON.stringify(declarations?.declarations ?? {})}`;
   const judged = useJudgements(candidates, judgedState, true);
+  // bxapi's reason for refusing a hide now, or `null` when it accepts one, hasn't answered, or couldn't check.
+  const hideRejection = groups[0]
+    ? (judged.rejections(member.id, HIDE_BODY, 'target_group_id', groups[0].id)?.[0] ?? null)
+    : null;
+  const hideRefusal = hideRejection ? rejectionText(hideRejection, ctx) : null;
 
   const usableTabs = tabs.filter((t) => t !== 'cast' || spells.length > 0);
   const initial = tabFor(current?.action ?? suggested?.action) ?? usableTabs[0] ?? 'hold';
@@ -460,8 +477,8 @@ export function Composer({
               variant="secondary"
               icon="eye-off"
               loading={pending}
-              disabled={!canHide && !savedHide}
-              disabledReason={`${member.name} can't hide this round.`}
+              disabled={hideRefusal !== null}
+              disabledReason={hideRefusal ?? undefined}
               onClick={() => void submit({ action: 'hide' })}
             >
               Hide in shadows

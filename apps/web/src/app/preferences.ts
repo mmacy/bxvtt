@@ -1,6 +1,7 @@
 /**
  * Display preferences, kept in `localStorage` for this browser: the map theme, the dock, the referee lens,
- * sound, motion, and combat playback. They change only how this browser shows the table, never what the server sends.
+ * sound, motion, combat playback, and battle suggestions. They change only how this browser shows the table, never
+ * what the server sends.
  */
 import { create } from 'zustand';
 import { useReducedMotion } from '@/ui';
@@ -37,6 +38,11 @@ export interface Preferences {
   playbackSpeed: PlaybackSpeed;
   /** Whether each resolved battle round stops on its first beat until the viewer plays it. */
   startPaused: boolean;
+  /**
+   * Whether the battle board suggests a one-click action for a member with no action from last round to repeat.
+   * Off until the user turns it on.
+   */
+  suggestActions: boolean;
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -49,6 +55,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   motion: 'system',
   playbackSpeed: 'normal',
   startPaused: true,
+  suggestActions: false,
 };
 
 const VALIDATORS: { [K in keyof Preferences]: (value: unknown) => value is Preferences[K] } = {
@@ -61,6 +68,7 @@ const VALIDATORS: { [K in keyof Preferences]: (value: unknown) => value is Prefe
   motion: (v): v is MotionPreference => v === 'system' || v === 'reduce' || v === 'full',
   playbackSpeed: (v): v is PlaybackSpeed => PLAYBACK_SPEEDS.some((speed) => speed === v),
   startPaused: (v): v is boolean => typeof v === 'boolean',
+  suggestActions: (v): v is boolean => typeof v === 'boolean',
 };
 
 function readPreferences(): Preferences {

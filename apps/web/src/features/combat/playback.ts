@@ -57,6 +57,13 @@ export interface TrackState {
   memberOrder: string[];
   groups: Record<string, TrackGroup>;
   groupOrder: string[];
+  /** The members in the party's first row toward the nearest group, from the view's `front_rank`. */
+  partyFrontRank?: string[];
+  /**
+   * Each member's advance when the view stated `partyFrontRank`. Once a beat moves a member away from it, the view's
+   * ranks no longer hold, and the track stops drawing them until the next view.
+   */
+  rankAdvance?: Record<string, number | null>;
 }
 
 /** Builds the battlefield from the view. */
@@ -98,6 +105,8 @@ export function trackFromView(encounter: EncounterView | null, party: readonly M
     memberOrder: party.map((m) => m.id),
     groups,
     groupOrder: (encounter?.groups ?? []).map((g) => g.id),
+    partyFrontRank: [...(encounter?.front_rank ?? [])],
+    rankAdvance: Object.fromEntries(Object.values(members).map((m) => [m.id, m.advance])),
   };
 }
 

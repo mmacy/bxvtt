@@ -293,6 +293,8 @@
 /* The members and their declarations. */
 .memberList {
   display: grid;
+  /* One column no wider than the board, so a long offer truncates instead of widening the row. */
+  grid-template-columns: minmax(0, 1fr);
   flex: 1 1 auto;
   gap: var(--space-1);
   /* The list shrinks and scrolls, but always shows at least one row. Past that, the board scrolls. */
@@ -305,6 +307,7 @@
 
 .memberRow {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
   border: var(--border-hair) solid transparent;

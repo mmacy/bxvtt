@@ -32,6 +32,7 @@ import {
   Button,
   ConfirmDialog,
   cx,
+  DropdownMenu,
   HpBar,
   Icon,
   IconButton,
@@ -43,7 +44,7 @@ import { showAftermath } from './Aftermath';
 import { memberCasts } from './casting';
 import { Composer } from './Composer';
 import { distanceLine, useLaneRows } from './lane';
-import { previousDeclaration, recordSnapshot, rememberDeclarations, useCombatMemory } from './memory';
+import { recordSnapshot, rememberDeclarations, useCombatMemory } from './memory';
 import {
   declarationBody,
   describeDeclaration,
@@ -53,7 +54,6 @@ import {
   blockingMembers,
   ROUND_REFUSED_REASON,
   refusalTexts,
-  repeatProblem,
   stealthLists,
   currentProjection,
   type MemberGear,
@@ -64,9 +64,9 @@ import { trackFromView, type TrackMember } from './playback';
 import {
   quickCandidates,
   useQuickActions,
+  type OfferInput,
   type QuickAction,
   type QuickAnswer,
-  type QuickCandidate,
 } from './quick';
 import { RangeTrack } from './RangeTrack';
 import { MonsterRoster, RefereeActions } from './RefereeTools';
@@ -92,9 +92,9 @@ function isRound(entry: GameEntry): boolean {
 export type { QuickAction } from './quick';
 
 /**
- * Each quick action for the members this user declares for and who haven't declared, and whether bxapi's answer
- * for the current state is still out. The board and the action bar build the same lists, so they share one set of
- * preview requests.
+ * Each offer for the members this user declares for and who haven't declared, and whether bxapi's answer for the
+ * current state is still out: last round's action, or a suggestion when this browser's "Suggest actions" setting is
+ * on. The board and the action bar build the same lists, so they share one set of preview requests.
  *
  * @param enabled - Whether to ask, such as not once the battle has ended.
  */
@@ -105,9 +105,10 @@ export function useBattleQuickActions(enabled: boolean): QuickAnswer {
   const revision = useRevision();
   const ctx = useTextContext();
   const people = useCombatPeople();
+  const suggest = usePreferences((s) => s.suggestActions);
   const projection = currentProjection(declarations, revision);
   const { lists, gear } = useMemo(() => {
-    const result: Record<string, QuickCandidate[]> = {};
+    const result: Record<string, OfferInput> = {};
     const gearOf: Record<string, MemberGear> = {};
     if (encounter === null) return { lists: result, gear: gearOf };
     const declared = declarations?.declared ?? [];
@@ -119,15 +120,22 @@ export function useBattleQuickActions(enabled: boolean): QuickAnswer {
         !people.isMine(member.id)
       )
         continue;
+      const previous = declarations?.previous?.[member.id] ?? null;
+      if (previous === null && !suggest) continue;
       const gear = memberGear(member, ctx);
       gearOf[member.id] = gear;
-      result[member.id] = quickCandidates(member, encounter, gear, {
-        casts: memberCasts(member),
-        canBackStab: backStab.includes(member.id),
-      });
+      result[member.id] = {
+        previous,
+        suggestions: suggest
+          ? quickCandidates(member, encounter, gear, {
+              casts: memberCasts(member),
+              canBackStab: backStab.includes(member.id),
+            })
+          : null,
+      };
     }
     return { lists: result, gear: gearOf };
-  }, [encounter, party, declarations, projection, people, ctx]);
+  }, [encounter, party, declarations, projection, people, ctx, suggest]);
   const state = `${revision ?? ''}|${JSON.stringify(declarations?.declarations ?? {})}`;
   return useQuickActions(lists, gear, ctx, state, enabled && encounter !== null);
 }
@@ -141,11 +149,22 @@ export const QUICK_ICONS: Record<QuickAction['kind'], IconName> = {
   hold: 'pause',
 };
 
-/** What the quick action's button does, for its tooltip: declare the choice, or open the member's spells. */
+/**
+ * What the offer's button does, for its tooltip: declare last round's action again, declare the suggestion, or open
+ * the member's spells. A "Close in on" suggestion that takes the place of a refused close and attack gives bxapi's
+ * reason instead.
+ */
 export function quickTooltip(quick: QuickAction, name: string): string {
+  if (quick.source === 'previous') return `Declare last round's action again for ${name}`;
+  if (quick.note) return quick.note;
   return quick.body
     ? `Declare this for ${name}, and change it any time before the round resolves`
     : `Open ${name}'s spells to choose one to declare`;
+}
+
+/** The icon of an offer's button: the repeat icon for last round's action, and the action's icon otherwise. */
+export function offerIcon(quick: QuickAction): IconName {
+  return quick.source === 'previous' ? 'rotate' : QUICK_ICONS[quick.kind];
 }
 
 /** The tooltip of a control that repeats last round's declarations, naming the members it declares for. */
@@ -153,27 +172,25 @@ export function repeatTooltip(repeatable: ReadonlyArray<{ memberId: string }>, c
   return `Repeat last round's actions for ${joinList(repeatable.map((r) => memberName(r.memberId, ctx)))}`;
 }
 
-/** Repeats last round's declaration for each of the given members that has one and still fits. */
-export function useRepeatLastRound(): {
+/**
+ * Repeats last round's action for each of the given members whose offer is last round's action and bxapi accepts
+ * it, from the offers {@link useBattleQuickActions} picked.
+ *
+ * @param quicks - The offers, by member.
+ */
+export function useRepeatLastRound(quicks: QuickAnswer): {
   candidates: (memberIds: readonly string[]) => Array<{ memberId: string; body: DeclarationBody }>;
   run: (memberIds: readonly string[]) => Promise<void>;
 } {
-  const tableId = useTableId();
-  const encounter = useEncounter();
-  const party = useParty();
-  const declarations = useDeclarations();
-  const memory = useCombatMemory((s) => s.declarations);
-  const ctx = useTextContext();
   const { declare } = useSendDeclaration();
-  const round = declarations?.round ?? 0;
   const candidates = (memberIds: readonly string[]) =>
-    memberIds.flatMap((memberId) => {
-      const member = party.find((m) => m.id === memberId);
-      const body = previousDeclaration(memory, tableId, memberId, round);
-      if (!member || !body || !encounter?.declarers.includes(memberId)) return [];
-      if (repeatProblem(body, member, encounter, memberGear(member, ctx), ctx) !== null) return [];
-      return [{ memberId, body }];
-    });
+    quicks.pending
+      ? []
+      : memberIds.flatMap((memberId) => {
+          const offer = quicks.actions?.[memberId];
+          if (!offer || offer.source !== 'previous' || offer.refused || !offer.body) return [];
+          return [{ memberId, body: offer.body }];
+        });
   const run = async (memberIds: readonly string[]) => {
     for (const { memberId, body } of candidates(memberIds)) await declare(memberId, body);
   };
@@ -234,12 +251,16 @@ export function BattleBoard() {
     if (revision !== null) recordSnapshot({ tableId, revision, encounter: liveEncounter, party });
   }, [tableId, revision, liveEncounter, party]);
 
+  // The playback of a round reads which group each member aimed at. Last round's declarations come from the server,
+  // so a reload still has them.
   useEffect(() => {
     if (!declarations?.active) return;
+    const round = declarations.round ?? 0;
+    if (declarations.previous) rememberDeclarations(tableId, round - 1, declarations.previous);
     const bodies: Record<string, DeclarationBody> = {};
     for (const [memberId, declaration] of Object.entries(declarations.declarations))
       bodies[memberId] = declarationBody(declaration);
-    rememberDeclarations(tableId, declarations.round ?? 0, bodies);
+    rememberDeclarations(tableId, round, bodies);
   }, [declarations, tableId]);
 
   const feed = useFeed();
@@ -382,6 +403,7 @@ export function BattleBoard() {
             Monsters
           </Button>
         )}
+        {!holding && <BoardOptions phone={phone} />}
         {phone ? (
           <Button size="md" variant="ghost" icon="map" onClick={() => setMapShown(true)}>
             Map
@@ -457,6 +479,7 @@ export function BattleBoard() {
                 refusals={refusals.byMember[member.id] ?? []}
                 quick={quicks.actions?.[member.id] ?? null}
                 quickPending={quicks.pending}
+                attackKind={projection?.attack_kinds?.[member.id] ?? null}
                 shown={playback.track?.members[member.id] ?? null}
                 playing={playback.track !== null}
                 ended={holding}
@@ -488,9 +511,32 @@ export function BattleBoard() {
           ctx={ctx}
           waiting={<WaitingSummary waiting={waiting} people={people} ctx={ctx} />}
           playing={playback.playing}
+          quicks={quicks}
         />
       )}
     </div>
+  );
+}
+
+/** The board's options for this browser: whether the rows suggest actions. A phone gets the larger control. */
+function BoardOptions({ phone }: { phone: boolean }) {
+  const suggest = usePreferences((s) => s.suggestActions);
+  const setPreference = usePreferences((s) => s.set);
+  return (
+    <DropdownMenu
+      align="end"
+      trigger={
+        <IconButton size={phone ? 'md' : 'sm'} variant="ghost" icon="settings" label="Board options" />
+      }
+      items={[
+        {
+          type: 'checkbox',
+          label: 'Suggest actions',
+          checked: suggest,
+          onCheckedChange: (checked: boolean) => setPreference('suggestActions', checked),
+        },
+      ]}
+    />
   );
 }
 
@@ -569,6 +615,8 @@ interface MemberRowProps {
   quick: QuickAction | null;
   /** Whether bxapi's answer for the current state is still out, so `quick` is the previous one and waits. */
   quickPending: boolean;
+  /** Whether bxapi's preview judges the member's declared attack a melee or a missile attack, or `null`. */
+  attackKind: 'melee' | 'missile' | null;
   composing: boolean;
   onCompose: (open: boolean) => void;
   onDeclared: () => void;
@@ -587,6 +635,7 @@ function MemberRow({
   refusals,
   quick: offered,
   quickPending,
+  attackKind,
   composing,
   onCompose,
   onDeclared,
@@ -594,8 +643,10 @@ function MemberRow({
   const permission = useCanDeclare(member.id);
   const isYours = useIsYours();
   const { declare, clear, pending } = useSendDeclaration();
-  const repeat = useRepeatLastRound();
   const declarer = encounter.declarers.includes(member.id);
+  // On a phone every control in the battle view is at least the medium size, for touch (F-9).
+  const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
+  const controlSize = phone ? 'md' : 'sm';
   const declaration = declarations?.declarations[member.id];
   const owner = people.ownerOf(member.id);
   const mine = people.isMine(member.id);
@@ -606,7 +657,6 @@ function MemberRow({
   const down = shown ? shown.down || shown.hp <= 0 : dead || member.current_hp <= 0;
   // While a round plays back, the row shows the beat on screen, so it offers nothing to declare yet.
   const quick = mine && canAct && !declaration && !playing ? offered : null;
-  const again = mine && canAct && !declaration ? repeat.candidates([member.id])[0] : undefined;
   const [error, setError] = useState<string | null>(null);
   const reasonId = useId();
   const showReason = refusals.length > 0 && !composing;
@@ -648,7 +698,7 @@ function MemberRow({
         <Icon name="warning" size={14} />
         <span>
           <span className={styles.declaredLabel}>Won't work: </span>
-          {describeDeclaration(declaration, ctx, gear)}
+          {describeDeclaration(declaration, ctx, gear, attackKind)}
         </span>
       </span>
     );
@@ -658,7 +708,7 @@ function MemberRow({
         <Icon name="check" size={14} />
         <span>
           <span className={styles.declaredLabel}>Declared: </span>
-          {describeDeclaration(declaration, ctx, gear)}
+          {describeDeclaration(declaration, ctx, gear, attackKind)}
         </span>
       </span>
     );
@@ -750,14 +800,16 @@ function MemberRow({
         <div className={styles.memberActions}>
           {canAct && !declaration && !composing && quick && (
             <Button
-              size="sm"
+              size={controlSize}
               variant="secondary"
-              icon={QUICK_ICONS[quick.kind]}
+              icon={offerIcon(quick)}
               loading={pending || quickPending}
+              disabled={Boolean(quick.refused)}
+              disabledReason={quick.refused ?? undefined}
               tooltip={quickTooltip(quick, member.name)}
               onClick={() => {
                 // The previous answer's button stays in place while the new one is out, and can't be used.
-                if (quickPending) return;
+                if (quickPending || quick.refused) return;
                 if (quick.body) void send(quick.body);
                 else onCompose(true);
               }}
@@ -765,19 +817,10 @@ function MemberRow({
               {quick.label}
             </Button>
           )}
-          {again && !composing && (
-            <IconButton
-              icon="rotate"
-              size="sm"
-              variant="ghost"
-              label={`Declare the same as last round: ${describeDeclaration(again.body, ctx, gear)}`}
-              onClick={() => void send(again.body)}
-            />
-          )}
           {canAct && (
             <Button
               ref={actionsButton}
-              size="sm"
+              size={controlSize}
               variant={composing ? 'secondary' : 'ghost'}
               iconEnd={composing ? 'chevron-up' : 'chevron-down'}
               aria-expanded={composing}
@@ -799,7 +842,7 @@ function MemberRow({
           {canAct && declaration && !composing && (
             <IconButton
               icon="close"
-              size="sm"
+              size={controlSize}
               variant="ghost"
               label={`Clear ${member.name}'s action`}
               loading={pending}
@@ -815,7 +858,7 @@ function MemberRow({
           gear={gear}
           current={declaration ? declarationBody(declaration) : null}
           suggested={
-            quick && !quickPending
+            quick && !quickPending && !quick.refused
               ? (quick.body ?? (quick.kind === 'cast' ? { action: 'cast' } : null))
               : null
           }
@@ -884,6 +927,7 @@ function RoundFooter({
   waiting,
   playing,
   phone = false,
+  quicks,
 }: {
   /** Whether the board is the phone battle view, where the action bar already holds the note and Resolve round. */
   phone?: boolean;
@@ -901,12 +945,14 @@ function RoundFooter({
   waiting: React.ReactNode;
   /** Whether a resolved round is playing back, which dims the footer. */
   playing: boolean;
+  /** The offers, by member, from {@link useBattleQuickActions}. */
+  quicks: QuickAnswer;
 }) {
   const settings = useTableSettings();
   const canResolve = useCanResolveRound();
   const canResolveEarly = useCanResolveRound({ early: true });
   const { resolve, pending } = useSendDeclaration();
-  const repeat = useRepeatLastRound();
+  const repeat = useRepeatLastRound(quicks);
   const [confirming, setConfirming] = useState(false);
   const caller = useCaller();
   const missing = declarers.filter((id) => !declared.includes(id));
