@@ -672,7 +672,9 @@ function UseItemDialog({
   const only = onScroll.length === 1 ? onScroll[0] : undefined;
   const title = only
     ? `Read ${spellLabel(only.spellId)}`
-    : `${scroll ? 'Read' : 'Use'} ${entry.name.toLowerCase()}`;
+    : scroll
+      ? 'Read the scroll'
+      : `Use ${entry.name.toLowerCase()}`;
 
   const submit = async () => {
     setError(null);

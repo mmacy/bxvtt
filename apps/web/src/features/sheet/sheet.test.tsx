@@ -1649,7 +1649,7 @@ describe('the scroll dialog, from the scroll in the view', () => {
       snapshot,
     });
     await openUse(user, 'Spell Scroll');
-    const dialog = await screen.findByRole('dialog', { name: 'Read spell scroll' });
+    const dialog = await screen.findByRole('dialog', { name: 'Read the scroll' });
     const spells = within(dialog).getByRole('radiogroup', { name: 'Spell' });
     expect(within(spells).getAllByRole('radio')).toHaveLength(2);
     expect(within(spells).getByRole('radio', { name: 'Light ×2' })).toBeChecked();

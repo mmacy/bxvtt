@@ -52,7 +52,7 @@ export function SpellProse({
       {lines.length > 0 && <Prose lines={lines} compact />}
       {cut && links && inCatalog && (
         <p>
-          <RuleLink entry={{ kind: 'spells', id: spellId }}>
+          <RuleLink entry={{ kind: 'spells', id: spellId }} tone="inline">
             Full text <span className="visually-hidden-inline">of {name}</span>
           </RuleLink>
         </p>
