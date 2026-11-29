@@ -3,7 +3,7 @@ import { PROBLEM_CODES } from '@bxvtt/shared/protocol';
 import { describe, expect, it } from 'vitest';
 import { toast } from '@/ui';
 import { toastStore } from '@/ui/components/toastStore';
-import { describeProblem, reportError } from './api';
+import { describeProblem, reportError, underTitle } from './api';
 
 describe('describeProblem', () => {
   it('has its own words for every problem code', () => {
@@ -75,6 +75,36 @@ describe('describeProblem', () => {
     expect(toastStore.getSnapshot()[0]?.description).toBe(
       "That file isn't valid. The dice expression is wrong.",
     );
+    toast.clear();
+  });
+
+  it('words a refusal the server wrote for a person with its sentence alone under a toast title', () => {
+    const forbidden = new BxvttProblemError({
+      type: 'about:blank',
+      title: 'Forbidden',
+      status: 403,
+      code: 'forbidden',
+      detail: 'Individual initiative needs a newer game service. Ask the server host to update it.',
+    });
+    toast.clear();
+    reportError(forbidden, { title: "Couldn't change the rules" });
+    const [shown] = toastStore.getSnapshot();
+    expect(shown?.title).toBe("Couldn't change the rules");
+    expect(shown?.description).toBe(
+      'Individual initiative needs a newer game service. Ask the server host to update it.',
+    );
+    expect(underTitle(describeProblem(forbidden))).toBe(shown?.description);
+    // Any other problem keeps its own title as the first sentence.
+    const missing = describeProblem(
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: 'Not found',
+        status: 404,
+        code: 'not_found',
+        detail: 'Nothing is here.',
+      }),
+    );
+    expect(underTitle(missing)).toBe(`${missing.title}. ${missing.detail}`);
     toast.clear();
   });
 

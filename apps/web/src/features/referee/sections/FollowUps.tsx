@@ -131,14 +131,14 @@ export function RunTriggerButton({ trigger, data }: { trigger: TriggerSpec; data
         size="sm"
         variant="secondary"
         icon="flag"
-        disabled={busy}
+        loading={busy}
         onClick={() =>
           void runAll(triggerCommands(trigger, party, data.state?.party.members ?? [], data.ctx))
         }
       >
         Fire trigger
       </Button>
-      <span className={styles.secondary}>Applies the trigger consequences and marks it fired.</span>
+      <span className={styles.secondary}>Applies what the trigger does and marks it fired.</span>
       <CommandOutcome outcome={outcome} onDismiss={clear} />
     </div>
   );

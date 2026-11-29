@@ -43,10 +43,10 @@ With the **Referee lens** on, select **Referee** (`Alt+4`) in the dock. A persis
 | --- | --- | --- |
 | **Now** | **Current location** | Answer what is here right now and act on it: inspect the current room's key, doors, traps, triggers, and wandering monster table, or manage active encounter monster HP and end the encounter with **End encounter**. |
 | **Act** | **Quick actions** | Open streamlined forms grouped under **Monsters** (moved first during encounters), **The party**, **Places and time**, and **Dice and records**. |
-| **Story** | **Quests, flags, and triggers** | Activate or complete quests, **Reveal** hidden objectives, **Mark complete** objectives, distribute quest rewards with **Give**, edit adventure flags, and inspect or **Mark fired** triggers. |
+| **Story** | **Quests, flags, gates, and triggers** | Search the adventure's story, activate or complete quests, **Reveal** hidden objectives, **Mark complete** objectives, distribute quest rewards with **Give**, set flags to the values the adventure uses, read and test gates, and **Fire trigger** or **Mark fired** any trigger. See [Run the story](#run-the-story). |
 | **Key** | **Adventure key** | Search every dungeon level's rooms by name, text, or monster, see **Party**, **Monsters**/**Cleared**, **Treasure**, **Trap**, and **Unvisited** badges, center the map on any room, or **Place party here**. |
 | **Roll** | **Generators** | Roll stateless **Treasure** (types A-V), **Monsters** (hit points), **Room** stocking, and **NPCs** parties. Rolls stay out of the game until you click **Give coins**, **Give**, **Spawn these**, **Spawn these monsters**, or **Spawn a party like this**, and **Same roll** repeats any result from its seed. |
-| **Log** | **Referee log** | Inspect the referee events in the game's event log, filtered to **Referee only** or **All events**, by event category (**All categories** by default), or by search text. |
+| **Log** | **Referee log** | Inspect the referee events in the game's event log, filtered to **Referee only** or **All events**, by event category (**All categories** by default), or by search text. A flag line lists what sets and checks the flag under the line, naming at most three parts and counting the rest. |
 | **Notes** | **Private notes** | Write up to 50,000 characters of referee-only notes that save automatically 1.2 seconds after you stop typing (or immediately on `Ctrl+Enter` / `Cmd+Enter`) and persist with the table across games. |
 | **All** | **Every referee command** | Search and submit schema-driven forms for all 23 `bxapi` referee commands, sorted with currently legal commands first. |
 
@@ -60,6 +60,19 @@ Each treasure and feature in a room's key, under **Now** and **Key**, shows two 
 A treasure also shows **Still here** or **Emptied** beside its label and lists its contents after the notes, and a trap shows **Not found**, **Found**, **Sprung**, or **Disarmed**. On the referee map, the tooltip of a treasure shows its description, what it holds (**Holds:**), the first 120 characters of its referee notes (**Referee notes:**), and **Unseen by the party.** until the party has seen it.
 
 The scene panel always shows what the players see, even with the **Referee lens** on, so it never shows referee notes.
+
+## Run the story
+
+**Story** lists the adventure's quests, flags, gates, and triggers in four sections that you can collapse. The search field at the top stays in view while you scroll. Type a name, a flag key, or any words from the author's text, and each section shows its matches and how many of its parts match, such as **1 of 4**. A search opens each section that has a match, even one you collapsed. You can close it again until you change the search, and the search doesn't change the sections you saved as open or closed.
+
+- **Quests:** Each quest shows when it starts, the author's **Guidance** for you, what the players read (**Offer** and **Completion**), and its objectives, rewards, and controls. Each objective shows its own **Guidance** and the **Reveal** and **Progress** text the players read.
+- **Flags:** Each flag is listed by its key, exactly as the adventure writes it, such as `priory.sluice`, with its current value or **Not set**. Expand a flag to see every value the adventure uses, what sets or checks each one, and a **Set** button for each value. **Set** sends the value exactly as the adventure writes it, so a trigger or gate that checks it matches. **Set another value** opens a form for any other value, and the form offers the adventure's values as buttons. When a flag holds a value that the adventure never uses, its row shows **No match**.
+- **Gates:** Each door or way out that only opens on a condition is listed by where it is, such as "Stairs down in the flooded stair". Expand a gate to see what it needs, the flag's current value when it needs a flag, **Show on map**, a button that sets that flag, your **Guidance**, and the **Refusal** and **Success** text the players read.
+- **Triggers:** Each trigger is titled by its ID in words, such as **Gashnak falls** for `gashnak_falls`, with what fires it on the line below. Expand a trigger to fire it by hand with **Fire trigger**, record it as fired without running it with **Mark fired**, and read what it does, **When it fires** (your text), its **Guidance**, and the **Journal entry** the players read.
+
+A name inside one part, such as a flag key in a trigger's consequences or a trigger in a flag's uses, is a link. Select it to open that part and move to it. Long author text shows its first lines with **Show more**. **Show IDs** adds each trigger's, quest's, and objective's ID and each gate's cell. Two triggers whose IDs read the same in words, such as `dup_x` and `dup.x`, always show their IDs after the title, and two gates with the same title show their cells. On a phone, **Show on map** closes the table panels so the map you moved is in view.
+
+Players never receive any of this. bxvtt sends the adventure document and the referee state only to referees.
 
 ## Handle common table situations
 
@@ -78,7 +91,7 @@ When players talk their way past monsters or an encounter ends without a fight t
 
 Completing a quest in `bxapi` never transfers items, coins, or XP automatically. When the party fulfills a quest:
 
-1. Open **Story** (**Quests, flags, and triggers**) and expand the quest.
+1. Open **Story** (**Quests, flags, gates, and triggers**) and expand the quest.
 2. Mark objectives or select **Complete quest** if an automatic trigger has not already done so.
 3. Choose the recipient beside each listed reward and select **Give**.
 

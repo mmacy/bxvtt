@@ -23,15 +23,8 @@ import {
   type ItemNoun,
 } from './catalog';
 import { creatureNames } from './creatures';
-import {
-  capitalizeFirst,
-  classInSentence,
-  lowerFirst,
-  placeInSentence,
-  pluralize,
-  prettifyId,
-  withArticle,
-} from './format';
+import { adventureGates, triggerTitle, triggerTitles, type GateSource } from './story';
+import { capitalizeFirst, classInSentence, lowerFirst, pluralize, prettifyId, withArticle } from './format';
 
 export interface MemberInfo {
   name: string;
@@ -118,48 +111,40 @@ export interface TextContext {
   /** The name of the base town, when known. */
   townName?: string;
   /**
-   * What sets off each adventure trigger, as a phrase such as `entering the drain warren`, by trigger ID.
+   * Each adventure trigger's title, such as `Gashnak falls`, by trigger ID, from `triggerTitle`.
    * `extendContextWithReferee` fills it from the adventure. Referee clients only.
    */
   triggers?: Record<string, string>;
   /**
-   * What each adventure flag is, by key such as `priory.sluice`: a name and what sets and reads it.
-   * `extendContextWithReferee` fills it from the adventure's triggers and quests. Referee clients only. A flag the
-   * context doesn't know reads by the words of its key, such as `the priory sluice flag`.
+   * What sets and reads each adventure flag, by key such as `priory.sluice`. `extendContextWithReferee` fills it
+   * from the adventure's triggers, quests, and gates. Referee clients only.
    */
   flags?: Record<string, FlagInfo>;
 }
 
-/** What an adventure flag is, for text. */
+/** What sets and reads an adventure flag, for text. */
 export interface FlagInfo {
-  /** What to call the flag in a sentence: `the priory sluice flag`. */
-  name: string;
-  /** What sets it, as phrases such as `entering the sluice room`. */
+  /** What sets it, as phrases such as `the trigger Sluice runs` or `the quest Silence the drowned bell`. */
   setBy: string[];
-  /** What reads it, as phrases such as `the trigger for entering the toll gate`. */
+  /** What reads it, as phrases such as `the trigger Gate surrenders` or `the gate Stairs down in the flooded stair`. */
   readBy: string[];
 }
 
-/** The name of a flag key in words, when no context names it: `priory.sluice` gives `the priory sluice flag`. */
-function flagWords(key: string): string {
-  return `the ${prettifyId(key.replace(/\./g, ' ')).toLowerCase()} flag`;
-}
-
 /**
- * Name an adventure flag in a sentence: `the priory sluice flag`. A referee context names it from the adventure,
- * and any other context from the words of its key, so the text never shows a raw key such as `priory.sluice`.
+ * Name an adventure flag in a sentence: its key, exactly as the adventure writes it, such as `priory.sluice`. The
+ * key is the only name a flag has, and the referee types it back, so no text rewords it. Only a referee reads flags.
  */
-export function flagName(key: string, ctx: TextContext): string {
-  return ctx.flags?.[key]?.name ?? flagWords(key);
+export function flagName(key: string): string {
+  return key;
 }
 
 /**
- * A flag's value in words: `on` for true, `off` for false, `cleared` for no value, and any other value as
- * written, in quotes: `"open"`.
+ * A flag's value as the Story tab writes it in plain text: `true` and `false` for a boolean, `cleared` for no value,
+ * a number as digits, and any other value as written, in straight double quotes: `"open"`.
  */
 export function flagValueText(value: unknown): string {
-  if (value === true) return 'on';
-  if (value === false) return 'off';
+  if (value === true) return 'true';
+  if (value === false) return 'false';
   if (value === null || value === undefined) return 'cleared';
   if (typeof value === 'number') return String(value);
   return `"${String(value)}"`;
@@ -544,13 +529,45 @@ function readAdventure(ctx: TextContext, adventure: unknown): void {
     const name = asString(spell.name);
     if (id && name) ctx.spells[id] = name;
   }
-  for (const trigger of asArray(adventure.triggers)) {
-    if (!isRecord(trigger)) continue;
-    const id = asString(trigger.id);
-    const phrase = isRecord(trigger.when) ? triggerPhrase(trigger.when, ctx) : undefined;
-    if (id && phrase) (ctx.triggers ??= {})[id] = phrase;
+  const references = adventureReferences(adventure);
+  if (Object.keys(references.triggers).length > 0) ctx.triggers = { ...ctx.triggers, ...references.triggers };
+  for (const [key, uses] of Object.entries(references.flags)) {
+    const known = ctx.flags?.[key];
+    (ctx.flags ??= {})[key] = {
+      setBy: [...(known?.setBy ?? []), ...uses.setBy],
+      readBy: [...(known?.readBy ?? []), ...uses.readBy],
+    };
   }
-  readFlags(ctx, adventure);
+}
+
+/** The trigger titles and flag uses that one adventure document states. */
+interface AdventureReferences {
+  triggers: Record<string, string>;
+  flags: Record<string, FlagInfo>;
+}
+
+/**
+ * The references of each adventure document the text layer has read. The referee panel builds a context for each
+ * change to the game, and a document doesn't change once loaded, so reading its triggers, quests, and gates once
+ * keeps a large adventure's update cheap.
+ */
+const referencesByDocument = new WeakMap<object, AdventureReferences>();
+
+function adventureReferences(adventure: Record<string, unknown>): AdventureReferences {
+  let references = referencesByDocument.get(adventure);
+  if (!references) {
+    const named: Array<{ id: string; name?: string }> = [];
+    for (const trigger of asArray(adventure.triggers)) {
+      if (!isRecord(trigger)) continue;
+      const id = asString(trigger.id);
+      const name = asString(trigger.name);
+      if (id) named.push(name === undefined ? { id } : { id, name });
+    }
+    const triggers = Object.fromEntries(triggerTitles(named));
+    references = { triggers, flags: readFlags(adventure, triggers) };
+    referencesByDocument.set(adventure, references);
+  }
+  return references;
 }
 
 /** The flag keys that a JSON value sets with `set_flag`, and those it reads with a flag pattern or condition. */
@@ -566,22 +583,23 @@ function flagUses(value: unknown, sets: Set<string>, reads: Set<string>): void {
   for (const entry of Object.values(value)) flagUses(entry, sets, reads);
 }
 
-/** Learn what sets and reads each flag from the adventure's triggers and quests. */
-function readFlags(ctx: TextContext, adventure: Record<string, unknown>): void {
-  const info = (key: string): FlagInfo => {
-    const flags = (ctx.flags ??= {});
-    return (flags[key] ??= { name: flagWords(key), setBy: [], readBy: [] });
-  };
+/** Learn what sets and reads each flag from the adventure's triggers, quests, and gates. */
+function readFlags(
+  adventure: Record<string, unknown>,
+  triggerTitles: Readonly<Record<string, string>>,
+): Record<string, FlagInfo> {
+  const flags: Record<string, FlagInfo> = {};
+  const info = (key: string): FlagInfo => (flags[key] ??= { setBy: [], readBy: [] });
   for (const trigger of asArray(adventure.triggers)) {
     if (!isRecord(trigger)) continue;
     const id = asString(trigger.id);
-    const when = id ? ctx.triggers?.[id] : undefined;
+    const title = id ? `the trigger ${triggerTitles[id] ?? triggerTitle({ id })}` : 'an adventure trigger';
     const sets = new Set<string>();
     const reads = new Set<string>();
     flagUses(trigger.consequences, sets, reads);
     flagUses({ when: trigger.when, conditions: trigger.conditions }, new Set(), reads);
-    for (const key of sets) info(key).setBy.push(when ?? 'an adventure trigger');
-    for (const key of reads) info(key).readBy.push(when ? `the trigger for ${when}` : 'an adventure trigger');
+    for (const key of sets) info(key).setBy.push(title);
+    for (const key of reads) info(key).readBy.push(title);
   }
   for (const quest of asArray(adventure.quests)) {
     if (!isRecord(quest)) continue;
@@ -592,45 +610,15 @@ function readFlags(ctx: TextContext, adventure: Record<string, unknown>): void {
     for (const key of sets) info(key).setBy.push(`the quest ${name}`);
     for (const key of reads) info(key).readBy.push(`the quest ${name}`);
   }
-}
-
-/** What sets off a trigger, from its `when` pattern: `entering the drain warren`. */
-function triggerPhrase(when: Record<string, unknown>, ctx: TextContext): string | undefined {
-  const dungeonId = asString(when.dungeon_id);
-  const level = asNumber(when.level_number);
-  switch (when.pattern_type) {
-    case 'area_entered': {
-      const areaId = asString(when.area_id);
-      if (!areaId) return undefined;
-      const name = areaName(areaId, ctx, dungeonId, level);
-      return `entering ${/^the\s/i.test(name) ? lowerFirst(name) : `the ${lowerFirst(name)}`}`;
+  if (!Array.isArray(adventure.dungeons)) return flags;
+  for (const gate of adventureGates(adventure as unknown as GateSource)) {
+    const condition: unknown = gate.requires.condition;
+    if (isRecord(condition) && condition.condition_type === 'flag_equals') {
+      const key = asString(condition.key);
+      if (key) info(key).readBy.push(`the gate ${gate.title}`);
     }
-    case 'level_entered':
-      return level === undefined ? undefined : `reaching level ${level} of ${theDungeon(dungeonId, ctx)}`;
-    case 'dungeon_entered':
-      return `entering ${theDungeon(dungeonId, ctx)}`;
-    case 'town_entered':
-      return `arriving in ${ctx.townName ?? 'town'}`;
-    case 'item_acquired': {
-      const itemId = asString(when.item_id);
-      return itemId ? `finding ${itemName(itemId, ctx)}` : undefined;
-    }
-    case 'monster_defeated': {
-      const templateId = asString(when.template_id);
-      if (!templateId) return undefined;
-      return `defeating ${withArticle(monsterTemplateLabels(templateId)?.label ?? prettifyId(templateId))}`;
-    }
-    case 'flag_set': {
-      const key = asString(when.key);
-      return key ? `setting ${flagWords(key)}` : undefined;
-    }
-    default:
-      return undefined;
   }
-}
-
-function theDungeon(dungeonId: string | undefined, ctx: TextContext): string {
-  return placeInSentence(dungeonName(dungeonId, ctx));
+  return flags;
 }
 
 /** Entries from the rules catalogs (`/v1/rules/equipment`, `/magic-items`, `/spells`, `/monsters`). */

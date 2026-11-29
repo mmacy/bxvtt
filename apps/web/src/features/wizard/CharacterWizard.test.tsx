@@ -1108,9 +1108,7 @@ describe('Roll everything', () => {
   it('fills every step, stops on the name field, and lets the player go back to any step', async () => {
     const api = wizardApi();
     const { user, onCreated } = openWizard(api);
-    expect(
-      await screen.findByText('Rolls the scores, picks a class, and buys gear. You name the character.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Rolls and chooses everything except the name.')).toBeInTheDocument();
     await user.click(await readyButton());
 
     // The review step opens on the empty name field, with the sheet the run built.

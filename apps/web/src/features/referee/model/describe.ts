@@ -1,11 +1,18 @@
 /**
  * Sentences for the parts of an adventure document that the text layer doesn't describe: trigger patterns,
  * gate and trigger conditions, consequences and rewards, trap effects, and keyed encounters. Each names things
- * through the text context and the adventure, so the referee reads names instead of IDs.
+ * through the text context and the adventure, so the referee reads names instead of IDs. A flag is the exception:
+ * its key and values read exactly as the adventure writes them, because the referee types them back.
+ *
+ * The sentences come in two forms. A `…Rich` function returns {@link Rich} parts, which `RichText` renders with
+ * each flag key and value in a `Literal`. The matching `…Text` function returns the same sentence as plain text,
+ * for a tooltip, an accessible name, a select option, or a search, with a string value in straight double quotes:
+ * `Set priory.sluice to "open".`
  */
 import {
   areaName,
   capitalizeFirst,
+  refereeAreaInSentence,
   commandInfo,
   conditionLabel,
   count,
@@ -64,11 +71,94 @@ export function monsterCount(
   return templateLabel(templateId, adventure, 2);
 }
 
-/** A flag value inside a sentence, in words: `“laid to rest”` for the authored value `laid_to_rest`. */
-function flagValue(value: unknown): string {
-  if (typeof value === 'string') return `“${value.replace(/_/g, ' ')}”`;
-  if (typeof value === 'boolean') return value ? 'true' : 'false';
-  return String(value);
+/** A flag's value, as osrlib stores it: a string, an integer, or a boolean. */
+export type FlagValue = string | number | boolean;
+
+/**
+ * One part of a referee sentence: plain text, a flag key, or a flag value. A value has a `note` such as `(text)`
+ * when the same key uses the same text in two types, so the referee can tell `"3"` from `3`.
+ */
+export type Part = string | { flag: string } | { value: FlagValue; note?: string };
+
+/** A referee sentence, in parts. */
+export type Rich = readonly Part[];
+
+export function isFlagValue(value: unknown): value is FlagValue {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
+}
+
+/** A flag value in plain text: a string in straight double quotes, a number in digits, `true` or `false`. */
+export function plainFlagValue(value: FlagValue): string {
+  return typeof value === 'string' ? `"${value}"` : String(value);
+}
+
+/** A sentence in plain text, with keys as written and string values in straight double quotes. */
+export function plainText(rich: Rich): string {
+  return rich
+    .map((part) => {
+      if (typeof part === 'string') return part;
+      if ('flag' in part) return part.flag;
+      return part.note ? `${plainFlagValue(part.value)} ${part.note}` : plainFlagValue(part.value);
+    })
+    .join('');
+}
+
+const VALUE_TYPE_NOTE: Record<string, string> = {
+  string: '(text)',
+  number: '(number)',
+  boolean: '(true or false)',
+};
+
+/** What stands for a value of empty text, which has nothing to show. */
+const EMPTY_TEXT_NOTE = '(empty text)';
+
+const valueIndexes = new WeakMap<Adventure, Map<string, FlagValue[]>>();
+
+/** Every value the adventure writes, checks, or watches for each flag key, by key, in document order. */
+export function authoredFlagValues(adventure: Adventure): Map<string, FlagValue[]> {
+  const cached = valueIndexes.get(adventure);
+  if (cached) return cached;
+  const index = new Map<string, FlagValue[]>();
+  const add = (key: unknown, value: unknown) => {
+    if (typeof key !== 'string' || !isFlagValue(value)) return;
+    const list = index.get(key) ?? [];
+    if (!list.some((v) => v === value)) list.push(value);
+    index.set(key, list);
+  };
+  const visit = (node: unknown) => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (typeof node !== 'object' || node === null) return;
+    const record = node as Record<string, unknown>;
+    if (
+      record.command_type === 'set_flag' ||
+      record.condition_type === 'flag_equals' ||
+      record.pattern_type === 'flag_set'
+    ) {
+      add(record.key, record.value);
+    }
+    Object.values(record).forEach(visit);
+  };
+  visit(adventure.triggers);
+  visit(adventure.quests);
+  for (const dungeon of adventure.dungeons) {
+    for (const level of dungeon.levels) {
+      visit(level.edges);
+      visit(level.transitions);
+    }
+  }
+  valueIndexes.set(adventure, index);
+  return index;
+}
+
+/**
+ * A value part, with a type note when the key uses the same text in another type. A value of empty text has no
+ * text to show, so its note says what it is.
+ */
+export function valuePart(key: string, value: FlagValue, adventure: Adventure | null | undefined): Part {
+  if (value === '') return { value, note: EMPTY_TEXT_NOTE };
+  const others = adventure ? (authoredFlagValues(adventure).get(key) ?? []) : [];
+  const clash = others.some((other) => typeof other !== typeof value && String(other) === String(value));
+  return clash ? { value, note: VALUE_TYPE_NOTE[typeof value] } : { value };
 }
 
 /**
@@ -79,15 +169,18 @@ export function asClause(text: string): string {
   return /^(The|A|An)\s/.test(text) ? `${text[0]?.toLowerCase() ?? ''}${text.slice(1)}` : text;
 }
 
+/** {@link asClause} for a sentence in parts. */
+export function asClauseRich(rich: Rich): Rich {
+  const [first, ...rest] = rich;
+  return typeof first === 'string' ? [asClause(first), ...rest] : rich;
+}
+
 /**
- * An area's name inside a sentence, with an article: `the gatehouse stair`, `the Drain Folk warren`, `the bell
- * pit`. A name written in sentence case loses its capital, and a name with other capitalized words keeps them.
+ * An area's name inside a sentence, with an article: `the gatehouse stair`, `the Drain Folk warren`, `the chapel of
+ * Saint Corvane`. A key number moves to the end: `4. Old kitchen` gives `the old kitchen (4)`.
  */
 export function areaInSentence(name: string): string {
-  if (/^The\s/.test(name)) return `the ${name.slice(4)}`;
-  const rest = name.split(/\s+/).slice(1);
-  const common = rest.every((word) => word === word.toLowerCase());
-  return `the ${common ? `${name[0]?.toLowerCase() ?? ''}${name.slice(1)}` : name}`;
+  return refereeAreaInSentence(name);
 }
 
 /**
@@ -100,63 +193,46 @@ function itemInSentence(itemId: string, ctx: TextContext, adventure: Adventure |
   return itemName(itemId, ctx);
 }
 
-/**
- * The event in the adventure that writes a flag, as a sentence fragment: `The party enters the east gatehouse`.
- * `null` when no trigger writes that value.
- */
-function flagSetterEvent(
-  key: string,
-  value: unknown,
-  ctx: TextContext,
-  adventure: Adventure | null,
-): string | null {
-  for (const trigger of adventure?.triggers ?? []) {
-    if (trigger.when.pattern_type === 'flag_set') continue;
-    for (const c of trigger.consequences) {
-      const command = c as unknown as Record<string, unknown>;
-      if (command.command_type !== 'set_flag' || command.key !== key) continue;
-      if (value !== null && value !== undefined && command.value !== value) continue;
-      return patternText(trigger.when, ctx, adventure);
-    }
-  }
-  return null;
-}
-
 /** A dungeon's name inside a sentence: a leading `The` becomes `the`. */
 function dungeonInSentence(id: string, ctx: TextContext): string {
   return dungeonName(id, ctx).replace(/^The\s/, 'the ');
 }
 
 /** What makes a trigger, objective, or quest activation fire, as a sentence fragment starting with a capital. */
-export function patternText(pattern: TriggerPattern, ctx: TextContext, adventure?: Adventure | null): string {
+export function patternRich(pattern: TriggerPattern, ctx: TextContext, adventure?: Adventure | null): Rich {
   switch (pattern.pattern_type) {
     case 'area_entered':
-      return `The party enters ${areaInSentence(areaName(pattern.area_id, ctx, pattern.dungeon_id, pattern.level_number))}`;
+      return [
+        `The party enters ${areaInSentence(areaName(pattern.area_id, ctx, pattern.dungeon_id, pattern.level_number))}`,
+      ];
     case 'level_entered':
-      return `The party reaches level ${pattern.level_number} of ${dungeonInSentence(pattern.dungeon_id, ctx)}`;
+      return [
+        `The party reaches level ${pattern.level_number} of ${dungeonInSentence(pattern.dungeon_id, ctx)}`,
+      ];
     case 'dungeon_entered':
-      return `The party enters ${dungeonInSentence(pattern.dungeon_id, ctx)}`;
+      return [`The party enters ${dungeonInSentence(pattern.dungeon_id, ctx)}`];
     case 'town_entered':
-      return ctx.townName ? `The party returns to ${ctx.townName}` : 'The party returns to town';
+      return [ctx.townName ? `The party returns to ${ctx.townName}` : 'The party returns to town'];
     case 'item_acquired':
-      return `A member gets ${itemInSentence(pattern.item_id, ctx, adventure ?? null)}`;
+      return [`A member gets ${itemInSentence(pattern.item_id, ctx, adventure ?? null)}`];
     case 'monster_defeated': {
       const bundled = bundledMonsterLabel(adventure ?? null, pattern.template_id);
-      if (bundled?.proper) return `${bundled.label} is slain or routed`;
+      if (bundled?.proper) return [`${bundled.label} is slain or routed`];
       const label = bundled?.label ?? withArticleLabel(pattern.template_id);
-      return `${capitalizeFirst(bundled ? withArticle(label) : label)} is slain or routed`;
+      return [`${capitalizeFirst(bundled ? withArticle(label) : label)} is slain or routed`];
     }
-    case 'flag_set': {
-      const setter = flagSetterEvent(pattern.key, pattern.value, ctx, adventure ?? null);
-      if (setter) return setter;
-      const flag = capitalizeFirst(flagPhrase(pattern.key, ctx, adventure ?? null));
-      return pattern.value === null || pattern.value === undefined
-        ? `${flag} is written`
-        : `${flag} is set to ${flagValue(pattern.value)}`;
-    }
+    case 'flag_set':
+      return isFlagValue(pattern.value)
+        ? [{ flag: pattern.key }, ' is set to ', valuePart(pattern.key, pattern.value, adventure)]
+        : [{ flag: pattern.key }, ' is set to any value'];
     default:
-      return 'Something happens in play';
+      return ['Something happens in play'];
   }
+}
+
+/** {@link patternRich} in plain text. */
+export function patternText(pattern: TriggerPattern, ctx: TextContext, adventure?: Adventure | null): string {
+  return plainText(patternRich(pattern, ctx, adventure));
 }
 
 function withArticleLabel(templateId: string): string {
@@ -165,68 +241,49 @@ function withArticleLabel(templateId: string): string {
 }
 
 /** A gate, trigger, or quest condition, as a sentence fragment: `a member carries holy water, which is used up`. */
-export function conditionText(condition: Condition, ctx: TextContext, adventure?: Adventure | null): string {
+export function conditionRich(condition: Condition, ctx: TextContext, adventure?: Adventure | null): Rich {
   switch (condition.condition_type) {
     case 'has_item':
-      return `a member carries ${itemInSentence(condition.item_id, ctx, adventure ?? null)}${condition.consumes ? ', which is used up' : ''}`;
+      return [
+        `a member carries ${itemInSentence(condition.item_id, ctx, adventure ?? null)}${condition.consumes ? ', which is used up' : ''}`,
+      ];
     case 'flag_equals':
-      return `${flagPhrase(condition.key, ctx, adventure ?? null)} reads ${flagValue(condition.value)}`;
+      return [{ flag: condition.key }, ' is ', valuePart(condition.key, condition.value, adventure)];
     case 'effect_active':
-      return `a member is under the effect ${prettifyId(condition.kind)}`;
+      return [`a member is under the effect ${prettifyId(condition.kind)}`];
     default:
-      return 'a condition holds';
+      return ['a condition holds'];
   }
 }
 
-/** A trigger clause: its pattern, with its conditions when it has any. */
-export function clauseText(clause: TriggerClause, ctx: TextContext, adventure?: Adventure | null): string {
-  const base = patternText(clause.pattern, ctx, adventure);
+/** {@link conditionRich} in plain text. */
+export function conditionText(condition: Condition, ctx: TextContext, adventure?: Adventure | null): string {
+  return plainText(conditionRich(condition, ctx, adventure));
+}
+
+/** Conditions joined into one clause: `a member carries holy water and \`priory.sluice\` is \`open\``. */
+export function conditionsRich(
+  conditions: readonly Condition[],
+  ctx: TextContext,
+  adventure?: Adventure | null,
+): Rich {
+  return conditions.flatMap((c, index) => [
+    ...(index > 0 ? [' and '] : []),
+    ...conditionRich(c, ctx, adventure),
+  ]);
+}
+
+/** A trigger clause: its pattern, with its conditions when it has any, ending with a period. */
+export function clauseRich(clause: TriggerClause, ctx: TextContext, adventure?: Adventure | null): Rich {
+  const base = patternRich(clause.pattern, ctx, adventure);
   const conditions = clause.conditions ?? [];
-  if (conditions.length === 0) return `${base}.`;
-  return `${base}, while ${conditions.map((c) => conditionText(c, ctx, adventure)).join(' and ')}.`;
+  if (conditions.length === 0) return [...base, '.'];
+  return [...base, ', while ', ...conditionsRich(conditions, ctx, adventure), '.'];
 }
 
-/**
- * A flag named by what the adventure does to set it, since a flag has a key but no name: `the flag set when a
- * hobgoblin is slain or routed`, `the flag set as a reward for Break the Red Thumbs`, or `a story flag` when
- * nothing in the adventure sets it.
- */
-export function flagPhrase(key: string, ctx: TextContext, adventure: Adventure | null): string {
-  if (!adventure) return 'a story flag';
-  for (const trigger of adventure.triggers) {
-    for (const c of trigger.consequences) {
-      const command = c as unknown as Record<string, unknown>;
-      if (
-        command.command_type === 'set_flag' &&
-        command.key === key &&
-        trigger.when.pattern_type !== 'flag_set'
-      ) {
-        const when = patternText(trigger.when, ctx, adventure);
-        return `the flag set when ${asClause(when)}`;
-      }
-    }
-  }
-  for (const quest of adventure.quests) {
-    for (const reward of quest.rewards) {
-      const command = reward as unknown as Record<string, unknown>;
-      if (command.command_type === 'set_flag' && command.key === key) {
-        return `the flag set as a reward for ${quest.name}`;
-      }
-    }
-  }
-  return 'a story flag';
-}
-
-/** What reads a flag, as a sentence: `It opens a way out on level 2.`, or `null` when nothing reads it. */
-function flagReader(key: string, ctx: TextContext, adventure: Adventure | null): string | null {
-  if (!adventure) return null;
-  const reads = (flagUses(adventure, ctx).get(key) ?? []).filter((use) => !use.startsWith('Set to'));
-  const first = reads[0];
-  if (!first) return null;
-  return `It ${first[0]?.toLowerCase() ?? ''}${first.slice(1)}`.replace(
-    /^It checked by/,
-    'The game checks it for',
-  );
+/** {@link clauseRich} in plain text. */
+export function clauseText(clause: TriggerClause, ctx: TextContext, adventure?: Adventure | null): string {
+  return plainText(clauseRich(clause, ctx, adventure));
 }
 
 function selectorText(selector: unknown, ctx: TextContext): string {
@@ -250,6 +307,19 @@ function doorChanges(c: Record<string, unknown>): string {
   return parts.length === 0 ? 'Change' : capitalizeFirst(parts.join(' and '));
 }
 
+/** What one consequence or reward does, as a sentence in parts. Only `set_flag` names a flag. */
+export function consequenceRich(
+  consequence: Consequence,
+  ctx: TextContext,
+  adventure: Adventure | null,
+): Rich {
+  const c = consequence as unknown as Record<string, unknown>;
+  if (c.command_type === 'set_flag' && typeof c.key === 'string' && isFlagValue(c.value)) {
+    return ['Set ', { flag: c.key }, ' to ', valuePart(c.key, c.value, adventure), '.'];
+  }
+  return [consequenceText(consequence, ctx, adventure)];
+}
+
 /** What one consequence or reward does, as a sentence. */
 export function consequenceText(
   consequence: Consequence,
@@ -258,10 +328,11 @@ export function consequenceText(
 ): string {
   const c = consequence as unknown as Record<string, unknown> & { command_type: string };
   switch (c.command_type) {
-    case 'set_flag': {
-      const reader = flagReader(String(c.key), ctx, adventure);
-      return `Set a story flag to ${flagValue(c.value)}.${reader ? ` ${reader}` : ''}`;
-    }
+    case 'set_flag':
+      // A well-formed `set_flag` reads from its parts, which never come back here.
+      return typeof c.key === 'string' && isFlagValue(c.value)
+        ? plainText(consequenceRich(consequence, ctx, adventure))
+        : `Set ${String(c.key)}.`;
     case 'grant_coins':
       return `Give ${formatCoins((c.coins ?? {}) as Record<string, number>, 'long')} to ${selectorText(c.character_id, ctx)}.`;
     case 'remove_coins':
@@ -354,76 +425,4 @@ export function encounterTags(encounter: KeyedEncounter): string[] {
   if (encounter.stance) tags.push(stanceLabel(encounter.stance));
   if (encounter.hoard) tags.push('Lair hoard');
   return tags;
-}
-
-/**
- * What the adventure does with each flag, as short sentences keyed by flag name: what sets it ("Set to “dead”
- * when a hobgoblin is slain or routed.") and what reads it ("Checked by the objective Report to Reeve Tamsin
- * Hale.").
- */
-export function flagUses(adventure: Adventure, ctx: TextContext): Map<string, string[]> {
-  const uses = new Map<string, string[]>();
-  const add = (key: string, text: string) => {
-    const list = uses.get(key) ?? [];
-    if (!list.includes(text)) list.push(text);
-    uses.set(key, list);
-  };
-  const readBy = (conditions: readonly Condition[] | undefined, what: string) => {
-    for (const condition of conditions ?? []) {
-      if (condition.condition_type === 'flag_equals') add(condition.key, `Checked by ${what}.`);
-    }
-  };
-  const lowerFirst = asClause;
-  for (const trigger of adventure.triggers) {
-    const when = lowerFirst(patternText(trigger.when, ctx, adventure));
-    for (const c of trigger.consequences) {
-      const command = c as unknown as Record<string, unknown>;
-      if (command.command_type === 'set_flag' && typeof command.key === 'string') {
-        add(command.key, `Set to ${flagValue(command.value)} when ${when}.`);
-      }
-    }
-    readBy(trigger.conditions, `the trigger for when ${when}`);
-    if (trigger.when.pattern_type === 'flag_set') add(trigger.when.key, 'Setting it fires a trigger.');
-  }
-  for (const quest of adventure.quests) {
-    for (const reward of quest.rewards) {
-      const command = reward as unknown as Record<string, unknown>;
-      if (command.command_type === 'set_flag' && typeof command.key === 'string') {
-        add(command.key, `Set to ${flagValue(command.value)} as a reward for ${quest.name}.`);
-      }
-    }
-    if (quest.activation) readBy(quest.activation.conditions, `the start of the quest ${quest.name}`);
-    for (const objective of quest.objectives) {
-      readBy(objective.when.conditions, `the objective ${objective.name}`);
-      if (objective.reveal_when)
-        readBy(objective.reveal_when.conditions, `the reveal of the objective ${objective.name}`);
-    }
-  }
-  for (const dungeon of adventure.dungeons) {
-    for (const level of dungeon.levels) {
-      for (const edge of Object.values(level.edges)) {
-        const condition = edge.door?.requires?.condition;
-        if (condition?.condition_type === 'flag_equals')
-          add(condition.key, `Opens a gated door on level ${level.number}.`);
-      }
-      for (const transition of level.transitions) {
-        const condition = transition.requires?.condition;
-        if (condition?.condition_type === 'flag_equals')
-          add(condition.key, `Opens a way out on level ${level.number}.`);
-      }
-    }
-  }
-  return uses;
-}
-
-/**
- * What the adventure does with a flag, in a phrase for a tooltip: the first use `flagUses` found, without its
- * final period. It is `undefined` when no trigger, quest, or gate uses the flag.
- */
-export function flagUseTooltip(
-  uses: ReadonlyMap<string, readonly string[]>,
-  key: string,
-): string | undefined {
-  const first = uses.get(key)?.[0];
-  return first === undefined ? undefined : first.replace(/\.$/, '');
 }

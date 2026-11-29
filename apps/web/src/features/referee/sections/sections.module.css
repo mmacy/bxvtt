@@ -809,3 +809,152 @@
   flex-direction: column;
   gap: var(--space-1);
 }
+
+/* The Story tab: a search that stays in view over four collapsible sections. */
+.story {
+  /* The search's height: its top padding, the field, and its bottom padding. */
+  --story-search-height: calc(var(--space-3) + var(--control-md) + var(--space-2));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/*
+ * A sticky box stops inside its scroll area's padding, so the search reaches up over the referee panel's top
+ * padding (`--space-3`) to cover the sections that scroll under it.
+ */
+.storySearch {
+  position: sticky;
+  top: calc(var(--space-3) * -1);
+  z-index: var(--z-raised);
+  margin-top: calc(var(--space-3) * -1);
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-2);
+  background: var(--color-surface-1);
+}
+
+.storyTitle {
+  overflow-wrap: anywhere;
+}
+
+/* A trigger's pattern under its title: two lines at most. */
+.patternLine {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--color-text-subtle);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-snug);
+}
+
+.valueNote {
+  color: var(--color-text-subtle);
+}
+
+.clampText {
+  margin: 0;
+}
+
+.clamp4,
+.clamp8 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+}
+
+.clamp4 {
+  -webkit-line-clamp: 4;
+}
+
+.clamp8 {
+  -webkit-line-clamp: 8;
+}
+
+.clampToggle {
+  align-self: flex-start;
+  font-size: var(--text-sm);
+}
+
+.authorBlock {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.authorBlock .guidance {
+  margin-bottom: var(--space-1);
+}
+
+.beat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  margin: 0;
+}
+
+.beatLabel {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.useList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.valueList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.valueItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-bottom: var(--space-2);
+  border-bottom: var(--border-hair) solid var(--color-border);
+}
+
+.valueRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.valueAny {
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.triggerActions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* A link inside the Story tab brings a section heading or an item header to the top, just below the search. */
+.story h3 {
+  scroll-margin-top: calc(var(--story-search-height) + var(--space-2));
+}
+
+.wayOut {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}

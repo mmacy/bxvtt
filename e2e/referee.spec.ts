@@ -1,10 +1,15 @@
 /**
- * Referee tools: the lens switch, the key that follows the party, the quick actions (items, coins, monsters,
- * placing the party, doors, ending an encounter), a generator, the full command console, saves, and seats and the
- * caller. Each test has a referee (Ruth) and a player (Sam) in their own browsers.
+ * Referee tools: the lens switch, the key that follows the party, the story (quests, flags, gates, and triggers),
+ * the quick actions (items, coins, monsters, placing the party, doors, ending an encounter), a generator, the full
+ * command console, saves, and seats and the caller. Each test has a referee (Ruth) and a player (Sam) in their own
+ * browsers.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { AdventureDocument } from '@bxvtt/shared/protocol';
 import type { Locator, Page } from '@playwright/test';
 import { seriousViolations, describeViolations } from './support/a11y';
+import { REPO_ROOT } from './support/env';
 import { findRawText } from './support/feed-text';
 import { expect, test, type Actor, type Crew } from './support/fixtures';
 import {
@@ -59,9 +64,19 @@ function flargGold(party: { inventory: Record<string, unknown> }[]): number {
   return purse?.gp ?? 0;
 }
 
-/** The lines of a panel's text that read like code: IDs, snake_case keys, and coordinates. */
+/**
+ * The lines of a panel's text that read like code: IDs, snake_case keys, and coordinates. A flag key or value in a
+ * `Literal` (a `code` element) is exempt, because the referee reads and types it exactly as the adventure writes it.
+ */
 async function rawLines(panel: Locator): Promise<string[]> {
-  const text = await panel.innerText();
+  const text = await panel.evaluate((element) => {
+    const copy = element.cloneNode(true) as HTMLElement;
+    for (const code of copy.querySelectorAll('code')) code.textContent = 'literal';
+    document.body.append(copy);
+    const lines = copy.innerText;
+    copy.remove();
+    return lines;
+  });
   return findRawText(text.split('\n')).map((found) => `${found.kind} "${found.match}" in: ${found.line}`);
 }
 
@@ -103,7 +118,10 @@ test.describe('referee tools', () => {
     await screenshot(ruth.page, 'referee-key');
     const story = await openRefereeSection(ruth.page, 'story');
     await expect(story).toContainText('Report to Reeve Tamsin Hale');
-    expect(await rawLines(story), 'Quests, flags, and triggers should read in words').toEqual([]);
+    expect(await rawLines(story), 'Quests, flags, gates, and triggers should read in words').toEqual([]);
+    // Flags read by their keys with "Show IDs" off, and trigger IDs stay hidden.
+    await expect(story.getByRole('button', { name: 'priory.gashnak Not set' })).toBeVisible();
+    await expect(story).not.toContainText('gashnak_falls');
     await screenshot(ruth.page, 'referee-story');
     const log = await openRefereeSection(ruth.page, 'log');
     expect(await rawLines(log), 'The log behind the screen should read in words').toEqual([]);
@@ -112,7 +130,7 @@ test.describe('referee tools', () => {
     await showIds(ruth.page, true);
     await expect(dock).toContainText('cell 12, 12');
     await openRefereeSection(ruth.page, 'story');
-    await expect(story).toContainText('priory.gashnak');
+    await expect(story).toContainText('gashnak_falls');
     await screenshot(ruth.page, 'referee-story-ids');
     await showIds(ruth.page, false);
     await expect(dock).not.toContainText('cell 12, 12');
@@ -479,5 +497,189 @@ test.describe('referee tools', () => {
     await sam.page.setViewportSize({ width: 1440, height: 900 });
     await expect(sam.page.getByText('No caller', { exact: true })).toBeHidden();
     await expect(sam.page.getByText('No caller. The referee moves the party.')).toBeVisible();
+  });
+});
+
+/**
+ * The Drowned Bell with two invented additions: a trigger that waits for `priory.prior` to read `laid_to_rest`,
+ * and the author's guidance for running it.
+ */
+function bellWithAWaitingTrigger(): AdventureDocument {
+  const document = JSON.parse(
+    readFileSync(resolve(REPO_ROOT, 'adventures/the-drowned-bell.json'), 'utf8'),
+  ) as {
+    payload: { name: string; triggers: unknown[] };
+  };
+  document.payload.name = 'The Drowned Bell, with a quiet bell';
+  document.payload.triggers.push({
+    id: 'bell_quiets',
+    when: { pattern_type: 'flag_set', key: 'priory.prior', value: 'laid_to_rest' },
+    conditions: [],
+    repeatable: false,
+    consequences: [],
+    narrative: {
+      fired: 'The bell stops tolling.',
+      guidance: 'Let the silence sit for a moment.\nThen describe the water going still.',
+    },
+  });
+  return document as unknown as AdventureDocument;
+}
+
+/** The panel of one section of the Story tab, such as "Flags". */
+function storySection(story: Locator, name: string): Locator {
+  return story
+    .locator('section')
+    .filter({ has: story.page().getByRole('heading', { name, level: 3, exact: true }) });
+}
+
+test.describe('the story', () => {
+  test('the referee finds a flag, sets it to the adventure’s value, and the trigger waiting on it fires', async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const setup = await setupTable({
+      referee: ruth,
+      players: [sam],
+      party: [{ owner: sam, name: 'Flarg', classId: 'fighter' }],
+      start: false,
+    });
+    const tableId = setup.table.id;
+    const listing = await ruth.client.uploadAdventure(tableId, bellWithAWaitingTrigger());
+    await ruth.client.startGame(tableId, { adventure_id: listing.id, seed: 1981 });
+    await enterDungeon(sam.client, tableId, 'priory');
+    await openTable(ruth.page, setup.path);
+    await openTable(sam.page, setup.path);
+
+    const story = await openRefereeSection(ruth.page, 'story');
+    await story
+      .getByRole('searchbox', { name: 'Search quests, flags, gates, and triggers' })
+      .fill('priory.prior');
+    const flags = storySection(story, 'Flags');
+    await expect(flags.getByText('1 of 4', { exact: true })).toBeVisible();
+    await flags.getByRole('button', { name: /^priory\.prior/ }).click();
+    await expect(flags.getByText('Fires the trigger Bell quiets.')).toBeVisible();
+    await screenshot(ruth.page, 'referee-story-flag');
+    await flags.getByRole('button', { name: 'Set priory.prior to "laid_to_rest"' }).click();
+    const after = await waitForGame(
+      ruth.client,
+      tableId,
+      (game) => game.referee?.fired_triggers.includes('bell_quiets') ?? false,
+      'setting the flag should fire the trigger that waits on it',
+    );
+    expect(after.referee?.flags['priory.prior']).toBe('laid_to_rest');
+    await expect(flags.getByRole('button', { name: /^priory\.prior/ })).not.toContainText('No match');
+
+    // The trigger is in the same search, fired, with the author's guidance and its line breaks.
+    const triggers = storySection(story, 'Triggers');
+    const quiets = triggers.getByRole('button', { name: /^Bell quiets/ });
+    await expect(quiets).toContainText('Fired');
+    await quiets.click();
+    await expect(triggers.getByRole('heading', { name: 'Guidance' })).toBeVisible();
+    await expect(triggers.getByText(/^Let the silence sit for a moment\./)).toHaveCSS(
+      'white-space',
+      'pre-line',
+    );
+    await expect(triggers.getByRole('button', { name: 'Mark fired' })).toHaveCount(0);
+
+    // A value typed by hand that the adventure never uses says so.
+    await flags.getByRole('button', { name: 'Set another value' }).click();
+    await flags.getByRole('textbox', { name: /Value/ }).fill('laid to rest');
+    await flags.getByRole('button', { name: 'Set flag' }).click();
+    await expect(flags.getByRole('button', { name: /^priory\.prior/ })).toContainText('No match');
+
+    // The referee log names the flag by its key and the trigger by the Story tab's title.
+    const log = await openRefereeSection(ruth.page, 'log');
+    await expect(log.getByText('The referee sets priory.prior to "laid_to_rest".')).toBeVisible();
+    // What sets and checks the flag shows under the line, with no toggle to open first.
+    await expect(log.getByText(/^Also set by the trigger Prior falls\./).first()).toBeVisible();
+    await expect(log.getByRole('button', { name: /^Show the dice: The referee sets/ })).toHaveCount(0);
+    await expect(log.getByText(/^Trigger fired: Bell quiets\. The bell stops tolling\./)).toBeVisible();
+
+    // None of it reaches the player.
+    const html = await sam.page.content();
+    for (const secret of ['priory.prior', 'Bell quiets', 'bell_quiets', 'Let the silence sit']) {
+      expect(html, `a player's page must not contain ${secret}`).not.toContain(secret);
+    }
+  });
+
+  test('the referee follows a flag from a trigger, sets the flag a gate needs, and searches on a phone', async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const setup = await setupTable({
+      referee: ruth,
+      players: [sam],
+      party: [{ owner: sam, name: 'Flarg', classId: 'fighter' }],
+    });
+    const tableId = setup.table.id;
+    await enterDungeon(sam.client, tableId, 'priory');
+    await openTable(ruth.page, setup.path);
+    const story = await openRefereeSection(ruth.page, 'story');
+
+    // Each trigger reads by its title, with what fires it under the title.
+    const triggers = storySection(story, 'Triggers');
+    const sluice = triggers.getByRole('button', { name: /^Sluice runs/ });
+    await expect(sluice).toContainText('The party enters the sluice room');
+    await sluice.click();
+    await triggers.getByRole('button', { name: 'priory.sluice', exact: true }).click();
+    const flagHeader = storySection(story, 'Flags').getByRole('button', { name: /^priory\.sluice/ });
+    await expect(flagHeader).toBeFocused();
+    await expect(flagHeader).toHaveAttribute('aria-expanded', 'true');
+    // The link brings the header to the top, below the search field and not under it.
+    await expect
+      .poll(async () => {
+        const field = await story.getByRole('searchbox').boundingBox();
+        const header = await flagHeader.boundingBox();
+        return field && header ? header.y - (field.y + field.height) : -1;
+      })
+      .toBeGreaterThanOrEqual(8);
+
+    // The gates section lists every gate, including one on stairs that no area's doors show.
+    const gates = storySection(story, 'Gates');
+    await expect(gates.getByRole('heading', { level: 3 })).toHaveText([
+      'Gates',
+      /^Door to the chapel of Saint Corvane/,
+      /^Door to the prior's study/,
+      /^Stairs down in the flooded stair/,
+    ]);
+    await gates.getByRole('button', { name: /^Stairs down in the flooded stair/ }).click();
+    await expect(gates.getByText('Now: not set.')).toBeVisible();
+    await expect(gates.getByRole('button', { name: 'Show on map' })).toBeVisible();
+    await screenshot(ruth.page, 'referee-story-gate');
+    const setOpen = gates.getByRole('button', { name: 'Set priory.sluice to "open"' });
+    await setOpen.focus();
+    await ruth.page.keyboard.press('Enter');
+    await waitForGame(
+      ruth.client,
+      tableId,
+      (game) => game.referee?.flags['priory.sluice'] === 'open',
+      'the gate’s button should set its flag',
+    );
+    await expect(gates.getByText(/^Now: open\.$/)).toBeVisible();
+    // Focus stays on the button through the command, so the next Tab continues from the gate.
+    await expect(setOpen).toBeFocused();
+
+    // On a phone, the search stays in view while the triggers scroll, and nothing scrolls sideways.
+    await ruth.page.setViewportSize({ width: 390, height: 844 });
+    await ruth.page.getByRole('button', { name: 'Open table panels' }).click();
+    const phone = await openRefereeSection(ruth.page, 'story');
+    const searchbox = phone.getByRole('searchbox', { name: 'Search quests, flags, gates, and triggers' });
+    await storySection(phone, 'Triggers')
+      .getByRole('button', { name: /^Prior falls/ })
+      .scrollIntoViewIfNeeded();
+    await expect(searchbox).toBeInViewport();
+    const searchTop = (await searchbox.boundingBox())?.y ?? 0;
+    const panelTop = (await phone.boundingBox())?.y ?? 0;
+    expect(searchTop - panelTop).toBeLessThan(40);
+    expect(await ruth.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
+    await screenshot(ruth.page, 'referee-story-phone');
+
+    // Show on map closes the drawer, so the map it moved is on screen.
+    const phoneGates = storySection(phone, 'Gates');
+    await phoneGates.getByRole('button', { name: /^Stairs down in the flooded stair/ }).click();
+    await phoneGates.getByRole('button', { name: 'Show on map' }).click();
+    await expect(ruth.page.getByRole('dialog', { name: 'Table panels' })).toBeHidden();
   });
 });

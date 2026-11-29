@@ -128,6 +128,23 @@ export class FeedStore {
   }
 
   /**
+   * Adds a system notice that only referees see, for what the players shouldn't know before the referee plays it.
+   *
+   * @param tableId - The table ID.
+   * @param userId - The user whose action caused it, or `null`.
+   * @param code - What happened.
+   * @param params - IDs and labels for the client's sentence.
+   */
+  refereeNotice(
+    tableId: string,
+    userId: string | null,
+    code: SystemNoticeCode,
+    params: Record<string, string | number | boolean | null>,
+  ): void {
+    this.append(tableId, { userId, visibility: 'referees', body: { kind: 'system', code, params } });
+  }
+
+  /**
    * Reads a page of the feed for one reader.
    *
    * @param tableId - The table ID.
@@ -137,7 +154,11 @@ export class FeedStore {
    */
   page(tableId: string, userId: string, role: Role, query: FeedQuery): FeedPage {
     const limit = query.limit ?? 50;
-    const visible = `(f.visibility = 'everyone'
+    // A notice that names an adventure is for referees. The server stored one for everyone until it kept them back,
+    // so a player's read leaves out any that are still stored that way.
+    const visible = `((f.visibility = 'everyone'
+        AND NOT (:is_referee = 0 AND f.kind = 'system'
+          AND json_extract(f.data_json, '$.code') = 'adventure_uploaded'))
       OR (f.visibility = 'referees' AND :is_referee = 1)
       OR (f.visibility = 'users' AND (f.user_id = :user_id
           OR EXISTS (SELECT 1 FROM json_each(f.to_json) WHERE value = :user_id))))`;

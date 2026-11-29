@@ -1,0 +1,23 @@
+/* An authored string shown exactly as written, such as a flag key. */
+
+.literal {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-strong);
+  font-family: var(--font-numeric);
+  font-size: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The link form: the button keeps the literal's look and adds the link underline on hover. */
+.link {
+  overflow-wrap: anywhere;
+}
+
+.link:hover {
+  color: var(--color-text-strong);
+  text-decoration-line: underline;
+  text-decoration-color: currentColor;
+}

@@ -106,10 +106,10 @@ Each part of an adventure document has a reader: the players, only the referee, 
 
 | Part | Who reads it | When |
 | --- | --- | --- |
-| `name`, `description` | Players | The Journal shows the description from the start of the game. The referee also reads both in the lobby's adventure picker. |
-| `hooks` | Referee only in the interface | The lobby's adventure picker and the Now tab while the party is in town. The server still sends the hooks to any table member who asks for the adventure list (see the list below). |
+| `name`, `description` | Players | The Journal shows the description from the start of the game. The referee also reads both in the lobby's adventure picker. A player's adventure list holds the name, and only while the game plays this adventure. |
+| `hooks` | Referee only | The lobby's adventure picker and the Now tab while the party is in town. |
 | `town.name`, `description`, `services` | Players | From the start of the game, on the town screen and in the Journal. |
-| `dungeons[].name` | Players | When the party enters the dungeon. |
+| `dungeons[].name` | Players | In the town's list of destinations and the level switcher from the start of the game, and in the feed when the party enters the dungeon. |
 | Level `guidance` | Referee only | The Now and Key tabs. |
 | Wandering table `label` and each row's `name` | Referee only | The Now tab's wandering monster table. Players learn only that monsters arrive. |
 
@@ -159,13 +159,13 @@ A trigger that fires on `area_entered` runs after the engine has opened the area
 | --- | --- | --- |
 | A custom monster's `display_name` and `display_name_plural` | Players | When the party meets it, in the encounter panel and the feed. |
 | A custom monster's `name`, `intro`, statistics, and template `id` | Referee only | The monster's statistics are in the referee's view of the encounter. The compendium reads bxapi's built-in catalog, which doesn't include an adventure's custom monsters. |
-| A custom item's `name` | Players | In an inventory or a feed line once a character carries it. |
+| A custom item's `name` | Players | In an inventory or a feed line once a character carries it. A name that starts with a capital and holds a capitalized possessive, such as "Prior's iron key", reads as written with no article in the feed. To get an article, write the name as "the prior's iron key". A name that starts with "The" reads with a lower-case "the" in the middle of a sentence. |
 
 ### Where private text reaches players
 
 These cases send a player's browser text that an author might expect to stay private. The interface doesn't print them, except where the entry says it does.
 
-- **The hooks and description of every adventure the table can play:** `GET /api/tables/{table_id}/adventures` answers any table member, and each entry carries `description`, `hooks`, the recommended party, the town's name and description, and the dungeon names. The lobby tells referees "Only referees see this until the game starts" and shows the picker only to them, but a player who calls the route reads all of it for every sample and upload.
+- **The name and dungeon names of the adventure being played:** `GET /api/tables/{table_id}/adventures` answers a player with no adventure before a game starts, and during a game with the adventure being played, reduced to its `name` and each dungeon's `id` and `name`. The description, hooks, recommended party, and town fields are empty. The town's list of destinations and the level switcher read the dungeon names, so a player knows each dungeon's name from the start of the game, before the party enters it. The server tells referees alone when a referee uploads an adventure, so a player never reads the name of one the table hasn't played.
 - **Authored area IDs:** A player view lists each entered area with its `id`, and events name areas by ID (`location_entered`), as does a room trap's `trap` event in its `trap_ref`, such as `crypt:1:shrine`. Treasure traps don't carry this, because the server removes `trap_ref` from a player's copy of those events. bxapi's English line for each event also reaches the browser in the entry's `messages`, and those lines contain IDs, such as "The party enters area shrine" and "A trap springs (crypt:1:shrine)". The feed shows the text layer's wording instead, which names the area by its `name` ([#100](https://github.com/mmacy/bxvtt/issues/100)).
 - **Authored cache IDs after emptying:** `emptied_caches` in the player view lists `{dungeon}:{level}:{id}` for each cache the party emptied ([osrlib-python#322](https://github.com/mmacy/osrlib-python/issues/322)).
 - **Quest and objective IDs, and custom item IDs:** The player view and the quest events name them.

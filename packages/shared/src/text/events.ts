@@ -54,6 +54,8 @@ import {
   joinList,
   possessive,
   placeInSentence,
+  areaPlace,
+  areaNameInSentence,
   lowerFirst,
   pluralize,
   prettifyId,
@@ -80,6 +82,7 @@ import {
   timeUnitNoun,
 } from './labels';
 import { describeRejection } from './rejections';
+import { triggerTitle } from './story';
 import type { EventCategory, EventIcon, EventLine, EventTone, GameEvent, LooseEvent } from './types';
 
 const KNOWN_EVENT_TYPES = new Set([
@@ -388,8 +391,9 @@ function foundReference(reference: string, ctx: TextContext): string {
       return `a secret door to the ${doorSide(first ?? '')}`;
     case 'room_trap': {
       // The name only when the view names the area. A player's context names the areas the party has entered.
-      const area = first ? knownAreaName(first, ctx) : 'the room';
-      return `a trap${area ? ` in ${area}` : ''}${second ? ` beyond the ${doorSide(second)} door` : ''}`;
+      const area = first ? knownAreaName(first, ctx) : undefined;
+      const place = first ? (area === undefined ? undefined : areaPlace(area)) : 'the room';
+      return `a trap${place ? ` in ${place}` : ''}${second ? ` beyond the ${doorSide(second)} door` : ''}`;
     }
     case 'construction':
       return 'a construction trick';
@@ -412,7 +416,16 @@ function sprungTrapDetail(
   if (typeof event.feature_id === 'string') return {};
   const [dungeonId, level, place] = event.trap_ref?.split(':') ?? [];
   const area = knownAreaName(place, ctx, dungeonId, Number(level));
-  return area ? { detail: `Trap: ${area}.` } : {};
+  return area ? { detail: `Trap: ${areaNameInSentence(area)}.` } : {};
+}
+
+/** The most parts that one clause of a flag line names before it counts the rest. */
+const MOST_PARTS_NAMED = 3;
+
+/** A list of the parts that use a flag: all of them for a few, and three then a count for many. */
+function namedParts(parts: readonly string[]): string {
+  if (parts.length <= MOST_PARTS_NAMED) return joinList(parts);
+  return `${parts.slice(0, MOST_PARTS_NAMED).join(', ')}, and ${parts.length - MOST_PARTS_NAMED} more`;
 }
 
 function effectTarget(targetRef: string, ctx: TextContext): string {
@@ -1453,7 +1466,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     case 'fatigue':
       return event.code === 'exploration.fatigue.gained'
         ? {
-            text: 'The party is fatigued and fights at -1 to attack and damage until it rests.',
+            text: 'The party is fatigued until it rests.',
             category: 'exploration',
             tone: 'bad',
             icon: 'rest',
@@ -1941,11 +1954,11 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     case 'flag_set': {
       const info = ctx.flags?.[event.key];
       const uses = [
-        ...(info && info.setBy.length > 0 ? [`Also set by ${joinList(info.setBy)}.`] : []),
-        ...(info && info.readBy.length > 0 ? [`Checked by ${joinList(info.readBy)}.`] : []),
+        ...(info && info.setBy.length > 0 ? [`Also set by ${namedParts(info.setBy)}.`] : []),
+        ...(info && info.readBy.length > 0 ? [`Checked by ${namedParts(info.readBy)}.`] : []),
       ];
       return {
-        text: `The referee sets ${flagName(event.key, ctx)} to ${flagValueText(event.value)}.`,
+        text: `The referee sets ${flagName(event.key)} to ${flagValueText(event.value)}.`,
         detail: uses.length > 0 ? uses.join(' ') : undefined,
         category: 'referee',
         tone: 'info',
@@ -1985,8 +1998,8 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       ];
       return {
         text: clamped
-          ? `${who} gains ${formatInteger(gained)} of the ${formatInteger(event.modified_award)} experience points awarded.`
-          : `${who} gains ${formatInteger(gained)} experience points.`,
+          ? `${who} gains ${formatInteger(gained)} of the ${count(event.modified_award, 'experience point')} awarded.`
+          : `${who} gains ${count(gained, 'experience point')}.`,
         detail: parts.length > 0 ? parts.join(' ') : undefined,
         category: 'xp',
         tone: 'good',
@@ -2042,9 +2055,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     case 'trigger_fired':
       return {
         text: withNarrative(
-          ctx.triggers?.[event.trigger_id]
-            ? `The trigger for ${ctx.triggers[event.trigger_id]} fires.`
-            : `The ${prettifyId(event.trigger_id)} trigger fires.`,
+          `Trigger fired: ${ctx.triggers?.[event.trigger_id] ?? triggerTitle({ id: event.trigger_id })}.`,
           event.narrative,
         ),
         category: 'referee',
@@ -2158,6 +2169,23 @@ function groupIsPlural(groupId: string, ctx: TextContext): boolean {
 }
 
 /**
+ * Groups as list items, in the order they first appear. Groups of one common label read as one counted phrase, as
+ * the party meets "2 giant rats" and not "a giant rat and a giant rat". A proper name is one creature and never
+ * merges.
+ */
+export function countedGroups(
+  groups: ReadonlyArray<{ label: string; labelPlural: string | undefined; count: number }>,
+): string[] {
+  const merged: { label: string; labelPlural: string | undefined; count: number }[] = [];
+  for (const group of groups) {
+    const same = isProperLabel(group.label) ? undefined : merged.find((item) => item.label === group.label);
+    if (same === undefined) merged.push({ ...group });
+    else same.count += group.count;
+  }
+  return merged.map((group) => countedLabel(group.label, group.labelPlural, group.count));
+}
+
+/**
  * Who the party meets when an encounter starts: "Mag Corrie and Mag's bodyguard", "2 goblins and a hobgoblin".
  * An event from osrlib 2.7 or later names each group. An older event names only the first group and counts every
  * monster, so the text lists each group the context knows, when their sizes add up to the event's count.
@@ -2177,15 +2205,27 @@ function encounterCompany(
   const labels = event.group_labels ?? [];
   if (labels.length > 0 && labels.length === (event.group_counts ?? []).length) {
     return joinList(
-      labels.map((label, index) =>
-        countedLabel(label, event.group_labels_plural?.[index], event.group_counts?.[index] ?? 1),
+      countedGroups(
+        labels.map((label, index) => ({
+          label,
+          labelPlural: event.group_labels_plural?.[index],
+          count: event.group_counts?.[index] ?? 1,
+        })),
       ),
     );
   }
   const groups = Object.values(ctx.groups).filter((group) => group.count !== undefined && group.count > 0);
   const total = groups.reduce((sum, group) => sum + (group.count ?? 0), 0);
   if (groups.length > 0 && total === event.count) {
-    return joinList(groups.map((group) => countedLabel(group.label, group.labelPlural, group.count ?? 1)));
+    return joinList(
+      countedGroups(
+        groups.map((group) => ({
+          label: group.label,
+          labelPlural: group.labelPlural,
+          count: group.count ?? 1,
+        })),
+      ),
+    );
   }
   if (isProperLabel(event.monster_name)) {
     const others = event.count - 1;
@@ -2246,7 +2286,7 @@ function describeLocation(
   const verbs: Record<string, string> = {
     stairs_down: 'descends',
     stairs_up: 'climbs',
-    trapdoor: 'falls through a trapdoor',
+    trapdoor: 'goes through a trapdoor',
     chute: 'slides down a chute',
     passage: 'walks through a passage',
     trap: 'is swept away by a trap',
@@ -2266,7 +2306,7 @@ function describeLocation(
       };
     }
     case 'area': {
-      const name = placeInSentence(areaName(event.location_id, ctx, event.dungeon_id, level));
+      const name = areaPlace(areaName(event.location_id, ctx, event.dungeon_id, level));
       const place =
         level !== null && level !== undefined
           ? `Level ${level}${event.dungeon_id ? ` of ${placeInSentence(dungeonName(event.dungeon_id, ctx))}` : ''}.`
@@ -2751,7 +2791,7 @@ function cappedAwards(lines: EventLine[], entry: GameEntryLike, ctx: TextContext
     if (kept === undefined || line.amount === undefined || kept >= line.amount) return line;
     return {
       ...line,
-      text: `${memberName(memberId, ctx)} gains ${formatInteger(kept)} of the ${formatInteger(line.amount)} experience points awarded.`,
+      text: `${memberName(memberId, ctx)} gains ${formatInteger(kept)} of the ${count(line.amount, 'experience point')} awarded.`,
       detail: line.detail ? `${line.detail} ${LEVEL_LIMIT}` : LEVEL_LIMIT,
       amount: kept,
     };

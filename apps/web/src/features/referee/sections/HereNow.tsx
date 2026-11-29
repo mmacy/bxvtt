@@ -195,6 +195,7 @@ export function HereNow({ data }: { data: RefereeData }) {
                   dungeonId={dungeon.id}
                   levelNumber={level.number}
                   ctx={ctx}
+                  adventure={adventure}
                 />
               ))}
             </ul>

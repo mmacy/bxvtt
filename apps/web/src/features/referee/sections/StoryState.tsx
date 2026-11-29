@@ -1,37 +1,216 @@
 /**
- * The story state: every quest with every objective (hidden ones too) and its controls, the session flags, and
- * the adventure's triggers with what each one does and whether it has fired.
+ * The story: every quest with every objective (hidden ones too), every flag with the values the adventure uses,
+ * every gate, and every trigger, each with its controls and its author's text. One search finds a part by name,
+ * key, or text, and a name inside one part links to the part it names.
+ *
+ * Everything here reads the referee state and the adventure document, which only a referee's browser receives.
  */
-import type { TextContext } from '@bxvtt/shared/text';
-import { useMemo, useState } from 'react';
-import { useParty } from '@/app';
-import { Accordion, Badge, Button, EmptyState, Icon, IconButton, SectionLabel, Select, Skeleton } from '@/ui';
 import {
+  adventureGates,
+  gateCell,
+  triggerTitle,
+  triggerTitles,
+  type AdventureGate,
+  type TextContext,
+} from '@bxvtt/shared/text';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useDeferredValue,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  memo,
+  type ReactNode,
+} from 'react';
+import { scopedStorage, useMapBus, useParty } from '@/app';
+import {
+  Accordion,
+  Badge,
+  Button,
+  EmptyState,
+  Icon,
+  LinkButton,
+  Literal,
+  Panel,
+  SearchInput,
+  SectionLabel,
+  Select,
+  Skeleton,
+  useCloseDock,
+} from '@/ui';
+import {
+  doorNow,
+  edgeRef,
+  findLevel,
   type Adventure,
   type CharacterSheet,
   type Consequence,
+  type DoorState,
   type ObjectiveSpec,
   type QuestSpec,
   type TriggerSpec,
 } from '../model/adventure';
 import {
-  asClause,
-  clauseText,
-  conditionText,
+  asClauseRich,
+  clauseRich,
+  conditionRich,
+  conditionsRich,
+  consequenceRich,
   consequenceText,
-  flagPhrase,
-  flagUses,
-  patternText,
+  isFlagValue,
+  patternRich,
+  plainFlagValue,
+  plainText,
+  valuePart,
+  type Rich,
 } from '../model/describe';
+import {
+  flagCatalog,
+  matchesNoAuthoredValue,
+  flagUseKey,
+  narrativeText,
+  queryWords,
+  SearchIndex,
+  type FlagEntry,
+  type FlagUse,
+  type StoryTarget,
+} from '../model/story';
 import { carriedItems, questStatusLabel } from '../pickers';
 import { IdMark } from '../details';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import { knownFlagKeys } from '../schema/fields';
 import { CommandForm } from '../schema/CommandForm';
 import type { RefereeData } from '../useReferee';
+import { RunTriggerButton } from './FollowUps';
+import { PlayersRead, RefereeText, RichText } from './RichText';
 import styles from './sections.module.css';
 
 type QuestStates = NonNullable<RefereeData['state']>['quests'];
+type Kind = StoryTarget['kind'];
+
+const storage = scopedStorage('referee');
+
+/** What a part inside the Story tab needs to link to another part. */
+interface StoryLinks {
+  go: (target: StoryTarget) => void;
+  anchor: (target: StoryTarget) => string;
+  /** Moves keyboard focus to a part's header, for a part whose action removed the button that had it. */
+  focusHeader: (target: StoryTarget) => void;
+}
+
+const LinksContext = createContext<StoryLinks>({ go: () => {}, anchor: () => '', focusHeader: () => {} });
+
+function useLinks(): StoryLinks {
+  return useContext(LinksContext);
+}
+
+/** The latest referee data, for the parts that are open and need more of it than their list passes down. */
+const DataContext = createContext<RefereeData | null>(null);
+
+function useStoryData(): RefereeData {
+  const data = useContext(DataContext);
+  if (data === null) throw new Error('A Story tab part needs the Story tab around it.');
+  return data;
+}
+
+/**
+ * The value you gave the first time, until a later value differs in what it holds. The referee data comes back as new
+ * objects on every game update, so a list that compares its props would redraw all of its rows for a change it
+ * doesn't show. A list that gets its values through this hook redraws only when one of them really changes.
+ */
+function useSame<T>(value: T): T {
+  const [kept, setKept] = useState(value);
+  if (kept === value) return kept;
+  if (JSON.stringify(kept) === JSON.stringify(value)) return kept;
+  setKept(value);
+  return value;
+}
+
+/**
+ * The first list you gave, until a later list holds different items. A search that narrows nothing, such as the first
+ * letter typed, builds a new list of the same parts, and the section that shows them has nothing to redraw.
+ */
+function useSameItems<T>(list: readonly T[]): readonly T[] {
+  const [kept, setKept] = useState(list);
+  if (kept === list) return kept;
+  if (kept.length === list.length && kept.every((item, index) => item === list[index])) return kept;
+  setKept(list);
+  return list;
+}
+
+/** How long after the referee pressed a button its part may take focus back when the press removes the button. */
+const FOCUS_WINDOW_MS = 5000;
+
+/**
+ * Keeps keyboard focus in a part when a button the referee pressed leaves the page: `changed` is the value whose
+ * change removes it, such as whether a trigger has fired. When the change leaves focus on the page, focus moves to
+ * the part's header, so the next Tab starts from there and not from the top of a tab that may be 26,000 px long.
+ *
+ * @param kind - The kind of the part whose header takes focus.
+ * @param id - The ID of that part.
+ * @param changed - The value whose change removes the button.
+ * @returns Props for the element that holds the part's buttons.
+ */
+function useFocusAfterAction(kind: Kind, id: string, changed: unknown): { onClickCapture: () => void } {
+  const { focusHeader } = useLinks();
+  const pressed = useRef(0);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const recent = Date.now() - pressed.current < FOCUS_WINDOW_MS;
+    const active = document.activeElement;
+    if (recent && (active === null || active === document.body)) focusHeader({ kind, id });
+  }, [changed, focusHeader, kind, id]);
+  return {
+    onClickCapture: () => {
+      pressed.current = Date.now();
+    },
+  };
+}
+
+/**
+ * Marks which of a part's buttons runs a command. A button that runs shows as busy and keeps keyboard focus, where a
+ * `disabled` button would drop it. The part's other buttons wait with `disabled`.
+ *
+ * @param busy - Whether the part's commands are running, from `useRefereeCommand`.
+ * @returns `press`, which runs a named button's work, and `state`, the button's `loading` and `disabled` props.
+ */
+function useButtons(busy: boolean) {
+  const [pressed, setPressed] = useState<string | null>(null);
+  const press = async (name: string, work: () => Promise<unknown>) => {
+    setPressed(name);
+    try {
+      await work();
+    } finally {
+      setPressed(null);
+    }
+  };
+  const state = (name: string) => ({ loading: busy && pressed === name, disabled: busy && pressed !== name });
+  return { press, state };
+}
+
+/** A sentence whose flag keys link to the flag's row. */
+function LinkedRich({ parts }: { parts: Rich }) {
+  const { go } = useLinks();
+  return <RichText parts={parts} onFlag={(key) => go({ kind: 'flag', id: key })} />;
+}
+
+/** A part's title in an accordion header, with the anchor a link moves focus to. */
+function Anchored({ target, children }: { target: StoryTarget; children: ReactNode }) {
+  const { anchor } = useLinks();
+  return (
+    <span id={anchor(target)} className={styles.storyTitle}>
+      {children}
+    </span>
+  );
+}
 
 function ObjectiveRow({
   quest,
@@ -51,17 +230,22 @@ function ObjectiveRow({
   const { run, busy, outcome, clear } = useRefereeCommand();
   const revealed = state?.revealed ?? !objective.hidden;
   const complete = state?.complete ?? false;
+  const buttons = useButtons(busy);
   const send = (type: 'reveal_objective' | 'complete_objective') =>
-    run({ command_type: type, quest_id: quest.id, objective_id: objective.id });
+    buttons.press(type, () => run({ command_type: type, quest_id: quest.id, objective_id: objective.id }));
+  const keepFocus = useFocusAfterAction('quest', quest.id, `${revealed}/${complete}`);
   return (
-    <li className={styles.objective} data-complete={complete || undefined}>
+    <li className={styles.objective} data-complete={complete || undefined} {...keepFocus}>
       <div className={styles.rowHead}>
         <Icon
           name={complete ? 'success' : revealed ? 'eye' : 'eye-off'}
           size={16}
           className={complete ? styles.goodIcon : styles.rowIcon}
         />
-        <span className={styles.rowTitle}>{objective.name}</span>
+        <span className={styles.rowTitle}>
+          {objective.name}
+          <IdMark className={styles.idMark}> {objective.id}</IdMark>
+        </span>
         {complete ? (
           <Badge tone="success">Complete</Badge>
         ) : revealed ? (
@@ -72,28 +256,40 @@ function ObjectiveRow({
       </div>
       <p className={styles.secondaryLine}>
         <strong>Done when: </strong>
-        {asClause(clauseText(objective.when, ctx, adventure))}
+        <LinkedRich parts={asClauseRich(clauseRich(objective.when, ctx, adventure))} />
       </p>
       {!revealed && objective.reveal_when && (
         <p className={styles.secondaryLine}>
           <strong>Shown when: </strong>
-          {asClause(clauseText(objective.reveal_when, ctx, adventure))}
+          <LinkedRich parts={asClauseRich(clauseRich(objective.reveal_when, ctx, adventure))} />
         </p>
       )}
+      <RefereeText label="Guidance" text={objective.narrative?.guidance} lines={4} />
+      <PlayersRead
+        beats={[
+          { label: 'Reveal', text: objective.narrative?.offer },
+          { label: 'Progress', text: objective.narrative?.progress },
+        ]}
+      />
       {questActive && !complete && (
         <div className={styles.rowActions}>
           {!revealed && (
             <Button
               size="sm"
               variant="secondary"
-              disabled={busy}
+              {...buttons.state('reveal_objective')}
               tooltip="Show this objective to the players"
-              onClick={() => send('reveal_objective')}
+              onClick={() => void send('reveal_objective')}
             >
               Reveal
             </Button>
           )}
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => send('complete_objective')}>
+          <Button
+            size="sm"
+            variant="ghost"
+            {...buttons.state('complete_objective')}
+            onClick={() => void send('complete_objective')}
+          >
             Mark complete
           </Button>
         </div>
@@ -150,7 +346,9 @@ function RewardRow({
   };
   return (
     <li className={styles.reward}>
-      <span className={styles.prose}>{consequenceText(reward, ctx, adventure)}</span>
+      <span className={styles.prose}>
+        <LinkedRich parts={consequenceRich(reward, ctx, adventure)} />
+      </span>
       <div className={styles.inlineForm}>
         {selector !== null && (
           <Select
@@ -168,7 +366,8 @@ function RewardRow({
         <Button
           size="sm"
           variant="secondary"
-          disabled={busy || (selector !== null && !target) || nobodyStanding}
+          loading={busy}
+          disabled={(selector !== null && !target) || nobodyStanding}
           disabledReason={
             nobodyStanding
               ? 'No one in the party is alive.'
@@ -202,6 +401,8 @@ function QuestBody({
   const state = states[quest.id];
   const status = state?.status ?? 'inactive';
   const { run, busy, outcome, clear } = useRefereeCommand();
+  const buttons = useButtons(busy);
+  const keepFocus = useFocusAfterAction('quest', quest.id, status);
   const narrative = quest.narrative;
   const done = quest.objectives.filter((o) => state?.objectives[o.id]?.complete).length;
   // The game completes a quest from its own rules. When the referee marks the objectives done instead, the
@@ -211,19 +412,20 @@ function QuestBody({
     quest.objectives.length > 0 &&
     (quest.completion === 'any' ? done > 0 : done === quest.objectives.length);
   return (
-    <div className={styles.questBody}>
-      {narrative?.offer && (
-        <figure className={styles.offer}>
-          <blockquote className={styles.quote}>{narrative.offer}</blockquote>
-          {narrative.speaker && <figcaption className={styles.secondary}>{narrative.speaker}</figcaption>}
-        </figure>
-      )}
+    <div className={styles.questBody} {...keepFocus}>
       {quest.activation && status === 'inactive' && (
         <p className={styles.secondaryLine}>
           <strong>Starts when: </strong>
-          {asClause(clauseText(quest.activation, ctx, adventure))}
+          <LinkedRich parts={asClauseRich(clauseRich(quest.activation, ctx, adventure))} />
         </p>
       )}
+      <RefereeText label="Guidance" text={narrative?.guidance} />
+      <PlayersRead
+        beats={[
+          { label: 'Offer', text: narrative?.offer, caption: narrative?.speaker },
+          { label: 'Completion', text: narrative?.completion },
+        ]}
+      />
       <ul className={styles.objectiveList} aria-label="Objectives">
         {quest.objectives.map((objective) => (
           <ObjectiveRow
@@ -275,8 +477,12 @@ function QuestBody({
           <Button
             size="sm"
             variant="secondary"
-            disabled={busy}
-            onClick={() => run({ command_type: 'activate_quest', quest_id: quest.id })}
+            {...buttons.state('activate')}
+            onClick={() =>
+              void buttons.press('activate', () =>
+                run({ command_type: 'activate_quest', quest_id: quest.id }),
+              )
+            }
           >
             Activate quest
           </Button>
@@ -285,8 +491,12 @@ function QuestBody({
           <Button
             size="sm"
             variant={ready ? 'primary' : 'secondary'}
-            disabled={busy}
-            onClick={() => run({ command_type: 'complete_quest', quest_id: quest.id })}
+            {...buttons.state('complete')}
+            onClick={() =>
+              void buttons.press('complete', () =>
+                run({ command_type: 'complete_quest', quest_id: quest.id }),
+              )
+            }
           >
             Complete quest
           </Button>
@@ -299,15 +509,32 @@ function QuestBody({
 
 const STATUS_TONE = { inactive: 'neutral', active: 'info', completed: 'success' } as const;
 
-function Quests({ data, adventure }: { data: RefereeData; adventure: Adventure }) {
-  const states = data.state?.quests ?? {};
+const Quests = memo(function Quests({
+  adventure,
+  states,
+  ctx,
+  sheets,
+  shown,
+  expanded,
+  onExpandedChange,
+}: {
+  adventure: Adventure;
+  states: QuestStates;
+  ctx: TextContext;
+  sheets: readonly CharacterSheet[];
+  shown: readonly QuestSpec[];
+  expanded: string[];
+  onExpandedChange: (value: string[]) => void;
+}) {
   if (adventure.quests.length === 0)
     return <p className={styles.secondaryLine}>This adventure has no quests.</p>;
+  if (shown.length === 0) return <p className={styles.secondaryLine}>No matching quests.</p>;
   return (
     <Accordion
       type="multiple"
-      defaultValue={adventure.quests.filter((q) => states[q.id]?.status === 'active').map((q) => q.id)}
-      items={adventure.quests.map((quest) => {
+      value={expanded}
+      onValueChange={onExpandedChange}
+      items={shown.map((quest) => {
         const state = states[quest.id];
         const status = state?.status ?? 'inactive';
         const hidden = quest.objectives.filter(
@@ -316,7 +543,12 @@ function Quests({ data, adventure }: { data: RefereeData; adventure: Adventure }
         const done = quest.objectives.filter((o) => state?.objectives[o.id]?.complete).length;
         return {
           value: quest.id,
-          title: quest.name,
+          title: (
+            <Anchored target={{ kind: 'quest', id: quest.id }}>
+              {quest.name}
+              <IdMark className={styles.idMark}> {quest.id}</IdMark>
+            </Anchored>
+          ),
           meta: (
             <span className={styles.metaRow}>
               <span className={styles.num}>
@@ -327,185 +559,474 @@ function Quests({ data, adventure }: { data: RefereeData; adventure: Adventure }
             </span>
           ),
           content: (
-            <QuestBody
-              quest={quest}
-              states={states}
-              ctx={data.ctx}
-              adventure={adventure}
-              sheets={data.state?.party.members ?? []}
-            />
+            <QuestBody quest={quest} states={states} ctx={ctx} adventure={adventure} sheets={sheets} />
           ),
         };
       })}
     />
   );
-}
+});
 
-function flagText(value: unknown): string {
-  if (typeof value === 'string') return value;
-  if (typeof value === 'boolean') return value ? 'true' : 'false';
-  return String(value);
-}
+/** The most uses a value lists before "Show {n} more". */
+const USES_SHOWN = 5;
 
-function Flags({ data }: { data: RefereeData }) {
-  const flags = data.state?.flags ?? {};
-  const known = useMemo(() => knownFlagKeys(data), [data]);
-  const uses = useMemo(
-    () => (data.adventure ? flagUses(data.adventure, data.ctx) : new Map<string, string[]>()),
-    [data.adventure, data.ctx],
-  );
-  const [editing, setEditing] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+function UseLines({ uses }: { uses: readonly FlagUse[] }) {
+  const { go } = useLinks();
+  const [all, setAll] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  const shown = all ? uses : uses.slice(0, USES_SHOWN);
+  const more = uses.length - shown.length;
+  // Show more removes its own button, so focus moves to the first use it revealed.
+  const revealed = useRef(false);
+  useEffect(() => {
+    if (!all || !revealed.current) return;
+    revealed.current = false;
+    list.current?.querySelectorAll('li')[USES_SHOWN]?.querySelector('button')?.focus();
+  }, [all]);
   return (
-    <div className={styles.form}>
-      {known.length === 0 ? (
-        <p className={styles.secondaryLine}>
-          No flags yet. Adventure triggers and gates can depend on the flags you set.
-        </p>
+    <>
+      <ul ref={list} className={styles.useList}>
+        {shown.map((use) => (
+          <li key={flagUseKey(use)} className={styles.secondary}>
+            {use.before}
+            <LinkButton onClick={() => go(use.target)}>{use.label}</LinkButton>
+            {use.after}
+          </li>
+        ))}
+      </ul>
+      {more > 0 && (
+        <LinkButton
+          className={styles.clampToggle}
+          onClick={() => {
+            revealed.current = true;
+            setAll(true);
+          }}
+        >
+          Show {more} more
+        </LinkButton>
+      )}
+    </>
+  );
+}
+
+/** A flag's current value in its header, as written. */
+function CurrentValue({
+  entry,
+  value,
+  adventure,
+}: {
+  entry: FlagEntry;
+  value: unknown;
+  adventure: Adventure;
+}) {
+  if (value === undefined) return <Badge tone="neutral">Not set</Badge>;
+  return (
+    <span className={styles.metaRow}>
+      {isFlagValue(value) ? (
+        <RichText parts={[valuePart(entry.key, value, adventure)]} />
       ) : (
-        <ul className={styles.flagList} aria-label="Flags">
-          {known.map((key) => {
-            const set = Object.hasOwn(flags, key);
-            return (
-              <li key={key} className={styles.flagRow}>
-                <div className={styles.flagLine}>
-                  <div className={styles.flagText}>
-                    <span className={styles.flagUse}>
-                      {uses.get(key)?.[0] ??
-                        `“${key}”: set during play. No trigger, quest, or gate in this adventure checks it.`}
-                    </span>
-                    {(uses.get(key)?.length ?? 0) > 1 && (
-                      <span className={styles.secondary}>{uses.get(key)?.slice(1).join(' ')}</span>
-                    )}
-                    {uses.has(key) && <IdMark className={styles.idMark}>{key}</IdMark>}
-                  </div>
-                  {set ? (
-                    <span className={styles.flagValue}>{flagText(flags[key])}</span>
-                  ) : (
-                    <span className={styles.secondary}>Not set</span>
-                  )}
-                  <IconButton
-                    icon="edit"
+        <Literal>{JSON.stringify(value)}</Literal>
+      )}
+      {matchesNoAuthoredValue(entry, value) && <Badge tone="warning">No match</Badge>}
+    </span>
+  );
+}
+
+function FlagBody({
+  entry,
+  current,
+  adventure,
+}: {
+  entry: FlagEntry;
+  current: unknown;
+  adventure: Adventure;
+}) {
+  const command = useRefereeCommand();
+  const buttons = useButtons(command.busy);
+  const [other, setOther] = useState(false);
+  const used = entry.values.length > 0 || entry.anyUses.length > 0;
+  return (
+    <div className={styles.questBody}>
+      {used ? (
+        <div>
+          <SectionLabel level={4}>Values</SectionLabel>
+          <ul className={styles.valueList}>
+            {entry.values.map(({ value, uses }) => (
+              <li key={`${typeof value}:${String(value)}`} className={styles.valueItem}>
+                <div className={styles.valueRow}>
+                  <span className={styles.prose}>
+                    <RichText parts={[valuePart(entry.key, value, adventure)]} />
+                  </span>
+                  <Button
                     size="sm"
-                    variant="ghost"
-                    label={`Change ${uses.has(key) ? flagPhrase(key, data.ctx, data.adventure) : `the flag “${key}”`}`}
-                    pressed={editing === key}
-                    onClick={() => setEditing(editing === key ? null : key)}
-                  />
+                    variant="secondary"
+                    {...buttons.state(`${typeof value}:${String(value)}`)}
+                    aria-label={`Set ${entry.key} to ${plainFlagValue(value)}`}
+                    onClick={() =>
+                      void buttons.press(`${typeof value}:${String(value)}`, () =>
+                        command.run({ command_type: 'set_flag', key: entry.key, value }),
+                      )
+                    }
+                  >
+                    Set
+                  </Button>
                 </div>
-                {editing === key && (
-                  <CommandForm
-                    commandType="set_flag"
-                    fixed={{ key }}
-                    initial={set ? { value: flags[key] } : { value: '' }}
-                    submitLabel="Set flag"
-                  />
-                )}
+                <UseLines uses={uses} />
               </li>
-            );
-          })}
-        </ul>
-      )}
-      {adding ? (
-        <CommandForm commandType="set_flag" submitLabel="Set flag" initial={{ value: '' }} />
+            ))}
+            {entry.anyUses.length > 0 && (
+              <li className={styles.valueItem}>
+                <span className={styles.valueAny}>Any value</span>
+                <UseLines uses={entry.anyUses} />
+              </li>
+            )}
+          </ul>
+        </div>
       ) : (
-        <Button size="sm" variant="ghost" icon="plus" onClick={() => setAdding(true)}>
-          Set new flag
-        </Button>
+        <p className={styles.secondaryLine}>Nothing in this adventure sets or checks this flag.</p>
       )}
+      <div>
+        <Button size="sm" variant="ghost" aria-expanded={other} onClick={() => setOther(!other)}>
+          Set another value
+        </Button>
+      </div>
+      {other && (
+        <CommandForm
+          commandType="set_flag"
+          fixed={{ key: entry.key }}
+          initial={current !== undefined ? { value: current } : { value: '' }}
+          submitLabel="Set flag"
+          command={command}
+        />
+      )}
+      <CommandOutcome outcome={command.outcome} onDismiss={command.clear} />
     </div>
   );
 }
 
-function TriggerRow({
+const Flags = memo(function Flags({
+  adventure,
+  entries,
+  shown,
+  flags,
+  expanded,
+  onExpandedChange,
+}: {
+  adventure: Adventure;
+  entries: readonly FlagEntry[];
+  shown: readonly FlagEntry[];
+  flags: Readonly<Record<string, unknown>>;
+  expanded: string[];
+  onExpandedChange: (value: string[]) => void;
+}) {
+  const [adding, setAdding] = useState(false);
+  return (
+    <div className={styles.form}>
+      {entries.length === 0 ? (
+        <p className={styles.secondaryLine}>
+          No flags yet. Adventure triggers and gates can depend on the flags you set.
+        </p>
+      ) : shown.length === 0 ? (
+        <p className={styles.secondaryLine}>No matching flags.</p>
+      ) : (
+        <Accordion
+          type="multiple"
+          value={expanded}
+          onValueChange={onExpandedChange}
+          items={shown.map((entry) => {
+            const current = Object.hasOwn(flags, entry.key) ? flags[entry.key] : undefined;
+            return {
+              value: entry.key,
+              title: (
+                <Anchored target={{ kind: 'flag', id: entry.key }}>
+                  <Literal>{entry.key}</Literal>
+                </Anchored>
+              ),
+              meta: <CurrentValue entry={entry} value={current} adventure={adventure} />,
+              content: <FlagBody entry={entry} current={current} adventure={adventure} />,
+            };
+          })}
+        />
+      )}
+      {adding ? (
+        <CommandForm commandType="set_flag" submitLabel="Set flag" initial={{ value: '' }} />
+      ) : (
+        <div>
+          <Button size="sm" variant="ghost" icon="plus" onClick={() => setAdding(true)}>
+            Set new flag
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+});
+
+function GateBody({
+  gate,
+  ctx,
+  flags,
+  adventure,
+}: {
+  gate: AdventureGate;
+  ctx: TextContext;
+  flags: Readonly<Record<string, unknown>>;
+  adventure: Adventure;
+}) {
+  const { run, busy, outcome, clear } = useRefereeCommand();
+  const requestFocus = useMapBus((s) => s.requestFocus);
+  const closeDock = useCloseDock();
+  const condition = gate.requires.condition;
+  const narrative = gate.requires.narrative;
+  const flag = condition.condition_type === 'flag_equals' ? condition : null;
+  const now = flag && Object.hasOwn(flags, flag.key) ? flags[flag.key] : undefined;
+  return (
+    <div className={styles.questBody}>
+      <div>
+        <p className={styles.prose}>
+          Needs: <LinkedRich parts={conditionRich(condition, ctx, adventure)} />.
+        </p>
+        {flag &&
+          (now !== undefined && isFlagValue(now) ? (
+            <p className={styles.secondaryLine}>
+              Now: <RichText parts={[valuePart(flag.key, now, adventure)]} />.
+            </p>
+          ) : (
+            <p className={styles.secondaryLine}>Now: not set.</p>
+          ))}
+      </div>
+      <div className={styles.rowActions}>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="target"
+          onClick={() => {
+            requestFocus({
+              kind: 'cell',
+              dungeon_id: gate.dungeonId,
+              level_number: gate.levelNumber,
+              x: gate.cell[0],
+              y: gate.cell[1],
+            });
+            closeDock();
+          }}
+        >
+          Show on map
+        </Button>
+        {flag && (
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={busy}
+            onClick={() => void run({ command_type: 'set_flag', key: flag.key, value: flag.value })}
+          >
+            {`Set ${flag.key} to ${plainFlagValue(flag.value)}`}
+          </Button>
+        )}
+      </div>
+      <RefereeText label="Guidance" text={narrative?.guidance} />
+      <PlayersRead
+        beats={[
+          { label: 'Refusal', text: narrative?.refusal },
+          { label: 'Success', text: narrative?.success },
+        ]}
+      />
+      <CommandOutcome outcome={outcome} onDismiss={clear} />
+    </div>
+  );
+}
+
+const Gates = memo(function Gates({
+  adventure,
+  gates,
+  shown,
+  doors,
+  flags,
+  ctx,
+  expanded,
+  onExpandedChange,
+}: {
+  adventure: Adventure;
+  gates: readonly AdventureGate[];
+  shown: readonly AdventureGate[];
+  doors: Readonly<Record<string, DoorState>>;
+  flags: Readonly<Record<string, unknown>>;
+  ctx: TextContext;
+  expanded: string[];
+  onExpandedChange: (value: string[]) => void;
+}) {
+  if (gates.length === 0) return <p className={styles.secondaryLine}>This adventure has no gates.</p>;
+  if (shown.length === 0) return <p className={styles.secondaryLine}>No matching gates.</p>;
+  return (
+    <Accordion
+      type="multiple"
+      value={expanded}
+      onValueChange={onExpandedChange}
+      items={shown.map((gate) => {
+        let open = false;
+        if (gate.kind === 'door' && gate.edgeKey && gate.direction) {
+          const spec = findLevel(adventure, gate.dungeonId, gate.levelNumber)?.edges[gate.edgeKey]?.door;
+          const ref = edgeRef(gate.dungeonId, gate.levelNumber, gate.cell[0], gate.cell[1], gate.direction);
+          if (spec) open = doorNow({ spec, state: doors[ref] ?? null }).open;
+        }
+        // A title that two gates share already carries the cell, so the mark would say it twice.
+        const cell = gateCell(gate);
+        return {
+          value: gate.id,
+          title: (
+            <span className={styles.triggerTitle}>
+              <Anchored target={{ kind: 'gate', id: gate.id }}>
+                {gate.title}
+                {!gate.title.endsWith(`(${cell})`) && <IdMark className={styles.idMark}> {cell}</IdMark>}
+              </Anchored>
+              <span className={styles.secondary}>{gate.place}</span>
+            </span>
+          ),
+          meta: open ? <Badge tone="success">Open</Badge> : undefined,
+          content: <GateBody gate={gate} ctx={ctx} flags={flags} adventure={adventure} />,
+        };
+      })}
+    />
+  );
+});
+
+function TriggerBody({
   trigger,
   fired,
-  ctx,
   adventure,
 }: {
   trigger: TriggerSpec;
   fired: boolean;
-  ctx: TextContext;
   adventure: Adventure;
 }) {
+  const data = useStoryData();
   const { run, busy, outcome, clear } = useRefereeCommand();
+  const ctx = data.ctx;
   const narrative = trigger.narrative;
+  const spent = fired && !trigger.repeatable;
+  // Firing a trigger that fires once removes its buttons, so focus moves to its header.
+  const keepFocus = useFocusAfterAction('trigger', trigger.id, spent);
+  const when: Rich = [
+    ...asClauseRich(patternRich(trigger.when, ctx, adventure)),
+    ...(trigger.conditions.length > 0
+      ? [', while ', ...conditionsRich(trigger.conditions, ctx, adventure)]
+      : []),
+    trigger.repeatable ? '. Fires every time.' : '. Fires once.',
+  ];
   return (
-    <div className={styles.questBody}>
+    <div className={styles.questBody} {...keepFocus}>
+      {!spent && (
+        <div className={styles.triggerActions}>
+          <RunTriggerButton trigger={trigger} data={data} />
+          <div className={styles.followUp}>
+            <Button
+              size="sm"
+              variant="ghost"
+              loading={busy}
+              tooltip="Record it as fired without running what it does"
+              onClick={() => run({ command_type: 'mark_trigger_fired', trigger_id: trigger.id })}
+            >
+              Mark fired
+            </Button>
+            <CommandOutcome outcome={outcome} onDismiss={clear} />
+          </div>
+        </div>
+      )}
       <p className={styles.prose}>
         <strong>When: </strong>
-        {asClause(patternText(trigger.when, ctx, adventure))}
-        {trigger.conditions.length > 0
-          ? `, while ${trigger.conditions.map((c) => conditionText(c, ctx, adventure)).join(' and ')}`
-          : ''}
-        .{trigger.repeatable ? ' Fires every time.' : ' Fires once.'}
+        <LinkedRich parts={when} />
       </p>
       {trigger.consequences.length > 0 && (
         <div>
           <h5 className={styles.minorHead}>Then</h5>
           <ul className={styles.bullets}>
             {trigger.consequences.map((c, index) => (
-              <li key={index}>{consequenceText(c, ctx, adventure)}</li>
+              <li key={index}>
+                <LinkedRich parts={consequenceRich(c, ctx, adventure)} />
+              </li>
             ))}
           </ul>
         </div>
       )}
-      {narrative?.fired && (
-        <div>
-          <h5 className={styles.minorHead}>For you</h5>
-          <p className={styles.guidance}>{narrative.fired}</p>
-        </div>
-      )}
-      {narrative?.journal && (
-        <div>
-          <h5 className={styles.minorHead}>Journal entry for players</h5>
-          <p className={styles.quote}>{narrative.journal}</p>
-        </div>
-      )}
-      <div className={styles.rowActions}>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={busy || (fired && !trigger.repeatable)}
-          disabledReason={
-            fired && !trigger.repeatable ? 'This trigger fires only once, and it has already fired.' : null
-          }
-          onClick={() => run({ command_type: 'mark_trigger_fired', trigger_id: trigger.id })}
-        >
-          {fired && !trigger.repeatable ? 'Already fired' : 'Mark fired'}
-        </Button>
-        <span className={styles.secondary}>Marks the trigger as fired without running its consequences.</span>
-      </div>
-      <CommandOutcome outcome={outcome} onDismiss={clear} />
+      <RefereeText label="When it fires" text={narrative?.fired} />
+      <RefereeText label="Guidance" text={narrative?.guidance} />
+      <PlayersRead beats={[{ label: 'Journal entry', text: narrative?.journal }]} />
     </div>
   );
 }
 
-function Triggers({ data, adventure }: { data: RefereeData; adventure: Adventure }) {
-  const fired = data.state?.fired_triggers ?? [];
+/** A trigger's header: its title, and what fires it under the title. It redraws only when its own parts change. */
+const TriggerHeader = memo(function TriggerHeader({
+  trigger,
+  title,
+  ctx,
+  adventure,
+}: {
+  trigger: TriggerSpec;
+  title: string;
+  ctx: TextContext;
+  adventure: Adventure;
+}) {
+  return (
+    <span className={styles.triggerTitle}>
+      <Anchored target={{ kind: 'trigger', id: trigger.id }}>
+        {title}
+        {/* A title that two triggers share already carries the ID, so the mark would say it twice. */}
+        {title === triggerTitle(trigger) && <IdMark className={styles.idMark}> {trigger.id}</IdMark>}
+      </Anchored>
+      <span className={styles.patternLine}>
+        <RichText parts={patternRich(trigger.when, ctx, adventure)} />
+      </span>
+    </span>
+  );
+});
+
+const Triggers = memo(function Triggers({
+  adventure,
+  shown,
+  fired,
+  ctx,
+  expanded,
+  onExpandedChange,
+}: {
+  adventure: Adventure;
+  shown: readonly TriggerSpec[];
+  fired: readonly string[];
+  ctx: TextContext;
+  expanded: string[];
+  onExpandedChange: (value: string[]) => void;
+}) {
+  const titles = useMemo(() => triggerTitles(adventure.triggers), [adventure]);
   const extra = fired.filter((id) => !adventure.triggers.some((t) => t.id === id));
   if (adventure.triggers.length === 0 && extra.length === 0) {
     return <p className={styles.secondaryLine}>This adventure has no triggers.</p>;
   }
   return (
     <>
-      <Accordion
-        type="multiple"
-        items={adventure.triggers.map((trigger) => {
-          const hasFired = fired.includes(trigger.id);
-          return {
-            value: trigger.id,
-            title: (
-              <span className={styles.triggerTitle}>
-                {patternText(trigger.when, data.ctx, adventure)}
-                <IdMark className={styles.idMark}>{trigger.id}</IdMark>
-              </span>
-            ),
-            meta: <Badge tone={hasFired ? 'success' : 'neutral'}>{hasFired ? 'Fired' : 'Waiting'}</Badge>,
-            content: <TriggerRow trigger={trigger} fired={hasFired} ctx={data.ctx} adventure={adventure} />,
-          };
-        })}
-      />
+      {adventure.triggers.length > 0 && shown.length === 0 ? (
+        <p className={styles.secondaryLine}>No matching triggers.</p>
+      ) : (
+        <Accordion
+          type="multiple"
+          value={expanded}
+          onValueChange={onExpandedChange}
+          items={shown.map((trigger) => {
+            const hasFired = fired.includes(trigger.id);
+            return {
+              value: trigger.id,
+              title: (
+                <TriggerHeader
+                  trigger={trigger}
+                  title={titles.get(trigger.id) ?? triggerTitle(trigger)}
+                  ctx={ctx}
+                  adventure={adventure}
+                />
+              ),
+              meta: <Badge tone={hasFired ? 'success' : 'neutral'}>{hasFired ? 'Fired' : 'Waiting'}</Badge>,
+              content: <TriggerBody trigger={trigger} fired={hasFired} adventure={adventure} />,
+            };
+          })}
+        />
+      )}
       {extra.length > 0 && (
         <p className={styles.secondaryLine}>
           Marked fired from outside this adventure:{' '}
@@ -519,9 +1040,341 @@ function Triggers({ data, adventure }: { data: RefereeData; adventure: Adventure
       )}
     </>
   );
+});
+
+const SECTION_ORDER: readonly Kind[] = ['quest', 'flag', 'gate', 'trigger'];
+type OpenSections = Record<Kind, boolean>;
+
+function readOpenSections(): OpenSections {
+  const stored = storage.read('storySections');
+  const open: OpenSections = { quest: true, flag: true, gate: true, trigger: true };
+  if (typeof stored === 'object' && stored !== null && !Array.isArray(stored)) {
+    for (const kind of SECTION_ORDER) {
+      const value = (stored as Record<string, unknown>)[kind];
+      if (typeof value === 'boolean') open[kind] = value;
+    }
+  }
+  return open;
 }
 
-/** Quests, flags, and triggers. */
+/** The section meta: the count, or "{m} of {n}" during a search. */
+function countMeta(shown: number, total: number, searching: boolean): string {
+  return searching ? `${shown} of ${total}` : String(total);
+}
+
+const NO_QUESTS: QuestStates = {};
+const NO_FLAGS: Readonly<Record<string, unknown>> = {};
+const NO_FIRED: readonly string[] = [];
+const NO_MEMBERS: readonly CharacterSheet[] = [];
+const NO_DOORS: Readonly<Record<string, DoorState>> = {};
+
+/**
+ * What each part is searched by: its names, its text, and what it does, as lower-case text without accents. The text
+ * of a part is built the first time a search reads it, so a tab with no search, and a game update, build none.
+ */
+function useSearch(
+  adventure: Adventure,
+  flags: readonly FlagEntry[],
+  gates: readonly AdventureGate[],
+  ctx: TextContext,
+): (target: StoryTarget, words: readonly string[]) => boolean {
+  return useMemo(() => {
+    const quests = new Map(adventure.quests.map((q) => [q.id, q]));
+    const flagsByKey = new Map(flags.map((f) => [f.key, f]));
+    const gatesById = new Map(gates.map((g) => [g.id, g]));
+    const triggers = new Map(adventure.triggers.map((t) => [t.id, t]));
+    const titles = triggerTitles(adventure.triggers);
+    const build = (target: StoryTarget): string => {
+      switch (target.kind) {
+        case 'quest': {
+          const q = quests.get(target.id);
+          if (!q) return '';
+          return [
+            q.name,
+            q.id,
+            narrativeText(q.narrative),
+            ...q.objectives.flatMap((o) => [o.name, o.id, narrativeText(o.narrative)]),
+          ].join(' ');
+        }
+        case 'flag': {
+          const entry = flagsByKey.get(target.id);
+          if (!entry) return '';
+          const uses = [...entry.values.flatMap((v) => v.uses), ...entry.anyUses];
+          return [entry.key, ...entry.values.map((v) => String(v.value)), ...uses.map((u) => u.label)].join(
+            ' ',
+          );
+        }
+        case 'gate': {
+          const g = gatesById.get(target.id);
+          if (!g) return '';
+          return [
+            g.title,
+            plainText(conditionRich(g.requires.condition, ctx, adventure)),
+            narrativeText(g.requires.narrative),
+          ].join(' ');
+        }
+        case 'trigger': {
+          const t = triggers.get(target.id);
+          if (!t) return '';
+          return [
+            titles.get(t.id) ?? triggerTitle(t),
+            t.id,
+            plainText(patternRich(t.when, ctx, adventure)),
+            plainText(conditionsRich(t.conditions, ctx, adventure)),
+            ...t.consequences.map((c) => consequenceText(c, ctx, adventure)),
+            narrativeText(t.narrative),
+          ].join(' ');
+        }
+      }
+    };
+    const index = new SearchIndex(build);
+    return (target: StoryTarget, words: readonly string[]): boolean => index.matches(target, words);
+  }, [adventure, flags, gates, ctx]);
+}
+
+/**
+ * Brings a part's header to the top of the view once everything that is opening has stopped moving, so the part
+ * lands where a referee looks and not where the content was a moment ago.
+ */
+function scrollWhenSettled(root: Element | null, header: Element): void {
+  const scroll = () => header.scrollIntoView({ block: 'start' });
+  if (typeof header.scrollIntoView !== 'function') return;
+  const moving =
+    root !== null && typeof root.getAnimations === 'function'
+      ? root.getAnimations({ subtree: true }).filter((a) => a.effect?.getTiming().iterations !== Infinity)
+      : [];
+  if (moving.length === 0) scroll();
+  else void Promise.allSettled(moving.map((a) => a.finished)).then(scroll);
+}
+
+/** Scrolls the nearest ancestor that scrolls back to its top. */
+function scrollToTop(from: HTMLElement | null): void {
+  let scroller = from?.parentElement ?? null;
+  while (scroller && scroller.scrollHeight <= scroller.clientHeight) scroller = scroller.parentElement;
+  if (scroller) scroller.scrollTop = 0;
+}
+
+function StoryBody({ data, adventure }: { data: RefereeData; adventure: Adventure }) {
+  const prefix = useId();
+  const [query, setQuery] = useState('');
+  const deferred = useDeferredValue(query);
+  const words = useMemo(() => queryWords(deferred), [deferred]);
+  const wordsKey = words.join(' ');
+  const searching = words.length > 0;
+  const [open, setOpenState] = useState<OpenSections>(readOpenSections);
+  const setOpen = useCallback((kind: Kind, value: boolean) => {
+    setOpenState((current) => {
+      const next = { ...current, [kind]: value };
+      storage.write('storySections', next);
+      return next;
+    });
+  }, []);
+  // A search opens each section that has a match, so a flag found by its key is on screen. A referee can still
+  // close a section during the search. That choice lasts as long as the search words, and isn't saved.
+  const [duringSearch, setDuringSearch] = useState<{ words: string; open: Partial<Record<Kind, boolean>> }>({
+    words: '',
+    open: {},
+  });
+  const searchChoices = duringSearch.words === wordsKey ? duringSearch.open : NO_CHOICES;
+  const setSectionOpen = (kind: Kind, value: boolean) => {
+    if (searching) setDuringSearch({ words: wordsKey, open: { ...searchChoices, [kind]: value } });
+    else setOpen(kind, value);
+  };
+  const [expanded, setExpanded] = useState<Record<Kind, string[]>>(() => ({
+    quest: adventure.quests.filter((q) => data.state?.quests[q.id]?.status === 'active').map((q) => q.id),
+    flag: [],
+    gate: [],
+    trigger: [],
+  }));
+  const onQuestsChange = useCallback((value: string[]) => setExpanded((c) => ({ ...c, quest: value })), []);
+  const onFlagsChange = useCallback((value: string[]) => setExpanded((c) => ({ ...c, flag: value })), []);
+  const onGatesChange = useCallback((value: string[]) => setExpanded((c) => ({ ...c, gate: value })), []);
+  const onTriggersChange = useCallback(
+    (value: string[]) => setExpanded((c) => ({ ...c, trigger: value })),
+    [],
+  );
+  // The part a link asked for, until it is on screen. `followed` counts links, so following the same one twice
+  // still runs the effect that brings it into view.
+  const pending = useRef<StoryTarget | null>(null);
+  const [followed, setFollowed] = useState(0);
+
+  // Each game update hands over new objects, so the lists below take these, which keep their identity until their
+  // content changes.
+  const ctx = useSame(data.ctx);
+  const questStates = useSame(data.state?.quests ?? NO_QUESTS);
+  const flagValues = useSame(data.state?.flags ?? NO_FLAGS);
+  const fired = useSame(data.state?.fired_triggers ?? NO_FIRED);
+  const members = useSame(data.state?.party.members ?? NO_MEMBERS);
+  const doors = useSame(data.record?.doors ?? NO_DOORS);
+
+  const gates = useMemo(() => adventureGates(adventure), [adventure]);
+  const keys = useSame(useMemo(() => knownFlagKeys(flagValues, adventure), [flagValues, adventure]));
+  const flags = useMemo(() => flagCatalog(adventure, gates, keys), [adventure, gates, keys]);
+  const matches = useSearch(adventure, flags, gates, ctx);
+
+  const shownQuests = useSameItems(
+    useMemo(
+      () => adventure.quests.filter((q) => matches({ kind: 'quest', id: q.id }, words)),
+      [adventure, matches, words],
+    ),
+  );
+  const shownFlags = useSameItems(
+    useMemo(() => flags.filter((f) => matches({ kind: 'flag', id: f.key }, words)), [flags, matches, words]),
+  );
+  const shownGates = useSameItems(
+    useMemo(() => gates.filter((g) => matches({ kind: 'gate', id: g.id }, words)), [gates, matches, words]),
+  );
+  const shownTriggers = useSameItems(
+    useMemo(
+      () => adventure.triggers.filter((t) => matches({ kind: 'trigger', id: t.id }, words)),
+      [adventure, matches, words],
+    ),
+  );
+  const sectionOpen = (kind: Kind, matched: number): boolean =>
+    searching ? (searchChoices[kind] ?? (open[kind] || matched > 0)) : open[kind];
+
+  const anchor = useCallback((target: StoryTarget) => `${prefix}-${target.kind}-${target.id}`, [prefix]);
+  const focusHeader = useCallback(
+    (target: StoryTarget) => {
+      document.getElementById(anchor(target))?.closest('button')?.focus();
+    },
+    [anchor],
+  );
+  const go = useCallback(
+    (target: StoryTarget) => {
+      if (!matches(target, queryWords(query))) setQuery('');
+      setOpen(target.kind, true);
+      setDuringSearch((current) => ({
+        ...current,
+        open: { ...current.open, [target.kind]: true },
+      }));
+      setExpanded((current) =>
+        current[target.kind].includes(target.id)
+          ? current
+          : { ...current, [target.kind]: [...current[target.kind], target.id] },
+      );
+      pending.current = target;
+      setFollowed((n) => n + 1);
+    },
+    [matches, query, setOpen],
+  );
+
+  // Once the target is on screen, move focus to its header, and bring the header to the top when what is opening
+  // has stopped moving.
+  const storyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const target = pending.current;
+    if (target === null) return;
+    const title = document.getElementById(anchor(target));
+    const button = title?.closest('button');
+    if (!button) return;
+    button.focus({ preventScroll: true });
+    scrollWhenSettled(storyRef.current, button.parentElement ?? button);
+    pending.current = null;
+  }, [followed, anchor, deferred, expanded, open, duringSearch]);
+
+  // A new search starts its results at the top of the tab, so a match is on screen without scrolling.
+  const searched = useRef(deferred);
+  useEffect(() => {
+    if (searched.current === deferred) return;
+    searched.current = deferred;
+    scrollToTop(storyRef.current);
+  }, [deferred]);
+
+  const links = useMemo(() => ({ go, anchor, focusHeader }), [go, anchor, focusHeader]);
+
+  return (
+    <DataContext.Provider value={data}>
+      <LinksContext.Provider value={links}>
+        <div ref={storyRef} className={styles.story}>
+          <div className={styles.storySearch}>
+            <SearchInput
+              value={query}
+              onValueChange={setQuery}
+              placeholder="Search names, flags, and text"
+              aria-label="Search quests, flags, gates, and triggers"
+            />
+          </div>
+          <Panel
+            title="Quests"
+            meta={countMeta(shownQuests.length, adventure.quests.length, searching)}
+            collapsible
+            headingLevel={3}
+            open={sectionOpen('quest', shownQuests.length)}
+            onOpenChange={(value) => setSectionOpen('quest', value)}
+          >
+            <Quests
+              adventure={adventure}
+              states={questStates}
+              ctx={ctx}
+              sheets={members}
+              shown={shownQuests}
+              expanded={expanded.quest}
+              onExpandedChange={onQuestsChange}
+            />
+          </Panel>
+          <Panel
+            title="Flags"
+            meta={countMeta(shownFlags.length, flags.length, searching)}
+            collapsible
+            headingLevel={3}
+            open={sectionOpen('flag', shownFlags.length)}
+            onOpenChange={(value) => setSectionOpen('flag', value)}
+          >
+            <Flags
+              adventure={adventure}
+              entries={flags}
+              shown={shownFlags}
+              flags={flagValues}
+              expanded={expanded.flag}
+              onExpandedChange={onFlagsChange}
+            />
+          </Panel>
+          <Panel
+            title="Gates"
+            meta={countMeta(shownGates.length, gates.length, searching)}
+            collapsible
+            headingLevel={3}
+            open={sectionOpen('gate', shownGates.length)}
+            onOpenChange={(value) => setSectionOpen('gate', value)}
+          >
+            <Gates
+              adventure={adventure}
+              gates={gates}
+              shown={shownGates}
+              doors={doors}
+              flags={flagValues}
+              ctx={ctx}
+              expanded={expanded.gate}
+              onExpandedChange={onGatesChange}
+            />
+          </Panel>
+          <Panel
+            title="Triggers"
+            meta={countMeta(shownTriggers.length, adventure.triggers.length, searching)}
+            collapsible
+            headingLevel={3}
+            open={sectionOpen('trigger', shownTriggers.length)}
+            onOpenChange={(value) => setSectionOpen('trigger', value)}
+          >
+            <Triggers
+              adventure={adventure}
+              shown={shownTriggers}
+              fired={fired}
+              ctx={ctx}
+              expanded={expanded.trigger}
+              onExpandedChange={onTriggersChange}
+            />
+          </Panel>
+        </div>
+      </LinksContext.Provider>
+    </DataContext.Provider>
+  );
+}
+
+const NO_CHOICES: Partial<Record<Kind, boolean>> = {};
+
+/** Quests, flags, gates, and triggers. */
 export function StoryState({ data }: { data: RefereeData }) {
   const adventure = data.adventure;
   if (!data.state) return null;
@@ -537,20 +1390,5 @@ export function StoryState({ data }: { data: RefereeData }) {
       );
     return <Skeleton lines={6} />;
   }
-  return (
-    <div className={styles.section}>
-      <section aria-label="Quests">
-        <SectionLabel level={3}>Quests</SectionLabel>
-        <Quests data={data} adventure={adventure} />
-      </section>
-      <section aria-label="Flags">
-        <SectionLabel level={3}>Flags</SectionLabel>
-        <Flags data={data} />
-      </section>
-      <section aria-label="Triggers">
-        <SectionLabel level={3}>Triggers</SectionLabel>
-        <Triggers data={data} adventure={adventure} />
-      </section>
-    </div>
-  );
+  return <StoryBody data={data} adventure={adventure} />;
 }

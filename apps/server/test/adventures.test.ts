@@ -35,7 +35,7 @@ describe('adventures, rules, and generators', () => {
   });
 
   it('lists built-in adventures and valid samples, and skips an invalid sample', async () => {
-    const list = await player.client.listAdventures(tableId);
+    const list = await referee.client.listAdventures(tableId);
     expect(list.items.map((item) => [item.id, item.source])).toEqual([
       ['builtin-barrow', 'builtin'],
       ['sample:crypt', 'sample'],
@@ -73,7 +73,7 @@ describe('adventures, rules, and generators', () => {
     const listing = await referee.client.uploadAdventure(tableId, upload as { kind: string });
     expect(listing).toMatchObject({ source: 'uploaded', uploaded_by: referee.id });
     expect(listing.id).toMatch(/^adv_/);
-    const list = await player.client.listAdventures(tableId);
+    const list = await referee.client.listAdventures(tableId);
     expect(list.items.at(-1)?.id).toBe(listing.id);
     // Another table can't see or play it.
     const otherTable = await referee.client.createTable({ name: 'Elsewhere' });
@@ -84,9 +84,82 @@ describe('adventures, rules, and generators', () => {
       isProblem(error, 'adventure_read_only'),
     );
     await referee.client.deleteAdventure(tableId, listing.id);
-    expect((await player.client.listAdventures(tableId)).items.map((item) => item.id)).not.toContain(
+    expect((await referee.client.listAdventures(tableId)).items.map((item) => item.id)).not.toContain(
       listing.id,
     );
+  });
+
+  it("keeps the name of an uploaded adventure out of every player's feed", async () => {
+    const secret = await sampleDocument('The Secret Vault');
+    const listing = await referee.client.uploadAdventure(tableId, secret as { kind: string });
+    const mentions = (entries: Array<Record<string, unknown>>) =>
+      JSON.stringify(entries).includes('The Secret Vault') || JSON.stringify(entries).includes(listing.id);
+    // The referee reads the notice. A player doesn't, whether the entry is new or was stored before.
+    expect(mentions((await referee.client.getFeed(tableId)).entries)).toBe(true);
+    expect(mentions((await player.client.getFeed(tableId)).entries)).toBe(false);
+    server.server.ctx.db.run(
+      `INSERT INTO feed (table_id, kind, user_id, visibility, to_json, created_at, data_json)
+       VALUES (?, 'system', ?, 'everyone', '[]', ?, ?)`,
+      tableId,
+      referee.id,
+      new Date().toISOString(),
+      JSON.stringify({
+        kind: 'system',
+        code: 'adventure_uploaded',
+        params: { adventure_id: 'adv_stored_before', name: 'The Old Secret' },
+      }),
+    );
+    expect(mentions((await player.client.getFeed(tableId)).entries)).toBe(false);
+    expect(JSON.stringify((await referee.client.getFeed(tableId)).entries)).toContain('The Old Secret');
+    expect(JSON.stringify((await player.client.getFeed(tableId, { after: 0 })).entries)).not.toContain(
+      'Old Secret',
+    );
+    await referee.client.deleteAdventure(tableId, listing.id);
+  });
+
+  it('sends a player none of the adventures before a game starts, and a referee all of them', async () => {
+    const forPlayer = await player.client.listAdventures(tableId);
+    expect(forPlayer.items).toEqual([]);
+    const forReferee = await referee.client.listAdventures(tableId);
+    const barrow = forReferee.items.find((item) => item.id === 'builtin-barrow');
+    expect(barrow?.info).toMatchObject({
+      description: 'A plundered barrow outside town, and the idol the temple wants back.',
+      hooks: ["The temple pays 200 gp for the Jade Idol's return."],
+      town: { name: 'Threshold' },
+      dungeons: [{ id: 'barrow', name: 'The Barrow' }],
+    });
+    expect(forReferee.items.map((item) => item.id)).toEqual(['builtin-barrow', 'sample:crypt']);
+  });
+
+  it('sends a player only what play reads from the adventure being played', async () => {
+    const character = await createCharacter(player, 'Reader');
+    await player.client.addToRoster(tableId, character.id);
+    await referee.client.startGame(tableId, { adventure_id: 'builtin-barrow' });
+    const forPlayer = await player.client.listAdventures(tableId);
+    expect(forPlayer.items.map((item) => item.id)).toEqual(['builtin-barrow']);
+    const [listing] = forPlayer.items;
+    expect(listing?.info.name).toBe(
+      (await referee.client.listAdventures(tableId)).items.find((item) => item.id === 'builtin-barrow')?.info
+        .name,
+    );
+    // The town's list of destinations and the level switcher read each dungeon's ID and name.
+    expect(listing?.info).toMatchObject({
+      description: '',
+      hooks: [],
+      party: null,
+      town: { name: '', description: '' },
+      dungeons: [{ id: 'barrow', name: 'The Barrow' }],
+    });
+    expect(listing?.uploaded_by).toBeNull();
+    const text = JSON.stringify(forPlayer);
+    for (const secret of ['plundered barrow', 'temple pays', 'Threshold']) expect(text).not.toContain(secret);
+    // The referee's answer is the whole list, whatever the game.
+    const forReferee = await referee.client.listAdventures(tableId);
+    expect(forReferee.items.map((item) => item.id)).toEqual(['builtin-barrow', 'sample:crypt']);
+    expect(forReferee.items[0]?.info.description).toContain('plundered barrow');
+    expect(forReferee.items[0]?.info.hooks).toHaveLength(1);
+    await referee.client.endGame(tableId);
+    expect((await player.client.listAdventures(tableId)).items).toEqual([]);
   });
 
   it('proxies the rules with caching headers and revalidation', async () => {

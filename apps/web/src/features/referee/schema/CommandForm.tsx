@@ -40,6 +40,11 @@ export interface CommandFormProps {
   /** Content between the fields and the send button, such as a note about the command. */
   children?: ReactNode;
   onAccepted?: () => void;
+  /**
+   * Sends through a command hook the caller owns, so the caller shows one outcome for this form and its other
+   * controls. The form then shows no outcome of its own.
+   */
+  command?: ReturnType<typeof useRefereeCommand>;
 }
 
 /**
@@ -116,6 +121,7 @@ export function SchemaForm({
   resetOnAccept = false,
   children,
   onAccepted,
+  command,
 }: CommandFormProps & { schema: JsonSchema }) {
   const data = useRefereeData();
   const { available, reason } = useCommandReason(commandType);
@@ -123,7 +129,8 @@ export function SchemaForm({
   const [values, setValues] = useState(() => startValues(fields, initial));
   const [showErrors, setShowErrors] = useState(false);
   const [extraErrors, setExtraErrors] = useState<FormErrors>({});
-  const { run, busy, outcome, clear } = useRefereeCommand();
+  const own = useRefereeCommand();
+  const { run, busy, outcome, clear } = command ?? own;
 
   const merged = useMemo(() => ({ ...values, ...fixed }), [values, fixed]);
   const errors = useMemo(
@@ -148,8 +155,8 @@ export function SchemaForm({
   }, [hide, fixed, showSource]);
 
   const env: FormEnv = useMemo(
-    () => ({ commandType, data, errors, showErrors, setExtraError }),
-    [commandType, data, errors, showErrors, setExtraError],
+    () => ({ commandType, data, errors, showErrors, setExtraError, fixed: fixed ?? {} }),
+    [commandType, data, errors, showErrors, setExtraError, fixed],
   );
 
   const info = commandInfo(commandType);
@@ -207,7 +214,7 @@ export function SchemaForm({
           </Button>
           {reason !== null && <span className={styles.muted}>{reason}</span>}
         </div>
-        <CommandOutcome outcome={outcome} onDismiss={clear} />
+        {!command && <CommandOutcome outcome={outcome} onDismiss={clear} />}
       </form>
     </FormEnvContext.Provider>
   );

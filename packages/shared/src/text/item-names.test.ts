@@ -285,7 +285,7 @@ describe("a valuable's own name and phrase", () => {
 
   describe('the fallback for entries stored before osrlib 2.10.0', () => {
     // These entries record a name and no phrase, so the text words the name itself with the stand-in rules.
-    it('words a recorded name with an article, and a possessive with the', () => {
+    it('words a recorded name with an article, and a capitalized possessive as written', () => {
       const ctx = extendContextWithEntryNames(emptyContext(), {
         items: {
           'valuable-0001': 'Silver altar candlestick',
@@ -295,7 +295,7 @@ describe("a valuable's own name and phrase", () => {
       });
       expect(itemName('valuable-0001', ctx)).toBe('a silver altar candlestick');
       expect(itemName('valuable-0002', ctx)).toBe('a gem');
-      expect(itemName('valuable-0003', ctx)).toBe("the prior's chain of office");
+      expect(itemName('valuable-0003', ctx)).toBe("Prior's chain of office");
       expect(ctx.valuablePhrases).toBeUndefined();
     });
 
@@ -317,15 +317,15 @@ describe("a valuable's own name and phrase", () => {
       Moonstone: 'a moonstone',
       'Pair of gilt psalter covers': 'a pair of gilt psalter covers',
       Bloodstone: 'a bloodstone',
-      "Abbot's gold ring": "the abbot's gold ring",
+      "Abbot's gold ring": "Abbot's gold ring",
       Sapphire: 'a sapphire',
       'Silver chalice': 'a silver chalice',
       Garnet: 'a garnet',
       Topaz: 'a topaz',
-      "Prior's chain of office": "the prior's chain of office",
+      "Prior's chain of office": "Prior's chain of office",
       'Silver brooch': 'a silver brooch',
       'Piece of amber': 'a piece of amber',
-      "Prior's iron key": "the prior's iron key",
+      "Prior's iron key": "Prior's iron key",
       'Hand of Saint Corvane': 'the Hand of Saint Corvane',
       'Tongue of Mercy': 'the Tongue of Mercy',
       "Miller Aske's strongbox": "Miller Aske's strongbox",
@@ -336,6 +336,6 @@ describe("a valuable's own name and phrase", () => {
       const ctx = extendContextWithNames(emptyContext(), { 'valuable-0001': name });
       expect(itemName('valuable-0001', ctx), name).toBe(phrase);
     }
-    expect(itemPhrase(itemNounFromName("Prior's iron key"), 2)).toBe("2 prior's iron keys");
+    expect(itemPhrase(itemNounFromName("Prior's iron key"), 2)).toBe("2 Prior's iron keys");
   });
 });

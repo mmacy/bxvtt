@@ -78,6 +78,45 @@ export function placeInSentence(name: string): string {
   return `the ${otherCapitals ? trimmed : lowerFirst(trimmed)}`;
 }
 
+const LEADING_AREA_KEY = /^\d+[a-zA-Z]?[.):]\s+(?=\S)/;
+const TRAILING_AREA_KEY = /(?<=\S)\s+\(\d+[a-zA-Z]?\)$/;
+
+/**
+ * An area's name without the key number that a printed adventure puts beside it: `4. Old kitchen` gives `Old
+ * kitchen`, `11a. Crypt` gives `Crypt`, and `Guard post (5)` gives `Guard post`. The number means something only
+ * beside the printed map, so a sentence leaves it out. A name that is only a key, such as `12.`, comes back as
+ * written.
+ */
+export function stripAreaKey(name: string): string {
+  return name.trim().replace(LEADING_AREA_KEY, '').replace(TRAILING_AREA_KEY, '');
+}
+
+/**
+ * An area's name as it reads after a word such as "enters", with its key number left out:
+ * `4. Old kitchen` gives `the old kitchen`, and `11a. Drain Folk warren` gives `the Drain Folk warren`. The rest
+ * follows {@link placeInSentence}.
+ */
+export function areaPlace(name: string): string {
+  return onlyAreaKey(name) ?? placeInSentence(stripAreaKey(name));
+}
+
+/**
+ * A name that is only a key, such as `12.`, `4a`, or `(5)`, as it reads inside a sentence: as written, without the period
+ * that would double the sentence's own. Any other name gives `null`.
+ */
+export function onlyAreaKey(name: string): string | null {
+  const trimmed = name.trim();
+  return /^(?:\(\d+[a-zA-Z]?\)|\d+[a-zA-Z]?[.):]?)$/.test(trimmed) ? trimmed.replace(/\.$/, '') : null;
+}
+
+/**
+ * An area's name for the end of a sentence or a detail line, without its key number: `4. Old kitchen` gives `Old
+ * kitchen`, and a name that is only a key, such as `12.`, gives `12`, so the sentence's period doesn't double.
+ */
+export function areaNameInSentence(name: string): string {
+  return onlyAreaKey(name) ?? stripAreaKey(name);
+}
+
 /**
  * A class name as it reads in the middle of a sentence, such as "a level 3 fighter". The class name's head is its
  * words before a linking word such as "of", as in {@link placeInSentence}. When another word of the head is

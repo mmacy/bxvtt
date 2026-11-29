@@ -61,7 +61,7 @@ describe('after the game ends', () => {
     api.sendCommand.mockResolvedValue(commandResult(snapshot));
     const { user } = renderWithTable(<RefereePanel />, { snapshot, api });
     expect(await screen.findByText('The party has fallen, so the game is over.')).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: 'Quests, flags, and triggers' }));
+    await user.click(screen.getByRole('tab', { name: 'Quests, flags, gates, and triggers' }));
     await user.click((await screen.findAllByRole('button', { name: 'Complete quest' }))[0] as HTMLElement);
     expect(await screen.findByRole('alertdialog', { name: 'The game is over' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));

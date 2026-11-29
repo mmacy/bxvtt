@@ -189,6 +189,7 @@ Put help in visible text instead of a tooltip when any of these is true:
 | `KitProvider` | Root provider for motion preference, tooltip timing, and `Toaster`. | `components/KitProvider.tsx` |
 | `Button`, `IconButton` | Primary, secondary, ghost, and danger buttons in `sm`/`md`/`lg` with `loading`, `asChild`, `shortcut`, and hover help (`tooltip`, `disabledReason`, `tooltipSide`). | `components/Button.tsx` |
 | `Link`, `LinkButton` | Anchor link and button-styled-as-link (`inline` or `quiet` tone) for opening drawers such as compendium entries. | `components/Link.tsx` |
+| `Literal` | An authored string that someone may type back, such as a flag key or value, shown exactly as written in the numeric face on a sunken ground. With `onClick`, a `LinkButton` with the same look. | `components/Literal.tsx` |
 | `Kbd`, `ariaKeyShortcuts`, `KbdControlScope` | Keycap badge and `aria-keyshortcuts` formatter. | `components/Kbd.tsx` |
 
 ### Form controls
@@ -217,7 +218,7 @@ Put help in visible text instead of a tooltip when any of these is true:
 | `Spinner`, `Skeleton`, `ProgressBar`, `Banner`, `EmptyState`, `ErrorBoundary`, `ErrorFallback` | Loading states, callouts (including referee tone), empty placeholders, and stack-trace-free crash boundary. A warning or danger `Banner` is an alert by default. Pass `announce="status"` or `announce="none"` for one that appears each time a view opens, such as a forecast. | `components/Spinner.tsx`, `Feedback.tsx`, `ErrorBoundary.tsx` |
 | `TokenPortrait`, `tokenIdentity`, `StatBox`, `formatModifier`, `HpBar`, `AcShield`, `CoinPurse`, `ConditionChip` | Round character / square monster tokens, ability boxes, trailing-damage HP bar, AC shield, copy-clean coin display, and condition chips. | `game/` |
 | `Die`, `DiceRoll`, `formatDiceFormula`, `DICE_ROLL_MAX_MS` | SVG polyhedral faces (`d4`-`d100`) and `<1.2s` server-result roll playback. | `dice/` |
-| `TableLayout`, `TableTopBar`, `ModeBadge`, `GameClock`, `ToolRail`, `ToolRailButton`, `ToolRailDivider`, `ActionBar`, `ActionBarItem`, `ActionBarDivider`, `ActionBarMenu`, `Dock`, `PageLayout`, `Wordmark`, `WordmarkMark` | Play screen frame (collapsing dock to drawer below `1100px`, progressive overflow on `ActionBar`), page frame, and wordmark. | `layout/` |
+| `TableLayout`, `TableTopBar`, `ModeBadge`, `GameClock`, `ToolRail`, `ToolRailButton`, `ToolRailDivider`, `ActionBar`, `ActionBarItem`, `ActionBarDivider`, `ActionBarMenu`, `Dock`, `useCloseDock`, `PageLayout`, `Wordmark`, `WordmarkMark` | Play screen frame (collapsing dock to drawer below `1100px`, progressive overflow on `ActionBar`), page frame, and wordmark. `useCloseDock` closes the drawer from a dock control that acts on the stage behind it. | `layout/` |
 
 ## Tests
 

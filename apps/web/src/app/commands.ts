@@ -18,7 +18,7 @@ import type {
 import { commandInfo, describeRejection, describeRejections, type TextContext } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from '@/ui';
-import { describeProblem, getApi, hasOwnScreen, type ProblemMessage } from './api';
+import { describeProblem, getApi, hasOwnScreen, underTitle, type ProblemMessage } from './api';
 import { toParamMap } from './params';
 import { canSendCommand } from './permissions';
 import { useTableStore, useTableStoreApi } from './table/context';
@@ -619,7 +619,7 @@ export function useApiAction(): {
           // A refused document has its own sentence, and the title above it would only repeat it.
           const repeats = options.errorTitle === undefined || problem.engineDetail !== undefined;
           toast.error(options.errorTitle ?? problem.title, {
-            description: repeats ? problem.detail : `${problem.title}. ${problem.detail}`,
+            description: repeats ? problem.detail : underTitle(problem),
             id: `problem-${problem.code}`,
           });
         }

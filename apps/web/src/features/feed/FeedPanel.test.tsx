@@ -144,7 +144,7 @@ describe('FeedPanel', () => {
 
   it('shows referee events only to a referee with the lens on', () => {
     const referee = fixtureSnapshot('exploring', 'referee');
-    const hidden = /trigger fires/;
+    const hidden = /^Trigger fired: /;
     const lensOn = renderWithTable(<FeedPanel />, { snapshot: referee });
     expect(screen.getByText(hidden)).toBeInTheDocument();
     lensOn.unmount();

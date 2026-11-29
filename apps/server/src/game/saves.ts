@@ -1,4 +1,4 @@
-import { countedLabel, joinList, nameInSentence } from '@bxvtt/shared/text';
+import { countedGroups, joinList, nameInSentence } from '@bxvtt/shared/text';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { SaveInfo, SessionInfo } from '@bxvtt/shared/bxapi';
@@ -74,7 +74,15 @@ export function autosaveLabel(
     } else {
       // An encounter isn't a battle yet: the party may talk, wait, or slip away.
       const groups = (after.encounter?.groups ?? []).filter((group) => group.count > 0);
-      const met = joinList(groups.map((group) => countedLabel(group.label, group.label_plural, group.count)));
+      const met = joinList(
+        countedGroups(
+          groups.map((group) => ({
+            label: group.label,
+            labelPlural: group.label_plural,
+            count: group.count,
+          })),
+        ),
+      );
       label = `Met ${met === '' ? 'monsters' : met}${where}`;
     }
   }

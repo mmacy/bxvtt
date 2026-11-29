@@ -10,6 +10,7 @@ import {
   magicItemTemplateName,
   prettifyId,
   resolveItemNoun,
+  triggerTitle,
   type TextContext,
 } from '@bxvtt/shared/text';
 import type { FullCatalog } from '@bxvtt/shared/protocol';
@@ -511,9 +512,9 @@ export function TriggerPicker({
   const ctx = useTextContext();
   const options = (adventure?.triggers ?? []).map((trigger) => ({
     value: trigger.id,
-    label: patternText(trigger.when, ctx, adventure),
-    description: fired.includes(trigger.id) ? 'Fired' : 'Not fired',
-    keywords: [trigger.id],
+    label: triggerTitle(trigger),
+    description: fired.includes(trigger.id) ? 'Fired' : 'Waiting',
+    keywords: [trigger.id, patternText(trigger.when, ctx, adventure)],
   }));
   return (
     <Combobox
