@@ -12,6 +12,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  useCloseDock,
   type IconName,
 } from '@/ui';
 import { DetailsProvider, IdMark, useDetails } from './details';
@@ -55,9 +56,9 @@ const SECTIONS: ReadonlyArray<{
   {
     value: 'story',
     label: 'Story',
-    title: 'Quests, flags, and triggers',
+    title: 'Quests, flags, gates, and triggers',
     icon: 'flag',
-    tooltip: 'Show quests, flags, and triggers',
+    tooltip: 'Show quests, flags, gates, and triggers',
   },
   {
     value: 'key',
@@ -111,6 +112,7 @@ function useWidth(ref: RefObject<HTMLElement | null>): number {
 /** Where the party is and what time it is, always in view. */
 function StatusStrip({ data }: { data: RefereeData }) {
   const requestFocus = useMapBus((s) => s.requestFocus);
+  const closeDock = useCloseDock();
   const { state, here, place, ctx } = data;
   const { showIds, setShowIds } = useDetails();
   if (!state) return null;
@@ -148,7 +150,10 @@ function StatusStrip({ data }: { data: RefereeData }) {
             label="Center map on party"
             size="sm"
             variant="ghost"
-            onClick={() => requestFocus({ kind: 'party' })}
+            onClick={() => {
+              requestFocus({ kind: 'party' });
+              closeDock();
+            }}
           />
         )}
       </div>

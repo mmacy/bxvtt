@@ -23,7 +23,7 @@ export const DOOR_PROMPT =
 export const REFEREE_SECTIONS = {
   now: 'Current location',
   actions: 'Quick actions',
-  story: 'Quests, flags, and triggers',
+  story: 'Quests, flags, gates, and triggers',
   key: 'Adventure key',
   tables: 'Generators',
   log: 'Referee log',

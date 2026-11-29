@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { getApi, useApiAction, useIsReferee, useTableDetail, useTableStoreApi } from '@/app';
+import { getApi, underTitle, useApiAction, useIsReferee, useTableDetail, useTableStoreApi } from '@/app';
 import { Checkbox, ConfirmDialog, Field, NumberInput, Select, Skeleton, Switch, cx, toast } from '@/ui';
 import {
   RULES_FOR_PLAY,
@@ -55,9 +55,7 @@ function useRulesUpdate() {
     const { problem } = result;
     toast.error("Couldn't change the rules", {
       description:
-        problem.code === 'validation_error'
-          ? 'Reload the page and try again.'
-          : `${problem.title}. ${problem.detail}`,
+        problem.code === 'validation_error' ? 'Reload the page and try again.' : underTitle(problem),
       id: `problem-${problem.code}`,
     });
     return false;

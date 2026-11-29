@@ -1,0 +1,371 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import bell from '../../../../../../adventures/the-drowned-bell.json';
+import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { renderWithTable } from '@/app/testing/renderWithTable';
+import { RefereePanel } from '../RefereePanel';
+import { commandResult, refereeApi } from '../testing/helpers';
+
+const STORY = 'Quests, flags, gates, and triggers';
+
+function snapshotWith(flags: Record<string, unknown> = {}) {
+  const snapshot = fixtureSnapshot('exploring', 'referee');
+  if (!snapshot.game?.referee) throw new Error('The fixture has no referee state.');
+  snapshot.game.referee.flags = flags as never;
+  return snapshot;
+}
+
+let documents = 0;
+
+async function openStory(flags: Record<string, unknown> = {}, document?: Record<string, unknown>) {
+  const api = refereeApi();
+  if (document) api.getAdventureDocument.mockResolvedValue(document);
+  const snapshot = snapshotWith(flags);
+  // The client keeps one adventure document per game, so a test with its own document plays its own game.
+  if (document && snapshot.game)
+    snapshot.game.session_id = `${snapshot.game.session_id}-own-document-${(documents += 1)}`;
+  api.sendCommand.mockResolvedValue(commandResult(snapshot));
+  const rendered = renderWithTable(<RefereePanel />, { snapshot, api });
+  await rendered.user.click(screen.getByRole('tab', { name: STORY }));
+  const panel = await screen.findByRole('tabpanel', { name: STORY });
+  await within(panel).findByRole('heading', { name: 'Triggers' });
+  return { ...rendered, api, panel };
+}
+
+function section(panel: HTMLElement, name: string): HTMLElement {
+  const heading = within(panel).getByRole('heading', { name, level: 3 });
+  const found = heading.closest('section');
+  if (!found) throw new Error(`no section ${name}`);
+  return found;
+}
+
+/** The accordion header buttons of a section, by their accessible names. */
+function headers(region: HTMLElement): string[] {
+  return within(region)
+    .getAllByRole('button', { expanded: false })
+    .filter((b) => b.closest('h3') !== null && b.closest('h3') !== region.querySelector('h3'))
+    .map((b) => b.textContent ?? '');
+}
+
+/** The bell's document with triggers added, each watching a flag. */
+function withTriggers(
+  triggers: Array<{
+    id: string;
+    when: Record<string, unknown>;
+    consequences?: Array<Record<string, unknown>>;
+  }>,
+): Record<string, unknown> {
+  const document = structuredClone(bell.payload) as unknown as { triggers: unknown[] };
+  for (const trigger of triggers) {
+    document.triggers.push({
+      conditions: [],
+      repeatable: false,
+      consequences: [],
+      narrative: null,
+      ...trigger,
+    });
+  }
+  return document as unknown as Record<string, unknown>;
+}
+
+const watch = (id: string, key: string, value: unknown) => ({
+  id,
+  when: { pattern_type: 'flag_set', key, value },
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  // The open sections are saved in the browser, and one test closes a section.
+  window.localStorage.clear();
+});
+
+describe('the Story tab', () => {
+  it('lists every flag by its key with Show IDs off (issue 96)', async () => {
+    const { panel } = await openStory();
+    const flags = section(panel, 'Flags');
+    for (const key of ['priory.gashnak', 'priory.prior', 'priory.sluice', 'quest.bell']) {
+      expect(
+        within(flags).getByRole('button', { name: new RegExp(`^${key.replace('.', '\\.')}`) }),
+      ).toBeVisible();
+    }
+    expect(within(flags).getAllByText('Not set')).toHaveLength(4);
+  });
+
+  it('sets a flag to the value the adventure uses with one button, underscores and all (issue 97)', async () => {
+    const { panel, user, api } = await openStory();
+    const flags = section(panel, 'Flags');
+    await user.click(within(flags).getByRole('button', { name: /^priory\.prior/ }));
+    expect(within(flags).getByRole('heading', { name: 'Values', level: 4 })).toBeVisible();
+    expect(within(flags).getByText('laid_to_rest')).toBeVisible();
+    expect(within(flags).getByText(/Set by the trigger/)).toHaveTextContent(
+      'Set by the trigger Prior falls.',
+    );
+    await user.click(within(flags).getByRole('button', { name: 'Set priory.prior to "laid_to_rest"' }));
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        { command_type: 'set_flag', key: 'priory.prior', value: 'laid_to_rest' },
+        expect.any(Number),
+      ),
+    );
+  });
+
+  it('marks a set value that matches no value the adventure uses', async () => {
+    const { panel } = await openStory({ 'priory.prior': 'laid to rest', 'priory.gashnak': 'dead' });
+    const flags = section(panel, 'Flags');
+    const prior = within(flags).getByRole('button', { name: /^priory\.prior/ });
+    expect(prior).toHaveTextContent('laid to rest');
+    expect(within(prior).getByText('No match')).toBeVisible();
+    expect(
+      within(within(flags).getByRole('button', { name: /^priory\.gashnak/ })).queryByText('No match'),
+    ).toBeNull();
+  });
+
+  it('offers the values in every set_flag form, and fills the field with one', async () => {
+    const { panel, user } = await openStory();
+    const flags = section(panel, 'Flags');
+    await user.click(within(flags).getByRole('button', { name: /^priory\.prior/ }));
+    await user.click(within(flags).getByRole('button', { name: 'Set another value' }));
+    const values = await within(flags).findByRole('group', { name: 'Values in this adventure' });
+    await user.click(within(values).getByRole('button', { name: 'laid_to_rest' }));
+    expect(within(flags).getByRole('textbox')).toHaveValue('laid_to_rest');
+  });
+
+  it('titles each trigger by its ID in words, with what fires it under the title (issue 101)', async () => {
+    const { panel } = await openStory();
+    const triggers = section(panel, 'Triggers');
+    expect(headers(triggers).map((text) => text.split(/(?=The |Gashnak|A )/)[0])).toEqual([
+      'Landing',
+      'Drain folk talk',
+      'Gashnak falls',
+      'Bell louder',
+      'Sluice runs',
+      'Hand taken',
+      'Choir toll',
+      'Prior falls',
+    ]);
+  });
+
+  it('shows the guidance an author wrote for a trigger, with its line breaks (issue 98)', async () => {
+    const document = structuredClone(bell.payload) as unknown as {
+      triggers: Array<{ id: string; narrative: Record<string, string> | null }>;
+    };
+    const choir = document.triggers.find((t) => t.id === 'choir_toll');
+    if (!choir?.narrative) throw new Error('no choir toll');
+    choir.narrative.guidance = 'Keep the bell quiet.\nLet the players hear it once.';
+    const { panel, user } = await openStory({}, document as unknown as Record<string, unknown>);
+    const triggers = section(panel, 'Triggers');
+    await user.click(within(triggers).getByRole('button', { name: /^Choir toll/ }));
+    expect(within(triggers).getByRole('heading', { name: 'Guidance', level: 5 })).toBeVisible();
+    expect(within(triggers).getByText(/Keep the bell quiet/).textContent).toBe(
+      'Keep the bell quiet.\nLet the players hear it once.',
+    );
+    expect(within(triggers).getByRole('heading', { name: 'When it fires', level: 5 })).toBeVisible();
+    expect(within(triggers).queryByText('For you')).toBeNull();
+  });
+
+  it('clamps a long text with Show more, and Collapse closes it again', async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(160);
+    const { panel, user } = await openStory();
+    const triggers = section(panel, 'Triggers');
+    await user.click(within(triggers).getByRole('button', { name: /^Choir toll/ }));
+    const more = within(triggers).getByRole('button', { name: 'Show more' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    const controlled = document.getElementById(more.getAttribute('aria-controls') ?? '');
+    expect(controlled).toHaveTextContent(/Each time the party crosses the choir/);
+    await user.click(more);
+    expect(within(triggers).getByRole('button', { name: 'Collapse' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  });
+
+  it('fires a trigger by hand from the list, and Mark fired records it without running it', async () => {
+    const { panel, user, api } = await openStory();
+    const triggers = section(panel, 'Triggers');
+    await user.click(within(triggers).getByRole('button', { name: /^Choir toll/ }));
+    expect(within(triggers).getByRole('button', { name: 'Fire trigger' })).toBeVisible();
+    expect(within(triggers).getByText('Applies what the trigger does and marks it fired.')).toBeVisible();
+    const mark = within(triggers).getByRole('button', { name: 'Mark fired' });
+    expect(mark).toHaveAccessibleDescription('Record it as fired without running what it does');
+    await user.click(mark);
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        { command_type: 'mark_trigger_fired', trigger_id: 'choir_toll' },
+        expect.any(Number),
+      ),
+    );
+    // A trigger that fires once and has fired shows its badge and no buttons.
+    await user.click(within(triggers).getByRole('button', { name: /^Landing/ }));
+    const landing = within(triggers)
+      .getByRole('button', { name: /^Landing/ })
+      .closest('[data-state]');
+    expect(
+      landing && within(landing as HTMLElement).queryByRole('button', { name: 'Mark fired' }),
+    ).toBeNull();
+    expect(screen.queryByText('Already fired')).toBeNull();
+  });
+
+  it('finds a flag with what uses it, and counts each section', async () => {
+    const { panel, user } = await openStory();
+    await user.type(
+      within(panel).getByRole('searchbox', { name: 'Search quests, flags, gates, and triggers' }),
+      'priory.sluice',
+    );
+    await waitFor(() => expect(within(section(panel, 'Flags')).getByText('1 of 4')).toBeVisible());
+    expect(within(section(panel, 'Triggers')).getByText('1 of 8')).toBeVisible();
+    expect(within(section(panel, 'Gates')).getByText('1 of 3')).toBeVisible();
+    expect(within(section(panel, 'Quests')).getByText('No matching quests.')).toBeVisible();
+    expect(within(section(panel, 'Triggers')).getByRole('button', { name: /^Sluice runs/ })).toBeVisible();
+    expect(
+      within(section(panel, 'Gates')).getByRole('button', { name: /^Stairs down in the flooded stair/ }),
+    ).toBeVisible();
+  });
+
+  it('follows a flag key from a trigger to the flag, and moves focus to its header', async () => {
+    const { panel, user } = await openStory();
+    const triggers = section(panel, 'Triggers');
+    await user.click(within(triggers).getByRole('button', { name: /^Sluice runs/ }));
+    const then = within(triggers).getByRole('heading', { name: 'Then', level: 5 })
+      .parentElement as HTMLElement;
+    await user.click(within(then).getByRole('button', { name: 'priory.sluice' }));
+    const header = within(section(panel, 'Flags')).getByRole('button', { name: /^priory\.sluice/ });
+    await waitFor(() => expect(header).toHaveFocus());
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('lists the gates by where they are, and sets the flag a gate needs', async () => {
+    const { panel, user, api } = await openStory();
+    const gates = section(panel, 'Gates');
+    expect(headers(gates).map((text) => text.replace(/Level.*$/, ''))).toEqual([
+      'Door to the chapel of Saint Corvane',
+      "Door to the prior's study",
+      'Stairs down in the flooded stair',
+    ]);
+    await user.click(within(gates).getByRole('button', { name: /^Stairs down in the flooded stair/ }));
+    expect(within(gates).getByText('Now: not set.')).toBeVisible();
+    expect(within(gates).getByText('Refusal')).toBeVisible();
+    await user.click(within(gates).getByRole('button', { name: 'Set priory.sluice to "open"' }));
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        { command_type: 'set_flag', key: 'priory.sluice', value: 'open' },
+        expect.any(Number),
+      ),
+    );
+  });
+
+  it('tells 3 from "3", true, and empty text in the values and in the form (issue 97)', async () => {
+    const document = withTriggers([
+      watch('rev_true', 'rev.k', true),
+      watch('rev_number', 'rev.k', 3),
+      watch('rev_text', 'rev.k', '3'),
+      watch('rev_empty', 'rev.k', ''),
+    ]);
+    const { panel, user, api } = await openStory({}, document);
+    const flags = section(panel, 'Flags');
+    await user.click(within(flags).getByRole('button', { name: /^rev\.k/ }));
+    const values = flags;
+    expect(within(values).getByText('(empty text)')).toBeVisible();
+    expect(within(values).getByText('(number)')).toBeVisible();
+    expect(within(values).getByText('(text)')).toBeVisible();
+    const sent = async (name: string) => {
+      api.sendCommand.mockClear();
+      await user.click(within(flags).getByRole('button', { name }));
+      await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
+      return api.sendCommand.mock.calls[0]?.[1];
+    };
+    expect(await sent('Set rev.k to 3')).toMatchObject({ key: 'rev.k', value: 3 });
+    expect(await sent('Set rev.k to "3"')).toMatchObject({ key: 'rev.k', value: '3' });
+    expect(await sent('Set rev.k to ""')).toMatchObject({ key: 'rev.k', value: '' });
+    expect(await sent('Set rev.k to true')).toMatchObject({ key: 'rev.k', value: true });
+
+    await user.click(within(flags).getByRole('button', { name: 'Set another value' }));
+    const group = await within(flags).findByRole('group', { name: 'Values in this adventure' });
+    const names = within(group)
+      .getAllByRole('button')
+      .map((b) => b.textContent?.trim());
+    expect(names).toEqual(['(empty text)', '3 (number)', '3 (text)', 'true']);
+    // The values sit under the Value field and above its hint.
+    const hint = within(flags).getByText('A word, a number, or true or false.');
+    expect(group.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('opens a section that holds a match, and lets the referee close it during the search (issue 96)', async () => {
+    const { panel, user } = await openStory();
+    const flagsHeading = within(panel).getByRole('heading', { name: 'Flags', level: 3 });
+    await user.click(within(flagsHeading).getByRole('button'));
+    expect(within(section(panel, 'Flags')).queryByRole('button', { name: /^priory\.sluice/ })).toBeNull();
+    const search = within(panel).getByRole('searchbox', {
+      name: 'Search quests, flags, gates, and triggers',
+    });
+    await user.type(search, 'priory.sluice');
+    expect(
+      await within(section(panel, 'Flags')).findByRole('button', { name: /^priory\.sluice/ }),
+    ).toBeVisible();
+    await user.click(within(flagsHeading).getByRole('button'));
+    expect(within(section(panel, 'Flags')).queryByRole('button', { name: /^priory\.sluice/ })).toBeNull();
+    // Clearing the search puts the section back as the referee had left it before the search: closed.
+    await user.clear(search);
+    await waitFor(() =>
+      expect(within(flagsHeading).getByRole('button')).toHaveAttribute('aria-expanded', 'false'),
+    );
+  });
+
+  it('moves focus to the first use that Show more reveals', async () => {
+    const document = withTriggers(
+      Array.from({ length: 7 }, (_, i) => watch(`rev_watch_${i}`, 'rev.many', 'x')),
+    );
+    const { panel, user } = await openStory({}, document);
+    const flags = section(panel, 'Flags');
+    await user.click(within(flags).getByRole('button', { name: /^rev\.many/ }));
+    const more = within(flags).getByRole('button', { name: 'Show 2 more' });
+    more.focus();
+    await user.keyboard('{Enter}');
+    expect(within(flags).queryByRole('button', { name: 'Show 2 more' })).toBeNull();
+    const revealed = within(flags).getByRole('button', { name: 'Rev watch 5' });
+    await waitFor(() => expect(revealed).toHaveFocus());
+  });
+
+  it('tells two triggers apart when their titles read alike', async () => {
+    const document = withTriggers([watch('dup_x', 'rev.d', 'one'), watch('dup.x', 'rev.d', 'one')]);
+    const { panel, user } = await openStory({}, document);
+    const triggers = section(panel, 'Triggers');
+    expect(within(triggers).getByRole('button', { name: /^Dup x \(dup_x\)/ })).toBeVisible();
+    expect(within(triggers).getByRole('button', { name: /^Dup x \(dup\.x\)/ })).toBeVisible();
+    const flags = section(panel, 'Flags');
+    await user.click(within(flags).getByRole('button', { name: /^rev\.d/ }));
+    const uses = within(flags)
+      .getAllByRole('listitem')
+      .map((li) => li.textContent)
+      .filter((text) => text?.startsWith('Fires the trigger'));
+    expect(uses).toEqual(['Fires the trigger Dup x (dup_x).', 'Fires the trigger Dup x (dup.x).']);
+  });
+
+  it('keeps focus on a button while its command runs, and moves it to the trigger once the trigger has fired', async () => {
+    const { panel, user, api } = await openStory();
+    const triggers = section(panel, 'Triggers');
+    const header = within(triggers).getByRole('button', { name: /^Bell louder/ });
+    await user.click(header);
+    let finish: (value: ReturnType<typeof commandResult>) => void = () => {};
+    api.sendCommand.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const mark = within(triggers).getByRole('button', { name: 'Mark fired' });
+    mark.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(mark).toHaveAttribute('aria-busy', 'true'));
+    expect(mark).not.toBeDisabled();
+    expect(mark).toHaveFocus();
+    const fired = fixtureSnapshot('exploring', 'referee');
+    if (!fired.game?.referee) throw new Error('The fixture has no referee state.');
+    fired.game.referee.fired_triggers = ['bell_louder'];
+    finish(commandResult(fired));
+    await waitFor(() => expect(within(triggers).queryByRole('button', { name: 'Mark fired' })).toBeNull());
+    await waitFor(() => expect(header).toHaveFocus());
+  });
+});

@@ -98,8 +98,9 @@ const listings = new Map<string, Promise<Record<string, string>>>();
 
 /**
  * The names of the dungeons of the table's adventure, by dungeon ID. A referee with the lens on reads them from
- * the adventure document. Everyone else reads them from the table's adventure list, which lists only what a
- * player may know before play, and from the dungeons the player view lists as entered.
+ * the adventure document. Everyone else reads them from the table's adventure list, which holds only the
+ * adventure being played, with its name and its dungeons' IDs and names, and from the dungeons the player view
+ * lists as entered.
  */
 export function useDungeonNames(): Record<string, string> {
   const tableId = useTableId();

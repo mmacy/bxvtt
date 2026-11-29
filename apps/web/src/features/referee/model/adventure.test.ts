@@ -16,14 +16,16 @@ import {
   type PlayRecord,
 } from './adventure';
 import {
+  clauseRich,
   clauseText,
   conditionText,
+  consequenceRich,
   consequenceText,
   encounterText,
-  flagUses,
-  flagUseTooltip,
   patternText,
+  plainText,
   trapText,
+  valuePart,
 } from './describe';
 
 const adventure = asAdventure(bell.payload as unknown as Record<string, unknown>) as Adventure;
@@ -113,8 +115,16 @@ describe('descriptions', () => {
     expect(talk && patternText(talk.when, ctx)).toBe('The party enters the Drain Folk warren');
     const report = adventure.quests.find((q) => q.id === 'red_thumbs')?.objectives[1];
     expect(report && clauseText(report.when, ctx, adventure)).toBe(
-      'The party returns to Hollin Ferry, while the flag set when Gashnak One-Ear is slain or routed reads “dead”.',
+      'The party returns to Hollin Ferry, while priory.gashnak is "dead".',
     );
+    expect(report && clauseRich(report.when, ctx, adventure)).toEqual([
+      'The party returns to Hollin Ferry',
+      ', while ',
+      { flag: 'priory.gashnak' },
+      ' is ',
+      { value: 'dead' },
+      '.',
+    ]);
     expect(conditionText({ condition_type: 'has_item', item_id: 'holy_water', consumes: true }, ctx)).toBe(
       'a member carries a vial of holy water, which is used up',
     );
@@ -124,8 +134,16 @@ describe('descriptions', () => {
     const sluice = adventure.triggers.find((t) => t.id === 'sluice_runs');
     const lines = sluice?.consequences.map((c) => consequenceText(c, ctx, adventure));
     expect(lines).toEqual([
-      'Set a story flag to “open”. It opens a way out on level 2.',
+      'Set priory.sluice to "open".',
       'Open and unlock the door on the east side of cell 6, 17 on level 2.',
+    ]);
+    const first = sluice?.consequences[0];
+    expect(first && consequenceRich(first, ctx, adventure)).toEqual([
+      'Set ',
+      { flag: 'priory.sluice' },
+      ' to ',
+      { value: 'open' },
+      '.',
     ]);
     const reward = adventure.quests.find((q) => q.id === 'red_thumbs')?.rewards[1];
     expect(reward && consequenceText(reward, ctx, adventure)).toBe(
@@ -147,24 +165,43 @@ describe('descriptions', () => {
   });
 });
 
-describe('flagUses', () => {
-  it('says what sets each flag and what reads it', () => {
-    const uses = flagUses(adventure, ctx);
-    expect(uses.get('priory.gashnak')).toEqual([
-      'Set to “dead” when Gashnak One-Ear is slain or routed.',
-      'Checked by the objective Report to Reeve Tamsin Hale.',
-    ]);
-    expect(uses.get('quest.bell')).toEqual(['Set to “silenced” as a reward for Silence the drowned bell.']);
+describe('flag values', () => {
+  it('writes a value exactly as the adventure does, underscores and all', () => {
+    const prior = adventure.triggers.find((t) => t.id === 'prior_falls')?.consequences[0];
+    expect(prior && consequenceText(prior, ctx, adventure)).toBe('Set priory.prior to "laid_to_rest".');
   });
-});
 
-describe('flagUseTooltip', () => {
-  it('gives the first use of a flag without its period, and nothing for a flag no trigger, quest, or gate uses', () => {
-    const uses = flagUses(adventure, ctx);
-    expect(flagUseTooltip(uses, 'priory.gashnak')).toBe(
-      'Set to “dead” when Gashnak One-Ear is slain or routed',
+  it('reads a flag pattern by its key, and any value when the pattern names none', () => {
+    expect(patternText({ pattern_type: 'flag_set', key: 'crypt.lever', value: 'pulled' }, ctx)).toBe(
+      'crypt.lever is set to "pulled"',
     );
-    expect(flagUseTooltip(uses, 'made.up.during.play')).toBeUndefined();
+    expect(patternText({ pattern_type: 'flag_set', key: 'crypt.lever', value: null }, ctx)).toBe(
+      'crypt.lever is set to any value',
+    );
+    expect(patternText({ pattern_type: 'flag_set', key: 'crypt.lever', value: true }, ctx)).toBe(
+      'crypt.lever is set to true',
+    );
+  });
+
+  it('notes the type of a value only when the same key uses the same text in two types', () => {
+    const twoTypes = {
+      ...adventure,
+      triggers: [
+        ...adventure.triggers,
+        {
+          id: 'count_text',
+          when: { pattern_type: 'flag_set', key: 'crypt.count', value: '3' },
+          conditions: [],
+          repeatable: false,
+          consequences: [{ command_type: 'set_flag', key: 'crypt.count', value: 3 }],
+          narrative: null,
+        },
+      ],
+    } as unknown as Adventure;
+    expect(valuePart('crypt.count', '3', twoTypes)).toEqual({ value: '3', note: '(text)' });
+    expect(valuePart('crypt.count', 3, twoTypes)).toEqual({ value: 3, note: '(number)' });
+    expect(plainText([valuePart('crypt.count', 3, twoTypes)])).toBe('3 (number)');
+    expect(valuePart('priory.prior', 'laid_to_rest', twoTypes)).toEqual({ value: 'laid_to_rest' });
   });
 });
 
@@ -174,6 +211,8 @@ describe('wording in sentences', () => {
     expect(areaInSentence('Gatehouse stair')).toBe('the gatehouse stair');
     expect(areaInSentence('Drain Folk warren')).toBe('the Drain Folk warren');
     expect(areaInSentence('The bell pit')).toBe('the bell pit');
+    expect(areaInSentence('4. Old kitchen')).toBe('the old kitchen (4)');
+    expect(areaInSentence('Guard post (5)')).toBe('the guard post (5)');
     const { default: toll } = await import('../../../../../../adventures/the-toll-bridge.json');
     const tollAdventure = asAdventure(toll.payload as unknown as Record<string, unknown>) as Adventure;
     const tollCtx = extendContextWithReferee(emptyContext(), { adventure: tollAdventure });
@@ -184,8 +223,9 @@ describe('wording in sentences', () => {
       "A member gets Miller Aske's strongbox.",
     );
     const portcullis = kingsway?.objectives.find((o) => o.id === 'raise_portcullis');
+    // A flag pattern reads by its key, not by the event of the trigger that happens to set the flag.
     expect(portcullis && clauseText(portcullis.when, tollCtx, tollAdventure)).toBe(
-      'The party enters the east gatehouse.',
+      'bridge.portcullis is set to "raised".',
     );
   });
 });

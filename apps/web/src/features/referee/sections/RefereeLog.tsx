@@ -209,6 +209,12 @@ function useRefereeEvents() {
   return { loaded, error, loadOlder, loadingOlder };
 }
 
+/**
+ * The events whose detail is text to read, not the dice behind the line: what a flag's setting and checking parts
+ * are. It shows under the line, where the other events keep their detail behind "Dice".
+ */
+const DETAIL_TO_READ: ReadonlySet<string> = new Set(['flag_set', 'trigger_fired']);
+
 function LogLine({ line }: { line: EventLine }) {
   const [open, setOpen] = useState(false);
   return (
@@ -225,7 +231,7 @@ function LogLine({ line }: { line: EventLine }) {
         </p>
         {line.refereeDetail && <IdMark className={styles.logWhere}>{line.refereeDetail}</IdMark>}
         {line.detail &&
-          (open ? (
+          (open || DETAIL_TO_READ.has(line.eventType) ? (
             <p className={styles.logDetail}>{line.detail}</p>
           ) : (
             <LinkButton

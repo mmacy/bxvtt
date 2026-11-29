@@ -1,5 +1,5 @@
 import { Toolbar } from 'radix-ui';
-import { useId, useState, type ReactNode } from 'react';
+import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
 import { IconButton } from '../components/Button';
 import { Drawer } from '../components/Dialog';
 import type { ControlHelpProps } from '../components/ControlHelp';
@@ -15,6 +15,17 @@ import styles from './TableLayout.module.css';
 
 export { ActionBar, ActionBarDivider, ActionBarItem, ActionBarMenu } from './ActionBar';
 export type { ActionBarMenuProps, ActionBarProps } from './ActionBar';
+
+const DockDrawerContext = createContext<() => void>(() => {});
+
+/**
+ * Closes the drawer that holds the dock on a narrow screen. Call it from a control in the dock that acts on the stage
+ * behind the drawer, such as one that centers the map, so the result is on screen. It does nothing when the dock sits
+ * beside the stage.
+ */
+export function useCloseDock(): () => void {
+  return useContext(DockDrawerContext);
+}
 
 export interface TableLayoutProps {
   /** Content of the top bar. Use TableTopBar. */
@@ -66,6 +77,7 @@ export function TableLayout({
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const dockId = useId();
+  const closeDrawer = useMemo(() => () => setDrawerOpen(false), []);
   const hasDock = dock !== undefined;
   const dockVisible = hasDock && !compact && !collapsed;
 
@@ -127,7 +139,9 @@ export function TableLayout({
           flush
           width="min(440px, 94vw)"
         >
-          <div className={styles.drawerDock}>{dock}</div>
+          <DockDrawerContext.Provider value={closeDrawer}>
+            <div className={styles.drawerDock}>{dock}</div>
+          </DockDrawerContext.Provider>
         </Drawer>
       )}
     </div>

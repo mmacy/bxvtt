@@ -382,6 +382,17 @@ test.describe('character wizard', () => {
     await expect(sam.page.getByRole('status').filter({ hasText: 'Flarg joined the party.' })).toHaveCount(1);
   });
 
+  test('on a phone Roll everything and what it does show on the first screen', async ({ crew }) => {
+    const sam = await crew.person('Sam', { viewport: { width: 390, height: 844 } });
+    const table = await sam.client.createTable({ name: 'Phone roll' });
+    await sam.page.goto(`/tables/${table.id}`);
+    const dialog = await openWizard(sam.page);
+    const button = dialog.getByRole('button', { name: 'Roll everything' });
+    await expect(button).toBeInViewport();
+    await expect(dialog.getByText('Rolls and chooses everything except the name.')).toBeInViewport();
+    await expect(button).toHaveAccessibleDescription('Rolls and chooses everything except the name.');
+  });
+
   test('on a phone the equipment is a list with an Add button on each row', async ({ crew }) => {
     const sam = await crew.person('Sam', { viewport: { width: 390, height: 844 } });
     const table = await sam.client.createTable({ name: 'Phone shop' });

@@ -16,6 +16,8 @@ export { Button, IconButton } from './components/Button';
 export type { ButtonProps, ButtonSize, ButtonVariant, IconButtonProps } from './components/Button';
 export { Link, LinkButton } from './components/Link';
 export type { LinkButtonProps, LinkProps } from './components/Link';
+export { Literal } from './components/Literal';
+export type { LiteralProps } from './components/Literal';
 
 // Form controls
 export { Field, useFieldContext } from './components/Field';
@@ -136,6 +138,7 @@ export {
   ActionBarDivider,
   ActionBarMenu,
   Dock,
+  useCloseDock,
 } from './layout/TableLayout';
 export type {
   TableLayoutProps,

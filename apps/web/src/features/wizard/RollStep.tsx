@@ -98,7 +98,7 @@ function RollEverything({ state, onClick }: { state: EverythingState; onClick: (
         Roll everything
       </Button>
       <p id={EVERYTHING_HINT_ID} className={styles.muted}>
-        Rolls the scores, picks a class, and buys gear. You name the character.
+        Rolls and chooses everything except the name.
       </p>
     </div>
   );
@@ -362,6 +362,7 @@ export function RollStep({
             ? 'Each score stays where it falls, and you choose from the classes you qualify for.'
             : 'Under B/X rules, you keep each score where it falls and choose from the classes you qualify for.'}
         </p>
+        {everything && <RollEverything state={everything} onClick={onRollEverything} />}
         <AbilityRow
           scores={null}
           dice={null}
@@ -371,7 +372,6 @@ export function RollStep({
           tables={tables}
           waiting
         />
-        {everything && <RollEverything state={everything} onClick={onRollEverything} />}
       </div>
     );
   }
@@ -382,6 +382,7 @@ export function RollStep({
 
   return (
     <div className={styles.stepBody}>
+      {everything?.running && <RollEverything state={everything} onClick={onRollEverything} />}
       <AbilityRow
         key={roll.id}
         scores={scores}
@@ -457,7 +458,6 @@ export function RollStep({
           )}
         </div>
       )}
-      {everything?.running && <RollEverything state={everything} onClick={onRollEverything} />}
     </div>
   );
 }

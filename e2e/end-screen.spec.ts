@@ -230,7 +230,7 @@ test('after a total party kill, a referee command that changes the story asks fi
     .getByRole('tablist', { name: 'Table panels' })
     .getByRole('tab', { name: 'Referee' })
     .click();
-  await ruth.page.getByRole('tab', { name: 'Quests, flags, and triggers' }).click();
+  await ruth.page.getByRole('tab', { name: 'Quests, flags, gates, and triggers' }).click();
   await ruth.page.getByRole('button', { name: 'Complete quest' }).first().click();
   const guard = ruth.page.getByRole('alertdialog', { name: 'The game is over' });
   await expect(guard).toContainText('The party has fallen, so the game is over.');

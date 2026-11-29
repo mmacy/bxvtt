@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button, IconButton } from '../components/Button';
 import { Kbd } from '../components/Kbd';
 import { Link, LinkButton } from '../components/Link';
+import { Literal } from '../components/Literal';
 import { DropdownMenu } from '../components/Menu';
 import { ToolRail, ToolRailButton } from '../layout/TableLayout';
 import { Caption, Grid, Row, Section, Specimen, Stack } from './parts';
@@ -193,6 +194,22 @@ export function ActionsSection() {
               <Kbd keys={['Shift', 'F10']} />
               <Kbd keys="M" />
             </Row>
+          </Stack>
+        </Specimen>
+        <Specimen
+          title="Literals"
+          note="An authored string the referee may type back, exactly as written. With a click handler, it links to its row."
+        >
+          <Stack gap="md">
+            <p>
+              Set <Literal>priory.prior</Literal> to <Literal>laid_to_rest</Literal>.
+            </p>
+            <p>
+              Needs: <Literal onClick={() => {}}>priory.sluice</Literal> is <Literal>open</Literal>.
+            </p>
+            <p>
+              A long key wraps inside its box: <Literal>crypt.lower_vault.portcullis_winch_state</Literal>
+            </p>
           </Stack>
         </Specimen>
       </Grid>

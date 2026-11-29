@@ -186,7 +186,7 @@ describe('RefereePanel', () => {
     const snapshot = fixtureSnapshot('exploring', 'referee');
     api.sendCommand.mockResolvedValue(commandResult(snapshot));
     const { user } = renderWithTable(<RefereePanel />, { snapshot, api });
-    await user.click(screen.getByRole('tab', { name: 'Quests, flags, and triggers' }));
+    await user.click(screen.getByRole('tab', { name: 'Quests, flags, gates, and triggers' }));
     const objective = (await screen.findByText('Learn where the brothers hid the Hand')).closest('li');
     if (!objective) throw new Error('no objective row');
     expect(within(objective).getByText('Hidden')).toBeInTheDocument();

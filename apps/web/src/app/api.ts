@@ -369,6 +369,18 @@ export function hasOwnScreen(problem: ProblemMessage): boolean {
 }
 
 /**
+ * A problem's sentences under a title that the caller chose, such as "Couldn't change the rules". A refusal that the
+ * server worded for a person (`forbidden`, with a detail) reads alone, because "You can't do that here." would
+ * repeat the title. Any other problem keeps its own title as the first sentence.
+ *
+ * @param problem - The described problem.
+ */
+export function underTitle(problem: ProblemMessage): string {
+  if (problem.code === 'forbidden' && problem.detail.trim() !== '') return problem.detail;
+  return `${problem.title}. ${problem.detail}`;
+}
+
+/**
  * Shows an error toast for a failed API call, unless the page shows the problem on a screen of its own.
  *
  * @param error - The value from a `catch`.
@@ -381,7 +393,7 @@ export function reportError(error: unknown, options: { title?: string } = {}): P
   // A refused document has its own sentence, and the title above it would only repeat it.
   const repeats = options.title === undefined || message.engineDetail !== undefined;
   toast.error(options.title ?? message.title, {
-    description: repeats ? message.detail : `${message.title}. ${message.detail}`,
+    description: repeats ? message.detail : underTitle(message),
     id: `problem-${message.code}`,
   });
   return message;

@@ -11,6 +11,7 @@ export {
   isNetworkError,
   reportError,
   setApi,
+  underTitle,
 } from './api';
 export type { DescribeOptions, DisplayStringIssue, ProblemMessage } from './api';
 export { isRetiredToken, useCurrentUser, useIdentity } from './identity';

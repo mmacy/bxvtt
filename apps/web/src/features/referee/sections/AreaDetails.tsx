@@ -9,10 +9,11 @@ import {
   formatCoins,
   itemList,
   stripArticle,
+  TRANSITION_KIND_LABELS,
   type TextContext,
 } from '@bxvtt/shared/text';
 import { useMapBus } from '@/app';
-import { Badge, type BadgeTone, Banner, Button, Icon, Parchment, SectionLabel } from '@/ui';
+import { Badge, type BadgeTone, Banner, Button, Icon, Parchment, SectionLabel, useCloseDock } from '@/ui';
 import {
   areaAt,
   areaCenter,
@@ -35,8 +36,8 @@ import {
   type TransitionSpec,
 } from '../model/adventure';
 import {
-  clauseText,
-  conditionText,
+  clauseRich,
+  conditionRich,
   encounterTags,
   encounterText,
   trapText,
@@ -46,6 +47,7 @@ import { IdMark } from '../details';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import type { RefereeData } from '../useReferee';
 import { RunTriggerButton, SpawnKeyedButton } from './FollowUps';
+import { RichText } from './RichText';
 import styles from './sections.module.css';
 
 const TRAP_BADGE: Record<TrapStatus, { label: string; tone: BadgeTone }> = {
@@ -244,7 +246,7 @@ export function DoorRow({
         <div className={styles.gate}>
           <p className={styles.prose}>
             <strong>Opens when </strong>
-            {conditionText(gate.condition, ctx, adventure)}.
+            <RichText parts={conditionRich(gate.condition, ctx, adventure)} />.
           </p>
           {gate.narrative?.refusal && <p className={styles.quote}>{gate.narrative.refusal}</p>}
         </div>
@@ -267,14 +269,6 @@ function transitionDestination(
     t.to_dungeon_id !== dungeonId ? ` of ${ctx.dungeons[t.to_dungeon_id] ?? 'another dungeon'}` : '';
   return `to level ${t.to_level_number}${dungeon}, ${area ? area.name : 'a corridor'}`;
 }
-
-const TRANSITION_LABEL: Record<string, string> = {
-  stairs_up: 'Stairs up',
-  stairs_down: 'Stairs down',
-  trapdoor: 'Trapdoor',
-  chute: 'Chute',
-  passage: 'Passage',
-};
 
 export interface AreaDetailsProps {
   adventure: Adventure;
@@ -383,11 +377,20 @@ export function AreaDetails({
       {transitions.length > 0 && (
         <ul className={styles.plainList} aria-label="Ways out">
           {transitions.map((t, index) => (
-            <li key={index} className={styles.rowHead}>
-              <Icon name="stairs" size={16} className={styles.rowIcon} />
-              <span className={styles.rowTitle}>{TRANSITION_LABEL[t.kind] ?? 'Way out'}</span>
-              <span className={styles.secondary}>{transitionDestination(adventure, t, dungeonId, ctx)}</span>
-              <IdMark className={styles.idMark}>cell {t.position.join(', ')}</IdMark>
+            <li key={index} className={styles.wayOut}>
+              <div className={styles.rowHead}>
+                <Icon name="stairs" size={16} className={styles.rowIcon} />
+                <span className={styles.rowTitle}>{TRANSITION_KIND_LABELS[t.kind] ?? 'Way out'}</span>
+                <span className={styles.secondary}>
+                  {transitionDestination(adventure, t, dungeonId, ctx)}
+                </span>
+                <IdMark className={styles.idMark}>cell {t.position.join(', ')}</IdMark>
+              </div>
+              {t.requires && (
+                <p className={styles.secondaryLine}>
+                  Needs: <RichText parts={conditionRich(t.requires.condition, ctx, adventure)} />.
+                </p>
+              )}
             </li>
           ))}
         </ul>
@@ -400,7 +403,13 @@ export function AreaDetails({
               <div className={styles.rowHead}>
                 <Icon name="flag" size={16} className={styles.rowIcon} />
                 <span className={styles.rowTitle}>
-                  {clauseText({ pattern: trigger.when, conditions: trigger.conditions }, ctx, adventure)}
+                  <RichText
+                    parts={clauseRich(
+                      { pattern: trigger.when, conditions: trigger.conditions },
+                      ctx,
+                      adventure,
+                    )}
+                  />
                 </span>
               </div>
               {trigger.narrative?.fired && <p className={styles.prose}>{trigger.narrative.fired}</p>}
@@ -421,6 +430,7 @@ export function AreaDetails({
                 dungeonId={dungeonId}
                 levelNumber={level.number}
                 ctx={ctx}
+                adventure={adventure}
               />
             ))}
           </ul>
@@ -443,13 +453,17 @@ export function ShowOnMapButton({
   label?: string;
 }) {
   const requestFocus = useMapBus((s) => s.requestFocus);
+  const closeDock = useCloseDock();
   const [x, y] = areaCenter(area);
   return (
     <Button
       size="sm"
       variant="ghost"
       icon="target"
-      onClick={() => requestFocus({ kind: 'cell', dungeon_id: dungeonId, level_number: levelNumber, x, y })}
+      onClick={() => {
+        requestFocus({ kind: 'cell', dungeon_id: dungeonId, level_number: levelNumber, x, y });
+        closeDock();
+      }}
     >
       {label}
     </Button>

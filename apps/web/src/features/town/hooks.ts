@@ -45,8 +45,9 @@ function loadDungeons(tableId: string, adventureId: string | null): Promise<Dung
 }
 
 /**
- * The dungeons of the adventure being played. The server lists the table's adventures with what a player may
- * know before play, including each dungeon's name, so every member can read them.
+ * The dungeons of the adventure being played. During a game, the server lists a player only that adventure, with
+ * its name and its dungeons' IDs and names, so every member can read the dungeons. Before a game, a player's list
+ * is empty.
  *
  * @returns The dungeons, or `null` while they load or when the list is unavailable.
  */

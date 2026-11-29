@@ -53,7 +53,9 @@ import {
 } from '../pickers';
 import styles from '../referee.module.css';
 import type { RefereeData } from '../useReferee';
-import { flagUses, flagUseTooltip } from '../model/describe';
+import type { Adventure } from '../model/adventure';
+import { authoredFlagValues, valuePart } from '../model/describe';
+import { RichText } from '../sections/RichText';
 import {
   emptyValue,
   errorsUnder,
@@ -74,6 +76,8 @@ export interface FormEnv {
   showErrors: boolean;
   /** Lets an editor report a problem the schema can't see, such as JSON that doesn't parse. */
   setExtraError: (path: string, message: string | null) => void;
+  /** Values the form sends without showing their fields, such as a fixed flag key. */
+  fixed?: Readonly<Record<string, unknown>>;
 }
 
 export const FormEnvContext = createContext<FormEnv | null>(null);
@@ -114,6 +118,8 @@ export interface FieldEditorProps {
   onParentChange: (patch: Values) => void;
   parentName: string | null;
   depth: number;
+  /** Goes under the input and above the hint, such as the values the adventure uses for a chosen flag. */
+  below?: ReactNode;
 }
 
 /** Fields that together name a cell or a door, so a form can offer one map pick for all of them. */
@@ -209,6 +215,7 @@ function Labelled({
   return (
     <Field label={text.label} hint={text.help} error={error} required={props.field.required} aside={aside}>
       {children}
+      {props.below}
     </Field>
   );
 }
@@ -444,6 +451,8 @@ function GenericEditor(props: FieldEditorProps) {
     case 'tuple':
       return <TupleEditor {...props} node={node} />;
     case 'union':
+      if (env.commandType === 'set_flag' && field.name === 'value')
+        return <FlagValueEditor {...props} node={node} />;
       return <UnionEditor {...props} node={node} />;
     case 'json':
       return <JsonEditor {...props} />;
@@ -789,7 +798,7 @@ function variantLabel(node: FieldNode): string {
 }
 
 function UnionEditor(props: FieldEditorProps & { node: Extract<FieldNode, { kind: 'union' }> }) {
-  const { node, value, onChange } = props;
+  const { node, value, onChange, below, ...inherited } = props;
   const env = useEnv();
   const text = textFor(env.commandType, props.parentName, props.field.name);
   const index = unionVariantIndex(node, value);
@@ -812,14 +821,20 @@ function UnionEditor(props: FieldEditorProps & { node: Extract<FieldNode, { kind
       </div>
       {variant && (
         <GenericEditor
-          {...props}
-          field={{ ...props.field, node: variant }}
+          {...inherited}
           value={value === undefined ? emptyValue(variant) : value}
+          onChange={onChange}
+          field={{ ...props.field, node: variant }}
+          below={labelledKinds.has(variant.kind) ? below : undefined}
         />
       )}
+      {!(variant && labelledKinds.has(variant.kind)) && below}
     </div>
   );
 }
+
+/** The kinds of field that `GenericEditor` draws in a `Labelled`, which shows `below` between the input and the hint. */
+const labelledKinds: ReadonlySet<string> = new Set(['string', 'integer', 'number', 'enum']);
 
 /** Edits any value as JSON text, for a part of a schema too irregular for a form. */
 function JsonEditor(props: FieldEditorProps) {
@@ -984,18 +999,15 @@ function LocationEditor(props: FieldEditorProps) {
 /** A flag name, with the flags the adventure and play already use one click away. */
 function FlagKeyEditor(props: FieldEditorProps) {
   const env = useEnv();
-  const known = useMemo(() => knownFlagKeys(env.data), [env.data]);
-  const uses = useMemo(
-    () =>
-      env.data.adventure ? flagUses(env.data.adventure, env.data.ctx) : new Map<string, readonly string[]>(),
-    [env.data.adventure, env.data.ctx],
-  );
+  const flags = env.data.state?.flags;
+  const adventure = env.data.adventure;
+  const known = useMemo(() => knownFlagKeys(flags ?? {}, adventure), [flags, adventure]);
   const value = typeof props.value === 'string' ? props.value : '';
   return (
     <Labelled props={props}>
       <TextInput value={value} onChange={(e) => props.onChange(optionalString(e.target.value, true))} />
       {known.length > 0 && (
-        <div className={styles.suggestions} aria-label="Flags in this adventure">
+        <div className={styles.suggestions} role="group" aria-label="Flags in this adventure">
           {known.slice(0, 12).map((key) => (
             <Button
               key={key}
@@ -1003,7 +1015,6 @@ function FlagKeyEditor(props: FieldEditorProps) {
               size="sm"
               variant="ghost"
               aria-pressed={key === value}
-              tooltip={flagUseTooltip(uses, key)}
               onClick={() => props.onChange(key)}
             >
               {key}
@@ -1015,9 +1026,52 @@ function FlagKeyEditor(props: FieldEditorProps) {
   );
 }
 
-/** Every flag name that play has set or that the adventure reads or writes. */
-export function knownFlagKeys(data: RefereeData): string[] {
-  const keys = new Set<string>(Object.keys(data.state?.flags ?? {}));
+/**
+ * The value of a `set_flag`, with the values the adventure uses for the chosen key one click away. Choosing one
+ * fills the field with the value as written and sets its kind to the value's type, so it can't mismatch.
+ */
+function FlagValueEditor(props: FieldEditorProps & { node: Extract<FieldNode, { kind: 'union' }> }) {
+  const env = useEnv();
+  const key = str(props.parent.key) ?? str(env.fixed?.key);
+  const values = useMemo(
+    () => (env.data.adventure && key ? (authoredFlagValues(env.data.adventure).get(key) ?? []) : []),
+    [env.data.adventure, key],
+  );
+  const sorted = [...values].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
+  return (
+    <>
+      <UnionEditor
+        {...props}
+        below={
+          sorted.length > 0 ? (
+            <div className={styles.suggestions} role="group" aria-label="Values in this adventure">
+              {sorted.map((value) => (
+                <Button
+                  key={`${typeof value}:${String(value)}`}
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-pressed={props.value === value}
+                  onClick={() => props.onChange(value)}
+                >
+                  <RichText parts={[valuePart(key ?? '', value, env.data.adventure)]} />
+                </Button>
+              ))}
+            </div>
+          ) : undefined
+        }
+      />
+    </>
+  );
+}
+
+const adventureKeys = new WeakMap<Adventure, readonly string[]>();
+
+/** Every flag key that the adventure reads or writes, sorted. A document doesn't change, so each is read once. */
+export function adventureFlagKeys(adventure: Adventure): readonly string[] {
+  const cached = adventureKeys.get(adventure);
+  if (cached) return cached;
+  const keys = new Set<string>();
   const visit = (value: unknown) => {
     if (Array.isArray(value)) value.forEach(visit);
     else if (isRecord(value)) {
@@ -1031,13 +1085,31 @@ export function knownFlagKeys(data: RefereeData): string[] {
       Object.values(value).forEach(visit);
     }
   };
-  if (data.adventure) {
-    visit(data.adventure.triggers);
-    visit(data.adventure.quests);
-    for (const dungeon of data.adventure.dungeons) {
-      for (const level of dungeon.levels) visit(level.edges);
+  visit(adventure.triggers);
+  visit(adventure.quests);
+  for (const dungeon of adventure.dungeons) {
+    for (const level of dungeon.levels) {
+      visit(level.edges);
+      visit(level.transitions);
     }
   }
+  const sorted = [...keys].sort();
+  adventureKeys.set(adventure, sorted);
+  return sorted;
+}
+
+/**
+ * Every flag name that play has set or that the adventure reads or writes.
+ *
+ * @param flags - The flags the game has set.
+ * @param adventure - The adventure document, or `null` while it loads.
+ */
+export function knownFlagKeys(
+  flags: Readonly<Record<string, unknown>>,
+  adventure: Adventure | null,
+): string[] {
+  const keys = new Set<string>(Object.keys(flags));
+  for (const key of adventure ? adventureFlagKeys(adventure) : []) keys.add(key);
   return [...keys].sort();
 }
 
