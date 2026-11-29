@@ -26,7 +26,6 @@ import type { Context } from './context';
 import { clearOwnerFromSaves } from './game/seats';
 import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
-import { individualInitiativeUnsafe } from './health';
 import { standardRuleset } from './rulesets';
 import { ApiError, notFound, parseBody } from './errors';
 import { newId, newInviteCode, normalizeInviteCode, now, secretsEqual } from './ids';
@@ -538,13 +537,6 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     tables.requireReferee(tableId, user);
     const body = parseBody(UpdateTableRequest, request);
     const before = tables.settings(tableId);
-    // Checked before any write, so a refused change leaves the table as it was.
-    if (body.settings?.ruleset?.individual_initiative === true && (await individualInitiativeUnsafe(ctx))) {
-      throw new ApiError(
-        'forbidden',
-        'Individual initiative needs a newer game service. Ask the server host to update it.',
-      );
-    }
     if (body.name !== undefined) ctx.db.run('UPDATE tables SET name = ? WHERE id = ?', body.name, tableId);
     const settings = body.settings ?? {};
     if (settings.caller_user_id !== undefined && settings.caller_user_id !== null) {

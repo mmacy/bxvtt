@@ -40,25 +40,33 @@ const SPAWN_FIELDS = ['spawn_consequence'] as const;
 const DEFEAT_FIELDS = ['xp', 'template_id'] as const;
 
 /**
- * A player's copy of a treasure trap's event leaves out `trap_ref`, `<dungeon>:<level>:<feature id>`, because its
- * last part is the authored ID that the `feature:` handle in `feature_id` stands in for. A room trap's `trap_ref`
- * stays, because the text layer reads the area's name from it, and a player's text names an area only when the
- * view does.
+ * A player's copy of a trap's event leaves out `trap_ref`, `<dungeon>:<level>:<area or feature id>`, because its
+ * last part is an authored ID. The `area_handle` of a room trap and the `feature_id` of a treasure trap stand in for
+ * it. The engine's copy blanks it too, since osrlib 2.16.0 (`player_copy`).
  */
-const TREASURE_TRAP_FIELDS = ['trap_ref'] as const;
+const TRAP_FIELDS = ['trap_ref'] as const;
 
 /**
- * A player's copy of a turning attempt leaves out `column` and `threshold` from each kind it lists. The turning
- * table's column is set by the kind's Hit Dice, and at a known cleric level the roll needed (`threshold`) names the
- * same Hit Dice band. Nothing in the client reads `column`. `template_id` stays, because the text names a built-in
- * kind by it and nothing else in a player's data says which kind a failed turning was read for. The cleric's own
- * roll and each kind's outcome stay.
+ * A player's copy of a search leaves out `found`, whose entries (`room_trap:<area id>`, `construction:<feature id>`)
+ * name an authored ID. `finds` stands in for it, with an opaque handle for each. The engine's copy blanks it too.
+ */
+const SEARCH_FIELDS = ['found'] as const;
+
+/**
+ * A player's copy of a turning attempt leaves out `template_id`, `column`, and `threshold` from each kind it lists.
+ * The template is what the creature really was, which the player view hides behind a label when it is disguised. The
+ * turning table's column is set by the kind's Hit Dice, and at a known cleric level the roll needed (`threshold`)
+ * names the same Hit Dice band. `family_id` and `group_ids` stand in for the template, as the engine's copy has them.
+ * The cleric's own roll and each kind's outcome stay.
  */
 function withoutTurningNumbers(event: Extract<GameEvent, { event_type: 'undead_turned' }>): GameEvent {
-  if (!event.types.some((entry) => 'column' in entry || 'threshold' in entry)) return event;
+  if (!event.types.some((entry) => 'template_id' in entry || 'column' in entry || 'threshold' in entry))
+    return event;
   return {
     ...event,
-    types: event.types.map(({ column: _column, threshold: _threshold, ...entry }) => entry),
+    types: event.types.map(
+      ({ template_id: _template, column: _column, threshold: _threshold, ...entry }) => entry,
+    ),
   };
 }
 
@@ -91,6 +99,15 @@ function outcomeMessage(event: GameEvent): string {
     }
     case 'damage_dealt':
       return `${event.target_id} takes ${event.amount} damage${event.attacker_id ? ` from ${event.attacker_id}` : ''}.`;
+    case 'search_completed': {
+      // bxapi's line for a copy lists each find's kind and direction, as `room_trap:north`, in place of `found`.
+      if (event.code === 'exploration.search.nothing')
+        return `${event.character_id} searches (${event.kind}) and finds nothing.`;
+      const finds = (event.finds ?? []).map(
+        (find) => find.kind + (find.direction ? `:${find.direction}` : ''),
+      );
+      return `${event.character_id} searches (${event.kind}) and finds${finds.length > 0 ? `: ${finds.join(', ')}.` : ' something.'}`;
+    }
     case 'trap': {
       // bxapi's lines for a trap name `trap_ref` in parentheses, so a copy without it reads without them.
       const who = event.character_id ?? 'The party';
@@ -144,8 +161,10 @@ function outcomeMessage(event: GameEvent): string {
  * - Any drain has no `spawn_consequence`, the rules text for what a slain victim becomes, which can name the true
  *   kind of a disguised undead.
  * - A monster's damage has no `rolls`, the dice behind the amount. The amount stays.
- * - A turning attempt's kinds have no `column` or `threshold`, which the kind's Hit Dice set.
- * - A treasure trap's event has no `trap_ref`, the authored ID of the trap.
+ * - A turning attempt's kinds have no `template_id`, `column`, or `threshold`. The template names what a disguised
+ *   creature really was, and the Hit Dice set the other two. `family_id` and `group_ids` say what the players saw.
+ * - A trap's event has no `trap_ref`, the authored ID of the trap, and a search has no `found`, which lists
+ *   authored IDs. The text reads `area_handle`, `feature_id`, and `finds` in their place.
  * - A monster's defeat has no `xp`, which would state its Hit Dice, and no `template_id`, which would name a
  *   disguised creature. The text reads the monster's name from the player's own names. The party's award, `xp_awarded`, keeps it.
  *
@@ -174,7 +193,9 @@ export function redactEvent(event: GameEvent, isMember: IsMember): GameEvent {
         ? { ...event, rolls: [] }
         : event;
     case 'trap':
-      return typeof event.feature_id === 'string' ? without(event, TREASURE_TRAP_FIELDS) : event;
+      return without(event, TRAP_FIELDS);
+    case 'search_completed':
+      return without(event, SEARCH_FIELDS);
     case 'undead_turned':
       return withoutTurningNumbers(event);
     case 'monster_defeated':

@@ -213,6 +213,17 @@ describe('previewing the declarations of a battle round', () => {
       },
     ]);
     expect(judged.judgements[0]?.rejections[group()]).toBeDefined();
+    // Still true on osrlib 2.17.0: the judgement of Brenna's hold names no rejection, though the plan with it refuses
+    // Tess's hide. The check below asks the plan.
+    const held = await alice.client.previewCandidates(tableId, [
+      {
+        member_id: 'character-0002',
+        declaration: { action: 'hold' },
+        target_field: 'target_group_id',
+        target_ids: [group()],
+      },
+    ]);
+    expect(held.judgements[0]?.rejections[group()]).toEqual([]);
     const hold = await alice.client.checkDeclaration(tableId, 'character-0002', { action: 'hold' });
     // Only another member's declaration fails, so the check names no reason of the hold's own.
     expect(hold).toEqual({ revision: game.revision, accepted: false, unavailable: false, rejections: [] });

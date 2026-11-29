@@ -33,6 +33,7 @@ import {
   knownAreaName,
   memberClass,
   memberName,
+  monsterName,
   spellFormName,
   spellName,
   type LearnableEvent,
@@ -115,6 +116,7 @@ const KNOWN_EVENT_TYPES = new Set([
   'equipment_destroyed',
   'evasion',
   'exhaustion',
+  'fallen_struck',
   'fatigue',
   'flag_set',
   'game_over',
@@ -133,6 +135,7 @@ const KNOWN_EVENT_TYPES = new Set([
   'items_given',
   'items_left_behind',
   'items_removed',
+  'items_taken',
   'journal_entry_added',
   'level_drained',
   'light',
@@ -155,7 +158,10 @@ const KNOWN_EVENT_TYPES = new Set([
   'npc_party_spawned',
   'objective_completed',
   'objective_revealed',
+  'party_columns_set',
+  'party_line_moved',
   'party_moved',
+  'party_ranks_changed',
   'party_reordered',
   'provisions',
   'pursuit',
@@ -176,6 +182,7 @@ const KNOWN_EVENT_TYPES = new Set([
   'targets_selected',
   'time_advanced',
   'trap',
+  'trap_state_set',
   'treasure_sold',
   'trigger_fired',
   'undead_turned',
@@ -184,10 +191,12 @@ const KNOWN_EVENT_TYPES = new Set([
 ]);
 
 /**
- * Event types that a newer engine emits (osrlib 2.16.0, bxapi 0.8.0) and that this release deliberately leaves out of
- * the feed and the battle playback: the party's ranks changed after a battle starts or a member dies, and the party's
- * line moved. They have no wording, and an unknown type would otherwise read as a line made from bxapi's message.
- * Any other unknown type keeps that fallback.
+ * Event types that the engine emits (osrlib 2.16.0, bxapi 0.8.0) and that the feed and the battle playback's text
+ * deliberately leave out: the party's ranks changed after a battle starts or a member dies, and the party's line
+ * moved. A line for either would print after every battle start and every round the line gives ground, and the
+ * board shows what they state. `describeEvents` skips them, so they never read as a line made from bxapi's message.
+ * An event type that is neither known nor listed here keeps that fallback. The coverage test requires every engine
+ * event type to be either worded or listed here, so a silent type is a decision, not an oversight.
  */
 export const SILENT_EVENT_TYPES: ReadonlySet<string> = new Set(['party_ranks_changed', 'party_line_moved']);
 
@@ -384,6 +393,28 @@ function sourceNoun(source: string): string {
   }
 }
 
+/**
+ * One find of a search, from `finds`: what was found, and for a trap the area it is in and the door it is behind. The
+ * area is named when the view does, by the `area_handle` that the view's entered area carries.
+ */
+function findText(
+  find: { kind: string; direction?: string | null; area_handle?: string | null },
+  ctx: TextContext,
+): string {
+  switch (find.kind) {
+    case 'secret_door':
+      return `a secret door to the ${doorSide(find.direction ?? '')}`;
+    case 'room_trap': {
+      const area = find.area_handle ? knownAreaName(find.area_handle, ctx) : undefined;
+      return `a trap${area ? ` in ${area}` : ''}${find.direction ? ` beyond the ${doorSide(find.direction)} door` : ''}`;
+    }
+    case 'construction':
+      return 'a construction trick';
+    default:
+      return prettifyId(find.kind);
+  }
+}
+
 function foundReference(reference: string, ctx: TextContext): string {
   const [kind, first, second] = reference.split(':');
   switch (kind) {
@@ -407,15 +438,18 @@ function foundReference(reference: string, ctx: TextContext): string {
  * trap it is, and `null` for a room trap. A room trap reads by the name of its area, and only when the view names
  * the area, because a player's view names only the areas the party has entered. The detail never reads the words of
  * an authored ID. A treasure trap has no detail yet: the context has no name for a cache's handle, so its line waits
- * for one. A player's copy of the event has no `trap_ref` for a treasure trap.
+ * for one. A player's copy of the event has no `trap_ref`.
  */
 function sprungTrapDetail(
-  event: { trap_ref?: string; feature_id?: string | null },
+  event: { trap_ref?: string; feature_id?: string | null; area_handle?: string | null },
   ctx: TextContext,
 ): Pick<Parts, 'detail' | 'refereeDetail'> {
   if (typeof event.feature_id === 'string') return {};
+  // The handle comes first: a player's copy has only the handle, and the view names the area once the party has
+  // entered it. An event from before osrlib 2.16.0 has only the reference, which names the area by its authored ID.
+  const byHandle = event.area_handle ? knownAreaName(event.area_handle, ctx) : undefined;
   const [dungeonId, level, place] = event.trap_ref?.split(':') ?? [];
-  const area = knownAreaName(place, ctx, dungeonId, Number(level));
+  const area = byHandle ?? knownAreaName(place, ctx, dungeonId, Number(level));
   return area ? { detail: `Trap: ${areaNameInSentence(area)}.` } : {};
 }
 
@@ -426,6 +460,36 @@ const MOST_PARTS_NAMED = 3;
 function namedParts(parts: readonly string[]): string {
   if (parts.length <= MOST_PARTS_NAMED) return joinList(parts);
   return `${parts.slice(0, MOST_PARTS_NAMED).join(', ')}, and ${parts.length - MOST_PARTS_NAMED} more`;
+}
+
+/** A noun phrase without its article: `the goblin` and `a sword` read `goblin` and `sword`. */
+function withoutArticle(phrase: string): string {
+  return phrase.replace(/^(?:a|an|the)\s+/i, '');
+}
+
+/**
+ * What the players saw a kind in a turning as, for a clause such as `Skeleton: turned`. The groups the turning reached
+ * name it (osrlib 2.16.0 lists them in `group_ids`), by the label the player view shows for them, and when they show
+ * different labels the kind's `family_id` names it, which is what the players saw too. An event from before that has
+ * only the template, which names a built-in kind and never an adventure's own, because an adventure's template can
+ * disguise the creature.
+ */
+function turnedKindLabel(
+  entry: { template_id?: string; family_id?: string | null; group_ids?: readonly string[] },
+  ctx: TextContext,
+): string {
+  const labels = new Set(
+    (entry.group_ids ?? []).flatMap((id) => {
+      const group = ctx.groups[id];
+      return group ? [group.label] : [];
+    }),
+  );
+  const [only] = labels;
+  if (labels.size === 1 && only !== undefined) return only;
+  const family = entry.family_id ? monsterTemplateLabels(entry.family_id)?.label : undefined;
+  if (family !== undefined) return family;
+  const template = entry.template_id ? monsterTemplateLabels(entry.template_id)?.label : undefined;
+  return template ?? 'undead';
 }
 
 function effectTarget(targetRef: string, ctx: TextContext): string {
@@ -547,9 +611,17 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
               : entry.key === 'monsters'
                 ? 'Monsters'
                 : capitalizeFirst(entityName(entry.key, ctx));
-          const rolls = entry.rolls.join(', then ');
+          // Under side initiative, a tied side rolls again and its last roll counts. Under individual initiative the
+          // first roll plus the modifier is the total, and any later rolls broke a tie with the combatants who had the
+          // same total, which only `order` shows the result of (osrlib 2.17.0).
+          const [first, ...later] = entry.rolls;
+          if (event.mode === 'individual') {
+            const roll = `${first ?? entry.total}${entry.modifier !== 0 ? ` ${signed(entry.modifier)} = ${entry.total}` : ''}`;
+            const rollOff = later.length > 0 ? `, then ${later.join(', then ')} in the roll-off` : '';
+            return `${key} rolled ${roll}${rollOff}`;
+          }
           const modifier = entry.modifier !== 0 ? ` ${signed(entry.modifier)} = ${entry.total}` : '';
-          return `${key} rolled ${rolls}${modifier}`;
+          return `${key} rolled ${entry.rolls.join(', then ')}${modifier}`;
         })
         .join('. ');
       return {
@@ -1010,6 +1082,21 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           ids: [event.actor_id, event.group_id],
         };
       }
+      if (event.code === 'battle.missile.fizzled') {
+        const group = event.group_id ? groupName(event.group_id, ctx) : 'the group';
+        const plural = event.group_id ? groupIsPlural(event.group_id, ctx) : false;
+        return {
+          text:
+            event.reason === 'combat.attack.out_of_range'
+              ? `${capitalizeFirst(group)} ${plural ? 'are' : 'is'} out of range, so ${actor} holds fire.`
+              : `${actor} has nothing left to shoot at and holds fire.`,
+          detail,
+          category: 'battle',
+          tone: party ? 'bad' : 'good',
+          icon: 'sword',
+          ids: [event.actor_id, event.group_id],
+        };
+      }
       if (event.code === 'magic.device.fizzled') {
         const device = event.item_id ? itemName(event.item_id, ctx) : 'the device';
         return {
@@ -1086,7 +1173,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         .map((entry) => {
           // Only a built-in template names what the players saw. An adventure's own template can disguise the
           // creature, so its ID never reaches the text. Each entry starts a clause, so it starts with a capital.
-          const label = capitalizeFirst(monsterTemplateLabels(entry.template_id)?.label ?? 'undead');
+          const label = capitalizeFirst(turnedKindLabel(entry, ctx));
           // A player's copy has no `threshold`, so only the referee's line states the roll needed.
           const needed =
             entry.threshold !== null && entry.threshold !== undefined ? `, needed ${entry.threshold}` : '';
@@ -1137,6 +1224,16 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         icon: event.code === 'exploration.party.turned' ? 'turn' : 'step',
       };
     }
+    case 'party_columns_set':
+      return {
+        text:
+          event.columns === null || event.columns === undefined
+            ? 'The party now marches as wide as the space allows.'
+            : `The party now marches at most ${event.columns} abreast.`,
+        category: 'movement',
+        tone: 'neutral',
+        icon: 'party',
+      };
     case 'party_reordered':
       return {
         text: `The marching order is now ${joinList(event.order.map((id) => memberName(id, ctx)))}.`,
@@ -1223,6 +1320,15 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
             icon: 'lock',
             ids,
           };
+        case 'exploration.door.not_locked':
+          return {
+            text: `${who ?? 'A party member'} finds that the door to the ${side} isn't locked.`,
+            refereeDetail: place,
+            category: 'door',
+            tone: 'neutral',
+            icon: 'lock',
+            ids,
+          };
         default:
           return unknownCode(event);
       }
@@ -1274,16 +1380,23 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     case 'search_completed': {
       const who = memberName(event.character_id, ctx);
       const noun = searchKindNoun(event.kind);
-      const found = event.found.map((reference) => foundReference(reference, ctx));
+      // A player's copy has `finds` and no `found`, whose entries name authored IDs. An event stored before osrlib 2.16.0
+      // has `found` and no `finds`.
+      const found =
+        event.finds !== undefined && event.finds.length > 0
+          ? event.finds.map((find) => findText(find, ctx))
+          : (event.found ?? []).map((reference) => foundReference(reference, ctx));
       const action =
         event.kind === 'treasure_traps' ? 'checks the treasure for traps' : `searches for ${noun}`;
       return {
         text:
-          found.length === 0
+          event.code === 'exploration.search.nothing'
             ? `${who} ${action} and finds nothing.`
-            : `${who} ${action} and finds ${joinList(found)}.`,
+            : found.length === 0
+              ? `${who} ${action} and finds something.`
+              : `${who} ${action} and finds ${joinList(found)}.`,
         category: 'exploration',
-        tone: found.length === 0 ? 'neutral' : 'good',
+        tone: event.code === 'exploration.search.nothing' ? 'neutral' : 'good',
         icon: 'search',
         ids: [event.character_id],
         amount: found.length,
@@ -1340,6 +1453,22 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           return unknownCode(event);
       }
     }
+    case 'trap_state_set': {
+      // The referee's line only. The reference names the area, and the context names it when the referee view does.
+      // A treasure has no name in the context yet, so its line reads as the treasure trap.
+      const [dungeonId, level, place] = event.trap_ref.split(':');
+      const area = event.kind === 'room' ? knownAreaName(place, ctx, dungeonId, Number(level)) : undefined;
+      const trap = area === undefined ? `the ${event.kind} trap` : `the trap in ${area}`;
+      return {
+        text:
+          event.state === 'sprung'
+            ? `The referee marks ${trap} as sprung.`
+            : `The referee ${event.state === 'armed' ? 'arms' : 'disarms'} ${trap}.`,
+        category: 'referee',
+        tone: 'info',
+        icon: 'trap',
+      };
+    }
     case 'item_acquired': {
       const who = memberName(event.character_id, ctx);
       const verb =
@@ -1395,6 +1524,15 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         icon: 'chest',
         amount: event.coins_gp_value > 0 ? event.coins_gp_value : undefined,
       };
+    case 'items_taken':
+      return {
+        text: `${memberName(event.character_id, ctx)} takes ${event.item_ids.length === 0 && event.coins_gp_value === 0 && exactCoins(event.coins) === undefined ? 'nothing' : goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx)} from ${memberName(event.from_id, ctx)}.`,
+        category: 'item',
+        tone: 'neutral',
+        icon: 'chest',
+        ids: [event.character_id, event.from_id],
+        amount: event.coins_gp_value > 0 ? event.coins_gp_value : undefined,
+      };
     case 'items_given':
       return {
         text: `${memberName(event.character_id, ctx)} gives ${goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx)} to ${memberName(event.recipient_id, ctx)}.`,
@@ -1408,14 +1546,18 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       const holder = event.character_id ? memberName(event.character_id, ctx) : undefined;
       const noun = sourceNoun(event.source);
       switch (event.code) {
-        case 'exploration.light.lit':
+        case 'exploration.light.lit': {
+          // `tries` is the number of strikes of the tinder box (osrlib 2.17.0), and it is 1 for a single strike. An older
+          // event has none.
+          const tries = typeof event.tries === 'number' && event.tries >= 2 ? event.tries : undefined;
           return {
-            text: `${holder ?? 'Someone'} lights ${withArticle(noun)}.`,
+            text: `${holder ?? 'Someone'} lights ${withArticle(noun)}${tries === undefined ? '' : ` after ${tries} tries`}.`,
             category: 'light',
             tone: 'good',
             icon: 'torch',
             ids: [event.character_id],
           };
+        }
         case 'exploration.light.extinguished':
           return {
             text: `${holder ?? 'Someone'} puts out the ${noun}.`,
@@ -1426,7 +1568,12 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           };
         case 'exploration.light.failed':
           return {
-            text: `${holder ?? 'Someone'} can't get a flame from the tinder box.`,
+            // However the run stopped (`stopped_by`), the line says how many strikes it took. The reason shows in the
+            // line after it, such as the encounter that interrupted. An older event has no count.
+            text:
+              typeof event.tries === 'number' && event.tries >= 1
+                ? `${holder ?? 'Someone'} strikes the tinder box ${event.tries === 1 ? 'once' : `${event.tries} times`}, but it doesn't catch.`
+                : `${holder ?? 'Someone'} can't get a flame from the tinder box.`,
             category: 'light',
             tone: 'bad',
             icon: 'torch',
@@ -1679,6 +1826,27 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         ids: [event.character_id, event.group_id],
         amount: event.distance_feet,
       };
+    case 'fallen_struck': {
+      // A blow at a creature that is already down makes no attack roll. The damage event that follows says what it did,
+      // and `describeEvents` merges the two into one line, as it does for a hit.
+      const who = memberName(event.character_id, ctx);
+      const creature = withoutArticle(entityName(event.target_id, ctx));
+      const item = event.item_id ? itemName(event.item_id, ctx) : undefined;
+      return {
+        text:
+          event.missile && item !== undefined
+            ? `${possessive(who)} ${withoutArticle(item)} strikes the fallen ${creature}.`
+            : `${who} strikes the fallen ${creature} with ${item ?? 'bare hands'}.`,
+        category: 'battle',
+        tone: 'neutral',
+        icon: 'sword',
+        ids: [event.character_id, event.target_id, event.group_id],
+      };
+    }
+    case 'party_ranks_changed':
+    case 'party_line_moved':
+      // `describeEvents` never gets here: it skips SILENT_EVENT_TYPES. A direct call reads as the code's words.
+      return unknownCode(event);
     case 'member_withdrew': {
       const who = memberName(event.character_id, ctx);
       const other = memberName(event.replacement_id, ctx);
@@ -1751,7 +1919,10 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       };
     }
     case 'monster_defeated': {
-      const name = entityName(event.monster_id, ctx);
+      const name =
+        idKind(event.monster_id) === 'monster'
+          ? monsterName(event.monster_id, ctx, event.group_id)
+          : entityName(event.monster_id, ctx);
       const verb = event.outcome === 'routed' ? 'is routed' : 'is slain';
       return {
         text: `${name} ${verb}.`,
@@ -2575,6 +2746,32 @@ export function describeEvents(
       index = end;
       continue;
     }
+    if (merge && event.event_type === 'fallen_struck') {
+      // A blow at a fallen creature has no roll, so its damage joins its line: "Flarg strikes the fallen Goblin 1 with
+      // a sword for 5 damage." A blow that did nothing reads "..., but it has no effect."
+      const next = list[index + 1];
+      const struck = describeEvent(event, learned, messageOption(index));
+      if (next?.event_type === 'damage_dealt' && next.target_id === event.target_id) {
+        const amount = typeof next.amount === 'number' ? next.amount : 0;
+        lines.push({
+          ...struck,
+          text: `${struck.text.replace(/\.$/, '')} for ${amount} damage.`,
+          category: 'damage',
+          amount,
+        });
+        index += 1;
+        continue;
+      }
+      if (next?.event_type === 'damage_absorbed' && next.target_id === event.target_id) {
+        lines.push({
+          ...struck,
+          text: `${struck.text.replace(/\.$/, '')}, but it has no effect.`,
+          category: 'damage',
+        });
+        index += 1;
+        continue;
+      }
+    }
     if (merge && event.event_type === 'attack_rolled' && event.code !== 'combat.attack.missed') {
       const next = list[index + 1];
       if (
@@ -2668,9 +2865,13 @@ function defeatLines(
     const kinds = new Map<string, { label: string; plural: string | undefined; count: number }>();
     for (const event of defeats) {
       const known = ctx.monsters[event.monster_id];
-      // A player's copy has no template, so the player's own names stand in.
-      const labels =
-        known ?? (event.template_id === undefined ? undefined : monsterTemplateLabels(event.template_id));
+      // A player's copy has no template, so the player's own names stand in, and then what the event says the
+      // players saw: the label of the group it was in (osrlib 2.16.0), or its family. An event from before that has a
+      // template, and a built-in one names the kind.
+      const group = event.group_id ? ctx.groups[event.group_id] : undefined;
+      const family = event.family_id ? monsterTemplateLabels(event.family_id) : undefined;
+      const template = event.template_id === undefined ? undefined : monsterTemplateLabels(event.template_id);
+      const labels = known ?? group ?? family ?? template;
       const label = labels?.label ?? 'monster';
       const plural = labels?.labelPlural;
       const kind = kinds.get(label) ?? { label, plural, count: 0 };

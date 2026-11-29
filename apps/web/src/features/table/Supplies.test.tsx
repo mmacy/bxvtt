@@ -21,6 +21,8 @@ function supplies(fields: Partial<SuppliesView> = {}): SuppliesView {
     food_days: 0,
     food_days_shared: 0,
     food_short_first_ids: [],
+    waterskins: 0,
+    water_short_ids: [],
     ...fields,
   };
 }

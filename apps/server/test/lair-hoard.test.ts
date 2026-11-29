@@ -139,12 +139,15 @@ describe('the lair hoard of the drain warren', () => {
     expect(taken.accepted).toBe(true);
   });
 
-  it('keeps the hoard hidden after the party evades, though the party still stands on its cell', async () => {
+  it('keeps the hoard hidden after the party evades, and the party goes back to the cell it came from', async () => {
     const { tableId } = await meetTheKobolds(14);
     const evaded = await alice.client.sendCommand(tableId, { command_type: 'evade' });
     expect(evaded.accepted).toBe(true);
     expect(evaded.game.mode).toBe('exploring');
-    expect(evaded.game.view.location.position).toEqual([24, 2]);
+    // osrlib 2.17.0 moves a party that evades a keyed area's monsters back to the cell it stepped in from, with a
+    // `party_moved` event that ends the command. The warren's cell is [24, 2], and the party came from [23, 2].
+    expect(evaded.events.at(-1)).toMatchObject({ event_type: 'party_moved', x: 23, y: 2 });
+    expect(evaded.game.view.location.position).toEqual([23, 2]);
     const { state } = await refereeFacts(tableId);
     const [hoard] = hoardsIn(state);
     expect(hoard).toBeDefined();
@@ -165,7 +168,6 @@ describe('the lair hoard of the drain warren', () => {
     expect(grab.accepted).toBe(false);
     expect(grab.rejections.map((rejection) => rejection.code)).toEqual(['exploration.feature.unknown']);
     // The kobolds are back the next time the party walks in, and the hoard stays out of sight.
-    await alice.client.sendCommand(tableId, { command_type: 'move_party', direction: 'west' });
     const back = await alice.client.sendCommand(tableId, { command_type: 'move_party', direction: 'east' });
     expect(back.game.mode).toBe('encounter');
     expect(shownHoards(back.game)).toEqual([]);

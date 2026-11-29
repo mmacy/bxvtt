@@ -22,6 +22,8 @@ export function emptyDungeonState(): DungeonState {
     generated_treasure_areas: [],
     generated_lair_hoards: [],
     resolved_encounters: [],
+    unnoticed_traps: [],
+    keyed_groups: {},
     listen_attempts: {},
     search_attempts: {},
     inspect_attempts: {},
@@ -161,6 +163,7 @@ export function setDoor(
     discovered: false,
     unlocked: false,
     opened_by_party: false,
+    known_not_locked: false,
   };
   const next = { ...state, doors: { ...state.doors, [ref]: { ...current, ...change } } };
   const loc = next.location;
@@ -263,6 +266,7 @@ export function playerViewFrom(
         areas: [],
         features: [],
         transitions: [],
+        light: 'dark',
       },
     ],
     piles: {},
@@ -274,5 +278,7 @@ export function playerViewFrom(
     journal: [],
     quests: [],
     search_rejections: {},
+    take_items_rejections: {},
+    party_columns_rejections: {},
   };
 }

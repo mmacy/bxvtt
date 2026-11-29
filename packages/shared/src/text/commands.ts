@@ -123,6 +123,18 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'give items',
     'Pass items or coins from one party member to another.',
   ),
+  take_items: play(
+    'Take items from a member',
+    'Take',
+    "take a member's items",
+    'Take items or coins from a member who is dead, paralysed, or asleep.',
+  ),
+  set_party_columns: play(
+    'Set the marching width',
+    'Set width',
+    'set the marching width',
+    'Choose how many members stand side by side, or let the space decide.',
+  ),
   light_source: play(
     'Light a torch or lantern',
     'Light',
@@ -281,6 +293,12 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Set door',
     'change a door',
     'Change the state of a door on any level of any dungeon.',
+  ),
+  set_trap_state: referee(
+    'Change a trap',
+    'Set trap',
+    'change a trap',
+    'Arm, disarm, or mark as sprung a room trap or a treasure trap on any level.',
   ),
   place_party: referee(
     'Place the party',
@@ -608,12 +626,28 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     item_ids: field('Items', 'What changes hands, one unit per entry.'),
     coins: field('Coins', 'Coins to hand over.'),
   },
+  take_items: {
+    character_id: field('Who takes it', 'The member who takes the goods. They have to be able to act.'),
+    from_id: field('Taken from', 'The member whose goods are taken. They are dead, paralysed, or asleep.'),
+    item_ids: field('Items', 'What changes hands, one unit per entry.'),
+    coins: field('Coins', 'Coins to take.'),
+  },
+  set_party_columns: {
+    columns: field(
+      'Width',
+      'The most members who march side by side. Leave it empty to let the space decide.',
+    ),
+  },
   light_source: {
     character_id: field(
       'Who lights it',
       'The member who strikes the light and carries it. The party loses the light if this member dies.',
     ),
     item_id: field('Light', 'A torch, a lantern, or a flask of oil.'),
+    until_lit: field(
+      'Keep trying',
+      'Strike again each round until the light catches. Leave it off for one try.',
+    ),
   },
   extinguish_source: { character_id: field('Whose light', 'The member whose torches and lanterns go out.') },
   equip_item: {
@@ -755,6 +789,13 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     x: field('Column', "The cell's column on the level's grid."),
     y: field('Row', "The cell's row on the level's grid."),
     direction: field('Side of the cell', "Which of the cell's four sides the door is on."),
+  },
+  set_trap_state: {
+    dungeon_id: field('Dungeon', 'The dungeon the trap is in. It need not be the one the party is in.'),
+    level_number: field('Level', 'The level of the dungeon, counting from 1.'),
+    area_id: field('Room', 'The room whose trap to change. Leave it empty to choose a treasure trap.'),
+    feature_id: field('Treasure', 'The treasure whose trap to change. Leave it empty to choose a room trap.'),
+    state: field('State', 'Armed, disarmed, or sprung.'),
   },
   place_party: { location: field('Where to', 'Town, or a dungeon cell with a level and a facing.') },
   advance_time: {

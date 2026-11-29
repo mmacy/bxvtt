@@ -146,6 +146,26 @@ describe('item names for a feed entry', () => {
     expect(names.many.has('valuable-0001')).toBe(false);
     expect(names.phrases.get('valuable-0001')).toBe("Ossor's Eye");
   });
+
+  it("takes a valuable's own name and phrase from the event that lists it, with no view before it", () => {
+    // Since osrlib 2.17.0, a sale or a hand-over states them, so the entry names a piece that has left both views.
+    const sold = {
+      event_type: 'treasure_sold',
+      code: 'town.treasure.sold',
+      visibility: 'player',
+      character_id: 'character-0001',
+      instance_ids: ['valuable-0001'],
+      gp_value: 500,
+      item_names: { 'valuable-0001': 'gem' },
+      item_names_plural: { 'valuable-0001': 'gems' },
+      valuable_names: { 'valuable-0001': "Ossor's Eye" },
+      valuable_phrases: { 'valuable-0001': "Ossor's Eye" },
+    } as unknown as GameEvent;
+    const names = itemNames(view({}), [sold]);
+    expect(names.one.get('valuable-0001')).toBe("Ossor's Eye");
+    expect(names.many.has('valuable-0001')).toBe(false);
+    expect(names.phrases.get('valuable-0001')).toBe("Ossor's Eye");
+  });
 });
 
 describe('group counts from before a command', () => {

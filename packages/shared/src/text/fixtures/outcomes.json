@@ -8724,7 +8724,7 @@
           "quest_name": "The Jade Idol",
           "objective_id": "return-home",
           "name": "Bring it home",
-          "narrative": "Threshold's gate shuts behind you with the idol inside it."
+          "narrative": "Startingdale's gate shuts behind you with the idol inside it."
         },
         {
           "code": "session.quest.completed",
@@ -8802,7 +8802,7 @@
         "character-0002 gains 12 XP (base 12), now level 1.",
         "character-0003 gains 10 XP (base 12), now level 1.",
         "character-0004 gains 12 XP (base 12), now level 1.",
-        "Quest The Jade Idol: objective Bring it home is done. Threshold's gate shuts behind you with the idol inside it.",
+        "Quest The Jade Idol: objective Bring it home is done. Startingdale's gate shuts behind you with the idol inside it.",
         "Quest complete: The Jade Idol. The almoner counts out the reward without looking up. The idol is home.",
         "The adventure is over: The Jade Idol is finished. The almoner counts out the reward without looking up. The idol is home.",
         "character-0001 acquires 200 gp in coin.",
@@ -12068,7 +12068,7 @@
     "view": {
       "adventure_name": "The Barrow of the Forgotten King",
       "adventure_description": "A plundered barrow outside town, and the idol the temple wants back.",
-      "town_name": "Threshold",
+      "town_name": "Startingdale",
       "town_description": "A walled market town at the edge of the moors.",
       "town_services": ["equipment", "temple healing", "treasure buyers"],
       "town_healing_prices": {
@@ -12276,7 +12276,7 @@
     "view": {
       "adventure_name": "The Barrow of the Forgotten King",
       "adventure_description": "A plundered barrow outside town, and the idol the temple wants back.",
-      "town_name": "Threshold",
+      "town_name": "Startingdale",
       "town_description": "A walled market town at the edge of the moors.",
       "town_services": ["equipment", "temple healing", "treasure buyers"],
       "town_healing_prices": {
@@ -12485,7 +12485,7 @@
     "view": {
       "adventure_name": "The Barrow of the Forgotten King",
       "adventure_description": "A plundered barrow outside town, and the idol the temple wants back.",
-      "town_name": "Threshold",
+      "town_name": "Startingdale",
       "town_description": "A walled market town at the edge of the moors.",
       "town_services": ["equipment", "temple healing", "treasure buyers"],
       "town_healing_prices": {
@@ -12702,7 +12702,7 @@
     "view": {
       "adventure_name": "The Barrow of the Forgotten King",
       "adventure_description": "A plundered barrow outside town, and the idol the temple wants back.",
-      "town_name": "Threshold",
+      "town_name": "Startingdale",
       "town_description": "A walled market town at the edge of the moors.",
       "town_services": ["equipment", "temple healing", "treasure buyers"],
       "town_healing_prices": {
@@ -12937,7 +12937,7 @@
     "view": {
       "adventure_name": "The Barrow of the Forgotten King",
       "adventure_description": "A plundered barrow outside town, and the idol the temple wants back.",
-      "town_name": "Threshold",
+      "town_name": "Startingdale",
       "town_description": "A walled market town at the edge of the moors.",
       "town_services": ["equipment", "temple healing", "treasure buyers"],
       "town_healing_prices": {
@@ -13197,7 +13197,7 @@
     "view": {
       "adventure_name": "The Barrow of the Forgotten King",
       "adventure_description": "A plundered barrow outside town, and the idol the temple wants back.",
-      "town_name": "Threshold",
+      "town_name": "Startingdale",
       "town_description": "A walled market town at the edge of the moors.",
       "town_services": ["equipment", "temple healing", "treasure buyers"],
       "town_healing_prices": {
@@ -13475,7 +13475,7 @@
     "view": {
       "adventure_name": "The Barrow of the Forgotten King",
       "adventure_description": "A plundered barrow outside town, and the idol the temple wants back.",
-      "town_name": "Threshold",
+      "town_name": "Startingdale",
       "town_description": "A walled market town at the edge of the moors.",
       "town_services": ["equipment", "temple healing", "treasure buyers"],
       "town_healing_prices": {
@@ -13761,7 +13761,7 @@
     "view": {
       "adventure_name": "The Barrow of the Forgotten King",
       "adventure_description": "A plundered barrow outside town, and the idol the temple wants back.",
-      "town_name": "Threshold",
+      "town_name": "Startingdale",
       "town_description": "A walled market town at the edge of the moors.",
       "town_services": ["equipment", "temple healing", "treasure buyers"],
       "town_healing_prices": {
@@ -14068,7 +14068,7 @@
     "view": {
       "adventure_name": "The Barrow of the Forgotten King",
       "adventure_description": "A plundered barrow outside town, and the idol the temple wants back.",
-      "town_name": "Threshold",
+      "town_name": "Startingdale",
       "town_description": "A walled market town at the edge of the moors.",
       "town_services": ["equipment", "temple healing", "treasure buyers"],
       "town_healing_prices": {
@@ -14476,7 +14476,7 @@
     "view": {
       "adventure_name": "The Barrow of the Forgotten King",
       "adventure_description": "A plundered barrow outside town, and the idol the temple wants back.",
-      "town_name": "Threshold",
+      "town_name": "Startingdale",
       "town_description": "A walled market town at the edge of the moors.",
       "town_services": ["equipment", "temple healing", "treasure buyers"],
       "town_healing_prices": {
@@ -14770,7 +14770,7 @@
     "view": {
       "adventure_name": "The Barrow of the Forgotten King",
       "adventure_description": "A plundered barrow outside town, and the idol the temple wants back.",
-      "town_name": "Threshold",
+      "town_name": "Startingdale",
       "town_description": "A walled market town at the edge of the moors.",
       "town_services": ["equipment", "temple healing", "treasure buyers"],
       "town_healing_prices": {
@@ -15065,7 +15065,7 @@
     "view": {
       "adventure_name": "The Barrow of the Forgotten King",
       "adventure_description": "A plundered barrow outside town, and the idol the temple wants back.",
-      "town_name": "Threshold",
+      "town_name": "Startingdale",
       "town_description": "A walled market town at the edge of the moors.",
       "town_services": ["equipment", "temple healing", "treasure buyers"],
       "town_healing_prices": {
@@ -15345,7 +15345,7 @@
     "view": {
       "adventure_name": "The Barrow of the Forgotten King",
       "adventure_description": "A plundered barrow outside town, and the idol the temple wants back.",
-      "town_name": "Threshold",
+      "town_name": "Startingdale",
       "town_description": "A walled market town at the edge of the moors.",
       "town_services": ["equipment", "temple healing", "treasure buyers"],
       "town_healing_prices": {
@@ -15639,7 +15639,7 @@
     "view": {
       "adventure_name": "The Barrow of the Forgotten King",
       "adventure_description": "A plundered barrow outside town, and the idol the temple wants back.",
-      "town_name": "Threshold",
+      "town_name": "Startingdale",
       "town_description": "A walled market town at the edge of the moors.",
       "town_services": ["equipment", "temple healing", "treasure buyers"],
       "town_healing_prices": {

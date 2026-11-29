@@ -107,6 +107,7 @@ describe('Scene', () => {
           discovered: false,
           unlocked: false,
           opened_by_party: true,
+          known_not_locked: false,
         },
       },
     };

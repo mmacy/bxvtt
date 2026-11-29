@@ -22,6 +22,10 @@ export type Rejection = components['schemas']['Rejection'];
 
 export const REJECTION_TEMPLATES: Record<string, Template> = {
   // Battle declarations ----------------------------------------------------------------------------------------
+  'battle.declaration.area_around_caster': [
+    { when: ['character'], text: '{character|member} can centre this spell only on themself.' },
+    { text: 'This spell can be centred only on its caster.' },
+  ],
   'battle.declaration.back_stab_no_ability': "{character|member} can't back-stab.",
   'battle.declaration.back_stab_not_attack': "{character|member} isn't attacking, so they can't back-stab.",
   'battle.declaration.back_stab_not_melee': "{character|member} can't back-stab with a missile weapon.",
@@ -100,6 +104,30 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { text: "{action|action} isn't a valid battle action." },
   ],
   'battle.declaration.unknown_group': 'The group {character|member} targeted is no longer in the fight.',
+  'battle.declaration.unknown_target': [
+    // An attack or a thrown flask can name one fallen creature of the declared group, and no one else.
+    {
+      when: ['character'],
+      is: { reason: 'count' },
+      text: '{character|member} can single out only one creature.',
+    },
+    {
+      when: ['character'],
+      is: { reason: 'back_stab' },
+      text: "{character|member} can't back-stab a fallen creature.",
+    },
+    {
+      when: ['character', 'target'],
+      is: { reason: 'not_fallen' },
+      text: "{target|entity} is still standing, so {character|member} can't single it out.",
+    },
+    {
+      when: ['character'],
+      is: { reason: 'not_in_group' },
+      text: "That creature isn't with the group {character|member} is attacking.",
+    },
+    { text: "That creature can't be struck." },
+  ],
   'battle.declaration.weapon_not_wielded': [
     {
       when: ['character'],
@@ -318,6 +346,10 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   ],
   'exploration.party.bad_order':
     'Include every party member in the marching order exactly once, including fallen members.',
+  'exploration.party.bad_columns': [
+    { when: ['max_columns'], text: 'Choose a width from 1 to {max_columns|number} abreast.' },
+    { text: "The party can't march that wide." },
+  ],
   'exploration.search.already_tried':
     '{character|member} has already searched for that here. Have another party member search, or look for something else.',
   'exploration.stairs.none': 'There are no stairs, trapdoors, or passages to another level here.',
@@ -328,6 +360,8 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'exploration.trap.already_resolved': 'That trap has already sprung or been disarmed.',
   'exploration.trap.not_a_thief':
     "{character|member} isn't a thief, so they can't find or disarm treasure traps.",
+  'exploration.take.source_able': '{character|member} can still act, so they can hand their own items over.',
+  'exploration.take.source_petrified': '{character|member} is turned to stone, and their gear with them.',
   'exploration.travel.not_at_entrance':
     "The party isn't at the dungeon entrance, so it can't return to town.",
 
@@ -501,12 +535,15 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { text: 'That cell has no door on that side.' },
   ],
   'session.command.no_living_members': 'No living party members remain to do that.',
+  'session.command.no_trap': 'That has no trap to change.',
   'session.command.out_of_bounds': 'That square is outside the level map.',
   'session.command.quest_state': [
     { when: ['objective', 'state'], text: 'That objective is already {state|raw}.' },
     { when: ['state'], text: 'That quest is {state|questStatus}.' },
     { text: "The quest isn't in the right state for that." },
   ],
+  'session.command.unknown_area': 'That level has no such room.',
+  'session.command.unknown_feature': 'That level has no such treasure.',
   'session.command.unknown_item': "That item isn't available in this adventure.",
   'session.command.unknown_location': "{dungeon|dungeon} isn't a dungeon in this adventure.",
   'session.command.unknown_member': [
@@ -585,6 +622,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
  * `session.command.member_incapacitated`.
  */
 export const DECLARATION_CODES: ReadonlySet<string> = new Set([
+  'battle.declaration.area_around_caster',
   'battle.declaration.invisible_target',
   'battle.declaration.item_unusable',
   'battle.declaration.target_count',

@@ -1,7 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { GameState } from '@bxvtt/shared/protocol';
 import type { TestConnection, TestServer, TestUser } from './helpers';
-import { connect, createCharacter, createFromRoll, createTable, createUser, startServer } from './helpers';
+import {
+  comparePlayerCopies,
+  connect,
+  createCharacter,
+  createFromRoll,
+  createTable,
+  createUser,
+  startServer,
+} from './helpers';
 
 /** The numbers behind a monster's roll that a player never receives. */
 const MONSTER_ATTACK = ['roll', 'modifier', 'total', 'required', 'natural'];
@@ -285,6 +293,13 @@ describe("a player sees only the outcome of a monster's roll", () => {
     const own = player.find((event) => event.event_type === 'attack_rolled' && !isMonster(event.attacker_id));
     expect(own).toHaveProperty('roll');
     expect(own).toHaveProperty('total');
+
+    // Every event of the game, as bxvtt's copy holds it, against the copy the engine makes of the same event: bxvtt
+    // keeps nothing the engine blanks, and drops no field the engine keeps apart from a monster's numbers.
+    const members = ['character-0001', 'character-0002', 'character-0003', 'character-0004'];
+    const report = await comparePlayerCopies(server, game.session_id, members);
+    expect(report.types).toEqual(expect.arrayContaining(['attack_rolled', 'monster_defeated']));
+    expect(report.problems).toEqual([]);
   });
 
   it("leaves the numbers out of the result of a player's own command", async () => {
@@ -386,5 +401,12 @@ describe('a turning attempt and a level drain', () => {
     expect(monsterNumbers(refereeEvents)).toContain('level_drained.spawn_consequence');
     expect(player.some((event) => event.event_type === 'level_drained')).toBe(true);
     expect(monsterNumbers(player)).toEqual([]);
+  });
+
+  it("makes the same copy of a turning attempt and a drain as the engine's, apart from a monster's numbers", async () => {
+    const game = await alice.client.getGame(tableId);
+    const report = await comparePlayerCopies(server, game.session_id, ['character-0001', 'character-0002']);
+    expect(report.types).toEqual(expect.arrayContaining(['undead_turned', 'level_drained']));
+    expect(report.problems).toEqual([]);
   });
 });

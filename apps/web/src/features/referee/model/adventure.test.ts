@@ -82,7 +82,14 @@ describe('areas and doors', () => {
     expect(
       doorNow({
         spec,
-        state: { open: true, unlocked: true, wedged: false, discovered: false, opened_by_party: true },
+        state: {
+          open: true,
+          unlocked: true,
+          wedged: false,
+          discovered: false,
+          opened_by_party: true,
+          known_not_locked: false,
+        },
       }),
     ).toMatchObject({ open: true, locked: false });
     const secret = { ...spec, kind: 'secret' as const, locked: false };

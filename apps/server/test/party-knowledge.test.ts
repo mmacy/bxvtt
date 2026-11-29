@@ -343,6 +343,30 @@ describe('what the party knows of the dungeon', () => {
 
   it("names the iron chest's moonstone and the prior's key in the feed when a player takes them", async () => {
     // The party took the chest's contents only after the check above that nothing untaken reached Alice.
+    // The warden's cell is guarded: osrlib refuses its chest while the hobgoblins remain, and a placed party doesn't
+    // open the keyed encounter (osrlib 2.17.0). So the party walks in through the door, and the referee settles the
+    // area for good.
+    await place(26, 15);
+    await referee.client.sendCommand(tableId, {
+      command_type: 'set_door_state',
+      dungeon_id: 'priory',
+      level_number: 1,
+      x: 26,
+      y: 16,
+      direction: 'north',
+      open: true,
+    });
+    const entered = await alice.client.sendCommand(tableId, {
+      command_type: 'move_party',
+      direction: 'south',
+    });
+    expect(entered.game.mode).toBe('encounter');
+    const settled = await referee.client.sendCommand(tableId, {
+      command_type: 'end_encounter',
+      outcome: 'departed',
+      resolve_area: true,
+    });
+    expect(settled.accepted).toBe(true);
     const current = await place(26, 17);
     const chest = viewHere(current)?.features.find(
       (feature) => feature.kind === 'treasure_cache' && feature.area_id === 'wardens_cell',

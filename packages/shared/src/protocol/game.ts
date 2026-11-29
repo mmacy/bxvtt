@@ -20,9 +20,11 @@ type BxapiEvent = CommandOutcome['events'][number];
  * - `monster_defeated`: has no `xp`, because a monster's experience value gives away its Hit Dice, and no
  *   `template_id`, because it names what a disguised creature really was. The party's award, `xp_awarded`, keeps
  *   its amounts.
- * - `undead_turned`: each kind in `types` has no `column` or `threshold`, which the kind's Hit Dice set.
+ * - `undead_turned`: each kind in `types` has no `template_id`, which names what a disguised creature really was, and
+ *   no `column` or `threshold`, which the kind's Hit Dice set. `family_id` and `group_ids` say what the players saw.
  * - `damage_dealt`: a monster's damage has an empty `rolls`, so a player reads the amount and not the dice.
- * - `trap`: a treasure trap's event has no `trap_ref`, the authored ID of the trap. `feature_id` stands in for it.
+ * - `trap`: has no `trap_ref`, the authored ID of the trap. `area_handle` or `feature_id` stands in for it.
+ * - `search_completed`: has no `found`, which lists authored IDs. `finds` stands in for it.
  *
  * A referee's copy has every field.
  */
@@ -36,12 +38,18 @@ export type GameEvent = BxapiEvent extends infer Event
         : Event extends { event_type: 'undead_turned'; types: ReadonlyArray<infer Kind> }
           ? Omit<Event, 'types'> & {
               types: Array<
-                Omit<Kind, 'column' | 'threshold'> & { column?: string | null; threshold?: number | null }
+                Omit<Kind, 'template_id' | 'column' | 'threshold'> & {
+                  template_id?: string;
+                  column?: string | null;
+                  threshold?: number | null;
+                }
               >;
             }
           : Event extends { event_type: 'trap' }
             ? Omit<Event, 'trap_ref'> & { trap_ref?: string }
-            : Event
+            : Event extends { event_type: 'search_completed' }
+              ? Omit<Event, 'found'> & { found?: string[] }
+              : Event
   : never;
 
 /**
