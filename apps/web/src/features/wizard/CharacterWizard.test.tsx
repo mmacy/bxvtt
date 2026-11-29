@@ -1088,3 +1088,115 @@ describe('AdjustStep', () => {
     );
   });
 });
+
+describe('Roll everything', () => {
+  function openWizard(api: FakeApi, onCreated = vi.fn()) {
+    const view = renderWithTable(
+      <CharacterWizard open onClose={() => {}} onCreated={onCreated} random={() => 0} />,
+      { api, snapshot: fixtureSnapshot('lobby', 'player'), preferences: { motion: 'reduce' } },
+    );
+    return { ...view, onCreated };
+  }
+
+  /** The button, once the wizard has loaded the catalogs it needs. */
+  async function readyButton() {
+    const button = await screen.findByRole('button', { name: 'Roll everything' });
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-busy'));
+    return button;
+  }
+
+  it('fills every step, stops on the name field, and lets the player go back to any step', async () => {
+    const api = wizardApi();
+    const { user, onCreated } = openWizard(api);
+    expect(
+      await screen.findByText('Rolls the scores, picks a class, and buys gear. You name the character.'),
+    ).toBeInTheDocument();
+    await user.click(await readyButton());
+
+    // The review step opens on the empty name field, with the sheet the run built.
+    const name = await screen.findByRole('textbox', { name: /Name/ });
+    await waitFor(() => expect(name).toHaveFocus());
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(api.rollAbilities).toHaveBeenCalledTimes(1);
+    expect(api.rollHitPoints).toHaveBeenCalledWith('rol_test', { class_id: 'fighter' });
+    expect(api.rollStartingGold).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('6 hit points')).toBeInTheDocument();
+
+    // Every earlier step shows its choice, as it does after the player made each by hand.
+    const steps = screen.getByRole('navigation', { name: 'Character creation' });
+    expect(within(steps).getByText('Fighter')).toBeInTheDocument();
+    expect(within(steps).getByText('Lawful')).toBeInTheDocument();
+    expect(within(steps).getByText('6 hp, 110 gp')).toBeInTheDocument();
+    expect(within(steps).getByText('30 gp left')).toBeInTheDocument();
+    expect(api.checkCharacter.mock.calls.at(-1)?.[0]).toMatchObject({
+      class_id: 'fighter',
+      alignment: 'lawful',
+      purchases: expect.arrayContaining([{ item_id: 'sword' }, { item_id: 'chainmail' }]),
+      equip_item_ids: ['sword', 'chainmail', 'shield'],
+    });
+
+    // Naming and creating work as they do by hand, with what the run chose.
+    await user.type(name, 'Wren');
+    await user.click(screen.getByRole('button', { name: 'Create character' }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(api.createCharacter.mock.calls.at(-1)?.[0]).toMatchObject({
+      name: 'Wren',
+      class_id: 'fighter',
+      alignment: 'lawful',
+      ability_roll_id: 'rol_test',
+      equip_item_ids: ['sword', 'chainmail', 'shield'],
+    });
+  }, 15_000);
+
+  it('lets the player go back to any step, as if they had done each by hand', async () => {
+    const api = wizardApi();
+    const { user } = openWizard(api);
+    await user.click(await readyButton());
+    await screen.findByRole('textbox', { name: /Name/ });
+    const steps = screen.getByRole('navigation', { name: 'Character creation' });
+
+    await user.click(within(steps).getByRole('button', { name: /^Outfit/ }));
+    expect(await screen.findByText('Added the soldier kit.')).toBeInTheDocument();
+    await user.click(within(steps).getByRole('button', { name: /^Hit points and gold/ }));
+    expect(
+      await screen.findByText('You start with 110 gold pieces to spend on equipment.'),
+    ).toBeInTheDocument();
+    await user.click(within(steps).getByRole('button', { name: /^Alignment and languages/ }));
+    expect(await screen.findByRole('radio', { name: /Lawful/ })).toBeChecked();
+    await user.click(within(steps).getByRole('button', { name: /^Choose a class/ }));
+    expect(await screen.findByRole('button', { name: /^Fighter/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps the player on the first page, with Roll everything busy and the other controls unavailable, while it runs', async () => {
+    const api = wizardApi();
+    let land: (roll: AbilityRoll) => void = () => {};
+    api.rollAbilities.mockReturnValue(new Promise((resolve) => (land = resolve)));
+    const { user } = openWizard(api);
+    const button = await readyButton();
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    const roll = screen.getByRole('button', { name: 'Roll ability scores' });
+    expect(roll).toBeDisabled();
+    await user.click(roll);
+    await user.click(button);
+    expect(api.rollAbilities).toHaveBeenCalledTimes(1);
+    land(ROLL);
+    await screen.findByRole('textbox', { name: /Name/ });
+    expect(screen.queryByRole('button', { name: 'Roll everything' })).toBeNull();
+  });
+
+  it('stops on the step that failed, with the class and the rolls before it kept', async () => {
+    const api = wizardApi();
+    api.rollStartingGold.mockRejectedValue(refusal('rate_limited'));
+    const { user } = openWizard(api);
+    await user.click(await readyButton());
+
+    expect(await screen.findByRole('heading', { name: 'Hit points and gold', level: 3 })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    // The hit points are rolled, so the step offers the gold, and the class is fixed as Fighter.
+    expect(screen.getByRole('button', { name: 'Roll starting gold' })).toBeEnabled();
+    const steps = screen.getByRole('navigation', { name: 'Character creation' });
+    expect(within(steps).getByText('Fighter')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /Name/ })).toBeNull();
+  });
+});

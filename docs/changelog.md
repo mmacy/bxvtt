@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Roll everything in the character wizard (`@bxvtt/web`):** A secondary **Roll everything** button on the first step of the wizard rolls a whole character and stops on **Review**, where you name it. It rolls ability scores through the same route as **Roll ability scores**, and rolls again only while no class qualifies and the table's reroll limit allows another roll. A class qualifies when `eligible_class_ids` includes it and its `xp_tiers` give the scores no experience penalty. The wizard picks one qualifying class at random, or any eligible class when none qualifies, then an alignment at random, and a random first spell for an arcane caster. It then rolls hit points (the maximum when the table's rules say so) and gold, and fills the cart as the class kit button does, skipping what the gold doesn't cover. A failed request stops on its step with the wizard's usual banner, and every step before it keeps its choices ([#123](https://github.com/mmacy/bxvtt/issues/123)).
+
 ### Changed
 
 - **The chase names its pursuers (`@bxvtt/web`):** While the party flees, the encounter panel's heading names the groups that give chase, such as "The goblins give chase", where it read "The party flees" for every chase. A group that has stopped chasing keeps its card with a **Left behind** badge and its growing distance until the encounter ends. The heading, the cards, and the pursuit banner show the round before until your playback of the chase round ends. A view from a stored game has no `pursuing` field, so its heading still reads "The party flees" and no card shows the badge ([#77](https://github.com/mmacy/bxvtt/issues/77)).

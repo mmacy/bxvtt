@@ -44,13 +44,15 @@ import {
   type WizardDraft,
 } from './draft';
 import { IdentityStep } from './IdentityStep';
-import { applyKit, cartPhrase, kitLabel } from './kits';
+import { applyKit, describeKit, kitLabel } from './kits';
 import { OutfitStep, cartCost, type GoldState } from './OutfitStep';
 import { ReviewStep } from './ReviewStep';
+import { rollEverything, type Random } from './rollEverything';
 import { RollStep, offersNewScores, rerollOffer, type AbilityScoreMethod } from './RollStep';
 import {
   ROLL_USED_PROBLEM,
   checkChoices,
+  checkProblem,
   explainCreationError,
   explainInvalid,
   fetchRoll,
@@ -68,7 +70,7 @@ import {
 } from './tradeControls';
 import { useAdjustmentLimits } from './useAdjustmentLimits';
 import styles from './wizard.module.css';
-import { useClassDetail } from '../sheet/catalogs';
+import { useClassDetail, useFullCatalog } from '../sheet/catalogs';
 
 export interface CharacterWizardProps {
   /** Whether the wizard is open. */
@@ -80,6 +82,11 @@ export interface CharacterWizardProps {
    * `onClose`. The lobby adds the character to the party.
    */
   onCreated: (character: StoredCharacter) => void;
+  /**
+   * The source of Roll everything's random choices (the class, the alignment, and an arcane caster's first
+   * spells), as `Math.random` works. A test passes its own to repeat a run. It defaults to `Math.random`.
+   */
+  random?: Random;
 }
 
 const STEP_LABELS: Record<StepId, string> = {
@@ -257,11 +264,11 @@ export function continueBlock(facts: ContinueFacts): { reason: string | null } |
 }
 
 /** The character wizard: rolls abilities, picks a class and gear, and stores a character for the user. */
-export function CharacterWizard({ open, onClose, onCreated }: CharacterWizardProps) {
-  return open ? <WizardDialog onClose={onClose} onCreated={onCreated} /> : null;
+export function CharacterWizard({ open, onClose, onCreated, random }: CharacterWizardProps) {
+  return open ? <WizardDialog onClose={onClose} onCreated={onCreated} random={random} /> : null;
 }
 
-function WizardDialog({ onClose, onCreated }: Omit<CharacterWizardProps, 'open'>) {
+function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps, 'open'>) {
   const user = useCurrentUser();
   const userId = user?.id ?? null;
   // Ability rolls belong to a table, so the wizard rolls at the open table, under its rules.
@@ -272,6 +279,8 @@ function WizardDialog({ onClose, onCreated }: Omit<CharacterWizardProps, 'open'>
   const [freshRollId, setFreshRollId] = useState<string | null>(null);
   const [revealedRollId, setRevealedRollId] = useState<string | null>(null);
   const [rolling, setRolling] = useState(false);
+  // Whether Roll everything is running, which leaves the page's other controls unavailable.
+  const [everything, setEverything] = useState(false);
   // A create the player started in an earlier wizard for this character, which this wizard waits for.
   const [earlierCreate] = useState(() => {
     const pending = pendingCreates.get(draftKey(userId, tableId));
@@ -298,6 +307,7 @@ function WizardDialog({ onClose, onCreated }: Omit<CharacterWizardProps, 'open'>
   const classEntry = useClassDetail(draft.classId ? draft.classId : null);
   const detail = classEntry.data;
   const equipment = useEquipmentCatalog();
+  const fullClasses = useFullCatalog('classes');
   const spellCatalog = useSpellCatalog();
   const languageCatalog = useLanguageCatalog();
 
@@ -383,9 +393,15 @@ function WizardDialog({ onClose, onCreated }: Omit<CharacterWizardProps, 'open'>
     stepHeading.current?.focus();
   });
 
-  /** Takes a roll the server answered as the draft's roll, keeping only the identity. */
-  const takeRoll = useCallback((roll: AbilityRoll, fresh: boolean) => {
-    setFreshRollId(fresh ? roll.id : null);
+  /**
+   * Takes a roll the server answered as the draft's roll, keeping only the identity.
+   *
+   * @param roll - The roll.
+   * @param fresh - Whether the player rolled it just now, so it has no starting rolls yet.
+   * @param play - Whether to play its dice. Roll everything doesn't, because the player isn't watching each roll.
+   */
+  const takeRoll = useCallback((roll: AbilityRoll, fresh: boolean, play = fresh) => {
+    setFreshRollId(play ? roll.id : null);
     if (fresh) {
       // A new roll has no starting rolls yet, so the wizard needn't ask.
       setRecorded({
@@ -839,15 +855,8 @@ function WizardDialog({ onClose, onCreated }: Omit<CharacterWizardProps, 'open'>
   const check = async (body: ReturnType<typeof requestFromDraft>, upTo: StepId): Promise<boolean> => {
     setBusy(true);
     try {
-      const result = await checkChoices(getApi(), body);
-      if (result.valid || !result.problem) return true;
-      const explained = explainInvalid(result.problem);
-      if (
-        explained.step !== null &&
-        stepIndex(explained.step) > stepIndex(upTo) &&
-        explained.step !== 'review'
-      )
-        return true;
+      const explained = await checkProblem(getApi(), body, upTo);
+      if (explained === null) return true;
       setProblem(explained);
       if (explained.step !== null && explained.step !== draft.step) go(explained.step);
       return false;
@@ -974,13 +983,85 @@ function WizardDialog({ onClose, onCreated }: Omit<CharacterWizardProps, 'open'>
     if (!draft.classId || !equipment.data || kit === null) return;
     const result = applyKit(draft.classId, equipment.data, gold.status === 'known' ? gold.gp : null);
     update({ cart: result.cart, equip: result.equip });
-    setKitNote(
-      result.skipped.length > 0
-        ? `Added what your gold covers, skipping ${result.skipped
-            .map((id) => cartPhrase(id, 1, equipment.data?.find((e) => e.id === id)?.name).toLowerCase())
-            .join(', ')}.`
-        : `Added the ${kit.toLowerCase()} kit.`,
-    );
+    setKitNote(describeKit(kit, result, equipment.data));
+  };
+
+  // Roll everything needs the class entries, the equipment prices, and the spell list, and it must not spend a
+  // reroll before the wizard knows the player has none rolled already.
+  const everythingReady =
+    lookedForCurrent && fullClasses.items !== null && equipment.data !== null && spellCatalog.data !== null;
+  const catalogFailure = [equipment.error, spellCatalog.error].find((failure) => failure !== null) ?? null;
+  const everythingUnavailable =
+    catalogFailure !== null
+      ? `${catalogFailure.title}. ${catalogFailure.detail}`
+      : fullClasses.failed
+        ? "Couldn't load the classes."
+        : null;
+
+  /**
+   * Drives the steps for the player: rolls, picks, shops, and stops on the review step where they name the
+   * character. A failure stops on the step that failed, with everything before it kept.
+   */
+  const rollEverythingNow = async () => {
+    if (fullClasses.items === null || equipment.data === null || spellCatalog.data === null) return;
+    setEverything(true);
+    setProblem(null);
+    setShowErrors(false);
+    const api = getApi();
+    try {
+      const result = await rollEverything({
+        api,
+        tableId,
+        random: random ?? (() => Math.random()),
+        classes: fullClasses.byId,
+        equipment: equipment.data,
+        spells: spellCatalog.data,
+        onRoll: (roll) => takeRoll(roll, true, false),
+        onChoices: update,
+        onStartingRolls: (id, value) => {
+          setDice({ rollId: id, rolls: value });
+          setRecorded({
+            rollId: id,
+            status: {
+              used: false,
+              class_id: value.class_id,
+              rules: value.rules,
+              gold_rolled: value.gold_roll !== null,
+            },
+          });
+        },
+        cancelled: () => !mounted.current,
+      });
+      if (!mounted.current) return;
+      switch (result.status) {
+        case 'done':
+          if (result.kit !== null && equipment.data) {
+            setKitNote(describeKit(result.kit.label, result.kit, equipment.data));
+          }
+          go('review');
+          return;
+        case 'refused':
+          setProblem(result.problem);
+          if (result.problem.step !== null) go(result.problem.step);
+          return;
+        case 'failed': {
+          if (handleRollRefusal(result.error)) return;
+          const explained = explainCreationError(result.error);
+          if (result.step === 'roll') {
+            setProblem({ ...explained, step: 'roll' });
+            return;
+          }
+          setProblem(explained);
+          go(explained.step ?? result.step);
+          return;
+        }
+        case 'no_class':
+        case 'cancelled':
+          return;
+      }
+    } finally {
+      if (mounted.current) setEverything(false);
+    }
   };
 
   const eligible = draft.roll?.eligible_class_ids ?? [];
@@ -1080,6 +1161,12 @@ function WizardDialog({ onClose, onCreated }: Omit<CharacterWizardProps, 'open'>
             animate={draft.roll !== null && draft.roll.id === freshRollId}
             rolling={rolling}
             onRoll={() => void roll()}
+            onRollEverything={() => void rollEverythingNow()}
+            everything={{
+              running: everything,
+              loading: !everythingReady && everythingUnavailable === null,
+              unavailable: everythingUnavailable,
+            }}
             onRevealed={setRevealedRollId}
             classes={classes.data}
             tables={tables}
@@ -1231,6 +1318,7 @@ function WizardDialog({ onClose, onCreated }: Omit<CharacterWizardProps, 'open'>
             variant="primary"
             icon="dice"
             loading={rolling || !lookedForCurrent}
+            disabled={everything}
             onClick={() => void roll()}
           >
             Roll ability scores
@@ -1248,8 +1336,8 @@ function WizardDialog({ onClose, onCreated }: Omit<CharacterWizardProps, 'open'>
               variant="primary"
               iconEnd="arrow-right"
               loading={busy}
-              disabled={!canContinue}
-              disabledReason={block?.reason}
+              disabled={!canContinue || everything}
+              disabledReason={everything ? undefined : block?.reason}
               onClick={() => void next()}
             >
               {draft.step === 'adjust' ? tradeContinueLabel(limits.state, adjustStatus) : 'Continue'}

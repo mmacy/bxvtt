@@ -71,6 +71,39 @@ export function abilityDice(kept: readonly number[], dropped: number | undefined
 const REROLLS_LEFT_ID = 'wizard-rerolls-left';
 const SUB_PAR_ID = 'wizard-sub-par';
 
+/** The state of the Roll everything button. */
+export interface EverythingState {
+  /** Whether it is running, which leaves the step's other controls unavailable. */
+  running: boolean;
+  /** Whether it waits for the catalogs it needs. */
+  loading: boolean;
+  /** Why it can't run, or `null`. */
+  unavailable: string | null;
+}
+
+const EVERYTHING_HINT_ID = 'wizard-everything-hint';
+
+function RollEverything({ state, onClick }: { state: EverythingState; onClick: (() => void) | undefined }) {
+  return (
+    <div className={styles.everything}>
+      <Button
+        variant="secondary"
+        icon="wand"
+        loading={state.running || state.loading}
+        disabled={state.unavailable !== null}
+        disabledReason={state.unavailable}
+        aria-describedby={EVERYTHING_HINT_ID}
+        onClick={onClick}
+      >
+        Roll everything
+      </Button>
+      <p id={EVERYTHING_HINT_ID} className={styles.muted}>
+        Rolls the scores, picks a class, and buys gear. You name the character.
+      </p>
+    </div>
+  );
+}
+
 export interface RollStepProps {
   roll: DraftRoll | null;
   /**
@@ -82,6 +115,10 @@ export interface RollStepProps {
   animate: boolean;
   rolling: boolean;
   onRoll: () => void;
+  /** Rolls a whole character. Without it, the step offers no Roll everything. */
+  onRollEverything?: () => void;
+  /** The state of Roll everything, which shows while it runs even after the first roll lands. */
+  everything?: EverythingState;
   classes: ClassSummary[] | null;
   tables: AbilityTables | null;
   /** Called when every score of the roll has landed, so the wizard lets the player continue. */
@@ -290,6 +327,8 @@ export function RollStep({
   animate,
   rolling,
   onRoll,
+  onRollEverything,
+  everything,
   classes,
   tables,
   onRevealed,
@@ -332,6 +371,7 @@ export function RollStep({
           tables={tables}
           waiting
         />
+        {everything && <RollEverything state={everything} onClick={onRollEverything} />}
       </div>
     );
   }
@@ -386,6 +426,7 @@ export function RollStep({
             variant="secondary"
             icon="refresh"
             loading={rolling}
+            disabled={everything?.running === true}
             aria-describedby={SUB_PAR_ID}
             onClick={onRoll}
           >
@@ -402,8 +443,8 @@ export function RollStep({
             variant="secondary"
             icon="refresh"
             loading={rolling}
-            disabled={offer.left === 0}
-            disabledReason="You've used all the rerolls your table allows."
+            disabled={offer.left === 0 || everything?.running === true}
+            disabledReason={offer.left === 0 ? "You've used all the rerolls your table allows." : undefined}
             aria-describedby={offer.left !== null && offer.left > 0 ? REROLLS_LEFT_ID : undefined}
             onClick={onRoll}
           >
@@ -416,6 +457,7 @@ export function RollStep({
           )}
         </div>
       )}
+      {everything?.running && <RollEverything state={everything} onClick={onRollEverything} />}
     </div>
   );
 }

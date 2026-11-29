@@ -165,6 +165,25 @@ export function applyKit(
 }
 
 /**
+ * The note under the outfit step's kit button after a kit is applied.
+ *
+ * @param label - The kit's name, from {@link kitLabel}.
+ * @param result - What the kit put in the cart.
+ * @param equipment - The equipment catalog, for the names of skipped items.
+ */
+export function describeKit(
+  label: string,
+  result: KitResult,
+  equipment: readonly EquipmentSummary[],
+): string {
+  return result.skipped.length > 0
+    ? `Added what your gold covers, skipping ${result.skipped
+        .map((id) => cartPhrase(id, 1, equipment.find((e) => e.id === id)?.name).toLowerCase())
+        .join(', ')}.`
+    : `Added the ${label.toLowerCase()} kit.`;
+}
+
+/**
  * How a cart line reads inside a sentence: "12 torches" for two lots of torches, "a sword" for one.
  *
  * @param itemId - The equipment ID.
