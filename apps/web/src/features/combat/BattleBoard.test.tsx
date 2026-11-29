@@ -148,15 +148,16 @@ describe('BattleBoard', () => {
     expect(screen.queryByRole('button', { name: 'Resolve now' })).not.toBeInTheDocument();
   });
 
-  it("asks a player to declare while one of their characters hasn't", () => {
+  it('draws no box in the strip slot while a player still has to declare, since the rows say so', () => {
     const api = createFakeApi();
     stubRules(api);
     renderWithTable(<BattleBoard />, { snapshot: fixtureSnapshot('battle', 'player'), api });
-    expect(screen.getByText('Declare an action for each of your characters.')).toBeInTheDocument();
+    expect(screen.queryByText('Declare an action for each of your characters.')).not.toBeInTheDocument();
     expect(screen.queryByText('Waiting for the party to declare.')).not.toBeInTheDocument();
+    expect(screen.getByText('Not declared yet')).toBeInTheDocument();
   });
 
-  it('says the board waits for the party once all of the viewer’s characters have declared', () => {
+  it('draws no box in the strip slot once all of the viewer’s characters have declared, since the footer says so', () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = fixtureSnapshot('battle', 'player');
@@ -164,17 +165,9 @@ describe('BattleBoard', () => {
     declarations.declarations['character-0002'] = { action: 'hold', character_id: 'character-0002' } as never;
     declarations.declared = [...declarations.declared, 'character-0002'];
     renderWithTable(<BattleBoard />, { snapshot, api });
-    expect(screen.getByText('Waiting for the party to declare.')).toBeInTheDocument();
-    expect(screen.queryByText('Declare an action for each of your characters.')).not.toBeInTheDocument();
-  });
-
-  it('leaves the strip above the rows empty once everyone has declared, since the footer says so', () => {
-    const api = createFakeApi();
-    stubRules(api);
-    renderWithTable(<BattleBoard />, { snapshot: everyoneDeclared('player', false), api });
-    expect(screen.queryByText('Declare an action for each of your characters.')).not.toBeInTheDocument();
     expect(screen.queryByText('Waiting for the party to declare.')).not.toBeInTheDocument();
-    expect(footer()).toHaveTextContent('Everyone has declared');
+    expect(screen.queryByText('Declare an action for each of your characters.')).not.toBeInTheDocument();
+    expect(footer()).toHaveTextContent(/Waiting for/);
   });
 
   it('tells a player who is not the caller who resolves the round once everyone has declared', () => {
@@ -532,14 +525,12 @@ describe('BattleBoard', () => {
   it('aims one picker per magic missile, each at the first goblin the preview accepts', async () => {
     const { api, snapshot, goblins } = missileCaster();
     const first = goblins[0]?.id ?? '';
-    // bxapi judges each goblin alone, so it counts too few missiles everywhere, and the first goblin is too far.
+    // bxapi judges each goblin alone, as a target for one missile, and the first goblin is too far.
     api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
       judgeWith(candidates, (c, target) =>
-        c.declaration.action !== 'cast'
-          ? null
-          : target === first
-            ? { code: 'magic.cast.out_of_range', params: { character: 'character-0002', target } }
-            : { code: 'magic.cast.target_count', params: { character: 'character-0002' } },
+        c.declaration.action === 'cast' && target === first
+          ? { code: 'magic.cast.out_of_range', params: { character: 'character-0002', target } }
+          : null,
       ),
     );
     api.declare.mockResolvedValue(snapshot.declarations as DeclarationsState);

@@ -114,6 +114,8 @@ function declaredGroups(tableId: string): Record<string, { target_group_id?: str
 /** A played or playing entry. */
 export interface PlaybackItem {
   seq: number;
+  /** The game revision the entry's command produced. */
+  revision: number;
   commandType: string | null;
   events: AnyEvent[];
   beats: Beat[];
@@ -253,6 +255,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
         const start = before ? trackFromView(before.encounter, before.party) : null;
         return {
           seq: entry.seq,
+          revision: entry.revision,
           commandType: entry.command_type,
           events,
           beats,

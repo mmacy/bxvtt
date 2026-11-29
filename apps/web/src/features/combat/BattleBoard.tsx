@@ -44,7 +44,7 @@ import { showAftermath } from './Aftermath';
 import { memberCasts } from './casting';
 import { Composer } from './Composer';
 import { distanceLine, useLaneRows } from './lane';
-import { recordSnapshot, rememberDeclarations, useCombatMemory } from './memory';
+import { rememberDeclarations, useCombatMemory } from './memory';
 import {
   declarationBody,
   describeDeclaration,
@@ -73,6 +73,7 @@ import { RangeTrack } from './RangeTrack';
 import { MonsterRoster, RefereeActions } from './RefereeTools';
 import { useCombatUi } from './state';
 import { usePlayback, usePublishPlayback } from './usePlayback';
+import { useRecordSnapshots } from './useSnapshots';
 import styles from './combat.module.css';
 
 const BATTLE_EVENTS = new Set([
@@ -204,6 +205,11 @@ export function useRepeatLastRound(quicks: QuickAnswer): {
  */
 export const DECLARATIONS_WAIT_MS = 2000;
 
+/** The encounter while it is a battle, which is all the board remembers. */
+function battleOnly(encounter: EncounterView | null): EncounterView | null {
+  return encounter?.in_battle ? encounter : null;
+}
+
 /**
  * The battle overlay: the range track, each member's declaration for the round, who the table waits for, the
  * resolve control, and the playback of each resolved round.
@@ -254,9 +260,7 @@ export function BattleBoard() {
     if (composing !== before.composing) opened.current = { composing, round: declaringRound };
   }, [composing, declaringRound, setComposing]);
 
-  useEffect(() => {
-    if (revision !== null) recordSnapshot({ tableId, revision, encounter: liveEncounter, party });
-  }, [tableId, revision, liveEncounter, party]);
+  useRecordSnapshots(battleOnly);
 
   // The playback of a round reads which group each member aimed at. Last round's declarations come from the server,
   // so a reload still has them.
@@ -432,7 +436,6 @@ export function BattleBoard() {
   const declared = declarations?.declared ?? [];
   const mine = declarers.filter((id) => people.isMine(id));
   const waiting = declarers.filter((id) => !declared.includes(id));
-  const mineToDeclare = mine.some((id) => !declared.includes(id));
   const track = playback.track ?? liveTrack;
   // A phone has no collapsed board: Map takes its place.
   const folded = collapsed && !phone;
@@ -528,18 +531,7 @@ export function BattleBoard() {
           size when a round arrives or ends. On a phone, during playback it sticks to the bottom of the view, so the
           beat stays in sight wherever the player has scrolled. */}
       <div className={cx(styles.stripSlot, phone && playback.playing && styles.stripStuck)}>
-        <PlaybackStrip
-          playback={playback}
-          ctx={ctx}
-          idle={
-            // When everyone has declared, the footer says so and what happens next.
-            composing !== null || waiting.length === 0
-              ? null
-              : mineToDeclare
-                ? 'Declare an action for each of your characters.'
-                : 'Waiting for the party to declare.'
-          }
-        />
+        <PlaybackStrip playback={playback} ctx={ctx} />
       </div>
 
       {!folded && (

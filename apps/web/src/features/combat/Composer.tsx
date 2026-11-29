@@ -12,8 +12,12 @@ import {
 } from '@bxvtt/shared/text';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  chosenUsage,
   getApi,
   loadCatalog,
+  memberMissileCount,
+  spellUsages,
+  targetPlan,
   useDeclarations,
   useMonsterCatalog,
   useRevision,
@@ -23,6 +27,7 @@ import {
   usePlayerView,
   useTextContext,
   toParamMap,
+  usageOptions,
   type ClassDetail,
 } from '@/app';
 import {
@@ -53,8 +58,6 @@ import {
   memberDistance,
   memberGap,
   memorizedSpells,
-  spellModeOptions,
-  spellModes,
   spellRangeText,
   stealthLists,
   usableItems,
@@ -200,10 +203,10 @@ export function composerCandidates(
   if (groups.length > 0) add(CLOSE_BODY, 'target_group_id', groups);
   for (const spell of memorizedSpells(member)) {
     const forms = [spell.reversed];
-    if (!spell.reversed && member.reverses_at === 'cast' && spellModes(view, spell.spellId, true).length > 0)
+    if (!spell.reversed && member.reverses_at === 'cast' && spellUsages(view, spell.spellId, true).length > 0)
       forms.push(true);
     for (const reversed of forms) {
-      for (const mode of spellModes(view, spell.spellId, reversed)) {
+      for (const mode of spellUsages(view, spell.spellId, reversed)) {
         const body = castBody(spell.spellId, mode.key, reversed);
         if (mode.target_group !== 'none') add(body, 'target_group_id', groups);
         else if (mode.targeting === 'single' || mode.targeting === 'up_to_n')
@@ -875,8 +878,8 @@ function SpellTargets({
   const [aimed, setAimed] = useState<Record<number, string>>({});
   // A reversed form has its own ways to cast it, with their own keys.
   const form = reversed && spell?.reversed_form ? spell.reversed_form : spell;
-  const modes = spellModes(view, spellId, reversed);
-  const mode = modes.find((m) => m.key === modeKey) ?? modes[0];
+  const modes = spellUsages(view, spellId, reversed);
+  const mode = chosenUsage(modes, modeKey);
   if (entry.loading) return <Skeleton lines={2} />;
   if (!spell || !mode)
     return (
@@ -888,11 +891,11 @@ function SpellTargets({
   // A divine caster chooses the form as they cast. An arcane caster chose it when memorizing the copy.
   const choosesForm =
     spell.reversed_form &&
-    spellModes(view, spellId, true).length > 0 &&
+    spellUsages(view, spellId, true).length > 0 &&
     member.reverses_at === 'cast' &&
     !memorizedReversed;
   const base = castBody(spellId, mode.key, reversed);
-  const modeOptions = spellModeOptions(modes, name);
+  const modeOptions = usageOptions(modes, name);
   // The catalog's usage of the same key, for its words and its effect.
   const prose = form?.modes.find((m) => m.key === mode.key);
   // A spell that harms or hinders goes at monsters, and any other at the party. The session still checks it. No
@@ -902,25 +905,16 @@ function SpellTargets({
   const atMonsters = effect === 'damage' || effect === 'condition';
   const atParty = !atMonsters || effect === null;
   // A view recorded before osrlib 2.12 has no counts, and the composer then leaves the count to bxapi.
-  const counts: Record<string, number> | undefined = reversed
-    ? member.reversed_missile_counts
-    : member.missile_counts;
-  const missiles = mode.one_target_per_missile ? counts?.[spellId] : undefined;
-  const single = targeting === 'single' || missiles === 1;
+  const missiles = memberMissileCount(member, spellId, reversed, mode);
+  const plan = targetPlan(mode, missiles);
+  const single = targeting === 'single' || plan.kind === 'one';
   const toggle = (id: string) =>
     setTargets((list) => (list.includes(id) ? list.filter((t) => t !== id) : single ? [id] : [...list, id]));
   const byGroup = mode.target_group !== 'none';
   const byTargets = !byGroup && (targeting === 'single' || targeting === 'up_to_n');
-  // A usage that takes one target per missile is judged one target at a time, so bxapi counts too few targets in
-  // each answer. The cast sends exactly the member's count, so that rejection doesn't apply to it. Every other
-  // rejection still shows. Delete this filter once the engine judges such a candidate with the member's count
-  // (mmacy/osrlib-python#420).
-  const targetRejections = (id: string) => {
-    const found = judged.rejections(member.id, base, 'targets', id);
-    return found && missiles !== undefined && missiles > 1
-      ? found.filter((r) => r.code !== 'magic.cast.target_count')
-      : found;
-  };
+  // bxapi judges each target alone, and for a usage that takes one target per missile it says whether that target
+  // can take one missile. A missile picker offers the targets with no rejection.
+  const targetRejections = (id: string) => judged.rejections(member.id, base, 'targets', id);
   const chipReason = (id: string) => {
     const first = targetRejections(id)?.[0];
     return first ? rejectionText(first, ctx) : null;
@@ -935,9 +929,9 @@ function SpellTargets({
   });
   const firstAccepted = monsters.find(({ creature }) => targetRejections(creature.id)?.length === 0);
   const pickers =
-    byTargets && missiles !== undefined && missiles > 1 && monsters.length > 0
+    byTargets && plan.kind === 'missiles' && monsters.length > 0
       ? Array.from(
-          { length: missiles },
+          { length: plan.count },
           (_, index) => aimed[index] ?? firstAccepted?.creature.id ?? monsters[0]?.creature.id ?? '',
         )
       : null;

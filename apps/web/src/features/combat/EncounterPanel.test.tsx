@@ -497,8 +497,14 @@ describe('Give items', () => {
 
 describe('fleeing', () => {
   const noFood = { code: 'encounter.evade.nothing_to_drop', params: { drop: 'food' } };
-  const stuck = { code: 'encounter.evade.cannot_move', params: { character: 'character-0001' } };
-  const overloaded = { code: 'encounter.evade.cannot_move', params: { reason: 'overloaded' } };
+  const stuck = {
+    code: 'encounter.evade.cannot_move',
+    params: { character: 'character-0001', reason: 'entangled' },
+  };
+  const overloaded = {
+    code: 'encounter.evade.cannot_move',
+    params: { character: 'character-0002', reason: 'overloaded' },
+  };
 
   type Rejections = NonNullable<GameState['view']['encounter']>['evade_rejections'];
   type Rejection = NonNullable<Rejections[string]>[number];
@@ -537,13 +543,12 @@ describe('fleeing', () => {
     expect(within(menu).getByRole('option', { name: /Run/ })).not.toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('keeps Flee open while a drop works, and disables plain flight from the action bar', async () => {
+  function withBar(snapshot: ReturnType<typeof withRejections>) {
     const api = createFakeApi();
     stubRules(api);
-    // An overloaded party can still flee by scattering its coins.
-    const snapshot = withRejections({ none: [overloaded], treasure: [], food: [overloaded] });
-    const { user } = renderWithTable(
+    return renderWithTable(
       <>
+        <ShortcutLayer />
         <EncounterPanel />
         <ActionBar aria-label="Party actions">
           <CombatActions />
@@ -551,13 +556,35 @@ describe('fleeing', () => {
       </>,
       { snapshot, api },
     );
+  }
+
+  it('keeps Flee open on the action bar while a drop works, and opens the panel’s menu from it', async () => {
+    // An overloaded party can still flee by scattering its coins, so the bar and the panel agree.
+    const snapshot = withRejections({ none: [overloaded], treasure: [], food: [overloaded] });
+    const { user } = withBar(snapshot);
     const [panelFlee, barFlee] = screen.getAllByRole('button', { name: /^Flee/ });
-    expect(barFlee).toHaveAttribute('aria-disabled', 'true');
+    expect(barFlee).not.toHaveAttribute('aria-disabled', 'true');
     expect(panelFlee).not.toHaveAttribute('aria-disabled', 'true');
-    if (!panelFlee) throw new Error('No Flee.');
-    await user.click(panelFlee);
+    if (!barFlee) throw new Error('No Flee.');
+    await user.click(barFlee);
     const menu = await screen.findByRole('listbox', { name: 'How to flee' });
     expect(within(menu).getByRole('option', { name: /Run/ })).toHaveTextContent(text(overloaded, snapshot));
+  });
+
+  it('opens the same menu from the Shift+F key', async () => {
+    const snapshot = withRejections({ none: [overloaded], treasure: [], food: [overloaded] });
+    withBar(snapshot);
+    fireEvent.keyDown(window, { key: 'F', shiftKey: true });
+    expect(await screen.findByRole('listbox', { name: 'How to flee' })).toBeInTheDocument();
+  });
+
+  it('disables Flee on the action bar with the panel’s reason when no way to flee works', () => {
+    const snapshot = withRejections({ none: [stuck], treasure: [stuck], food: [stuck, noFood] });
+    withBar(snapshot);
+    const [panelFlee, barFlee] = screen.getAllByRole('button', { name: /^Flee/ });
+    expect(barFlee).toHaveAttribute('aria-disabled', 'true');
+    expect(panelFlee).toHaveAttribute('aria-disabled', 'true');
+    expect(barFlee).toHaveAccessibleDescription(text(stuck, snapshot));
   });
 
   it('disables Flee with the reason when no way to flee works', () => {
@@ -581,15 +608,318 @@ describe('fleeing', () => {
       expect(option).not.toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('names no group as the pursuer during a chase', () => {
+  it('names the member who is carrying too much, or held fast, in the flee menu', async () => {
     const api = createFakeApi();
     stubRules(api);
-    const snapshot = withRejections({});
+    // osrlib 2.14.0 names the member with either reason.
+    const heavy = {
+      code: 'encounter.evade.cannot_move',
+      params: { character: 'character-0002', reason: 'overloaded' },
+    };
+    const held = {
+      code: 'encounter.evade.cannot_move',
+      params: { character: 'character-0001', reason: 'entangled' },
+    };
+    const snapshot = withRejections({ none: [heavy], treasure: [], food: [held] });
+    const { user } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    await user.click(screen.getByRole('button', { name: 'Flee' }));
+    const menu = await screen.findByRole('listbox', { name: 'How to flee' });
+    expect(within(menu).getByRole('option', { name: /Run/ })).toHaveTextContent(
+      'Wren is carrying too much to run.',
+    );
+    expect(within(menu).getByRole('option', { name: /Drop food/ })).toHaveTextContent(
+      "Brenna is held fast and can't move.",
+    );
+  });
+});
+
+describe('the chase names its pursuers', () => {
+  type Group = NonNullable<GameState['view']['encounter']>['groups'][number];
+
+  /** The encounter fixture in a chase, with the goblins and the groups a test adds after them. */
+  function chase(goblins: Partial<Group>, ...others: Array<Partial<Group>>) {
+    const snapshot = fixtureSnapshot('encounter', 'player');
     const encounter = snapshot.game?.view.encounter;
-    if (!encounter) throw new Error('No encounter.');
+    const [first] = encounter?.groups ?? [];
+    if (!encounter || !first) throw new Error('No goblins in the fixture.');
     encounter.pursuit_gap_feet = 60;
+    encounter.evade_rejections = {};
+    encounter.groups = [
+      { ...first, ...goblins },
+      ...others.map((other, i) => ({ ...first, id: `group-000${i + 2}`, members: [], ...other })),
+    ];
+    return snapshot;
+  }
+
+  const ogre: Partial<Group> = { label: 'ogre', label_plural: 'ogres', count: 1, distance_feet: 80 };
+
+  function heading(snapshot: ReturnType<typeof chase>) {
+    const api = createFakeApi();
+    stubRules(api);
     renderWithTable(<EncounterPanel />, { snapshot, api });
-    expect(screen.getByRole('heading', { name: 'The party flees' })).toBeInTheDocument();
+    return screen.getByRole('heading', { level: 2 });
+  }
+
+  it('names one pursuing group, with the verb its count takes', () => {
+    expect(heading(chase({ pursuing: true }))).toHaveTextContent('The goblins give chase');
+  });
+
+  it('names a single monster and a named one with gives', () => {
+    expect(heading(chase({ pursuing: true, count: 1 }))).toHaveTextContent('The goblin gives chase');
+  });
+
+  it('names a monster with a proper name without an article', () => {
+    expect(
+      heading(chase({ pursuing: true, label: 'Gashnak One-Ear', label_plural: 'Gashnak One-Ear', count: 1 })),
+    ).toHaveTextContent('Gashnak One-Ear gives chase');
+  });
+
+  it('names every pursuing group', () => {
+    expect(heading(chase({ pursuing: true }, { ...ogre, pursuing: true }))).toHaveTextContent(
+      'The goblins and the ogre give chase',
+    );
+  });
+
+  it('keeps today’s heading, and shows nobody left behind, on a view that lacks the field', () => {
+    const snapshot = chase({});
+    for (const group of snapshot.game?.view.encounter?.groups ?? [])
+      delete (group as { pursuing?: boolean }).pursuing;
+    expect(heading(snapshot)).toHaveTextContent('The party flees');
+    expect(screen.queryByText('Left behind')).not.toBeInTheDocument();
+  });
+
+  it('marks a group that stopped pursuing as left behind, with its distance, and leaves the pursuers unmarked', () => {
+    const snapshot = chase({ pursuing: false, distance_feet: 160 }, { ...ogre, pursuing: true });
+    expect(heading(snapshot)).toHaveTextContent('The ogre gives chase');
+    const [goblins, theOgre] = within(screen.getByRole('list', { name: 'Monster groups' })).getAllByRole(
+      'listitem',
+    );
+    expect(goblins).toHaveTextContent(/Goblins.*Left behind.*160 feet away/);
+    expect(theOgre).not.toHaveTextContent('Left behind');
+  });
+
+  it('marks nobody left behind outside a chase', () => {
+    const snapshot = chase({ pursuing: false });
+    const encounter = snapshot.game?.view.encounter;
+    if (encounter) encounter.pursuit_gap_feet = null;
+    expect(heading(snapshot)).toHaveTextContent('The party meets 3 goblins');
+    expect(screen.queryByText('Left behind')).not.toBeInTheDocument();
+  });
+
+  it('shows the chase as it stood before a round until that round’s playback rests (C-14)', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = chase({ pursuing: true }, { ...ogre, pursuing: true });
+    const game = snapshot.game as GameState;
+    const { user, store } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
+      'The goblins and the ogre give chase',
+    );
+    const encounter = game.view.encounter;
+    if (!encounter) throw new Error('No encounter.');
+    const after = {
+      ...encounter,
+      pursuit_gap_feet: 70,
+      groups: encounter.groups.map((g) =>
+        g.id === 'group-0001' ? { ...g, pursuing: false, distance_feet: 160 } : { ...g, distance_feet: 70 },
+      ),
+    };
+    act(() => {
+      store.getState().receive({
+        type: 'feed',
+        entry: {
+          kind: 'game',
+          seq: (snapshot.feed.entries.at(-1)?.seq ?? 0) + 1,
+          created_at: '2026-11-28T05:20:00Z',
+          user_id: null,
+          visibility: 'everyone',
+          to: [],
+          command_type: 'wait',
+          revision: game.revision + 1,
+          session_id: game.session_id,
+          events: [
+            {
+              event_type: 'group_moved',
+              code: 'battle.group.moved',
+              visibility: 'player',
+              group_id: 'group-0002',
+              distance_feet: 70,
+            },
+          ],
+          messages: ['The ogre is now 70 feet away.'],
+        },
+      });
+      store.getState().receive({
+        type: 'game',
+        game: { ...game, revision: game.revision + 1, view: { ...game.view, encounter: after } },
+      });
+    });
+    // The round is playing: the heading, the cards, and the banner still show the round before.
+    const skip = await screen.findByRole('button', { name: 'Skip' });
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
+      'The goblins and the ogre give chase',
+    );
+    expect(screen.queryByText('Left behind')).not.toBeInTheDocument();
+    expect(screen.getByText('The pursuers are 60 feet behind')).toBeInTheDocument();
+    await user.click(skip);
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('The ogre gives chase');
+    expect(screen.getByText('Left behind')).toBeInTheDocument();
+    expect(screen.getByText('The pursuers are 70 feet behind')).toBeInTheDocument();
+  });
+});
+
+describe('holding the view through a playback', () => {
+  type Group = NonNullable<GameState['view']['encounter']>['groups'][number];
+
+  /** The game entry for a round in which the ogre moves, which gives the playback one beat. */
+  function roundEntry(snapshot: ReturnType<typeof fixtureSnapshot>, game: GameState, offset: number) {
+    return {
+      type: 'feed' as const,
+      entry: {
+        kind: 'game' as const,
+        seq: (snapshot.feed.entries.at(-1)?.seq ?? 0) + offset,
+        created_at: '2026-11-28T05:20:00Z',
+        user_id: null,
+        visibility: 'everyone' as const,
+        to: [],
+        command_type: 'wait',
+        revision: game.revision + offset,
+        session_id: game.session_id,
+        events: [
+          {
+            event_type: 'group_moved',
+            code: 'battle.group.moved',
+            visibility: 'player',
+            group_id: 'group-0002',
+            distance_feet: 70,
+          },
+        ] as never,
+        messages: ['The ogre is now 70 feet away.'],
+      },
+    };
+  }
+
+  it('holds the round before for a second round that lands in the same render as the first (#B-6)', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('encounter', 'player');
+    const game = snapshot.game as GameState;
+    const encounter = game.view.encounter;
+    const [goblins] = encounter?.groups ?? [];
+    if (!encounter || !goblins) throw new Error('No goblins in the fixture.');
+    const ogre: Group = { ...goblins, id: 'group-0002', label: 'ogre', label_plural: 'ogres', count: 1 };
+    const stage = (goblinsPursue: boolean, ogrePursues: boolean, gap: number) => ({
+      ...encounter,
+      pursuit_gap_feet: gap,
+      evade_rejections: {},
+      groups: [
+        { ...goblins, pursuing: goblinsPursue },
+        { ...ogre, pursuing: ogrePursues },
+      ],
+    });
+    game.view.encounter = stage(true, true, 60);
+    const { user, store } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    const title = () => screen.getByRole('heading', { level: 2 });
+    expect(title()).toHaveTextContent('The goblins and the ogre give chase');
+    // Two rounds arrive together: the goblins stop in the first, and the ogre stops in the second.
+    act(() => {
+      store.getState().receive(roundEntry(snapshot, game, 1));
+      store.getState().receive({
+        type: 'game',
+        game: {
+          ...game,
+          revision: game.revision + 1,
+          view: { ...game.view, encounter: stage(false, true, 70) },
+        },
+      });
+      store.getState().receive(roundEntry(snapshot, game, 2));
+      store.getState().receive({
+        type: 'game',
+        game: {
+          ...game,
+          revision: game.revision + 2,
+          view: { ...game.view, encounter: stage(false, false, 80) },
+        },
+      });
+    });
+    // The first round plays: the view from before it.
+    await screen.findByRole('button', { name: 'Skip' });
+    expect(title()).toHaveTextContent('The goblins and the ogre give chase');
+    // The second round plays next: the view from before it, which is after the first round.
+    await user.click(screen.getByRole('button', { name: 'Step forward' }));
+    expect(title()).toHaveTextContent('The ogre gives chase');
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(title()).toHaveTextContent('The party flees');
+  });
+
+  it('holds the referee’s monster roster with the cards while a round plays, and releases it at rest', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('encounter', 'referee');
+    const game = snapshot.game as GameState;
+    const encounter = game.view.encounter;
+    const referee = game.referee;
+    const [goblins] = encounter?.groups ?? [];
+    if (!encounter || !referee?.encounter || !goblins) throw new Error('No goblins in the fixture.');
+    const ogre: Group = { ...goblins, id: 'group-0002', label: 'ogre', label_plural: 'ogres', count: 1 };
+    game.view.encounter = { ...encounter, groups: [goblins, { ...ogre, distance_feet: 20 }] };
+    const ogreMonster = referee.monsters[0];
+    if (!ogreMonster) throw new Error('No monsters in the fixture.');
+    game.referee = {
+      ...referee,
+      encounter: {
+        ...referee.encounter,
+        groups: [
+          ...referee.encounter.groups,
+          {
+            ...referee.encounter.groups[0],
+            id: 'group-0002',
+            label: 'ogre',
+            label_plural: 'ogres',
+            monster_ids: ['monster-0009'],
+            distance_feet: 20,
+          },
+        ] as typeof referee.encounter.groups,
+      },
+      monsters: [...referee.monsters, { ...ogreMonster, id: 'monster-0009', current_hp: 9, max_hp: 9 }],
+    };
+    const { user, store } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    await user.click(screen.getByText('Monsters and referee tools'));
+    const roster = () => screen.getByLabelText('Referee monster roster');
+    const ogreHead = () => within(roster()).getByText(/^Ogre$/i).parentElement;
+    expect(ogreHead()).toHaveTextContent("20'");
+    const after = game.view.encounter;
+    const afterReferee = game.referee;
+    act(() => {
+      store.getState().receive(roundEntry(snapshot, game, 1));
+      store.getState().receive({
+        type: 'game',
+        game: {
+          ...game,
+          revision: game.revision + 1,
+          view: {
+            ...game.view,
+            encounter: {
+              ...after,
+              groups: after.groups.map((g) => (g.id === 'group-0002' ? { ...g, distance_feet: 70 } : g)),
+            },
+          },
+          referee: {
+            ...afterReferee,
+            monsters: afterReferee.monsters.map((m) =>
+              m.id === 'monster-0009' ? { ...m, current_hp: 0 } : m,
+            ),
+          },
+        },
+      });
+    });
+    // The round plays: the roster still shows where the ogre stood and that it stood.
+    const skip = await screen.findByRole('button', { name: 'Skip' });
+    expect(ogreHead()).toHaveTextContent("20'");
+    expect(roster().querySelectorAll('[data-dead]')).toHaveLength(0);
+    await user.click(skip);
+    expect(ogreHead()).toHaveTextContent("70'");
+    expect(roster().querySelectorAll('[data-dead]')).toHaveLength(1);
   });
 });
 

@@ -1,3 +1,4 @@
+import { memberTest, redactForPlayers, type GameEvent } from '@bxvtt/shared/protocol';
 import { contextFromPlayerView, emptyContext, type EventLine } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
@@ -347,6 +348,128 @@ describe('the melee on the track during playback', () => {
     expect(ran.groups['group-0001']).toMatchObject({ distance: 90, fleeing: true, frontRank: [] });
   });
 
+  /** Seed 7, round 3: the goblin breaks, runs to 90 feet, and then takes a blow struck as it turned (R-12). */
+  function blowOnTheRun(code: 'combat.attack.hit' | 'combat.attack.missed') {
+    const { start, ids } = engaged();
+    const { view } = battle();
+    const [attacker] = ids;
+    if (!attacker) throw new Error('The fixture needs a member.');
+    const events = [
+      p({ event_type: 'monster_fled', code: 'battle.side.fled', group_id: 'group-0001' }),
+      p({ event_type: 'group_moved', code: 'battle.group.moved', group_id: 'group-0001', distance_feet: 90 }),
+      p({
+        event_type: 'attack_rolled',
+        code,
+        attacker_id: attacker,
+        defender_id: 'monster-0002',
+        attack_name: 'Dagger',
+        roll: 16,
+        modifier: 2,
+        total: 18,
+        defender_retreating: true,
+      }),
+      ...(code === 'combat.attack.hit'
+        ? [
+            p({
+              event_type: 'damage_dealt',
+              code: 'combat.damage.dealt',
+              target_id: 'monster-0002',
+              attacker_id: attacker,
+              amount: 4,
+              rolls: [4],
+              keys: [],
+              non_regenerable: false,
+            }),
+          ]
+        : []),
+    ];
+    const beats = buildBeats(events, contextFromPlayerView(view), { includeReferee: false, lookup });
+    const states = trackStates(start, beats, lookup);
+    const at = beats.findIndex((beat) => beat.roll !== null);
+    return { attacker, beats, blow: beats[at], state: states[at] };
+  }
+
+  it('leaves a group struck as it turned to run where its move put it, and pops the damage there (R-12)', () => {
+    const { attacker, blow, state } = blowOnTheRun('combat.attack.hit');
+    expect(blow?.pops).toEqual([{ tokenId: 'group-0001', kind: 'damage', text: '−4' }]);
+    expect(blow?.focus).toEqual([attacker, 'group-0001']);
+    expect(blow?.roll).toEqual({ natural: 16, modifier: 2, total: 18, hit: true });
+    expect(state?.groups['group-0001']).toMatchObject({ distance: 90, fleeing: true, frontRank: [] });
+  });
+
+  it('words the blow with the moment the group turned to run, with the dice under it (R-4, R-12, R-13)', () => {
+    const { beats } = blowOnTheRun('combat.attack.hit');
+    expect(beats.map((beat) => beat.lines.map((line) => line.text))).toEqual([
+      ['The goblins break and run.'],
+      ['The goblins are now 90 feet away.'],
+      ['As Goblin 2 turns to run, Brenna hits it with a dagger for 4 damage.'],
+    ]);
+    expect(beats[2]?.lines[0]?.detail).toBe('Rolled 16 +2 = 18. Damage dice: 4.');
+  });
+
+  it('pops a miss on a group struck at as it turned to run, where its move put it (R-12)', () => {
+    const { blow, state } = blowOnTheRun('combat.attack.missed');
+    expect(blow?.pops).toEqual([{ tokenId: 'group-0001', kind: 'miss', text: 'Miss' }]);
+    expect(state?.groups['group-0001']).toMatchObject({ distance: 90, frontRank: [] });
+  });
+
+  describe('a monster’s attack on a member who declared a retreat (R-11)', () => {
+    const hit = (extra: Record<string, unknown> = {}) =>
+      p({
+        event_type: 'attack_rolled',
+        code: 'combat.attack.hit',
+        attacker_id: 'monster-0001',
+        defender_id: 'character-0002',
+        attack_name: 'Club',
+        defender_retreating: true,
+        ...extra,
+      });
+    const damage = p({
+      event_type: 'damage_dealt',
+      code: 'combat.damage.dealt',
+      target_id: 'character-0002',
+      attacker_id: 'monster-0001',
+      amount: 3,
+      rolls: [3],
+      keys: [],
+      non_regenerable: false,
+    });
+
+    it('opens with the moment the member turns to retreat, and shows a player no numbers', () => {
+      const { view } = battle();
+      const ctx = contextFromPlayerView(view);
+      const name = ctx.members['character-0002']?.name;
+      // A player's copy of a monster's attack keeps `defender_retreating` and loses the numbers.
+      const numbers = { roll: 14, modifier: 0, total: 14, required: 12, defender_ac: 4, natural: 14 };
+      const { events } = redactForPlayers(
+        [hit(numbers), damage] as unknown as GameEvent[],
+        ['', ''],
+        memberTest(Object.keys(ctx.members)),
+      );
+      expect(events[0]).toMatchObject({ defender_retreating: true });
+      expect(events[0]).not.toHaveProperty('roll');
+      const beats = buildBeats(events as AnyEvent[], ctx, { includeReferee: false, lookup });
+      expect(beats).toHaveLength(1);
+      expect(beats[0]?.lines[0]?.text).toBe(
+        `As ${name} turns to retreat, Goblin 1 hits them with a club for 3 damage.`,
+      );
+      expect(beats[0]?.lines[0]?.detail).toBeUndefined();
+      expect(beats[0]?.roll).toBeNull();
+    });
+
+    it('shows the referee the dice on the same line', () => {
+      const { view } = battle();
+      const ctx = contextFromPlayerView(view);
+      const name = ctx.members['character-0002']?.name;
+      const numbers = { roll: 14, modifier: 0, total: 14, required: 12, defender_ac: 4, natural: 14 };
+      const beats = buildBeats([hit(numbers), damage], ctx, { includeReferee: true, lookup });
+      expect(beats[0]?.lines[0]?.text).toBe(
+        `As ${name} turns to retreat, Goblin 1 hits them with a club for 3 damage.`,
+      );
+      expect(beats[0]?.lines[0]?.detail).toContain('Rolled 14');
+    });
+  });
+
   it('keeps the melee of a group that closes in', () => {
     const { start, ids } = engaged();
     const closer = applyEvent(
@@ -431,6 +554,19 @@ describe('digestRound', () => {
       slain: [{ groupId: 'group-0001', count: 1 }],
       fleeing: ['group-0001'],
     });
+  });
+});
+
+describe('a round of a chase', () => {
+  const event = (event_type: string, code: string): AnyEvent => p({ event_type, code });
+
+  it('marks a round of running, and the evasion that starts it, as a chase', () => {
+    expect(digestRound([event('pursuit', 'encounter.pursuit.round')], () => null).chase).toBe(true);
+    expect(digestRound([event('evasion', 'encounter.evasion.failed')], () => null).chase).toBe(true);
+  });
+
+  it('leaves a battle round unmarked', () => {
+    expect(digestRound(round, () => 'group-0001').chase).toBe(false);
   });
 });
 

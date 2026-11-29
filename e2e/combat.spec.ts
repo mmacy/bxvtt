@@ -7,6 +7,7 @@
  * Every game uses a fixed session seed, so each fight repeats. The tests assert on what the table sees, never on
  * a particular die roll.
  */
+import type { GameState } from '@bxvtt/shared/protocol';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Crew } from './support/fixtures';
 import {
@@ -135,11 +136,23 @@ test.describe('encounters', () => {
 
     for (const actor of [sam, ann]) {
       const chase = encounterPanel(actor.page);
-      // No view field says which groups pursue, so the heading names none.
-      await expect(chase.getByRole('heading', { name: 'The party flees' })).toBeVisible();
+      // The heading names the group that gives chase, and no card is marked as left behind.
+      await expect(chase.getByRole('heading', { name: 'The zombies give chase' })).toBeVisible();
       await expect(chase.getByText(/^The pursuers are \d+ feet behind$/)).toBeVisible();
+      await expect(chase.getByText('Left behind')).toHaveCount(0);
     }
     await shot(sam.page, 'pursuit');
+    // On a phone, the actions and the pursuit controls stay inside the card.
+    await sam.page.setViewportSize({ width: 390, height: 844 });
+    const outside = await panel.evaluate((card) => {
+      const edge = card.getBoundingClientRect().right;
+      return [...card.querySelectorAll('button')]
+        .filter((button) => button.getBoundingClientRect().right > edge + 0.5)
+        .map((button) => button.textContent?.trim() ?? '');
+    });
+    expect(outside).toEqual([]);
+    await shot(sam.page, 'pursuit-phone');
+    await sam.page.setViewportSize({ width: 1440, height: 900 });
     const choices = panel.getByRole('list', { name: 'Encounter actions' });
     await expect(choices.getByRole('button', { name: 'Talk' })).toHaveCount(0);
     await expect(choices.getByRole('button', { name: 'Turn and fight' })).toBeEnabled();
@@ -147,6 +160,97 @@ test.describe('encounters', () => {
     await choices.getByRole('button', { name: 'Keep running' }).click();
     await waitForGame(sam.client, tableId, (game) => game.revision > before, 'a round of the chase');
     await expect(encounterPanel(ann.page).or(battleBoard(ann.page)).first()).toBeVisible();
+  });
+
+  test('a group that stops chasing is left behind, and the panel holds the round before until its playback rests', async ({
+    crew,
+  }) => {
+    // Seed 7: Mira's sleep puts both goblins to sleep in the first round, and the party retreats in the second. The
+    // asleep goblins stop pursuing, so the chase starts with the orcs alone, and each round of running leaves the
+    // goblins further behind.
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam', { playbackSpeed: 'slowest' });
+    const setup = await setupTable({
+      name: 'Left behind',
+      referee: ruth,
+      players: [sam],
+      adventure: ADVENTURES.barrow,
+      seed: 7,
+      settings: { auto_resolve: true },
+      party: [
+        // No armour or kit, so the party outruns the orcs.
+        { owner: sam, name: 'Flo', classId: 'fighter', seed: 7, buy: [], equip: [] },
+        { owner: sam, name: 'Fen', classId: 'fighter', seed: 8, buy: [], equip: [] },
+        { owner: sam, name: 'Mira', classId: 'magic_user', seed: 9, spells: ['sleep'], buy: [], equip: [] },
+      ],
+    });
+    const tableId = setup.table.id;
+    const members = (setup.game as GameState).seats;
+    const id = (name: string) => members.find((seat) => seat.name === name)?.member_id ?? '';
+    await send(sam.client, tableId, { command_type: 'rest', kind: 'night' });
+    await send(sam.client, tableId, {
+      command_type: 'prepare_spells',
+      character_id: id('Mira'),
+      selections: [{ spell_id: 'sleep' }],
+    });
+    await enterDungeon(sam.client, tableId, 'barrow');
+    await send(ruth.client, tableId, {
+      command_type: 'spawn_monsters',
+      template_id: 'goblin',
+      count_fixed: 2,
+      distance_feet: 30,
+    });
+    await send(ruth.client, tableId, {
+      command_type: 'spawn_monsters',
+      template_id: 'orc',
+      count_fixed: 2,
+      distance_feet: 60,
+    });
+    let game = await send(sam.client, tableId, { command_type: 'engage_battle' });
+    const goblins = game.view.encounter?.groups.find((group) => group.label === 'goblin')?.id ?? '';
+    const declareRound = async (declare: (name: string) => Parameters<typeof sam.client.declare>[2]) => {
+      const before = (await sam.client.getGame(tableId)).revision;
+      for (const name of ['Flo', 'Fen', 'Mira']) await sam.client.declare(tableId, id(name), declare(name));
+      await waitForGame(sam.client, tableId, (next) => next.revision > before, 'the round to resolve');
+    };
+    await declareRound((name) =>
+      name === 'Mira'
+        ? { action: 'cast', spell_id: 'sleep', spell_mode: 'hd_budget', target_group_id: goblins }
+        : { action: 'hold' },
+    );
+    await declareRound(() => ({ action: 'move', move: 'retreat' }));
+    game = await sam.client.getGame(tableId);
+    expect(game.mode).toBe('encounter');
+    expect(game.view.encounter?.pursuit_gap_feet).not.toBeNull();
+
+    await openTable(sam.page, setup.path);
+    const panel = encounterPanel(sam.page);
+    // The goblins sleep and stop pursuing, so only the orcs give chase, and the goblins are marked as left behind.
+    await expect(panel.getByRole('heading', { name: 'The orcs give chase' })).toBeVisible();
+    const cards = panel.getByRole('list', { name: 'Monster groups' }).getByRole('listitem');
+    const goblinCard = cards.filter({ hasText: 'Goblins' });
+    await expect(goblinCard).toContainText('Left behind');
+    await expect(cards.filter({ hasText: 'Orcs' })).not.toContainText('Left behind');
+    const distance = async () => /(\d+) feet away/.exec(await goblinCard.innerText())?.[1];
+    const first = await distance();
+
+    // A round of running: the strip plays it, and the panel keeps the round before until the playback rests.
+    await panel
+      .getByRole('list', { name: 'Encounter actions' })
+      .getByRole('button', { name: 'Keep running' })
+      .click();
+    const pause = panel.getByRole('button', { name: 'Pause', exact: true });
+    await pause.click({ timeout: 30_000 });
+    await expect(panel.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+    await expect(panel.getByRole('heading', { name: 'The orcs give chase' })).toBeVisible();
+    expect(await distance()).toBe(first);
+    await shot(sam.page, 'chase-left-behind-playing');
+    await panel.getByRole('button', { name: 'Skip', exact: true }).click();
+    await expect(panel.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveCount(0);
+    expect(Number(await distance())).toBeGreaterThan(Number(first));
+    await expect(panel.getByRole('heading', { name: 'The orcs give chase' })).toBeVisible();
+    await expect(goblinCard).toContainText('Left behind');
+    await shot(sam.page, 'chase-left-behind-rest');
   });
 
   test('the cleric turns undead from the encounter panel', async ({ crew }) => {
@@ -714,6 +818,165 @@ test.describe('the battle board keeps its size (#64)', () => {
     await expect(samBoard.getByRole('list', { name: 'Actions this round' })).toBeVisible();
     expect(await height(sam.page)).toBe(full);
   });
+});
+
+/** Four characters whose names run long, so a beat that moves three of them is longer than the strip's lines. */
+const LONG_NAMES = [
+  'Bartholomew Underhill-Smythe of Marches',
+  'Cornelius Featherstonehaugh of Marches',
+  'Wilhelmina Ravenscroft the Third Jr',
+  'Ignatius Pennywhistle Thornbury III',
+];
+
+/**
+ * Brings a party with long names to round 1 of the guardroom battle, with three of them closing in, so the round's
+ * move beat has three long lines. The round starts paused on its first beat.
+ */
+async function longNameBattle(crew: Crew, viewport: { width: number; height: number }) {
+  const ruth = await crew.person('Ruth');
+  const sam = await crew.person('Sam', { viewport, playbackSpeed: 'normal', startPaused: true });
+  const classes = ['fighter', 'fighter', 'cleric', 'fighter'] as const;
+  const setup = await setupTable({
+    name: 'Long names',
+    referee: ruth,
+    players: [sam],
+    party: LONG_NAMES.map((name, i) => ({ owner: sam, name, classId: classes[i] ?? 'fighter' })),
+    seed: 1981,
+    settings: { auto_resolve: true },
+  });
+  const tableId = setup.table.id;
+  await enterDungeon(sam.client, tableId, 'priory');
+  await walkIntoGuardroom(sam.client, tableId);
+  const engaged = await send(sam.client, tableId, { command_type: 'engage_battle' });
+  const group = engaged.view.encounter?.groups[0]?.id ?? '';
+  await openTable(sam.page, setup.path);
+  await expect(battleBoard(sam.page).getByRole('heading', { name: 'Round 1' })).toBeVisible();
+  const seats = (await sam.client.getGame(tableId)).seats;
+  for (const [index, seat] of seats.entries())
+    await sam.client.declare(
+      tableId,
+      seat.member_id,
+      index < 3 ? { action: 'move', move: 'close', target_group_id: group } : { action: 'hold' },
+    );
+  await expect(battleBoard(sam.page).getByRole('button', { name: 'Play', exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  return { sam, board: battleBoard(sam.page) };
+}
+
+/** What the playback strip shows now: its lines, whether any are folded, and whether anything is clipped or focusable. */
+async function stripState(page: Page) {
+  return page.evaluate(() => {
+    const board = document.querySelector('[role="region"][aria-label^="Battle, round"]');
+    const slot = board?.querySelector('[class*="stripSlot"]');
+    const body = slot?.querySelector('[class*="stripBody"]');
+    const status = slot?.querySelector('[role="status"]');
+    const content = status?.firstElementChild;
+    if (!(board instanceof HTMLElement) || !(slot instanceof HTMLElement)) return null;
+    if (!(body instanceof HTMLElement) || !(status instanceof HTMLElement)) return null;
+    if (!(content instanceof HTMLElement)) return null;
+    const shown = [...status.querySelectorAll('p, li')].filter(
+      (node) => node.getBoundingClientRect().width > 2 && getComputedStyle(node).position !== 'absolute',
+    );
+    return {
+      lines: shown.map((node) => (node.textContent ?? '').trim()),
+      folded: status.querySelectorAll('.visually-hidden').length > 0,
+      clipped: content.offsetHeight > body.clientHeight + 1,
+      scrolls: ['auto', 'scroll'].includes(getComputedStyle(body).overflowY),
+      focusable:
+        slot.querySelectorAll('[class*="stripBody"] [tabindex]').length +
+        (body.hasAttribute('tabindex') ? 1 : 0),
+      board: Math.round(board.getBoundingClientRect().height),
+    };
+  });
+}
+
+/** Steps the round's playback forward until the strip's first line matches. */
+async function stepToBeat(page: Page, first: RegExp) {
+  const board = battleBoard(page);
+  for (let beat = 0; beat < 12; beat += 1) {
+    const state = await stripState(page);
+    if (state?.lines[0] !== undefined && first.test(state.lines[0])) return;
+    await board.getByRole('button', { name: 'Step forward' }).click();
+  }
+  throw new Error(`No beat starts with ${String(first)}.`);
+}
+
+test.describe('a long beat folds in the playback strip (#94)', () => {
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`at ${size.width} px every beat shows its first line, and nothing scrolls, clips, or takes focus`, async ({
+      crew,
+    }) => {
+      const { sam, board } = await longNameBattle(crew, size);
+      let boardHeight: number | undefined;
+      let folded = false;
+      for (let beat = 0; beat < 12; beat += 1) {
+        const state = await stripState(sam.page);
+        if (state === null) throw new Error('The strip is missing.');
+        boardHeight ??= state.board;
+        expect(state.board, `the board's height at beat ${beat}`).toBe(boardHeight);
+        expect(state.clipped, `a clipped line at beat ${beat}: ${state.lines.join(' / ')}`).toBe(false);
+        expect(state.scrolls, `a scrolling strip at beat ${beat}`).toBe(false);
+        expect(state.focusable, `a focusable strip at beat ${beat}`).toBe(0);
+        expect(state.lines[0]).toBeTruthy();
+        if (state.folded) {
+          folded = true;
+          // A beat that folds ends its visible lines with the count of the lines left out.
+          expect(state.lines.at(-1)).toMatch(/^And \d+ more\.$/);
+          await shot(sam.page, `strip-fold-${size.width}`);
+        }
+        if (/^Round 1 result/.test(state.lines[0] ?? '')) break;
+        await board.getByRole('button', { name: 'Step forward' }).click();
+      }
+      // Four names this long don't fit one beat's lines in the narrow strip beside the controls at full width.
+      if (size.width >= 640) expect(folded).toBe(true);
+      await shot(sam.page, `strip-summary-${size.width}`);
+    });
+  }
+
+  test('a resize that wraps the lines folds them again, and one that gives room unfolds them', async ({
+    crew,
+  }) => {
+    const { sam } = await longNameBattle(crew, { width: 390, height: 844 });
+    await stepToBeat(sam.page, /closes in/);
+    // On a phone, the three lines fit, so nothing is folded.
+    let state = await stripState(sam.page);
+    expect(state?.folded).toBe(false);
+    expect(state?.lines.filter((line) => /closes in/.test(line))).toHaveLength(3);
+    // At full width the text column is narrower, so the lines wrap more and the third one folds.
+    await sam.page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(async () => (await stripState(sam.page))?.folded).toBe(true);
+    state = await stripState(sam.page);
+    expect(state?.clipped).toBe(false);
+    expect(state?.lines.at(-1)).toMatch(/^And \d+ more\.$/);
+    // Back on a phone, the strip has room again, and the lines unfold.
+    await sam.page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(async () => (await stripState(sam.page))?.folded).toBe(false);
+    state = await stripState(sam.page);
+    expect(state?.clipped).toBe(false);
+    expect(state?.lines.filter((line) => /closes in/.test(line))).toHaveLength(3);
+  });
+
+  for (const width of [640, 768, 900]) {
+    test(`at ${width} px the strip's text keeps room beside the controls`, async ({ crew }) => {
+      const { sam } = await longNameBattle(crew, { width, height: 900 });
+      await stepToBeat(sam.page, /closes in/);
+      const state = await stripState(sam.page);
+      expect(state?.clipped).toBe(false);
+      expect(state?.lines[0]).toMatch(/^Bartholomew Underhill-Smythe of Marches closes in/);
+      const columnWidth = await sam.page.evaluate(
+        () =>
+          document
+            .querySelector('[role="region"][aria-label^="Battle, round"] [class*="stripBody"]')
+            ?.getBoundingClientRect().width ?? 0,
+      );
+      expect(columnWidth).toBeGreaterThanOrEqual(200);
+      await shot(sam.page, `strip-${width}`);
+    });
+  }
 });
 
 test.describe('hide in shadows and back-stab', () => {
