@@ -1,7 +1,7 @@
-// Copies of built-in osrlib monster templates (engine 2.5.0, from GET /v1/rules/monsters/{id}) that the
-// adventures bundle under new ids, so a named individual shows players its own name instead of the
-// template's. `named` returns a copy with the new id and labels and the same statistics, unless the
-// caller changes some.
+// Copies of built-in osrlib monster templates (copied from engine 2.5.0, and equal to GET /v1/rules/monsters/{id} on
+// engine 2.15.0) that the adventures bundle under new ids, so a named individual shows players its own name instead
+// of the template's. `named` returns a copy with the new id and labels and the same statistics, unless the caller
+// changes some.
 
 const BASE = {
   veteran_2: {

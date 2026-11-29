@@ -1,7 +1,7 @@
 {
   "kind": "adventure",
   "schema_version": 4,
-  "engine_version": "2.5.0",
+  "engine_version": "2.15.0",
   "payload": {
     "name": "The Toll at Crookback Bridge",
     "description": "Bandits have taken the toll tower on Crookback Bridge, and they charge whatever they like to cross the gorge. A short adventure for four to six characters of first or second level, written to be played in about an hour.",

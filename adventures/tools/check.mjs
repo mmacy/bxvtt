@@ -1,6 +1,9 @@
 // Check the adventure documents in adventures/ against a running bxapi server.
 //
-// Usage: node adventures/tools/check.mjs [--url http://127.0.0.1:8651] [--no-maps] [file.json ...]
+// Usage: node adventures/tools/check.mjs [--url http://127.0.0.1:8651] [--no-maps] [--party-hp 600] [--minutes 30]
+//        [file.json ...]
+//   --party-hp  the hit points of each member of the test party (default 600, or CHECK_PARTY_HP).
+//   --minutes   stop the run, after it deletes what it created, when it takes longer (default none, or CHECK_MINUTES).
 //
 // For each document, the tool:
 //   1. validates it with POST /v1/adventures/validate,
@@ -13,38 +16,34 @@
 // It deletes the sessions and adventures it creates, and exits with status 1 when a check fails.
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { DIRECTIONS, edgeOf, opposite, renderLevel, step } from './lib.mjs';
 
-const args = process.argv.slice(2);
-const urlIndex = args.indexOf('--url');
-const baseUrl = (urlIndex >= 0 ? args[urlIndex + 1] : process.env.BXAPI_URL) ?? 'http://127.0.0.1:8651';
-const showMaps = !args.includes('--no-maps');
-const files = args.filter((arg, index) => !arg.startsWith('--') && args[index - 1] !== '--url');
-const adventuresDir = new URL('..', import.meta.url).pathname;
-const targets = files.length
-  ? files.map((file) => resolve(file))
-  : readdirSync(adventuresDir)
-      .filter((name) => name.endsWith('.json'))
-      .sort()
-      .map((name) => join(adventuresDir, name));
+// The settings of the run. `checkDocuments` sets them, and the command line reads them from its arguments.
+const config = { baseUrl: 'http://127.0.0.1:8651', showMaps: true, partyHp: 600 };
 
 // ---------------------------------------------------------------------------------------------
 // Reporting.
 
 let failures = 0;
+let output = console.log;
+const seenNotes = new Set();
 const report = {
   section(title) {
-    console.log(`\n== ${title}`);
+    output(`\n== ${title}`);
   },
   pass(message) {
-    console.log(`  ok    ${message}`);
+    output(`  ok    ${message}`);
   },
   fail(message) {
     failures += 1;
-    console.log(`  FAIL  ${message}`);
+    output(`  FAIL  ${message}`);
   },
+  // A note that a document's run already printed isn't printed again, because each trigger's session repeats it.
   note(message) {
-    console.log(`  note  ${message}`);
+    if (seenNotes.has(message)) return;
+    seenNotes.add(message);
+    output(`  note  ${message}`);
   },
 };
 
@@ -53,7 +52,7 @@ const report = {
 
 async function request(method, path, body) {
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const response = await fetch(new URL(path, baseUrl), {
+    const response = await fetch(new URL(path, config.baseUrl), {
       method,
       headers: body === undefined ? {} : { 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -223,6 +222,9 @@ class Session {
     this.view = null;
     this.mode = 'town';
     this.notes = [];
+    // The triggers that the checker is making happen right now, so a flag that only a ring of triggers sets
+    // is followed once around instead of for ever.
+    this.settersInProgress = new Set();
   }
 
   async command(body) {
@@ -337,11 +339,28 @@ async function newSession(adventureId, adventure, party) {
   );
   const session = new Session(adventure, info.id);
   await session.refresh();
+  await arm(session);
   return session;
 }
 
-// A party of generated first-level characters, raised to level 8 with 150 hit points so that the
-// checks can walk into every trap and fight every monster without the party dying.
+// Give the first fighter a magic sword to wield, so the party can harm a monster that only magic harms. The
+// engine decides what the sword harms. A monster that needs another material, such as silver, still ends the
+// fight in the checker's report as one the party couldn't hurt.
+async function arm(session) {
+  const fighter = session.view.party[0];
+  const granted = await session.must({
+    command_type: 'grant_item',
+    character_id: fighter.id,
+    item_id: 'sword_plus_1',
+  });
+  const [instance] = granted.events.flatMap((event) => event.item_ids ?? []);
+  // The fighter's mundane sword goes back in the pack, so the magic one is the weapon in hand.
+  await session.must({ command_type: 'unequip_item', character_id: fighter.id, item_id: 'sword' });
+  await session.must({ command_type: 'equip_item', character_id: fighter.id, item_id: instance });
+}
+
+// A party of generated first-level characters, raised to level 8 with `config.partyHp` hit points each, so that
+// the checks can walk into every trap and fight every monster without the party dying.
 async function generateParty() {
   const kits = [
     ['fighter', ['sword', 'chainmail', 'shield'], ['sword', 'chainmail', 'shield']],
@@ -366,8 +385,8 @@ async function generateParty() {
     );
     const character = generated.character;
     character.level = 8;
-    character.max_hp = 150;
-    character.current_hp = 150;
+    character.max_hp = config.partyHp;
+    character.current_hp = config.partyHp;
     characters.push(character);
   }
   const meta = await mustRequest('GET', '/v1/meta', undefined, 200);
@@ -482,14 +501,47 @@ function findArea(adventure, dungeonId, levelNumber, areaId) {
   return [level, level.areas.find((area) => area.id === areaId)];
 }
 
+// The triggers whose consequences set a flag to a value, cheapest to make happen first: a trigger that answers
+// something the party does before one that waits on another flag, then the one with fewest conditions.
+function settersOf(session, key, value) {
+  const dependsOnFlag = (trigger) =>
+    trigger.when.pattern_type === 'flag_set' ||
+    trigger.conditions.some((condition) => condition.condition_type === 'flag_equals');
+  return session.adventure.triggers
+    .filter(
+      (trigger) =>
+        !session.settersInProgress.has(trigger.id) &&
+        trigger.consequences.some((c) => c.command_type === 'set_flag' && c.key === key && c.value === value),
+    )
+    .sort(
+      (a, b) =>
+        Number(dependsOnFlag(a)) - Number(dependsOnFlag(b)) || a.conditions.length - b.conditions.length,
+    );
+}
+
+// Make a flag hold a value the way the party would, by making a trigger that sets it happen. A flag that no
+// trigger can set, or that every setter fails to set, is one the referee sets, so the checker sets it with
+// `set_flag` as the referee would and says so.
 async function satisfyFlag(session, key, value) {
-  const referee = await session.referee();
-  if (referee.flags[key] === value) return;
-  const setter = session.adventure.triggers.find((trigger) =>
-    trigger.consequences.some((c) => c.command_type === 'set_flag' && c.key === key && c.value === value),
-  );
-  if (!setter) throw new Error(`nothing in the adventure sets flag ${key} to ${JSON.stringify(value)}`);
-  await satisfy(session, setter.when, setter.conditions);
+  const holds = async () => (await session.referee()).flags[key] === value;
+  if (await holds()) return;
+  const failed = [];
+  for (const setter of settersOf(session, key, value)) {
+    session.settersInProgress.add(setter.id);
+    try {
+      await satisfy(session, setter.when, setter.conditions);
+    } catch (error) {
+      failed.push(`${setter.id}: ${error.message}`);
+    } finally {
+      session.settersInProgress.delete(setter.id);
+    }
+    if (await holds()) return;
+  }
+  const why = failed.length
+    ? `no trigger set it (${failed.join('; ')})`
+    : 'no trigger in the adventure sets it, so the referee does';
+  report.note(`flag ${key} is ${JSON.stringify(value)} by the referee's set_flag: ${why}`);
+  await session.must({ command_type: 'set_flag', key, value }, `setting flag ${key}`);
 }
 
 // Make the event a pattern matches happen, after making its conditions hold.
@@ -546,7 +598,27 @@ async function satisfy(session, pattern, conditions = []) {
           }
         }
       }
-      throw new Error(`no treasure cache holds item ${pattern.item_id}`);
+      // No cache holds it. A trigger may grant it, and if none does, the referee hands it over.
+      const granters = adventure.triggers.filter(
+        (trigger) =>
+          !session.settersInProgress.has(trigger.id) &&
+          trigger.consequences.some((c) => c.command_type === 'grant_item' && c.item_id === pattern.item_id),
+      );
+      for (const granter of granters) {
+        session.settersInProgress.add(granter.id);
+        try {
+          await satisfy(session, granter.when, granter.conditions);
+        } finally {
+          session.settersInProgress.delete(granter.id);
+        }
+        if (session.carries(pattern.item_id)) return;
+      }
+      report.note(`no cache or trigger gives ${pattern.item_id}, so the referee grants it`);
+      return session.must({
+        command_type: 'grant_item',
+        character_id: session.first.id,
+        item_id: pattern.item_id,
+      });
     }
     case 'monster_defeated': {
       for (const dungeon of adventure.dungeons) {
@@ -564,6 +636,11 @@ async function satisfy(session, pattern, conditions = []) {
         }
       }
       report.note(`no keyed area holds a ${pattern.template_id}, so the checker spawns one to fight`);
+      // Monsters can't be spawned in town.
+      if (session.mode === 'town') {
+        await session.must({ command_type: 'enter_dungeon', dungeon_id: adventure.dungeons[0].id });
+      }
+      await session.calm();
       await session.must({
         command_type: 'spawn_monsters',
         template_id: pattern.template_id,
@@ -572,8 +649,18 @@ async function satisfy(session, pattern, conditions = []) {
       });
       return fight(session);
     }
-    case 'flag_set':
-      return satisfyFlag(session, pattern.key, pattern.value);
+    case 'flag_set': {
+      // A trigger on a flag waits for a write of it, and a write that happened before the trigger's conditions held
+      // doesn't count. When the flag already holds the value, the referee writes it again, as the referee would.
+      const { flags } = await session.referee();
+      const holds = pattern.value == null ? pattern.key in flags : flags[pattern.key] === pattern.value;
+      if (!holds) return satisfyFlag(session, pattern.key, pattern.value ?? 'set');
+      report.note(`flag ${pattern.key} already holds its value, so the referee writes it again`);
+      return session.must(
+        { command_type: 'set_flag', key: pattern.key, value: pattern.value ?? flags[pattern.key] },
+        `setting flag ${pattern.key}`,
+      );
+    }
     default:
       throw new Error(`the checker can't make a ${pattern.pattern_type} event happen`);
   }
@@ -638,6 +725,7 @@ async function playTriggers(adventure, open) {
   for (const trigger of adventure.triggers) {
     const session = await open();
     try {
+      session.settersInProgress.add(trigger.id);
       await satisfy(session, trigger.when, trigger.conditions);
       await session.calm();
       const referee = await session.referee();
@@ -659,6 +747,7 @@ async function playQuest(session, quest) {
   await satisfy(session, { pattern_type: 'dungeon_entered', dungeon_id: session.adventure.dungeons[0].id });
   if (quest.activation) await satisfy(session, quest.activation.pattern, quest.activation.conditions);
   if ((await state()).status !== 'active') throw new Error(`the quest did not activate`);
+  let last = null;
   for (const objective of quest.objectives) {
     if (objective.hidden && objective.reveal_when) {
       await satisfy(session, objective.reveal_when.pattern, objective.reveal_when.conditions);
@@ -670,6 +759,7 @@ async function playQuest(session, quest) {
     if (!after?.complete) {
       throw new Error(`objective ${objective.id} did not complete (${JSON.stringify(after)})`);
     }
+    last = objective;
     if ((await state()).status === 'completed') break;
   }
   const final = await state();
@@ -677,6 +767,10 @@ async function playQuest(session, quest) {
   if (quest.concludes_adventure && session.mode !== 'victory') {
     throw new Error(`the adventure did not end in victory (mode ${session.mode})`);
   }
+  // What the quest's state says: how many objectives were complete when the engine completed the quest, and which
+  // one completed it. A quest with `completion: "any"` completes on the first.
+  const done = Object.values(final.objectives).filter((objective) => objective.complete).length;
+  return { done, last };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -684,9 +778,9 @@ async function playQuest(session, quest) {
 
 const created = { sessions: [], adventures: [] };
 
-async function checkFile(path) {
-  console.log(`\n#### ${basename(path)}`);
-  const document = JSON.parse(readFileSync(path, 'utf8'));
+async function checkFile(name, document) {
+  seenNotes.clear();
+  output(`\n#### ${name}`);
   const adventure = document.payload;
 
   report.section('Validation');
@@ -697,10 +791,10 @@ async function checkFile(path) {
   }
   report.pass(`bxapi accepts "${adventure.name}"`);
 
-  if (showMaps) {
+  if (config.showMaps) {
     for (const dungeon of adventure.dungeons) {
       for (const level of dungeon.levels) {
-        console.log('\n' + renderLevel(level, { title: `${dungeon.id} level ${level.number}` }));
+        output('\n' + renderLevel(level, { title: `${dungeon.id} level ${level.number}` }));
       }
     }
   }
@@ -725,10 +819,15 @@ async function checkFile(path) {
   for (const quest of adventure.quests) {
     try {
       const session = await open();
-      await playQuest(session, quest);
+      const { done, last } = await playQuest(session, quest);
       for (const note of session.notes) report.note(`${quest.id}: ${note}`);
+      const total = quest.objectives.length;
+      const progress =
+        done === total
+          ? `all ${total} objectives complete`
+          : `complete after objective ${last.id} (${done} of ${total})`;
       report.pass(
-        `${quest.id}: all ${quest.objectives.length} objectives complete${quest.concludes_adventure ? ', and the adventure ends in victory' : ''}`,
+        `${quest.id}: ${progress}${quest.concludes_adventure ? ', and the adventure ends in victory' : ''}`,
       );
     } catch (error) {
       report.fail(`${quest.id}: ${error.message}`);
@@ -736,26 +835,85 @@ async function checkFile(path) {
   }
 }
 
-try {
-  const meta = await mustRequest('GET', '/v1/meta', undefined, 200);
-  console.log(
-    `bxapi at ${baseUrl}: engine ${meta.engine_version}, schema ${meta.schema_version}, role ${meta.role}`,
-  );
-  if (meta.role !== 'referee') throw new Error('the checks need a referee key or an anonymous server');
-  for (const path of targets) {
-    try {
-      await checkFile(path);
-    } catch (error) {
-      report.fail(`${basename(path)}: ${error.message}`);
+/**
+ * Check adventure documents against a running bxapi, and delete every session and upload the run created.
+ *
+ * @param {{ name: string, document: object }[]} documents - The adventure documents to check, by display name.
+ * @param {{ baseUrl?: string, showMaps?: boolean, partyHp?: number, log?: (line: string) => void }} [options]
+ *   `baseUrl` is the bxapi to play on, `partyHp` the hit points of each member of the test party, and `log`
+ *   where the report goes (default `console.log`).
+ * @returns {Promise<number>} How many checks failed.
+ */
+export async function checkDocuments(documents, options = {}) {
+  Object.assign(config, { baseUrl: 'http://127.0.0.1:8651', showMaps: true, partyHp: 600 }, options);
+  output = options.log ?? console.log;
+  failures = 0;
+  created.sessions = [];
+  created.adventures = [];
+  try {
+    const meta = await mustRequest('GET', '/v1/meta', undefined, 200);
+    output(
+      `bxapi at ${config.baseUrl}: engine ${meta.engine_version}, schema ${meta.schema_version}, role ${meta.role}`,
+    );
+    if (meta.role !== 'referee') throw new Error('the checks need a referee key or an anonymous server');
+    for (const { name, document } of documents) {
+      try {
+        if (document.engine_version !== meta.engine_version) {
+          report.note(
+            `${name} is stamped osrlib ${document.engine_version} and bxapi runs ${meta.engine_version}. bxapi doesn't read the stamp, but a rebuild records the version you checked it against.`,
+          );
+        }
+        await checkFile(name, document);
+      } catch (error) {
+        report.fail(`${name}: ${error.message}`);
+      }
     }
+  } finally {
+    for (const id of created.sessions) await request('DELETE', `/v1/sessions/${id}`);
+    for (const id of created.adventures) await request('DELETE', `/v1/adventures/${id}`);
+    output(
+      `\nDeleted ${created.sessions.length} sessions and ${created.adventures.length} uploaded adventures.`,
+    );
   }
-} finally {
-  for (const id of created.sessions) await request('DELETE', `/v1/sessions/${id}`);
-  for (const id of created.adventures) await request('DELETE', `/v1/adventures/${id}`);
-  console.log(
-    `\nDeleted ${created.sessions.length} sessions and ${created.adventures.length} uploaded adventures.`,
-  );
+  output(failures ? `\n${failures} check(s) failed.` : '\nEvery check passed.');
+  return failures;
 }
 
-console.log(failures ? `\n${failures} check(s) failed.` : '\nEvery check passed.');
-process.exitCode = failures ? 1 : 0;
+async function main() {
+  const args = process.argv.slice(2);
+  const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+  const valueOf = new Set(['--url', '--party-hp', '--minutes']);
+  const files = args.filter((arg, index) => !arg.startsWith('--') && !valueOf.has(args[index - 1]));
+  const adventuresDir = new URL('..', import.meta.url).pathname;
+  const targets = files.length
+    ? files.map((file) => resolve(file))
+    : readdirSync(adventuresDir)
+        .filter((name) => name.endsWith('.json'))
+        .sort()
+        .map((name) => join(adventuresDir, name));
+  const minutes = Number(option('--minutes') ?? process.env.CHECK_MINUTES ?? 0);
+  const settings = {
+    baseUrl: option('--url') ?? process.env.BXAPI_URL ?? 'http://127.0.0.1:8651',
+    showMaps: !args.includes('--no-maps'),
+    partyHp: Number(option('--party-hp') ?? process.env.CHECK_PARTY_HP ?? 600),
+  };
+  if (minutes > 0) {
+    // A run that hangs stops by itself, after it deletes what it created.
+    setTimeout(
+      async () => {
+        console.log(`\nThe checks ran past ${minutes} minutes, so the checker stops.`);
+        for (const id of created.sessions) await request('DELETE', `/v1/sessions/${id}`).catch(() => {});
+        for (const id of created.adventures) await request('DELETE', `/v1/adventures/${id}`).catch(() => {});
+        process.exit(2);
+      },
+      minutes * 60 * 1000,
+    ).unref();
+  }
+  const documents = targets.map((path) => ({
+    name: basename(path),
+    document: JSON.parse(readFileSync(path, 'utf8')),
+  }));
+  process.exitCode = (await checkDocuments(documents, settings)) ? 1 : 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await main();
