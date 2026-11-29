@@ -42,7 +42,7 @@ Under **Adventure** (visible only to referees until play starts), choose which m
 - **The Toll at Crookback Bridge** (`Sample`): For 4-6 characters of levels 1-2, playable in about an hour.
 - **The Barrow of the Forgotten King** (`Built-in`): Barrow adventure that comes with `bxapi`.
 
-Selecting an adventure card expands its **Hooks** so you can read the setup to your players while they roll characters. To run your own module, select **Upload an adventure** and pick an `osrlib` JSON file up to 8 MB; `bxapi` validates the file before you select **Upload**. Players read each treasure's description as soon as the party sees it, so check that your own adventure's treasure descriptions name no contents and no traps. See [Included and custom adventures](../adventures/included-adventures.md).
+Selecting an adventure card expands its **Hooks** so you can read the setup to your players while they roll characters. To run your own module, select **Upload an adventure** and pick an `osrlib` JSON file up to 8 MB; `bxapi` validates the file before you select **Upload**. Players read each treasure's description as soon as the party sees it, so check that your own adventure's treasure descriptions name no contents and no traps. When the game service refuses a file you check, upload, or start a game from, a banner titled **The game service can't load this file** says who fixes it: the adventure's author for an uploaded adventure, and the server host for an adventure that came with the server. Open **Full message** in the banner to read the game service's own message, which names the field at fault. See [Included and custom adventures](../adventures/included-adventures.md).
 
 ## Choose the table's rules
 
