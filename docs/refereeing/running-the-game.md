@@ -82,7 +82,7 @@ Completing a quest in `bxapi` never transfers items, coins, or XP automatically.
 2. Mark objectives or select **Complete quest** if an automatic trigger has not already done so.
 3. Choose the recipient beside each listed reward and select **Give**.
 
-For ad-hoc awards at any time, open **Act** (**Quick actions**) and use **Give or take coins**, **Give or take an item**, or **Award experience** (which can award XP to **Every living member** or one character). `bxapi` has no command to conjure new gems or jewellery directly, so grant their value in coins or let the party loot placed dungeon caches.
+For ad-hoc awards at any time, open **Act** (**Quick actions**) and use **Give or take coins**, **Give or take an item**, or **Award experience** (which can award XP to **Every living member** or one character). `bxapi` has no command to conjure new gems or jewellery directly, so grant their value in coins or let the party loot placed dungeon caches. When a grant of coins could leave the member carrying too much to move, a line under the form names the member. The warning never blocks the grant.
 
 Under basic encumbrance, **Carrying treasure** in **Act** lists each living member with a switch. Turn a switch on for a member you judge to carry a significant amount of treasure, and their movement rate drops at once. The action is absent under detailed encumbrance and when encumbrance is off, because the game ignores the judgment there.
 
