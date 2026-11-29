@@ -701,3 +701,51 @@ describe('summarizeFight', () => {
     expect(summary.awards.map((award) => award.xp)).toEqual([3999, 44]);
   });
 });
+
+describe('event types from a newer engine', () => {
+  const silent = [
+    p({ event_type: 'party_ranks_changed', code: 'party.ranks.changed' }),
+    p({ event_type: 'party_line_moved', code: 'party.line.moved' }),
+  ];
+  const lookup = () => 'group-0001';
+
+  it('leaves the battlefield as it was', () => {
+    const { encounter, party } = battle();
+    const state = trackFromView(encounter, party);
+    for (const event of silent) expect(applyEvent(state, event, lookup)).toBe(state);
+  });
+
+  it('plays no beat for them, with or without a message from bxapi', () => {
+    const ctx = emptyContext();
+    const beats = buildBeats(silent, ctx, {
+      includeReferee: false,
+      messages: ['The ranks close.', 'x'],
+      lookup,
+    });
+    expect(beats).toEqual([]);
+  });
+
+  it('plays the beats around them as before, and still plays another unknown type from its message', () => {
+    const ctx = emptyContext();
+    const unknown = p({ event_type: 'something_new', code: 'new.thing.happened' });
+    const said = 'Something new happened.';
+    const plain = buildBeats([round[0] as AnyEvent, unknown], ctx, {
+      includeReferee: false,
+      messages: ['', said],
+      lookup,
+    });
+    const mixed = buildBeats(
+      [silent[0] as AnyEvent, round[0] as AnyEvent, silent[1] as AnyEvent, unknown],
+      ctx,
+      {
+        includeReferee: false,
+        messages: ['The ranks close.', '', 'The line moves.', said],
+        lookup,
+      },
+    );
+    const texts = (beats: ReturnType<typeof buildBeats>) =>
+      beats.map((beat) => beat.lines.map((line) => line.text));
+    expect(texts(mixed)).toEqual(texts(plain));
+    expect(texts(mixed).flat()).toContain(said);
+  });
+});

@@ -9,7 +9,7 @@ import { standardRuleset } from './rulesets';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -120,6 +120,42 @@ CREATE TABLE previous_declarations (
 );
 `;
 
+/**
+ * What layout version 10 added for a referee who adds characters to a running game:
+ *
+ * - `seats.character_id` is the `chr_` ID of the stored character that became the member, so the server can refuse
+ *   to add a character that is already in the game.
+ * - `saves.seats_json` records the seats, and the characters that left the game, when a save is made, so a restore
+ *   puts each seat back as it was. A save made before version 10 has none.
+ * - `roster.left_game` is 1 for a character whose member a referee removed from the game now playing.
+ *
+ * A seat of the table's current game gets the character of the roster entry that started as that member, which is
+ * the entry at the member's place in the roster order (bxapi numbers the members in that order) with the member's
+ * name. The seats of games that are over get none, because today's roster isn't the party that played them. A seat
+ * with no such entry gets the roster character with its name, when exactly one roster entry and one seat of the
+ * game have that name, and `NULL` otherwise.
+ */
+const SEAT_CHARACTERS = `
+ALTER TABLE seats ADD COLUMN character_id TEXT;
+ALTER TABLE saves ADD COLUMN seats_json TEXT;
+ALTER TABLE roster ADD COLUMN left_game INTEGER NOT NULL DEFAULT 0;
+UPDATE seats SET character_id = COALESCE(
+  (SELECT ranked.character_id FROM (
+     SELECT r.table_id, r.character_id, c.name,
+       ROW_NUMBER() OVER (PARTITION BY r.table_id ORDER BY r.position, r.added_at) AS place
+     FROM roster r JOIN characters c ON c.id = r.character_id) ranked
+   WHERE ranked.table_id = seats.table_id AND ranked.name = seats.name
+     AND seats.member_id = 'character-' || printf('%04d', ranked.place)),
+  (SELECT r.character_id FROM roster r JOIN characters c ON c.id = r.character_id
+   WHERE r.table_id = seats.table_id AND c.name = seats.name
+     AND (SELECT count(*) FROM roster r2 JOIN characters c2 ON c2.id = r2.character_id
+          WHERE r2.table_id = seats.table_id AND c2.name = seats.name) = 1
+     AND (SELECT count(*) FROM seats s2
+          WHERE s2.table_id = seats.table_id AND s2.session_id = seats.session_id AND s2.name = seats.name) = 1)
+)
+WHERE seats.session_id = (SELECT t.session_id FROM tables t WHERE t.id = seats.table_id);
+`;
+
 /** The SQL that upgrades a database from the version before each key to that version. */
 const MIGRATIONS: Record<number, string> = {
   2: TARGET_HANDLES,
@@ -135,6 +171,7 @@ const MIGRATIONS: Record<number, string> = {
   7: VERSION_7,
   8: VERSION_8,
   9: PREVIOUS_DECLARATIONS,
+  10: SEAT_CHARACTERS,
 };
 
 const SCHEMA = `
@@ -279,7 +316,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

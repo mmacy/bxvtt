@@ -51,7 +51,7 @@ Before forwarding a command to `bxapi`, the server classifies it from `bxapi`'s 
 | --- | --- | --- |
 | Member command | `equip_item`, `cast_spell`, `give_items`, `use_item`, `purchase_equipment`, `force_door`, `pick_lock` | The user holding the acting character's seat, or a referee. |
 | Party command | `move_party`, `turn_party`, `open_door`, `search`, `rest`, `enter_dungeon`, `engage_battle`, `evade`, `parley`, `wait`, `take_treasure`, `reorder_party` | A referee, the caller, or any seated player when `party_control` is `anyone`. |
-| Referee command | All 23 commands with `kind: "referee"` | A referee. |
+| Referee command | All 24 commands with `kind: "referee"` | A referee. |
 | Battle resolution | `resolve_battle_round` | Never accepted directly (`409 use_declarations`); assembled by the server from saved battle declarations. |
 
 Because the server identifies member commands by inspecting required string fields (`character_id`, `member_id`, or `actor_id`) in `bxapi`'s command schema (with `search` and `parley` overridden as party commands), newly added `bxapi` commands classify automatically without server code changes.
@@ -107,7 +107,7 @@ See [HTTP API, WebSocket, and SDK](reference/http-and-websocket.md) for the comp
 1. **Home (`/` and `/join/:code`):** Users create a browser identity, create or join tables, or request to rejoin an existing table seat after a tunnel URL or browser change.
 2. **Lobby:** Players roll or attach stored characters; the referee picks or uploads an adventure, adjusts optional B/X rules, orders the roster, and starts a new `bxapi` session (or restores an existing save).
 3. **Active session:** The play shell adapts to `game.mode`: `town`, `exploring`, `encounter`, `battle`, `game_over`, and `victory`.
-4. **Saves and lobby return:** Manual saves and automatic milestone saves (`autosave`) persist in `bxapi`. Restoring a save creates a fresh `bxapi` session from that snapshot and remaps table seats by member ID; ending a game returns the table to its lobby while retaining all saves.
+4. **Saves and lobby return:** Manual saves and automatic milestone saves (`autosave`) persist in `bxapi`. Each save also records the table's seats, so restoring a save creates a fresh `bxapi` session from that snapshot and puts the recorded seats back by member ID; ending a game returns the table to its lobby while retaining all saves.
 
 ## Web client layout
 

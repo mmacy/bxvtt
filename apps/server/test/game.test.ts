@@ -98,7 +98,11 @@ describe('a game with a referee and two players', () => {
     expect(equip).toMatchObject({ class: 'member', member_field: 'character_id' });
     const table = await alice.client.getTable(tableId);
     expect(table.phase).toBe('playing');
-    await expect(referee.client.addToRoster(tableId, table.roster[0]?.character_id ?? '')).rejects.toSatisfy(
+    // The roster stays open during a game, so a player can offer a character, but one that is in the game stays.
+    await expect(alice.client.addToRoster(tableId, table.roster[0]?.character_id ?? '')).rejects.toSatisfy(
+      (error) => isProblem(error, 'duplicate_character'),
+    );
+    await expect(alice.client.removeFromRoster(tableId, table.roster[0]?.id ?? '')).rejects.toSatisfy(
       (error) => isProblem(error, 'game_active'),
     );
   });

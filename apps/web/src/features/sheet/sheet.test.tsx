@@ -683,6 +683,8 @@ function casterSnapshot(
     learnable_spells: [],
     missile_counts: {},
     reversed_missile_counts: {},
+    mode_missile_counts: {},
+    reversed_mode_missile_counts: {},
     ...member,
   };
   view.party[index] = caster;
@@ -1596,7 +1598,9 @@ describe('the cast dialog, from the spell usages in the view', () => {
       spell_book: ['magic_missile'],
       preparable_spells: ['magic_missile'],
       memorized_spells: [{ spell_id: 'magic_missile' }],
-      missile_counts: { magic_missile: 3 },
+      // The count of the usage the player picks, which differs from the first usage's count here.
+      mode_missile_counts: { magic_missile: { missiles: 3 } },
+      missile_counts: { magic_missile: 2 },
     });
     const view = snapshot.game?.view;
     if (!view) throw new Error('no view');

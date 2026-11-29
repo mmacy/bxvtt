@@ -207,27 +207,37 @@ describe('offerFor, from the rejection maps', () => {
 
 describe('offerFor, for a member who cannot act', () => {
   const incapacitated = 'session.command.member_incapacitated';
-  const thief = (member: MemberView) => member.id === wren.id;
+  const notAThief = (action: string) => `exploration.${action}.not_a_thief`;
 
-  it('leaves out a member who is not a thief, because the game checks that a member can act first', () => {
+  it('leaves out a sleeping member the engine says is not a thief, and names a thief who cannot act', () => {
+    // From osrlib 2.15 the engine checks the class before whether a member can act, so a sleeping fighter gets
+    // not_a_thief and a sleeping thief gets member_incapacitated.
     const map = mapOf({
-      [brenna.id]: [incapacitated],
+      [brenna.id]: [notAThief('lock')],
       [wren.id]: [incapacitated],
-      [osric.id]: [incapacitated],
-      [tamsin.id]: [incapacitated],
+      [osric.id]: [notAThief('lock')],
+      [tamsin.id]: [notAThief('lock')],
     });
-    expect(offerFor(PICK, party, party, map, text, thief)).toEqual({
+    expect(offerFor(PICK, party, party, map, text)).toEqual({
       kind: 'refused',
       reason: "Wren can't act right now.",
     });
-    for (const action of [PICK, { kind: 'inspect' }, { kind: 'remove_trap' }] as const) {
-      expect(offerFor(action, [brenna, osric, tamsin], party, map, text, thief)).toEqual({ kind: 'hidden' });
-    }
+    const traps = mapOf({
+      [brenna.id]: [notAThief('trap')],
+      [osric.id]: [notAThief('trap')],
+      [tamsin.id]: [notAThief('trap')],
+    });
+    expect(offerFor({ kind: 'inspect' }, [brenna, osric, tamsin], party, traps, text)).toEqual({
+      kind: 'hidden',
+    });
+    expect(offerFor({ kind: 'remove_trap' }, [brenna, osric, tamsin], party, traps, text)).toEqual({
+      kind: 'hidden',
+    });
   });
 
   it('still names a sleeping member for an action anyone can take', () => {
     const map = mapOf({ [brenna.id]: [incapacitated], [wren.id]: [incapacitated] });
-    expect(offerFor(LISTEN, [brenna, wren], party, map, text, thief)).toEqual({
+    expect(offerFor(LISTEN, [brenna, wren], party, map, text)).toEqual({
       kind: 'refused',
       reason: "Brenna and Wren can't act right now.",
     });

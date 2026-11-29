@@ -14,7 +14,7 @@
  * - Resolving a round: whoever may send party commands. Resolving early is for referees.
  */
 import type { GameState, Role, TableSettings } from '@bxvtt/shared/protocol';
-import { commandInfo, commandModesSentence, sessionModeNow } from '@bxvtt/shared/text';
+import { commandInfo, commandModesSentence, sessionModeNow, sessionModeWhen } from '@bxvtt/shared/text';
 
 /** A command's entry in bxapi's command catalog, as far as the permission checks read it. */
 export interface CatalogCommand {
@@ -127,6 +127,16 @@ export function canActForParty(ctx: PermissionContext, phrase = 'act for the par
   );
 }
 
+/**
+ * Why a referee can't add a party member in a mode: "You can't add a party member during a battle." The Add member
+ * form and the **Add to party** button say the same sentence, so one wording serves both.
+ *
+ * @param mode - The game's mode.
+ */
+export function addMemberUnavailable(mode: string): string {
+  return `You can't add a party member ${sessionModeWhen(mode)}.`;
+}
+
 /** Why a command that isn't in `game.commands` can't be sent, from the command catalog when it has loaded. */
 function notLegal(ctx: PermissionContext, game: GameState, commandType: string): Permission {
   if (game.ended)
@@ -136,6 +146,7 @@ function notLegal(ctx: PermissionContext, game: GameState, commandType: string):
   if (entry !== undefined) {
     if (entry.kind === 'referee' && !isReferee(ctx)) return deny(`Only a referee can ${phrase}.`);
     if (!entry.allowed_modes.includes(game.mode)) {
+      if (commandType === 'add_member') return deny(addMemberUnavailable(game.mode));
       return deny(commandModesSentence(commandType, entry.allowed_modes, game.mode));
     }
   }

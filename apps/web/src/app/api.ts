@@ -121,7 +121,7 @@ const FIXED: Record<string, ProblemText> = {
   },
   game_active: {
     title: 'A game is in progress',
-    detail: "You can't change that during a game. Ask the referee to return to the lobby first.",
+    detail: 'Ask the referee to end the game first.',
   },
   no_game: {
     title: 'No game is in progress',
@@ -310,6 +310,13 @@ function describeKnownProblem(problem: Problem, options: DescribeOptions): Probl
   // quota ("You have 200 characters, the most this server keeps..."), or a full level of annotations.
   if (code === 'forbidden') {
     return { code, title: "You can't do that here", detail: problem.detail };
+  }
+  // The server names the character and says what to do: "Wren is in the party. Ask the referee to remove them."
+  // The text here is the fallback for a problem that arrives with no detail.
+  if (code === 'game_active' || code === 'party_invalid' || code === 'duplicate_character') {
+    const fixed = FIXED[code];
+    const detail = problem.detail.trim() === '' ? fixed?.detail : problem.detail;
+    return { code, title: fixed?.title ?? UNKNOWN_PROBLEM.title, detail: detail ?? UNKNOWN_PROBLEM.detail };
   }
   if (code === 'content_too_large' && /annotations/.test(problem.detail)) {
     return { code, title: 'Too many map marks on this level', detail: problem.detail };

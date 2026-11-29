@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
+import { giveLoad } from '../town/testKit';
 import { RefereePanel } from './RefereePanel';
 import { commandResult, refereeApi } from './testing/helpers';
 
@@ -107,6 +108,28 @@ describe('RefereePanel', () => {
     expect(await screen.findByText(/Wren/, { selector: '[role=status] p' })).toHaveTextContent(
       '25 gold pieces',
     );
+  });
+
+  it('warns before a grant of coins that could leave the receiver unable to move', async () => {
+    const api = refereeApi();
+    const snapshot = fixtureSnapshot('exploring', 'referee');
+    giveLoad(snapshot, 'Wren', { carried: 1500 });
+    const { user } = renderWithTable(<RefereePanel />, { snapshot, api });
+    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    await user.click(screen.getByRole('button', { name: /Give or take coins/ }));
+    await user.click(await screen.findByRole('combobox', { name: /Receiver/ }));
+    await user.click(await screen.findByRole('option', { name: /^Wren/ }));
+    const gold = screen.getByRole('spinbutton', { name: 'Gold pieces' });
+    await user.clear(gold);
+    await user.type(gold, '100');
+    await user.tab();
+    expect(screen.queryByText(/could carry too much to move/)).not.toBeInTheDocument();
+    await user.clear(gold);
+    await user.type(gold, '101');
+    await user.tab();
+    expect(screen.getByText('Wren could carry too much to move with these coins.')).toBeInTheDocument();
+    // The grant is still allowed.
+    expect(screen.getByRole('button', { name: 'Grant coins' })).toBeEnabled();
   });
 
   // This test renders the full referee panel and drives a form, which can pass 5 seconds on a busy machine.

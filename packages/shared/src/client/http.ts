@@ -805,6 +805,21 @@ export class BxvttClient {
   }
 
   /**
+   * Adds one of the table's characters to the game in progress. Referee only. The character must be on the table's
+   * roster and not already in the game. The new member's seat goes to the character's owner. A refusal from the
+   * game has `accepted: false`, as for a command.
+   *
+   * @param tableId - The table ID.
+   * @param characterId - The stored character's ID, from the roster.
+   * @param expectedRevision - The revision of the state the referee acted on.
+   */
+  addGameMember(tableId: string, characterId: string, expectedRevision?: number): Promise<CommandResult> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/game/members`, {
+      body: { character_id: characterId, expected_revision: expectedRevision },
+    });
+  }
+
+  /**
    * Reads a page of the session's event log. A referee may pass `visibility: 'referee'`.
    *
    * @param tableId - The table ID.

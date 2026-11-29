@@ -129,6 +129,7 @@ export async function createServer(config: Config): Promise<Server> {
       join: new RateLimiter(config.rateLimits.join),
       failedHostKey: new RateLimiter(config.rateLimits.failedHostKey),
       userPosts: new RateLimiter(config.rateLimits.userPosts),
+      rosterOffers: new RateLimiter(config.rateLimits.rosterOffers),
       characterChecks: new RateLimiter(config.rateLimits.characterChecks),
       rejoin: new RateLimiter(config.rateLimits.rejoin),
       rejoinPolls: new RateLimiter(config.rateLimits.rejoinPolls),

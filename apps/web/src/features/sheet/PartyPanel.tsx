@@ -39,8 +39,10 @@ import {
   cx,
 } from '@/ui';
 import { PartySupplies } from '@/features/table/Supplies';
+import { isOverloaded } from '../town/overload';
 import { effectLabel, effectRemaining } from './actions';
 import { conditionTone } from './SheetSections';
+import { WaitingToJoin } from './WaitingToJoin';
 import styles from './party.module.css';
 
 /**
@@ -185,13 +187,15 @@ export function PartyPanel() {
 
   const nameOf = (id: string) => party.find((m) => m.id === id)?.name ?? 'Someone';
   const deprived = Object.entries(view?.deprivation ?? {});
+  // A living member the engine gives a rate of 0 can't move, and the party moves at its slowest member's rate.
+  const cantMove = !ended && party.some(isOverloaded);
 
   return (
     <div className={styles.panel}>
       <PartySupplies />
-      {(view?.fatigued || view?.exhausted || deprived.length > 0) && (
+      {(view?.fatigued || view?.exhausted || deprived.length > 0 || cantMove) && (
         <section className={styles.partyState} aria-label="Party conditions">
-          {(view?.fatigued || view?.exhausted || deprived.length > 0) && (
+          {(view?.fatigued || view?.exhausted || deprived.length > 0 || cantMove) && (
             <div className={styles.stateRow}>
               {view?.exhausted ? (
                 <Badge tone="danger" icon="warning">
@@ -202,6 +206,11 @@ export function PartyPanel() {
                   Fatigued: rest a turn
                 </Badge>
               ) : null}
+              {cantMove && (
+                <Badge tone="danger" icon="warning">
+                  Can&apos;t move
+                </Badge>
+              )}
               {deprived.map(([id, d]) => (
                 <Badge key={id} tone="warning">
                   {nameOf(id)}: {(d.food_days ?? 0) > 0 ? `${d.food_days} days without food` : ''}
@@ -213,6 +222,8 @@ export function PartyPanel() {
           )}
         </section>
       )}
+
+      <WaitingToJoin party={party} mode={shownMode} />
 
       <SectionLabel
         actions={
@@ -332,6 +343,18 @@ export function PartyPanel() {
                   >
                     <Icon name="spell" size={12} />
                     No spells memorized
+                  </LinkButton>
+                )}
+                {!ended && isOverloaded(member) && (
+                  <LinkButton
+                    tone="quiet"
+                    className={styles.spellMarker}
+                    tooltip="Open the inventory to lighten the load"
+                    onClick={() => openSheet(member.id, 'inventory')}
+                    aria-label={`${member.name} is overloaded`}
+                  >
+                    <Icon name="warning" size={12} />
+                    Overloaded
                   </LinkButton>
                 )}
               </div>

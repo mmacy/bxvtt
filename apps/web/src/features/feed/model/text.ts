@@ -2,7 +2,7 @@
  * Sentences for system notices and the times on feed entries.
  */
 import type { SystemEntry } from '@bxvtt/shared/protocol';
-import { lowerFirst, memberName, type TextContext } from '@bxvtt/shared/text';
+import { classInSentence, classLabel, lowerFirst, memberName, type TextContext } from '@bxvtt/shared/text';
 
 /** Names a user, or says the user left the table. */
 export type NameOf = (userId: string | null | undefined) => string;
@@ -67,6 +67,20 @@ export function systemSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextCont
         ? `${actor} cleared ${member}'s seat. The referee controls ${member} now.`
         : `${actor} gave ${member}'s seat to ${nameOf(userId)}.`;
     }
+    case 'character_offered': {
+      const name = param(entry, 'name') ?? 'a character';
+      const level = entry.params.level;
+      const classId = param(entry, 'class_id');
+      const kind =
+        typeof level === 'number' && classId !== null
+          ? `, a level ${level} ${classInSentence(classLabel(classId))},`
+          : '';
+      return `${actor} offers ${name}${kind} to join the party.`;
+    }
+    case 'character_withdrawn':
+      return `${actor} withdraws ${param(entry, 'name') ?? 'a character'}.`;
+    case 'character_declined':
+      return `${actor} declines ${param(entry, 'name') ?? 'a character'}.`;
     case 'caller_changed':
       return param(entry, 'user_id') === null
         ? 'The party no longer has a caller.'

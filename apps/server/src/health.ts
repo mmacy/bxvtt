@@ -30,9 +30,11 @@ export const SERVER_VERSION = (
  * refuse a listen, a search, a lock pick, an inspection, and a trap removal (the `*_rejections` maps), which group
  * of an encounter is pursuing the party (`pursuing`), and whether an attack was made on a retreating defender
  * (`AttackRolledEvent.defender_retreating`), and a scroll of a spell that nobody can cast is refused with
- * `items.scroll.unknown_spell` in place of a server error.
+ * `items.scroll.unknown_spell` in place of a server error. Since osrlib 2.15, each member's `encumbrance` states the
+ * load and the limit, `mode_missile_counts` gives a missile spell's count for each usage, and a town offers
+ * `exchange_coins`, which the client reads in place of its own figures.
  */
-export const MIN_ENGINE_VERSION = '2.14.0';
+export const MIN_ENGINE_VERSION = '2.15.0';
 
 /**
  * Whether a dotted numeric version, such as `2.10.0`, is at least another. Missing parts count as zero, so `2.8`
@@ -63,6 +65,24 @@ export function versionAtLeast(version: string, minimum: string): boolean {
 export function engineTooOldMessage(engineVersion: string): string | null {
   if (versionAtLeast(engineVersion, MIN_ENGINE_VERSION)) return null;
   return `bxapi runs osrlib ${engineVersion}, and bxvtt needs ${MIN_ENGINE_VERSION} or later. If you host this server, update bxapi and restart it. Otherwise, ask the server host to update it.`;
+}
+
+/**
+ * Whether the game service's engine is too old to run the `individual_initiative` rule safely. Before osrlib 2.17.0,
+ * a battle round hangs the game service when seven or more participants roll initiative under that rule, because
+ * the engine's tie loop needs every total to differ (mmacy/osrlib-python#568). The server refuses to turn the rule
+ * on and to start a game with it while this is true. Remove the guard, with this function and its two callers,
+ * when bxvtt requires osrlib 2.17.0.
+ *
+ * It reads the engine version that the server already holds, and asks bxapi once when the server hasn't read it
+ * yet. It answers `false` when bxapi can't be reached, because a game can't start then either.
+ *
+ * @param ctx - The server's services.
+ */
+export async function individualInitiativeUnsafe(ctx: Context): Promise<boolean> {
+  if (!ctx.engine.checked) await checkHealth(ctx);
+  const { version } = ctx.engine;
+  return version !== null && !versionAtLeast(version, '2.17.0');
 }
 
 /**

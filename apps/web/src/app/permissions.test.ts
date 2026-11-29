@@ -100,6 +100,18 @@ describe('canSendCommand', () => {
     });
   });
 
+  it('words add_member as the Add to party button does, not as the other commands', () => {
+    const ruth = context('battle', 'referee');
+    ruth.catalog = [
+      ...(ruth.catalog ?? []),
+      { command_type: 'add_member', kind: 'referee', allowed_modes: ['exploring', 'town'] },
+    ];
+    expect(canSendCommand(ruth, 'add_member')).toEqual({
+      allowed: false,
+      reason: "You can't add a party member during a battle.",
+    });
+  });
+
   it('sends nobody to resolve_battle_round directly', () => {
     const ruth = context('battle', 'referee');
     const result = canSendCommand(ruth, 'resolve_battle_round');

@@ -196,6 +196,12 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'buy equipment',
     'Buy weapons, armour, and gear in town for a party member.',
   ),
+  exchange_coins: play(
+    'Exchange coins',
+    'Exchange',
+    'exchange coins',
+    "Change a party member's coins into other coins of the same value in town.",
+  ),
   sell_treasure: play(
     'Sell treasure',
     'Sell',
@@ -349,6 +355,12 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Remove coins',
     'remove coins',
     "Remove coins from a party member's purse.",
+  ),
+  set_carrying_treasure: referee(
+    'Set carrying treasure',
+    'Set',
+    'set carrying treasure',
+    'Record whether a party member is carrying a significant amount of treasure.',
   ),
   add_member: referee(
     'Add a party member',
@@ -655,6 +667,11 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     character_id: field('Buyer', 'The member whose purse pays and whose pack receives the goods.'),
     item_ids: field('Items to buy', 'What to buy. Repeat an item to buy more than one lot.'),
   },
+  exchange_coins: {
+    character_id: field('Member', 'The member whose coins change.'),
+    coins: field('Coins to exchange', 'The coins to hand over.'),
+    into: field('Into', 'The coin to receive, or the fewest coins of the same value.'),
+  },
   sell_treasure: {
     item_ids: field(
       'Treasure to sell',
@@ -790,6 +807,13 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     character_id: field('Payer', 'The member whose purse pays.'),
     coins: field('Coins', 'The coins to take. The purse needs at least this many of each kind.'),
   },
+  set_carrying_treasure: {
+    character_id: field('Member', 'The member the judgment is about.'),
+    carrying: field(
+      'Carrying treasure',
+      'Whether the member carries a significant amount of treasure, which slows them only under basic encumbrance.',
+    ),
+  },
   add_member: {
     character: field(
       'Character',
@@ -890,6 +914,14 @@ export function hasCommandFieldText(command: string, fieldName: string): boolean
 const PARTY_KINDS: Record<string, string> = { basic: 'Basic (low level)', expert: 'Expert (higher level)' };
 const DROP_OPTIONS: Record<string, string> = { none: 'Nothing', treasure: 'Treasure', food: 'Food' };
 const GAZE_OPTIONS: Record<string, string> = { avert_eyes: 'Avert eyes', mirror: 'Use a mirror' };
+const EXCHANGE_TARGETS: Record<string, string> = {
+  fewest: 'Fewest coins',
+  pp: 'Platinum',
+  gp: 'Gold',
+  ep: 'Electrum',
+  sp: 'Silver',
+  cp: 'Copper',
+};
 const ON_SAVE: Record<string, string> = { negates: 'Negates the effect', half: 'Halves the effect' };
 
 /** Label for one allowed value of an enumerated field, such as `night` for the `kind` of `rest`. */
@@ -902,6 +934,8 @@ export function commandFieldOptionLabel(command: string, fieldName: string, valu
       if (command === 'rest') return restKindLabel(value);
       if (command === 'search') return searchKindLabel(value);
       return capitalizeFirst(prettifyId(value));
+    case 'into':
+      return EXCHANGE_TARGETS[value] ?? capitalizeFirst(prettifyId(value));
     case 'drop':
       return DROP_OPTIONS[value] ?? capitalizeFirst(prettifyId(value));
     case 'service':

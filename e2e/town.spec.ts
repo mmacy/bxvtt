@@ -4,8 +4,10 @@
  */
 import type { Page } from '@playwright/test';
 import { expect, readFeedLines, test } from './support/fixtures';
+import { choose, screenshot } from './support/referee';
 import { stagedTable } from './support/states';
-import { openTable, send } from './support/table';
+import { ADVENTURES, openTable, send, setupTable } from './support/table';
+import { openScene, scenePanel } from './support/map';
 import { AFTER_DELVE, purseOf, returnToTown, townTable } from './support/town';
 
 /** Matches a coins list that holds this many gold pieces. The coin icon adds a letter to the text. */
@@ -265,6 +267,274 @@ test.describe('town', () => {
     expect(lines).toContain("The party eats and drinks the day's rations.");
     expect(lines).not.toContain('regains no hit points');
     expect(lines).not.toContain("eats the day's food");
+  });
+
+  test('a party too loaded to move lightens its purses, and the notice goes as each member can move', async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const alice = await crew.person('Alice');
+    const table = await townTable(ruth, sam, alice);
+    const id = table.table.id;
+    const read = async (name: string) =>
+      (await ruth.client.getGame(id)).view.party.find((member) => member.name === name);
+    const flarg = (await read('Flarg'))?.id ?? '';
+    const tinks = (await read('Tinks'))?.id ?? '';
+    const clarence = (await read('Clarence'))?.id ?? '';
+
+    // The maintainer's haul. Flarg's coins fold into far fewer coins. Tinks's platinum can't fold any further.
+    await send(ruth.client, id, {
+      command_type: 'grant_coins',
+      character_id: flarg,
+      coins: { gp: 1903, sp: 887 },
+    });
+    await send(ruth.client, id, { command_type: 'remove_coins', character_id: tinks, coins: { gp: 74 } });
+    await send(ruth.client, id, { command_type: 'grant_coins', character_id: tinks, coins: { pp: 2014 } });
+    expect((await read('Flarg'))?.movement_rate_feet).toBe(0);
+    expect((await read('Tinks'))?.movement_rate_feet).toBe(0);
+    for (const actor of [ruth, sam, alice]) await openTable(actor.page, table.path);
+
+    const square = (page: Page) => page.getByRole('tabpanel', { name: 'Town square' });
+    const leaveCard = (page: Page) =>
+      square(page)
+        .locator('section')
+        .filter({ has: page.getByRole('heading', { name: 'Leave town' }) });
+    const row = (page: Page, name: string) => leaveCard(page).getByRole('listitem').filter({ hasText: name });
+    const partyPanel = (page: Page) => page.getByRole('tabpanel', { name: 'Party' });
+
+    // The Leave town card says who can't move and by how much, and every viewer sees the party's state.
+    for (const actor of [ruth, sam, alice]) {
+      await expect(leaveCard(actor.page).getByText("The party can't move")).toBeVisible();
+      await expect(row(actor.page, 'Flarg')).toContainText('2,809 of 1,600 coins');
+      await expect(row(actor.page, 'Tinks')).toContainText(/of 1,600 coins/);
+      await expect(partyPanel(actor.page).getByText("Can't move", { exact: true })).toHaveCount(1);
+      await expect(partyPanel(actor.page).getByRole('button', { name: 'Flarg is overloaded' })).toBeVisible();
+      await expect(partyPanel(actor.page).getByRole('button', { name: 'Tinks is overloaded' })).toBeVisible();
+    }
+    // Only the players in the seats, and the referee, can lighten a purse.
+    await expect(
+      row(sam.page, 'Flarg').getByRole('button', { name: 'Lighten purse for Flarg' }),
+    ).toBeVisible();
+    await expect(
+      row(ruth.page, 'Tinks').getByRole('button', { name: 'Lighten purse for Tinks' }),
+    ).toBeVisible();
+    await expect(alice.page.getByRole('button', { name: /^Lighten / })).toHaveCount(0);
+    await expect(square(alice.page).getByRole('button', { name: "Exchange Flarg's coins" })).toHaveCount(0);
+    await expect(square(sam.page).getByRole('button', { name: "Exchange Flarg's coins" })).toBeVisible();
+    await expect(square(ruth.page).getByRole('button', { name: "Exchange Clarence's coins" })).toBeVisible();
+    await screenshot(sam.page, 'town-overload-notice');
+
+    // The Leave dialog warns too, and still lets the party set out.
+    await square(sam.page).getByRole('button', { name: 'Set out' }).click();
+    const leave = sam.page.getByRole('dialog', { name: /^Set out for/ });
+    await expect(
+      leave.getByText(
+        "Flarg and Tinks carry too much to move. The party can't move in the dungeon until they lighten their loads.",
+      ),
+    ).toBeVisible();
+    await expect(leave.getByRole('button', { name: 'Set out' })).toBeEnabled();
+    await leave.getByRole('button', { name: 'Stay in town' }).click();
+
+    // While both rows offer Lighten purse, the hint says "also".
+    await expect(
+      leaveCard(sam.page).getByText('You can also give coins or gear to a member who can carry more.'),
+    ).toBeVisible();
+
+    // One action lightens Flarg's whole purse, and his row goes. Focus moves to the next row's button.
+    await row(sam.page, 'Flarg').getByRole('button', { name: 'Lighten purse for Flarg' }).press('Enter');
+    for (const actor of [ruth, sam, alice]) {
+      await expect(row(actor.page, 'Flarg')).toHaveCount(0);
+      await expect(partyPanel(actor.page).getByRole('button', { name: 'Flarg is overloaded' })).toHaveCount(
+        0,
+      );
+    }
+    await expect(
+      row(sam.page, 'Tinks').getByRole('button', { name: 'Lighten purse for Tinks' }),
+    ).toBeFocused();
+    const lightened = await read('Flarg');
+    expect(lightened?.movement_rate_feet).toBeGreaterThan(0);
+    expect(lightened?.encumbrance?.carried_coins).toBeLessThanOrEqual(
+      lightened?.encumbrance?.max_load_coins ?? 0,
+    );
+    // The feed tells the table.
+    await expect(
+      alice.page
+        .getByRole('tabpanel', { name: 'Town square' })
+        .getByText(/^Flarg exchanges 1,922 gold pieces and 887 silver pieces for /),
+    ).toBeVisible();
+
+    // Exchange can't lighten Tinks's platinum. The notice says so and sends the player to the inventory, and the
+    // button that took the focus keeps it.
+    await row(sam.page, 'Tinks').getByRole('button', { name: 'Lighten purse for Tinks' }).press('Enter');
+    await expect(
+      row(sam.page, 'Tinks').getByText("Tinks's coins are already the fewest they can be."),
+    ).toBeVisible();
+    await expect(row(sam.page, 'Tinks').getByRole('button', { name: 'Lighten purse for Tinks' })).toHaveCount(
+      0,
+    );
+    await expect(
+      row(sam.page, 'Tinks').getByRole('button', { name: 'Open inventory for Tinks' }),
+    ).toBeFocused();
+    // No row offers Lighten purse now, so the hint stops saying "also".
+    await expect(
+      leaveCard(sam.page).getByText('Give coins or gear to a member who can carry more.', { exact: true }),
+    ).toBeVisible();
+    await row(sam.page, 'Tinks').getByRole('button', { name: 'Open inventory for Tinks' }).click();
+    const sheet = sam.page.getByRole('dialog', { name: 'Tinks' });
+    await expect(sheet.getByRole('tab', { name: 'Inventory' })).toHaveAttribute('aria-selected', 'true');
+    const load = sheet.getByRole('region', { name: 'Load' });
+    await expect(load.getByText(/^Treasure: [\d,]+ of 1,600 coins$/)).toBeVisible();
+    await expect(load.getByText('Overloaded', { exact: true })).toBeVisible();
+    await expect(load.getByRole('progressbar', { name: 'Load' })).toBeVisible();
+    await screenshot(sam.page, 'town-overloaded-sheet');
+    await sheet.getByRole('tab', { name: 'Sheet' }).click();
+    await expect(sheet.getByText('Overloaded', { exact: true })).toBeVisible();
+    await sheet.getByRole('button', { name: 'Close' }).click();
+
+    // Giving coins to a member who can carry more frees Tinks. The notice goes with the last overloaded member.
+    await send(sam.client, id, {
+      command_type: 'give_items',
+      character_id: tinks,
+      recipient_id: clarence,
+      item_ids: [],
+      coins: { pp: 1500 },
+    });
+    expect((await read('Tinks'))?.movement_rate_feet).toBeGreaterThan(0);
+    for (const actor of [ruth, sam, alice]) {
+      await expect(leaveCard(actor.page).getByText("The party can't move")).toHaveCount(0);
+      await expect(partyPanel(actor.page).getByText("Can't move", { exact: true })).toHaveCount(0);
+    }
+  });
+
+  test('in the dungeon, the refusal to move names the member who carries too much', async ({ crew }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const alice = await crew.person('Alice');
+    const table = await townTable(ruth, sam, alice);
+    const id = table.table.id;
+    const tinks =
+      (await ruth.client.getGame(id)).view.party.find((member) => member.name === 'Tinks')?.id ?? '';
+    await send(ruth.client, id, { command_type: 'remove_coins', character_id: tinks, coins: { gp: 74 } });
+    await send(ruth.client, id, { command_type: 'grant_coins', character_id: tinks, coins: { pp: 2014 } });
+    // The engine lets the party leave town with a member who can't move.
+    await send(sam.client, id, { command_type: 'enter_dungeon', dungeon_id: 'priory' });
+    await openTable(sam.page, table.path);
+
+    const party = sam.page.getByRole('tabpanel', { name: 'Party' });
+    await expect(party.getByText("Can't move", { exact: true })).toBeVisible();
+    await expect(party.getByRole('button', { name: 'Tinks is overloaded' })).toBeVisible();
+    await expect(party.getByRole('button', { name: 'Flarg is overloaded' })).toHaveCount(0);
+
+    // On a phone the room card covers the map above the party. The refusal is the only place that says why the
+    // party doesn't move, so it must show in full, below the party, with the card open.
+    await sam.page.setViewportSize({ width: 390, height: 844 });
+    await openScene(sam.page);
+    const map = sam.page.getByRole('application', { name: /^Dungeon map/ });
+    await map.focus();
+    await sam.page.keyboard.press('ArrowUp');
+    const refusal = sam.page
+      .getByText(
+        "The party can't move because Tinks carries too much, so give coins or gear to a member who can carry more, or drop some.",
+      )
+      .first();
+    await expect(refusal).toBeVisible();
+    // The note sits clear of the card, so nothing covers it.
+    const note = await refusal.boundingBox();
+    const card = await scenePanel(sam.page).boundingBox();
+    expect(note).not.toBeNull();
+    expect(card).not.toBeNull();
+    expect((note?.y ?? 0) >= (card?.y ?? 0) + (card?.height ?? 0)).toBe(true);
+  });
+
+  test('the sheet shows the load against the limit under each encumbrance rule', async ({ crew }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const party = [{ owner: sam, name: 'Flarg', classId: 'fighter' as const }];
+
+    // Detailed encumbrance counts gear too, and the view lists the bands that set the rate.
+    const detailed = await setupTable({
+      name: 'Detailed load',
+      referee: ruth,
+      players: [sam],
+      adventure: ADVENTURES.bell,
+      settings: { ruleset: { encumbrance: 'detailed' } },
+      party,
+    });
+    const load = (await ruth.client.getGame(detailed.table.id)).view.party[0]?.encumbrance;
+    expect(load?.mode).toBe('detailed');
+    await openTable(sam.page, detailed.path);
+    await sam.page
+      .getByRole('list', { name: 'Marching order' })
+      .getByRole('button', { name: 'Flarg' })
+      .click();
+    const sheet = sam.page.getByRole('dialog', { name: /Flarg/ });
+    await sheet.getByRole('tab', { name: 'Inventory' }).click();
+    const section = sheet.getByRole('region', { name: 'Load' });
+    await expect(section.getByText(/^Gear and treasure: [\d,]+ of 1,600 coins$/)).toBeVisible();
+    await section.getByRole('button', { name: 'Movement by load' }).click();
+    const rows = section.getByRole('listitem');
+    await expect(rows).toHaveCount(load?.movement_bands.length ?? -1);
+    // One row is current: the first band whose limit holds what Flarg carries.
+    const current = (load?.movement_bands ?? []).find(
+      (band) => band.up_to_coins >= (load?.carried_coins ?? 0),
+    );
+    await expect(section.locator('[aria-current="true"]')).toHaveCount(1);
+    await expect(section.locator('[aria-current="true"]')).toContainText(
+      `Up to ${current?.up_to_coins.toLocaleString('en-US')} coins`,
+    );
+
+    // With encumbrance off, nothing is weighed and the sheet shows no limit.
+    const off = await setupTable({
+      name: 'No load',
+      referee: ruth,
+      players: [sam],
+      adventure: ADVENTURES.bell,
+      settings: { ruleset: { encumbrance: 'none' } },
+      party,
+    });
+    await openTable(sam.page, off.path);
+    await sam.page
+      .getByRole('list', { name: 'Marching order' })
+      .getByRole('button', { name: 'Flarg' })
+      .click();
+    const bare = sam.page.getByRole('dialog', { name: /Flarg/ });
+    await bare.getByRole('tab', { name: 'Inventory' }).click();
+    await expect(bare.getByRole('tabpanel', { name: 'Inventory' })).toBeVisible();
+    await expect(bare.getByRole('region', { name: 'Load' })).toHaveCount(0);
+    await expect(bare.getByText(/ of 1,600 coins/)).toHaveCount(0);
+  });
+
+  test('the exchange dialog offers the exact amount after an inexact refusal', async ({ crew }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const alice = await crew.person('Alice');
+    const table = await townTable(ruth, sam, alice);
+    const id = table.table.id;
+    const read = async (name: string) =>
+      (await ruth.client.getGame(id)).view.party.find((member) => member.name === name);
+    await openTable(sam.page, table.path);
+    const flarg = await read('Flarg');
+    const before = (flarg?.inventory as { purse: { pp: number; gp: number } }).purse;
+
+    await squareMember(sam.page, 'Flarg').getByRole('button', { name: "Exchange Flarg's coins" }).click();
+    const dialog = sam.page.getByRole('dialog', { name: "Exchange Flarg's coins" });
+    // The dialog starts with the whole purse chosen. 19 gp is the purse's only coin, so choose 13 of it.
+    await expect(dialog.getByRole('spinbutton', { name: /^Gold \(19\)/ })).toHaveValue('19');
+    await dialog.getByRole('spinbutton', { name: /^Gold \(19\)/ }).fill('13');
+    await choose(sam.page, dialog.getByRole('combobox', { name: 'Into' }), 'Platinum');
+    await dialog.getByRole('button', { name: 'Exchange', exact: true }).click();
+    await expect(
+      dialog.getByText("13 gp doesn't make a whole number of platinum pieces. 10 gp does."),
+    ).toBeVisible();
+    await screenshot(sam.page, 'town-exchange-refusal');
+    await dialog.getByRole('button', { name: 'Exchange 10 gp' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect
+      .poll(async () => ((await read('Flarg'))?.inventory as { purse: { pp: number; gp: number } }).purse)
+      .toMatchObject({ pp: before.pp + 2, gp: before.gp - 10 });
+    // Nobody reads an ID in the dialog or the feed (the crew's feed scan checks the rest).
+    await expect(sam.page.getByText(/character-\d+/)).toHaveCount(0);
   });
 
   test('a caster’s button on the rest page opens the sheet at its Spells tab', async ({ crew }) => {

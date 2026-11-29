@@ -24,6 +24,7 @@ import {
   formatModifier,
   type ConditionTone,
 } from '@/ui';
+import { isOverloaded } from '../town/overload';
 import type { SheetModel } from './model';
 import { RuleLink } from './RuleLink';
 import styles from './sheet.module.css';
@@ -97,6 +98,10 @@ export function SheetHeader({ model, color, controller, actions }: SheetHeaderPr
 
 /** Hit points, armour class, THAC0, attack bonus, and movement, in one row. */
 export function VitalsRow({ model, hideHp = false }: { model: SheetModel; hideHp?: boolean }) {
+  // A living member whose rate is 0 carries too much to move, which the engine's `exploration_rate` documents.
+  const overloaded =
+    model.movementFeet !== null &&
+    isOverloaded({ movement_rate_feet: model.movementFeet, conditions: model.conditions });
   return (
     <div className={styles.vitals}>
       {!hideHp && (
@@ -125,12 +130,22 @@ export function VitalsRow({ model, hideHp = false }: { model: SheetModel; hideHp
         <Vital
           label="Movement"
           value={`${model.movementFeet}′`}
-          hint={`Move ${formatFeet(model.movementFeet)} a turn while exploring${
-            model.encounterFeet !== null
-              ? `, and ${formatFeet(model.encounterFeet)} a round in an encounter`
-              : ''
-          }`}
-          note={model.encounterFeet !== null ? `${model.encounterFeet}′ a round` : undefined}
+          hint={
+            overloaded
+              ? 'Carries too much to move.'
+              : `Move ${formatFeet(model.movementFeet)} a turn while exploring${
+                  model.encounterFeet !== null
+                    ? `, and ${formatFeet(model.encounterFeet)} a round in an encounter`
+                    : ''
+                }`
+          }
+          note={
+            overloaded
+              ? 'Overloaded'
+              : model.encounterFeet !== null
+                ? `${model.encounterFeet}′ a round`
+                : undefined
+          }
         />
       )}
     </div>
@@ -140,7 +155,12 @@ export function VitalsRow({ model, hideHp = false }: { model: SheetModel; hideHp
 function Vital({ label, value, hint, note }: { label: string; value: string; hint: string; note?: string }) {
   return (
     <Tooltip content={hint} describe={false}>
-      <div className={styles.vital} tabIndex={0} role="group" aria-label={`${label} ${value}. ${hint}.`}>
+      <div
+        className={styles.vital}
+        tabIndex={0}
+        role="group"
+        aria-label={`${label} ${value}. ${hint.replace(/\.$/, '')}.`}
+      >
         <span className={styles.vitalValue} aria-hidden="true">
           {value}
         </span>

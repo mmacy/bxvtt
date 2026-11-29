@@ -211,7 +211,7 @@ export async function declaring(page: Page, action: () => Promise<void>): Promis
 /**
  * Declares a member's one-click action, the first button in the member's row: last round's action, or the suggestion. The board opens the next
  * undeclared member's choices after each declaration, which hides that member's suggestion, so this closes any
- * open choices first. Does nothing for a member who can't act or has declared.
+ * open choices first. Waits for the offer to stop loading. Does nothing for a member who can't act or has declared.
  *
  * @returns Whether it declared.
  */
@@ -227,6 +227,14 @@ export async function declareSuggested(page: Page, name: string): Promise<boolea
     .first();
   try {
     await quick.waitFor({ timeout: 2000 });
+  } catch {
+    return false;
+  }
+  // The offer shows busy and disabled while bxapi's answer for this round is out, and a loaded machine keeps it
+  // that way for seconds. Reading it then would declare Hold, and the board offers last round's action, so one
+  // Hold repeats every round after it. A refused offer stays disabled and isn't busy.
+  try {
+    await expect(quick).not.toHaveAttribute('aria-busy', 'true', { timeout: 15_000 });
   } catch {
     return false;
   }

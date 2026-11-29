@@ -43,7 +43,7 @@ export const PROBLEM_CODES = {
    * delete the table, and a player can leave it. `GameSummary.missing` is `true` for such a table.
    */
   game_missing: 410,
-  /** 409: the character is already on the roster. */
+  /** 409: the character is already on the roster, or already in the game when a referee adds it. */
   duplicate_character: 409,
   /** 409: the roster is empty, so a game can't start. */
   roster_empty: 409,
@@ -126,7 +126,10 @@ export const PROBLEM_CODES = {
   content_invalid: 422,
   /** 422 (from bxapi): character choices break a rule. Extra members: `rejections`, or `field`, `index`, and `id`. */
   character_invalid: 422,
-  /** 422 (from bxapi): the roster's characters can't form a party. */
+  /**
+   * 422 (from bxapi): the roster's characters can't form a party, or the game's party is full, which
+   * includes dead members until a referee removes them, so no one can be added. `detail` says which.
+   */
   party_invalid: 422,
   /** 429: too many requests from this address. The `Retry-After` header and the `retry_after` member give the seconds to wait. */
   rate_limited: 429,

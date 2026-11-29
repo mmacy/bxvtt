@@ -36,6 +36,10 @@ export interface Valuable {
   kind: 'gem' | 'jewellery';
   name: string;
   valueGp: number;
+  /** Whether the view states `value_gp`. A missing value reads as 0 for display, and a warning must not use it. */
+  valueStated: boolean;
+  /** What the piece weighs in coins, or `null` when the view doesn't state it. */
+  weightCoins: number | null;
 }
 
 /** What one member carries. */
@@ -136,6 +140,11 @@ export function readInventory(member: MemberView): MemberInventory {
       // A name shows as `valuable_names` writes it. A piece with no name shows its kind.
       name: text(valuable.name, valuable.kind === 'jewellery' ? 'Jewellery' : 'Gem'),
       valueGp: whole(valuable.value_gp),
+      valueStated: typeof valuable.value_gp === 'number' && Number.isFinite(valuable.value_gp),
+      weightCoins:
+        typeof valuable.weight_coins === 'number' && Number.isFinite(valuable.weight_coins)
+          ? valuable.weight_coins
+          : null,
     });
   }
   return { purse: readPurse(member), items, valuables };

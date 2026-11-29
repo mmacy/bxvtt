@@ -36,6 +36,8 @@ import {
 } from '@/ui';
 import { effectLabel, effectRemaining, useMemberCommand } from './actions';
 import { ItemDetailButton } from './ItemDetail';
+import { ExchangeButton } from '../town/ExchangeDialog';
+import { LoadSection } from './LoadSection';
 import { RuleLink } from './RuleLink';
 import { UsageChoice } from './SpellsTab';
 import { chosenTargets, SpellTargets, targetOptions } from './spellTargets';
@@ -264,6 +266,8 @@ export function InventoryTab({ member, model }: TabProps) {
         </Banner>
       )}
 
+      <LoadSection member={member} />
+
       <section className={styles.section} aria-labelledby="inv-worn">
         <h3 id="inv-worn" className={styles.sectionTitle}>
           Worn and wielded
@@ -405,9 +409,14 @@ export function InventoryTab({ member, model }: TabProps) {
       )}
 
       <section className={styles.section} aria-labelledby="inv-purse">
-        <h3 id="inv-purse" className={styles.sectionTitle}>
-          Purse
-        </h3>
+        <div className={styles.sectionHeader}>
+          <h3 id="inv-purse" className={styles.sectionTitle}>
+            Purse
+          </h3>
+          <span className={styles.itemActions}>
+            <ExchangeButton member={member} variant="secondary" />
+          </span>
+        </div>
         <CoinPurse coins={inventory.purse} />
       </section>
 

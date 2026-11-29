@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { CommandOutcome, RefereeView, SessionCommands, SessionInfo } from '@bxvtt/shared/bxapi';
 import type {
+  AddMemberRequest,
   Command,
   CommandRequest,
   CommandResult,
@@ -34,8 +35,8 @@ import {
 } from '../bxapi';
 import type { Context } from '../context';
 import { str } from '../db';
-import { ApiError } from '../errors';
-import { checkHealth } from '../health';
+import { ApiError, notFound } from '../errors';
+import { checkHealth, individualInitiativeUnsafe } from '../health';
 import { now } from '../ids';
 import type { GameRecord } from '../tables';
 import { KeyedMutex, sleep } from '../util';
@@ -43,7 +44,16 @@ import { BattleService } from './battle';
 import type { CommandInfo } from './classify';
 import { CommandClassifier } from './classify';
 import { SaveService } from './saves';
-import { readSeats, reconcileSeats, seatsFromRoster, writeSeats } from './seats';
+import {
+  appendSeat,
+  clearLeftGame,
+  readSeats,
+  reconcileSeats,
+  seatedCharacterIds,
+  seatsFromRoster,
+  unmatchedSeatNames,
+  writeSeats,
+} from './seats';
 import type { LabelBook } from './labels';
 import { dungeonNames, entryNames, itemNames, learnLabels, newLabelBook } from './labels';
 
@@ -267,8 +277,28 @@ export class GameService {
     }
     learnLabels(live.labels, live.view);
     this.live.set(tableId, live);
-    reconcileSeats(this.ctx.db, tableId, sessionId, view);
+    if (this.reconcileRoster(tableId, sessionId, view)) this.ctx.tables.broadcastTable(tableId);
     return live;
+  }
+
+  /**
+   * Makes the seats match the party in a player view, and reports whether that changed what the roster says: a
+   * roster entry's `member_id` follows the seats, and `left_game` follows a member leaving them. The roster is part
+   * of the table's description and not of the game state, so the caller sends the table with `broadcastTable`.
+   *
+   * @param tableId - The table ID.
+   * @param sessionId - The session ID.
+   * @param view - The player view.
+   * @returns Whether a roster entry's `member_id` or `left_game` changed.
+   */
+  private reconcileRoster(tableId: string, sessionId: string, view: PlayerView): boolean {
+    const rosterMarks = () =>
+      JSON.stringify(
+        this.ctx.tables.roster(tableId).map((entry) => [entry.id, entry.member_id, entry.left_game]),
+      );
+    const before = rosterMarks();
+    reconcileSeats(this.ctx.db, tableId, sessionId, view);
+    return rosterMarks() !== before;
   }
 
   /**
@@ -453,6 +483,12 @@ export class GameService {
       let adventure = await this.ctx.adventures.resolve(tableId, request.adventure_id);
       // The game plays by the table's stored ruleset, which bxapi fixes for the session.
       const { ruleset } = this.ctx.tables.settings(tableId);
+      if (ruleset.individual_initiative && (await individualInitiativeUnsafe(this.ctx))) {
+        throw new ApiError(
+          'forbidden',
+          'Turn off Individual initiative in the table rules to start. It needs a newer game service.',
+        );
+      }
       const body = (bxapiId: string) => ({
         adventure_id: bxapiId,
         character_ids: roster.map((entry) => entry.character_id),
@@ -504,6 +540,7 @@ export class GameService {
         );
       }
       writeSeats(this.ctx.db, tableId, session.id, seats);
+      clearLeftGame(this.ctx.db, tableId);
       const record: GameRecord = {
         adventure_id: request.adventure_id,
         adventure_name: session.adventure_name,
@@ -560,6 +597,7 @@ export class GameService {
       this.ctx.tables.setGame(tableId, null);
       this.live.delete(tableId);
       this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', tableId);
+      clearLeftGame(this.ctx.db, tableId);
       // Nothing plays the ended session any more. Its saves stay, so a referee can still restore them.
       await this.ctx.janitor.retireSessionsLocked(tableId);
       this.ctx.feed.system(tableId, user.id, 'game_ended', { session_id: game.sessionId });
@@ -650,16 +688,7 @@ export class GameService {
     }
     return this.locked(tableId, async () => {
       const live = await this.require(tableId);
-      if (request.expected_revision !== undefined && request.expected_revision !== live.revision) {
-        this.notifyConflict(tableId, user.id);
-        throw new ApiError(
-          'revision_conflict',
-          'The table updated before your action went through. Check the current state and try again.',
-          {
-            revision: live.revision,
-          },
-        );
-      }
+      this.checkRevision(live, request.expected_revision, user.id);
       this.checkPermission(live, user, role, info, command);
       const unseen = role === 'referee' ? null : rawFeatureId(command);
       if (unseen !== null) {
@@ -701,6 +730,115 @@ export class GameService {
         ended: outcome.ended,
         revision: outcome.revision,
         game: await this.project(live, role),
+      };
+    });
+  }
+
+  /**
+   * Refuses a request that acted on an older state of the game than the one the server holds.
+   *
+   * @param live - The game.
+   * @param expected - The revision the sender acted on, if it said.
+   * @param userId - The sender, who hears about the conflict.
+   * @throws ApiError `revision_conflict` when the game has moved on.
+   */
+  private checkRevision(live: LiveGame, expected: number | undefined, userId: string): void {
+    if (expected === undefined || expected === live.revision) return;
+    this.notifyConflict(live.tableId, userId);
+    throw new ApiError(
+      'revision_conflict',
+      'The table updated before your action went through. Check the current state and try again.',
+      {
+        revision: live.revision,
+      },
+    );
+  }
+
+  /**
+   * Adds one of the table's characters to the game in progress, for a referee. The character must be on the table's
+   * roster and not already in the game. bxapi adds a copy of the stored character, and the new member's seat goes to
+   * the character's owner. The outcome is a command's: a refusal from bxapi comes back with `accepted: false`, and
+   * nothing changes. An accepted add reaches the table as any accepted command does, with the new member in each
+   * role's game state and a `member_added` entry in the feed.
+   *
+   * @param tableId - The table ID.
+   * @param user - The referee.
+   * @param request - The character and the expected revision.
+   * @param requestId - The request ID, for bxapi's log.
+   * @throws ApiError `not_found` when the roster has no such character, `duplicate_character` when it is already
+   *   in the game, and `party_invalid` when the party is full.
+   */
+  async addMember(
+    tableId: string,
+    user: User,
+    request: AddMemberRequest,
+    requestId: string,
+  ): Promise<CommandResult> {
+    return this.locked(tableId, async () => {
+      const live = await this.require(tableId);
+      this.checkRevision(live, request.expected_revision, user.id);
+      const entry = this.ctx.tables
+        .roster(tableId)
+        .find((item) => item.character_id === request.character_id);
+      if (entry === undefined) notFound('character', request.character_id);
+      // A member that no stored character stands behind, such as one made with the `add_member` command, may be this
+      // character, so a member with its name counts as the character.
+      if (
+        seatedCharacterIds(this.ctx.db, tableId, live.sessionId).has(request.character_id) ||
+        unmatchedSeatNames(this.ctx.db, tableId, live.sessionId).has(entry.name)
+      ) {
+        throw new ApiError('duplicate_character', `${entry.name} is already in the party.`);
+      }
+      let outcome: CommandOutcome;
+      try {
+        outcome = await this.postLocked(
+          live,
+          'members',
+          JSON.stringify({ character_id: request.character_id }),
+          requestId,
+          user.id,
+        );
+      } catch (error) {
+        if (error instanceof ApiError && error.code === 'party_invalid') {
+          throw new ApiError(
+            'party_invalid',
+            `The party is full, so ${entry.name} can't join. A member who died stays in the party until you remove them.`,
+          );
+        }
+        throw error;
+      }
+      if (outcome.accepted) {
+        const added = outcome.events.find((event) => event.event_type === 'member_added');
+        if (added !== undefined) {
+          const owner =
+            this.ctx.tables.roleOf(tableId, entry.owner_user_id) === null ? null : entry.owner_user_id;
+          appendSeat(this.ctx.db, tableId, live.sessionId, {
+            member_id: added.character_id,
+            name: added.name,
+            user_id: owner,
+            character_id: request.character_id,
+          });
+        }
+        await this.afterAcceptedLocked(live, outcome, {
+          userId: user.id,
+          commandType: 'add_member',
+          class: 'referee',
+          actorId: null,
+        });
+        // The roster says which entries are in the game now.
+        this.ctx.tables.broadcastTable(tableId);
+      } else if (outcome.view !== undefined) {
+        live.view = outcome.view;
+      }
+      return {
+        accepted: outcome.accepted,
+        rejections: outcome.rejections,
+        events: outcome.events,
+        messages: outcome.messages,
+        mode: outcome.mode,
+        ended: outcome.ended,
+        revision: outcome.revision,
+        game: await this.project(live, 'referee'),
       };
     });
   }
@@ -787,10 +925,30 @@ export class GameService {
     requestId: string,
     userId: string | null,
   ): Promise<CommandOutcome> {
-    const rawBody = JSON.stringify(command);
+    return this.postLocked(live, 'commands', JSON.stringify(command), requestId, userId);
+  }
+
+  /**
+   * Sends a body to one of bxapi's routes that take a command's query and answer with its outcome: `commands`, or
+   * `members` for a stored character. The caller holds the table's lock. {@link executeLocked} describes the
+   * retries.
+   *
+   * @param live - The game.
+   * @param route - The route under the session: `commands` or `members`.
+   * @param rawBody - The serialized body.
+   * @param requestId - The request ID, for bxapi's log.
+   * @param userId - The sender, who hears about a conflict.
+   */
+  private async postLocked(
+    live: LiveGame,
+    route: 'commands' | 'members',
+    rawBody: string,
+    requestId: string,
+    userId: string | null,
+  ): Promise<CommandOutcome> {
     let key = randomUUID();
     const expected = live.revision;
-    const path = `/v1/sessions/${encodeURIComponent(live.sessionId)}/commands`;
+    const path = `/v1/sessions/${encodeURIComponent(live.sessionId)}/${route}`;
     for (let attempt = 1; ; attempt += 1) {
       const last = attempt >= MAX_ATTEMPTS;
       try {
@@ -867,7 +1025,8 @@ export class GameService {
             continue;
           }
           default:
-            throw toApiError(error);
+            // A stored character that bxapi no longer has is the one `not_found` that can reach here.
+            throw toApiError(error, { passNotFound: error.body.resource === 'character' });
         }
       }
     }
@@ -926,7 +1085,7 @@ export class GameService {
     } catch (error) {
       this.ctx.log.warn({ err: error, table: live.tableId }, 'could not read the legal commands');
     }
-    reconcileSeats(this.ctx.db, live.tableId, live.sessionId, live.view);
+    const rosterChanged = this.reconcileRoster(live.tableId, live.sessionId, live.view);
     const game = this.ctx.tables.game(live.tableId);
     if (game !== null && (game.record.mode !== live.mode || game.record.ended !== live.ended)) {
       this.ctx.tables.setGame(live.tableId, {
@@ -983,6 +1142,8 @@ export class GameService {
     await this.saves.autosaveAfterLocked(live, previous);
     await this.pushStateLocked(live.tableId);
     await this.battle.pushLocked(live.tableId);
+    // The table hears which roster entries are in the game after the game says who is in the party.
+    if (rosterChanged) this.ctx.tables.broadcastTable(live.tableId);
   }
 
   /**

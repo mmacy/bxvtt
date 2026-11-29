@@ -430,8 +430,11 @@ function PartyOptions({
   const cannotFlee = noWayToFlee(fleeing);
   const fleeRequests = useCombatUi((s) => s.fleeMenuRequests);
   const able = party.filter((m) => encounter.declarers.includes(m.id));
-  const turnerClasses = useTurnerClasses(able.map((m) => m.class_id));
-  const turners = able.filter((m) => turnerClasses.includes(m.class_id));
+  // A cleric who can't act this round (asleep, held, or paralyzed) is still a turner. The command's refusal says why,
+  // so the list doesn't drop a member for a condition that the engine words better. Only the dead drop out.
+  const living = party.filter((m) => !m.conditions.includes('dead'));
+  const turnerClasses = useTurnerClasses(living.map((m) => m.class_id));
+  const turners = living.filter((m) => turnerClasses.includes(m.class_id));
   const undead = encounter.groups.some((g) => !g.fled && g.count > 0 && g.categories.includes('undead'));
   const busy = (type: string) => commands.pendingType === type;
   const sorted = [...able].sort((a, b) => b.npc_reaction_modifier - a.npc_reaction_modifier);

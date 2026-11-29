@@ -67,6 +67,7 @@ export async function startServer(
       failedHostKey: generous,
       userWrites: generous,
       userPosts: generous,
+      rosterOffers: generous,
       characterChecks: generous,
       rejoin: generous,
       rejoinPolls: generous,

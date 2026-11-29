@@ -23,8 +23,10 @@ import {
   UpdateTableRequest,
 } from '@bxvtt/shared/protocol';
 import type { Context } from './context';
+import { clearOwnerFromSaves } from './game/seats';
 import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
+import { individualInitiativeUnsafe } from './health';
 import { standardRuleset } from './rulesets';
 import { ApiError, notFound, parseBody } from './errors';
 import { newId, newInviteCode, normalizeInviteCode, now, secretsEqual } from './ids';
@@ -175,8 +177,12 @@ export class TableStore {
   roster(tableId: string): RosterEntry[] {
     return this.db
       .all(
-        `SELECT r.id, r.character_id, r.owner_user_id, r.added_at, c.name, c.class_id, c.level, c.creation_rules_json,
-           (SELECT a.table_id FROM ability_rolls a WHERE a.character_id = c.id LIMIT 1) AS rolled_at_table_id
+        `SELECT r.id, r.character_id, r.owner_user_id, r.added_at, c.name, c.class_id, c.level, c.creation_rules_json, r.left_game,
+           (SELECT a.table_id FROM ability_rolls a WHERE a.character_id = c.id LIMIT 1) AS rolled_at_table_id,
+           (SELECT s.member_id FROM seats s
+             WHERE s.table_id = r.table_id AND s.character_id = r.character_id
+               AND s.session_id = (SELECT t.session_id FROM tables t WHERE t.id = r.table_id)
+             LIMIT 1) AS member_id
          FROM roster r JOIN characters c ON c.id = r.character_id WHERE r.table_id = ? ORDER BY r.position, r.added_at`,
         tableId,
       )
@@ -190,6 +196,9 @@ export class TableStore {
         added_at: str(row, 'added_at'),
         creation_rules: creationRulesOf(row),
         rolled_at_other_table: (strOrNull(row, 'rolled_at_table_id') ?? tableId) !== tableId,
+        member_id: strOrNull(row, 'member_id'),
+        // A character in the party hasn't left, and a mark can only mean something while a game runs.
+        left_game: num(row, 'left_game') === 1 && strOrNull(row, 'member_id') === null,
       }));
   }
 
@@ -386,6 +395,7 @@ export class TableStore {
       this.db.run('DELETE FROM members WHERE table_id = ? AND user_id = ?', tableId, userId);
       this.db.run('DELETE FROM roster WHERE table_id = ? AND owner_user_id = ?', tableId, userId);
       this.db.run('UPDATE seats SET user_id = NULL WHERE table_id = ? AND user_id = ?', tableId, userId);
+      clearOwnerFromSaves(this.db, userId, tableId);
       this.db.run(
         'UPDATE tables SET caller_user_id = NULL WHERE id = ? AND caller_user_id = ?',
         tableId,
@@ -528,6 +538,13 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     tables.requireReferee(tableId, user);
     const body = parseBody(UpdateTableRequest, request);
     const before = tables.settings(tableId);
+    // Checked before any write, so a refused change leaves the table as it was.
+    if (body.settings?.ruleset?.individual_initiative === true && (await individualInitiativeUnsafe(ctx))) {
+      throw new ApiError(
+        'forbidden',
+        'Individual initiative needs a newer game service. Ask the server host to update it.',
+      );
+    }
     if (body.name !== undefined) ctx.db.run('UPDATE tables SET name = ? WHERE id = ?', body.name, tableId);
     const settings = body.settings ?? {};
     if (settings.caller_user_id !== undefined && settings.caller_user_id !== null) {
@@ -684,63 +701,109 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     return tables.detailFor(tableId, user.id);
   });
 
+  /**
+   * Runs work on a table's roster. While a game runs, the work takes the table's lock, because the game service
+   * reads a roster entry, calls bxapi, and then writes the seat, and a change to the roster between those steps
+   * would leave the roster and the party disagreeing.
+   */
+  const rosterWork = async <T>(tableId: string, work: () => T): Promise<T> =>
+    tables.game(tableId) === null ? work() : ctx.game.locked(tableId, async () => work());
+
+  /** Takes one roster offer from a user's budget, which keeps an offer and a withdrawal from filling the feed. */
+  const takeOffer = (userId: string): void => {
+    const retry = ctx.limits.rosterOffers.take(userId);
+    if (retry > 0)
+      throw rateLimited(
+        'You are offering and withdrawing characters too quickly. Wait a moment and try again.',
+        retry,
+      );
+  };
+
   app.post('/api/tables/:tableId/roster', async (request) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     tables.requireMember(tableId, user);
-    tables.requireLobby(tableId);
     const body = parseBody(AddRosterEntryRequest, request);
-    const character = ctx.characters.owned(body.character_id, user.id);
-    if (character === null) notFound('character', body.character_id);
-    const existing = ctx.db.get(
-      'SELECT id FROM roster WHERE table_id = ? AND character_id = ?',
-      tableId,
-      body.character_id,
-    );
-    if (existing !== undefined)
-      throw new ApiError('duplicate_character', 'That character is already on the party roster.');
-    const count = num(
-      ctx.db.get('SELECT count(*) AS n FROM roster WHERE table_id = ?', tableId) ?? { n: 0 },
-      'n',
-    );
-    if (count >= 20) {
-      throw new ApiError('forbidden', 'The party roster is full (maximum 20 characters).');
-    }
-    const position = num(
-      ctx.db.get('SELECT coalesce(max(position), -1) + 1 AS p FROM roster WHERE table_id = ?', tableId) ?? {
-        p: 0,
-      },
-      'p',
-    );
-    ctx.db.run(
-      'INSERT INTO roster (id, table_id, character_id, owner_user_id, position, added_at) VALUES (?, ?, ?, ?, ?, ?)',
-      newId('ros'),
-      tableId,
-      body.character_id,
-      user.id,
-      position,
-      now(),
-    );
-    tables.broadcastTable(tableId);
-    return tables.detailFor(tableId, user.id);
+    return rosterWork(tableId, () => {
+      const character = ctx.characters.owned(body.character_id, user.id);
+      if (character === null) notFound('character', body.character_id);
+      const existing = ctx.db.get(
+        'SELECT id FROM roster WHERE table_id = ? AND character_id = ?',
+        tableId,
+        body.character_id,
+      );
+      if (existing !== undefined)
+        throw new ApiError('duplicate_character', 'That character is already on the party roster.');
+      const count = num(
+        ctx.db.get('SELECT count(*) AS n FROM roster WHERE table_id = ?', tableId) ?? { n: 0 },
+        'n',
+      );
+      if (count >= 20) {
+        throw new ApiError('forbidden', 'The roster is full.');
+      }
+      if (tables.game(tableId) !== null) takeOffer(user.id);
+      const position = num(
+        ctx.db.get('SELECT coalesce(max(position), -1) + 1 AS p FROM roster WHERE table_id = ?', tableId) ?? {
+          p: 0,
+        },
+        'p',
+      );
+      ctx.db.run(
+        'INSERT INTO roster (id, table_id, character_id, owner_user_id, position, added_at) VALUES (?, ?, ?, ?, ?, ?)',
+        newId('ros'),
+        tableId,
+        body.character_id,
+        user.id,
+        position,
+        now(),
+      );
+      // During a game, the character waits on the roster for a referee to add it, and the feed says it was offered.
+      if (tables.game(tableId) !== null) {
+        ctx.feed.system(tableId, user.id, 'character_offered', {
+          name: str(character, 'name'),
+          class_id: str(character, 'class_id'),
+          level: num(character, 'level'),
+        });
+      }
+      tables.broadcastTable(tableId);
+      return tables.detailFor(tableId, user.id);
+    });
   });
 
   app.delete('/api/tables/:tableId/roster/:entryId', async (request) => {
     const { tableId, entryId } = RosterParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = tables.requireMember(tableId, user);
-    tables.requireLobby(tableId);
-    const entry = ctx.db.get('SELECT * FROM roster WHERE table_id = ? AND id = ?', tableId, entryId);
-    if (entry === undefined) notFound('roster entry', entryId);
-    if (role !== 'referee' && str(entry, 'owner_user_id') !== user.id) {
-      throw new ApiError(
-        'forbidden',
-        "Only that character's owner or a referee can remove them from the roster.",
-      );
-    }
-    ctx.db.run('DELETE FROM roster WHERE id = ?', entryId);
-    tables.broadcastTable(tableId);
-    return tables.detailFor(tableId, user.id);
+    return rosterWork(tableId, () => {
+      const entry = ctx.db.get('SELECT * FROM roster WHERE table_id = ? AND id = ?', tableId, entryId);
+      if (entry === undefined) notFound('roster entry', entryId);
+      if (role !== 'referee' && str(entry, 'owner_user_id') !== user.id) {
+        throw new ApiError(
+          'forbidden',
+          "Only that character's owner or a referee can remove them from the roster.",
+        );
+      }
+      // During a game, only a character that waits for the referee leaves the roster. One in the party stays.
+      const listed = tables.roster(tableId).find((candidate) => candidate.id === entryId);
+      if (listed?.member_id !== null && listed?.member_id !== undefined) {
+        throw new ApiError('game_active', `${listed.name} is in the party. Ask the referee to remove them.`);
+      }
+      // A character that left the game wasn't offered, so removing it is no offer to withdraw or decline.
+      const writesFeed = tables.game(tableId) !== null && listed !== undefined && listed.left_game !== true;
+      if (writesFeed) takeOffer(user.id);
+      ctx.db.run('DELETE FROM roster WHERE id = ?', entryId);
+      // During a game, the owner withdraws the offer and a referee declines it. The feed says which.
+      if (writesFeed) {
+        ctx.feed.system(
+          tableId,
+          user.id,
+          str(entry, 'owner_user_id') === user.id ? 'character_withdrawn' : 'character_declined',
+          { name: listed.name, class_id: listed.class_id, level: listed.level },
+        );
+      }
+      tables.broadcastTable(tableId);
+      return tables.detailFor(tableId, user.id);
+    });
   });
 
   app.put('/api/tables/:tableId/roster', async (request) => {

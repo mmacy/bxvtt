@@ -33,6 +33,7 @@ import { IdMark } from '../details';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import { useCommandReason } from '../useCommandReason';
 import { CommandForm } from '../schema/CommandForm';
+import { CarryingTreasureAction, carriesTreasureRuleApplies } from './CarryingTreasure';
 import type { RefereeData } from '../useReferee';
 import { EndEncounterForm } from './EncounterNow';
 import { ArrivalFollowUps } from './FollowUps';
@@ -674,6 +675,9 @@ export function QuickActions({ data }: { data: RefereeData }) {
   const [open, setOpen] = useState<string>('');
   const inEncounter = data.state?.encounter !== null && data.state?.encounter !== undefined;
   const ended = useGameEnded();
+  const party = useParty();
+  // The judgment moves a member's rate only under basic encumbrance, so the action is absent elsewhere.
+  const carryingRuleApplies = carriesTreasureRuleApplies(party);
 
   const groups: Array<{ title: string; actions: ActionDef[] }> = [
     {
@@ -719,6 +723,18 @@ export function QuickActions({ data }: { data: RefereeData }) {
           commands: ['grant_coins', 'remove_coins'],
           render: () => <CoinsAction />,
         },
+        ...(carryingRuleApplies
+          ? [
+              {
+                value: 'carrying',
+                label: 'Carrying treasure',
+                icon: 'gem' as const,
+                commands: ['set_carrying_treasure'],
+                bare: true,
+                render: () => <CarryingTreasureAction />,
+              },
+            ]
+          : []),
         {
           value: 'xp',
           label: 'Award experience',

@@ -178,7 +178,14 @@ test.describe('referee tools', () => {
 
     const coins = await openQuickAction(ruth.page, 'Give or take coins');
     await choose(ruth.page, coins.getByRole('combobox', { name: 'Receiver' }), 'Flarg');
-    await coins.getByRole('spinbutton', { name: 'Gold pieces' }).fill('25');
+    // A grant that takes Flarg past what he can carry says so before the referee sends it, and 25 gp doesn't.
+    const gold = coins.getByRole('spinbutton', { name: 'Gold pieces' });
+    await gold.fill('5000');
+    await gold.press('Tab');
+    await expect(coins.getByText('Flarg could carry too much to move with these coins.')).toBeVisible();
+    await gold.fill('25');
+    await gold.press('Tab');
+    await expect(coins.getByText(/could carry too much to move/)).toHaveCount(0);
     await coins.getByRole('button', { name: 'Grant coins' }).click();
     await expect
       .poll(async () => flargGold((await sam.client.getGame(tableId)).view.party))
@@ -208,6 +215,35 @@ test.describe('referee tools', () => {
     await expect(refereeSheet).toBeVisible();
     await expect(refereeSheet.getByText('Referee only')).toHaveCount(0);
     await expect(refereeSheet).not.toContainText('adds nothing hidden');
+  });
+
+  test('the referee records who carries a significant amount of treasure, and the rate follows', async ({
+    crew,
+  }) => {
+    const { ruth, sam, tableId } = await bellTable(crew);
+    const rateOf = async (name: string) =>
+      (await sam.client.getGame(tableId)).view.party.find((m) => m.name === name)?.movement_rate_feet;
+    const before = await rateOf('Flarg');
+    expect(before).toBeGreaterThan(0);
+
+    const action = await openQuickAction(ruth.page, 'Carrying treasure');
+    await expect(
+      action.getByText('Members who carry a significant amount of treasure move more slowly.'),
+    ).toBeVisible();
+    const flarg = action.getByRole('switch', { name: 'Flarg carries treasure' });
+    await expect(flarg).not.toBeChecked();
+    await expect(action.getByRole('switch')).toHaveCount(3);
+    await flarg.click();
+    await expect(flarg).toBeChecked();
+    await expect.poll(() => rateOf('Flarg')).toBeLessThan(before ?? 0);
+    // The rate beside the name follows the view, not the click.
+    const after = await rateOf('Flarg');
+    await expect(action.getByText(`${after}′`, { exact: true })).toBeVisible();
+    await screenshot(ruth.page, 'carrying-treasure-referee');
+
+    await flarg.click();
+    await expect(flarg).not.toBeChecked();
+    await expect.poll(() => rateOf('Flarg')).toBe(before);
   });
 
   test('the referee spawns monsters, and ends the encounter by coming to terms', async ({ crew }) => {

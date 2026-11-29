@@ -29,6 +29,8 @@ If you are the caller (or if **Anyone with a character** is enabled), move the p
 - **Turn in place:** Hold `Alt` (`Option` on macOS) and press an arrow key to change the direction the party faces without stepping forward.
 - **Pan the camera:** Hold `Shift` and press an arrow key, hold `Space` and drag, middle-click and drag, or switch to **Pan the map** (`H`).
 
+The party moves at the speed of its slowest member. A member who carries too much to move can't move at all, so the whole party can't move. The **Party** tab then shows **Can't move** and an **Overloaded** marker on each such member, and a move is refused with a sentence that names them. Open the marker's inventory and give coins or gear to a member who can carry more, or drop some. You can't exchange coins outside town.
+
 Dungeon actions advance the game clock in the top bar. A lit torch or lantern burns down as turns pass, and the light status shows how much light is left. The game rolls for wandering monsters as turns pass, and the feed reports what the party meets. Rest (`Z`) when your referee calls for it, as the B/X rules for dungeon exploration describe.
 
 ## Exploration actions

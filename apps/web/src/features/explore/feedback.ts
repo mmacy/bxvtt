@@ -13,6 +13,9 @@ export interface MapMessage {
 
 interface FeedbackState {
   message: MapMessage | null;
+  /** Whether the room card is open, which covers the map above the party. */
+  sceneOpen: boolean;
+  setSceneOpen: (open: boolean) => void;
   /** The last refused step, which the map shows as a bump against that side of the party's cell. */
   bump: { id: number; direction: Direction } | null;
   say: (text: string, tone?: MapMessage['tone']) => void;
@@ -25,6 +28,8 @@ let counter = 0;
 export const useMapFeedback = create<FeedbackState>()((set, get) => ({
   message: null,
   bump: null,
+  sceneOpen: false,
+  setSceneOpen: (sceneOpen) => set({ sceneOpen }),
   say: (text, tone = 'refused') => {
     counter += 1;
     set({ message: { id: counter, text, tone } });

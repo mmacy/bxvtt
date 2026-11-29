@@ -178,6 +178,43 @@ describe('turn undead with two turners (#30)', () => {
     );
   });
 
+  it('still lists a cleric who is asleep, and lets the command say why they cannot turn', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = twoClerics();
+    const game = snapshot.game as GameState;
+    const encounter = game.view.encounter;
+    if (!encounter) throw new Error('No encounter in the fixture.');
+    // Tamsin sleeps, so she is not among the members who can act this round.
+    const tamsin = game.view.party.find((m) => m.id === 'character-0004');
+    if (tamsin) tamsin.conditions = ['asleep'];
+    encounter.declarers = encounter.declarers.filter((id) => id !== 'character-0004');
+    api.sendCommand.mockResolvedValue(accepted(game));
+    const { user } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    await user.click(await screen.findByRole('button', { name: 'Turn undead' }));
+    await user.click(await screen.findByRole('option', { name: /Tamsin/ }));
+    expect(api.sendCommand).toHaveBeenCalledWith(
+      expect.any(String),
+      { command_type: 'turn_undead', character_id: 'character-0004' },
+      expect.any(Number),
+    );
+  });
+
+  it('does not list a cleric who is dead', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = twoClerics();
+    const game = snapshot.game as GameState;
+    const tamsin = game.view.party.find((m) => m.id === 'character-0004');
+    if (tamsin) tamsin.conditions = ['dead'];
+    const encounter = game.view.encounter;
+    if (encounter) encounter.declarers = encounter.declarers.filter((id) => id !== 'character-0004');
+    const { user } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    const turn = await screen.findByRole('button', { name: 'Turn undead' });
+    await user.click(turn);
+    expect(screen.queryByRole('option', { name: /Tamsin/ })).not.toBeInTheDocument();
+  });
+
   it('keeps the button unavailable, with a reason, for a viewer who plays neither cleric', async () => {
     const api = createFakeApi();
     stubRules(api);

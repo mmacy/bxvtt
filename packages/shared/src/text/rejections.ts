@@ -297,6 +297,18 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { text: 'A wall or a closed door blocks the way.' },
   ],
   'exploration.move.cannot_move': [
+    // The refusal names nobody, so `describeRejection` adds `overloaded`, the living members that the text context
+    // knows have a movement rate of 0, and `overloaded_many` when there are two or more.
+    {
+      when: ['overloaded', 'overloaded_many'],
+      is: { reason: 'overloaded' },
+      text: "The party can't move because {overloaded|members} carry too much, so give coins or gear to a member who can carry more, or drop some.",
+    },
+    {
+      when: ['overloaded'],
+      is: { reason: 'overloaded' },
+      text: "The party can't move because {overloaded|members} carries too much, so give coins or gear to a member who can carry more, or drop some.",
+    },
     {
       when: ['reason'],
       text: "The party can't move because {reason|moveReason}. Drop some gear or treasure, or give it to someone who can carry more.",
@@ -511,6 +523,23 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'session.command.wrong_mode': "You can't {command|command} {mode|modephrase}.",
 
   // Town -------------------------------------------------------------------------------------------------------
+  // `coin` and `exact_amount` come with the code only when the coins to hand over are of one denomination.
+  'town.exchange.inexact': [
+    {
+      when: ['exact_amount', 'coin', 'into'],
+      is: { exact_amount: '0' },
+      text: "{character|member} can't exchange those {coin|coin} into {into|coin} exactly.",
+    },
+    {
+      when: ['exact_amount', 'coin', 'into', 'character'],
+      text: "{character|member} can't exchange that into {into|coin} exactly. {character|member} can exchange {exact_amount|number} {coin|coin}.",
+    },
+    {
+      when: ['remainder_cp', 'into'],
+      text: "Those coins don't exchange into {into|coin} exactly. {remainder_cp|number} cp would be left over.",
+    },
+    { text: "Those coins don't exchange into that coin exactly." },
+  ],
   'town.healing.caster_level_out_of_range':
     "A level {caster_level|number} cleric can't cast {item|service}. Choose a level from {minimum|number} to {maximum|number}.",
   'town.healing.mode_not_offered': "The temple doesn't offer that use of {item|service}.",
@@ -577,6 +606,17 @@ export const DECLARATION_CODES: ReadonlySet<string> = new Set([
   'session.command.unknown_member',
 ]);
 
+/**
+ * The params that osrlib passes with a code on some refusals only, beyond those `data/codes.json` lists, which
+ * records one set of params for each code. `town.exchange.inexact` adds `coin` and `exact_amount` when the coins
+ * to hand over are of one denomination.
+ */
+export const OPTIONAL_PARAMS: Readonly<Record<string, readonly string[]>> = {
+  'town.exchange.inexact': ['coin', 'exact_amount'],
+  // Text-layer params that `describeRejection` adds from the text context.
+  'exploration.move.cannot_move': ['overloaded', 'overloaded_many'],
+};
+
 /** The params that a declaration adds to a code, beyond those `data/codes.json` lists. */
 export function declarationParams(code: string): readonly string[] {
   if (code === 'session.command.member_incapacitated' || code === 'session.command.unknown_member')
@@ -627,6 +667,21 @@ export function fallbackRejectionText(code: string): string {
 }
 
 /**
+ * The rejection's params, with the ones that only the text context knows. A move refused for the load names nobody,
+ * so the text names the living members whose movement rate in the player view is 0.
+ */
+function withContextParams(
+  rejection: { code: string; params?: ParamMap | undefined },
+  ctx: TextContext,
+): ParamMap {
+  const params = rejection.params ?? {};
+  if (rejection.code !== 'exploration.move.cannot_move' || params.reason !== 'overloaded') return params;
+  const ids = (ctx.overloaded ?? []).filter((id) => ctx.members[id] !== undefined);
+  if (ids.length === 0) return params;
+  return { ...params, overloaded: ids, ...(ids.length > 1 ? { overloaded_many: 'yes' } : {}) };
+}
+
+/**
  * Describe a rejection in one or two sentences for the player who made the choice. A code that this module
  * doesn't know gets a sentence built from the code's words.
  *
@@ -640,7 +695,7 @@ export function describeRejection(
   const key = rejectionTemplateKey(rejection);
   const template = Object.hasOwn(REJECTION_TEMPLATES, key) ? REJECTION_TEMPLATES[key] : undefined;
   if (template === undefined) return fallbackRejectionText(rejection.code);
-  return removeDashes(renderTemplate(template, rejection.params ?? {}, ctx));
+  return removeDashes(renderTemplate(template, withContextParams(rejection, ctx), ctx));
 }
 
 /** Describe every rejection of an outcome, dropping repeats and joining them into a list of sentences. */

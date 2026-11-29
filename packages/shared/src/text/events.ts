@@ -42,6 +42,7 @@ import {
   capitalizeFirst,
   classInSentence,
   coinParts,
+  coinsPhrase,
   count,
   formatDice,
   formatDiceTotal,
@@ -89,6 +90,8 @@ const KNOWN_EVENT_TYPES = new Set([
   'battle_round',
   'battle_started',
   'leveled_up',
+  'carrying_treasure_set',
+  'coins_exchanged',
   'condition_gained',
   'condition_removed',
   'curse_revealed',
@@ -176,6 +179,14 @@ const KNOWN_EVENT_TYPES = new Set([
   'wandering_check',
   'xp_awarded',
 ]);
+
+/**
+ * Event types that a newer engine emits (osrlib 2.16.0, bxapi 0.8.0) and that this release deliberately leaves out of
+ * the feed and the battle playback: the party's ranks changed after a battle starts or a member dies, and the party's
+ * line moved. They have no wording, and an unknown type would otherwise read as a line made from bxapi's message.
+ * Any other unknown type keeps that fallback.
+ */
+export const SILENT_EVENT_TYPES: ReadonlySet<string> = new Set(['party_ranks_changed', 'party_line_moved']);
 
 /** True when `describeEvent` has wording for this event type. */
 export function isKnownEventType(eventType: string): boolean {
@@ -1887,6 +1898,29 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         ids: [event.character_id],
         amount: event.gp_value,
       };
+    case 'coins_exchanged': {
+      const who = memberName(event.character_id, ctx);
+      const same = coinsPhrase(event.given) === coinsPhrase(event.received);
+      return {
+        text: same
+          ? `${possessive(who)} exchange changes nothing.`
+          : `${who} exchanges ${coinsPhrase(event.given)} for ${coinsPhrase(event.received)}.`,
+        category: 'town',
+        tone: 'info',
+        icon: 'coins',
+        ids: [event.character_id],
+      };
+    }
+    case 'carrying_treasure_set':
+      return {
+        text: event.carrying
+          ? `${memberName(event.character_id, ctx)} is now carrying a significant amount of treasure.`
+          : `${memberName(event.character_id, ctx)} is no longer carrying a significant amount of treasure.`,
+        category: 'item',
+        tone: 'neutral',
+        icon: 'coins',
+        ids: [event.character_id],
+      };
     case 'healing_purchased': {
       const who = memberName(event.character_id, ctx);
       const service = healingServiceLabel(event.service).toLowerCase();
@@ -2343,7 +2377,7 @@ export function describeEvents(
   const lastReport = new Map<string, string>();
   for (let index = 0; index < list.length; index += 1) {
     const event = list[index];
-    if (event === undefined) continue;
+    if (event === undefined || SILENT_EVENT_TYPES.has(event.event_type)) continue;
     const learned = contextAt(index);
     if (dropRedundant && event.event_type === 'hit_points_reported') {
       const target = String(event.target_id);

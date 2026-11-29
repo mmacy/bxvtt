@@ -80,20 +80,47 @@ describe('usageOptions', () => {
 });
 
 describe('missile counts', () => {
-  const missile = { one_target_per_missile: true };
-  const member = { missile_counts: { magic_missile: 3 }, reversed_missile_counts: { magic_missile: 1 } };
+  const missile = { key: 'missiles', one_target_per_missile: true };
+  const member = {
+    mode_missile_counts: { magic_missile: { missiles: 3 } },
+    reversed_mode_missile_counts: { magic_missile: { missiles: 1 } },
+    missile_counts: { magic_missile: 2 },
+    reversed_missile_counts: { magic_missile: 2 },
+  };
 
-  it("reads the member's count for the normal form and for the reverse", () => {
+  it("reads the member's count of the chosen usage for the normal form and for the reverse", () => {
     expect(memberMissileCount(member, 'magic_missile', false, missile)).toBe(3);
     expect(memberMissileCount(member, 'magic_missile', true, missile)).toBe(1);
   });
 
-  it('has no count for a usage that takes no target per missile, or for a spell with no entry', () => {
-    expect(memberMissileCount(member, 'magic_missile', false, { one_target_per_missile: false })).toBeNull();
-    expect(memberMissileCount(member, 'sleep', false, missile)).toBeNull();
+  it('reads the count of the usage that was chosen, not the first usage', () => {
+    const bundled = {
+      mode_missile_counts: { sparks: { first: 2, second: 5 } },
+      missile_counts: { sparks: 2 },
+    };
+    expect(
+      memberMissileCount(bundled, 'sparks', false, { key: 'second', one_target_per_missile: true }),
+    ).toBe(5);
+    expect(
+      memberMissileCount(bundled, 'sparks', false, { key: 'third', one_target_per_missile: true }),
+    ).toBeNull();
   });
 
-  it('has no count for a member from a stored view that lacks the maps', () => {
+  it('has no count for a usage that takes no target per missile, or for a spell with no entry', () => {
+    const plain = { key: 'missiles', one_target_per_missile: false };
+    expect(memberMissileCount(member, 'magic_missile', false, plain)).toBeNull();
+    expect(memberMissileCount({ mode_missile_counts: {} }, 'sleep', false, missile)).toBeNull();
+  });
+
+  it('falls back to the first usage count for a member from a stored view with no per-usage entry', () => {
+    const stored = { mode_missile_counts: {}, missile_counts: { magic_missile: 3 } };
+    expect(memberMissileCount(stored, 'magic_missile', false, missile)).toBe(3);
+    expect(
+      memberMissileCount({ missile_counts: { magic_missile: 3 } }, 'magic_missile', false, missile),
+    ).toBe(3);
+  });
+
+  it('has no count for a member from a stored view that lacks every map', () => {
     const stored = JSON.parse('{}') as typeof member;
     expect(memberMissileCount(stored, 'magic_missile', false, missile)).toBeNull();
     expect(memberMissileCount(stored, 'magic_missile', true, missile)).toBeNull();

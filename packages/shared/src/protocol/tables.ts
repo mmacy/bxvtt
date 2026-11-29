@@ -52,7 +52,10 @@ export const Member = z.object({
 /** A member of a table. */
 export type Member = z.infer<typeof Member>;
 
-/** One character on the lobby roster, with the user who owns it. The roster order is the marching order. */
+/**
+ * One character on the table's roster, with the user who owns it. In the lobby the roster order is the marching
+ * order. During a game, an entry with a `member_id` is in the game, and one without waits for a referee to add it.
+ */
 export const RosterEntry = z.object({
   id: z.string(),
   character_id: CharacterId,
@@ -73,6 +76,22 @@ export const RosterEntry = z.object({
    * whose table has since been deleted.
    */
   rolled_at_other_table: z.boolean(),
+  /**
+   * The party member this character became in the game now playing, such as `character-0003`, or `null` for a
+   * character that isn't in the game: any entry in the lobby, and an entry that a player put on the roster during a
+   * game for a referee to add. The server always sends it. Optional in the type so that older fixtures still
+   * compile.
+   */
+  member_id: z.string().nullable().optional(),
+  /**
+   * `true` for a character whose member a referee removed from the game now playing, and who hasn't been added
+   * since. It is `false` for a character in the game, for one that is waiting for a referee to add it, and for every
+   * entry in the lobby. The roster still lists the entry, so a referee can bring the character back with
+   * `POST /api/tables/{table_id}/game/members`. Starting or ending a game clears it. A restore sets it for the
+   * characters that had left when the save was made. The server always sends it. Optional in the type so that older
+   * fixtures still compile.
+   */
+  left_game: z.boolean().optional(),
 });
 /** One character on the lobby roster. */
 export type RosterEntry = z.infer<typeof RosterEntry>;
