@@ -6,7 +6,27 @@
 // `LevelBuilder.area`. Every other carved character is corridor.
 
 export const SCHEMA_VERSION = 4;
-export const ENGINE_VERSION = '2.5.0';
+
+// The osrlib version that stamps a document's envelope. osrlib stamps its own documents with the version that wrote
+// them and reads an adventure without checking the stamp, so the value records which engine the document was built
+// and checked against. `build.mjs` sets it from the bxapi it builds against, before it loads any adventure script.
+let engineVersion = null;
+
+export function setEngineVersion(version) {
+  if (typeof version !== 'string' || version === '') throw new Error('the engine version must be a string');
+  engineVersion = version;
+}
+
+// Read the osrlib version from a bxapi server's `GET /v1/meta`.
+export async function fetchEngineVersion(baseUrl, key = process.env.BXAPI_KEY) {
+  const headers = key ? { authorization: `Bearer ${key}` } : {};
+  const response = await fetch(new URL('/v1/meta', baseUrl), { headers });
+  if (!response.ok) throw new Error(`GET ${new URL('/v1/meta', baseUrl)} returned ${response.status}`);
+  const { engine_version: version } = await response.json();
+  if (typeof version !== 'string' || version === '')
+    throw new Error('GET /v1/meta returned no engine_version');
+  return version;
+}
 
 export const DIRECTIONS = ['north', 'east', 'south', 'west'];
 const VECTORS = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] };
@@ -153,7 +173,12 @@ export function wanderingTable(id, label, level, rows) {
 }
 
 export function envelope(payload) {
-  return { kind: 'adventure', schema_version: SCHEMA_VERSION, engine_version: ENGINE_VERSION, payload };
+  if (engineVersion === null) {
+    throw new Error(
+      'no engine version is set: build with `node adventures/tools/build.mjs`, which reads it from bxapi',
+    );
+  }
+  return { kind: 'adventure', schema_version: SCHEMA_VERSION, engine_version: engineVersion, payload };
 }
 
 export class LevelBuilder {

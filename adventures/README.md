@@ -16,6 +16,8 @@ node adventures/tools/build.mjs          # writes adventures/*.json
 node adventures/tools/build.mjs --maps   # writes JSON and prints ASCII level maps
 ```
 
+The build reads the `osrlib` version from `GET /v1/meta` on a running `bxapi` (`BXAPI_URL` or `--url`, default port 8651) and writes it into each document's `engine_version`. Pass `--engine-version 2.15.0` to stamp a version and ask no server.
+
 ## Validate and play-test against `bxapi`
 
 Run `adventures/tools/check.mjs` against a `bxapi` server accepting referee commands (such as `npm run dev:bxapi` on port 8651):
@@ -26,6 +28,6 @@ node adventures/tools/check.mjs adventures/the-toll-bridge.json # check one file
 node adventures/tools/check.mjs --url http://127.0.0.1:8651 --no-maps
 ```
 
-`check.mjs` validates the JSON schema, checks entrance BFS reachability and transition landings, uploads the adventure, and drives a level-8 test party through every transition, keyed encounter, trigger, and quest before deleting all temporary sessions and uploads (`0` on success, `1` on failure).
+`check.mjs` validates the JSON schema, checks entrance BFS reachability and transition landings, uploads the adventure, and drives a level-8 test party (600 hit points each, a magic sword for the fighter) through every transition, keyed encounter, trigger, and quest before deleting all temporary sessions and uploads (`0` on success, `1` on failure). It sets a flag or grants an item itself, and prints a note, when nothing in the adventure can. `--party-hp` and `--minutes` change the party's hit points and set a time limit.
 
 See [Included and custom adventures](../docs/adventures/included-adventures.md) and [Author and validate adventures](../docs/adventures/authoring-and-checking.md) for full details and `osrlib` format links.

@@ -41,7 +41,7 @@ npm run check
 1. `npm run typecheck` (`tsc --noEmit` across `@bxvtt/shared`, `@bxvtt/server`, and `@bxvtt/web`; run `npm run typecheck:e2e` as well when editing `e2e/`).
 2. `npm run lint` (ESLint across all workspaces).
 3. `npm run format:check` (Prettier check; run `npm run format` to format).
-4. `npm test` (Vitest across all three workspace projects).
+4. `npm test` (Vitest across the four projects: shared, web, server, and the adventure tools).
 
 To run a single Vitest project while iterating:
 
@@ -49,6 +49,7 @@ To run a single Vitest project while iterating:
 npx vitest run --project shared   # pure TypeScript protocol, SDK, and game-text tests
 npx vitest run --project web      # jsdom component, map, and feature tests
 npx vitest run --project server   # in-process HTTP + WebSocket tests against live bxapi on :8651
+npx vitest run --project adventures   # the adventure checker, played on small adventures against live bxapi on :8651
 ```
 
 In `apps/server/test/helpers.ts`, call `findRefereeData` in any test that delivers game state or events to a player so regressions in role filtering fail immediately.
@@ -85,7 +86,7 @@ Every test using the `crew` fixture (`e2e/support/fixtures.ts`) automatically fa
 | --- | --- |
 | Regenerate `bxapi` OpenAPI types in `packages/shared/src/bxapi` and the text layer's code list in `packages/shared/src/text/data` | `npm run gen:bxapi` (with `BXAPI_URL`, also set `OSRLIB_PYTHON` to the Python of that `bxapi`; see `packages/shared/src/text/README.md`) |
 | Extract `osrlib` event/rejection codes for `@bxvtt/shared/text` | `uv run --frozen --no-sync --project ~/repos/bxapi python -I packages/shared/src/text/tools/extract-codes.py && npx prettier --write packages/shared/src/text/data` |
-| Rebuild sample adventures in `adventures/*.json` | `node adventures/tools/build.mjs` |
+| Rebuild sample adventures in `adventures/*.json` (reads the `osrlib` version from `bxapi`) | `node adventures/tools/build.mjs` |
 | Verify sample adventures against `bxapi` | `node adventures/tools/check.mjs --no-maps` |
 | Regenerate WebP screenshots in `docs/images/` | `npm run build && BXAPI_URL=http://127.0.0.1:8651 node docs/images/capture.mjs` |
 
