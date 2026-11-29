@@ -54,7 +54,7 @@ Open the B/X rules compendium at any time with the book icon at the bottom of th
 
 ![The rules compendium open to the Sleep spell entry](../images/compendium.webp)
 
-- **Sections:** Browse **Contents**, **Classes**, **Spells**, **Monsters**, **Equipment**, **Magic items**, **Languages**, **Tables**, and **Actions**, or select **Open Game License** in the footer to read the OGL 1.0a text.
+- **Sections:** Browse **Contents**, **Classes**, **Spells**, **Monsters**, **Equipment**, **Magic items**, **Languages**, **Tables**, and **Actions**, or select **Open Game License** in the footer to read the OGL 1.0a text. Every page of the app also links to the license at its bottom left, and the link opens it in a new tab.
 - **Search and facets:** Search from the top search bar on any page by name, body text, spell level (`3rd level`, `level 3`, `l3`), or monster Hit Dice (`4 hd`, `hd 4`). Individual tabs also provide dedicated filters for spell list and level, monster HD/alignment/category, equipment type, magic item category, and game mode.
 - **Navigation keys:** Inside the open compendium, press `/` to jump to the search box, `Alt+Left` and `Alt+Right` to move back and forward through viewed pages, and `Esc` to clear an active search or close the drawer.
 - **Spoiler protection:** Magic item entries reveal unidentified effects and curses. Players see a spoiler warning banner first and must select **Show magic items** to view them.

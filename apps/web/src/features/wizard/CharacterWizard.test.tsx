@@ -709,6 +709,18 @@ describe('the hit points and gold step', () => {
   });
 });
 
+describe('the license link', () => {
+  it('links to the Open Game License from every step, beside the class text', async () => {
+    const api = wizardApi();
+    openOn({ step: 'class' }, api);
+    expect(await screen.findByRole('button', { name: /^Fighter/ })).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Create a character' });
+    const link = within(dialog).getByRole('link', { name: /^Open Game License/ });
+    expect(link).toHaveAttribute('href', '/license');
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+});
+
 describe('the class step after the hit points are rolled', () => {
   it('shows the class as fixed', async () => {
     const api = wizardApi({

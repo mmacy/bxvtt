@@ -44,12 +44,14 @@ Each library below includes its license and copyright notice inside its npm pack
 - **Server:** [Fastify](https://github.com/fastify/fastify), `@fastify/static`, and `@fastify/websocket` (MIT License, copyright The Fastify team), plus `zod`.
 - **Sharing (`npm run share`):** Uses [`cloudflared`](https://github.com/JacobLinCool/node-cloudflared) (MIT License, copyright 2022 JacobLinCool) to download Cloudflare's official [`cloudflared`](https://github.com/cloudflare/cloudflared) binary (Apache License 2.0, copyright Cloudflare, Inc.) from GitHub Releases. bxvtt does not redistribute the binary.
 
-## Rules content and trademarks
+## Rules content and the Open Game License
 
-Rules content displayed in the compendium, character wizard, and active sessions is served at runtime by `bxapi`, compiled from the Old-School Essentials System Reference Document via `osrlib` as Open Game Content under the Open Game License 1.0a. Select **Open Game License** in the rules compendium footer to view the full OGL 1.0a text and Section 15 copyright notice returned by `bxapi`.
+The rules content in bxvtt is Open Game Content under the Open Game License 1.0a. It comes from the Old-School Essentials System Reference Document (SRD), which `osrlib` compiles into game data. `bxapi` serves that data, and bxvtt displays it in the rules reference, the character wizard, and play. The repository also contains copies of it: the monster entries in the sample adventures, rules data that the web client bundles, `bxapi`'s API description, test fixtures, and the quotes from the SRD and screenshots in this documentation.
+
+[Open Game License](license.mdx) reproduces [`LICENSE-OGL.md`](https://github.com/mmacy/bxvtt/blob/main/LICENSE-OGL.md), which lists each of those places, and the full license text with its Section 15 copyright notice. You can use the Open Game Content only under that license. The MIT license doesn't apply to it. In the app, select **Open Game License** at the bottom of any page, under the tool rail on the play screen, in the character wizard, or in the rules reference.
 
 "Old-School Essentials" and "Necrotic Gnome" are product identity and trademarks of Necrotic Gnome. bxvtt is an independent project, is not affiliated with or endorsed by Necrotic Gnome, and makes no claim of compatibility.
 
 ## Sample adventures
 
-*The Drowned Bell* and *The Toll at Crookback Bridge* in `adventures/` are original works written for bxvtt and released under the project's [MIT License](https://github.com/mmacy/bxvtt/blob/main/LICENSE), referencing Open Game Content monsters, spells, and items from `osrlib`.
+*The Drowned Bell* and *The Toll at Crookback Bridge* in `adventures/` combine original work with Open Game Content. The monster entries in them, with each monster's statistics and its descriptive and ability text from the SRD, are Open Game Content under the [Open Game License](license.mdx). Everything else in them is original work written for bxvtt and released under the project's [MIT License](https://github.com/mmacy/bxvtt/blob/main/LICENSE): the prose, the names of people, places, and items, the maps, the quests, and the hooks.

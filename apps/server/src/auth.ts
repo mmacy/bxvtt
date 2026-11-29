@@ -18,6 +18,8 @@ declare module 'fastify' {
 const PUBLIC_ROUTES = new Set([
   'GET /api/health',
   'HEAD /api/health',
+  'GET /api/rules/license',
+  'HEAD /api/rules/license',
   'POST /api/users',
   'POST /api/rejoin/lookup',
   'POST /api/rejoin',
@@ -27,8 +29,9 @@ const PUBLIC_ROUTES = new Set([
 const PUBLIC_PATTERNS = [/^POST \/api\/rejoin\/[^/]+\/(?:status|cancel)$/];
 
 /**
- * Checks bearer tokens. Every route under `/api` except the health check and user creation needs one. Failed
- * attempts count against a per-address limit, and an address over the limit gets 429 for a bad token.
+ * Checks bearer tokens. Every route under `/api` except the health check, the license of the rules content, user
+ * creation, and the rejoin requests of a visitor needs one. Failed attempts count against a per-address limit,
+ * and an address over the limit gets 429 for a bad token.
  */
 export class Auth {
   /**

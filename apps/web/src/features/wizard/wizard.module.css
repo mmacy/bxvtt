@@ -98,6 +98,12 @@
   margin-inline-end: auto;
 }
 
+.footerLicense {
+  align-self: center;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
 /* Back and the primary button stay together. When the footer wraps, Start over takes the line above them. */
 .footerActions {
   display: flex;

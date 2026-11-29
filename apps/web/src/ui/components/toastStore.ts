@@ -137,7 +137,7 @@ function show(tone: ToastTone, title: string, options: ToastOptions = {}): strin
  * near the root, then call these functions from anywhere.
  *
  * ```ts
- * toast.success('Game saved', { description: 'Turn 14, the caves of chaos.' });
+ * toast.success('Game saved', { description: 'Turn 14, the sunken priory.' });
  * toast.error("Wren can't attack in melee", { description: "She isn't in the front rank." });
  * ```
  */

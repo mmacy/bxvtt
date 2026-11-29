@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DOCS_URL, SiteInfo } from './SiteInfo';
+import { DOCS_URL, LICENSE_PATH, SiteInfo } from './SiteInfo';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -15,6 +15,18 @@ describe('SiteInfo', () => {
     expect(link).toHaveAttribute('target', '_blank');
     expect(link.getAttribute('rel')).toMatch(/noreferrer/);
     expect(link).toHaveAccessibleName(/^Docs\s*\(opens in a new tab\)$/);
+  });
+
+  it('links to the Open Game License in a new tab, on the page and in the tool rail', () => {
+    for (const layout of ['page', 'stack'] as const) {
+      const { unmount } = render(<SiteInfo layout={layout} />);
+      const link = screen.getByRole('link', { name: /^Open Game License/ });
+      expect(link).toHaveAttribute('href', LICENSE_PATH);
+      expect(LICENSE_PATH).toBe('/license');
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAccessibleName(/^Open Game License\s*\(opens in a new tab\)$/);
+      unmount();
+    }
   });
 
   it('shows the version that the build injected', () => {

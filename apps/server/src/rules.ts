@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { GeneratorKind } from '@bxvtt/shared/protocol';
 import {
@@ -176,6 +176,24 @@ const GeneratorParams = z.object({ tableId: z.string(), kind: GeneratorKindSchem
  * @param ctx - The server's services.
  */
 export function registerRulesRoutes(app: FastifyInstance, ctx: Context): void {
+  /** Sends the cached rules response for a cache key, or `304` when the client's copy is current. */
+  async function sendRules(request: FastifyRequest, reply: FastifyReply, key: string) {
+    let entry: CacheEntry;
+    try {
+      entry = await ctx.rules.fetch(key);
+    } catch (error) {
+      throw toApiError(error, { passNotFound: true });
+    }
+    reply.header('Cache-Control', entry.cacheControl);
+    if (entry.etag !== '') reply.header('ETag', entry.etag);
+    if (etagMatches(request.headers['if-none-match'], entry.etag)) return reply.status(304).send();
+    return reply.type('application/json').send(entry.body);
+  }
+
+  // The license of the rules content needs no token, so anyone who opens the app can read it, even before they
+  // choose a name. It takes no query, so every request shares one cache entry.
+  app.get('/api/rules/license', async (request, reply) => sendRules(request, reply, 'license'));
+
   app.get('/api/rules/*', async (request, reply) => {
     ctx.auth.user(request);
     const [rawPath = '', rawQuery = ''] = request.url.slice('/api/rules/'.length).split('?');
@@ -188,17 +206,7 @@ export function registerRulesRoutes(app: FastifyInstance, ctx: Context): void {
       if (value !== null) query.set(name, value.slice(0, 200));
     }
     query.sort();
-    const key = query.size === 0 ? path : `${path}?${query.toString()}`;
-    let entry: CacheEntry;
-    try {
-      entry = await ctx.rules.fetch(key);
-    } catch (error) {
-      throw toApiError(error, { passNotFound: true });
-    }
-    reply.header('Cache-Control', entry.cacheControl);
-    if (entry.etag !== '') reply.header('ETag', entry.etag);
-    if (etagMatches(request.headers['if-none-match'], entry.etag)) return reply.status(304).send();
-    return reply.type('application/json').send(entry.body);
+    return sendRules(request, reply, query.size === 0 ? path : `${path}?${query.toString()}`);
   });
 
   app.post('/api/dice/roll', async (request) => {
