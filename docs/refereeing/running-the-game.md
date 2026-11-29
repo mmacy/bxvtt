@@ -112,6 +112,8 @@ As a referee, you can restore saves from three places:
 2. **End screen (`Victory` or `The party has fallen`):** Select **Restore** beside one of the 3 most recent saves (or select **All** followed by the number of saves, such as **All 12 saves**, to browse older ones).
 3. **Lobby (`Continue from a save`):** Select **Continue from a save** under **Start game** when resuming between sessions.
 
+When the game service refuses a save, a banner titled **Couldn't restore the save** appears above the list of saves. It tells you to restore another save or ask the server host to check that the game service is up to date, and **Full message** shows the game service's own message.
+
 Open the **More actions for** menu on any save row to **Rename**, **Export save** (downloads a `.bxsave.json` document, referee only), or **Delete**.
 
 ### Returning to the lobby resets roster characters

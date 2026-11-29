@@ -52,7 +52,7 @@ Stand next to a door and click it on the map, right-click it, or open the **Door
 
 - **Open door** or **Close door** for unlocked, unstuck doors.
 - **Force door** to have a party member shoulder a stuck door (each member's `X in 6` chance is listed).
-- **Pick lock** to have a thief attempt a locked door with thieves' tools. It stays on every closed door until the party learns the door isn't locked, because the game doesn't say whether a door has a lock. A thief who tries a door with no lock is told so. A thief who failed to pick a lock can't try it again until they gain a level, and the entry says so.
+- **Pick lock** to have a thief attempt a locked door with thieves' tools. It stays on every closed door until the party learns the door isn't locked, because the game doesn't say whether a door has a lock. A thief who tries a door with no lock is told so. A thief who failed to pick a lock can't try it again until they gain a level, and the entry says so. The list leaves out a character who can't try, such as one without thieves' tools or one who can't see or can't act, and when none is left the entry is unavailable and says why.
 - **Listen at door** to spend a turn listening for monsters beyond. A character who already listened at this door isn't listed.
 - **Wedge shut with a spike** or **Wedge open with a spike** using iron spikes.
 
@@ -70,7 +70,7 @@ A treasure in reach has a **Take** button and a **More for this treasure** menu 
 
 - **Take** divides the treasure across the party. When the party has found a trap on it, the button reads **Take anyway**, so the table decides whether to try to disarm it first. If you aren't allowed to act for the party, the button is unavailable and its tooltip says who can.
 - **Give all to one member** (in the **More** menu, when more than one character is alive) assigns the treasure to one character.
-- **Check for traps** lets a thief inspect a treasure that has no known trap, and **Disarm trap** lets a thief try to disarm one the party has found.
+- **Check for traps** lets a thief inspect a treasure that has no known trap, and **Disarm trap** lets a thief try to disarm one the party has found. Each lists only the thieves who can try. A thief who already checked this treasure or tried to disarm its trap, can't see, or can't act isn't listed, and when none is left the action stays in the menu, unavailable, with the reason.
 
 The **Treasure** menu on the action bar (`G`) lists the same actions for each treasure in reach, and **Pick up dropped goods** collects coins and gear left on the floor, such as after a fight. In the scene panel, dropped goods appear as their own row, "Dropped goods lie here.", with a **Pick up** button. A second line lists what lies there, coins first, such as "30 gold pieces, 2 vials of holy water, a torch, and a potion." The map's tooltip for dropped goods lists the same things, one per line.
 
