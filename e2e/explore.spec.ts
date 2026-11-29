@@ -16,6 +16,7 @@ import {
   lightStatus,
   lightTorch,
   mapOptions,
+  menuEntries,
   openScene,
   partyActions,
   pickFromMenu,
@@ -138,6 +139,27 @@ test.describe('exploration', () => {
     const lines = await feedLines(sam.page);
     expect(lines.join('\n')).toMatch(/holy water runs away/);
     expectNoRawText(lines, "Sam's feed after the doors");
+  });
+
+  test('a member who already listened leaves the Listen menu, and Listen says so once both did', async ({
+    crew,
+  }) => {
+    const setup = await dungeonTable(crew, { seed: 1981 });
+    const { sam } = setup;
+    await lightTorch(sam.page);
+    // The chapter house's south door, from the corridor below it.
+    await placer(setup)(12, 15, 'north');
+    const listen = partyActions(sam.page).getByRole('button', { name: 'Listen' });
+    await expect(listen).not.toHaveAttribute('aria-disabled', 'true');
+
+    // Sam plays Flarg and Tinks. Once Flarg listened, the menu offers Tinks alone.
+    await pickFromMenu(listen, 'Flarg');
+    await expect.poll(() => menuEntries(listen)).toEqual(['Listen at door: Tinks']);
+
+    // Once Tinks listened too, the button is off and names who did.
+    await pickFromMenu(listen, 'Listen at door: Tinks');
+    await expect(listen).toHaveAttribute('aria-disabled', 'true');
+    await expect(listen).toHaveAccessibleDescription('Flarg and Tinks have already listened at this door.');
   });
 
   test('a locked door: the thief picks the lock and the caller opens it', async ({ crew }) => {

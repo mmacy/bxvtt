@@ -106,6 +106,8 @@ export function describeTarget(target: MapTarget, map: LevelMap): TargetDescript
         const hidden = edge.door.secret && edge.door.discovered === false;
         title = edge.door.secret ? (hidden ? 'Secret door, not found' : 'Secret door, found') : 'Door';
         lines.push(hidden ? 'Appears as a wall to players.' : humanize(doorSummary(edge.door)) + '.');
+        // Only the state: a player's map never says what the trap does, and it doesn't say which side is trapped.
+        if (edge.door.trap !== null) lines.push(TRAP_STATES[edge.door.trap]);
       } else if (edge.kind === 'passage') {
         title = 'Passage';
         lines.push('Leads through the wall.');

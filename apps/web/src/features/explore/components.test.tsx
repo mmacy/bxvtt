@@ -1,9 +1,10 @@
+import type { EdgeView, Rejection } from '@bxvtt/shared/bxapi';
 import type { CommandResult } from '@bxvtt/shared/protocol';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { useCombatStage, useMapBus } from '@/app';
 import { ActionBar } from '@/ui';
-import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { addFeatureAtParty, addPileAtParty, partyCell, setRoomTrap } from '@/app/testing/views';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { ExploreActions } from './ExploreActions';
@@ -24,6 +25,30 @@ function exploring(role: 'player' | 'referee' = 'player') {
   const game = snapshot.game;
   if (game === null) throw new Error('The fixture has no game.');
   return { snapshot, game };
+}
+
+/** Puts a closed door on the north side of the party's cell, with `fields` on top. */
+function addNorthDoor(snapshot: Snapshot, fields: Partial<EdgeView> = {}): void {
+  const { level, position } = partyCell(snapshot);
+  level.edges[`${position[0]},${position[1]}:north`] = {
+    kind: 'door',
+    door_open: false,
+    door_wedged: false,
+    trap_state: null,
+    listen_rejections: {},
+    pick_lock_rejections: {},
+    ...fields,
+  };
+}
+
+/** A rejection map: every member of the fixture party, with these codes for the members named. */
+function rejectionMap(codes: Record<string, string[]>): Record<string, Rejection[]> {
+  return Object.fromEntries(
+    ['character-0001', 'character-0002', 'character-0003', 'character-0004'].map((id) => [
+      id,
+      (codes[id] ?? []).map((code) => ({ code, params: {} })),
+    ]),
+  );
 }
 
 function result(game: CommandResult['game'], fields: Partial<CommandResult> = {}): CommandResult {
@@ -526,6 +551,43 @@ describe('ScenePanel', () => {
     }
   });
 
+  it.each([
+    ['found', 'Trapped'],
+    ['sprung', 'Trap sprung'],
+  ] as const)('marks a door with a %s trap, and words the Open item by it', async (state, badge) => {
+    const { snapshot } = exploring();
+    setRoomTrap(snapshot, null);
+    addNorthDoor(snapshot, { trap_state: state });
+    const { user } = renderWithTable(<ScenePanel />, { snapshot });
+    const row = screen.getByText('A door to the north is closed.').closest('li');
+    if (!row) throw new Error('The door has no row.');
+    expect(within(row).getByText(badge)).toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: 'Door' }));
+    const open = state === 'found' ? 'Open anyway' : 'Open door';
+    expect(await screen.findByRole('menuitem', { name: open })).toBeInTheDocument();
+  });
+
+  it('marks no trap on a door the party knows nothing about', () => {
+    const { snapshot } = exploring();
+    setRoomTrap(snapshot, null);
+    addNorthDoor(snapshot);
+    renderWithTable(<ScenePanel />, { snapshot });
+    const row = screen.getByText('A door to the north is closed.').closest('li');
+    if (!row) throw new Error('The door has no row.');
+    expect(within(row).queryByText(/^Trap/)).toBeNull();
+  });
+
+  it('shows the same trap once when the room’s badge already shows it', () => {
+    const { snapshot } = exploring();
+    setRoomTrap(snapshot, 'found');
+    addNorthDoor(snapshot, { trap_state: 'found' });
+    renderWithTable(<ScenePanel />, { snapshot });
+    expect(screen.getAllByText('Trapped')).toHaveLength(1);
+    const row = screen.getByText('A door to the north is closed.').closest('li');
+    if (!row) throw new Error('The door has no row.');
+    expect(within(row).queryByText('Trapped')).toBeNull();
+  });
+
   it('folds to its title bar after the first read, and keeps actions one click away', () => {
     vi.useFakeTimers();
     try {
@@ -625,6 +687,63 @@ describe('ExploreActions', () => {
     expect(listen).toHaveAccessibleDescription('No closed door is beside the party.');
     listen.focus();
     expect(listen).toHaveFocus();
+  });
+
+  it('leaves a member who already listened out of the Listen menu', async () => {
+    const { snapshot } = exploring();
+    addNorthDoor(snapshot, {
+      listen_rejections: rejectionMap({ 'character-0001': ['exploration.listen.already_tried'] }),
+    });
+    const { user } = renderWithTable(<Bar />, { snapshot });
+    await user.click(screen.getByRole('button', { name: 'Listen' }));
+    expect(await screen.findByRole('menuitem', { name: 'Listen at door: Wren' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /Brenna/ })).toBeNull();
+  });
+
+  it('turns Listen off, with who already listened, when every member the player controls did', () => {
+    const { snapshot } = exploring();
+    addNorthDoor(snapshot, {
+      listen_rejections: rejectionMap({
+        'character-0001': ['exploration.listen.already_tried'],
+        'character-0002': ['exploration.listen.already_tried'],
+      }),
+    });
+    renderWithTable(<Bar />, { snapshot });
+    const listen = screen.getByRole('button', { name: 'Listen' });
+    expect(listen).toHaveAttribute('aria-disabled', 'true');
+    expect(listen).toHaveAccessibleDescription('Brenna and Wren have already listened at this door.');
+  });
+
+  it('keeps Listen on for a stored game whose door has no rejection map', async () => {
+    const { snapshot } = exploring();
+    addNorthDoor(snapshot);
+    const { user } = renderWithTable(<Bar />, { snapshot });
+    await user.click(screen.getByRole('button', { name: 'Listen' }));
+    expect(await screen.findByRole('menuitem', { name: 'Brenna' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Wren' })).toBeInTheDocument();
+  });
+
+  it('keeps a kind of search nobody can make in the menu, disabled, with the reason', async () => {
+    const { snapshot } = exploring();
+    const { view } = partyCell(snapshot);
+    view.search_rejections = Object.fromEntries(
+      ['character-0001', 'character-0002', 'character-0003', 'character-0004'].map((id) => [
+        id,
+        {
+          secret_doors: [{ code: 'exploration.search.already_tried', params: {} }],
+          room_traps: [],
+          construction: [],
+        },
+      ]),
+    );
+    const { user } = renderWithTable(<Bar />, { snapshot });
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    const secret = await screen.findByRole('menuitem', { name: /Search for secret doors/ });
+    expect(secret).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText('Everyone has already searched here for secret doors.')).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Search for room traps' })).not.toHaveAttribute(
+      'aria-disabled',
+    );
   });
 
   it('shows a player who isn’t the caller why Search and Rest are unavailable', () => {

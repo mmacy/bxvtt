@@ -1,8 +1,10 @@
 /**
  * The target controls of a spell cast outside battle, shared by the cast dialog and the scroll dialog. Each usage's
- * `SpellModeView` states how many targets it takes and whether a cell may be one, so the controls follow it.
+ * `SpellModeView` states how many targets it takes and whether a cell may be one, and `targetPlan` in `@/app` reads
+ * it, so the controls follow it.
  */
 import type { SpellModeView } from '@bxvtt/shared/bxapi';
+import type { TargetPlan } from '@/app';
 import { Checkbox, Field, Select } from '@/ui';
 import styles from './sheet.module.css';
 
@@ -10,29 +12,6 @@ import styles from './sheet.module.css';
 export interface TargetOption {
   value: string;
   label: string;
-}
-
-/**
- * The control a usage's targets take: `none` for a usage that takes no target, `one` for a single target, `missiles`
- * for one picker per missile, and `many` for any number.
- */
-export type TargetPlan =
-  { kind: 'none' } | { kind: 'one' } | { kind: 'missiles'; count: number } | { kind: 'many' };
-
-/**
- * How a usage takes its targets.
- *
- * @param mode - The usage, from `spell_modes` or `reversed_spell_modes`.
- * @param missiles - How many missiles the cast shoots, from `missile_counts` or the usage's `scroll_missile_count`.
- *   Without a count, a usage that takes one target per missile takes any number, and bxapi refuses a wrong one.
- */
-export function targetPlan(mode: SpellModeView, missiles: number | null | undefined): TargetPlan {
-  if (mode.one_target_per_missile && typeof missiles === 'number' && missiles > 0) {
-    return missiles === 1 ? { kind: 'one' } : { kind: 'missiles', count: missiles };
-  }
-  if (mode.max_targets === 0) return { kind: 'none' };
-  if (mode.max_targets === 1) return { kind: 'one' };
-  return { kind: 'many' };
 }
 
 /**
@@ -75,12 +54,6 @@ export function chosenTargets(
     case 'many':
       return chosen.filter(offered);
   }
-}
-
-/** Whether the cast still needs a target before it can go. */
-export function needsTarget(mode: SpellModeView, plan: TargetPlan, targets: readonly string[]): boolean {
-  if (plan.kind === 'missiles') return targets.length < plan.count;
-  return targets.length < mode.min_targets;
 }
 
 /** The target controls for one usage. */

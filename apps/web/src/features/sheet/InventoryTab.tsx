@@ -2,6 +2,11 @@ import type { MemberView, SpellModeView } from '@bxvtt/shared/bxapi';
 import { capitalizeFirst, count, creatureNames, groupName, spellName } from '@bxvtt/shared/text';
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
+  chosenUsage,
+  needsTarget,
+  scrollMissileCount,
+  spellUsages,
+  targetPlan,
   useCanControlMember,
   useEncounter,
   useHere,
@@ -33,7 +38,7 @@ import { effectLabel, effectRemaining, useMemberCommand } from './actions';
 import { ItemDetailButton } from './ItemDetail';
 import { RuleLink } from './RuleLink';
 import { UsageChoice } from './SpellsTab';
-import { chosenTargets, needsTarget, SpellTargets, targetOptions, targetPlan } from './spellTargets';
+import { chosenTargets, SpellTargets, targetOptions } from './spellTargets';
 import { equippedEntries, type InventoryEntry, type Purse, type SheetModel } from './model';
 import styles from './sheet.module.css';
 
@@ -643,8 +648,8 @@ function UseItemDialog({
   // The first spell starts chosen, because a read with no spell named takes the first one.
   const spellId = onScroll.find((s) => s.spellId === chosenSpell)?.spellId ?? onScroll[0]?.spellId ?? null;
   const spellLabel = (id: string) => capitalizeFirst(spellName(id, ctx));
-  const modes = (spellId === null ? undefined : view?.spell_modes[spellId]) ?? NO_MODES;
-  const mode = modes.find((m) => m.key === modeKey) ?? modes[0];
+  const modes = spellId === null ? NO_MODES : spellUsages(view, spellId, false);
+  const mode = chosenUsage(modes, modeKey);
 
   const targetOptionsForDevice = [
     { value: 'self', label: `${member.name} (the user)` },
@@ -665,7 +670,7 @@ function UseItemDialog({
     location?.kind === 'dungeon' && location.position
       ? `cell:${location.dungeon_id}:${location.level_number}:${location.position[0]},${location.position[1]}`
       : null;
-  const plan = scroll && mode ? targetPlan(mode, mode.scroll_missile_count) : null;
+  const plan = scroll && mode ? targetPlan(mode, scrollMissileCount(mode)) : null;
   const options = mode ? targetOptions(mode, creatures, cell) : [];
   const targets = plan ? chosenTargets(plan, options, chosen) : [];
   const missing = mode !== undefined && plan !== null && needsTarget(mode, plan, targets);

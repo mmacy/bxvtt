@@ -258,7 +258,7 @@ function signatureOf(map: LevelMap): string {
   for (const e of map.edges) {
     const d = e.door;
     mix(
-      `e${e.key}${e.kind}${d ? `${+d.open}${+d.wedged}${d.locked}${d.unlocked}${d.stuck}${d.secret}${d.discovered}${d.gated}` : ''}`,
+      `e${e.key}${e.kind}${d ? `${+d.open}${+d.wedged}${d.locked}${d.unlocked}${d.stuck}${d.secret}${d.discovered}${d.gated}${d.trap}` : ''}`,
     );
   }
   for (const f of map.features)

@@ -3,10 +3,11 @@
  * build their menus here, so a door or a cache offers the same choices wherever the player meets it.
  *
  * An action appears only when bxapi lists its command as legal now and the viewer may send it: a party command
- * needs the caller or a referee, and a member command lists only the members the viewer controls. Whether the
- * action works is bxapi's decision, and its refusal explains why.
+ * needs the caller or a referee, and a member command lists only the members the viewer controls. Where bxapi
+ * states who it would refuse (`refusals.ts`), a member it would refuse leaves the list. Whether the action works is
+ * bxapi's decision, and its refusal explains why.
  */
-import type { MemberView, TransitionView } from '@bxvtt/shared/bxapi';
+import type { EdgeView, MapFeatureView, MemberView, Rejection, TransitionView } from '@bxvtt/shared/bxapi';
 import type { PlayerView } from '@bxvtt/shared/protocol';
 import {
   directionLabel,
@@ -18,11 +19,12 @@ import {
   type TextContext,
 } from '@bxvtt/shared/text';
 import { cachesToTake, rolledTreasureNumbers, type GameCommand, type Here, type HereFeature } from '@/app';
-import type { Direction } from '@/map';
+import { doorTrapState, type Direction } from '@/map';
 import type { IconName, MenuEntry } from '@/ui';
 import type { ExploreSendOptions } from './useExploreSend';
 import type { DoorLore } from './lore';
 import { carriedLights, hasThiefSkill, livingMembers, oilOnCell, partyLight } from './party';
+import { offerFor, type MemberAction, type Offer, type RejectionMap } from './refusals';
 
 export const DIRECTIONS: readonly Direction[] = ['north', 'east', 'south', 'west'];
 
@@ -44,22 +46,39 @@ function memberLabel(member: MemberView): string {
   return member.name;
 }
 
-/** The members the viewer may name in a member command. */
-function actors(
-  ctx: ActionContext,
-  commandType: string,
-  filter?: (member: MemberView) => boolean,
-): MemberView[] {
-  return livingMembers(ctx.view.party).filter(
-    (member) => (filter === undefined || filter(member)) && ctx.can(commandType, member.id),
-  );
+/** The living members the viewer may name in a member command, in party order. */
+function actors(ctx: ActionContext, commandType: string): MemberView[] {
+  return livingMembers(ctx.view.party).filter((member) => ctx.can(commandType, member.id));
+}
+
+/** Offers every member in the list, or hides the action when the list is empty. */
+function everyone(members: MemberView[]): Offer {
+  return members.length > 0 ? { kind: 'offered', members } : { kind: 'hidden' };
 }
 
 /**
- * One entry for each member, as a submenu, or a single item that names the member when only one can act.
+ * Who the menu offers for a member action that a rejection map answers.
+ *
+ * @param map - The action's rejection map, which a view from a stored game lacks.
+ * @param storedFilter - Who a view without the map offers, as before bxapi stated the map.
+ */
+function offer(
+  ctx: ActionContext,
+  action: MemberAction,
+  commandType: string,
+  map: RejectionMap | undefined,
+  storedFilter?: (member: MemberView) => boolean,
+): Offer {
+  const living = livingMembers(ctx.view.party);
+  return offerFor(action, actors(ctx, commandType), living, map, ctx.text, storedFilter);
+}
+
+/**
+ * One entry for each member, as a submenu, or a single item that names the member when only one can act. When
+ * bxapi would refuse everyone, the action alone, disabled, with the reason.
  *
  * @param label - The action, such as "Force it open".
- * @param members - Who can do it.
+ * @param who - Who can do it, from `offer`, or `everyone` for an action no rejection map answers.
  * @param command - The command for one member.
  * @param detail - Extra text after a member's name, such as their chance.
  */
@@ -67,12 +86,14 @@ function perMember(
   ctx: ActionContext,
   label: string,
   icon: IconName,
-  members: readonly MemberView[],
+  who: Offer,
   command: (member: MemberView) => GameCommand,
   options?: (member: MemberView) => ExploreSendOptions,
   detail?: (member: MemberView) => string | null,
 ): MenuEntry[] {
-  if (members.length === 0) return [];
+  if (who.kind === 'hidden') return [];
+  if (who.kind === 'refused') return [{ label, icon, disabled: true, disabledReason: who.reason }];
+  const members = who.members;
   const name = (member: MemberView) => {
     const extra = detail?.(member);
     return extra ? `${memberLabel(member)} (${extra})` : memberLabel(member);
@@ -97,10 +118,7 @@ function perMember(
 }
 
 /** The player view's edge on one side of the party's cell, or `null`. */
-export function partyEdge(
-  view: PlayerView,
-  direction: Direction,
-): { kind: string; door_open?: boolean | null; door_wedged?: boolean | null } | null {
+export function partyEdge(view: PlayerView, direction: Direction): EdgeView | null {
   const location = view.location;
   if (location.kind !== 'dungeon' || !location.position) return null;
   const [x, y] = location.position;
@@ -118,12 +136,38 @@ export function partyEdge(
 }
 
 /** The sides of the party's cell that have a door the party knows. */
-export function doorsHere(view: PlayerView): Array<{ direction: Direction; open: boolean; wedged: boolean }> {
+export function doorsHere(view: PlayerView): Array<{
+  direction: Direction;
+  open: boolean;
+  wedged: boolean;
+  /** The trap the party knows the door belongs to, from `EdgeView.trap_state`. */
+  trap: 'found' | 'sprung' | null;
+}> {
   return DIRECTIONS.flatMap((direction) => {
     const edge = partyEdge(view, direction);
     if (edge?.kind !== 'door') return [];
-    return [{ direction, open: edge.door_open === true, wedged: edge.door_wedged === true }];
+    return [
+      { direction, open: edge.door_open === true, wedged: edge.door_wedged === true, trap: doorTrap(edge) },
+    ];
   });
+}
+
+/**
+ * The trap the party knows is on a door (`EdgeView.trap_state`), or `null`. A door never shows `removed`, because no
+ * command removes a room trap, and a view from a stored game has no field.
+ */
+export function doorTrap(edge: Pick<EdgeView, 'trap_state'> | null | undefined): 'found' | 'sprung' | null {
+  return doorTrapState(edge?.trap_state);
+}
+
+/** The player view's feature with this ID on the party's level, for its rejection maps. */
+function featureView(view: PlayerView, id: string): MapFeatureView | undefined {
+  const location = view.location;
+  if (location.kind !== 'dungeon') return undefined;
+  const level = view.explored.find(
+    (entry) => entry.dungeon_id === location.dungeon_id && entry.level_number === location.level_number,
+  );
+  return level?.features.find((feature) => feature.id === id);
 }
 
 /** One short sentence of what the table learned about a door, or `null`. */
@@ -150,13 +194,14 @@ export function doorEntries(
 ): MenuEntry[] {
   const entries: MenuEntry[] = [];
   const living = livingMembers(ctx.view.party);
+  const edge = partyEdge(ctx.view, direction);
   const base = { direction };
   entries.push({ type: 'label', label: `Door to the ${directionLabel(direction).toLowerCase()}` });
   const known = doorLoreText(lore, ctx.view.party);
   if (known) entries.push({ type: 'label', label: known });
   if (!door.open && ctx.can('open_door')) {
     entries.push({
-      label: 'Open door',
+      label: doorTrap(edge) === 'found' ? 'Open anyway' : 'Open door',
       icon: 'door-open',
       onSelect: () => ctx.run({ command_type: 'open_door', ...base }),
     });
@@ -174,7 +219,7 @@ export function doorEntries(
         ctx,
         'Force door',
         'hand',
-        actors(ctx, 'force_door'),
+        everyone(actors(ctx, 'force_door')),
         (member) => ({ command_type: 'force_door', ...base, character_id: member.id }),
         undefined,
         (member) =>
@@ -186,7 +231,9 @@ export function doorEntries(
         ctx,
         'Pick lock',
         'key',
-        actors(ctx, 'pick_lock', (member) => hasThiefSkill(member, 'open_locks')),
+        offer(ctx, { kind: 'pick_lock' }, 'pick_lock', edge?.pick_lock_rejections, (member) =>
+          hasThiefSkill(member, 'open_locks'),
+        ),
         (member) => ({ command_type: 'pick_lock', ...base, character_id: member.id }),
         (member) => ({ nothingText: `${member.name} works at the lock, but it doesn't yield.` }),
       ),
@@ -196,7 +243,7 @@ export function doorEntries(
         ctx,
         'Listen at door',
         'ear',
-        actors(ctx, 'listen_at_door'),
+        offer(ctx, { kind: 'listen' }, 'listen_at_door', edge?.listen_rejections),
         (member) => ({ command_type: 'listen_at_door', ...base, character_id: member.id }),
         (member) => ({ nothingText: `${member.name} listens at the door, but hears nothing.` }),
       ),
@@ -212,24 +259,53 @@ export function doorEntries(
   return entries;
 }
 
-/** The search actions: one submenu for each kind, listing who searches. */
+/**
+ * The search rejections for one kind, by member, from the view's `search_rejections`, or `undefined` for a view
+ * from a stored game, which lacks the map.
+ */
+function searchRejections(view: PlayerView, kind: string): RejectionMap | undefined {
+  // A view from a stored game can lack the map at run time, whatever the generated type says.
+  const byMember: PlayerView['search_rejections'] | undefined = view.search_rejections;
+  if (byMember === undefined) return undefined;
+  const map: Record<string, Rejection[]> = {};
+  for (const [memberId, kinds] of Object.entries(byMember)) {
+    const rejections = kinds[kind];
+    if (rejections !== undefined) map[memberId] = rejections;
+  }
+  return map;
+}
+
+/**
+ * The search actions: one submenu for each kind, listing who searches. A kind that nobody can search now stays,
+ * disabled, with the reason.
+ */
 export function searchEntries(ctx: ActionContext): MenuEntry[] {
   if (!ctx.can('search')) return [];
-  const members = livingMembers(ctx.view.party);
-  if (members.length === 0) return [];
-  return (['secret_doors', 'room_traps', 'construction'] as const).map((kind) => ({
-    type: 'submenu' as const,
-    label: `Search for ${searchKindLabel(kind).toLowerCase()}`,
-    icon: 'search' as const,
-    items: members.map((member) => ({
-      label: member.name,
-      onSelect: () =>
-        ctx.run(
-          { command_type: 'search', kind, character_id: member.id },
-          { nothingText: `${member.name} searches, but finds nothing.` },
-        ),
-    })),
-  }));
+  if (actors(ctx, 'search').length === 0) return [];
+  return (['secret_doors', 'room_traps', 'construction'] as const).flatMap((kind): MenuEntry[] => {
+    const label = `Search for ${searchKindLabel(kind).toLowerCase()}`;
+    const who = offer(ctx, { kind: 'search', searchKind: kind }, 'search', searchRejections(ctx.view, kind));
+    if (who.kind === 'hidden') return [];
+    if (who.kind === 'refused')
+      return [
+        { type: 'submenu', label, icon: 'search', items: [], disabled: true, disabledReason: who.reason },
+      ];
+    return [
+      {
+        type: 'submenu',
+        label,
+        icon: 'search',
+        items: who.members.map((member) => ({
+          label: member.name,
+          onSelect: () =>
+            ctx.run(
+              { command_type: 'search', kind, character_id: member.id },
+              { nothingText: `${member.name} searches, but finds nothing.` },
+            ),
+        })),
+      },
+    ];
+  });
 }
 
 /** The rest actions: a turn, a night, or a day. */
@@ -377,26 +453,32 @@ export function cacheMoreEntries(ctx: ActionContext, cache: HereFeature): MenuEn
       })),
     });
   }
-  const thieves = (command: string) =>
-    actors(ctx, command, (member) => hasThiefSkill(member, 'find_remove_treasure_traps'));
+  const feature = featureView(ctx.view, cache.id);
+  const thief = (member: MemberView) => hasThiefSkill(member, 'find_remove_treasure_traps');
   if (cache.trapState === null) {
     entries.push(
       ...perMember(
         ctx,
         'Check for traps',
         'trap',
-        thieves('inspect_treasure'),
+        offer(ctx, { kind: 'inspect' }, 'inspect_treasure', feature?.inspect_rejections, thief),
         (member) => ({ command_type: 'inspect_treasure', feature_id: cache.id, character_id: member.id }),
         (member) => ({ nothingText: `${member.name} finds no trap.` }),
       ),
     );
   } else if (cache.trapState === 'found') {
     entries.push(
-      ...perMember(ctx, 'Disarm trap', 'trap', thieves('remove_treasure_trap'), (member) => ({
-        command_type: 'remove_treasure_trap',
-        feature_id: cache.id,
-        character_id: member.id,
-      })),
+      ...perMember(
+        ctx,
+        'Disarm trap',
+        'trap',
+        offer(ctx, { kind: 'remove_trap' }, 'remove_treasure_trap', feature?.remove_trap_rejections, thief),
+        (member) => ({
+          command_type: 'remove_treasure_trap',
+          feature_id: cache.id,
+          character_id: member.id,
+        }),
+      ),
     );
   }
   return entries;

@@ -1,8 +1,9 @@
+import type { EdgeView, Rejection } from '@bxvtt/shared/bxapi';
 import { emptyContext } from '@bxvtt/shared/text';
 import { describe, expect, it, vi } from 'vitest';
 import { canSendCommand, partyHere, type HereFeature, type PermissionContext } from '@/app';
-import { fixtureSnapshot } from '@/app/testing/fixtures';
-import { hereFeature, pileView } from '@/app/testing/views';
+import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
+import { addFeatureAtParty, hereFeature, partyCell, pileView } from '@/app/testing/views';
 import type { MenuEntry } from '@/ui';
 import {
   cacheEntries,
@@ -11,6 +12,8 @@ import {
   cacheTakeEntry,
   doorEntries,
   doorLoreText,
+  doorsHere,
+  doorTrap,
   entryLabel,
   lightEntries,
   lightUnavailableReason,
@@ -23,8 +26,9 @@ import {
 } from './actions';
 
 /** The player Sam controls Brenna (a fighter) and Wren (a thief). Ruth, the referee, controls everyone. */
-function context(role: 'player' | 'referee') {
+function context(role: 'player' | 'referee', prepare?: (snapshot: Snapshot) => void) {
   const snapshot = fixtureSnapshot('exploring', role);
+  prepare?.(snapshot);
   const game = snapshot.game;
   if (game === null) throw new Error('The fixture has no game.');
   const permissions: PermissionContext = {
@@ -295,5 +299,341 @@ describe('transitions', () => {
     expect(transitionDescription({ kind: 'stairs_up' })).toBe('Stairs lead up.');
     expect(transitionDescription({ kind: 'chute' })).toBe('A chute slopes down into the dark.');
     expect(transitionDescription({ kind: 'trapdoor' })).toBe("There's a trapdoor here.");
+  });
+});
+
+const BRENNA = 'character-0001';
+const WREN = 'character-0002';
+const OSRIC = 'character-0003';
+const TAMSIN = 'character-0004';
+const PARTY_IDS = [BRENNA, WREN, OSRIC, TAMSIN];
+
+const rejection = (code: string): Rejection => ({ code, params: {} });
+
+/** A rejection map with the codes given for each member, and an empty entry for every other member. */
+function memberMap(codes: Record<string, string[]>): Record<string, Rejection[]> {
+  return Object.fromEntries(PARTY_IDS.map((id) => [id, (codes[id] ?? []).map(rejection)]));
+}
+
+/** The same code for every member except those left out. */
+function allBut(code: string, except: string[] = []): Record<string, string[]> {
+  return Object.fromEntries(PARTY_IDS.filter((id) => !except.includes(id)).map((id) => [id, [code]]));
+}
+
+/** Puts a door on the north side of the party's cell, with `fields` on top. */
+function withNorthDoor(fields: Partial<EdgeView>): (snapshot: Snapshot) => void {
+  return (snapshot) => {
+    const { level, position } = partyCell(snapshot);
+    level.edges[`${position[0]},${position[1]}:north`] = {
+      kind: 'door',
+      door_open: false,
+      door_wedged: false,
+      trap_state: null,
+      listen_rejections: {},
+      pick_lock_rejections: {},
+      ...fields,
+    };
+  };
+}
+
+const CLOSED = { open: false, wedged: false };
+
+describe('doorEntries, from the door’s rejection maps', () => {
+  it('leaves out a member who already listened, and lists the others', () => {
+    const { ctx, run } = context(
+      'referee',
+      withNorthDoor({ listen_rejections: memberMap({ [BRENNA]: ['exploration.listen.already_tried'] }) }),
+    );
+    const listen = find(doorEntries(ctx, 'north', CLOSED), 'Listen at door');
+    expect(listen?.type === 'submenu' && listen.items.map(entryLabel)).toEqual(['Wren', 'Osric', 'Tamsin']);
+    select(doorEntries(ctx, 'north', CLOSED), 'Wren');
+    expect(run).toHaveBeenCalledWith(
+      { command_type: 'listen_at_door', direction: 'north', character_id: WREN },
+      expect.anything(),
+    );
+  });
+
+  it('names the one member left, as a single item', () => {
+    const { ctx } = context(
+      'player',
+      withNorthDoor({ listen_rejections: memberMap({ [BRENNA]: ['exploration.listen.already_tried'] }) }),
+    );
+    expect(doorEntries(ctx, 'north', CLOSED).map(entryLabel)).toContain('Listen at door: Wren');
+    expect(doorEntries(ctx, 'north', CLOSED).map(entryLabel)).not.toContain('Listen at door: Brenna');
+  });
+
+  it('keeps Listen at door, disabled, with who already listened, when no one the viewer controls can', () => {
+    const { ctx } = context(
+      'player',
+      withNorthDoor({
+        listen_rejections: memberMap({
+          [BRENNA]: ['exploration.listen.already_tried'],
+          [WREN]: ['exploration.listen.already_tried'],
+        }),
+      }),
+    );
+    const listen = find(doorEntries(ctx, 'north', CLOSED), 'Listen at door');
+    expect(listen).toMatchObject({
+      disabled: true,
+      disabledReason: 'Brenna and Wren have already listened at this door.',
+    });
+  });
+
+  it('says everyone listened when every living member did', () => {
+    const { ctx } = context(
+      'referee',
+      withNorthDoor({ listen_rejections: memberMap(allBut('exploration.listen.already_tried')) }),
+    );
+    expect(find(doorEntries(ctx, 'north', CLOSED), 'Listen at door')).toMatchObject({
+      disabled: true,
+      disabledReason: 'Everyone has already listened at this door.',
+    });
+  });
+
+  it('puts the dark before an attempt already made', () => {
+    const { ctx } = context(
+      'player',
+      withNorthDoor({
+        listen_rejections: memberMap({
+          [BRENNA]: ['exploration.action.requires_light'],
+          [WREN]: ['exploration.listen.already_tried'],
+        }),
+      }),
+    );
+    expect(find(doorEntries(ctx, 'north', CLOSED), 'Listen at door')).toMatchObject({
+      disabledReason: "It's too dark for Brenna to listen. Wren has already listened at this door.",
+    });
+  });
+
+  it('offers Pick lock to a thief whose entry is empty, with no thief skill test of the browser’s own', () => {
+    const { ctx } = context(
+      'player',
+      withNorthDoor({
+        pick_lock_rejections: memberMap({ [BRENNA]: ['exploration.lock.not_a_thief'] }),
+      }),
+    );
+    expect(doorEntries(ctx, 'north', CLOSED).map(entryLabel)).toContain('Pick lock: Wren');
+  });
+
+  it('says a thief cannot try a lock again, and names no one who could never pick one', () => {
+    const { ctx } = context(
+      'player',
+      withNorthDoor({
+        pick_lock_rejections: memberMap({
+          [BRENNA]: ['exploration.lock.not_a_thief'],
+          [WREN]: ['exploration.lock.locked_out'],
+        }),
+      }),
+    );
+    expect(find(doorEntries(ctx, 'north', CLOSED), 'Pick lock')).toMatchObject({
+      disabled: true,
+      disabledReason: "Wren can't try this lock again until they gain a level.",
+    });
+  });
+
+  it('leaves Pick lock out when the viewer controls no one who could pick a lock', () => {
+    const { ctx } = context(
+      'player',
+      withNorthDoor({ pick_lock_rejections: memberMap(allBut('exploration.lock.not_a_thief', [OSRIC])) }),
+    );
+    // Sam controls Brenna and Wren only, and both are refused for a reason that is not a reason.
+    const labels = doorEntries(ctx, 'north', CLOSED).map(entryLabel);
+    expect(labels.some((label) => label.startsWith('Pick lock'))).toBe(false);
+  });
+
+  it('leaves Pick lock out once bxapi says the door has no lock', () => {
+    const { ctx } = context(
+      'player',
+      withNorthDoor({
+        pick_lock_rejections: memberMap({
+          [BRENNA]: ['exploration.lock.not_a_thief'],
+          [WREN]: ['exploration.lock.not_locked'],
+        }),
+      }),
+    );
+    const labels = doorEntries(ctx, 'north', CLOSED).map(entryLabel);
+    expect(labels.some((label) => label.startsWith('Pick lock'))).toBe(false);
+  });
+
+  it('offers every living member the viewer controls at a door of a stored game, and the thieves for Pick lock', () => {
+    const { ctx } = context('player', withNorthDoor({ listen_rejections: {}, pick_lock_rejections: {} }));
+    const labels = doorEntries(ctx, 'north', CLOSED).map(entryLabel);
+    expect(labels).toContain('Pick lock: Wren');
+    const listen = find(doorEntries(ctx, 'north', CLOSED), 'Listen at door');
+    expect(listen?.type === 'submenu' && listen.items.map(entryLabel)).toEqual(['Brenna', 'Wren']);
+  });
+
+  it('never reads what the lore remembers to decide who is offered', () => {
+    const { ctx } = context('player', withNorthDoor({ listen_rejections: memberMap({}) }));
+    // The lore says Wren failed a pick, and its line says so, but bxapi's map decides she is still offered.
+    const lore = { pickFailed: [WREN] };
+    const entries = doorEntries(ctx, 'north', CLOSED, lore);
+    expect(find(entries, 'Pick lock: Wren')).toBeDefined();
+    expect(entries.map(entryLabel)).toContain("Wren couldn't pick the lock.");
+    const listen = find(entries, 'Listen at door');
+    expect(listen?.type === 'submenu' && listen.items.map(entryLabel)).toEqual(['Brenna', 'Wren']);
+  });
+});
+
+describe('a door with a trap the party knows', () => {
+  it('reads the trap from the edge, and none from an edge without the field', () => {
+    const { ctx } = context('player', withNorthDoor({ trap_state: 'found' }));
+    expect(doorsHere(ctx.view)).toEqual([{ direction: 'north', open: false, wedged: false, trap: 'found' }]);
+    expect(doorTrap({ trap_state: 'sprung' })).toBe('sprung');
+    expect(doorTrap({ trap_state: 'removed' })).toBeNull();
+    expect(doorTrap({})).toBeNull();
+    expect(doorTrap(null)).toBeNull();
+  });
+
+  it('says "Open anyway" while the trap is found, and "Open door" once it has gone off', () => {
+    const found = context('player', withNorthDoor({ trap_state: 'found' })).ctx;
+    const open = find(doorEntries(found, 'north', CLOSED), 'Open anyway');
+    expect(open).toMatchObject({ icon: 'door-open' });
+    expect(find(doorEntries(found, 'north', CLOSED), 'Open door')).toBeUndefined();
+    const sprung = context('player', withNorthDoor({ trap_state: 'sprung' })).ctx;
+    expect(find(doorEntries(sprung, 'north', CLOSED), 'Open door')).toBeDefined();
+    const none = context('player', withNorthDoor({})).ctx;
+    expect(find(doorEntries(none, 'north', CLOSED), 'Open door')).toBeDefined();
+  });
+
+  it('sends the same command for "Open anyway"', () => {
+    const { ctx, run } = context('player', withNorthDoor({ trap_state: 'found' }));
+    select(doorEntries(ctx, 'north', CLOSED), 'Open anyway');
+    expect(run).toHaveBeenCalledWith({ command_type: 'open_door', direction: 'north' });
+  });
+});
+
+describe('searchEntries, from the view’s search rejections', () => {
+  /** `search_rejections` where each member has the codes given for each kind. */
+  function searchMap(codes: Record<string, Record<string, string[]>>) {
+    return (snapshot: Snapshot) => {
+      const { view } = partyCell(snapshot);
+      view.search_rejections = Object.fromEntries(
+        PARTY_IDS.map((id) => [
+          id,
+          Object.fromEntries(
+            ['secret_doors', 'room_traps', 'construction'].map((kind) => [
+              kind,
+              (codes[id]?.[kind] ?? []).map(rejection),
+            ]),
+          ),
+        ]),
+      );
+    };
+  }
+
+  it('leaves out a member who already searched for that kind only', () => {
+    const { ctx } = context(
+      'player',
+      searchMap({ [BRENNA]: { secret_doors: ['exploration.search.already_tried'] } }),
+    );
+    const entries = searchEntries(ctx);
+    const secret = entries[0];
+    const traps = entries[1];
+    expect(secret?.type === 'submenu' && secret.items.map(entryLabel)).toEqual(['Wren', 'Osric', 'Tamsin']);
+    expect(traps?.type === 'submenu' && traps.items.map(entryLabel)).toEqual([
+      'Brenna',
+      'Wren',
+      'Osric',
+      'Tamsin',
+    ]);
+  });
+
+  it('keeps a kind nobody can search, disabled, with the reason', () => {
+    const everyone = Object.fromEntries(
+      PARTY_IDS.map((id) => [id, { secret_doors: ['exploration.search.already_tried'] }]),
+    );
+    const { ctx } = context('player', searchMap(everyone));
+    const entries = searchEntries(ctx);
+    expect(entries.map(entryLabel)).toEqual([
+      'Search for secret doors',
+      'Search for room traps',
+      'Search for construction tricks',
+    ]);
+    expect(entries[0]).toMatchObject({
+      disabled: true,
+      disabledReason: 'Everyone has already searched here for secret doors.',
+    });
+    expect(entries[1]).not.toHaveProperty('disabled');
+  });
+
+  it('names the dark before the search already made, as the maintainer’s dwarf example does', () => {
+    const { ctx } = context(
+      'player',
+      searchMap({
+        [BRENNA]: { secret_doors: ['exploration.action.requires_light'] },
+        [WREN]: { secret_doors: ['exploration.action.requires_light'] },
+        [OSRIC]: { secret_doors: ['exploration.action.requires_light'] },
+        [TAMSIN]: { secret_doors: ['exploration.search.already_tried'] },
+      }),
+    );
+    expect(searchEntries(ctx)[0]).toMatchObject({
+      disabledReason:
+        "It's too dark for Brenna, Wren, and Osric to search. Tamsin has already searched here for secret doors.",
+    });
+  });
+
+  it('lists every living member when the view has no search rejections, as a stored game does', () => {
+    const { ctx } = context('player', (snapshot) => {
+      const { view } = partyCell(snapshot);
+      view.search_rejections = {};
+    });
+    const first = searchEntries(ctx)[0];
+    expect(first?.type === 'submenu' && first.items).toHaveLength(4);
+  });
+});
+
+describe('cacheMoreEntries, from the treasure’s rejection maps', () => {
+  /** A treasure the party found a trap on, with `fields` on top, and the cache `context` finds for it. */
+  function trapped(fields: { inspect?: Record<string, string[]>; remove?: Record<string, string[]> }) {
+    return context('player', (snapshot) => {
+      addFeatureAtParty(snapshot, {
+        id: 'feature:chest',
+        description: 'An iron-bound chest.',
+        trap_state: fields.remove ? 'found' : null,
+        inspect_rejections: memberMap(fields.inspect ?? {}),
+        remove_trap_rejections: memberMap(fields.remove ?? {}),
+      });
+    });
+  }
+
+  function cacheOf(ctx: ActionContext) {
+    const cache = ctx.here?.caches.find((entry) => entry.id === 'feature:chest');
+    if (!cache) throw new Error('The treasure is not here.');
+    return cache;
+  }
+
+  it('offers Check for traps to the thief whose entry is empty', () => {
+    const { ctx } = trapped({ inspect: { [BRENNA]: ['exploration.trap.not_a_thief'] } });
+    expect(cacheMoreEntries(ctx, cacheOf(ctx)).map(entryLabel)).toContain('Check for traps: Wren');
+  });
+
+  it('keeps Check for traps, disabled, when the thief already checked', () => {
+    const { ctx } = trapped({
+      inspect: { [BRENNA]: ['exploration.trap.not_a_thief'], [WREN]: ['exploration.search.already_tried'] },
+    });
+    expect(find(cacheMoreEntries(ctx, cacheOf(ctx)), 'Check for traps')).toMatchObject({
+      disabled: true,
+      disabledReason: 'Wren has already checked this treasure for traps.',
+    });
+  });
+
+  it('keeps Disarm trap, disabled, when the thief already tried', () => {
+    const { ctx } = trapped({
+      remove: { [BRENNA]: ['exploration.trap.not_a_thief'], [WREN]: ['exploration.search.already_tried'] },
+    });
+    expect(find(cacheMoreEntries(ctx, cacheOf(ctx)), 'Disarm trap')).toMatchObject({
+      disabled: true,
+      disabledReason: 'Wren has already tried to disarm this trap.',
+    });
+  });
+
+  it('offers Disarm trap to a thief whose entry is empty', () => {
+    const { ctx, run } = trapped({ remove: { [BRENNA]: ['exploration.trap.not_a_thief'] } });
+    select(cacheMoreEntries(ctx, cacheOf(ctx)), 'Disarm trap: Wren');
+    expect(run).toHaveBeenCalledWith(
+      { command_type: 'remove_treasure_trap', feature_id: 'feature:chest', character_id: WREN },
+      undefined,
+    );
   });
 });

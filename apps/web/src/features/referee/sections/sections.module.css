@@ -34,6 +34,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * The adventure's author writes guidance, descriptions, and narrative with line breaks, and these blocks keep them.
+ * Text the client words has none, so the rule doesn't change it.
+ */
+.prose,
+.description,
+.guidance,
+.quote {
+  white-space: pre-line;
+}
+
 .prose {
   margin: 0;
   color: var(--color-text);

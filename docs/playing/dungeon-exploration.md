@@ -35,8 +35,8 @@ Dungeon actions advance the game clock in the top bar. A lit torch or lantern bu
 
 | Action | Shortcut | What it does |
 | --- | --- | --- |
-| **Search** | `S` | Choose secret doors, room traps, or construction tricks, then pick the character who searches. |
-| **Listen** | `L` | Listen for sound behind a closed door adjacent to the party's square (works on any side of your square, regardless of facing). |
+| **Search** | `S` | Choose secret doors, room traps, or construction tricks, then pick the character who searches. The list leaves out a character who already searched here for that kind, and a character who can't see or can't act. A kind that no character can search stays in the menu, unavailable, with the reason. |
+| **Listen** | `L` | Listen for sound behind a closed door adjacent to the party's square (works on any side of your square, regardless of facing). The list leaves out a character who already listened at that door, and a character who can't see or can't act. When no character can listen, the button is unavailable and says who already did. |
 | **Light** | `T` | Light a torch or lantern, set fire to dropped oil, or put out a character's light. |
 | **Rest** | `Z` | Rest for one turn, a night, or a full day inside the dungeon. |
 | **Treasure** / **Dropped goods** | `G` | Appears when treasure or dropped goods are in reach. |
@@ -52,9 +52,11 @@ Stand next to a door and click it on the map, right-click it, or open the **Door
 
 - **Open door** or **Close door** for unlocked, unstuck doors.
 - **Force door** to have a party member shoulder a stuck door (each member's `X in 6` chance is listed).
-- **Pick lock** to have a thief attempt a locked door with thieves' tools.
-- **Listen at door** to spend a turn listening for monsters beyond.
+- **Pick lock** to have a thief attempt a locked door with thieves' tools. It stays on every closed door until the party learns the door isn't locked, because the game doesn't say whether a door has a lock. A thief who tries a door with no lock is told so. A thief who failed to pick a lock can't try it again until they gain a level, and the entry says so.
+- **Listen at door** to spend a turn listening for monsters beyond. A character who already listened at this door isn't listed.
 - **Wedge shut with a spike** or **Wedge open with a spike** using iron spikes.
+
+A door the party knows belongs to a trapped room shows a trap mark on its line, **Trapped** or **Trap sprung** in its row, and a line in its tooltip. The game doesn't say which side of the door is trapped, so the mark sits on the door itself. While the trap hasn't gone off, **Open door** reads **Open anyway**. When the room's own **Trapped** or **Trap sprung** badge already shows the same state, the door's row leaves its badge out.
 
 ### Treasure and traps
 

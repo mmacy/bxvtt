@@ -148,6 +148,7 @@ describe('gated ways', () => {
       secret: false,
       discovered: null,
       gated: true,
+      trap: null,
     };
     const target = (map: LevelMap) =>
       describeTarget(
@@ -161,5 +162,46 @@ describe('gated ways', () => {
         map,
       );
     expect(target(refereeMap)?.lines).toEqual(['Closed, opens only when its condition is met.']);
+  });
+});
+
+describe('a trapped door', () => {
+  const door = (trap: 'found' | 'sprung' | null) => ({
+    open: false,
+    wedged: false,
+    locked: true,
+    unlocked: false,
+    stuck: null,
+    secret: null,
+    discovered: null,
+    gated: null,
+    trap,
+  });
+  const describeDoor = (trap: 'found' | 'sprung' | null) =>
+    describeTarget(
+      {
+        kind: 'edge',
+        edge: { key: '0,0:north', x: 0, y: 0, side: 'north', kind: 'door', door: door(trap) },
+        cell: { x: 0, y: 0 },
+        side: 'north',
+        direction: 'north',
+      },
+      playerMap,
+    );
+
+  it("adds the trap's state after the door's own, before where it lies, and nothing about what it does", () => {
+    expect(describeDoor('found')).toEqual({
+      title: 'Door',
+      lines: ['Closed, locked.', 'Trapped', 'To the north of the party.'],
+    });
+    expect(describeDoor('sprung')?.lines).toEqual([
+      'Closed, locked.',
+      'Trap sprung',
+      'To the north of the party.',
+    ]);
+  });
+
+  it('adds no line for a door with no known trap', () => {
+    expect(describeDoor(null)?.lines).toEqual(['Closed, locked.', 'To the north of the party.']);
   });
 });

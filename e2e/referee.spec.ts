@@ -75,6 +75,11 @@ test.describe('referee tools', () => {
     const { ruth, sam, tableId } = await bellTable(crew);
     const now = await openRefereeSection(ruth.page, 'now');
     await expect(now).toContainText('A flight of worn steps');
+    // The level's guidance keeps the line breaks its author wrote.
+    await expect(now.getByText(/^The undercroft belongs to two small factions/)).toHaveCSS(
+      'white-space',
+      'pre-line',
+    );
     // The wandering monster table has one row per entry, with its range of rolls (R-519).
     await expect(now.getByRole('row', { name: '1 to 3 Giant rats 1d6' })).toBeVisible();
     await expect(now.getByRole('row').filter({ hasText: 'Giant rats' })).toHaveCount(1);

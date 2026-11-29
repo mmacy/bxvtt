@@ -562,6 +562,9 @@ export function ScenePanel() {
                 doorLore[doorLoreKey(key, x, y, door.direction)],
               );
               const known = entries.length > 1 && entries[1]?.type === 'label' ? entries[1].label : null;
+              // The header's badge shows the room's trap, so the door's row shows the same state only once.
+              const trap =
+                door.trap !== null && door.trap !== here.roomTrap ? treasureTrapBadge(door.trap) : null;
               return (
                 <Row
                   key={door.direction}
@@ -570,16 +573,23 @@ export function ScenePanel() {
                     <Actions entries={entries.filter((entry) => entry.type !== 'label')} label="Door" />
                   }
                 >
-                  <span>
-                    A door to the {name} is{' '}
-                    {door.open
-                      ? door.wedged
-                        ? 'wedged open'
-                        : 'open'
-                      : door.wedged
-                        ? 'wedged shut'
-                        : 'closed'}
-                    .
+                  <span className={styles.sceneLine}>
+                    <span>
+                      A door to the {name} is{' '}
+                      {door.open
+                        ? door.wedged
+                          ? 'wedged open'
+                          : 'open'
+                        : door.wedged
+                          ? 'wedged shut'
+                          : 'closed'}
+                      .
+                    </span>
+                    {trap && (
+                      <Badge tone={trap.tone} icon={trap.icon}>
+                        {trap.label}
+                      </Badge>
+                    )}
                   </span>
                   {known && <span className={styles.sceneSub}>{known}</span>}
                 </Row>
