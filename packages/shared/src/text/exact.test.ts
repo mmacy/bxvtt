@@ -220,6 +220,16 @@ describe('rejections', () => {
     ],
     ['items.scroll.no_such_spell', { spell: 'sleep' }, "That scroll doesn't contain Sleep."],
     [
+      'items.scroll.unknown_spell',
+      { item: 'magic-item-0001', character: 'character-0003' },
+      "No one can cast the spell on a potion, so Wren can't read it.",
+    ],
+    [
+      'items.scroll.unknown_spell',
+      { item: 'magic-item-0001' },
+      "No one can cast the spell on a potion, so it can't be read.",
+    ],
+    [
       'town.healing.no_effect',
       { item: 'cure_disease', character: 'character-0001' },
       "Brenna doesn't need cure disease right now.",

@@ -345,6 +345,14 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     'This character already wears a ring on each hand. Take one off before putting on {item|item}.',
   'items.scroll.no_such_spell': "That scroll doesn't contain {spell|spell}.",
   'items.scroll.spent': '{item|itemcap} has no spells left.',
+  // The scroll's spell is one the game doesn't have, or one no class can cast, such as a spell for a custom class.
+  'items.scroll.unknown_spell': [
+    {
+      when: ['character'],
+      text: "No one can cast the spell on {item|item}, so {character|member} can't read it.",
+    },
+    { text: "No one can cast the spell on {item|item}, so it can't be read." },
+  ],
   'items.scroll.wrong_caster': [
     {
       when: ['character'],
@@ -556,6 +564,7 @@ export const DECLARATION_CODES: ReadonlySet<string> = new Set([
   'combat.attack.out_of_range',
   'combat.attack.out_of_reach',
   'exploration.item.not_carried',
+  'items.scroll.unknown_spell',
   'items.scroll.wrong_caster',
   'items.use.not_usable',
   'items.use.target_not_allowed',

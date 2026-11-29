@@ -93,7 +93,13 @@ describe('buildPlayerLevel', () => {
     const view = structuredClone(game.view);
     const level = view.explored[0];
     if (!level) throw new Error('No explored level.');
-    level.edges['14,22:north'] = { kind: 'door', door_open: false, door_wedged: false };
+    level.edges['14,22:north'] = {
+      kind: 'door',
+      door_open: false,
+      door_wedged: false,
+      listen_rejections: {},
+      pick_lock_rejections: {},
+    };
     const map = buildPlayerLevel(view, 'priory:1', { 'priory:1:14,22:north': { locked: true } });
     const door = map?.edges.find((edge) => edge.key === '14,22:north')?.door;
     expect(door?.locked).toBe(true);

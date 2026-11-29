@@ -26,9 +26,13 @@ export const SERVER_VERSION = (
  * (`GET /v1/ability-rolls/{roll_id}/adjustment-limits`), which drive the wizard's trade step. Since osrlib 2.12,
  * the player view states which usages of a spell take a cell or a creature (`spell_modes`), a scroll's spells, the
  * temple's answer for each member and usage, and why the party can't evade (`evade_rejections`), which the client
- * reads in place of its own guesses.
+ * reads in place of its own guesses. Since osrlib 2.14, the player view states which members the session would
+ * refuse a listen, a search, a lock pick, an inspection, and a trap removal (the `*_rejections` maps), which group
+ * of an encounter is pursuing the party (`pursuing`), and whether an attack was made on a retreating defender
+ * (`AttackRolledEvent.defender_retreating`), and a scroll of a spell that nobody can cast is refused with
+ * `items.scroll.unknown_spell` in place of a server error.
  */
-export const MIN_ENGINE_VERSION = '2.12.0';
+export const MIN_ENGINE_VERSION = '2.14.0';
 
 /**
  * Whether a dotted numeric version, such as `2.10.0`, is at least another. Missing parts count as zero, so `2.8`

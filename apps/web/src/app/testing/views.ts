@@ -58,6 +58,7 @@ export function playerView(fields: Partial<PlayerView> = {}): PlayerView {
     journal: [],
     quests: [],
     encounter: null,
+    search_rejections: {},
     ...fields,
   };
 }
@@ -83,6 +84,8 @@ export function mapFeature(fields: Partial<MapFeatureView> & Pick<MapFeatureView
     area_id: null,
     trap_state: null,
     emptied: false,
+    inspect_rejections: {},
+    remove_trap_rejections: {},
     ...fields,
   };
 }
