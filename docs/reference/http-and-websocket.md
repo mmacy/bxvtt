@@ -251,7 +251,7 @@ Every HTTP error returns an RFC 9457 `application/problem+json` object containin
 - **410:** `game_missing` (`bxapi` no longer has the table's game; see [A game that can't be loaded](#a-game-that-cant-be-loaded))
 - **413:** `content_too_large`
 - **415:** `unsupported_media_type`
-- **422:** `validation_error` (includes `errors`), `unknown_command`, `content_invalid`, `character_invalid` (includes `rejections` or `field`/`index`/`id`), `party_invalid`
+- **422:** `validation_error` (includes `errors`), `unknown_command`, `content_invalid` (when `bxapi` refuses an adventure that a referee checks, uploads, or starts a game from, or a save that a referee restores, `detail` says who fixes the file, and `engine_detail` holds `bxapi`'s own message, cut to 1,000 characters; an invalid `AdventureValidation` carries the same two members), `character_invalid` (includes `rejections` or `field`/`index`/`id`), `party_invalid`
 - **429:** `rate_limited` (with `Retry-After`)
 - **500:** `internal_error`
 - **502:** `bxapi_error`, `save_unreadable` (`bxapi` can't read the save to restore, because its rules engine was updated after the save was made), `invalid_response` (synthesized by SDK when a 2xx body is not JSON)

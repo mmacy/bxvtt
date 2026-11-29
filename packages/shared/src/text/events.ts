@@ -301,6 +301,26 @@ function attackWeapon(attackName: string, attackerId: string, ctx: TextContext):
   return ` with its ${name}`;
 }
 
+/**
+ * The opening of an attack line on a retreating defender: "As Goblin 2 turns to run" for a monster or an NPC, and
+ * "As Tinks turns to retreat" for a party member. A defender named by its label reads with "the": "As the ogre".
+ */
+function retreatClause(defender: string, member: boolean): string {
+  const name = defender.replace(/^(?:a|an)\s+/i, 'the ');
+  return `As ${name} turns to ${member ? 'retreat' : 'run'}`;
+}
+
+/**
+ * The pronoun for a defender already named in the line: "it" for a monster known by a common label, such as a
+ * goblin, and "them" for a party member, an NPC adventurer, or a monster with a proper name.
+ */
+function defenderPronoun(defenderId: string, ctx: TextContext): string {
+  if (isParty(defenderId, ctx) || idKind(defenderId) === 'npc') return 'them';
+  const known = ctx.monsters[defenderId];
+  if (known?.name || (known && isProperLabel(known.label))) return 'them';
+  return 'it';
+}
+
 function rollDetail(event: {
   code: string;
   roll?: number | null;
@@ -360,6 +380,24 @@ function foundReference(reference: string, ctx: TextContext): string {
     default:
       return prettifyId(reference);
   }
+}
+
+/**
+ * Which trap sprang, for the detail line. Since osrlib 2.12, `feature_id` is the handle of the treasure cache whose
+ * trap it is, and `null` for a room trap. A room trap reads by the name of its area, which the player view states.
+ * A cache's trap reads by its authored id, which the player view never shows, so only the referee sees it. An event
+ * stored before 2.12 has no `feature_id`, so both kinds read by the words of the id in `trap_ref`, as before.
+ */
+function sprungTrapDetail(
+  event: { trap_ref: string; feature_id?: string | null },
+  ctx: TextContext,
+): Pick<Parts, 'detail' | 'refereeDetail'> {
+  const [dungeonId, level, place] = event.trap_ref.split(':');
+  if (!place) return {};
+  if (typeof event.feature_id === 'string') return { refereeDetail: `Trap: ${prettifyId(place)}.` };
+  if (event.feature_id === null)
+    return { detail: `Trap: ${areaName(place, ctx, dungeonId, Number(level))}.` };
+  return { detail: `Trap: ${prettifyId(place)}.` };
 }
 
 function effectTarget(targetRef: string, ctx: TextContext): string {
@@ -509,10 +547,16 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           : `${attacker} strikes the helpless ${defender.replace(/^(?:a|an|the)\s+/i, '')}${weapon}.`;
         return { text, detail, category: 'battle', tone: byParty ? 'good' : 'bad', icon: 'sword', ids };
       }
+      // osrlib 2.14 marks an attack on a defender that turned away, such as a monster group that broke and ran.
+      // The line opens with the moment of the blow and names the defender again with a pronoun. An event stored
+      // before 2.14 has no field and reads as before.
+      const retreating = event.defender_retreating === true;
+      const opening = retreating ? `${retreatClause(defender, targetIsParty)}, ` : '';
+      const object = retreating ? defenderPronoun(event.defender_id, ctx) : defender;
       if (event.code === 'combat.attack.hit') {
         const verb = event.back_stab ? 'back-stabs' : 'hits';
         return {
-          text: `${attacker} ${verb} ${defender}${weapon}.`,
+          text: `${opening}${attacker} ${verb} ${object}${weapon}.`,
           detail,
           category: 'battle',
           tone: byParty ? 'good' : targetIsParty ? 'bad' : 'neutral',
@@ -520,9 +564,9 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           ids,
         };
       }
-      const target = event.back_stab ? `a back-stab on ${defender}` : defender;
+      const target = event.back_stab ? `a back-stab on ${object}` : object;
       return {
-        text: `${attacker} misses ${target}${weapon}.`,
+        text: `${opening}${attacker} misses ${target}${weapon}.`,
         detail,
         category: 'battle',
         tone: 'neutral',
@@ -1218,14 +1262,12 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     }
     case 'trap': {
       const who = event.character_id ? memberName(event.character_id, ctx) : undefined;
-      const parts = event.trap_ref.split(':');
-      const place = parts.length === 3 && parts[2] ? parts[2] : undefined;
       const ids = [event.character_id];
       switch (event.code) {
         case 'exploration.trap.sprung':
           return {
             text: who ? `A trap springs on ${who}.` : 'A trap springs.',
-            detail: place ? `Trap: ${prettifyId(place)}.` : undefined,
+            ...sprungTrapDetail(event, ctx),
             category: 'exploration',
             tone: 'danger',
             icon: 'trap',

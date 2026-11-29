@@ -270,6 +270,79 @@ export function toApiError(error: unknown, options: { passNotFound?: boolean } =
   return error;
 }
 
+/** The most characters of bxapi's message that a refused document's problem keeps in `engine_detail`. */
+export const ENGINE_DETAIL_MAX_CHARS = 1000;
+
+/**
+ * What the server tells a referee when the game service refuses a document, by the kind of document. Each says who
+ * fixes the file: the adventure's author, or the server host for a save or an adventure that came with the server.
+ */
+export const REFUSED_DOCUMENT = {
+  /** An adventure file that a referee checks or uploads. */
+  adventureFile:
+    'The game service found a problem in this adventure file. Fix it in the editor that made it, or ask its author for a corrected copy.',
+  /** A game that starts from an adventure a referee uploaded. */
+  uploadedAdventure:
+    "The game service can't load this adventure, so the game can't start. Ask the adventure's author for a copy that works with this server, or choose another adventure.",
+  /** A game that starts from an adventure that came with the server. */
+  serverAdventure:
+    "The game service can't load this adventure, so the game can't start. Ask the server host to update bxvtt, or choose another adventure.",
+  /** A save that a referee restores. */
+  save: "The game service can't load this save. Restore another save, or ask the server host to check that the game service is up to date.",
+} as const;
+
+/**
+ * bxapi's message for a refused document, cut to {@link ENGINE_DETAIL_MAX_CHARS} characters, for the
+ * `engine_detail` member of a `content_invalid` problem.
+ *
+ * @param detail - bxapi's `detail`.
+ */
+export function engineDetail(detail: string): string {
+  return detail.length > ENGINE_DETAIL_MAX_CHARS
+    ? `${detail.slice(0, ENGINE_DETAIL_MAX_CHARS - 1)}…`
+    : detail;
+}
+
+/**
+ * Converts a bxapi failure on a route that loads a document, such as an adventure or a save. A `content_invalid`
+ * from bxapi becomes a `content_invalid` whose `detail` is `sentence` and whose `engine_detail` is bxapi's own
+ * message, so the browser never shows the engine's text as the main message. Any other failure converts as
+ * {@link toApiError} does.
+ *
+ * @param error - The error from a {@link BxapiClient} call.
+ * @param sentence - What the referee reads, from {@link REFUSED_DOCUMENT}.
+ * @param options - Whether to pass `not_found` through.
+ */
+export function toDocumentError(
+  error: unknown,
+  sentence: string,
+  options: { passNotFound?: boolean } = {},
+): unknown {
+  if (error instanceof BxapiProblem && error.code === 'content_invalid') {
+    return new ApiError('content_invalid', sentence, { engine_detail: engineDetail(error.body.detail) });
+  }
+  return toApiError(error, options);
+}
+
+/**
+ * Runs a bxapi call that loads a document and converts its failures with {@link toDocumentError}.
+ *
+ * @param fn - The call.
+ * @param sentence - What the referee reads when bxapi refuses the document.
+ * @param options - Whether to pass `not_found` through.
+ */
+export async function callBxapiWithDocument<T>(
+  fn: () => Promise<T>,
+  sentence: string,
+  options: { passNotFound?: boolean } = {},
+): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    throw toDocumentError(error, sentence, options);
+  }
+}
+
 /**
  * Runs a bxapi call and converts its failures with {@link toApiError}.
  *

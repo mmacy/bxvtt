@@ -21,7 +21,16 @@ import {
   redactForPlayers,
   type IsMember,
 } from '@bxvtt/shared/protocol';
-import { BxapiProblem, BxapiUnreachable, callBxapi, isMissingSession, toApiError } from '../bxapi';
+import {
+  BxapiProblem,
+  BxapiUnreachable,
+  REFUSED_DOCUMENT,
+  callBxapi,
+  callBxapiWithDocument,
+  isMissingSession,
+  toApiError,
+  toDocumentError,
+} from '../bxapi';
 import type { Context } from '../context';
 import { str } from '../db';
 import { ApiError } from '../errors';
@@ -450,6 +459,12 @@ export class GameService {
         ruleset,
         ...(request.seed === undefined ? {} : { seed: request.seed }),
       });
+      // The game service can refuse an adventure it accepted before, such as after an update of its rules engine.
+      // The server host fixes an adventure that came with the server, and the author fixes an uploaded one.
+      const refused =
+        request.adventure_id.startsWith('sample:') || request.adventure_id.startsWith('builtin-')
+          ? REFUSED_DOCUMENT.serverAdventure
+          : REFUSED_DOCUMENT.uploadedAdventure;
       let session: SessionInfo;
       try {
         session = await this.ctx.bxapi.post<SessionInfo>('/v1/sessions', body(adventure.bxapiId));
@@ -459,13 +474,12 @@ export class GameService {
           error instanceof BxapiProblem &&
           error.code === 'not_found' &&
           error.body.resource === 'adventure';
-        if (!lostSample) throw toApiError(error, { passNotFound: true });
+        if (!lostSample) throw toDocumentError(error, refused, { passNotFound: true });
         adventure = await this.ctx.adventures.resolve(tableId, request.adventure_id, true);
-        session = await callBxapi(
+        session = await callBxapiWithDocument(
           () => this.ctx.bxapi.post<SessionInfo>('/v1/sessions', body(adventure.bxapiId)),
-          {
-            passNotFound: true,
-          },
+          refused,
+          { passNotFound: true },
         );
       }
       let view: PlayerView;

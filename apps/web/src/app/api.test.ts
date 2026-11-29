@@ -22,6 +22,32 @@ describe('describeProblem', () => {
     expect(generic).toEqual([]);
   });
 
+  it('titles a file the game service refused, and keeps its message apart from the server’s sentence', () => {
+    const refused = (extra: Record<string, unknown>) =>
+      describeProblem(
+        new BxvttProblemError({
+          type: 'about:blank',
+          title: 'Unprocessable Content',
+          status: 422,
+          code: 'content_invalid',
+          detail: "The game service can't load this save.",
+          ...extra,
+        }),
+      );
+    expect(refused({ engine_detail: 'save document failed validation: party.0.hp' })).toEqual({
+      code: 'content_invalid',
+      title: "The game service can't load this file",
+      detail: "The game service can't load this save.",
+      engineDetail: 'save document failed validation: party.0.hp',
+    });
+    // Another refused value, such as a treasure type letter, has no engine message and keeps its title.
+    expect(refused({})).toEqual({
+      code: 'content_invalid',
+      title: "That file isn't valid",
+      detail: "The game service can't load this save.",
+    });
+  });
+
   it('tells the player the server may be restarting when a proxy answers for it', () => {
     const message = describeProblem(
       new BxvttProblemError({

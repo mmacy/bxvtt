@@ -1064,6 +1064,42 @@ describe('trap events', () => {
     );
     expect(safe?.text).toBe("The trap doesn't go off.");
   });
+
+  it('names a sprung room trap by its area, and leaves a cache trap’s authored id to the referee', () => {
+    const named = emptyContext();
+    named.members['character-0001'] = { name: 'Brenna' };
+    named.areas['hollow:1:pit_room'] = 'The sunken hall';
+    const sprung = (fields: Record<string, unknown>) => {
+      const line = describeEvent(
+        {
+          event_type: 'trap',
+          code: 'exploration.trap.sprung',
+          visibility: 'player',
+          character_id: 'character-0001',
+          direction: null,
+          ...fields,
+        } as never,
+        named,
+      );
+      return [line.text, line.detail, line.refereeDetail];
+    };
+    expect(sprung({ trap_ref: 'hollow:1:pit_room', feature_id: null })).toEqual([
+      'A trap springs on Brenna.',
+      'Trap: The sunken hall.',
+      undefined,
+    ]);
+    expect(sprung({ trap_ref: 'hollow:1:iron_chest', feature_id: 'feature:3f2a' })).toEqual([
+      'A trap springs on Brenna.',
+      undefined,
+      'Trap: iron chest.',
+    ]);
+    // An event stored before osrlib 2.12 has no feature_id, and reads by the words of the id in trap_ref.
+    expect(sprung({ trap_ref: 'hollow:1:pit_room' })).toEqual([
+      'A trap springs on Brenna.',
+      'Trap: pit room.',
+      undefined,
+    ]);
+  });
 });
 
 describe('the event fields of osrlib 2.12, and the events stored before them', () => {

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { SaveInfo, SessionInfo } from '@bxvtt/shared/bxapi';
 import type { GameState, PlayerView, SaveEntry, User } from '@bxvtt/shared/protocol';
 import { CreateSaveRequest, LIMITS, RenameSaveRequest } from '@bxvtt/shared/protocol';
-import { BxapiProblem, callBxapi } from '../bxapi';
+import { BxapiProblem, REFUSED_DOCUMENT, callBxapi, callBxapiWithDocument } from '../bxapi';
 import type { Context } from '../context';
 import type { Row } from '../db';
 import { json, num, str, strOrNull } from '../db';
@@ -251,7 +251,7 @@ export class SaveService {
       await this.game.requireEngine();
       const save = this.row(tableId, saveId);
       const previous = this.ctx.tables.game(tableId);
-      const session = await callBxapi(async () => {
+      const session = await callBxapiWithDocument(async () => {
         try {
           return await this.ctx.bxapi.post<SessionInfo>(
             `/v1/saves/${encodeURIComponent(saveId)}/restore`,
@@ -268,7 +268,7 @@ export class SaveService {
           }
           throw error;
         }
-      });
+      }, REFUSED_DOCUMENT.save);
       let view: PlayerView;
       try {
         view = await callBxapi(() =>

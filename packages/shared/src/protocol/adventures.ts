@@ -46,11 +46,17 @@ export type AdventureDocument = z.infer<typeof AdventureDocument>;
 
 /**
  * Response of `POST /api/tables/{table_id}/adventures/validate`: bxapi's verdict. `valid: false` comes with
- * the `code` and `detail` that an upload would return.
+ * the `code` and `detail` that an upload would return. For `content_invalid`, `detail` says who fixes the file,
+ * and `engine_detail` holds the game service's own message, which names the field at fault.
  */
 export const AdventureValidation = z.union([
   z.object({ valid: z.literal(true), adventure: z.custom<AdventureInfo>() }),
-  z.object({ valid: z.literal(false), code: z.string(), detail: z.string() }),
+  z.object({
+    valid: z.literal(false),
+    code: z.string(),
+    detail: z.string(),
+    engine_detail: z.string().optional(),
+  }),
 ]);
 /** Response of `POST /api/tables/{table_id}/adventures/validate`. */
 export type AdventureValidation = z.infer<typeof AdventureValidation>;
