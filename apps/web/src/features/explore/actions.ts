@@ -201,7 +201,7 @@ export function doorEntries(
   if (known) entries.push({ type: 'label', label: known });
   if (!door.open && ctx.can('open_door')) {
     entries.push({
-      label: doorTrap(edge) === 'found' ? 'Open anyway' : 'Open door',
+      label: 'Open door',
       icon: 'door-open',
       onSelect: () => ctx.run({ command_type: 'open_door', ...base }),
     });

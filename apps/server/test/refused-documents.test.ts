@@ -118,6 +118,19 @@ describe('a document the game service refuses', () => {
     expect((await referee.client.getTable(tableId)).phase).toBe('lobby');
   });
 
+  it('keeps the game service’s own message when a character is what it refuses to start with', async () => {
+    const message = 'character document payload failed validation: 1 validation error for Character';
+    const stop = refuse(server, /^\/v1\/sessions$/, message);
+    try {
+      const problem = await problemOf(referee.client.startGame(tableId, { adventure_id: 'builtin-barrow' }));
+      expect(problem).toMatchObject({ status: 422, code: 'content_invalid', detail: message });
+      expect(problem.engine_detail).toBeUndefined();
+    } finally {
+      stop();
+    }
+    expect((await referee.client.getTable(tableId)).phase).toBe('lobby');
+  });
+
   it('names the server host for a save, and cuts a long engine message', async () => {
     await referee.client.startGame(tableId, { adventure_id: 'builtin-barrow', seed: 7 });
     const save = await referee.client.createSave(tableId, 'Before the barrow');

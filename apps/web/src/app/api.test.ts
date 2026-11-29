@@ -1,7 +1,9 @@
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import { PROBLEM_CODES } from '@bxvtt/shared/protocol';
 import { describe, expect, it } from 'vitest';
-import { describeProblem } from './api';
+import { toast } from '@/ui';
+import { toastStore } from '@/ui/components/toastStore';
+import { describeProblem, reportError } from './api';
 
 describe('describeProblem', () => {
   it('has its own words for every problem code', () => {
@@ -46,6 +48,34 @@ describe('describeProblem', () => {
       title: "That file isn't valid",
       detail: "The game service can't load this save.",
     });
+  });
+
+  it('words a toast for a refused file with the sentence alone, and keeps the title for another problem', () => {
+    const problem = (extra: Record<string, unknown>, detail: string) =>
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: 'Unprocessable Content',
+        status: 422,
+        code: 'content_invalid',
+        detail,
+        ...extra,
+      });
+    toast.clear();
+    reportError(
+      problem({ engine_detail: 'save document failed validation' }, "The game service can't load this save."),
+      {
+        title: "Couldn't restore the save",
+      },
+    );
+    const [refused] = toastStore.getSnapshot();
+    expect(refused?.title).toBe("Couldn't restore the save");
+    expect(refused?.description).toBe("The game service can't load this save.");
+    toast.clear();
+    reportError(problem({}, 'The dice expression is wrong.'), { title: "Couldn't restore the save" });
+    expect(toastStore.getSnapshot()[0]?.description).toBe(
+      "That file isn't valid. The dice expression is wrong.",
+    );
+    toast.clear();
   });
 
   it('tells the player the server may be restarting when a proxy answers for it', () => {

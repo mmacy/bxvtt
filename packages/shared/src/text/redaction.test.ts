@@ -77,6 +77,35 @@ function read(events: GameEvent[], player: boolean): Array<[string, string | und
 }
 
 describe('a player sees only the outcome of a monster’s roll', () => {
+  it('keeps the damage total and drops the dice from a monster’s damage, for the player alone', () => {
+    const [, damage] = goblinHits;
+    if (damage === undefined) throw new Error('no damage');
+    const player = redactForPlayers(
+      [damage],
+      ['character-0001 takes 3 damage from monster-0001.'],
+      memberTest([]),
+    );
+    expect(player.events[0]).toMatchObject({ amount: 3, rolls: [] });
+    expect(player.messages).toEqual(['character-0001 takes 3 damage from monster-0001.']);
+    expect(describeEvents(player.events, context())[0]).toMatchObject({
+      text: 'Flarg takes 3 damage from Goblin 1.',
+    });
+    expect(describeEvents(player.events, context())[0]?.detail).toBeUndefined();
+    expect(describeEvents([damage], context())[0]?.detail).toBe('Damage dice: 3.');
+    expect(damage).toHaveProperty('rolls', [3]);
+  });
+
+  it('keeps the dice of a member’s damage and of damage with no attacker', () => {
+    const [, damage] = goblinHits;
+    if (damage === undefined) throw new Error('no damage');
+    const memberDamage = { ...damage, target_id: 'monster-0001', attacker_id: 'character-0001' } as GameEvent;
+    const trapDamage = { ...damage, attacker_id: null } as unknown as GameEvent;
+    for (const event of [memberDamage, trapDamage]) {
+      const [line] = describeEvents(redactForPlayers([event], [''], memberTest([])).events, context());
+      expect(line?.detail).toBe('Damage dice: 3.');
+    }
+  });
+
   it('reads a monster’s attack', () => {
     expect(read(goblinHits, false)).toEqual([
       [
@@ -84,7 +113,7 @@ describe('a player sees only the outcome of a monster’s roll', () => {
         'Rolled 14 +1 = 15, needed 13 against armour class 6. Damage dice: 3.',
       ],
     ]);
-    expect(read(goblinHits, true)).toEqual([['Goblin 1 hits Flarg for 3 damage.', 'Damage dice: 3.']]);
+    expect(read(goblinHits, true)).toEqual([['Goblin 1 hits Flarg for 3 damage.', undefined]]);
   });
 
   it('reads a member’s attack on a monster', () => {
@@ -118,7 +147,63 @@ describe('a player sees only the outcome of a monster’s roll', () => {
     } as unknown as GameEvent;
     const player = redactForPlayers([defeat], ['monster-0001 (doppelganger) is slain.'], memberTest([]));
     expect(player.events[0]).not.toHaveProperty('xp');
+    expect(player.events[0]).not.toHaveProperty('template_id');
     expect(player.messages).toEqual(['monster-0001 is slain.']);
+    // The referee's copy keeps both, and the line reads from the names the player's context already has.
+    expect(defeat).toHaveProperty('template_id', 'doppelganger');
+    expect(describeEvents(player.events, context())[0]?.text).toBe('The party defeats a goblin.');
+    expect(describeEvents([defeat], context())[0]?.text).toBe(
+      'The party defeats a goblin, worth 125 experience points.',
+    );
+  });
+
+  it('reads a defeat the same without the template, by the names the player has', () => {
+    const defeats = ['monster-0001', 'monster-0002'].map(
+      (monster_id) =>
+        ({
+          event_type: 'monster_defeated',
+          code: 'battle.monster.defeated',
+          visibility: 'player',
+          monster_id,
+          template_id: 'goblin',
+          outcome: 'slain',
+          xp: 5,
+        }) as unknown as GameEvent,
+    );
+    const ctx = context();
+    ctx.monsters['monster-0002'] = { label: 'goblin', labelPlural: 'goblins', tableName: 'Goblin 2' };
+    const player = redactForPlayers(defeats, ['', ''], memberTest([])).events;
+    expect(describeEvents(player, ctx).map((line) => line.text)).toEqual(['The party defeats 2 goblins.']);
+    expect(describeEvents(defeats, ctx).map((line) => line.text)).toEqual([
+      'The party defeats 2 goblins, worth 10 experience points.',
+    ]);
+  });
+
+  it('leaves the turning table’s column out of a turning attempt, and keeps the kind the text names', () => {
+    const turn = {
+      event_type: 'undead_turned',
+      code: 'magic.turning.turned',
+      visibility: 'player',
+      caster_id: 'character-0001',
+      roll: 9,
+      hd_pool: 4,
+      types: [
+        { template_id: 'skeleton', column: '1', outcome: 'turn', threshold: 7 },
+        { template_id: 'ghoul', column: null, outcome: 'fail', threshold: null },
+      ],
+      affected_ids: [],
+    } as unknown as GameEvent;
+    const player = redactForPlayers([turn], ['x'], memberTest([]));
+    const kinds = (player.events[0] as unknown as { types: object[] }).types;
+    for (const kind of kinds) expect(kind).not.toHaveProperty('column');
+    expect(kinds[0]).toMatchObject({ template_id: 'skeleton', outcome: 'turn', threshold: 7 });
+    expect(player.messages).toEqual([
+      'character-0001 presents the holy symbol (rolled 9, 4 HD affected): the undead are turned.',
+    ]);
+    expect(describeEvents(player.events, context())[0]?.detail).toBe(
+      describeEvents([turn], context())[0]?.detail,
+    );
+    expect(turn).toMatchObject({ types: [{ column: '1' }, { column: null }] });
   });
 
   it('reads a monster’s saving throw', () => {
@@ -137,5 +222,61 @@ describe('a player sees only the outcome of a monster’s roll', () => {
     expect(player.events[0]).not.toHaveProperty('roll');
     expect(player.events[0]).not.toHaveProperty('required');
     expect(goblinHits[0]).toHaveProperty('roll', 14);
+  });
+});
+
+describe('a player’s copy of a trap event', () => {
+  const trap = (fields: Record<string, unknown>) =>
+    ({
+      event_type: 'trap',
+      code: 'exploration.trap.sprung',
+      visibility: 'player',
+      character_id: 'character-0001',
+      direction: null,
+      ...fields,
+    }) as unknown as GameEvent;
+  const treasure = trap({ trap_ref: 'priory:1:iron_chest', feature_id: 'feature:3f2a' });
+  const room = trap({ trap_ref: 'hollow:1:pit_room', feature_id: null });
+
+  it('has no authored ID for a treasure trap, and keeps the room trap’s reference for its area’s name', () => {
+    const messages = [
+      'A trap springs (priory:1:iron_chest) on character-0001!',
+      'A trap springs (hollow:1:pit_room) on character-0001!',
+    ];
+    const player = redactForPlayers([treasure, room], messages, memberTest([]));
+    expect(player.events[0]).not.toHaveProperty('trap_ref');
+    expect(player.events[0]).toHaveProperty('feature_id', 'feature:3f2a');
+    expect(player.messages[0]).toBe('A trap springs on character-0001!');
+    expect(player.events[1]).toBe(room);
+    expect(player.messages[1]).toBe(messages[1]);
+    expect(treasure).toHaveProperty('trap_ref', 'priory:1:iron_chest');
+  });
+
+  it('words each code without the reference', () => {
+    const word = (code: string, fields: Record<string, unknown> = {}) =>
+      redactForPlayers(
+        [trap({ code, trap_ref: 'priory:1:iron_chest', feature_id: 'feature:3f2a', ...fields })],
+        ['x'],
+        memberTest([]),
+      ).messages[0];
+    expect(word('exploration.trap.safe')).toBe('The known trap does not go off.');
+    expect(word('exploration.trap.found', { direction: 'north' })).toBe(
+      'character-0001 finds a trap beyond the north door.',
+    );
+    expect(word('exploration.trap.removed')).toBe('character-0001 removes the trap.');
+    expect(word('exploration.trap.removal_failed', { character_id: null })).toBe(
+      'The party fails to remove the trap.',
+    );
+  });
+
+  it('reads the same for a player whether or not the reference is there, and names no area it does not know', () => {
+    const lines = (events: GameEvent[]) =>
+      describeEvents(events, context()).map((line) => [line.text, line.detail, line.refereeDetail]);
+    const player = redactForPlayers([treasure], [''], memberTest([])).events;
+    expect(lines(player)).toEqual([['A trap springs on Flarg.', undefined, undefined]]);
+    expect(lines([room])).toEqual([['A trap springs on Flarg.', undefined, undefined]]);
+    const named = context();
+    named.areas['hollow:1:pit_room'] = 'The sunken hall';
+    expect(describeEvents([room], named)[0]?.detail).toBe('Trap: The sunken hall.');
   });
 });

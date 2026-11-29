@@ -648,18 +648,6 @@
   }
 }
 
-/* The game service's message about a refused file, under the banner's text. */
-.fullMessage {
-  margin-top: var(--space-2);
-}
-
-.fullMessageText {
-  margin: 0;
-  font-size: var(--text-sm);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .bannerLine {
   margin: 0;
 }

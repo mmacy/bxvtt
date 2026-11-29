@@ -56,6 +56,11 @@ function silentCodes(action: MemberAction): readonly string[] {
   }
 }
 
+/** Whether only a thief can take the action. */
+function thiefOnly(action: MemberAction): boolean {
+  return action.kind === 'pick_lock' || action.kind === 'inspect' || action.kind === 'remove_trap';
+}
+
 /** The verb after "It's too dark for Flarg to". */
 function verb(action: MemberAction): string {
   switch (action.kind) {
@@ -168,7 +173,7 @@ const MAX_CAUSES = 2;
  * @param map - The action's rejection map. A view that osrlib 2.13.0 or earlier built has none, or an empty one.
  * @param text - Names for a rejection's text, for a code this module doesn't word.
  * @param storedFilter - Who a view without the map offers, such as the members with a thief skill. Every considered
- *   member when omitted.
+ *   member when omitted. A thief-only action also uses it to leave out an incapacitated member who isn't a thief.
  */
 export function offerFor(
   action: MemberAction,
@@ -196,7 +201,12 @@ export function offerFor(
     if (action.kind === 'pick_lock' && rejections.some((r) => r.code === NOT_LOCKED))
       return { kind: 'hidden' };
     if (rejections.length === 0) offered.push(member);
-    else if (!rejections.some((r) => silent.includes(r.code))) refused.push({ member, rejections });
+    else if (rejections.some((r) => silent.includes(r.code))) continue;
+    // The game checks that a member can act before it checks for a thief, so a sleeping or paralysed member who has
+    // no thief skill never appears in a thief's menu.
+    else if (thiefOnly(action) && rejections.some((r) => r.code === INCAPACITATED) && !fallback(member))
+      continue;
+    else refused.push({ member, rejections });
   }
   if (offered.length > 0) return { kind: 'offered', members: offered };
   const [first] = refused;

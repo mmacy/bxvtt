@@ -304,6 +304,30 @@ export function engineDetail(detail: string): string {
 }
 
 /**
+ * Whether bxapi's message for a refused session start is about the characters or the party, and not the adventure.
+ * osrlib starts every such message with the kind of document that failed: `character document payload failed
+ * validation`, `party document member failed validation`, or `party members need session ids`. A message about the
+ * adventure starts `adventure validation failed`, `adventure refers to`, or `adventure bundles`.
+ *
+ * @param detail - bxapi's `detail`.
+ */
+export function pointsAtParty(detail: string): boolean {
+  const first = detail.trimStart().split('\n', 1)[0] ?? '';
+  return /^(character|party)\b/i.test(first) || /'character'|'party'/.test(first);
+}
+
+/** Options for {@link toDocumentError} and {@link callBxapiWithDocument}. */
+export interface DocumentErrorOptions {
+  /** Whether to pass `not_found` through. */
+  passNotFound?: boolean;
+  /**
+   * Whether the sentence applies to bxapi's message. When it returns false, a `content_invalid` converts as
+   * {@link toApiError} does, with bxapi's own message. Without it, the sentence applies to every `content_invalid`.
+   */
+  appliesTo?: (detail: string) => boolean;
+}
+
+/**
  * Converts a bxapi failure on a route that loads a document, such as an adventure or a save. A `content_invalid`
  * from bxapi becomes a `content_invalid` whose `detail` is `sentence` and whose `engine_detail` is bxapi's own
  * message, so the browser never shows the engine's text as the main message. Any other failure converts as
@@ -311,17 +335,22 @@ export function engineDetail(detail: string): string {
  *
  * @param error - The error from a {@link BxapiClient} call.
  * @param sentence - What the referee reads, from {@link REFUSED_DOCUMENT}.
- * @param options - Whether to pass `not_found` through.
+ * @param options - Whether to pass `not_found` through, and which messages the sentence applies to.
  */
 export function toDocumentError(
   error: unknown,
   sentence: string,
-  options: { passNotFound?: boolean } = {},
+  options: DocumentErrorOptions = {},
 ): unknown {
-  if (error instanceof BxapiProblem && error.code === 'content_invalid') {
+  const { appliesTo, ...rest } = options;
+  if (
+    error instanceof BxapiProblem &&
+    error.code === 'content_invalid' &&
+    (appliesTo === undefined || appliesTo(error.body.detail))
+  ) {
     return new ApiError('content_invalid', sentence, { engine_detail: engineDetail(error.body.detail) });
   }
-  return toApiError(error, options);
+  return toApiError(error, rest);
 }
 
 /**
@@ -329,12 +358,12 @@ export function toDocumentError(
  *
  * @param fn - The call.
  * @param sentence - What the referee reads when bxapi refuses the document.
- * @param options - Whether to pass `not_found` through.
+ * @param options - Whether to pass `not_found` through, and which messages the sentence applies to.
  */
 export async function callBxapiWithDocument<T>(
   fn: () => Promise<T>,
   sentence: string,
-  options: { passNotFound?: boolean } = {},
+  options: DocumentErrorOptions = {},
 ): Promise<T> {
   try {
     return await fn();

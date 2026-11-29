@@ -2,9 +2,8 @@ import type { AdventureListing, TableDetail } from '@bxvtt/shared/protocol';
 import { joinList } from '@bxvtt/shared/text';
 import { useId, useState } from 'react';
 import { describeProblem, getApi, useTableStoreApi, type ProblemMessage } from '@/app';
-import { Banner, Button, Icon } from '@/ui';
+import { Banner, Button, FullMessage, Icon } from '@/ui';
 import { STARTING_RULESET_NAMES, matchStartingRuleset } from './rules';
-import { FullMessage } from './FullMessage';
 import { useStartingRulesets } from './startingRulesets';
 import styles from './lobby.module.css';
 

@@ -485,21 +485,14 @@ describe('a door with a trap the party knows', () => {
     expect(doorTrap(null)).toBeNull();
   });
 
-  it('says "Open anyway" while the trap is found, and "Open door" once it has gone off', () => {
-    const found = context('player', withNorthDoor({ trap_state: 'found' })).ctx;
-    const open = find(doorEntries(found, 'north', CLOSED), 'Open anyway');
-    expect(open).toMatchObject({ icon: 'door-open' });
-    expect(find(doorEntries(found, 'north', CLOSED), 'Open door')).toBeUndefined();
-    const sprung = context('player', withNorthDoor({ trap_state: 'sprung' })).ctx;
-    expect(find(doorEntries(sprung, 'north', CLOSED), 'Open door')).toBeDefined();
-    const none = context('player', withNorthDoor({})).ctx;
-    expect(find(doorEntries(none, 'north', CLOSED), 'Open door')).toBeDefined();
-  });
-
-  it('sends the same command for "Open anyway"', () => {
-    const { ctx, run } = context('player', withNorthDoor({ trap_state: 'found' }));
-    select(doorEntries(ctx, 'north', CLOSED), 'Open anyway');
-    expect(run).toHaveBeenCalledWith({ command_type: 'open_door', direction: 'north' });
+  it('keeps the label "Open door" for every trap state, and sends open_door', () => {
+    for (const trap of ['found', 'sprung', undefined] as const) {
+      const { ctx, run } = context('player', withNorthDoor(trap ? { trap_state: trap } : {}));
+      const entries = doorEntries(ctx, 'north', CLOSED);
+      expect(find(entries, 'Open door')).toMatchObject({ icon: 'door-open' });
+      select(entries, 'Open door');
+      expect(run).toHaveBeenCalledWith({ command_type: 'open_door', direction: 'north' });
+    }
   });
 });
 

@@ -1,3 +1,4 @@
+import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { SaveEntry } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -95,6 +96,43 @@ describe('SavesDialog', () => {
     const tableId = store.getState().tableId;
     await waitFor(() => expect(api.restoreSave).toHaveBeenCalledWith(tableId, 'sav_named'));
     expect(api.createSave).toHaveBeenCalledWith(tableId, 'Before restoring Before the bell pit');
+  });
+});
+
+describe('a save the game service refuses', () => {
+  it('shows a banner above the list with the full message, and no toast', async () => {
+    const snapshot = fixtureSnapshot('exploring', 'referee');
+    const api = createFakeApi();
+    api.listSaves.mockResolvedValue({ items: saves(snapshot.game?.session_id ?? '', snapshot.user.id) });
+    const sentence =
+      "The game service can't load this save. Restore another save, or ask the server host to check that the game service is up to date.";
+    const engine = 'save document failed validation: party.0.hp';
+    api.restoreSave.mockRejectedValue(
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: 'Unprocessable Content',
+        status: 422,
+        code: 'content_invalid',
+        detail: sentence,
+        engine_detail: engine,
+      }),
+    );
+    const { user } = renderWithTable(<SavesDialog open onOpenChange={() => {}} />, { snapshot, api });
+    await user.click(await screen.findByRole('button', { name: 'Restore Before the bell pit' }));
+    const confirm = await screen.findByRole('alertdialog');
+    await user.click(within(confirm).getByRole('checkbox', { name: /Save current game first/ }));
+    await user.click(within(confirm).getByRole('button', { name: 'Restore' }));
+    const banner = (await screen.findByText(sentence)).closest('[role="alert"]');
+    if (!(banner instanceof HTMLElement)) throw new Error('No banner holds the sentence.');
+    expect(within(banner).getByText("Couldn't restore the save")).toBeInTheDocument();
+    expect(banner).not.toHaveTextContent(engine);
+    await user.click(within(banner).getByRole('button', { name: 'Full message' }));
+    expect(banner).toHaveTextContent(engine);
+    // The banner is the only place the sentence appears, so no toast repeats it.
+    expect(screen.getAllByText(sentence)).toHaveLength(1);
+    expect(banner.compareDocumentPosition(screen.getByRole('list', { name: 'Saved games' }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 });
 

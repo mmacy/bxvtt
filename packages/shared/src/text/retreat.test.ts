@@ -119,6 +119,16 @@ describe('an attack on a retreating defender', () => {
     expect(lines[1]).toBe('Goblin 2 dies.');
   });
 
+  it('keeps a leading "An" in a member’s name, and drops the article only from a monster’s label', () => {
+    const ctx = context();
+    ctx.members['character-0004'] = { name: 'An Li' };
+    const lines = describeEvents(
+      [attack({ attacker_id: 'monster-0001', defender_id: 'character-0004', attack_name: 'weapon' })],
+      ctx,
+    ).map((line) => line.text);
+    expect(lines).toEqual(['As An Li turns to retreat, Goblin 1 hits them.']);
+  });
+
   it('opens a monster’s attack on a member who declared a retreat with the member turning to retreat', () => {
     const goblin = { attacker_id: 'monster-0001', defender_id: 'character-0002', attack_name: 'weapon' };
     expect(texts([attack(goblin), damage('monster-0001', 'character-0002', 3)])).toEqual([
@@ -194,7 +204,7 @@ describe('a player’s copy of an attack on a retreating defender', () => {
       damage('monster-0001', 'character-0002', 3),
     ];
     expect(read(redactForPlayers(onTinks, [], members).events)).toEqual([
-      ['As Tinks turns to retreat, Goblin 1 hits them for 3 damage.', 'Damage dice: 3.'],
+      ['As Tinks turns to retreat, Goblin 1 hits them for 3 damage.', undefined],
     ]);
   });
 });

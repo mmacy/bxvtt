@@ -28,6 +28,7 @@ import {
   callBxapi,
   callBxapiWithDocument,
   isMissingSession,
+  pointsAtParty,
   toApiError,
   toDocumentError,
 } from '../bxapi';
@@ -465,6 +466,8 @@ export class GameService {
         request.adventure_id.startsWith('sample:') || request.adventure_id.startsWith('builtin-')
           ? REFUSED_DOCUMENT.serverAdventure
           : REFUSED_DOCUMENT.uploadedAdventure;
+      // A session start also fails for a character that the game service now refuses. That message passes through.
+      const aboutAdventure = (detail: string) => !pointsAtParty(detail);
       let session: SessionInfo;
       try {
         session = await this.ctx.bxapi.post<SessionInfo>('/v1/sessions', body(adventure.bxapiId));
@@ -474,12 +477,13 @@ export class GameService {
           error instanceof BxapiProblem &&
           error.code === 'not_found' &&
           error.body.resource === 'adventure';
-        if (!lostSample) throw toDocumentError(error, refused, { passNotFound: true });
+        if (!lostSample)
+          throw toDocumentError(error, refused, { passNotFound: true, appliesTo: aboutAdventure });
         adventure = await this.ctx.adventures.resolve(tableId, request.adventure_id, true);
         session = await callBxapiWithDocument(
           () => this.ctx.bxapi.post<SessionInfo>('/v1/sessions', body(adventure.bxapiId)),
           refused,
-          { passNotFound: true },
+          { passNotFound: true, appliesTo: aboutAdventure },
         );
       }
       let view: PlayerView;

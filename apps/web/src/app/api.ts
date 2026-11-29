@@ -371,8 +371,10 @@ export function hasOwnScreen(problem: ProblemMessage): boolean {
 export function reportError(error: unknown, options: { title?: string } = {}): ProblemMessage {
   const message = describeProblem(error);
   if (hasOwnScreen(message)) return message;
+  // A refused document has its own sentence, and the title above it would only repeat it.
+  const repeats = options.title === undefined || message.engineDetail !== undefined;
   toast.error(options.title ?? message.title, {
-    description: options.title ? `${message.title}. ${message.detail}` : message.detail,
+    description: repeats ? message.detail : `${message.title}. ${message.detail}`,
     id: `problem-${message.code}`,
   });
   return message;

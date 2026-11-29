@@ -554,7 +554,7 @@ describe('ScenePanel', () => {
   it.each([
     ['found', 'Trapped'],
     ['sprung', 'Trap sprung'],
-  ] as const)('marks a door with a %s trap, and words the Open item by it', async (state, badge) => {
+  ] as const)('marks a door with a %s trap, and keeps the Open item as Open door', async (state, badge) => {
     const { snapshot } = exploring();
     setRoomTrap(snapshot, null);
     addNorthDoor(snapshot, { trap_state: state });
@@ -563,8 +563,7 @@ describe('ScenePanel', () => {
     if (!row) throw new Error('The door has no row.');
     expect(within(row).getByText(badge)).toBeInTheDocument();
     await user.click(within(row).getByRole('button', { name: 'Door' }));
-    const open = state === 'found' ? 'Open anyway' : 'Open door';
-    expect(await screen.findByRole('menuitem', { name: open })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: 'Open door' })).toBeInTheDocument();
   });
 
   it('marks no trap on a door the party knows nothing about', () => {

@@ -56,7 +56,7 @@ Stand next to a door and click it on the map, right-click it, or open the **Door
 - **Listen at door** to spend a turn listening for monsters beyond. A character who already listened at this door isn't listed.
 - **Wedge shut with a spike** or **Wedge open with a spike** using iron spikes.
 
-A door the party knows belongs to a trapped room shows a trap mark on its line, **Trapped** or **Trap sprung** in its row, and a line in its tooltip. The game doesn't say which side of the door is trapped, so the mark sits on the door itself. While the trap hasn't gone off, **Open door** reads **Open anyway**. When the room's own **Trapped** or **Trap sprung** badge already shows the same state, the door's row leaves its badge out.
+A door the party knows belongs to a trapped room shows a trap mark on its line, **Trapped** or **Trap sprung** in its row, and a line in its tooltip. The game doesn't say which side of the door is trapped, so the mark sits on the door itself. When the room's own **Trapped** or **Trap sprung** badge already shows the same state, the door's row leaves its badge out.
 
 ### Treasure and traps
 

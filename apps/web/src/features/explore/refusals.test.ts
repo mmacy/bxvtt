@@ -205,6 +205,35 @@ describe('offerFor, from the rejection maps', () => {
   });
 });
 
+describe('offerFor, for a member who cannot act', () => {
+  const incapacitated = 'session.command.member_incapacitated';
+  const thief = (member: MemberView) => member.id === wren.id;
+
+  it('leaves out a member who is not a thief, because the game checks that a member can act first', () => {
+    const map = mapOf({
+      [brenna.id]: [incapacitated],
+      [wren.id]: [incapacitated],
+      [osric.id]: [incapacitated],
+      [tamsin.id]: [incapacitated],
+    });
+    expect(offerFor(PICK, party, party, map, text, thief)).toEqual({
+      kind: 'refused',
+      reason: "Wren can't act right now.",
+    });
+    for (const action of [PICK, { kind: 'inspect' }, { kind: 'remove_trap' }] as const) {
+      expect(offerFor(action, [brenna, osric, tamsin], party, map, text, thief)).toEqual({ kind: 'hidden' });
+    }
+  });
+
+  it('still names a sleeping member for an action anyone can take', () => {
+    const map = mapOf({ [brenna.id]: [incapacitated], [wren.id]: [incapacitated] });
+    expect(offerFor(LISTEN, [brenna, wren], party, map, text, thief)).toEqual({
+      kind: 'refused',
+      reason: "Brenna and Wren can't act right now.",
+    });
+  });
+});
+
 describe('offerFor, for a view from a stored game', () => {
   it('offers every considered member when the view has no map, or an empty one', () => {
     expect(offerFor(LISTEN, party, party, undefined, text)).toEqual({ kind: 'offered', members: party });

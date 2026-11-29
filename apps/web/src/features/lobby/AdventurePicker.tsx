@@ -2,8 +2,17 @@ import type { AdventureListing, AdventureValidation } from '@bxvtt/shared/protoc
 import { LIMITS } from '@bxvtt/shared/protocol';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { describeProblem, getApi, useApiAction } from '@/app';
-import { Badge, Banner, Button, ConfirmDialog, EmptyState, IconButton, Skeleton, cx } from '@/ui';
-import { FullMessage } from './FullMessage';
+import {
+  Badge,
+  Banner,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  FullMessage,
+  IconButton,
+  Skeleton,
+  cx,
+} from '@/ui';
 import styles from './lobby.module.css';
 
 /** "For 3 to 6 characters of level 1", from an adventure's party recommendation. */

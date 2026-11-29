@@ -37,8 +37,24 @@ function monsterNumbers(events: Record<string, unknown>[]): string[] {
       event.code !== 'combat.save.auto'
     )
       has(MONSTER_SAVE).forEach((key) => found.add(key));
-    // A monster's experience value gives away its Hit Dice.
-    if (event.event_type === 'monster_defeated') has(['xp']).forEach((key) => found.add(key));
+    // The dice of a monster's damage are a roll too. An empty list says the damage wasn't rolled, or that the
+    // player's copy left the dice out.
+    if (
+      event.event_type === 'damage_dealt' &&
+      isMonster(event.attacker_id) &&
+      Array.isArray(event.rolls) &&
+      event.rolls.length > 0
+    )
+      found.add('damage_dealt.rolls');
+    // A monster's experience value gives away its Hit Dice, and its template is what it really was.
+    if (event.event_type === 'monster_defeated') has(['xp', 'template_id']).forEach((key) => found.add(key));
+    // The turning table's column for a kind is set by its Hit Dice.
+    if (
+      event.event_type === 'undead_turned' &&
+      Array.isArray(event.types) &&
+      event.types.some((kind) => typeof kind === 'object' && kind !== null && 'column' in kind)
+    )
+      found.add('undead_turned.types.column');
   }
   return [...found].sort();
 }
@@ -183,6 +199,8 @@ describe("a player sees only the outcome of a monster's roll", () => {
       'attack_rolled.required',
       'attack_rolled.roll',
       'attack_rolled.total',
+      'damage_dealt.rolls',
+      'monster_defeated.template_id',
       'monster_defeated.xp',
       'saving_throw_rolled.modifier',
       'saving_throw_rolled.required',
@@ -201,7 +219,24 @@ describe("a player sees only the outcome of a monster's roll", () => {
     expect(
       player.some((event) => event.event_type === 'saving_throw_rolled' && isMonster(event.target_id)),
     ).toBe(true);
+    // A monster's damage reaches a player as its amount, without the dice.
+    const monsterDamage = player.filter(
+      (event) => event.event_type === 'damage_dealt' && isMonster(event.attacker_id),
+    );
+    expect(monsterDamage.length).toBeGreaterThan(0);
+    expect(monsterDamage.every((event) => typeof event.amount === 'number')).toBe(true);
     expect(monsterNumbers(player)).toEqual([]);
+    // A player's defeat has no template, so the entry's names must name every monster it defeats.
+    const defeats = (history.entries as unknown as Array<Record<string, unknown>>).flatMap((entry) =>
+      eventsIn(entry)
+        .filter((event) => event.event_type === 'monster_defeated')
+        .map((event) => ({ entry, id: String(event.monster_id) })),
+    );
+    expect(defeats.length).toBeGreaterThan(0);
+    for (const { entry, id } of defeats) {
+      const names = entry.names as { monsters?: Record<string, unknown> } | undefined;
+      expect(names?.monsters?.[id], `${id} has a name in its entry`).toBeDefined();
+    }
     // An entry stored before the server left the numbers out holds them, and a player still doesn't get them.
     const { db } = server.server.ctx;
     for (const row of db.all(
