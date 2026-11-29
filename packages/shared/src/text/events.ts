@@ -1063,6 +1063,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           // Only a built-in template names what the players saw. An adventure's own template can disguise the
           // creature, so its ID never reaches the text. Each entry starts a clause, so it starts with a capital.
           const label = capitalizeFirst(monsterTemplateLabels(entry.template_id)?.label ?? 'undead');
+          // A player's copy has no `threshold`, so only the referee's line states the roll needed.
           const needed =
             entry.threshold !== null && entry.threshold !== undefined ? `, needed ${entry.threshold}` : '';
           return `${label}: ${TURNING_OUTCOMES[entry.outcome] ?? prettifyId(entry.outcome)}${needed}`;

@@ -55,6 +55,16 @@ function monsterNumbers(events: Record<string, unknown>[]): string[] {
       event.types.some((kind) => typeof kind === 'object' && kind !== null && 'column' in kind)
     )
       found.add('undead_turned.types.column');
+    // At a known cleric level, the roll needed to turn a kind names the same Hit Dice band as its column.
+    if (
+      event.event_type === 'undead_turned' &&
+      Array.isArray(event.types) &&
+      event.types.some((kind) => typeof kind === 'object' && kind !== null && 'threshold' in kind)
+    )
+      found.add('undead_turned.types.threshold');
+    // What a slain victim becomes can name the true kind of a disguised undead.
+    if (event.event_type === 'level_drained' && 'spawn_consequence' in event)
+      found.add('level_drained.spawn_consequence');
   }
   return [...found].sort();
 }
@@ -294,5 +304,87 @@ describe("a player sees only the outcome of a monster's roll", () => {
     );
     expect(monsterNumbers(events)).toEqual([]);
     expect(results.flatMap((result) => result.messages).join(' ')).not.toMatch(/needing/);
+  });
+});
+
+describe('a turning attempt and a level drain', () => {
+  let server: TestServer;
+  let referee: TestUser;
+  let alice: TestUser;
+  let tableId: string;
+
+  beforeAll(async () => {
+    server = await startServer();
+    referee = await createUser(server, 'Rhea');
+    alice = await createUser(server, 'Alice');
+    tableId = (await createTable(referee, [alice])).id;
+    for (const [name, classId, seed] of [
+      ['Ansel', 'cleric', 21],
+      ['Brenna', 'fighter', 22],
+    ] as const) {
+      await alice.client.addToRoster(tableId, (await createCharacter(alice, name, classId, seed)).id);
+    }
+    await referee.client.updateTable(tableId, { settings: { auto_resolve: false } });
+    await referee.client.startGame(tableId, { adventure_id: 'builtin-barrow', seed: 7 });
+    await alice.client.sendCommand(tableId, { command_type: 'enter_dungeon', dungeon_id: 'barrow' });
+  });
+
+  afterAll(async () => {
+    await server.close();
+  });
+
+  /** The numbers and texts in the feed that a player must not hold, for the referee's copy and the player's. */
+  async function copies() {
+    const refereeEvents = eventsIn(await referee.client.getFeed(tableId, { limit: 200 }));
+    const history = await alice.client.getFeed(tableId, { limit: 200 });
+    const log = await alice.client.listEvents(tableId);
+    const player = eventsIn([history, log, ...parsed(alice.received)]);
+    return { refereeEvents, player };
+  }
+
+  it('leaves the roll needed out of a turning attempt for a player, and keeps it for the referee', async () => {
+    await referee.client.sendCommand(tableId, {
+      command_type: 'spawn_monsters',
+      template_id: 'skeleton',
+      count_fixed: 2,
+      distance_feet: 30,
+    });
+    const turned = await alice.client.sendCommand(tableId, {
+      command_type: 'turn_undead',
+      character_id: 'character-0001',
+    });
+    expect(turned.accepted).toBe(true);
+    const { refereeEvents, player } = await copies();
+    expect(monsterNumbers(refereeEvents)).toContain('undead_turned.types.threshold');
+    expect(player.some((event) => event.event_type === 'undead_turned')).toBe(true);
+    expect(monsterNumbers(player)).toEqual([]);
+    // The cleric's own roll and each kind's outcome stay.
+    const attempt = player.find((event) => event.event_type === 'undead_turned');
+    expect(typeof attempt?.roll).toBe('number');
+    for (const kind of (attempt?.types ?? []) as Array<Record<string, unknown>>)
+      expect(typeof kind.outcome).toBe('string');
+  });
+
+  it('leaves what a drained victim becomes out for a player, and keeps it for the referee', async () => {
+    // A wight beside the party drains a level with each hit. The party holds, so the wight fights alone.
+    await referee.client.sendCommand(tableId, { command_type: 'end_encounter', outcome: 'departed' });
+    let state: GameState = (
+      await referee.client.sendCommand(tableId, {
+        command_type: 'spawn_monsters',
+        template_id: 'wight',
+        count_fixed: 1,
+        distance_feet: 0,
+      })
+    ).game;
+    if (state.mode === 'encounter')
+      state = (await alice.client.sendCommand(tableId, { command_type: 'engage_battle' })).game;
+    for (let round = 0; round < 30 && state.mode === 'battle'; round += 1) {
+      state = (await referee.client.resolveRound(tableId, true)).game;
+    }
+    const { refereeEvents, player } = await copies();
+    expect(refereeEvents.some((event) => event.event_type === 'level_drained')).toBe(true);
+    expect(monsterNumbers(refereeEvents)).toContain('level_drained.spawn_consequence');
+    expect(player.some((event) => event.event_type === 'level_drained')).toBe(true);
+    expect(monsterNumbers(player)).toEqual([]);
   });
 });
