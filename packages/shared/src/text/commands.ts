@@ -669,11 +669,8 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
   },
   exchange_coins: {
     character_id: field('Member', 'The member whose coins change.'),
-    coins: field(
-      'Coins to change',
-      'The coins to hand over. The purse needs at least this many of each kind.',
-    ),
-    into: field('Change into', 'The coin to receive, or the fewest coins of the same value.'),
+    coins: field('Coins to exchange', 'The coins to hand over.'),
+    into: field('Into', 'The coin to receive, or the fewest coins of the same value.'),
   },
   sell_treasure: {
     item_ids: field(

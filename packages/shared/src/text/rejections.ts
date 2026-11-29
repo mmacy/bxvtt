@@ -676,9 +676,7 @@ function withContextParams(
 ): ParamMap {
   const params = rejection.params ?? {};
   if (rejection.code !== 'exploration.move.cannot_move' || params.reason !== 'overloaded') return params;
-  const ids = Object.entries(ctx.members)
-    .filter(([, member]) => member.overloaded === true)
-    .map(([id]) => id);
+  const ids = (ctx.overloaded ?? []).filter((id) => ctx.members[id] !== undefined);
   if (ids.length === 0) return params;
   return { ...params, overloaded: ids, ...(ids.length > 1 ? { overloaded_many: 'yes' } : {}) };
 }

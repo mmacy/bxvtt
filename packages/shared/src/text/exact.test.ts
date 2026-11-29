@@ -1337,6 +1337,46 @@ describe('a move refused for the load, and the coin and treasure lines (osrlib 2
     expect(rej('exploration.move.cannot_move', refusal, emptyContext())).toBe(old);
   });
 
+  it('builds each context on the last, and names only who the newest view shows overloaded', () => {
+    const member = (id: string, name: string, rate: number) => ({
+      id,
+      name,
+      movement_rate_feet: rate,
+    });
+    const first = contextFromPlayerView({
+      party: [member('character-0001', 'Flarg', 0), member('character-0002', 'Tinks', 0)],
+    });
+    expect(rej('exploration.move.cannot_move', refusal, first)).toContain('Flarg and Tinks carry too much');
+    // Flarg left the party, so only Tinks is named, and the verb follows.
+    const second = contextFromPlayerView({ party: [member('character-0002', 'Tinks', 0)] }, first);
+    expect(rej('exploration.move.cannot_move', refusal, second)).toContain('Tinks carries too much');
+    expect(rej('exploration.move.cannot_move', refusal, second)).not.toContain('Flarg');
+    // Tinks carries less now, and nobody in the party is overloaded, so the sentence names nobody.
+    const third = contextFromPlayerView({ party: [member('character-0002', 'Tinks', 90)] }, second);
+    expect(rej('exploration.move.cannot_move', refusal, third)).toBe(
+      "The party can't move because a party member is overloaded. Drop some gear or treasure, or give it to someone who can carry more.",
+    );
+  });
+
+  it('names members in the marching order of the newest view, after a reorder', () => {
+    const party = (order: string[]) =>
+      order.map((id) => ({
+        id,
+        name: { 'character-0001': 'Brenna', 'character-0002': 'Tomas', 'character-0003': 'Wren' }[id] ?? id,
+        movement_rate_feet: 0,
+      }));
+    const first = contextFromPlayerView({
+      party: party(['character-0001', 'character-0002', 'character-0003']),
+    });
+    const reordered = contextFromPlayerView(
+      { party: party(['character-0003', 'character-0001', 'character-0002']) },
+      first,
+    );
+    expect(rej('exploration.move.cannot_move', refusal, reordered)).toContain(
+      'Wren, Brenna, and Tomas carry too much',
+    );
+  });
+
   it('words the exchange and the judgment in the feed', () => {
     const line = (event: Record<string, unknown>) => describeEvents([event as never], view({}))[0]?.text;
     expect(

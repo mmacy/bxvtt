@@ -254,25 +254,65 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
     });
   });
 
+  /** Runs work while holding the lock of each table in a list, taking them in order. */
+  const underLocks = (tableIds: string[], work: () => Promise<void>): Promise<void> => {
+    const [first, ...rest] = tableIds;
+    return first === undefined ? work() : ctx.game.locked(first, () => underLocks(rest, work));
+  };
+
   app.delete('/api/characters/:characterId', async (request, reply) => {
     const user = ctx.auth.user(request);
     const { characterId } = CharacterParams.parse(request.params);
     if (ctx.characters.owned(characterId, user.id) === null) notFound('character', characterId);
-    try {
-      await callBxapi(() => bxapi.request('DELETE', `/v1/characters/${encodeURIComponent(characterId)}`), {
-        passNotFound: true,
-      });
-    } catch (error) {
-      if (!(error instanceof ApiError && error.code === 'not_found')) throw error;
-    }
     const tableIds = db
-      .all('SELECT DISTINCT table_id FROM roster WHERE character_id = ?', characterId)
+      .all('SELECT DISTINCT table_id FROM roster WHERE character_id = ? ORDER BY table_id', characterId)
       .map((row) => str(row, 'table_id'));
-    db.transaction(() => {
-      db.run('DELETE FROM roster WHERE character_id = ?', characterId);
-      db.run('DELETE FROM characters WHERE id = ?', characterId);
-    });
-    for (const tableId of tableIds) ctx.tables.broadcastTable(tableId);
+    // A game that is running holds a copy of the character, and the table's roster says which entry it is. While a
+    // game adds or removes a member, the roster entry must not go, so those tables' locks are held until it's gone.
+    await underLocks(
+      tableIds.filter((tableId) => ctx.tables.game(tableId) !== null),
+      async () => {
+        for (const tableId of tableIds) {
+          const inParty = ctx.tables
+            .roster(tableId)
+            .find((entry) => entry.character_id === characterId && entry.member_id != null);
+          if (inParty !== undefined) {
+            throw new ApiError(
+              'game_active',
+              `${inParty.name} is in the party. Ask the referee to remove them.`,
+            );
+          }
+        }
+        try {
+          await callBxapi(
+            () => bxapi.request('DELETE', `/v1/characters/${encodeURIComponent(characterId)}`),
+            { passNotFound: true },
+          );
+        } catch (error) {
+          if (!(error instanceof ApiError && error.code === 'not_found')) throw error;
+        }
+        // Entries that only wait go with the character, and the table hears about it as it hears of a withdrawal.
+        const withdrawn = tableIds.flatMap((tableId) => {
+          const entry =
+            ctx.tables.game(tableId) === null
+              ? undefined
+              : ctx.tables.roster(tableId).find((candidate) => candidate.character_id === characterId);
+          return entry === undefined ? [] : [{ tableId, entry }];
+        });
+        db.transaction(() => {
+          db.run('DELETE FROM roster WHERE character_id = ?', characterId);
+          db.run('DELETE FROM characters WHERE id = ?', characterId);
+        });
+        for (const { tableId, entry } of withdrawn) {
+          ctx.feed.system(tableId, user.id, 'character_withdrawn', {
+            name: entry.name,
+            class_id: entry.class_id,
+            level: entry.level,
+          });
+        }
+        for (const tableId of tableIds) ctx.tables.broadcastTable(tableId);
+      },
+    );
     return reply.status(204).send();
   });
 }

@@ -127,7 +127,7 @@ export const PROBLEM_CODES = {
   /** 422 (from bxapi): character choices break a rule. Extra members: `rejections`, or `field`, `index`, and `id`. */
   character_invalid: 422,
   /**
-   * 422 (from bxapi): the roster's characters can't form a party, or the game's party has 20 members, which
+   * 422 (from bxapi): the roster's characters can't form a party, or the game's party is full, which
    * includes dead members until a referee removes them, so no one can be added. `detail` says which.
    */
   party_invalid: 422,

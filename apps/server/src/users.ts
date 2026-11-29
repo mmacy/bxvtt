@@ -5,6 +5,7 @@ import type { Context } from './context';
 import type { Database, Row } from './db';
 import { num, str } from './db';
 import { ApiError, parseBody } from './errors';
+import { clearOwnerFromSaves } from './game/seats';
 import { hashToken, newId, newToken, now } from './ids';
 import { rateLimited } from './auth';
 import { addressKey } from './util';
@@ -303,6 +304,7 @@ function deleteUserRows(db: Database, userId: string): ReplacedReferences {
     // Leaving cleared these already. They go here too, so no row can still name the user.
     db.run('DELETE FROM roster WHERE owner_user_id = ?', userId);
     db.run('UPDATE seats SET user_id = NULL WHERE user_id = ?', userId);
+    clearOwnerFromSaves(db, userId);
     db.run('UPDATE tables SET caller_user_id = NULL WHERE caller_user_id = ?', userId);
     db.run('DELETE FROM members WHERE user_id = ?', userId);
     db.run('DELETE FROM characters WHERE owner_user_id = ?', userId);

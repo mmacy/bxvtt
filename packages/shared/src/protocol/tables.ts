@@ -83,6 +83,15 @@ export const RosterEntry = z.object({
    * compile.
    */
   member_id: z.string().nullable().optional(),
+  /**
+   * `true` for a character whose member a referee removed from the game now playing, and who hasn't been added
+   * since. It is `false` for a character in the game, for one that is waiting for a referee to add it, and for every
+   * entry in the lobby. The roster still lists the entry, so a referee can bring the character back with
+   * `POST /api/tables/{table_id}/game/members`. Starting or ending a game clears it. A restore sets it for the
+   * characters that had left when the save was made. The server always sends it. Optional in the type so that older
+   * fixtures still compile.
+   */
+  left_game: z.boolean().optional(),
 });
 /** One character on the lobby roster. */
 export type RosterEntry = z.infer<typeof RosterEntry>;

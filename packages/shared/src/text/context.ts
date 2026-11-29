@@ -39,12 +39,6 @@ export interface MemberInfo {
   /** The class's name as the player view states it, such as `Fighter`, which is right for a custom class too. */
   className?: string;
   level?: number;
-  /**
-   * Whether the member is alive and has a movement rate of 0, which is how osrlib states a load over the maximum
-   * (`MemberView.movement_rate_feet`). Set from a player view. The text names such members when a move is refused
-   * for the load, because the refusal names nobody.
-   */
-  overloaded?: boolean;
 }
 
 export interface GroupInfo {
@@ -114,6 +108,13 @@ export interface TextContext {
   areas: Record<string, string>;
   /** Dungeon names by dungeon ID. */
   dungeons: Record<string, string>;
+  /**
+   * The IDs of the living members whose movement rate in the latest player view is 0, in marching order, which is
+   * how osrlib states a load over the maximum (`MemberView.movement_rate_feet`). `contextFromPlayerView` replaces
+   * it with each view, so it never names a member who left or one who now carries less. The text names these
+   * members when a move is refused for the load, because the refusal names nobody.
+   */
+  overloaded?: string[];
   /** The name of the base town, when known. */
   townName?: string;
   /**
@@ -386,13 +387,16 @@ function registerItemNames(
  */
 export function contextFromPlayerView(view: PlayerViewLike, base?: TextContext): TextContext {
   const ctx = cloneContext(base ?? emptyContext());
+  if (view.party !== undefined) {
+    ctx.overloaded = view.party
+      .filter((member) => member.movement_rate_feet === 0 && !(member.conditions ?? []).includes('dead'))
+      .map((member) => member.id);
+  }
   for (const member of view.party ?? []) {
     const info: MemberInfo = { name: member.name };
     if (member.class_id !== undefined) info.classId = member.class_id;
     if (member.class_name) info.className = member.class_name;
     if (member.level !== undefined) info.level = member.level;
-    if (member.movement_rate_feet === 0 && !(member.conditions ?? []).includes('dead'))
-      info.overloaded = true;
     ctx.members[member.id] = info;
     registerInventory(ctx.items, member.inventory);
   }
@@ -912,6 +916,7 @@ export function cloneContext(ctx: TextContext): TextContext {
   if (ctx.itemsPlural !== undefined) copy.itemsPlural = { ...ctx.itemsPlural };
   if (ctx.valuablePhrases !== undefined) copy.valuablePhrases = { ...ctx.valuablePhrases };
   if (ctx.reversedSpells !== undefined) copy.reversedSpells = { ...ctx.reversedSpells };
+  if (ctx.overloaded !== undefined) copy.overloaded = [...ctx.overloaded];
   if (ctx.townName !== undefined) copy.townName = ctx.townName;
   if (ctx.triggers !== undefined) copy.triggers = { ...ctx.triggers };
   if (ctx.flags !== undefined) copy.flags = { ...ctx.flags };
@@ -934,6 +939,7 @@ export function mergeContexts(...contexts: readonly TextContext[]): TextContext 
     Object.assign(merged.dungeons, ctx.dungeons);
     if (ctx.reversedSpells !== undefined)
       merged.reversedSpells = { ...merged.reversedSpells, ...ctx.reversedSpells };
+    if (ctx.overloaded !== undefined) merged.overloaded = [...ctx.overloaded];
     if (ctx.townName !== undefined) merged.townName = ctx.townName;
     if (ctx.triggers !== undefined) merged.triggers = { ...merged.triggers, ...ctx.triggers };
     if (ctx.flags !== undefined) merged.flags = { ...merged.flags, ...ctx.flags };

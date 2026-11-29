@@ -10,6 +10,8 @@ import { standardRuleset } from './rulesets';
 /** Takes a new database back to layout version 9, before the stored character of each seat. */
 const UNDO_VERSION_10 = `
   ALTER TABLE seats DROP COLUMN character_id;
+  ALTER TABLE saves DROP COLUMN seats_json;
+  ALTER TABLE roster DROP COLUMN left_game;
 `;
 
 /** Takes a new database back to layout version 8, before last round's declarations. */
@@ -181,36 +183,57 @@ describe('the database layout', () => {
     db.close();
   });
 
-  it('gives each seat of a version 9 database the stored character with its name, when one is unambiguous', () => {
+  it("gives each seat of the table's current game the stored character behind it, and leaves older games without", () => {
     new Database(dir).close();
     const raw = new DatabaseSync(join(dir, 'bxvtt.db'));
     raw.exec(`${UNDO_VERSION_10}
       INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
-      INSERT INTO tables (id, name, invite_code, party_control, auto_resolve, autosave, created_by, created_at)
-        VALUES ('tbl_1', 'T', 'code', 'caller', 1, 1, 'usr_1', 'now');
+      INSERT INTO tables (id, name, invite_code, party_control, auto_resolve, autosave, created_by, created_at, session_id)
+        VALUES ('tbl_1', 'T', 'code', 'caller', 1, 1, 'usr_1', 'now', 'ses_2'),
+               ('tbl_2', 'U', 'code2', 'caller', 1, 1, 'usr_1', 'now', NULL);
       INSERT INTO characters (id, owner_user_id, name, class_id, level, max_hp, created_at) VALUES
         ('chr_1', 'usr_1', 'Brenna', 'fighter', 1, 8, 'now'),
         ('chr_2', 'usr_1', 'Wren', 'thief', 1, 4, 'now'),
-        ('chr_3', 'usr_1', 'Wren', 'thief', 1, 5, 'now');
+        ('chr_3', 'usr_1', 'Wren', 'thief', 1, 5, 'now'),
+        ('chr_4', 'usr_1', 'Dov', 'fighter', 1, 6, 'now');
       INSERT INTO roster (id, table_id, character_id, owner_user_id, position, added_at) VALUES
         ('ros_1', 'tbl_1', 'chr_1', 'usr_1', 0, 'now'),
         ('ros_2', 'tbl_1', 'chr_2', 'usr_1', 1, 'now'),
-        ('ros_3', 'tbl_1', 'chr_3', 'usr_1', 2, 'now');
+        ('ros_3', 'tbl_1', 'chr_3', 'usr_1', 5, 'now'),
+        ('ros_4', 'tbl_1', 'chr_4', 'usr_1', 7, 'now'),
+        ('ros_5', 'tbl_2', 'chr_2', 'usr_1', 0, 'now');
       INSERT INTO seats (table_id, session_id, member_id, user_id, name, position) VALUES
-        ('tbl_1', 'ses_1', 'character-0001', 'usr_1', 'Brenna', 0),
-        ('tbl_1', 'ses_1', 'character-0002', 'usr_1', 'Wren', 1),
-        ('tbl_1', 'ses_1', 'character-0003', 'usr_1', 'Wren', 2);
+        ('tbl_1', 'ses_1', 'character-0001', 'usr_1', 'Wren', 0),
+        ('tbl_1', 'ses_2', 'character-0001', 'usr_1', 'Brenna', 0),
+        ('tbl_1', 'ses_2', 'character-0002', 'usr_1', 'Wren', 1),
+        ('tbl_1', 'ses_2', 'character-0003', 'usr_1', 'Wren', 2),
+        ('tbl_1', 'ses_2', 'character-0006', 'usr_1', 'Dov', 3),
+        ('tbl_1', 'ses_2', 'character-0007', 'usr_1', 'Mox', 4),
+        ('tbl_2', 'ses_3', 'character-0001', 'usr_1', 'Wren', 0);
       PRAGMA user_version = 9;`);
     raw.close();
     const db = new Database(dir);
     expect(db.get('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION });
-    const seats = db.all('SELECT member_id, character_id FROM seats ORDER BY member_id');
-    // Two characters and two seats are named Wren, so the server can't tell which is which.
+    const seats = db.all(
+      'SELECT session_id, member_id, character_id FROM seats ORDER BY table_id, session_id, member_id',
+    );
     expect(seats).toEqual([
-      { member_id: 'character-0001', character_id: 'chr_1' },
-      { member_id: 'character-0002', character_id: null },
-      { member_id: 'character-0003', character_id: null },
+      // A game that is over can't match today's roster, so its seats have no character. A save of it can still
+      // be restored, and the roster's characters now are not the ones that played it.
+      { session_id: 'ses_1', member_id: 'character-0001', character_id: null },
+      { session_id: 'ses_2', member_id: 'character-0001', character_id: 'chr_1' },
+      // Two characters and two seats are named Wren, and the member numbers tell which is which.
+      { session_id: 'ses_2', member_id: 'character-0002', character_id: 'chr_2' },
+      { session_id: 'ses_2', member_id: 'character-0003', character_id: 'chr_3' },
+      // A name that only one seat and one roster entry have matches even when the order doesn't.
+      { session_id: 'ses_2', member_id: 'character-0006', character_id: 'chr_4' },
+      // No roster entry has this name.
+      { session_id: 'ses_2', member_id: 'character-0007', character_id: null },
+      // A table with no game running has no current game.
+      { session_id: 'ses_3', member_id: 'character-0001', character_id: null },
     ]);
+    // No entry has left a game, and no old save knows its seats.
+    expect(db.get('SELECT count(*) AS n FROM roster WHERE left_game <> 0')).toEqual({ n: 0 });
     db.close();
   });
 

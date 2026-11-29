@@ -9,7 +9,7 @@ import type { Context } from '../context';
 import type { Row } from '../db';
 import { json, num, str, strOrNull } from '../db';
 import { ApiError, notFound, parseBody } from '../errors';
-import { copySeats } from './seats';
+import { copySeats, snapshotSeats } from './seats';
 import type { GameService, LiveGame } from './service';
 
 /** The path parameters of a save route. */
@@ -144,7 +144,7 @@ export class SaveService {
     const seq = num(this.ctx.db.get('SELECT coalesce(max(seq), 0) + 1 AS s FROM saves') ?? { s: 1 }, 's');
     this.ctx.db.run(
       `INSERT INTO saves (id, table_id, session_id, label, autosave, mode, clock_json, adventure_name, created_by,
-       created_at, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       created_at, seq, seats_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       info.id,
       live.tableId,
       live.sessionId,
@@ -156,6 +156,7 @@ export class SaveService {
       userId,
       info.created_at,
       seq,
+      snapshotSeats(this.ctx.db, live.tableId, live.sessionId),
     );
     this.ctx.feed.system(live.tableId, userId, 'save_created', {
       save_id: info.id,
@@ -240,7 +241,8 @@ export class SaveService {
   }
 
   /**
-   * Restores a save into a new bxapi session and moves the table to it. Seats carry over by member ID.
+   * Restores a save into a new bxapi session and moves the table to it. Seats come back as the save recorded them, by
+   * member ID.
    *
    * @param tableId - The table ID.
    * @param user - The referee.
@@ -278,7 +280,13 @@ export class SaveService {
         await this.game.discardSession(session.id);
         throw error;
       }
-      copySeats(this.ctx.db, tableId, str(save, 'session_id'), session.id, view);
+      copySeats(
+        this.ctx.db,
+        tableId,
+        { sessionId: str(save, 'session_id'), seatsJson: strOrNull(save, 'seats_json') },
+        session.id,
+        view,
+      );
       const lastRecord = previous?.record ??
         this.lastRecordFor(tableId) ?? {
           adventure_id: null,

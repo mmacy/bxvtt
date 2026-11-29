@@ -46,10 +46,12 @@ import { CommandClassifier } from './classify';
 import { SaveService } from './saves';
 import {
   appendSeat,
+  clearLeftGame,
   readSeats,
   reconcileSeats,
   seatedCharacterIds,
   seatsFromRoster,
+  unmatchedSeatNames,
   writeSeats,
 } from './seats';
 import type { LabelBook } from './labels';
@@ -512,6 +514,7 @@ export class GameService {
         );
       }
       writeSeats(this.ctx.db, tableId, session.id, seats);
+      clearLeftGame(this.ctx.db, tableId);
       const record: GameRecord = {
         adventure_id: request.adventure_id,
         adventure_name: session.adventure_name,
@@ -568,6 +571,7 @@ export class GameService {
       this.ctx.tables.setGame(tableId, null);
       this.live.delete(tableId);
       this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', tableId);
+      clearLeftGame(this.ctx.db, tableId);
       // Nothing plays the ended session any more. Its saves stay, so a referee can still restore them.
       await this.ctx.janitor.retireSessionsLocked(tableId);
       this.ctx.feed.system(tableId, user.id, 'game_ended', { session_id: game.sessionId });
@@ -736,7 +740,7 @@ export class GameService {
    * @param request - The character and the expected revision.
    * @param requestId - The request ID, for bxapi's log.
    * @throws ApiError `not_found` when the roster has no such character, `duplicate_character` when it is already
-   *   in the game, and `party_invalid` when the party has 20 members.
+   *   in the game, and `party_invalid` when the party is full.
    */
   async addMember(
     tableId: string,
@@ -751,7 +755,12 @@ export class GameService {
         .roster(tableId)
         .find((item) => item.character_id === request.character_id);
       if (entry === undefined) notFound('character', request.character_id);
-      if (seatedCharacterIds(this.ctx.db, tableId, live.sessionId).has(request.character_id)) {
+      // A member that no stored character stands behind, such as one made with the `add_member` command, may be this
+      // character, so a member with its name counts as the character.
+      if (
+        seatedCharacterIds(this.ctx.db, tableId, live.sessionId).has(request.character_id) ||
+        unmatchedSeatNames(this.ctx.db, tableId, live.sessionId).has(entry.name)
+      ) {
         throw new ApiError('duplicate_character', `${entry.name} is already in the party.`);
       }
       let outcome: CommandOutcome;

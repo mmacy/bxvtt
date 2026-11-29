@@ -63,6 +63,24 @@ export function seatedCharacterIds(db: Database, tableId: string, sessionId: str
 }
 
 /**
+ * The names of the members in the session that no stored character stands behind, such as a member a referee made
+ * from a character's document with the `add_member` command, or a seat of a game that started before the server
+ * recorded characters. A roster character with one of these names may be the same character, so the server doesn't
+ * add it again.
+ *
+ * @param db - The database.
+ * @param tableId - The table ID.
+ * @param sessionId - The session ID.
+ */
+export function unmatchedSeatNames(db: Database, tableId: string, sessionId: string): Set<string> {
+  return new Set(
+    readSeatRecords(db, tableId, sessionId)
+      .filter((seat) => seat.character_id === null)
+      .map((seat) => seat.name),
+  );
+}
+
+/**
  * Writes the seats of a new session.
  *
  * @param db - The database.
@@ -117,7 +135,115 @@ export function reconcileSeats(db: Database, tableId: string, sessionId: string,
     );
   if (same) return false;
   writeSeats(db, tableId, sessionId, next);
+  // A character whose member the referee took out of the party has left the game.
+  const staying = new Set(next.map((seat) => seat.character_id));
+  for (const seat of current) {
+    if (seat.character_id !== null && !staying.has(seat.character_id)) {
+      setLeftGame(db, tableId, [seat.character_id], true);
+    }
+  }
   return true;
+}
+
+/**
+ * Marks roster entries as having left the game now playing, or clears the mark.
+ *
+ * @param db - The database.
+ * @param tableId - The table ID.
+ * @param characterIds - The stored characters of the entries.
+ * @param left - Whether the entries left the game.
+ */
+export function setLeftGame(db: Database, tableId: string, characterIds: string[], left: boolean): void {
+  for (const characterId of characterIds) {
+    db.run(
+      'UPDATE roster SET left_game = ? WHERE table_id = ? AND character_id = ?',
+      left ? 1 : 0,
+      tableId,
+      characterId,
+    );
+  }
+}
+
+/**
+ * Clears the mark of every roster entry of a table, when a game starts or ends.
+ *
+ * @param db - The database.
+ * @param tableId - The table ID.
+ */
+export function clearLeftGame(db: Database, tableId: string): void {
+  db.run('UPDATE roster SET left_game = 0 WHERE table_id = ?', tableId);
+}
+
+/** The seats of a game and the characters that had left it, as a save records them. */
+export interface SeatSnapshot {
+  seats: SeatRecord[];
+  /** The stored characters whose members a referee had removed from the game. */
+  left: string[];
+}
+
+/**
+ * Records the seats of a session and the characters that left it, for a save.
+ *
+ * @param db - The database.
+ * @param tableId - The table ID.
+ * @param sessionId - The session ID.
+ * @returns The JSON that goes in `saves.seats_json`.
+ */
+export function snapshotSeats(db: Database, tableId: string, sessionId: string): string {
+  const snapshot: SeatSnapshot = {
+    seats: readSeatRecords(db, tableId, sessionId),
+    left: db
+      .all('SELECT character_id FROM roster WHERE table_id = ? AND left_game = 1', tableId)
+      .map((row) => str(row, 'character_id')),
+  };
+  return JSON.stringify(snapshot);
+}
+
+/**
+ * Takes a user out of the seats that saves recorded, as leaving a table clears the user's seats of the game. Without
+ * it a save would give the seat back to a user who left or was deleted, and would keep their ID.
+ *
+ * @param db - The database.
+ * @param userId - The user ID.
+ * @param tableId - The table the user left, or `undefined` for every table, when the user is deleted.
+ */
+export function clearOwnerFromSaves(db: Database, userId: string, tableId?: string): void {
+  const rows =
+    tableId === undefined
+      ? db.all('SELECT id, seats_json FROM saves WHERE seats_json LIKE ?', `%${userId}%`)
+      : db.all(
+          'SELECT id, seats_json FROM saves WHERE table_id = ? AND seats_json LIKE ?',
+          tableId,
+          `%${userId}%`,
+        );
+  for (const row of rows) {
+    const snapshot = parseSnapshot(strOrNull(row, 'seats_json'));
+    if (snapshot === null) continue;
+    const seats = snapshot.seats.map((seat) => (seat.user_id === userId ? { ...seat, user_id: null } : seat));
+    db.run(
+      'UPDATE saves SET seats_json = ? WHERE id = ?',
+      JSON.stringify({ ...snapshot, seats }),
+      str(row, 'id'),
+    );
+  }
+}
+
+/**
+ * Reads a save's record of its seats.
+ *
+ * @param json - `saves.seats_json`, which is `NULL` for a save made before the server recorded seats.
+ * @returns The record, or `null` when the save has none or it doesn't read.
+ */
+function parseSnapshot(json: string | null): SeatSnapshot | null {
+  if (json === null) return null;
+  try {
+    const parsed = JSON.parse(json) as Partial<SeatSnapshot>;
+    return Array.isArray(parsed.seats) && Array.isArray(parsed.left)
+      ? { seats: parsed.seats, left: parsed.left }
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -162,46 +288,61 @@ export function seatsFromRoster(
 }
 
 /**
- * Copies the seat owners of one session to another by member ID, for a restored save.
+ * Gives a restored session the seats that the save recorded, matched to the session's members by member ID. A save
+ * made before the server recorded seats has none, so its members get the seats that its source session has now.
+ *
+ * A seat keeps its owner only while the owner is still at the table. A character that the referee had removed when
+ * the save was made counts as having left the game, and one in the restored party is in it.
  *
  * @param db - The database.
  * @param tableId - The table ID.
- * @param fromSessionId - The session the save came from.
+ * @param save - The save's session, and its record of the seats (`saves.seats_json`).
  * @param toSessionId - The new session.
  * @param view - The new session's player view.
  */
 export function copySeats(
   db: Database,
   tableId: string,
-  fromSessionId: string,
+  save: { sessionId: string; seatsJson: string | null },
   toSessionId: string,
   view: PlayerView,
 ): void {
-  const before = new Map(readSeatRecords(db, tableId, fromSessionId).map((seat) => [seat.member_id, seat]));
+  const snapshot = parseSnapshot(save.seatsJson);
+  const before = new Map(
+    (snapshot?.seats ?? readSeatRecords(db, tableId, save.sessionId)).map((seat) => [seat.member_id, seat]),
+  );
   const members = new Set(
     db.all('SELECT user_id FROM members WHERE table_id = ?', tableId).map((row) => str(row, 'user_id')),
   );
-  writeSeats(
-    db,
-    tableId,
-    toSessionId,
-    view.party.map((member) => {
-      const seat = before.get(member.id);
-      const owner = seat?.user_id ?? null;
-      return {
-        member_id: member.id,
-        name: member.name,
-        user_id: owner !== null && members.has(owner) ? owner : null,
-        character_id: seat?.character_id ?? null,
-      };
-    }),
-  );
+  const seats = view.party.map((member) => {
+    const seat = before.get(member.id);
+    const owner = seat?.user_id ?? null;
+    return {
+      member_id: member.id,
+      name: member.name,
+      user_id: owner !== null && members.has(owner) ? owner : null,
+      character_id: seat?.character_id ?? null,
+    };
+  });
+  writeSeats(db, tableId, toSessionId, seats);
+  const inParty = seats.flatMap((seat) => (seat.character_id === null ? [] : [seat.character_id]));
+  if (snapshot === null) {
+    setLeftGame(db, tableId, inParty, false);
+  } else {
+    clearLeftGame(db, tableId);
+    setLeftGame(
+      db,
+      tableId,
+      snapshot.left.filter((id) => !inParty.includes(id)),
+      true,
+    );
+  }
 }
 
 /**
- * Adds the seat of a member that joined the running game. The member stands at the back of the marching order, and
- * the seat belongs to the character's owner. Call it before {@link reconcileSeats} reads the player view that has the
- * member, which keeps the seat as it is.
+ * Adds the seat of a member that joined the running game, and clears the mark of a character that had left. The
+ * member stands at the back of the marching order, and the seat belongs to the character's owner. Call it before
+ * {@link reconcileSeats} reads the player view that has the member, which keeps the seat as it is.
  *
  * @param db - The database.
  * @param tableId - The table ID.
@@ -213,4 +354,5 @@ export function appendSeat(db: Database, tableId: string, sessionId: string, sea
     (candidate) => candidate.member_id !== seat.member_id,
   );
   writeSeats(db, tableId, sessionId, [...current, seat]);
+  if (seat.character_id !== null) setLeftGame(db, tableId, [seat.character_id], false);
 }
