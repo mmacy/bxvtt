@@ -1308,7 +1308,7 @@ describe('a move refused for the load, and the coin and treasure lines (osrlib 2
 
   it('names the one member the view shows at a movement rate of 0', () => {
     expect(rej('exploration.move.cannot_move', refusal, view({ 'character-0002': 0 }))).toBe(
-      "The party can't move because Tomas carries too much. Give coins or gear to a member who can carry more, or drop some.",
+      "The party can't move because Tomas carries too much, so give coins or gear to a member who can carry more, or drop some.",
     );
   });
 
@@ -1316,7 +1316,7 @@ describe('a move refused for the load, and the coin and treasure lines (osrlib 2
     expect(
       rej('exploration.move.cannot_move', refusal, view({ 'character-0001': 0, 'character-0003': 0 })),
     ).toBe(
-      "The party can't move because Brenna and Wren carry too much. Give coins or gear to a member who can carry more, or drop some.",
+      "The party can't move because Brenna and Wren carry too much, so give coins or gear to a member who can carry more, or drop some.",
     );
     expect(
       rej(

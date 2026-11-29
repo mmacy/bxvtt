@@ -26,6 +26,7 @@ import type { Context } from './context';
 import { clearOwnerFromSaves } from './game/seats';
 import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
+import { individualInitiativeUnsafe } from './health';
 import { standardRuleset } from './rulesets';
 import { ApiError, notFound, parseBody } from './errors';
 import { newId, newInviteCode, normalizeInviteCode, now, secretsEqual } from './ids';
@@ -537,6 +538,13 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     tables.requireReferee(tableId, user);
     const body = parseBody(UpdateTableRequest, request);
     const before = tables.settings(tableId);
+    // Checked before any write, so a refused change leaves the table as it was.
+    if (body.settings?.ruleset?.individual_initiative === true && (await individualInitiativeUnsafe(ctx))) {
+      throw new ApiError(
+        'forbidden',
+        'Individual initiative needs a newer game service. Ask the server host to update it.',
+      );
+    }
     if (body.name !== undefined) ctx.db.run('UPDATE tables SET name = ? WHERE id = ?', body.name, tableId);
     const settings = body.settings ?? {};
     if (settings.caller_user_id !== undefined && settings.caller_user_id !== null) {
@@ -701,6 +709,16 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
   const rosterWork = async <T>(tableId: string, work: () => T): Promise<T> =>
     tables.game(tableId) === null ? work() : ctx.game.locked(tableId, async () => work());
 
+  /** Takes one roster offer from a user's budget, which keeps an offer and a withdrawal from filling the feed. */
+  const takeOffer = (userId: string): void => {
+    const retry = ctx.limits.rosterOffers.take(userId);
+    if (retry > 0)
+      throw rateLimited(
+        'You are offering and withdrawing characters too quickly. Wait a moment and try again.',
+        retry,
+      );
+  };
+
   app.post('/api/tables/:tableId/roster', async (request) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
@@ -723,6 +741,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       if (count >= 20) {
         throw new ApiError('forbidden', 'The roster is full.');
       }
+      if (tables.game(tableId) !== null) takeOffer(user.id);
       const position = num(
         ctx.db.get('SELECT coalesce(max(position), -1) + 1 AS p FROM roster WHERE table_id = ?', tableId) ?? {
           p: 0,
@@ -769,9 +788,12 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       if (listed?.member_id !== null && listed?.member_id !== undefined) {
         throw new ApiError('game_active', `${listed.name} is in the party. Ask the referee to remove them.`);
       }
+      // A character that left the game wasn't offered, so removing it is no offer to withdraw or decline.
+      const writesFeed = tables.game(tableId) !== null && listed !== undefined && listed.left_game !== true;
+      if (writesFeed) takeOffer(user.id);
       ctx.db.run('DELETE FROM roster WHERE id = ?', entryId);
       // During a game, the owner withdraws the offer and a referee declines it. The feed says which.
-      if (tables.game(tableId) !== null && listed !== undefined) {
+      if (writesFeed) {
         ctx.feed.system(
           tableId,
           user.id,

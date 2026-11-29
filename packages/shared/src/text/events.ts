@@ -180,6 +180,14 @@ const KNOWN_EVENT_TYPES = new Set([
   'xp_awarded',
 ]);
 
+/**
+ * Event types that a newer engine emits (osrlib 2.16.0, bxapi 0.8.0) and that this release deliberately leaves out of
+ * the feed and the battle playback: the party's ranks changed after a battle starts or a member dies, and the party's
+ * line moved. They have no wording, and an unknown type would otherwise read as a line made from bxapi's message.
+ * Any other unknown type keeps that fallback.
+ */
+export const SILENT_EVENT_TYPES: ReadonlySet<string> = new Set(['party_ranks_changed', 'party_line_moved']);
+
 /** True when `describeEvent` has wording for this event type. */
 export function isKnownEventType(eventType: string): boolean {
   return KNOWN_EVENT_TYPES.has(eventType);
@@ -2369,7 +2377,7 @@ export function describeEvents(
   const lastReport = new Map<string, string>();
   for (let index = 0; index < list.length; index += 1) {
     const event = list[index];
-    if (event === undefined) continue;
+    if (event === undefined || SILENT_EVENT_TYPES.has(event.event_type)) continue;
     const learned = contextAt(index);
     if (dropRedundant && event.event_type === 'hit_points_reported') {
       const target = String(event.target_id);

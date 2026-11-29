@@ -36,7 +36,7 @@ import {
 import type { Context } from '../context';
 import { str } from '../db';
 import { ApiError, notFound } from '../errors';
-import { checkHealth } from '../health';
+import { checkHealth, individualInitiativeUnsafe } from '../health';
 import { now } from '../ids';
 import type { GameRecord } from '../tables';
 import { KeyedMutex, sleep } from '../util';
@@ -277,8 +277,28 @@ export class GameService {
     }
     learnLabels(live.labels, live.view);
     this.live.set(tableId, live);
-    reconcileSeats(this.ctx.db, tableId, sessionId, view);
+    if (this.reconcileRoster(tableId, sessionId, view)) this.ctx.tables.broadcastTable(tableId);
     return live;
+  }
+
+  /**
+   * Makes the seats match the party in a player view, and reports whether that changed what the roster says: a
+   * roster entry's `member_id` follows the seats, and `left_game` follows a member leaving them. The roster is part
+   * of the table's description and not of the game state, so the caller sends the table with `broadcastTable`.
+   *
+   * @param tableId - The table ID.
+   * @param sessionId - The session ID.
+   * @param view - The player view.
+   * @returns Whether a roster entry's `member_id` or `left_game` changed.
+   */
+  private reconcileRoster(tableId: string, sessionId: string, view: PlayerView): boolean {
+    const rosterMarks = () =>
+      JSON.stringify(
+        this.ctx.tables.roster(tableId).map((entry) => [entry.id, entry.member_id, entry.left_game]),
+      );
+    const before = rosterMarks();
+    reconcileSeats(this.ctx.db, tableId, sessionId, view);
+    return rosterMarks() !== before;
   }
 
   /**
@@ -463,6 +483,12 @@ export class GameService {
       let adventure = await this.ctx.adventures.resolve(tableId, request.adventure_id);
       // The game plays by the table's stored ruleset, which bxapi fixes for the session.
       const { ruleset } = this.ctx.tables.settings(tableId);
+      if (ruleset.individual_initiative && (await individualInitiativeUnsafe(this.ctx))) {
+        throw new ApiError(
+          'forbidden',
+          'Turn off Individual initiative in the table rules to start. It needs a newer game service.',
+        );
+      }
       const body = (bxapiId: string) => ({
         adventure_id: bxapiId,
         character_ids: roster.map((entry) => entry.character_id),
@@ -1059,7 +1085,7 @@ export class GameService {
     } catch (error) {
       this.ctx.log.warn({ err: error, table: live.tableId }, 'could not read the legal commands');
     }
-    reconcileSeats(this.ctx.db, live.tableId, live.sessionId, live.view);
+    const rosterChanged = this.reconcileRoster(live.tableId, live.sessionId, live.view);
     const game = this.ctx.tables.game(live.tableId);
     if (game !== null && (game.record.mode !== live.mode || game.record.ended !== live.ended)) {
       this.ctx.tables.setGame(live.tableId, {
@@ -1116,6 +1142,8 @@ export class GameService {
     await this.saves.autosaveAfterLocked(live, previous);
     await this.pushStateLocked(live.tableId);
     await this.battle.pushLocked(live.tableId);
+    // The table hears which roster entries are in the game after the game says who is in the party.
+    if (rosterChanged) this.ctx.tables.broadcastTable(live.tableId);
   }
 
   /**

@@ -68,6 +68,24 @@ export function engineTooOldMessage(engineVersion: string): string | null {
 }
 
 /**
+ * Whether the game service's engine is too old to run the `individual_initiative` rule safely. Before osrlib 2.17.0,
+ * a battle round hangs the game service when seven or more participants roll initiative under that rule, because
+ * the engine's tie loop needs every total to differ (mmacy/osrlib-python#568). The server refuses to turn the rule
+ * on and to start a game with it while this is true. Remove the guard, with this function and its two callers,
+ * when bxvtt requires osrlib 2.17.0.
+ *
+ * It reads the engine version that the server already holds, and asks bxapi once when the server hasn't read it
+ * yet. It answers `false` when bxapi can't be reached, because a game can't start then either.
+ *
+ * @param ctx - The server's services.
+ */
+export async function individualInitiativeUnsafe(ctx: Context): Promise<boolean> {
+  if (!ctx.engine.checked) await checkHealth(ctx);
+  const { version } = ctx.engine;
+  return version !== null && !versionAtLeast(version, '2.17.0');
+}
+
+/**
  * Checks bxapi and reports the server's health. It also records bxapi's engine version in `ctx.engine`, so the
  * game service can refuse games on an engine that is too old without asking bxapi on every command.
  *

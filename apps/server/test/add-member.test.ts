@@ -370,6 +370,40 @@ describe('a character whose member left the game', () => {
     expect(await entry()).toMatchObject({ member_id: newest?.id, left_game: false });
   });
 
+  it('reaches every browser at the table when a referee removes the member, and when the entry goes', async () => {
+    const mara = await createCharacter(s.bob, 'Mara', 'cleric', 25, s.tableId);
+    await s.bob.client.addToRoster(s.tableId, mara.id);
+    const added = await s.referee.client.addGameMember(s.tableId, mara.id);
+    const maraId = added.game.view.party.find((member) => member.name === 'Mara')?.id ?? '';
+    const aliceWs = await connect(s.server, s.alice, s.tableId);
+    const bobWs = await connect(s.server, s.bob, s.tableId);
+    const refereeWs = await connect(s.server, s.referee, s.tableId);
+    try {
+      const marked = (message: {
+        table: { roster: { name: string; member_id?: string | null; left_game?: boolean }[] };
+      }) =>
+        message.table.roster.some(
+          (entry) => entry.name === 'Mara' && entry.member_id === null && entry.left_game === true,
+        );
+      await s.referee.client.sendCommand(s.tableId, { command_type: 'remove_member', character_id: maraId });
+      // The `table` push carries the change, so a browser needs no reload to list the entry apart.
+      for (const ws of [aliceWs, bobWs, refereeWs]) await received(ws, 'table', marked);
+
+      // The owner takes the entry off the roster, and the table hears that too. The feed says nothing, because the
+      // character was in the party and neither "withdraws" nor "declines" is true of it.
+      const feedBefore = (await s.bob.client.getFeed(s.tableId)).entries.length;
+      const entry = (await s.bob.client.getTable(s.tableId)).roster.find((item) => item.name === 'Mara');
+      await s.bob.client.removeFromRoster(s.tableId, entry?.id ?? '');
+      for (const ws of [aliceWs, refereeWs])
+        await received(ws, 'table', (message) => message.table.roster.every((item) => item.name !== 'Mara'));
+      expect((await s.bob.client.getFeed(s.tableId)).entries).toHaveLength(feedBefore);
+    } finally {
+      aliceWs.close();
+      bobWs.close();
+      refereeWs.close();
+    }
+  });
+
   it('counts as waiting again in a new game', async () => {
     const odo = await createCharacter(s.bob, 'Odo', 'fighter', 24, s.tableId);
     await s.bob.client.addToRoster(s.tableId, odo.id);
@@ -383,6 +417,57 @@ describe('a character whose member left the game', () => {
     expect((await s.bob.client.getTable(s.tableId)).roster.every((item) => item.left_game === false)).toBe(
       true,
     );
+  });
+});
+
+describe('offering and withdrawing characters in a loop', () => {
+  let server: TestServer;
+  let referee: TestUser;
+  let bob: TestUser;
+  let tableId: string;
+  let odo: StoredCharacter;
+
+  beforeAll(async () => {
+    server = await startServer({ rateLimits: { rosterOffers: { capacity: 4, windowMs: 60_000 } } });
+    referee = await createUser(server, 'Rhea');
+    bob = await createUser(server, 'Bob');
+    const table = await createTable(referee, [bob]);
+    tableId = table.id;
+    await referee.client.addToRoster(tableId, (await createCharacter(referee, 'Wren', 'thief', 22)).id);
+    await referee.client.startGame(tableId, { adventure_id: 'builtin-barrow', seed: 7 });
+    odo = await createCharacter(bob, 'Odo', 'fighter', 24, tableId);
+  }, 120_000);
+
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('stops at a budget per user, in a sentence, and leaves the feed with the lines that were written', async () => {
+    const lines = async () =>
+      (await referee.client.getFeed(tableId)).entries.filter(
+        (entry) =>
+          entry.kind === 'system' && /character_offered|character_withdrawn/.test(JSON.stringify(entry)),
+      ).length;
+    const before = await lines();
+    // Two offers and two withdrawals use the budget of four.
+    for (let round = 0; round < 2; round += 1) {
+      const table = await bob.client.addToRoster(tableId, odo.id);
+      const entry = table.roster.find((item) => item.character_id === odo.id);
+      await bob.client.removeFromRoster(tableId, entry?.id ?? '');
+    }
+    await expect(bob.client.addToRoster(tableId, odo.id)).rejects.toMatchObject({
+      status: 429,
+      code: 'rate_limited',
+      message: expect.stringContaining('too quickly') as string,
+    });
+    expect((await bob.client.getTable(tableId)).roster.some((item) => item.character_id === odo.id)).toBe(
+      false,
+    );
+    expect((await lines()) - before).toBe(4);
+    // Another user has a budget of their own.
+    const ivo = await createCharacter(referee, 'Ivo', 'fighter', 26, tableId);
+    const offered = await referee.client.addToRoster(tableId, ivo.id);
+    expect(offered.roster.some((item) => item.name === 'Ivo')).toBe(true);
   });
 });
 

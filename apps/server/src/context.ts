@@ -41,6 +41,8 @@ export interface Context {
     failedHostKey: RateLimiter;
     /** Feed posts and new annotations, by user. */
     userPosts: RateLimiter;
+    /** Offers and withdrawals of a character during a game, by user. Each one writes a feed line. */
+    rosterOffers: RateLimiter;
     /** Character checks and starting rolls, by user. Each one costs bxapi a character preview. */
     characterChecks: RateLimiter;
     /** New rejoin requests, by address. */

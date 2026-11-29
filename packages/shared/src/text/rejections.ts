@@ -302,12 +302,12 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     {
       when: ['overloaded', 'overloaded_many'],
       is: { reason: 'overloaded' },
-      text: "The party can't move because {overloaded|members} carry too much. Give coins or gear to a member who can carry more, or drop some.",
+      text: "The party can't move because {overloaded|members} carry too much, so give coins or gear to a member who can carry more, or drop some.",
     },
     {
       when: ['overloaded'],
       is: { reason: 'overloaded' },
-      text: "The party can't move because {overloaded|members} carries too much. Give coins or gear to a member who can carry more, or drop some.",
+      text: "The party can't move because {overloaded|members} carries too much, so give coins or gear to a member who can carry more, or drop some.",
     },
     {
       when: ['reason'],

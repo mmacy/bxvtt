@@ -35,7 +35,8 @@ export interface Config {
   /**
    * Rate limits. `createUser`, `join`, `failedAuth`, and `failedHostKey` count requests per network address (an
    * IPv6 address counts by its /64 prefix). `userWrites` counts every request that changes something,
-   * `userPosts` counts feed posts and new annotations, and `characterChecks` counts character checks and
+   * `userPosts` counts feed posts and new annotations, `rosterOffers` counts the offers and withdrawals that write a
+   * feed line during a game, and `characterChecks` counts character checks and
    * starting rolls (hit points and gold), per user.
    */
   rateLimits: {
@@ -45,6 +46,7 @@ export interface Config {
     failedHostKey: RateLimit;
     userWrites: RateLimit;
     userPosts: RateLimit;
+    rosterOffers: RateLimit;
     characterChecks: RateLimit;
     rejoin: RateLimit;
     rejoinPolls: RateLimit;
@@ -176,6 +178,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       failedHostKey: { capacity: 10, windowMs: 10 * 60_000 },
       userWrites: { capacity: 100 * relax, windowMs: 20_000 },
       userPosts: { capacity: 30 * relax, windowMs: 30_000 },
+      rosterOffers: { capacity: 10 * relax, windowMs: 60_000 },
       characterChecks: { capacity: 60 * relax, windowMs: 60_000 },
       rejoin: { capacity: 5 * relax, windowMs: 10 * 60_000 },
       rejoinPolls: { capacity: 120 * relax, windowMs: 60_000 },
