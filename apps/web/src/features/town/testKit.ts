@@ -99,7 +99,7 @@ export function stubCatalog(api: FakeApi, adventures?: unknown): void {
 export function giveValuables(
   snapshot: Snapshot,
   memberName: string,
-  valuables: Array<{ id: string; kind: 'gem' | 'jewellery'; name: string; value: number }>,
+  valuables: Array<{ id: string; kind: 'gem' | 'jewellery'; name: string; value: number; weight?: number }>,
 ): void {
   const member = snapshot.game?.view.party.find((candidate) => candidate.name === memberName);
   if (!member) throw new Error(`No member named ${memberName}.`);
@@ -109,7 +109,7 @@ export function giveValuables(
     kind: valuable.kind,
     name: valuable.name,
     value_gp: valuable.value,
-    weight_coins: 1,
+    weight_coins: valuable.weight ?? 1,
   }));
 }
 
@@ -188,4 +188,53 @@ export function gameEntry(
     events: events as never,
     messages: [],
   };
+}
+
+/** What a test sets on a member's `encumbrance` and movement rate. */
+export interface LoadFixture {
+  mode?: 'none' | 'basic' | 'detailed';
+  carried: number;
+  max?: number | null;
+  bands?: Array<{ up_to_coins: number; movement_rate_feet: number }>;
+  carryingTreasure?: boolean;
+  /** The member's `movement_rate_feet`. A rate of 0 makes the member overloaded. */
+  rate?: number;
+}
+
+/** Gives a party member the load the view states, as osrlib 2.15.0 does. */
+export function giveLoad(snapshot: Snapshot, memberName: string, load: LoadFixture): void {
+  const member = snapshot.game?.view.party.find((candidate) => candidate.name === memberName);
+  if (!member) throw new Error(`No member named ${memberName}.`);
+  member.encumbrance = {
+    mode: load.mode ?? 'basic',
+    carried_coins: load.carried,
+    max_load_coins: load.max === undefined ? 1600 : load.max,
+    movement_bands: load.bands ?? [],
+    carrying_treasure: load.carryingTreasure ?? false,
+  };
+  if (load.rate !== undefined) member.movement_rate_feet = load.rate;
+}
+
+/** Sets a member's purse. */
+export function givePurse(
+  snapshot: Snapshot,
+  memberName: string,
+  purse: { pp?: number; gp?: number; ep?: number; sp?: number; cp?: number },
+): void {
+  const member = snapshot.game?.view.party.find((candidate) => candidate.name === memberName);
+  if (!member) throw new Error(`No member named ${memberName}.`);
+  (member.inventory as Record<string, unknown>).purse = { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0, ...purse };
+}
+
+/** Adds `exchange_coins` to the legal commands, which the recorded town fixtures predate. */
+export function allowExchange(snapshot: Snapshot): void {
+  const game = snapshot.game;
+  if (!game) throw new Error('No game.');
+  if (game.commands.some((command) => command.command_type === 'exchange_coins')) return;
+  game.commands.push({
+    command_type: 'exchange_coins',
+    kind: 'play',
+    class: 'member',
+    member_field: 'character_id',
+  } as (typeof game.commands)[number]);
 }

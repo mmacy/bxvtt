@@ -5,8 +5,9 @@
  */
 import { commandInfo } from '@bxvtt/shared/text';
 import { useCallback, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { useCommandSchema } from '@/app';
-import { Banner, Button, Skeleton } from '@/ui';
+import { useCommandSchema, useParty } from '@/app';
+import { Banner, Button, Icon, Skeleton } from '@/ui';
+import { grantOverloads } from '../../town/overload';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import styles from '../referee.module.css';
 import { useCommandReason } from '../useCommandReason';
@@ -39,6 +40,25 @@ export interface CommandFormProps {
   /** Content between the fields and the send button, such as a note about the command. */
   children?: ReactNode;
   onAccepted?: () => void;
+}
+
+/**
+ * The line under a coin grant that would leave the receiver unable to move, from the arithmetic that the engine's
+ * guide for the views states: each coin weighs 1. It never blocks the grant.
+ */
+function GrantCoinsWarning({ values }: { values: Record<string, unknown> }) {
+  const party = useParty();
+  const receiver = party.find((member) => member.id === values.character_id);
+  const coins = typeof values.coins === 'object' && values.coins !== null ? values.coins : {};
+  const given: Record<string, number> = {};
+  for (const [metal, amount] of Object.entries(coins)) if (typeof amount === 'number') given[metal] = amount;
+  if (receiver === undefined || !grantOverloads(receiver, given)) return null;
+  return (
+    <p className={styles.grantWarning}>
+      <Icon name="warning" size={14} />
+      <span>{`${receiver.name} could carry too much to move with these coins.`}</span>
+    </p>
+  );
 }
 
 /** Loads a command's schema and renders its form. */
@@ -165,6 +185,7 @@ export function SchemaForm({
           depth={0}
           hidden={hidden}
         />
+        {commandType === 'grant_coins' && <GrantCoinsWarning values={merged} />}
         {children}
         {showErrors && errorCount > 0 && (
           <p className={styles.formError} role="alert">

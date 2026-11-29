@@ -53,24 +53,42 @@ export function usageOptions(
 
 /**
  * How many targets a member's cast of a usage takes, for a usage that takes one target per missile, from the
- * member's `missile_counts`, or `reversed_missile_counts` for the reverse.
+ * member's `mode_missile_counts[spell_id][usage.key]`, or `reversed_mode_missile_counts` for the reverse. A view
+ * from a game stored before osrlib 2.15 has only `missile_counts`, which gives the count of each spell's first
+ * missile usage, so the function falls back to it there.
  *
  * @returns The count, or `null` for any other usage, and for a view recorded before osrlib 2.12, which has no
  *   counts. bxapi then judges the number of targets.
  */
 export function memberMissileCount(
-  member: Pick<MemberView, 'missile_counts' | 'reversed_missile_counts'>,
+  member: Partial<
+    Pick<
+      MemberView,
+      'mode_missile_counts' | 'reversed_mode_missile_counts' | 'missile_counts' | 'reversed_missile_counts'
+    >
+  >,
   spellId: string,
   reversed: boolean,
-  usage: Pick<SpellModeView, 'one_target_per_missile'>,
+  usage: Pick<SpellModeView, 'key' | 'one_target_per_missile'>,
 ): number | null {
   if (!usage.one_target_per_missile) return null;
-  // A member from a stored view can lack the map at run time, whatever the generated type says.
-  const counts: Readonly<Record<string, number>> | undefined = reversed
+  // A member from a stored view can lack either map at run time, whatever the generated type says.
+  const modeCounts: Readonly<Record<string, Readonly<Record<string, number>>>> | undefined = reversed
+    ? member.reversed_mode_missile_counts
+    : member.mode_missile_counts;
+  const byUsage = modeCounts?.[spellId];
+  // A view that states the spell's usages says which of them take a count, so another usage gets none. A stored
+  // view from before osrlib 2.15 has no entry for the spell, and only `missile_counts` states the count of its
+  // first missile usage. Delete the fallback once no such view can be restored.
+  if (byUsage !== undefined) {
+    const count = byUsage[usage.key];
+    return typeof count === 'number' ? count : null;
+  }
+  const firstCounts: Readonly<Record<string, number>> | undefined = reversed
     ? member.reversed_missile_counts
     : member.missile_counts;
-  const count = counts?.[spellId];
-  return typeof count === 'number' ? count : null;
+  const first = firstCounts?.[spellId];
+  return typeof first === 'number' ? first : null;
 }
 
 /**

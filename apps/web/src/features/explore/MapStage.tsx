@@ -462,6 +462,7 @@ export function MapStage() {
 
   // Feedback beside the party.
   const message = useMapFeedback((s) => s.message);
+  const sceneOpen = useMapFeedback((s) => s.sceneOpen);
   const bump = useMapFeedback((s) => s.bump);
   const clearMessage = useMapFeedback((s) => s.clear);
   useEffect(() => {
@@ -606,7 +607,14 @@ export function MapStage() {
             data-wx={party.x + 0.5}
             data-wy={party.y + 0.5}
           >
-            <span className={cx(styles.message, message.tone === 'refused' && styles.messageRefused)}>
+            <span
+              className={cx(
+                styles.message,
+                message.tone === 'refused' && styles.messageRefused,
+                // The room card covers the map above the party, so the note drops below the party while it is open.
+                sceneOpen && styles.messageBelow,
+              )}
+            >
               {message.text}
             </span>
           </div>

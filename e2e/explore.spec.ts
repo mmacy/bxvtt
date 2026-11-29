@@ -13,6 +13,7 @@ import {
   dungeonMap,
   dungeonTable,
   expectPartyAt,
+  explorationParty,
   lightStatus,
   lightTorch,
   mapOptions,
@@ -25,7 +26,7 @@ import {
   type DungeonTable,
 } from './support/map';
 import type { GameState } from '@bxvtt/shared/protocol';
-import { placeParty, send } from './support/table';
+import { enterDungeon, openTable, placeParty, send, setupTable } from './support/table';
 
 const PRIORY = 'priory';
 
@@ -180,6 +181,88 @@ test.describe('exploration', () => {
     await expect(scene.getByText('The door is unlocked.')).toBeVisible();
     await pickFromMenu(door, 'Open door');
     await expect(scene.getByText('A door to the south is open.')).toBeVisible();
+  });
+
+  test('a sleeping fighter is not offered Pick lock, and a sleeping thief is named as unable to act', async ({
+    crew,
+  }) => {
+    // Mazpar puts Flarg and Tinks to sleep with a spell prepared in town.
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const { table, path } = await setupTable({
+      name: 'Undercroft',
+      referee: ruth,
+      players: [sam],
+      party: explorationParty(sam, ruth),
+      seed: 4,
+    });
+    const id = table.id;
+    await send(sam.client, id, { command_type: 'rest', kind: 'night' });
+    await send(ruth.client, id, {
+      command_type: 'prepare_spells',
+      character_id: 'character-0004',
+      selections: [{ spell_id: 'sleep' }],
+    });
+    await enterDungeon(sam.client, id, PRIORY);
+    await openTable(sam.page, path);
+    await expect(dungeonMap(sam.page)).toBeVisible();
+    const scene = scenePanel(sam.page);
+    const door = scene.getByRole('button', { name: 'Door' });
+    await lightTorch(sam.page);
+    await openScene(sam.page);
+    await placeParty(ruth.client, id, { dungeon: PRIORY, level: 1, x: 2, y: 18, facing: 'south' });
+    await pickFromMenu(door, 'Open door');
+    await expect(scene.getByText('The door is locked.')).toBeVisible();
+    await expect.poll(() => menuEntries(door)).toContain('Pick lock: Tinks');
+
+    await send(ruth.client, id, {
+      command_type: 'cast_spell',
+      character_id: 'character-0004',
+      spell_id: 'sleep',
+      mode: 'hd_budget',
+      targets: ['character-0001', 'character-0002'],
+    });
+    const game = await sam.client.getGame(id);
+    const asleep = game.view.party.filter((m) => m.conditions.length > 0).map((m) => m.name);
+    expect(asleep).toEqual(['Flarg', 'Tinks']);
+    // From osrlib 2.15 the engine checks the class first: the sleeping fighter is not a thief, and the sleeping
+    // thief can't act.
+    const edge = game.view.explored
+      .flatMap((level) => Object.values(level.edges))
+      .find(
+        (e) => Object.keys(e.pick_lock_rejections).length > 0 && e.pick_lock_rejections['character-0002'],
+      );
+    const codes = (member: string) => edge?.pick_lock_rejections[member]?.map((r) => r.code);
+    expect(codes('character-0001')).toEqual(['exploration.lock.not_a_thief']);
+    expect(codes('character-0002')).toEqual(['session.command.member_incapacitated']);
+
+    // The menu names the thief that can't act, and doesn't name the sleeping fighter at all.
+    await door.click();
+    const pick = sam.page.getByRole('menuitem', { name: /^Pick lock/ });
+    await expect(pick).toHaveCount(1);
+    await expect(pick).toContainText("Tinks can't act right now.");
+    await expect(pick).toHaveAttribute('aria-disabled', 'true');
+    await expect(sam.page.getByRole('menuitem', { name: /Flarg/ })).toHaveCount(0);
+    await sam.page.keyboard.press('Escape');
+
+    // The same holds at a treasure, for Check for traps and Disarm trap.
+    const chapel = await placeParty(ruth.client, id, {
+      dungeon: PRIORY,
+      level: 1,
+      x: 17,
+      y: 12,
+      facing: 'east',
+    });
+    const altar = chapel.view.explored
+      .flatMap((level) => level.features)
+      .find((feature) => feature.kind === 'treasure_cache' && feature.area_id === 'chapel');
+    for (const map of [altar?.inspect_rejections, altar?.remove_trap_rejections]) {
+      const flarg = map?.['character-0001']?.map((r) => r.code);
+      expect(flarg).toEqual(['exploration.trap.not_a_thief']);
+    }
+    expect(altar?.inspect_rejections['character-0002']?.map((r) => r.code)).toEqual([
+      'session.command.member_incapacitated',
+    ]);
   });
 
   test('a secret door shows only after a search finds it', async ({ crew }) => {

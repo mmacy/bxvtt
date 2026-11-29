@@ -22,6 +22,7 @@ export type { LicenseLinkProps, SiteInfoProps } from './SiteInfo';
 export { YoursBadge } from './YoursBadge';
 export type { DockTabId, MapThemeName, MotionPreference, PlaybackSpeed, Preferences } from './preferences';
 export {
+  addMemberUnavailable,
   canActForParty,
   canControlMember,
   canDeclare,
@@ -106,6 +107,7 @@ export {
   useShortcut,
 } from './shortcuts';
 export type { ActionDefinition, ShortcutDefinition } from './shortcuts';
+export { useFocusRescue } from './focusRescue';
 export { memberClassName, tokenClass } from './display';
 export { STORAGE_KEYS, readStored, scopedStorage, writeStored } from './storage';
 export type { ScopedStorage, StorageArea } from './storage';

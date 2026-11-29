@@ -232,7 +232,7 @@ function EncounterActions() {
       {!commands.pursuit && (
         <ActionButton
           label="Flee"
-          tooltip="Choose how to flee"
+          tooltip="Run from the monsters"
           keys="shift+f"
           icon="footprints"
           onClick={flee}

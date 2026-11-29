@@ -84,6 +84,14 @@ Completing a quest in `bxapi` never transfers items, coins, or XP automatically.
 
 For ad-hoc awards at any time, open **Act** (**Quick actions**) and use **Give or take coins**, **Give or take an item**, or **Award experience** (which can award XP to **Every living member** or one character). `bxapi` has no command to conjure new gems or jewellery directly, so grant their value in coins or let the party loot placed dungeon caches.
 
+Under basic encumbrance, **Carrying treasure** in **Act** lists each living member with a switch. Turn a switch on for a member you judge to carry a significant amount of treasure, and their movement rate drops at once. The action is absent under detailed encumbrance and when encumbrance is off, because the game ignores the judgment there.
+
+### Add a character to a game in progress
+
+When a player offers a character, it appears under **Waiting to join** at the top of the **Party** tab. Select **Add to party** to put it at the back of the marching order, in the owner's seat, or **Decline** to take it off the list. The game refuses the character while it is under a spell or condition or carries an item from another game, and in an encounter or a battle. A banner names the reason, and the character stays in the list.
+
+A character whose member you removed with **Add or remove a member** stays on the roster under **Left the party**, with **Add back** and **Remove**. **Add back** puts the character at the back of the marching order again, in its owner's seat.
+
 ### Teleport the party and handle skipped triggers
 
 Moving the party with **Place the party** (in **Act**, or via **Place party here** in **Key**, or by right-clicking the referee map) teleports them without firing room-entry encounters or triggers. Immediately after placement in a keyed room, the panel says that placing the party skips room-entry effects and offers one-click buttons to spawn the room's monsters (**Spawn** followed by the monsters' name), **Fire trigger**, or start, reveal, or complete matching quest objectives.

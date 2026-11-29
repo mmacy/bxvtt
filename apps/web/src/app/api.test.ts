@@ -92,6 +92,17 @@ describe('describeProblem', () => {
     expect(message.detail).toMatch(/starting or restarting/);
   });
 
+  it.each([
+    ['game_active', 409, 'Wren is in the party. Ask the referee to remove them.'],
+    ['party_invalid', 422, "The party is full, so Wren can't join. A member who died stays in the party."],
+    ['duplicate_character', 409, 'Wren is already in the party.'],
+  ])("passes the server's sentence for %s through", (code, status, detail) => {
+    const message = describeProblem(
+      new BxvttProblemError({ type: 'about:blank', title: code, status, code, detail }),
+    );
+    expect(message.detail).toBe(detail);
+  });
+
   it('says the game service is out of date, not unreachable, for an engine that is too old', () => {
     const message = describeProblem(
       new BxvttProblemError({

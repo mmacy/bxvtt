@@ -1,10 +1,12 @@
 /** The treasure buyers: every gem and piece of jewellery in the party, with its value, to sell in one go. */
-import { describeEvents, formatCoins, formatGold } from '@bxvtt/shared/text';
+import { describeEvents, formatCoins, formatGold, joinList } from '@bxvtt/shared/text';
 import { useMemo, useState } from 'react';
-import { useParty, usePlayerView, useSendCommand, useTextContext } from '@/app';
-import { Badge, Banner, Button, Checkbox, CoinPurse, EmptyState, Panel } from '@/ui';
+import { useFocusRescue, useParty, usePlayerView, useSendCommand, useTextContext } from '@/app';
+import { Badge, Banner, Button, Checkbox, CoinPurse, EmptyState, Icon, Panel } from '@/ui';
 import { usePartyAccess } from './hooks';
 import { readInventory, totalValue, type Valuable } from './inventory';
+import { OverloadNotice } from './OverloadNotice';
+import { membersOverloadedBySale } from './overload';
 import { MemberToken, PlaceHeader, classLine } from './parts';
 import { placeName } from './services';
 import styles from './Treasure.module.css';
@@ -16,12 +18,25 @@ interface Holder {
   valuables: Valuable[];
 }
 
+/** The line under a sale row when the sale could leave members unable to move. Nothing for an empty list. */
+function SaleWarning({ names }: { names: readonly string[] }) {
+  if (names.length === 0) return null;
+  return (
+    <p className={styles.saleWarning}>
+      <Icon name="warning" size={14} />
+      <span>{`${joinList(names)} could carry too much to move after this sale.`}</span>
+    </p>
+  );
+}
+
 export function Treasure() {
   const view = usePlayerView();
   const party = useParty();
   const ctx = useTextContext();
   const access = usePartyAccess('sell_treasure');
   const { send, pending } = useSendCommand();
+  // When Lighten purse frees the last member, the notice goes and focus moves to the place's heading.
+  const rescue = useFocusRescue();
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [outcome, setOutcome] = useState<{ tone: 'success' | 'warning'; lines: string[] } | null>(null);
 
@@ -41,6 +56,9 @@ export function Treasure() {
   const live = new Set(all.map((valuable) => valuable.instanceId));
   const chosen = all.filter((valuable) => picked.has(valuable.instanceId) && live.has(valuable.instanceId));
   const who = placeName('treasure', view?.town_services ?? []);
+  // The members a sale could leave unable to move: the selection, and everything.
+  const selectedWarned = chosen.length > 0 ? membersOverloadedBySale(party, holders, picked) : [];
+  const everythingWarned = membersOverloadedBySale(party, holders, null);
 
   const toggle = (id: string, on: boolean) =>
     setPicked((previous) => {
@@ -70,7 +88,7 @@ export function Treasure() {
   };
 
   return (
-    <div className={styles.treasure}>
+    <div ref={rescue} className={styles.treasure}>
       <PlaceHeader
         icon="gem"
         title={who ?? 'Treasure buyers'}
@@ -93,6 +111,8 @@ export function Treasure() {
           ))}
         </Banner>
       )}
+
+      <OverloadNotice />
 
       {holders.length === 0 ? (
         <EmptyState
@@ -167,10 +187,15 @@ export function Treasure() {
                       : `${chosen.length} for ${formatGold(totalValue(chosen))}`}
                   </span>
                 </div>
+                <SaleWarning names={selectedWarned} />
                 <div className={styles.total}>
                   <span>Everything</span>
                   <span className={styles.big}>{`${all.length} for ${formatGold(totalValue(all))}`}</span>
                 </div>
+                <SaleWarning names={everythingWarned} />
+                {(selectedWarned.length > 0 || everythingWarned.length > 0) && (
+                  <p className={styles.saleHint}>Afterwards, exchange coins to lighten a purse.</p>
+                )}
               </div>
               <div className={styles.buttons}>
                 <Button

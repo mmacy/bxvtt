@@ -1,11 +1,12 @@
 /** Leaving town: the dungeons the party can set out for, and the dialog that confirms the trip. */
 import { nameInSentence } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { useParty, useSendCommand } from '@/app';
+import { useFocusRescue, useParty, useSendCommand } from '@/app';
 import { Banner, Button, Dialog, EmptyState, Icon, RadioGroup, Skeleton } from '@/ui';
 import { gaps, readinessChecklist } from './checklist';
 import { SpellActions, hasSpellAdvice, spellsForChecklist, useSpellAdvice } from './SpellAdvice';
 import { useDungeons, useLeaveAccess, useTownServices, type Dungeon } from './hooks';
+import { OverloadNotice } from './OverloadNotice';
 import { useTownUi } from './townUi';
 import styles from './Road.module.css';
 
@@ -16,8 +17,10 @@ export function RoadPanel() {
   const services = useTownServices();
   const setLeaveOpen = useTownUi((s) => s.setLeaveOpen);
   const setLeaveDungeonId = useTownUi((s) => s.setLeaveDungeonId);
+  // When Lighten purse frees the last member, the notice goes and focus moves to the card's heading.
+  const rescue = useFocusRescue();
   return (
-    <section className={styles.road} aria-labelledby="road-title">
+    <section ref={rescue} className={styles.road} aria-labelledby="road-title">
       <div className={styles.roadHead}>
         <span className={styles.roadIcon}>
           <Icon name="footprints" size={20} />
@@ -26,6 +29,7 @@ export function RoadPanel() {
           Leave town
         </h2>
       </div>
+      <OverloadNotice />
       {dungeons === null && !failed && <Skeleton lines={2} />}
       {failed && (
         <Banner
@@ -157,6 +161,7 @@ export function LeaveDialog() {
             options={list.map((dungeon) => ({ value: dungeon.id, label: dungeon.name || 'The dungeon' }))}
           />
         )}
+        <OverloadNotice variant="short" />
         {missing.length > 0 ? (
           <div className={styles.gaps}>
             <p className={styles.gapsTitle}>Suggested before you go:</p>

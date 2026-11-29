@@ -1,0 +1,60 @@
+/* The "Waiting to join" and "Left the party" sections of the party panel. */
+
+/* The wrapper has no box, so each section is a flex item of the panel, as it was before the wrapper. */
+.host {
+  display: contents;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.empty {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-2-5);
+  padding: var(--space-2);
+  border: var(--border-hair) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+}
+
+/* The name column keeps room for its text, so the buttons wrap under it before the name is cut. */
+.body {
+  flex: 1 1 8rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+/* On a narrow dock the buttons drop under the name and class. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+
+.choices {
+  max-height: 50vh;
+  overflow-y: auto;
+}

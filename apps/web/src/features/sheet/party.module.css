@@ -33,7 +33,7 @@
 }
 
 .stateRow > span {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
 }
 
@@ -258,6 +258,15 @@
   align-self: flex-start;
   margin-inline-start: calc(1.25rem + 40px + var(--space-2-5) * 2);
   font-size: var(--text-xs);
+}
+
+/*
+ * The marker is a line of text, and its button must be at least --control-md tall to hit. The minimum height adds
+ * the room, and the negative margin takes it back, so the row's layout doesn't change.
+ */
+.rowStack > .spellMarker {
+  min-block-size: var(--control-md);
+  margin-block: calc((var(--control-md) - 1lh) / -2);
 }
 
 .lightLine {

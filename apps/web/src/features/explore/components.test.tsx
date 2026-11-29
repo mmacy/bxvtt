@@ -8,6 +8,7 @@ import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { addFeatureAtParty, addPileAtParty, partyCell, setRoomTrap } from '@/app/testing/views';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { ExploreActions } from './ExploreActions';
+import { useMapFeedback } from './feedback';
 import { MapStage } from './MapStage';
 import { RECEDE_MS, ScenePanel } from './ScenePanel';
 
@@ -121,6 +122,22 @@ describe('MapStage', () => {
     await waitFor(() => expect(document.querySelector('[aria-live="polite"]:not(:empty)')).not.toBeNull());
     expect(screen.queryByRole('status', { name: /locked/i })).toBeNull();
     expect(document.body.textContent).toMatch(/west/i);
+  });
+
+  it('puts the party’s note under the party while the room card is open, so the card never covers it', () => {
+    const { snapshot } = exploring();
+    renderWithTable(
+      <>
+        <MapStage />
+        <ScenePanel />
+      </>,
+      { snapshot },
+    );
+    expect(useMapFeedback.getState().sceneOpen).toBe(true);
+    act(() => useMapFeedback.getState().say('The party can’t move because Tinks carries too much.'));
+    expect(screen.getAllByText(/carries too much/)[0]?.className).toMatch(/messageBelow/);
+    act(() => useMapFeedback.getState().setSceneOpen(false));
+    expect(screen.getAllByText(/carries too much/)[0]?.className).not.toMatch(/messageBelow/);
   });
 
   it('leaves the arrow keys to pan the map for a player who isn’t the caller', () => {
@@ -285,6 +302,17 @@ describe('ScenePanel', () => {
       'true',
     );
     // Expanding by hand pins the card in this browser, which the other cases don't expect.
+    localStorage.clear();
+  });
+
+  it('tells the map whether the card is open, and stops when it goes', async () => {
+    const { snapshot } = exploring();
+    const { user, unmount } = renderWithTable(<ScenePanel />, { snapshot });
+    expect(useMapFeedback.getState().sceneOpen).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Collapse description' }));
+    expect(useMapFeedback.getState().sceneOpen).toBe(false);
+    unmount();
+    expect(useMapFeedback.getState().sceneOpen).toBe(false);
     localStorage.clear();
   });
 

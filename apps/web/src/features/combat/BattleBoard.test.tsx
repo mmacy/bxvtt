@@ -553,6 +553,24 @@ describe('BattleBoard', () => {
     });
   });
 
+  it("aims as many pickers as the chosen usage's own count says, not the first usage's", async () => {
+    const { api, snapshot, view } = missileCaster();
+    const wren = view.party.find((m) => m.id === 'character-0002');
+    const usages = view.spell_modes?.magic_missile;
+    const missiles = usages?.[0];
+    if (!wren || !usages || !missiles) throw new Error('The fixture needs a missile usage.');
+    usages.push({ ...missiles, key: 'volley', display_name: 'Volley' });
+    // The view states a count for each usage that shoots missiles. `missile_counts` still says three, the first.
+    Object.assign(wren, { mode_missile_counts: { magic_missile: { missiles: 3, volley: 5 } } });
+    const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    const composer = screen.getByRole('region', { name: 'Declare for Wren' });
+    await user.click(within(composer).getByRole('radio', { name: 'Cast' }));
+    expect(await within(composer).findAllByRole('combobox', { name: /^Missile \d$/ })).toHaveLength(3);
+    await user.click(within(composer).getByRole('radio', { name: 'Volley' }));
+    expect(await within(composer).findAllByRole('combobox', { name: /^Missile \d$/ })).toHaveLength(5);
+  });
+
   it('gives a missile option refused for another reason the refusal as its description', async () => {
     const { api, snapshot, view, goblins } = missileCaster();
     const first = goblins[0]?.id ?? '';

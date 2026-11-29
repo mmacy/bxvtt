@@ -77,8 +77,8 @@ test.describe('table rules', () => {
     await expect(sam.page.getByText('Maximum', { exact: true })).toBeVisible();
 
     // A rule for play the starting rules don't set makes the table's rules custom.
-    await ruth.page.getByRole('switch', { name: 'Individual initiative' }).click();
-    await expect(ruth.page.getByRole('switch', { name: 'Individual initiative' })).toBeChecked();
+    await ruth.page.getByRole('switch', { name: 'Weapon reload' }).click();
+    await expect(ruth.page.getByRole('switch', { name: 'Weapon reload' })).toBeChecked();
     await expect(starting).toHaveText('Custom');
 
     // The player reads the same rules, with no control that looks barred, and can tap a rule for its meaning.
@@ -86,9 +86,9 @@ test.describe('table rules', () => {
     await expect(samRules.getByText('Custom', { exact: true })).toBeVisible();
     await expect(samRules.getByRole('switch')).toHaveCount(0);
     await expect(samRules.getByRole('combobox')).toHaveCount(0);
-    await samRules.getByRole('button', { name: 'Individual initiative' }).click();
-    await expect(sam.page.getByRole('dialog', { name: 'Individual initiative' })).toContainText(
-      'Every combatant rolls their own initiative',
+    await samRules.getByRole('button', { name: 'Weapon reload' }).click();
+    await expect(sam.page.getByRole('dialog', { name: 'Weapon reload' })).toContainText(
+      'Crossbows and other slow-loading weapons must spend a round reloading',
     );
     await sam.page.keyboard.press('Escape');
     expect((await sam.client.getTable(table.id)).settings.ruleset.ability_score_method).toBe(
@@ -104,7 +104,7 @@ test.describe('table rules', () => {
     await expect(starting).toHaveText('Standard B/X');
     await expect(samRules.getByText('Standard B/X', { exact: true })).toBeVisible();
     await expect(sam.page.getByText('Roll 3d6', { exact: true })).toBeVisible();
-    await expect(samRules.getByRole('button', { name: 'Individual initiative' })).toHaveCount(0);
+    await expect(samRules.getByRole('button', { name: 'Weapon reload' })).toHaveCount(0);
 
     // Done returns the referee to the summary and puts focus back on the button that opened the form.
     await ruth.page.getByRole('button', { name: 'Done' }).click();

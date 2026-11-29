@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react';
 import { useFeed, useMember, useParty, usePlayerView, useTextContext } from '@/app';
 import { Badge, Button, EmptyState, Icon, Panel, type IconName } from '@/ui';
 import { gaps, readinessChecklist, type Suggestion } from './checklist';
+import { ExchangeButton } from './ExchangeDialog';
 import { MemberToken, PurseOf, SeatOwner } from './parts';
 import { memberStatus } from './members';
 import { useTownServices } from './hooks';
@@ -107,6 +108,7 @@ export function PartyGlance() {
                   <h3 className={styles.memberName}>{member.name}</h3>
                   {buyerId === member.id && <Badge tone="neutral">Shopping</Badge>}
                   {status.dead && <Badge tone="danger">Dead</Badge>}
+                  <ExchangeButton member={member} className={styles.memberAction} />
                 </div>
                 <div className={styles.memberFoot}>
                   <PurseOf member={member} />
@@ -246,6 +248,7 @@ const TOWN_COMMANDS = new Set([
   'purchase_healing',
   'rest',
   'equip_item',
+  'exchange_coins',
 ]);
 
 /** The event types that headline each town command, in the order they read. Other lines wait behind "more". */
@@ -255,6 +258,7 @@ const HEADLINE: Record<string, readonly string[]> = {
   purchase_healing: ['healing_purchased'],
   rest: ['rested', 'healing_applied'],
   equip_item: [],
+  exchange_coins: ['coins_exchanged'],
 };
 
 interface ActivityItem {

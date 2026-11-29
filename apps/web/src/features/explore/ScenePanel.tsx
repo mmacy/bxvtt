@@ -44,6 +44,7 @@ import {
   treasureEntries,
   type ActionContext,
 } from './actions';
+import { useMapFeedback } from './feedback';
 import { useActionContext, useSessionDoors } from './hooks';
 import { doorLoreKey } from './levels';
 import { levelKey } from '@/map';
@@ -362,6 +363,13 @@ export function ScenePanel() {
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
   }, [pinned]);
+  // The map puts the party's note under the party while the card is open, because the card covers the map above it.
+  const setSceneOpen = useMapFeedback((s) => s.setSceneOpen);
+  const shown = open && here !== null && view !== null && ctx !== null;
+  useEffect(() => {
+    setSceneOpen(shown);
+    return () => setSceneOpen(false);
+  }, [shown, setSceneOpen]);
   const toggle = () => {
     const next = !open;
     setOpen(next);

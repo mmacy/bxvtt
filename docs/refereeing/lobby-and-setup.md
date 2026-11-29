@@ -89,7 +89,7 @@ These switches decide how the game plays, and the game starts with the table's c
 | **Encumbrance** | **Basic** | **Basic**: worn armour and heavy treasure slow a character down. **None**: carried weight never slows a character down. **Detailed**: the total weight of a character's armour, gear, and treasure sets their movement rate. |
 | **Experience awards** | **On return to town** | **On return to town**: characters receive experience when the party returns to town alive, as B/X states. **Right away**: characters receive experience as soon as they earn it, which suits an adventure with no trip back to town. |
 | **Variable weapon damage** | On | Weapons roll their listed damage dice. Turn it off and every weapon rolls 1d6. |
-| **Individual initiative** | Off | Every combatant rolls their own initiative, instead of one roll for each side. |
+| **Individual initiative** | Off | Every combatant rolls their own initiative, instead of one roll for each side. You can't turn it on while the game service is out of date. Ask the server host to update it. |
 | **THAC0 arithmetic** | Off | The roll to hit is THAC0 minus the target's armour class, instead of the number in the attack matrix. |
 | **Weapon reload** | Off | Crossbows and other slow-loading weapons must spend a round reloading between shots. |
 | **Big monsters** | Off | Monsters with 5 hit dice or more can hurt creatures that only silver or magic weapons harm. |

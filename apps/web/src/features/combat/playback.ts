@@ -12,6 +12,7 @@ import {
   describeEvents,
   extendContextWithEvents,
   idKind,
+  SILENT_EVENT_TYPES,
   type EventIcon,
   type EventLine,
   type GroupCounts,
@@ -501,7 +502,7 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
   const learned = extendContextWithEvents(ctx, events as never);
   const kept: Array<{ event: AnyEvent; message: string | undefined }> = [];
   events.forEach((event, i) => {
-    if (QUIET_EVENTS.has(event.event_type)) return;
+    if (QUIET_EVENTS.has(event.event_type) || SILENT_EVENT_TYPES.has(event.event_type)) return;
     if (!options.includeReferee && event.visibility === 'referee') return;
     kept.push({ event, message: options.messages?.[i] });
   });

@@ -99,6 +99,8 @@ const HANDLED = new Set([
   'purchase_equipment',
   'sell_treasure',
   'purchase_healing',
+  // The party purses card and the sheet's Purse section have the exchange.
+  'exchange_coins',
   // Preparing, learning, and casting spells have proper controls on the character sheet.
   'prepare_spells',
   'learn_spell',
