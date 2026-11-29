@@ -179,7 +179,7 @@ describe('a player sees only the outcome of a monster’s roll', () => {
     ]);
   });
 
-  it('leaves the turning table’s column out of a turning attempt, and keeps the kind the text names', () => {
+  describe('a turning attempt', () => {
     const turn = {
       event_type: 'undead_turned',
       code: 'magic.turning.turned',
@@ -193,17 +193,63 @@ describe('a player sees only the outcome of a monster’s roll', () => {
       ],
       affected_ids: [],
     } as unknown as GameEvent;
-    const player = redactForPlayers([turn], ['x'], memberTest([]));
-    const kinds = (player.events[0] as unknown as { types: object[] }).types;
-    for (const kind of kinds) expect(kind).not.toHaveProperty('column');
-    expect(kinds[0]).toMatchObject({ template_id: 'skeleton', outcome: 'turn', threshold: 7 });
-    expect(player.messages).toEqual([
-      'character-0001 presents the holy symbol (rolled 9, 4 HD affected): the undead are turned.',
-    ]);
-    expect(describeEvents(player.events, context())[0]?.detail).toBe(
-      describeEvents([turn], context())[0]?.detail,
-    );
-    expect(turn).toMatchObject({ types: [{ column: '1' }, { column: null }] });
+
+    it('leaves the turning table’s column and the roll needed out of every kind, and keeps the kind and its outcome', () => {
+      const player = redactForPlayers([turn], ['x'], memberTest([]));
+      const kinds = (player.events[0] as unknown as { types: object[] }).types;
+      for (const kind of kinds) {
+        expect(kind).not.toHaveProperty('column');
+        expect(kind).not.toHaveProperty('threshold');
+      }
+      expect(kinds[0]).toMatchObject({ template_id: 'skeleton', outcome: 'turn' });
+      expect(player.messages).toEqual([
+        'character-0001 presents the holy symbol (rolled 9, 4 HD affected): the undead are turned.',
+      ]);
+      // The referee's copy is unchanged.
+      expect(turn).toMatchObject({ types: [{ column: '1', threshold: 7 }, { column: null }] });
+    });
+
+    it('reads the cleric’s roll and each outcome to a player, and the number needed to the referee', () => {
+      const player = redactForPlayers([turn], ['x'], memberTest([]));
+      expect(describeEvents(player.events, context())[0]?.detail).toBe(
+        'Rolled 9 on 2d6. Affected up to 4 Hit Dice. Skeleton: turned; Ghoul: not turned.',
+      );
+      expect(describeEvents([turn], context())[0]?.detail).toBe(
+        'Rolled 9 on 2d6. Affected up to 4 Hit Dice. Skeleton: turned, needed 7; Ghoul: not turned.',
+      );
+    });
+  });
+
+  describe('a level drain', () => {
+    const drain = (target: string, extra: Record<string, unknown> = {}) =>
+      ({
+        event_type: 'level_drained',
+        code: 'combat.drain.slain',
+        visibility: 'player',
+        target_id: target,
+        levels_lost: 1,
+        xp_after: null,
+        spawn_consequence: 'Rises as a wight in a day.',
+        ...extra,
+      }) as unknown as GameEvent;
+
+    it('leaves the spawn consequence out of a drain of a member or a monster, and keeps it for the referee', () => {
+      for (const target of ['character-0001', 'monster-0001']) {
+        const event = drain(target);
+        const player = redactForPlayers([event], ['bxapi line'], memberTest(['character-0001']));
+        expect(player.events[0]).not.toHaveProperty('spawn_consequence');
+        expect(event).toMatchObject({ spawn_consequence: 'Rises as a wight in a day.' });
+        expect(describeEvents(player.events, context())[0]?.detail).toBeUndefined();
+        expect(describeEvents([event], context())[0]?.detail).toBe('Rises as a wight in a day.');
+      }
+    });
+
+    it('still leaves a drained monster’s new level and hit points out', () => {
+      const event = drain('monster-0001', { new_level: 2, hp_lost: 4 });
+      const [player] = redactForPlayers([event], ['x'], memberTest(['character-0001'])).events;
+      expect(player).not.toHaveProperty('new_level');
+      expect(player).not.toHaveProperty('hp_lost');
+    });
   });
 
   it('reads a monster’s saving throw', () => {

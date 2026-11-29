@@ -17,7 +17,6 @@ import {
   useEncounter,
   useParty,
   useRefereeLens,
-  useRevision,
   useSendCommand,
   useTableId,
   useTableStoreApi,
@@ -43,7 +42,7 @@ import {
   type IconName,
 } from '@/ui';
 import { showAftermath } from './Aftermath';
-import { recordSnapshot } from './memory';
+import { snapshotBefore } from './memory';
 import { memberGear, type CarriedItem } from './model';
 import { PlaybackStrip } from './PlaybackStrip';
 import type { AnyEvent } from './playback';
@@ -54,10 +53,17 @@ import {
   useTurnerClasses,
   type EncounterCommands,
 } from './useEncounterCommands';
+import { useCombatUi } from './state';
 import { ACCEPT_ALL, usePlayback } from './usePlayback';
+import { useRecordSnapshots } from './useSnapshots';
 import styles from './combat.module.css';
 import { useEncounterCreatures } from './text';
-import { countBadge, countedGroup, groupHeading, theGroup, viewLabels } from './names';
+import { countBadge, countedGroup, groupHeading, isAre, theGroup, viewLabels } from './names';
+
+/** The encounter as the panel records it, whatever it is. */
+function anyEncounter(encounter: EncounterView | null): EncounterView | null {
+  return encounter;
+}
 
 /** What each bearing means for the party's choices, from the `wait` and `parley` command documentation. */
 const STANCE_IMPLICATIONS: Record<string, string> = {
@@ -87,7 +93,6 @@ function capitalize(text: string): string {
 export function EncounterPanel() {
   const encounter = useEncounter();
   const party = useParty();
-  const revision = useRevision();
   const tableId = useTableId();
   const ctx = useTextContext();
   const lens = useRefereeLens();
@@ -98,9 +103,7 @@ export function EncounterPanel() {
   // loads still plays (#29). `usePlayback` reads `afterSeq` once, when the panel mounts.
   const playback = usePlayback({ accept: ACCEPT_ALL, afterSeq: store.getState().modeStartSeq });
 
-  useEffect(() => {
-    if (revision !== null) recordSnapshot({ tableId, revision, encounter, party });
-  }, [tableId, revision, encounter, party]);
+  useRecordSnapshots(anyEncounter);
 
   useEffect(
     () => () => {
@@ -111,19 +114,23 @@ export function EncounterPanel() {
   );
 
   if (encounter === null) return null;
-  const present = encounter.groups.filter((g) => !g.fled && g.count > 0);
-  const gap = encounter.pursuit_gap_feet;
-  const stance = encounter.stance;
-  // No player view field says which groups pursue (mmacy/osrlib-python#410), so the chase names none.
-  const title = commands.pursuit
-    ? 'The party flees'
+  // While a round plays back, the heading, the cards, and the banners show the encounter as it stood before that
+  // round, so nothing here runs ahead of the playback. The party's choices read the live view, so the table can act.
+  const before = playback.current !== null ? snapshotBefore(tableId, playback.current.revision) : null;
+  const shown = before?.encounter ?? encounter;
+  const present = shown.groups.filter((g) => !g.fled && g.count > 0);
+  const gap = shown.pursuit_gap_feet;
+  const chase = gap !== null && gap !== undefined;
+  const stance = shown.stance;
+  const title = chase
+    ? chaseTitle(shown.groups)
     : `The party meets ${joinList(present.map((g) => countedGroup(viewLabels(g))))}`;
 
   return (
     <div className={styles.board} role="region" aria-label="Encounter">
       <header className={styles.boardHead}>
         <div className={styles.boardTitle}>
-          <Icon name={commands.pursuit ? 'footprints' : 'eye'} size={18} />
+          <Icon name={chase ? 'footprints' : 'eye'} size={18} />
           <h2 className={styles.heading}>{title}</h2>
           {lens && (
             <Badge tone="referee" appearance="outline">
@@ -134,12 +141,12 @@ export function EncounterPanel() {
       </header>
 
       <ul className={styles.groupCards} aria-label="Monster groups">
-        {encounter.groups.map((group) => (
-          <GroupCard key={group.id} group={group} />
+        {shown.groups.map((group) => (
+          <GroupCard key={group.id} group={group} behind={chase && leftBehind(group)} />
         ))}
       </ul>
 
-      {stance && !commands.pursuit && (
+      {stance && !chase && (
         <div className={cx(styles.bearing, styles[`bearing-${STANCE_TONE[stance] ?? 'neutral'}`])}>
           <SectionLabel level="none" className={styles.bearingLabel}>
             Bearing
@@ -151,23 +158,23 @@ export function EncounterPanel() {
         </div>
       )}
 
-      {commands.pursuit && gap !== null && gap !== undefined && (
+      {chase && (
         <Banner tone="warning" title={`The pursuers are ${formatFeet(gap)} behind`} icon="footprints">
           Each round of running is one round of the chase. Drop coins to tempt clever pursuers or food to
           tempt hungry ones, or turn and fight.
         </Banner>
       )}
-      {!commands.pursuit && opening.monstersSurprised && opening.partySurprised && (
+      {!chase && opening.monstersSurprised && opening.partySurprised && (
         <Banner tone="info" title="Both sides are caught off guard">
           The party and the monsters surprised each other, so neither side gets a free round.
         </Banner>
       )}
-      {!commands.pursuit && opening.monstersSurprised && !opening.partySurprised && (
+      {!chase && opening.monstersSurprised && !opening.partySurprised && (
         <Banner tone="success" title="The monsters are surprised">
           Engage now to take a free round before the monsters can act.
         </Banner>
       )}
-      {!commands.pursuit && opening.partySurprised && !opening.monstersSurprised && (
+      {!chase && opening.partySurprised && !opening.monstersSurprised && (
         <Banner tone="warning" title="The party is caught off guard">
           The monsters surprised the party.
         </Banner>
@@ -179,8 +186,7 @@ export function EncounterPanel() {
         playback={playback}
         ctx={ctx}
         summaryTitle="Result"
-        idle={null}
-        quietText={(item) => quietRound(item.commandType, encounter)}
+        quietText={(item) => quietRound(item.commandType, shown)}
       />
 
       {lens && (
@@ -189,7 +195,7 @@ export function EncounterPanel() {
             <Icon name="referee" size={14} /> Monsters and referee tools
           </summary>
           <RefereeFacts events={opening.refereeEvents} />
-          <MonsterRoster encounter={encounter} />
+          <MonsterRoster encounter={shown} held={before?.referee} />
           <RefereeActions />
         </details>
       )}
@@ -219,7 +225,40 @@ export function quietRound(commandType: string | null, encounter: EncounterView)
   return `${lead} ${names} ${one ? bearing.one : bearing.many}.`;
 }
 
-function GroupCard({ group }: { group: EncounterGroupView }) {
+/** Whether a group still in the encounter chases the party now. */
+function pursues(group: EncounterGroupView): boolean {
+  // A view from osrlib 2.12.0 or earlier lacks the field.
+  const pursuing: boolean | undefined = group.pursuing;
+  return pursuing === true && !group.fled && group.count > 0;
+}
+
+/**
+ * Whether a group stopped chasing the party and stays behind: in the encounter, with living members, and with
+ * `pursuing` false. A view that lacks the field shows no group left behind. Read it only during a chase.
+ */
+export function leftBehind(group: EncounterGroupView): boolean {
+  const pursuing: boolean | undefined = group.pursuing;
+  return pursuing === false && !group.fled && group.count > 0;
+}
+
+/**
+ * The heading of a chase, naming the groups that give chase: "The goblins give chase", "Gashnak One-Ear gives
+ * chase", "The goblins and the ogre give chase". When no group pursues, as on a view that lacks `pursuing`, it
+ * reads "The party flees".
+ *
+ * @param groups - The encounter's groups, in the view's order.
+ */
+export function chaseTitle(groups: readonly EncounterGroupView[]): string {
+  const pursuers = groups.filter(pursues);
+  const [only] = pursuers;
+  if (only === undefined) return 'The party flees';
+  const names = capitalizeFirst(joinList(pursuers.map((g) => theGroup(viewLabels(g)))));
+  const one = pursuers.length === 1 && isAre(viewLabels(only)) === 'is';
+  return `${names} ${one ? 'gives' : 'give'} chase`;
+}
+
+/** A monster group's card. A group that stopped chasing the party shows **Left behind**, and stays undimmed. */
+function GroupCard({ group, behind }: { group: EncounterGroupView; behind: boolean }) {
   const conditions = Object.entries(group.condition_counts);
   return (
     <li className={cx(styles.groupCard, group.fled && styles.groupFled)}>
@@ -236,6 +275,7 @@ function GroupCard({ group }: { group: EncounterGroupView }) {
           {countBadge(viewLabels(group)) && (
             <span className={styles.groupCount}>{countBadge(viewLabels(group))}</span>
           )}
+          {behind && <Badge tone="neutral">Left behind</Badge>}
         </span>
         <span className={styles.groupMeta}>
           {group.fled ? 'Escaped' : `${formatFeet(group.distance_feet)} away`}
@@ -272,6 +312,8 @@ interface OptionProps {
   sharedReason?: boolean;
   /** A party command, which only the caller or a referee may send, so the panel's sentence covers its refusal. */
   party?: boolean;
+  /** How many times something else has asked this option's popover to open, such as the action bar. */
+  openRequests?: number;
   /** A popover with more choices, instead of `onClick`. */
   popover?: { title: string; content: (close: () => void) => ReactNode };
 }
@@ -285,9 +327,16 @@ function Option({
   loading,
   onClick,
   popover,
+  openRequests,
   sharedReason,
 }: OptionProps) {
   const [open, setOpen] = useState(false);
+  // Another request to open adjusts the state while rendering, which React allows for state that follows a prop.
+  const [handled, setHandled] = useState(openRequests);
+  if (openRequests !== handled) {
+    setHandled(openRequests);
+    if (disabledReason === null) setOpen(true);
+  }
   const button = (
     <Button
       size="sm"
@@ -323,6 +372,16 @@ function Option({
       </span>
     </li>
   );
+}
+
+/**
+ * Whether no way to flee works: bxapi would refuse running, scattering coins, and dropping food alike. Flee is
+ * unavailable only then, and the reason it gives is the one for running.
+ *
+ * @param fleeing - The refusals from {@link fleeReasons}.
+ */
+export function noWayToFlee(fleeing: Record<FleeDrop, string | null>): boolean {
+  return fleeing.none !== null && fleeing.treasure !== null && fleeing.food !== null;
 }
 
 /** The ways to flee, each an `evade` `drop` value. */
@@ -368,7 +427,8 @@ function PartyOptions({
   const partyReason = commands.partyPermission.reason;
   const fleeing = fleeReasons(encounter, ctx);
   // Flee opens the menu while any way to flee works, and says why when none does.
-  const cannotFlee = fleeing.none !== null && fleeing.treasure !== null && fleeing.food !== null;
+  const cannotFlee = noWayToFlee(fleeing);
+  const fleeRequests = useCombatUi((s) => s.fleeMenuRequests);
   const able = party.filter((m) => encounter.declarers.includes(m.id));
   const turnerClasses = useTurnerClasses(able.map((m) => m.class_id));
   const turners = able.filter((m) => turnerClasses.includes(m.class_id));
@@ -431,6 +491,7 @@ function PartyOptions({
       disabledReason: reasonFor(commands, 'evade') ?? (cannotFlee ? fleeing.none : null),
       party: true,
       loading: busy('evade'),
+      openRequests: fleeRequests,
       popover: {
         title: 'Flee',
         content: (close) => (

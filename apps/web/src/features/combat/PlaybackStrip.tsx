@@ -7,7 +7,8 @@ import {
   memberName,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { formatShortcut, PLAYBACK_SPEEDS, usePreferences, useReduceMotion, useShortcut } from '@/app';
 import {
   ariaKeyShortcuts,
@@ -21,6 +22,7 @@ import {
   IconButton,
   SectionLabel,
   useMediaQuery,
+  type IconName,
 } from '@/ui';
 import { lineIcon, type Beat, type RoundDigest } from './playback';
 import { SPEEDS } from './transport';
@@ -78,8 +80,6 @@ export function digestChips(
 export interface PlaybackStripProps {
   playback: PlaybackView;
   ctx: TextContext;
-  /** What to show before anything has played, or `null` to show nothing. */
-  idle: string | null;
   /** The heading of the last round's summary, such as "Round 2". */
   summaryTitle?: string;
   /** What to say about an entry whose events say nothing, such as a wait while the monsters ignore the party. */
@@ -93,19 +93,20 @@ export const PLAYBACK_KEYS = { pause: 'k', forward: '.', back: ',', skip: 'escap
 
 /**
  * The beat playing now, with its die and the playback controls, or the last round's summary with a replay
- * control. The text sits in a live region in every state, so a screen reader reads each beat as it appears and
+ * control. Before anything has played, and when a round has nothing to say, it draws nothing. The text sits in a live region in every state, so a screen reader reads each beat as it appears and
  * the summary when the round ends. Pause and the step keys let a reader take the beats at their own pace.
  */
 export function PlaybackStrip({
   playback,
   ctx,
-  idle,
   summaryTitle,
   quietText,
   shortcuts = true,
 }: PlaybackStripProps) {
   const { beat, current, beatIndex, last, playing, paused, skip, replay } = playback;
   const focus = useFocusHandoff();
+  // The strip's text box, which a beat's lines must fit. State, so the lines measure once the box is attached.
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
   const group = 'Battle';
   useShortcut({
     id: 'combat.playback.skip',
@@ -159,9 +160,9 @@ export function PlaybackStrip({
             <Icon name={first ? lineIcon(first.icon) : 'info'} size={20} />
           )}
         </div>
-        <StripText>
+        <StripText bodyRef={setBody}>
           <div className={styles.stripLive} role="status" aria-live="polite" aria-atomic="true">
-            <BeatText beat={beat} className={styles.stripText} key={`${current.seq}-${beatIndex}`} />
+            <BeatText beat={beat} box={body} key={`${current.seq}-${beatIndex}`} />
           </div>
         </StripText>
         <PlaybackControls playback={playback} focus={focus} />
@@ -174,36 +175,22 @@ export function PlaybackStrip({
     const finalLine = last.beats.at(-1)?.lines.at(-1)?.text ?? (quietText ? quietText(last) : null);
     const round = last.digest.round;
     // An entry with nothing to say gets no box at all.
-    if (chips.length === 0 && !finalLine) return idle === null ? null : <IdleStrip text={idle} />;
+    if (chips.length === 0 && !finalLine) return null;
     const title = summaryTitle ?? (round !== null ? `Round ${round} result` : 'Result');
     return (
       <div className={styles.strip}>
         <div className={styles.stripDie} aria-hidden="true">
-          <Icon name="battle" size={20} />
+          <Icon name={resultIcon(last.digest)} size={20} />
         </div>
-        <StripText>
+        <StripText bodyRef={setBody}>
           <div className={styles.stripLive} role="status" aria-live="polite" aria-atomic="true">
-            <div className={styles.stripText}>
-              <SectionLabel level="none">{title}</SectionLabel>
-              {chips.length > 0 ? (
-                <ul className={styles.chips}>
-                  {chips.map((chip) => (
-                    <li
-                      key={chip.text}
-                      className={cx(
-                        styles.chip,
-                        chip.tone === 'good' && styles.chipGood,
-                        chip.tone === 'bad' && styles.chipBad,
-                      )}
-                    >
-                      {chip.text}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className={styles.stripSub}>{finalLine}</p>
-              )}
-            </div>
+            <SummaryText
+              key={`${last.seq}-${chips.length}`}
+              title={title}
+              chips={chips}
+              finalLine={finalLine}
+              box={body}
+            />
           </div>
         </StripText>
         {last.beats.length > 0 && <ReplayControl replay={replay} focus={focus} />}
@@ -211,8 +198,12 @@ export function PlaybackStrip({
     );
   }
 
-  if (idle === null) return null;
-  return <IdleStrip text={idle} />;
+  return null;
+}
+
+/** The icon of a round's result card: footprints for a round of a chase, the battle icon for any other round. */
+export function resultIcon(digest: RoundDigest): IconName {
+  return digest.chase ? 'footprints' : 'battle';
 }
 
 /**
@@ -224,35 +215,95 @@ function GhostText({ text }: { text: string }) {
 }
 
 /**
- * The strip's text, which scrolls inside the strip when it runs longer than the board's fixed strip can show. While
- * it overflows, it takes keyboard focus, so a keyboard user can scroll it too. A screen reader reads the whole
- * line from the live region inside it either way.
+ * The strip's text. It never scrolls and never takes keyboard focus: on the battle board, where the strip has a
+ * fixed height, a beat too long for it folds its lines instead (see {@link BeatText}).
  */
-function StripText({ children }: { children: ReactNode }) {
-  const node = useRef<HTMLDivElement>(null);
-  const [overflows, setOverflows] = useState(false);
-  useLayoutEffect(() => {
-    const element = node.current;
-    if (!element) return;
-    if (typeof ResizeObserver === 'undefined') return;
-    // The observer reports each element once as it starts to watch it, and again whenever its size changes.
-    const observer = new ResizeObserver(() => setOverflows(element.scrollHeight > element.clientHeight + 1));
-    observer.observe(element);
-    for (const child of element.children) observer.observe(child);
-    return () => observer.disconnect();
-  });
+function StripText({
+  children,
+  bodyRef,
+}: {
+  children: ReactNode;
+  bodyRef?: (box: HTMLDivElement | null) => void;
+}) {
   return (
-    <div ref={node} className={styles.stripBody} tabIndex={overflows ? 0 : undefined}>
+    <div ref={bodyRef} className={styles.stripBody}>
       {children}
     </div>
   );
 }
 
-/** A beat's lines: the first line, up to two more, a count of the rest, and the first line's dice. */
-function BeatText({ beat, className }: { beat: Beat; className: string | undefined }) {
+/**
+ * How a beat's lines after the first show: the lines on screen, the lines a screen reader reads but the strip
+ * folds away, and the count on screen of the lines it leaves out. The strip shows at most two lines after the
+ * first, and counts the rest as "And {n} more."
+ *
+ * @param rest - The beat's lines after the first.
+ * @param shown - How many of them fit on screen.
+ */
+export function foldLines<T>(rest: readonly T[], shown: number): { visible: T[]; folded: T[]; more: number } {
+  const natural = Math.min(2, rest.length);
+  const fit = Math.max(0, Math.min(shown, natural));
+  return { visible: rest.slice(0, fit), folded: rest.slice(fit, natural), more: rest.length - fit };
+}
+
+/**
+ * Folds the strip's lines until they fit the strip's text box. It starts from all `natural` lines and, while the
+ * lines run past the box, folds one more, before the browser paints, so the strip never shows the overflow. Any
+ * change to the size of the box or the lines (a resize, a rotation, a late font) starts again from the full set,
+ * so a strip folds when the text grows and unfolds when it shrinks.
+ *
+ * @param box - The strip's text box, whose height the lines must fit, or `null` before it is attached.
+ * @param natural - How many lines the content has before any folds.
+ * @returns `shown`, how many of the lines fit, and `content`, the ref of the element that holds them.
+ */
+function useFold(
+  box: HTMLDivElement | null,
+  natural: number,
+): { shown: number; content: RefObject<HTMLDivElement | null> } {
+  const [shown, setShown] = useState(natural);
+  // Counts the observer's passes, so each one measures again even when `shown` already equals `natural`.
+  const [pass, setPass] = useState(0);
+  const content = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const lines = content.current;
+    if (!box || !lines) return;
+    if (shown > 0 && lines.offsetHeight > box.clientHeight + 1) setShown(shown - 1);
+  }, [box, shown, pass]);
+  useLayoutEffect(() => {
+    const lines = content.current;
+    if (!box || !lines || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      // Synchronously, so the browser never paints the full beat between the reset and the fold.
+      flushSync(() => {
+        setShown(natural);
+        setPass((n) => n + 1);
+      });
+    });
+    observer.observe(box);
+    observer.observe(lines);
+    return () => observer.disconnect();
+  }, [box, natural]);
+  return { shown, content };
+}
+
+/**
+ * A beat's lines: the first line, up to two more, a count of the rest, and the first line's dice.
+ *
+ * On the battle board the strip keeps one height, so a beat whose lines don't fit it folds: the first line in
+ * full, as many further lines as fit, and "And {n} more." for the rest (see {@link useFold}). The live region
+ * around it still reads the beat as an unfolded strip shows it, because the lines folded away stay in the page for
+ * a screen reader and the folded count is hidden from it. The feed keeps every line.
+ *
+ * @param beat - The beat on screen.
+ * @param box - The strip's text box, or `null` before it is attached.
+ */
+function BeatText({ beat, box }: { beat: Beat; box: HTMLDivElement | null }) {
   const [first, ...rest] = beat.lines;
+  const { shown, content } = useFold(box, Math.min(2, rest.length));
+  const { visible, folded, more } = foldLines(rest, shown);
+  const fold = folded.length > 0;
   return (
-    <div className={className}>
+    <div ref={content} className={styles.stripText}>
       {first && (
         <p
           className={cx(
@@ -270,13 +321,80 @@ function BeatText({ beat, className }: { beat: Beat; className: string | undefin
           {first.text}
         </p>
       )}
-      {rest.slice(0, 2).map((line, i) => (
+      {visible.map((line, i) => (
         <p key={i} className={styles.stripSub}>
           {line.text}
         </p>
       ))}
-      {rest.length > 2 && <p className={styles.stripSub}>And {rest.length - 2} more.</p>}
+      {folded.map((line, i) => (
+        <p key={visible.length + i} className="visually-hidden">
+          {line.text}
+        </p>
+      ))}
+      {rest.length > 2 && (
+        <p className={fold ? 'visually-hidden' : styles.stripSub}>And {rest.length - 2} more.</p>
+      )}
+      {fold && (
+        <p className={styles.stripSub} aria-hidden="true">
+          And {more} more.
+        </p>
+      )}
       {first?.detail && <p className={styles.stripDetail}>{first.detail}</p>}
+    </div>
+  );
+}
+
+/**
+ * The last round's summary: its label and the chips that fit the strip, then "And {n} more." for the chips that
+ * don't. The chips left out stay in the live region for a screen reader, and the count is hidden from it.
+ *
+ * @param title - The summary's label.
+ * @param chips - The round's chips, in order.
+ * @param finalLine - What to say when the round has no chips.
+ * @param box - The strip's text box, or `null` before it is attached.
+ */
+function SummaryText({
+  title,
+  chips,
+  finalLine,
+  box,
+}: {
+  title: string;
+  chips: ReturnType<typeof digestChips>;
+  finalLine: string | null;
+  box: HTMLDivElement | null;
+}) {
+  const { shown, content } = useFold(box, chips.length);
+  const left = chips.length - Math.min(shown, chips.length);
+  return (
+    <div ref={content} className={styles.stripText}>
+      <SectionLabel level="none">{title}</SectionLabel>
+      {chips.length > 0 ? (
+        <>
+          <ul className={styles.chips}>
+            {chips.map((chip, i) => (
+              <li
+                key={chip.text}
+                className={cx(
+                  styles.chip,
+                  chip.tone === 'good' && styles.chipGood,
+                  chip.tone === 'bad' && styles.chipBad,
+                  i >= shown && 'visually-hidden',
+                )}
+              >
+                {chip.text}
+              </li>
+            ))}
+          </ul>
+          {left > 0 && (
+            <p className={styles.stripSub} aria-hidden="true">
+              And {left} more.
+            </p>
+          )}
+        </>
+      ) : (
+        <p className={styles.stripSub}>{finalLine}</p>
+      )}
     </div>
   );
 }
@@ -492,18 +610,5 @@ function SpeedMenu({ playback, size }: { playback: PlaybackView; size: 'sm' | 'm
         },
       ]}
     />
-  );
-}
-
-function IdleStrip({ text }: { text: string }) {
-  return (
-    <div className={cx(styles.strip, styles.stripIdle)}>
-      <div className={styles.stripDie} aria-hidden="true">
-        <Icon name="hourglass" size={18} />
-      </div>
-      <div className={styles.stripLive} role="status" aria-live="polite" aria-atomic="true">
-        <p className={styles.stripSub}>{text}</p>
-      </div>
-    </div>
   );
 }

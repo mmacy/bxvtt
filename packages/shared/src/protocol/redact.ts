@@ -29,6 +29,11 @@ const SAVE_FIELDS = ['roll', 'modifier', 'required'] as const;
 /** The fields a player's copy of a drained monster leaves out. */
 const DRAIN_FIELDS = ['new_level', 'hp_lost'] as const;
 /**
+ * A player's copy of any drain leaves out `spawn_consequence`, the undead creature's rules text for what a slain
+ * victim becomes, because it can name the true kind of a disguised undead.
+ */
+const SPAWN_FIELDS = ['spawn_consequence'] as const;
+/**
  * The fields a player's copy of a monster's defeat leaves out: its experience value gives away its Hit Dice, and its
  * template is what it really was, which the player view hides behind a label when the creature is disguised.
  */
@@ -43,13 +48,18 @@ const DEFEAT_FIELDS = ['xp', 'template_id'] as const;
 const TREASURE_TRAP_FIELDS = ['trap_ref'] as const;
 
 /**
- * A player's copy of a turning attempt leaves out `column` from each kind it lists: the turning table's column is
- * set by the kind's Hit Dice. Nothing in the client reads it. `template_id` stays, because the text names a built-in
- * kind by it and nothing else in a player's data says which kind a failed turning was read for.
+ * A player's copy of a turning attempt leaves out `column` and `threshold` from each kind it lists. The turning
+ * table's column is set by the kind's Hit Dice, and at a known cleric level the roll needed (`threshold`) names the
+ * same Hit Dice band. Nothing in the client reads `column`. `template_id` stays, because the text names a built-in
+ * kind by it and nothing else in a player's data says which kind a failed turning was read for. The cleric's own
+ * roll and each kind's outcome stay.
  */
-function withoutTurningColumns(event: Extract<GameEvent, { event_type: 'undead_turned' }>): GameEvent {
-  if (!event.types.some((entry) => 'column' in entry)) return event;
-  return { ...event, types: event.types.map(({ column: _column, ...entry }) => entry) };
+function withoutTurningNumbers(event: Extract<GameEvent, { event_type: 'undead_turned' }>): GameEvent {
+  if (!event.types.some((entry) => 'column' in entry || 'threshold' in entry)) return event;
+  return {
+    ...event,
+    types: event.types.map(({ column: _column, threshold: _threshold, ...entry }) => entry),
+  };
 }
 
 /** A copy of an event without some fields, or the event itself when it has none of them. */
@@ -131,8 +141,10 @@ function outcomeMessage(event: GameEvent): string {
  *   armour class.
  * - A monster's saving throw has no `roll`, `modifier`, or `required`.
  * - A drained monster has no `new_level` or `hp_lost`, which would state its Hit Dice and hit points.
+ * - Any drain has no `spawn_consequence`, the rules text for what a slain victim becomes, which can name the true
+ *   kind of a disguised undead.
  * - A monster's damage has no `rolls`, the dice behind the amount. The amount stays.
- * - A turning attempt's kinds have no `column`, which the kind's Hit Dice set.
+ * - A turning attempt's kinds have no `column` or `threshold`, which the kind's Hit Dice set.
  * - A treasure trap's event has no `trap_ref`, the authored ID of the trap.
  * - A monster's defeat has no `xp`, which would state its Hit Dice, and no `template_id`, which would name a
  *   disguised creature. The text reads the monster's name from the player's own names. The party's award, `xp_awarded`, keeps it.
@@ -155,7 +167,7 @@ export function redactEvent(event: GameEvent, isMember: IsMember): GameEvent {
     case 'saving_throw_rolled':
       return isMember(event.target_id) ? event : without(event, SAVE_FIELDS);
     case 'level_drained':
-      return isMember(event.target_id) ? event : without(event, DRAIN_FIELDS);
+      return without(event, isMember(event.target_id) ? SPAWN_FIELDS : [...DRAIN_FIELDS, ...SPAWN_FIELDS]);
     case 'damage_dealt':
       // An empty list is how an event states damage that wasn't rolled, so the text layer reads it as no dice.
       return event.attacker_id && !isMember(event.attacker_id) && event.rolls.length > 0
@@ -164,7 +176,7 @@ export function redactEvent(event: GameEvent, isMember: IsMember): GameEvent {
     case 'trap':
       return typeof event.feature_id === 'string' ? without(event, TREASURE_TRAP_FIELDS) : event;
     case 'undead_turned':
-      return withoutTurningColumns(event);
+      return withoutTurningNumbers(event);
     case 'monster_defeated':
       return without(event, DEFEAT_FIELDS);
     default:

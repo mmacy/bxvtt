@@ -20,7 +20,7 @@ import {
   useBattleQuickActions,
   useRepeatLastRound,
 } from './BattleBoard';
-import { fleeReasons } from './EncounterPanel';
+import { fleeReasons, noWayToFlee } from './EncounterPanel';
 import { blockedNote, blockedReason, blockingMembers, ROUND_REFUSED_REASON } from './model';
 import { useCombatPeople } from './people';
 import { useCombatUi } from './state';
@@ -145,11 +145,14 @@ function EncounterActions() {
   const wait = () => {
     if (allowed('wait')) commands.wait();
   };
-  // Flee from the action bar drops nothing, so bxapi's answer for `none` decides it.
-  const runReason = encounter ? fleeReasons(encounter, ctx).none : null;
-  const fleeReason = reason('evade') ?? runReason;
+  // Flee from the action bar opens the panel's menu, so it is available when the panel's is: while any way to flee
+  // works, and the reason is the panel's.
+  const fleeing = encounter ? fleeReasons(encounter, ctx) : null;
+  const cannotFlee = fleeing !== null && noWayToFlee(fleeing);
+  const fleeReason = reason('evade') ?? (cannotFlee ? (fleeing?.none ?? null) : null);
+  const requestFleeMenu = useCombatUi((s) => s.requestFleeMenu);
   const flee = () => {
-    if (allowed('evade') && runReason === null) commands.flee('none');
+    if (allowed('evade') && !cannotFlee) requestFleeMenu();
   };
   const fight = () => {
     if (allowed('engage_battle')) commands.fight();
@@ -229,11 +232,11 @@ function EncounterActions() {
       {!commands.pursuit && (
         <ActionButton
           label="Flee"
-          tooltip="Run from the monsters without dropping anything"
+          tooltip="Choose how to flee"
           keys="shift+f"
           icon="footprints"
           onClick={flee}
-          disabled={!allowed('evade') || runReason !== null}
+          disabled={!allowed('evade') || cannotFlee}
           reason={fleeReason}
           loading={commands.pendingType === 'evade'}
         />

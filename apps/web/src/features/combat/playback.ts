@@ -583,6 +583,8 @@ export interface RoundDigest {
   /** Conditions gained, by token (a member, or a monster's group, or `null` when unknown). */
   conditions: Array<{ tokenId: string | null; condition: string; count: number }>;
   outcome: 'victory' | 'defeat' | 'fled' | null;
+  /** Whether the round is one of a chase: the party tried to run, or a round of running played. */
+  chase: boolean;
 }
 
 /** Conditions that the round's other chips already cover, or that matter only to the referee. */
@@ -602,9 +604,14 @@ export function digestRound(events: readonly AnyEvent[], lookup: MonsterGroupLoo
     escaped: [],
     conditions: [],
     outcome: null,
+    chase: false,
   };
   for (const event of events) {
     switch (event.event_type) {
+      case 'evasion':
+      case 'pursuit':
+        digest.chase = true;
+        break;
       case 'battle_round':
         digest.round = num(event, 'round');
         break;

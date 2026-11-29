@@ -7,15 +7,17 @@
  * changes, and the playback of a round needs the state from before the round.
  */
 import type { EncounterView, MemberView } from '@bxvtt/shared/bxapi';
-import type { DeclarationBody } from '@bxvtt/shared/protocol';
+import type { DeclarationBody, RefereeState } from '@bxvtt/shared/protocol';
 import { create } from 'zustand';
 
-/** The encounter and the party at one game revision. */
+/** The encounter, the party, and the referee state at one game revision. */
 export interface CombatSnapshot {
   tableId: string;
   revision: number;
   encounter: EncounterView | null;
   party: readonly MemberView[];
+  /** The referee state, which only a referee's frame carries, or `null`. */
+  referee: RefereeState | null;
 }
 
 interface CombatMemory {
@@ -77,7 +79,8 @@ export function recordSnapshot(snapshot: CombatSnapshot): void {
     last.tableId === snapshot.tableId &&
     last.revision === snapshot.revision &&
     last.encounter === snapshot.encounter &&
-    last.party === snapshot.party
+    last.party === snapshot.party &&
+    last.referee === snapshot.referee
   )
     return;
   const rest = list.filter((s) => !(s.tableId === snapshot.tableId && s.revision === snapshot.revision));

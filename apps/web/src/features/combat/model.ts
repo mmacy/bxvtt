@@ -6,14 +6,7 @@
  * judge whether an attack, a spell, or a touch reaches its target: bxapi's round preview judges each candidate at
  * each target, and each declaration once it's declared.
  */
-import type {
-  BattleDeclaration,
-  EncounterGroupView,
-  EncounterView,
-  MemberView,
-  PlayerView,
-  SpellModeView,
-} from '@bxvtt/shared/bxapi';
+import type { BattleDeclaration, EncounterGroupView, EncounterView, MemberView } from '@bxvtt/shared/bxapi';
 import type {
   DeclarationBody,
   DeclarationRefusal,
@@ -623,46 +616,9 @@ export function memorizedSpells(
   return list;
 }
 
-/**
- * The usages of a spell form as the player view states them, from `spell_modes`, or `reversed_spell_modes` for the
- * reverse. Each says how it takes its targets. A spell the view doesn't list has none.
- *
- * @param view - The player view.
- * @param spellId - The spell.
- * @param reversed - Whether the form is the reverse.
- */
-export function spellModes(view: PlayerView | null, spellId: string, reversed: boolean): SpellModeView[] {
-  return (reversed ? view?.reversed_spell_modes : view?.spell_modes)?.[spellId] ?? [];
-}
-
 /** The declaration of a cast in one usage, without its target. */
 export function castBody(spellId: string, modeKey: string, reversed: boolean): DeclarationBody {
   return { action: 'cast', spell_id: spellId, spell_mode: modeKey, ...(reversed ? { reversed: true } : {}) };
-}
-
-/** One way to cast a spell, as a spell template states it. */
-export interface SpellModeLike {
-  key: string;
-  /** osrlib's label for the mode, such as `Blind a creature`. */
-  display_name: string;
-}
-
-/**
- * The option label for each way to cast a spell form: the mode's `display_name`, such as "Blind a creature". A
- * form with a single mode has nothing to choose between, and osrlib labels that mode from its key, so its one
- * option takes the form's name instead.
- *
- * @param modes - The modes of the spell form being cast: the spell's own, or its reversed form's.
- * @param formName - The name of the form being cast, as the dialog's title names it, such as "Darkness".
- */
-export function spellModeOptions(
-  modes: readonly SpellModeLike[],
-  formName: string,
-): Array<{ value: string; label: string }> {
-  return modes.map((mode) => ({
-    value: mode.key,
-    label: modes.length === 1 ? formName : mode.display_name,
-  }));
 }
 
 /**

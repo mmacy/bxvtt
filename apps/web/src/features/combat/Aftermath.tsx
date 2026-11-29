@@ -177,7 +177,7 @@ export function Aftermath({
         />
       )}
       {playback.playing ? (
-        <PlaybackStrip playback={playback} ctx={ctx} idle={null} />
+        <PlaybackStrip playback={playback} ctx={ctx} />
       ) : (
         <div className={styles.aftermathBody}>
           {summary.sentence !== '' && <p className={styles.aftermathSentence}>{summary.sentence}</p>}
@@ -514,7 +514,13 @@ export function RestoreAftermath() {
     Promise.race([getApi().getBattleEnd(tableId), timeout])
       .then((end) => {
         if (end !== null && end.end_revision === store.getState().game?.revision)
-          recordSnapshot({ tableId, revision: end.revision, encounter: end.encounter, party: end.party });
+          recordSnapshot({
+            tableId,
+            revision: end.revision,
+            encounter: end.encounter,
+            party: end.party,
+            referee: null,
+          });
       })
       .catch(() => {
         // Without the battle as it stood, the summary shows everything but the track.

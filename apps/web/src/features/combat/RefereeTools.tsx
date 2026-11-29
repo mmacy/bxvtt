@@ -1,4 +1,5 @@
 import type { EncounterView } from '@bxvtt/shared/bxapi';
+import type { RefereeState } from '@bxvtt/shared/protocol';
 import { conditionLabel, formatFeet, isProperLabel, joinList } from '@bxvtt/shared/text';
 import { useMemo, useState } from 'react';
 import { useCanSend, useEncounter, useMonsterCatalog, useRefereeState, useSendRefereeCommand } from '@/app';
@@ -26,8 +27,16 @@ function capitalize(text: string): string {
  * Each monster of each group with its hit points and conditions, from the referee state. It renders nothing for a
  * player or a referee with the lens off, because `useRefereeState` returns `null` for them.
  */
-export function MonsterRoster({ encounter }: { encounter: EncounterView | null }) {
-  const referee = useRefereeState();
+export function MonsterRoster({
+  encounter,
+  held,
+}: {
+  encounter: EncounterView | null;
+  /** The referee state from before the round that plays now, so the roster doesn't run ahead of the strip. */
+  held?: RefereeState | null;
+}) {
+  const live = useRefereeState();
+  const referee = live === null ? null : (held ?? live);
   if (referee === null || referee.encounter === null || referee.encounter === undefined) return null;
   const groups = referee.encounter.groups;
   const morale = asRecord(asRecord(referee.battle)?.morale);

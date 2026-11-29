@@ -4,7 +4,6 @@ import { emptyContext, contextFromPlayerView } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import {
-  spellModeOptions,
   spellRangeText,
   blockedReason,
   blockingMembers,
@@ -295,31 +294,6 @@ describe('monster targets by ID', () => {
     expect(
       describeDeclaration({ action: 'cast', spell_id: 'magic_missile', targets: ['monster-0002'] }, ctx),
     ).toBe('Cast Magic Missile at Goblin 2');
-  });
-});
-
-describe('spellModeOptions', () => {
-  it("labels each mode by osrlib's display name", () => {
-    expect(
-      spellModeOptions(
-        [
-          { key: 'darken', display_name: 'Conjure darkness' },
-          { key: 'blind', display_name: 'Blind a creature' },
-          { key: 'cancel', display_name: 'Cancel light' },
-        ],
-        'Darkness',
-      ),
-    ).toEqual([
-      { value: 'darken', label: 'Conjure darkness' },
-      { value: 'blind', label: 'Blind a creature' },
-      { value: 'cancel', label: 'Cancel light' },
-    ]);
-  });
-
-  it("labels a form's only mode by the form's name, because osrlib labels it from its key", () => {
-    expect(spellModeOptions([{ key: 'harm', display_name: 'Harm' }], 'Cause Light Wounds')).toEqual([
-      { value: 'harm', label: 'Cause Light Wounds' },
-    ]);
   });
 });
 
