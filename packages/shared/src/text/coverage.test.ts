@@ -17,6 +17,7 @@ import {
   ADJUSTMENT_MERGED_PARAMS,
   DECLARATION_CODES,
   REJECTION_KEY_SUFFIXES,
+  OPTIONAL_PARAMS,
   REJECTION_TEMPLATES,
   declarationParams,
   describeRejection,
@@ -71,6 +72,8 @@ const NUMERIC_PARAMS = new Set([
   'highest',
   'uses_per_day',
   'reversed',
+  'remainder_cp',
+  'exact_amount',
 ]);
 
 describe('rejection coverage', () => {
@@ -89,6 +92,7 @@ describe('rejection coverage', () => {
       ...((codes.rejections as Record<string, { params: string[] }>)[code]?.params ?? []),
       ...declarationParams(code),
       ...(ADJUSTMENT_MERGED_PARAMS[code] ?? []),
+      ...(OPTIONAL_PARAMS[code] ?? []),
     ]);
     for (const templateKey of templateKeys(code)) {
       const template = REJECTION_TEMPLATES[templateKey];
@@ -209,7 +213,7 @@ describe('event coverage', () => {
   );
 
   it('covers the number of codes that osrlib defines', () => {
-    expect(cases.length).toBe(141);
+    expect(cases.length).toBe(143);
   });
 
   it.each(cases)('%s / %s has its own wording', (type, code) => {
@@ -304,7 +308,7 @@ describe('command coverage', () => {
   const commandTypes = Object.keys(mapping);
 
   it('covers every command in the OpenAPI document', () => {
-    expect(commandTypes.length).toBe(59);
+    expect(commandTypes.length).toBe(61);
     expect(commandTypes.filter((type) => !(type in COMMAND_INFO))).toEqual([]);
     expect(Object.keys(COMMAND_INFO).filter((type) => !commandTypes.includes(type))).toEqual([]);
   });
@@ -343,6 +347,7 @@ describe('command coverage', () => {
       'end_encounter',
       'remove_item',
       'remove_coins',
+      'set_carrying_treasure',
       'add_member',
       'remove_member',
     ];

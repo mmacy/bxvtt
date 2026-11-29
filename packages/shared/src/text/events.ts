@@ -42,6 +42,7 @@ import {
   capitalizeFirst,
   classInSentence,
   coinParts,
+  coinsPhrase,
   count,
   formatDice,
   formatDiceTotal,
@@ -89,6 +90,8 @@ const KNOWN_EVENT_TYPES = new Set([
   'battle_round',
   'battle_started',
   'leveled_up',
+  'carrying_treasure_set',
+  'coins_exchanged',
   'condition_gained',
   'condition_removed',
   'curse_revealed',
@@ -1886,6 +1889,29 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         icon: 'coins',
         ids: [event.character_id],
         amount: event.gp_value,
+      };
+    case 'coins_exchanged': {
+      const who = memberName(event.character_id, ctx);
+      const same = coinsPhrase(event.given) === coinsPhrase(event.received);
+      return {
+        text: same
+          ? `${possessive(who)} exchange changes nothing.`
+          : `${who} exchanges ${coinsPhrase(event.given)} for ${coinsPhrase(event.received)}.`,
+        category: 'town',
+        tone: 'info',
+        icon: 'coins',
+        ids: [event.character_id],
+      };
+    }
+    case 'carrying_treasure_set':
+      return {
+        text: event.carrying
+          ? `${memberName(event.character_id, ctx)} is now carrying a significant amount of treasure.`
+          : `${memberName(event.character_id, ctx)} is no longer carrying a significant amount of treasure.`,
+        category: 'item',
+        tone: 'neutral',
+        icon: 'coins',
+        ids: [event.character_id],
       };
     case 'healing_purchased': {
       const who = memberName(event.character_id, ctx);

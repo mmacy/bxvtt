@@ -495,6 +495,26 @@ describe('save notices', () => {
   });
 });
 
+describe('offers to join the party', () => {
+  const nameOf = (id: string | null | undefined) => (id === 'usr_bea' ? 'Bea' : 'Ruth');
+  const wren = { name: 'Wren', class_id: 'elf', level: 1 };
+
+  it('says who offered, withdrew, or declined a character', () => {
+    const by = (
+      code: 'character_offered' | 'character_withdrawn' | 'character_declined',
+      userId: string,
+    ) => ({
+      ...system(code, wren),
+      user_id: userId,
+    });
+    expect(systemSentence(by('character_offered', 'usr_bea'), nameOf, ctx)).toBe(
+      'Bea offers Wren, a level 1 elf, to join the party.',
+    );
+    expect(systemSentence(by('character_withdrawn', 'usr_bea'), nameOf, ctx)).toBe('Bea withdraws Wren.');
+    expect(systemSentence(by('character_declined', 'usr_ruth'), nameOf, ctx)).toBe('Ruth declines Wren.');
+  });
+});
+
 describe('talking', () => {
   it('shows players who spoke when the reaction roll is hidden', () => {
     const talk = game(RUTH, 'parley', [

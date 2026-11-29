@@ -30,9 +30,11 @@ export const SERVER_VERSION = (
  * refuse a listen, a search, a lock pick, an inspection, and a trap removal (the `*_rejections` maps), which group
  * of an encounter is pursuing the party (`pursuing`), and whether an attack was made on a retreating defender
  * (`AttackRolledEvent.defender_retreating`), and a scroll of a spell that nobody can cast is refused with
- * `items.scroll.unknown_spell` in place of a server error.
+ * `items.scroll.unknown_spell` in place of a server error. Since osrlib 2.15, each member's `encumbrance` states the
+ * load and the limit, `mode_missile_counts` gives a missile spell's count for each usage, and a town offers
+ * `exchange_coins`, which the client reads in place of its own figures.
  */
-export const MIN_ENGINE_VERSION = '2.14.0';
+export const MIN_ENGINE_VERSION = '2.15.0';
 
 /**
  * Whether a dotted numeric version, such as `2.10.0`, is at least another. Missing parts count as zero, so `2.8`

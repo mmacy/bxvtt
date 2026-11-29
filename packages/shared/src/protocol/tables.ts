@@ -52,7 +52,10 @@ export const Member = z.object({
 /** A member of a table. */
 export type Member = z.infer<typeof Member>;
 
-/** One character on the lobby roster, with the user who owns it. The roster order is the marching order. */
+/**
+ * One character on the table's roster, with the user who owns it. In the lobby the roster order is the marching
+ * order. During a game, an entry with a `member_id` is in the game, and one without waits for a referee to add it.
+ */
 export const RosterEntry = z.object({
   id: z.string(),
   character_id: CharacterId,
@@ -73,6 +76,13 @@ export const RosterEntry = z.object({
    * whose table has since been deleted.
    */
   rolled_at_other_table: z.boolean(),
+  /**
+   * The party member this character became in the game now playing, such as `character-0003`, or `null` for a
+   * character that isn't in the game: any entry in the lobby, and an entry that a player put on the roster during a
+   * game for a referee to add. The server always sends it. Optional in the type so that older fixtures still
+   * compile.
+   */
+  member_id: z.string().nullable().optional(),
 });
 /** One character on the lobby roster. */
 export type RosterEntry = z.infer<typeof RosterEntry>;

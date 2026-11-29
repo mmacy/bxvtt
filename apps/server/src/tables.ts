@@ -176,7 +176,11 @@ export class TableStore {
     return this.db
       .all(
         `SELECT r.id, r.character_id, r.owner_user_id, r.added_at, c.name, c.class_id, c.level, c.creation_rules_json,
-           (SELECT a.table_id FROM ability_rolls a WHERE a.character_id = c.id LIMIT 1) AS rolled_at_table_id
+           (SELECT a.table_id FROM ability_rolls a WHERE a.character_id = c.id LIMIT 1) AS rolled_at_table_id,
+           (SELECT s.member_id FROM seats s
+             WHERE s.table_id = r.table_id AND s.character_id = r.character_id
+               AND s.session_id = (SELECT t.session_id FROM tables t WHERE t.id = r.table_id)
+             LIMIT 1) AS member_id
          FROM roster r JOIN characters c ON c.id = r.character_id WHERE r.table_id = ? ORDER BY r.position, r.added_at`,
         tableId,
       )
@@ -190,6 +194,7 @@ export class TableStore {
         added_at: str(row, 'added_at'),
         creation_rules: creationRulesOf(row),
         rolled_at_other_table: (strOrNull(row, 'rolled_at_table_id') ?? tableId) !== tableId,
+        member_id: strOrNull(row, 'member_id'),
       }));
   }
 
@@ -688,7 +693,6 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     tables.requireMember(tableId, user);
-    tables.requireLobby(tableId);
     const body = parseBody(AddRosterEntryRequest, request);
     const character = ctx.characters.owned(body.character_id, user.id);
     if (character === null) notFound('character', body.character_id);
@@ -704,7 +708,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       'n',
     );
     if (count >= 20) {
-      throw new ApiError('forbidden', 'The party roster is full (maximum 20 characters).');
+      throw new ApiError('forbidden', 'The roster is full.');
     }
     const position = num(
       ctx.db.get('SELECT coalesce(max(position), -1) + 1 AS p FROM roster WHERE table_id = ?', tableId) ?? {
@@ -721,6 +725,14 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       position,
       now(),
     );
+    // During a game, the character waits on the roster for a referee to add it, and the feed says it was offered.
+    if (tables.game(tableId) !== null) {
+      ctx.feed.system(tableId, user.id, 'character_offered', {
+        name: str(character, 'name'),
+        class_id: str(character, 'class_id'),
+        level: num(character, 'level'),
+      });
+    }
     tables.broadcastTable(tableId);
     return tables.detailFor(tableId, user.id);
   });
@@ -729,7 +741,6 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     const { tableId, entryId } = RosterParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = tables.requireMember(tableId, user);
-    tables.requireLobby(tableId);
     const entry = ctx.db.get('SELECT * FROM roster WHERE table_id = ? AND id = ?', tableId, entryId);
     if (entry === undefined) notFound('roster entry', entryId);
     if (role !== 'referee' && str(entry, 'owner_user_id') !== user.id) {
@@ -738,7 +749,21 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
         "Only that character's owner or a referee can remove them from the roster.",
       );
     }
+    // During a game, only a character that waits for the referee leaves the roster. One in the party stays.
+    const listed = tables.roster(tableId).find((candidate) => candidate.id === entryId);
+    if (listed?.member_id !== null && listed?.member_id !== undefined) {
+      throw new ApiError('game_active', `${listed.name} is in the party. Ask the referee to remove them.`);
+    }
     ctx.db.run('DELETE FROM roster WHERE id = ?', entryId);
+    // During a game, the owner withdraws the offer and a referee declines it. The feed says which.
+    if (tables.game(tableId) !== null && listed !== undefined) {
+      ctx.feed.system(
+        tableId,
+        user.id,
+        str(entry, 'owner_user_id') === user.id ? 'character_withdrawn' : 'character_declined',
+        { name: listed.name, class_id: listed.class_id, level: listed.level },
+      );
+    }
     tables.broadcastTable(tableId);
     return tables.detailFor(tableId, user.id);
   });

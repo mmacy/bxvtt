@@ -39,6 +39,12 @@ export interface MemberInfo {
   /** The class's name as the player view states it, such as `Fighter`, which is right for a custom class too. */
   className?: string;
   level?: number;
+  /**
+   * Whether the member is alive and has a movement rate of 0, which is how osrlib states a load over the maximum
+   * (`MemberView.movement_rate_feet`). Set from a player view. The text names such members when a move is refused
+   * for the load, because the refusal names nobody.
+   */
+  overloaded?: boolean;
 }
 
 export interface GroupInfo {
@@ -212,6 +218,8 @@ export interface PlayerViewLike {
     class_name?: string;
     level?: number;
     inventory?: unknown;
+    movement_rate_feet?: number;
+    conditions?: readonly string[];
   }>;
   encounter?: {
     groups?: ReadonlyArray<{
@@ -383,6 +391,8 @@ export function contextFromPlayerView(view: PlayerViewLike, base?: TextContext):
     if (member.class_id !== undefined) info.classId = member.class_id;
     if (member.class_name) info.className = member.class_name;
     if (member.level !== undefined) info.level = member.level;
+    if (member.movement_rate_feet === 0 && !(member.conditions ?? []).includes('dead'))
+      info.overloaded = true;
     ctx.members[member.id] = info;
     registerInventory(ctx.items, member.inventory);
   }

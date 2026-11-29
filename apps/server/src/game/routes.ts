@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { EventPage, GameEvent } from '@bxvtt/shared/protocol';
 import { memberTest, redactForPlayers } from '@bxvtt/shared/protocol';
 import {
+  AddMemberRequest,
   CommandRequest,
   EventsQuery,
   SessionSpellParams,
@@ -60,6 +61,14 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
     const role = tables.requireMember(tableId, user);
     const body = parseBody(CommandRequest, request);
     return game.command(tableId, user, role, body, request.id);
+  });
+
+  app.post('/api/tables/:tableId/game/members', async (request) => {
+    const { tableId } = TableParams.parse(request.params);
+    const user = ctx.auth.user(request);
+    tables.requireReferee(tableId, user);
+    const body = parseBody(AddMemberRequest, request);
+    return game.addMember(tableId, user, body, request.id);
   });
 
   app.get('/api/tables/:tableId/game/events', async (request) => {

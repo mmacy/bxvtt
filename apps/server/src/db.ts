@@ -9,7 +9,7 @@ import { standardRuleset } from './rulesets';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -120,6 +120,24 @@ CREATE TABLE previous_declarations (
 );
 `;
 
+/**
+ * The stored character behind each seat, which layout version 10 added. `seats.character_id` is the `chr_` ID of
+ * the character that became the member, so the server can refuse to add a character that is already in the game.
+ * A seat from before version 10 gets the ID of the roster character with the member's name, when the table's
+ * roster and the session's seats each have exactly one with that name, and `NULL` otherwise.
+ */
+const SEAT_CHARACTERS = `
+ALTER TABLE seats ADD COLUMN character_id TEXT;
+UPDATE seats SET character_id = (
+  SELECT r.character_id FROM roster r JOIN characters c ON c.id = r.character_id
+  WHERE r.table_id = seats.table_id AND c.name = seats.name
+    AND (SELECT count(*) FROM roster r2 JOIN characters c2 ON c2.id = r2.character_id
+         WHERE r2.table_id = seats.table_id AND c2.name = seats.name) = 1
+    AND (SELECT count(*) FROM seats s2
+         WHERE s2.table_id = seats.table_id AND s2.session_id = seats.session_id AND s2.name = seats.name) = 1
+);
+`;
+
 /** The SQL that upgrades a database from the version before each key to that version. */
 const MIGRATIONS: Record<number, string> = {
   2: TARGET_HANDLES,
@@ -135,6 +153,7 @@ const MIGRATIONS: Record<number, string> = {
   7: VERSION_7,
   8: VERSION_8,
   9: PREVIOUS_DECLARATIONS,
+  10: SEAT_CHARACTERS,
 };
 
 const SCHEMA = `
@@ -279,7 +298,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

@@ -230,6 +230,21 @@ describe('rejections', () => {
       "No one can cast the spell on a potion, so it can't be read.",
     ],
     [
+      'town.exchange.inexact',
+      { character: 'character-0001', into: 'pp', remainder_cp: 300, coin: 'gp', exact_amount: 10 },
+      "Brenna can't exchange that into platinum pieces exactly. Brenna can exchange 10 gold pieces.",
+    ],
+    [
+      'town.exchange.inexact',
+      { character: 'character-0001', into: 'pp', remainder_cp: 300, coin: 'gp', exact_amount: 0 },
+      "Brenna can't exchange those gold pieces into platinum pieces exactly.",
+    ],
+    [
+      'town.exchange.inexact',
+      { character: 'character-0001', into: 'gp', remainder_cp: 5 },
+      "Those coins don't exchange into gold pieces exactly. 5 cp would be left over.",
+    ],
+    [
       'town.healing.no_effect',
       { item: 'cure_disease', character: 'character-0001' },
       "Brenna doesn't need cure disease right now.",
@@ -1272,5 +1287,87 @@ describe('the defeats that close an encounter (D-3)', () => {
       'The party defeats 2 goblins, worth 10 experience points.',
       'The party drives off a goblin, worth 5 experience points.',
     ]);
+  });
+});
+
+describe('a move refused for the load, and the coin and treasure lines (osrlib 2.15.0)', () => {
+  const view = (rates: Record<string, number>, dead: string[] = []) =>
+    contextFromPlayerView({
+      party: [
+        { id: 'character-0001', name: 'Brenna', movement_rate_feet: rates['character-0001'] ?? 90 },
+        { id: 'character-0002', name: 'Tomas', movement_rate_feet: rates['character-0002'] ?? 90 },
+        {
+          id: 'character-0003',
+          name: 'Wren',
+          movement_rate_feet: rates['character-0003'] ?? 90,
+          conditions: dead.includes('character-0003') ? ['dead'] : [],
+        },
+      ],
+    });
+  const refusal = { reason: 'overloaded' };
+
+  it('names the one member the view shows at a movement rate of 0', () => {
+    expect(rej('exploration.move.cannot_move', refusal, view({ 'character-0002': 0 }))).toBe(
+      "The party can't move because Tomas carries too much. Give coins or gear to a member who can carry more, or drop some.",
+    );
+  });
+
+  it('names two or three members with a plural verb, in marching order', () => {
+    expect(
+      rej('exploration.move.cannot_move', refusal, view({ 'character-0001': 0, 'character-0003': 0 })),
+    ).toBe(
+      "The party can't move because Brenna and Wren carry too much. Give coins or gear to a member who can carry more, or drop some.",
+    );
+    expect(
+      rej(
+        'exploration.move.cannot_move',
+        refusal,
+        view({ 'character-0001': 0, 'character-0002': 0, 'character-0003': 0 }),
+      ),
+    ).toContain('Brenna, Tomas, and Wren carry too much');
+  });
+
+  it('skips a dead member, and falls back to the old sentence when the view shows nobody', () => {
+    const old =
+      "The party can't move because a party member is overloaded. Drop some gear or treasure, or give it to someone who can carry more.";
+    expect(
+      rej('exploration.move.cannot_move', refusal, view({ 'character-0003': 0 }, ['character-0003'])),
+    ).toBe(old);
+    expect(rej('exploration.move.cannot_move', refusal, view({}))).toBe(old);
+    expect(rej('exploration.move.cannot_move', refusal, emptyContext())).toBe(old);
+  });
+
+  it('words the exchange and the judgment in the feed', () => {
+    const line = (event: Record<string, unknown>) => describeEvents([event as never], view({}))[0]?.text;
+    expect(
+      line({
+        event_type: 'coins_exchanged',
+        code: 'town.coins.exchanged',
+        visibility: 'player',
+        character_id: 'character-0001',
+        given: { gp: 13 },
+        received: { pp: 2, gp: 3 },
+      }),
+    ).toBe('Brenna exchanges 13 gold pieces for 2 platinum pieces and 3 gold pieces.');
+    expect(
+      line({
+        event_type: 'coins_exchanged',
+        code: 'town.coins.exchanged',
+        visibility: 'player',
+        character_id: 'character-0001',
+        given: { gp: 3 },
+        received: { gp: 3 },
+      }),
+    ).toBe("Brenna's exchange changes nothing.");
+    const judged = (carrying: boolean) =>
+      line({
+        event_type: 'carrying_treasure_set',
+        code: 'session.encumbrance.carrying_treasure',
+        visibility: 'player',
+        character_id: 'character-0002',
+        carrying,
+      });
+    expect(judged(true)).toBe('Tomas is now carrying a significant amount of treasure.');
+    expect(judged(false)).toBe('Tomas is no longer carrying a significant amount of treasure.');
   });
 });

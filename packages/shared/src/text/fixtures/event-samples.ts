@@ -52,6 +52,10 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
       title: 'Warrior',
     },
   },
+  carrying_treasure_set: { base: { character_id: A, carrying: true } },
+  coins_exchanged: {
+    base: { character_id: A, given: { gp: 13 }, received: { pp: 2, gp: 3 } },
+  },
   condition_gained: { base: { target_id: A, condition: 'paralysed', effect_id: 'effect-0001' } },
   condition_removed: { base: { target_id: A, condition: 'paralysed', effect_id: 'effect-0001' } },
   curse_revealed: {

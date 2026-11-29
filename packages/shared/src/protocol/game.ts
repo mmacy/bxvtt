@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { CommandOutcome, EventPage, PlayerView, RefereeView, Rejection } from '../bxapi';
-import { MemberId, TableId, UserId, displayString } from './common';
+import { CharacterId, MemberId, TableId, UserId, displayString } from './common';
 
 export type { EventPage, PlayerView, RefereeView, Rejection };
 
@@ -176,6 +176,18 @@ export const CommandResult = z.object({
 });
 /** Response of `POST /api/tables/{table_id}/game/commands`. */
 export type CommandResult = z.infer<typeof CommandResult>;
+
+/**
+ * Body of `POST /api/tables/{table_id}/game/members`: add one of the table's characters to the game in progress.
+ * `character_id` names a character on the table's roster. Pass the `revision` of the state the referee acted on as
+ * `expected_revision`, as for a command.
+ */
+export const AddMemberRequest = z.strictObject({
+  character_id: CharacterId,
+  expected_revision: z.number().int().min(0).optional(),
+});
+/** Body of `POST /api/tables/{table_id}/game/members`. */
+export type AddMemberRequest = z.infer<typeof AddMemberRequest>;
 
 /** Query of `GET /api/tables/{table_id}/game/events`. A player may only read `player` events. */
 export const EventsQuery = z.strictObject({

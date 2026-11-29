@@ -71,7 +71,7 @@ All paths below sit under `/api` (for example, `GET /api/health`), and `{t}` den
 
 | Method and path | `BxvttClient` method | Authorization | Response |
 | --- | --- | --- | --- |
-| `GET /health` | `health()` | Public (`bxapi` details require a user token) | `Health`. Anyone gets `status`, `version`, `host_key_required`, `bxapi.reachable`, and `bxapi.outdated` (bxapi answers but runs an `osrlib` older than 2.14.0, so no game runs). A user token adds `bxapi.meta` and the cause in `bxapi.error`. |
+| `GET /health` | `health()` | Public (`bxapi` details require a user token) | `Health`. Anyone gets `status`, `version`, `host_key_required`, `bxapi.reachable`, and `bxapi.outdated` (bxapi answers but runs an `osrlib` older than 2.15.0, so no game runs). A user token adds `bxapi.meta` and the cause in `bxapi.error`. |
 | `POST /users` | `createUser(name)` | Public (rate-limited) | `CreateUserResponse` (includes `token`) |
 | `GET /users/me` | `me()` | User | `User` |
 | `PATCH /users/me` | `updateMe(body)` | User | `User` |
@@ -133,9 +133,9 @@ Both causes reach every member with the same code and `detail`, and neither name
 | `POST /tables/{t}/leave` | `leaveTable(tableId)` | Table member (except sole referee while others remain) | `204` |
 | `PATCH /tables/{t}/members/{user_id}` | `setMemberRole(tableId, userId, role)` | Referee | `TableDetail` |
 | `DELETE /tables/{t}/members/{user_id}` | `removeMember(tableId, userId)` | Referee | `TableDetail` |
-| `POST /tables/{t}/roster` | `addToRoster(tableId, characterId)` | Character owner (in lobby) | `TableDetail` |
+| `POST /tables/{t}/roster` | `addToRoster(tableId, characterId)` | Character owner, in the lobby or during a game | `TableDetail`. During a game, the entry waits for a referee to add it (`member_id` is `null`). |
 | `PUT /tables/{t}/roster` | `reorderRoster(tableId, entryIds)` | Referee (in lobby) | `TableDetail` |
-| `DELETE /tables/{t}/roster/{entry_id}` | `removeFromRoster(tableId, entryId)` | Character owner or referee | `TableDetail` |
+| `DELETE /tables/{t}/roster/{entry_id}` | `removeFromRoster(tableId, entryId)` | Character owner or referee | `TableDetail`. During a game, an entry that is in the game stays (`409 game_active`). |
 | `GET /rulesets` | `listRulesets()` | User | `StartingRulesetList`: the `standard` and `creation_house_rules` starting rulesets |
 | `POST /tables/{t}/ability-rolls` | `rollAbilities(tableId, body?)` | Table member, in any phase | `201` `AbilityRoll`: `bxapi`'s roll, whose `rolls` hold the dice behind each score, with `table_id`, the recorded `rules`, and `rerolls_left` |
 | `GET /tables/{t}/ability-rolls/current` | `getCurrentAbilityRoll(tableId)` | Table member | `AbilityRoll`: the user's newest open roll at the table, or `null` when there is none |
@@ -169,6 +169,7 @@ Every route that answers with a `TableDetail` builds it for the caller's role af
 | `GET /tables/{t}/game` | `getGame(tableId)` | Table member | `GameState` |
 | `DELETE /tables/{t}/game` | `endGame(tableId)` | Referee | `204` |
 | `POST /tables/{t}/game/commands` | `sendCommand(tableId, cmd, expectedRevision?)` | Command permission class | `CommandResult` |
+| `POST /tables/{t}/game/members` | `addGameMember(tableId, characterId, expectedRevision?)` | Referee | `CommandResult`. See [Adding a character to a running game](#adding-a-character-to-a-running-game). |
 | `GET /tables/{t}/game/events` | `listEvents(tableId, query?)` | Table member (`referee` visibility requires referee) | `bxapi` `EventPage` |
 | `GET /tables/{t}/game/referee` | `getRefereeState(tableId)` | Referee | `RefereeState` |
 | `GET /tables/{t}/game/adventure` | `getAdventureDocument(tableId)` | Referee | Adventure JSON with `ETag` |
@@ -255,7 +256,7 @@ Every HTTP error returns an RFC 9457 `application/problem+json` object containin
 - **429:** `rate_limited` (with `Retry-After`)
 - **500:** `internal_error`
 - **502:** `bxapi_error`, `save_unreadable` (`bxapi` can't read the save to restore, because its rules engine was updated after the save was made), `invalid_response` (synthesized by SDK when a 2xx body is not JSON)
-- **503:** `bxapi_unavailable` (the server can't reach `bxapi`), `bxapi_outdated` (`bxapi` runs an `osrlib` older than 2.14.0, so the server serves no game and rolls no ability scores until the host updates it; the WebSocket `error` message uses the same code), `server_unavailable` (synthesized by SDK when a proxy/tunnel returns non-JSON 502/503/504)
+- **503:** `bxapi_unavailable` (the server can't reach `bxapi`), `bxapi_outdated` (`bxapi` runs an `osrlib` older than 2.15.0, so the server serves no game and rolls no ability scores until the host updates it; the WebSocket `error` message uses the same code), `server_unavailable` (synthesized by SDK when a proxy/tunnel returns non-JSON 502/503/504)
 - **507:** `bxapi_storage_full` (includes `used_bytes` and `max_bytes`)
 
 ## Key server protocols
@@ -278,6 +279,15 @@ A player names a monster or NPC adventurer by the ID that the view lists in `vie
 - **What players receive:** The server forwards a player's commands as they are. It stores a declaration with whatever target it names, keeping only the fields that `bxapi`'s `BattleDeclaration` defines and dropping any other, and sends every member the same declarations state. Rejections and preview refusals reach a player as `bxapi` returns them, and each one names only what the command or declaration named.
 - **A monster's rolls:** A player sees only the outcome of a monster's roll. The server leaves out the numbers behind it, in feed entries, the WebSocket, command results, the feed history, and `GET /api/tables/{t}/game/events`, and `redactForPlayers` in `@bxvtt/shared/protocol` does the work. A monster's or an NPC's attack has no `roll`, `modifier`, `total`, `required`, or `natural`. An attack on a monster has no `defender_ac`, `required`, or `natural`. A monster's saving throw has no `roll`, `modifier`, or `required`. A drained monster has no `new_level` or `hp_lost`, and no drain has `spawn_consequence`, because the rules text for what a slain victim becomes can name a disguised undead's true kind. A monster's defeat has no `xp` or `template_id`. Each kind in a turning attempt has no `column` or `threshold`, so a player reads the cleric's roll and each outcome but not the roll needed. A monster's damage has an empty `rolls`. A treasure trap's event has no `trap_ref`. `bxapi`'s line for each such event in `messages` loses its numbers too. A member's own roll, modifier, and total stay, as do the outcome code, the damage, the party's `xp_awarded`, and the whole of a referee's copy. These fields are optional in `GameEvent`, so a client that reads one as a player must handle its absence.
 - **Names:** `creatureNames` in `@bxvtt/shared/text` builds names such as `Goblin 2` from the view's groups and numbers them by ID, so a number doesn't change when a group splits. A creature that is alone with its label reads by the label, such as `Ogre`. A feed entry records each monster's name in `names.monsters[id].name` (`EntryLabel.name`), so the entry reads the same after the encounter ends. It also records each group's living count before the command (`count_before`), the group of each monster it names (`group_id`, with `defeated_before` for one that was already down), and the new group of a living monster that the command moved (`group_after`), so a line reads one creature or several as the group stood at that event.
+
+### Adding a character to a running game
+
+`POST /api/tables/{t}/game/members` with `{ "character_id": "chr_...", "expected_revision": 12 }` adds one of the table's characters to the game in progress. Only a referee can call it, and `expected_revision` is optional, as on a command. The server calls `bxapi`'s `POST /v1/sessions/{id}/members`, which adds a copy of the stored character at the back of the marching order.
+
+- **Which characters:** one on the table's roster. A player puts a character there with `POST /api/tables/{t}/roster`, which stays open during a game. Each roster entry has `member_id`, the party member it became (`character-0003`), or `null` while it waits. The owner withdraws a waiting entry, and a referee declines it, with `DELETE /api/tables/{t}/roster/{entry_id}`, which refuses an entry that is in the party. The feed shows an offer, a withdrawal, and a decline as system notices (`character_offered`, `character_withdrawn`, `character_declined`, with `name`, `class_id`, and `level`).
+- **The seat:** the new member's seat goes to the roster entry's owner. A character in the game is the one a seat records (`seats.character_id`, which the server keeps and doesn't send), so the server refuses a character that is already a member with `409 duplicate_character`, before it calls `bxapi`. A member who died counts until a referee sends `remove_member`, and after that the character can be added again. A save that a referee restores keeps the record.
+- **The answer:** a `CommandResult`, with the `member_added` event, the new `game` state, and `accepted: true`. When `bxapi` refuses, the answer has `accepted: false` and `bxapi`'s rejections, such as `session.command.wrong_mode` (the game accepts a new member in town and while exploring) or `party.add.under_effects` (the character has a condition, a modifier, or a magic item or valuable). Nothing changes and nobody else hears of it. A party of 20, with dead members counted until a referee removes them, gives `422 party_invalid`. A character that isn't on the roster gives `404 not_found`.
+- **What the table receives:** after an accepted add, every member gets a `game` message with the new member and seat (a player's has `referee: null`), a `table` message with the roster's `member_id`, and a feed entry for `member_added`. The server reads no referee data for a player, and the browser never calls `bxapi`.
 
 ### Battle round preview and refusals
 

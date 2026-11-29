@@ -326,3 +326,42 @@ describe('a player’s copy of a trap event', () => {
     expect(describeEvents([room], named)[0]?.detail).toBe('Trap: The sunken hall.');
   });
 });
+
+describe('the events of osrlib 2.15.0 that the party causes', () => {
+  // None of these carries a monster's number or a referee's secret. Each holds only what the player view already
+  // shows every player: a member's purse and load, the referee's carrying-treasure judgment (in
+  // `MemberView.encumbrance`), and the name, class, and level of a member who joined.
+  const events = [
+    {
+      event_type: 'coins_exchanged',
+      code: 'town.coins.exchanged',
+      visibility: 'player',
+      character_id: 'character-0001',
+      given: { gp: 13 },
+      received: { pp: 2, gp: 3 },
+    },
+    {
+      event_type: 'carrying_treasure_set',
+      code: 'session.encumbrance.carrying_treasure',
+      visibility: 'player',
+      character_id: 'character-0001',
+      carrying: true,
+    },
+    {
+      event_type: 'member_added',
+      code: 'session.member.added',
+      visibility: 'player',
+      character_id: 'character-0002',
+      name: 'Tomas',
+      class_id: 'cleric',
+      level: 1,
+    },
+  ] as unknown as GameEvent[];
+
+  it("reach a player as they are, with bxapi's line", () => {
+    const lines = events.map((_event, index) => `line ${index}`);
+    const redacted = redactForPlayers(events, lines, memberTest(['character-0001', 'character-0002']));
+    expect(redacted.events).toEqual(events);
+    expect(redacted.messages).toEqual(lines);
+  });
+});

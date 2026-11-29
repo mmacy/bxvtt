@@ -1154,7 +1154,8 @@ export interface paths {
          *       entry in the player view's `spell_modes[spell_id]` (such as `"heal"` on `cure_light_wounds`, not the session's
          *       `SessionMode`), plus target IDs in `targets` (such as `["character-0001"]`). A usage whose `accepts_cells` is
          *       `true` also takes a cell of the level the party stands on, in the form `"cell:barrow:1:0,0"`. A usage whose
-         *       `one_target_per_missile` is `true` takes exactly the caster's `missile_counts[spell_id]` targets.
+         *       `one_target_per_missile` is `true` takes exactly the caster's `mode_missile_counts[spell_id][mode]` targets
+         *       (`reversed_mode_missile_counts` for a reversed cast).
          *     - **Scrolls (`use_item`):** An identified spell scroll's entry in a member's `inventory` lists the spells left on
          *       it in `spells`. Pass one of them as `spell_id`, or leave `spell_id` out to read the first. A scroll whose
          *       spell the session's catalog doesn't have, such as a scroll carried in from another adventure, stays in the
@@ -1187,6 +1188,53 @@ export interface paths {
          *     already succeeded).
          */
         post: operations["send_command"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sessions/{session_id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a stored character to a session's party
+         * @description Requires a `referee` API key. Add a copy of one of your stored characters to the back of a running party.
+         *
+         *     Send `{"character_id": "chr_..."}`. The server loads the stored character, sends osrlib's `add_member` command
+         *     with it, and returns the same `CommandOutcome` as `POST /v1/sessions/{session_id}/commands`. When osrlib accepts
+         *     the command, the outcome's `member_added` event has the member's in-session id in `character_id` (such as
+         *     `"character-0002"`), which later commands take. The new member stands at the back of the marching order. Send
+         *     `reorder_party` to move them.
+         *
+         *     osrlib decides whether the character may join. It accepts `add_member` in `town` and `exploring` mode only, and
+         *     only for a fresh character: one with no condition, such as `dead`, no stat modifier, and no magic item or
+         *     valuable. When osrlib refuses, this operation returns HTTP 200 with `accepted` set to `false` and osrlib's
+         *     `rejections`, such as `session.command.wrong_mode` or `party.add.under_effects`, and the session and `revision`
+         *     stay as they were. When osrlib accepts, the server stores the session and increments `revision` by 1.
+         *
+         *     The server allows at most 20 members in a party. When the party already has 20, this operation returns 422
+         *     `party_invalid` before osrlib checks the command, so a full party gets `party_invalid` even in a mode where
+         *     osrlib would refuse `add_member`. Nothing changes, and `revision` stays as it was.
+         *
+         *     The session plays a copy of the character, as a session started with `character_ids` on `POST /v1/sessions`
+         *     does. The stored character stays as it is, so you can add it to other sessions, or to the same session again as
+         *     a second member.
+         *
+         *     To add a character that isn't stored, such as one built with osrlib, send the whole character in an `add_member`
+         *     command to `POST /v1/sessions/{session_id}/commands` instead.
+         *
+         *     `expected_revision`, `visibility`, `include`, and the `Idempotency-Key` header work as they do on
+         *     `POST /v1/sessions/{session_id}/commands`. Send an `Idempotency-Key` or pass `expected_revision` to retry safely
+         *     after a lost connection.
+         */
+        post: operations["add_session_member"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1233,9 +1281,9 @@ export interface paths {
          *       group, and `targets` for one aimed at a member, a monster, or an NPC. For a usage whose
          *       `one_target_per_missile` is `true`, such as `magic_missile` cast by a 6th-level magic-user with 3 missiles,
          *       each target's entry says whether that target can take one missile, and no entry has
-         *       `magic.cast.target_count`. Let the player pick exactly the caster's `missile_counts[spell_id]` targets from the
-         *       IDs whose entries are empty. The plan's `rejections` still refuse a cast with too few or too many targets. A
-         *       `use_item` that reads a scroll of such a spell is judged the same way.
+         *       `magic.cast.target_count`. Let the player pick exactly the caster's `mode_missile_counts[spell_id][spell_mode]`
+         *       targets from the IDs whose entries are empty. The plan's `rejections` still refuse a cast with too few or too
+         *       many targets. A `use_item` that reads a scroll of such a spell is judged the same way.
          *     - A potion given to another member, or a touch with an item such as a staff of healing, is a `use_item` with
          *       `item_id`, at member IDs in `targets`.
          *     - Handing over an item is a `give_item` with `item_id`, at member IDs in `targets`.
@@ -1300,10 +1348,10 @@ export interface paths {
          *       and `facing`.
          *     - `party`: party members in marching order, with in-session `id` (such as `"character-0001"`, passed as
          *       `character_id` to commands), hit points, conditions, inventory, `scores`, `armour_class`, `thac0`, `saves`,
-         *       `movement_rate_feet`, and `thief_skills`. Combat stats include bonuses and curses from worn unidentified magic
-         *       items while `inventory` masks unidentified names (such as `"a shield with a faint aura"`). An identified spell
-         *       scroll's `inventory` entry has `spells`, the spells left on it in the order `use_item` reads them, to offer as
-         *       `use_item`'s `spell_id`.
+         *       `movement_rate_feet`, `encumbrance`, and `thief_skills`. Combat stats include bonuses and curses from worn
+         *       unidentified magic items while `inventory` masks unidentified names (such as `"a shield with a faint aura"`).
+         *       An identified spell scroll's `inventory` entry has `spells`, the spells left on it in the order `use_item`
+         *       reads them, to offer as `use_item`'s `spell_id`.
          *     - `dungeons`: IDs and names of dungeons the party has entered. `can_travel_to_town` states whether
          *       `travel_to_town` is currently usable from the party's position.
          *     - `explored`: the party's known map for each level. Each entry includes mapped `cells` and `edges`, entered
@@ -1339,8 +1387,17 @@ export interface paths {
          *       `max_targets`, `accepts_cells`, `target_group`, `one_target_per_missile`, and `scroll_missile_count`).
          *       `spell_ranges` and `reversed_spell_ranges` give each form's range as osrlib's `RangeSpec`, and
          *       `spell_range_texts` and `reversed_spell_range_texts` give it as the spell's page prints it, to show the player.
-         *       Each member's `missile_counts` and `reversed_missile_counts` give how many targets that member's cast of a
-         *       missile usage, such as `magic_missile`'s, takes.
+         *       Each member's `mode_missile_counts` and `reversed_mode_missile_counts` give how many targets that member's
+         *       cast of each missile usage takes, keyed by spell ID and then by usage key, such as
+         *       `{"magic_missile": {"missiles": 3}}`. `missile_counts` and `reversed_missile_counts` give the first missile
+         *       usage's count of each spell, which differs from another usage's count only for a spell that an adventure
+         *       bundles.
+         *     - A member's `encumbrance`: osrlib's `EncumbranceView` of what the member carries under the session's
+         *       encumbrance option. `mode` is the option (`"none"`, `"basic"`, or `"detailed"`), `carried_coins` is the
+         *       weight that option counts, `max_load_coins` is the most the member can carry and still move, `movement_bands`
+         *       lists the detailed encumbrance bands as `{up_to_coins, movement_rate_feet}`, and `carrying_treasure` is the
+         *       referee's judgment that `set_carrying_treasure` sets. Show a load such as "1,590 of 1,600 coins" from it, and
+         *       read `movement_rate_feet` for the rate. Send `exchange_coins` in town to lighten a purse.
          *     - `item_names` and `item_names_plural`: what to call each item ID the view shows, in a member's `inventory` or
          *       in the `contents` of a pile in `piles`. `valuable_names` has the own name of each gem or piece of jewellery
          *       that has one, keyed by its instance ID, to show in a list. `valuable_phrases` has what to call each of those
@@ -1409,7 +1466,7 @@ export interface paths {
          *
          *     The player view already has what a cast dialog needs: each usage's key, label, and target checks in
          *     `spell_modes`, each form's range in `spell_ranges` and `spell_range_texts`, and each member's missile counts in
-         *     `missile_counts`. Call this operation for the rest of the spell, such as its `spell_list`, its `duration`, and
+         *     `mode_missile_counts`. Call this operation for the rest of the spell, such as its `spell_list`, its `duration`, and
          *     the text in `intro` and in each mode's `prose`, to show a spell's full description.
          *
          *     The operation serves the spells in `spell_names` and no others: the ones in a member's `spell_book`,
@@ -1582,10 +1639,10 @@ export interface paths {
          *     `GET /v1/saves/{save_id}/document` on the source server, upload here, then call
          *     `POST /v1/saves/{save_id}/restore` to resume play.
          *
-         *     Loads the document with osrlib's `load_game`, validates the embedded adventure, checks that `clock.rounds` fits in
-         *     a 64-bit integer and `adventure.name` contains no control characters, and re-serializes the document in the
-         *     installed osrlib's format. The imported save has `session_id`, `adventure_id`, and `label` set to `null` (assign a
-         *     label with `PATCH /v1/saves/{save_id}`).
+         *     Loads the document with osrlib's `load_game` and validates the embedded adventure. Checks that `clock.rounds` fits
+         *     in a 64-bit integer, that `adventure.name` contains no control characters, and that the party has at most 20
+         *     members. Then re-serializes the document in the installed osrlib's format. The imported save has `session_id`,
+         *     `adventure_id`, and `label` set to `null` (assign a label with `PATCH /v1/saves/{save_id}`).
          */
         post: operations["import_save"];
         delete?: never;
@@ -2398,6 +2455,19 @@ export interface components {
              *     command keeps the templates it arrived with.
              */
             character: components["schemas"]["Character"];
+        };
+        /**
+         * AddSessionMemberRequest
+         * @description The stored character that joins the party on `POST /v1/sessions/{session_id}/members`.
+         */
+        AddSessionMemberRequest: {
+            /**
+             * Character Id
+             * @description Stored character `id` (`chr_` followed by 22 characters) from `POST /v1/characters`,
+             *     `POST /v1/characters/import`, or `GET /v1/characters`. The session adds a copy, and the stored
+             *     character stays as it is.
+             */
+            character_id: string;
         };
         /**
          * AdjustmentLimits
@@ -4686,6 +4756,44 @@ export interface components {
             };
         };
         /**
+         * CarryingTreasureSetEvent
+         * @description A referee judged whether a member is carrying a significant amount of treasure.
+         *
+         *     Emitted by `SetCarryingTreasure` when the judgment changes. Under
+         *     basic encumbrance it changes the member's movement rate, so read
+         *     `MemberView.movement_rate_feet` again. Under the other
+         *     encumbrance options the rate stays as it was.
+         */
+        CarryingTreasureSetEvent: {
+            /**
+             * Code
+             * @description The message code, always `session.encumbrance.carrying_treasure`.
+             * @default session.encumbrance.carrying_treasure
+             */
+            code: string;
+            /**
+             * @description Player visibility: the players see what their characters carry, and the movement rate in the player view
+             *     changes with the judgment.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `carrying_treasure_set`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "carrying_treasure_set";
+            /**
+             * Character Id
+             * @description The member the judgment is about.
+             */
+            character_id: string;
+            /**
+             * Carrying
+             * @description The judgment now: true when the member is carrying a significant amount of treasure.
+             */
+            carrying: boolean;
+        };
+        /**
          * CastSpell
          * @description Cast a memorized spell outside battle (one round).
          *
@@ -4706,7 +4814,8 @@ export interface components {
          *     - `session.command.wrong_mode` - an encounter or battle is underway, or the
          *       session has ended.
          *     - `session.command.unknown_member` - `character_id` matches no party member.
-         *     - `session.command.member_incapacitated` - the member can't act.
+         *     - `session.command.member_incapacitated` - the member can't act. A living member whose class casts no
+         *       spells skips this check and gets the refusals below, as they would if they could act.
          *     - `magic.cast.unknown_spell` - `spell_id` matches no spell in the session's catalog.
          *     - `magic.cast.silenced_area` - a *silence* effect covers the party's cell.
          *     - `magic.cast.unknown_target` - a target id isn't a party member's. No encounter is open
@@ -4950,7 +5059,9 @@ export interface components {
              *
              *     The basic encumbrance rules leave the amount to the referee, so osrlib leaves it to you. Set this flag, and
              *     `movement_rate` drops the character to the next slower rate.
-             *     The other encumbrance modes ignore it.
+             *     The other encumbrance modes ignore it. In a session, a referee sets and clears it with
+             *     `SetCarryingTreasure`, and the player view shows it in
+             *     `EncumbranceView.carrying_treasure`.
              * @default false
              */
             carrying_treasure: boolean;
@@ -5727,6 +5838,42 @@ export interface components {
             cp: number;
         };
         /**
+         * CoinsExchangedEvent
+         * @description A member changed coins into other denominations in town.
+         *
+         *     Emitted by `ExchangeCoins`. The coins in `given` have left the member's
+         *     purse and the coins in `received` are in it. The two piles have the same value, so the exchange neither adds to
+         *     nor takes from the treasure the experience award counts. The member's load is lighter by
+         *     `given.total_coins - received.total_coins` coins, or heavier when the exchange made change.
+         */
+        CoinsExchangedEvent: {
+            /**
+             * Code
+             * @description The message code, always `town.coins.exchanged`.
+             * @default town.coins.exchanged
+             */
+            code: string;
+            /**
+             * @description Player visibility: the party made the exchange.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `coins_exchanged`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "coins_exchanged";
+            /**
+             * Character Id
+             * @description The member whose coins changed.
+             */
+            character_id: string;
+            /** @description The coins the member handed over, by denomination. */
+            given: components["schemas"]["Coins"];
+            /** @description The coins the member got back, by denomination, worth the same as `given`. */
+            received: components["schemas"]["Coins"];
+        };
+        /**
          * CombatFacet
          * @description The combat statistics of a piece of gear that can also be used as a weapon.
          *
@@ -5884,7 +6031,7 @@ export interface components {
         CommandKind: "play" | "referee";
         /**
          * CommandOutcome
-         * @description Result of executing a command on `POST /v1/sessions/{session_id}/commands`.
+         * @description Result of a command on `POST /v1/sessions/{session_id}/commands` or `POST /v1/sessions/{session_id}/members`.
          */
         CommandOutcome: {
             /**
@@ -5904,7 +6051,7 @@ export interface components {
              * @description Ordered events emitted by the command and any triggered adventure logic, filtered to the
              *     requested `visibility` (`player` by default).
              */
-            events: (components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"])[];
+            events: (components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"])[];
             /**
              * Messages
              * @description Human-readable English summary line for each entry in `events`, in matching order, formatted
@@ -8041,9 +8188,10 @@ export interface components {
              *       since. The refusal lifts when the thief's level rises above the level they failed at.
              *     - `exploration.lock.not_locked`, for every thief, once the door has been unlocked, and on a door with no lock
              *       that stands open because the party opened it.
-             *     - `exploration.lock.not_a_thief`, for a member with no thief skills, and `exploration.lock.no_tools`, for a
-             *       thief who carries no thieves' tools.
-             *     - `session.command.member_incapacitated`, for a member who is dead, paralysed, petrified, or asleep.
+             *     - `exploration.lock.not_a_thief`, for a living member with no thief skills, including one who is paralysed,
+             *       petrified, or asleep, and `exploration.lock.no_tools`, for a thief who carries no thieves' tools.
+             *     - `session.command.member_incapacitated`, for a dead member, and for a thief who is paralysed, petrified, or
+             *       asleep.
              *     - `exploration.action.requires_light`, for a thief when the party has no light. Infravision isn't enough to pick
              *       a lock.
              *
@@ -9593,6 +9741,26 @@ export interface components {
             };
         };
         /**
+         * EncumbranceBandView
+         * @description One band of detailed encumbrance: the heaviest load at which a member moves at one rate.
+         *
+         *     `EncumbranceView.movement_bands` lists them, lightest
+         *     first.
+         */
+        EncumbranceBandView: {
+            /**
+             * Up To Coins
+             * @description The heaviest load in the band, in coins. The band includes this value, so a member carrying exactly 400
+             *     coins moves at the 120' rate.
+             */
+            up_to_coins: number;
+            /**
+             * Movement Rate Feet
+             * @description The movement rate in feet per turn of a member whose load is in the band and above the band before it.
+             */
+            movement_rate_feet: number;
+        };
+        /**
          * EncumbranceMode
          * @description Which system osrlib uses to track what the party carries, and how much it slows them down.
          *
@@ -9605,6 +9773,79 @@ export interface components {
          * @enum {string}
          */
         EncumbranceMode: "none" | "basic" | "detailed";
+        /**
+         * EncumbranceView
+         * @description What a member carries, in the terms of the ruleset's encumbrance option, and where the movement rate changes.
+         *
+         *     Read it from `MemberView.encumbrance` to show a load such as
+         *     "1,590 of 1,600 coins", or to work out before a sale or an exchange what the member's movement rate will be. The
+         *     numbers come from the same functions that set
+         *     `MemberView.movement_rate_feet`, so the two always agree.
+         *
+         *     The OSE SRD's two encumbrance options state different limits, and the view states only the limits of the option
+         *     in play:
+         *
+         *     - `basic`: the SRD tracks the weight of treasure "to make sure that the character's maximum load is not
+         *       exceeded", and "The actual weight of the treasure carried does not affect movement rate." The rate comes from
+         *       the armour worn and from the referee's judgment in `carrying_treasure`. So `carried_coins` is the weight of
+         *       the member's treasure, `max_load_coins` is the maximum load, and `movement_bands` is empty, because the
+         *       option has no weight bands. Past the maximum load the member can't move.
+         *     - `detailed`: the rate comes from "the total weight of all significant items carried, including treasure,
+         *       weapons, and armour". So `carried_coins` counts the treasure and the equipment, and `movement_bands` lists
+         *       the four bands. Past the last band the member can't move.
+         *     - `none`: nothing is weighed. `carried_coins` is 0, `max_load_coins` is `null`, and `movement_bands` is
+         *       empty.
+         *
+         *     The weight counts what the member carries whether or not the party has identified it. An unidentified magic
+         *     item weighs what its kind weighs: a potion 10 coins, a wand 10, a staff 40, a rod 20, and a scroll 1. Rings and
+         *     miscellaneous magic items weigh nothing themselves. Under detailed encumbrance, enchanted armour weighs half its
+         *     mundane base, cursed or not, so the weight never shows a curse. Worn gauntlets of ogre power raise every band
+         *     and the maximum load by 1,000 coins under detailed encumbrance. Wearing the gauntlets identifies them, and
+         *     `effective_strength` shows their effect too. The weight also counts a bag of holding's effect on the treasure in
+         *     it, whether or not the party has identified the bag.
+         */
+        EncumbranceView: {
+            /**
+             * Mode
+             * @description The session's encumbrance option, the value of
+             *     `Ruleset.encumbrance`.
+             * @enum {string}
+             */
+            mode: "none" | "basic" | "detailed";
+            /**
+             * Carried Coins
+             * @description The weight the option counts, in coins, as
+             *     `tracked_weight_coins` gives it: the treasure under `basic`, the
+             *     treasure and the equipment under `detailed`, and 0 under `none`. Every coin weighs 1, whatever its metal.
+             * @default 0
+             */
+            carried_coins: number;
+            /**
+             * Max Load Coins
+             * @description The most weight the member can carry and still move, in coins. A member whose `carried_coins` is more than
+             *     this has a movement rate of 0. It's 1,600 coins, raised under detailed encumbrance by worn gauntlets of ogre
+             *     power, and `null` under `none`, where no load limit applies.
+             */
+            max_load_coins?: number | null;
+            /**
+             * Movement Bands
+             * @description The detailed encumbrance bands, lightest first. The member moves at the rate of the first band whose
+             *     `up_to_coins` is at least `carried_coins`. The last band ends at `max_load_coins`. It's empty under `basic` and
+             *     `none`, which have no weight bands.
+             * @default []
+             */
+            movement_bands: components["schemas"]["EncumbranceBandView"][];
+            /**
+             * Carrying Treasure
+             * @description The referee's judgment of whether the member is carrying a significant amount of treasure, from
+             *     `Character.carrying_treasure`. Under `basic`, it moves the
+             *     member from the "Without Treasure" rate to the "Carrying Treasure" rate for their armour. Under the other
+             *     options it has no effect. A referee sets it with
+             *     `SetCarryingTreasure`.
+             * @default false
+             */
+            carrying_treasure: boolean;
+        };
         /**
          * EndEncounter
          * @description Referee: close the open encounter when the party talks its way past or walks away.
@@ -10234,7 +10475,7 @@ export interface components {
              * @description Events after the first `after` events of the requested `visibility`, oldest first. Events
              *     written by a newer osrlib version without a local model class appear as raw JSON objects.
              */
-            events: ((components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"]) | components["schemas"]["JsonObject"])[];
+            events: ((components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"]) | components["schemas"]["JsonObject"])[];
             /**
              * Messages
              * @description Human-readable English line for each entry in `events` (or the event's `code` for unrecognized
@@ -10252,6 +10493,74 @@ export interface components {
              * @description Total number of events of the requested `visibility` currently in the session log.
              */
             total: number;
+        };
+        /**
+         * ExchangeCoins
+         * @description Change some of one member's coins into other denominations in town, at the SRD's rates (takes no game time).
+         *
+         *     Use it to lighten a purse, or to make change. Every coin weighs 1 whatever its metal, so 50 sp changed into
+         *     1 pp weighs 49 coins less. The rates come from the OSE SRD's "Coin Conversion Rates" table, whose "Value in
+         *     cp" row is 500, 100, 50, 10, and 1 for pp, gp, ep, sp, and cp. The exchange charges no fee. Value is never
+         *     created or lost: the session refuses an exchange into one denomination whose value doesn't come to a whole
+         *     number of those coins. Exchange `into="fewest"` to change any coins into the fewest coins of the same value,
+         *     which always comes out exactly and makes the purse as light as its value allows. An exchange that gives back
+         *     the coins it was given is accepted and changes nothing, and the session still emits its event, with `given`
+         *     equal to `received`.
+         *
+         *     The party must be in town. The command makes no draws.
+         *
+         *     Modes:
+         *
+         *     `town`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.wrong_mode` - the party is not in town.
+         *     - `session.command.unknown_member` - `character_id` matches no party member.
+         *     - `session.command.member_incapacitated` - the member can't act.
+         *     - `items.coins.insufficient` - the purse has fewer coins of some denomination than `coins` asks for. The
+         *       `coin` param is the first such denomination, from `pp` to `cp`.
+         *     - `town.exchange.inexact` - the value of `coins` isn't a whole number of `into` coins. The `remainder_cp`
+         *       param is the value, in copper pieces, that would be left over. When `coins` has one denomination, the
+         *       `coin` param is that denomination and `exact_amount` is the largest amount of it, up to the amount given, that
+         *       exchanges exactly. It can be 0.
+         *
+         *     **Events:**
+         *
+         *     `CoinsExchangedEvent` with the coins given and the coins
+         *     received.
+         */
+        ExchangeCoins: {
+            /**
+             * @description Always `"exchange_coins"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "exchange_coins";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Character Id
+             * @description The member whose coins change, by `MemberView.id`. The coins given
+             *     come out of this member's purse, and the coins received go into it.
+             */
+            character_id: string;
+            /**
+             * @description The coins to hand over, by denomination, in any mix. The purse must have at least this many coins of each
+             *     denomination. To change a whole purse, copy the member's `purse` from
+             *     `MemberView.inventory`. A pile with no coins fails validation when
+             *     the command is constructed.
+             */
+            coins: components["schemas"]["Coins"];
+            /**
+             * Into
+             * @description What to receive for them: a denomination, such as `"pp"`, or `"fewest"` for the fewest coins of the same
+             *     value. Any other value fails validation when the command is constructed.
+             * @enum {string}
+             */
+            into: "pp" | "gp" | "ep" | "sp" | "cp" | "fewest";
         };
         /**
          * ExhaustionEvent
@@ -12168,8 +12477,9 @@ export interface components {
          *
          *     - `session.command.wrong_mode` - the session is not exploring a dungeon.
          *     - `session.command.unknown_member` - `character_id` matches no party member.
+         *     - `exploration.trap.not_a_thief` - the member is alive and has no thief skills, whether or not the
+         *       member can act.
          *     - `session.command.member_incapacitated` - the member cannot act.
-         *     - `exploration.trap.not_a_thief` - the member has no thief skills.
          *     - `exploration.feature.unknown` - `feature_id` is malformed, stale, ambiguous,
          *       or matches no available treasure cache on this cell.
          *     - `exploration.action.requires_light` - the party has no light. Infravision
@@ -14680,8 +14990,10 @@ export interface components {
              *
              *     - `exploration.search.already_tried`, for a thief who has inspected this cache before. Each thief inspects a
              *       cache once, and the refusal never lifts.
-             *     - `exploration.trap.not_a_thief`, for a member with no thief skills.
-             *     - `session.command.member_incapacitated`, for a member who is dead, paralysed, petrified, or asleep.
+             *     - `exploration.trap.not_a_thief`, for a living member with no thief skills, including one who is paralysed,
+             *       petrified, or asleep.
+             *     - `session.command.member_incapacitated`, for a dead member, and for a thief who is paralysed, petrified, or
+             *       asleep.
              *     - `exploration.action.requires_light`, for a thief when the party has no light.
              *
              *     The check doesn't read whether the cache is trapped, so the map is the same for a trapped cache and for one with
@@ -14712,8 +15024,10 @@ export interface components {
              *       `Ruleset.failed_trap_removal_springs` is off, because
              *       with it on, a failed removal springs the trap.
              *     - `exploration.trap.already_resolved`, for every thief, once the trap has been removed or has sprung.
-             *     - `exploration.trap.not_a_thief`, for a member with no thief skills.
-             *     - `session.command.member_incapacitated`, for a member who is dead, paralysed, petrified, or asleep.
+             *     - `exploration.trap.not_a_thief`, for a living member with no thief skills, including one who is paralysed,
+             *       petrified, or asleep.
+             *     - `session.command.member_incapacitated`, for a dead member, and for a thief who is paralysed, petrified, or
+             *       asleep.
              *     - `exploration.action.requires_light`, for a thief when the party has no light.
              *
              *     The map has an entry for every party member, the dead included, on each cache whose `id` is in
@@ -15359,6 +15673,12 @@ export interface components {
              */
             movement_rate_feet: number;
             /**
+             * @description What the member carries and where their movement rate changes, under the session's encumbrance option. See
+             *     `EncumbranceView`. The session always fills it. It's `null` only on a
+             *     `MemberView` that osrlib 2.14.1 or earlier built.
+             */
+            encumbrance?: components["schemas"]["EncumbranceView"] | null;
+            /**
              * Languages
              * @description The ids of the languages the member speaks, as
              *     `Character.languages` lists them.
@@ -15464,8 +15784,11 @@ export interface components {
              *     experience levels", so read the view again after the member levels up or is drained. A usage takes one target per
              *     missile when its `SpellModeView.one_target_per_missile`
              *     is true. A reading from a scroll takes the scroll's number instead, in
-             *     `SpellModeView.scroll_missile_count`. A `MemberView`
-             *     that osrlib 2.11.0 or earlier built validates with this map empty.
+             *     `SpellModeView.scroll_missile_count`.
+             *
+             *     The count is the first such usage's count. A spell that an adventure bundles can have a second usage that takes one
+             *     target per missile on different terms, so read the count of the usage the player picked in
+             *     `mode_missile_counts`. A `MemberView` that osrlib 2.11.0 or earlier built validates with this map empty.
              * @default {}
              */
             missile_counts: {
@@ -15475,12 +15798,47 @@ export interface components {
              * Reversed Missile Counts
              * @description How many missiles the member's cast of a spell's reverse shoots, keyed by spell id, for the spells in the same
              *     lists as `missile_counts` whose reverse has a usage that takes one target per missile. No built-in spell's
-             *     reverse has one, but a spell that an adventure bundles can. A `MemberView` that osrlib 2.11.0 or earlier built
-             *     validates with this map empty.
+             *     reverse has one, but a spell that an adventure bundles can. The count is the first such usage's count, as in
+             *     `missile_counts`, so read the count of the usage the player picked in `reversed_mode_missile_counts`. A
+             *     `MemberView` that osrlib 2.11.0 or earlier built validates with this map empty.
              * @default {}
              */
             reversed_missile_counts: {
                 [key: string]: number;
+            };
+            /**
+             * Mode Missile Counts
+             * @description How many missiles the member's cast of each usage of a spell shoots, keyed by spell id and then by usage key,
+             *     for the spells in `missile_counts`, such as `{"magic_missile": {"missiles": 3}}` for a 6th-level magic-user. A
+             *     cast of a usage takes exactly this many targets, and the session refuses any other number with
+             *     `magic.cast.target_count`.
+             *
+             *     A spell's entry lists every usage of its normal form whose
+             *     `SpellModeView.one_target_per_missile` is true, and
+             *     no other usage, because a usage that shoots no missiles takes the number of targets that its `min_targets` and
+             *     `max_targets` allow. The first usage's count equals the spell's count in `missile_counts`. Every built-in spell
+             *     has at most one such usage, but a spell that an adventure bundles can have more, each with its own count. Read
+             *     the view again after the member levels up or is drained. A `MemberView` that osrlib 2.14.1 or earlier built
+             *     validates with this map empty.
+             * @default {}
+             */
+            mode_missile_counts: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /**
+             * Reversed Mode Missile Counts
+             * @description How many missiles the member's cast of each usage of a spell's reverse shoots, keyed by spell id and then by
+             *     usage key, for the spells in `reversed_missile_counts`. Each entry lists the reverse's usages whose
+             *     `one_target_per_missile` is true, as `mode_missile_counts` lists the normal form's. A `MemberView` that osrlib
+             *     2.14.1 or earlier built validates with this map empty.
+             * @default {}
+             */
+            reversed_mode_missile_counts: {
+                [key: string]: {
+                    [key: string]: number;
+                };
             };
             /**
              * Reverses At
@@ -15517,7 +15875,7 @@ export interface components {
              *     It's false exactly when one of the refusals that belong to the moment applies to the member:
              *
              *     - `session.command.wrong_mode`: the session isn't in town or exploring.
-             *     - `session.command.member_incapacitated`: the member can't act.
+             *     - `session.command.member_incapacitated`: the member is a caster who can't act.
              *     - `magic.memorize.needs_sleep`: the party hasn't slept since the member last prepared, which
              *       `needs_sleep_to_prepare` gives by itself.
              *
@@ -15547,7 +15905,7 @@ export interface components {
              *     and while the member can't act, the session refuses the command with `session.command.wrong_mode` or
              *     `session.command.member_incapacitated` before it checks the sleep, and this field still says whether the
              *     member will need to sleep. It's false for a class that casts nothing, which the session refuses with
-             *     `magic.memorize.not_a_caster` whether or not the party has slept.
+             *     `magic.memorize.not_a_caster` whether or not the party has slept and whether or not the member can act.
              * @default false
              */
             needs_sleep_to_prepare: boolean;
@@ -15821,7 +16179,9 @@ export interface components {
             tag: string;
             /**
              * Name
-             * @description The ability's name as the SRD prints it, for display.
+             * @description The ability's name as the SRD prints it, for display, like `"Infravision"` or `"Hate goblins"`.
+             *
+             *     Where the SRD links a word in the name to another page, the name contains only the link text.
              */
             name: string;
             /**
@@ -18419,8 +18779,9 @@ export interface components {
          *
          *     - `session.command.wrong_mode` - the session is not exploring a dungeon.
          *     - `session.command.unknown_member` - `character_id` matches no party member.
+         *     - `exploration.lock.not_a_thief` - the member is alive and has no thief skills, whether or not the
+         *       member can act.
          *     - `session.command.member_incapacitated` - the member cannot act.
-         *     - `exploration.lock.not_a_thief` - the member has no thief skills.
          *     - `exploration.lock.no_tools` - the member carries no thieves' tools.
          *     - `exploration.door.no_door` - no known door on that side of the cell.
          *     - `exploration.lock.not_locked` - the door has no lock left to pick.
@@ -19271,8 +19632,9 @@ export interface components {
          *     - `session.command.wrong_mode` - an encounter or battle is underway, or the
          *       session has ended.
          *     - `session.command.unknown_member` - `character_id` matches no party member.
+         *     - `magic.memorize.not_a_caster` - the member is alive and their class casts no spells, whether or not
+         *       the member can act.
          *     - `session.command.member_incapacitated` - the member can't act.
-         *     - `magic.memorize.not_a_caster` - the member's class casts no spells.
          *     - `magic.memorize.needs_sleep` - the party hasn't slept since this caster's last
          *       preparation.
          *     - `magic.memorize.unknown_spell` - a selection matches no spell in the session's
@@ -20943,8 +21305,9 @@ export interface components {
          *
          *     - `session.command.wrong_mode` - the session is not exploring a dungeon.
          *     - `session.command.unknown_member` - `character_id` matches no party member.
+         *     - `exploration.trap.not_a_thief` - the member is alive and has no thief skills, whether or not the
+         *       member can act.
          *     - `session.command.member_incapacitated` - the member cannot act.
-         *     - `exploration.trap.not_a_thief` - the member has no thief skills.
          *     - `exploration.feature.unknown` - `feature_id` is malformed, stale, or
          *       ambiguous, matches no available trapped cache on this cell, names a cache
          *       with no trap, or names a trap the party hasn't found.
@@ -22534,6 +22897,60 @@ export interface components {
          */
         SessionMode: "town" | "exploring" | "encounter" | "battle" | "game_over" | "victory";
         /**
+         * SetCarryingTreasure
+         * @description Referee: record whether a member is carrying a significant amount of treasure, for basic encumbrance.
+         *
+         *     The OSE SRD's basic encumbrance sets the movement rate from the armour worn "and whether they are carrying a
+         *     significant amount of treasure (as judged by the referee)". This command records that judgment in
+         *     `Character.carrying_treasure`. While it's true, the member
+         *     moves at the "Carrying Treasure" rate: 90' unarmoured, 60' in light armour, and 30' in heavy armour. osrlib has no
+         *     weight threshold for the judgment and never sets it by itself, so send this command when your referee, or a rule
+         *     of your game, decides. The judgment doesn't change the maximum load: a member carrying more than 1,600 coins
+         *     of treasure can't move either way.
+         *
+         *     Under detailed encumbrance and with encumbrance off, the session records the judgment and the movement rate
+         *     doesn't change, because those options don't read it. The judgment is part of the character, so it stays in a
+         *     save and comes back with `load_game`. Setting the value the member already has
+         *     is accepted and changes nothing, and the session emits no event for it. This command is legal in every mode,
+         *     `game_over` and `victory` included. It makes no draws and takes no time.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.unknown_member` - `character_id` matches no party member.
+         *
+         *     **Events:**
+         *
+         *     `CarryingTreasureSetEvent` when the judgment changes.
+         */
+        SetCarryingTreasure: {
+            /**
+             * @description Always `"set_carrying_treasure"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "set_carrying_treasure";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Character Id
+             * @description The member the judgment is about, by `MemberView.id`.
+             */
+            character_id: string;
+            /**
+             * Carrying
+             * @description True when the member is carrying a significant amount of treasure, and false to clear the judgment.
+             *     Read the current judgment from
+             *     `EncumbranceView.carrying_treasure`.
+             */
+            carrying: boolean;
+        };
+        /**
          * SetDoorState
          * @description Referee: change the state of a door on any level of any dungeon.
          *
@@ -23030,7 +23447,9 @@ export interface components {
          *       checks each declared spell again, just before the spell would go off. If a check the spell passed at the start of
          *       the round now fails, because something earlier in the round changed, the spell fizzles. Two examples are an ally's
          *       *silence 15' radius* centered on the party's cell, and the party's last torch going out when its bearer
-         *       dies. Any of the checks can cause a fizzle, and `reason` has the rejection code of the one that failed.
+         *       dies. Any of the checks can cause a fizzle, and `reason` has the rejection code of the one that failed. An
+         *       NPC adventurer's declared spell is checked the same way when it comes up in the monsters' turn, and fizzles
+         *       the same way.
          *
          *     Either way, nothing happened and the memorized copy is gone, as if the spell had been cast. Tell the player
          *     the spell failed and the copy is used up. A spell read from a scroll that fizzles uses up the scroll's spell
@@ -23180,7 +23599,9 @@ export interface components {
              *     - `restore_life`: `days_per_level_above` and `weakness_days` are whole numbers.
              *     - A missile mode, whose targeting is `up_to_n` and whose params have `missiles_base`: `missiles_base`,
              *       `missiles_step`, and `missiles_per_levels` are whole numbers, and `missiles_per_levels` isn't 0, because
-             *       the missile count divides by it. This is checked on a manual mode too, because
+             *       the missile count divides by it. The count can't fall below 1 at any caster level, so `missiles_base` is at
+             *       least 1, `missiles_step` is at least 0, and `missiles_per_levels` is at least 1 when `missiles_step` is above
+             *       0. This is checked on a manual mode too, because
              *       `validate_cast` counts a manual mode's missiles.
              *
              *     Any other key can have any value, and casting reads nothing else from a manual mode.
@@ -23429,8 +23850,10 @@ export interface components {
              * @description True for a usage that shoots missiles and takes one target for each, such as *magic missile*'s. Name a
              *     creature more than once to send it more missiles. The number of targets has to equal the number of missiles,
              *     which grows with the caster's level, and the session refuses any other number with `magic.cast.target_count`.
-             *     Read the caster's number in `MemberView.missile_counts`, or
-             *     `scroll_missile_count` for a reading from a scroll.
+             *     Read the caster's number for this usage in
+             *     `MemberView.mode_missile_counts`, or in
+             *     `MemberView.reversed_mode_missile_counts` for a
+             *     usage of the reverse, and `scroll_missile_count` for a reading from a scroll.
              * @default false
              */
             one_target_per_missile: boolean;
@@ -25656,8 +26079,9 @@ export interface components {
          *     - `encounter.turning.mid_pursuit` - the monsters are pursuing the party, and
          *       nobody can turn undead during a pursuit.
          *     - `session.command.unknown_member` - `character_id` matches no party member.
+         *     - `magic.turning.not_a_turner` - the member is alive and their class can't turn undead, whether or not
+         *       the member can act.
          *     - `session.command.member_incapacitated` - the member can't act.
-         *     - `magic.turning.not_a_turner` - the member's class can't turn undead.
          *     - `magic.turning.caster_incapacitated` - a condition on the member prevents
          *       the attempt.
          *
@@ -26951,6 +27375,8 @@ export interface components {
         "Idempotent-Replayed": "true";
         /** @description Weak entity tag for the uncompressed response body, such as `W/"5f0c1b6de0a94d7f8f3f0f5b7a1c2d3e"`. Send it in `If-None-Match` to check whether the content has changed. */
         ETag: string;
+        /** @description `</v1/rules/license>; rel="license"`. The body contains Open Game Content under the Open Game License 1.0a, and `GET /v1/rules/license` returns the license. */
+        Link: string;
         /** @description The request identifier, such as `req_Zk3uY0mWq1x8Jr5cTt2aLw`, which the server logs with the request. Echoes the request's `X-Request-Id` header when it contains 1 to 128 letters, digits, and `.`, `_`, `~`, or `-`. Otherwise the server generates a `req_` id. */
         "X-Request-Id": string;
     };
@@ -26970,6 +27396,7 @@ export type ActiveEffect = components['schemas']['ActiveEffect'];
 export type ActiveModifier = components['schemas']['ActiveModifier'];
 export type AddJournalEntry = components['schemas']['AddJournalEntry'];
 export type AddMember = components['schemas']['AddMember'];
+export type AddSessionMemberRequest = components['schemas']['AddSessionMemberRequest'];
 export type AdjustmentLimits = components['schemas']['AdjustmentLimits'];
 export type AdvanceTime = components['schemas']['AdvanceTime'];
 export type Adventure = components['schemas']['Adventure'];
@@ -27000,6 +27427,7 @@ export type BattleRoundPreview = components['schemas']['BattleRoundPreview'];
 export type BattleRoundPreviewRequest = components['schemas']['BattleRoundPreviewRequest'];
 export type BattleStartedEvent = components['schemas']['BattleStartedEvent'];
 export type BattleState = components['schemas']['BattleState'];
+export type CarryingTreasureSetEvent = components['schemas']['CarryingTreasureSetEvent'];
 export type CastSpell = components['schemas']['CastSpell'];
 export type Character = components['schemas']['Character'];
 export type CharacterLeveledUpEvent = components['schemas']['CharacterLeveledUpEvent'];
@@ -27017,6 +27445,7 @@ export type CoinDenomination = components['schemas']['CoinDenomination'];
 export type CoinPurse = components['schemas']['CoinPurse'];
 export type CoinQuantity = components['schemas']['CoinQuantity'];
 export type Coins = components['schemas']['Coins'];
+export type CoinsExchangedEvent = components['schemas']['CoinsExchangedEvent'];
 export type CombatFacet = components['schemas']['CombatFacet'];
 export type CombatTables = components['schemas']['CombatTables'];
 export type Command = components['schemas']['Command'];
@@ -27086,7 +27515,9 @@ export type EncounterTable = components['schemas']['EncounterTable'];
 export type EncounterTableRow = components['schemas']['EncounterTableRow'];
 export type EncounterTables = components['schemas']['EncounterTables'];
 export type EncounterView = components['schemas']['EncounterView'];
+export type EncumbranceBandView = components['schemas']['EncumbranceBandView'];
 export type EncumbranceMode = components['schemas']['EncumbranceMode'];
+export type EncumbranceView = components['schemas']['EncumbranceView'];
 export type EndEncounter = components['schemas']['EndEncounter'];
 export type EnergyDefense = components['schemas']['EnergyDefense'];
 export type EngageBattle = components['schemas']['EngageBattle'];
@@ -27100,6 +27531,7 @@ export type Evade = components['schemas']['Evade'];
 export type EvasionEvent = components['schemas']['EvasionEvent'];
 export type Event = components['schemas']['Event'];
 export type EventPage = components['schemas']['EventPage'];
+export type ExchangeCoins = components['schemas']['ExchangeCoins'];
 export type ExhaustionEvent = components['schemas']['ExhaustionEvent'];
 export type ExplorationCounters = components['schemas']['ExplorationCounters'];
 export type ExploredLevelView = components['schemas']['ExploredLevelView'];
@@ -27313,6 +27745,7 @@ export type SellTreasure = components['schemas']['SellTreasure'];
 export type SessionCommands = components['schemas']['SessionCommands'];
 export type SessionInfo = components['schemas']['SessionInfo'];
 export type SessionMode = components['schemas']['SessionMode'];
+export type SetCarryingTreasure = components['schemas']['SetCarryingTreasure'];
 export type SetDoorState = components['schemas']['SetDoorState'];
 export type SetFlag = components['schemas']['SetFlag'];
 export type SpawnMonsters = components['schemas']['SpawnMonsters'];
@@ -27401,6 +27834,7 @@ export type XpNote = components['schemas']['XpNote'];
 export type XpTier = components['schemas']['XpTier'];
 export type HeaderIdempotentReplayed = components['headers']['Idempotent-Replayed'];
 export type HeaderETag = components['headers']['ETag'];
+export type HeaderLink = components['headers']['Link'];
 export type HeaderXRequestId = components['headers']['X-Request-Id'];
 export type $defs = Record<string, never>;
 export interface operations {
@@ -27555,6 +27989,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -27568,6 +28003,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -27662,6 +28098,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -27675,6 +28112,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -27773,6 +28211,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -27786,6 +28225,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -27880,6 +28320,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -27893,6 +28334,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -27995,6 +28437,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -28008,6 +28451,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -28112,6 +28556,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -28125,6 +28570,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -28225,6 +28671,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -28238,6 +28685,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -28332,6 +28780,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -28345,6 +28794,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -28445,6 +28895,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -28458,6 +28909,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -28552,6 +29004,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -28565,6 +29018,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -28661,6 +29115,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -28674,6 +29129,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -28770,6 +29226,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -28783,6 +29240,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -28877,6 +29335,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -28890,6 +29349,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -28990,6 +29450,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -29003,6 +29464,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -29097,6 +29559,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -29110,6 +29573,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -29201,6 +29665,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -29214,6 +29679,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -29461,6 +29927,7 @@ export interface operations {
             200: {
                 headers: {
                     "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -29625,6 +30092,7 @@ export interface operations {
             200: {
                 headers: {
                     "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -29789,6 +30257,7 @@ export interface operations {
             200: {
                 headers: {
                     "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -29952,6 +30421,7 @@ export interface operations {
             200: {
                 headers: {
                     "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -30115,6 +30585,7 @@ export interface operations {
             200: {
                 headers: {
                     "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -30685,6 +31156,7 @@ export interface operations {
             200: {
                 headers: {
                     "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -30970,6 +31442,7 @@ export interface operations {
             201: {
                 headers: {
                     "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -31158,6 +31631,7 @@ export interface operations {
             201: {
                 headers: {
                     "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -31334,6 +31808,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -31347,6 +31822,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -33047,7 +33523,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"];
+                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"] | components["schemas"]["ExchangeCoins"] | components["schemas"]["SetCarryingTreasure"];
             };
         };
         responses: {
@@ -33055,6 +33531,7 @@ export interface operations {
             200: {
                 headers: {
                     "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -33166,6 +33643,211 @@ export interface operations {
             };
             /**
              * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again. Missing or unknown `command_type` values return this code too.
+             *     - `party_invalid`: The command is `add_member` and the party already has 20 members, the most the server allows. The server checks the party's size before osrlib checks the command, so a full party gets this code in any mode. Nothing ran, and `revision` stays as it was. Send `remove_member` first to make room.
+             *     - `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `rate_limited`: Your client exceeded the per-minute request budget (`BXAPI_RATE_LIMIT_PER_MINUTE`, 600 by default). Wait the seconds in the `Retry-After` header and retry. Requests without a valid API key share a separate budget and receive 429 instead of 401 `unauthorized` when that budget is exhausted. */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying, at least `1`. */
+                    "Retry-After"?: number;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `internal_error`: The server failed because of a bug. The response says nothing about the cause, and the server logs it. Report the request to the server's operator.
+             *     - `session_unreadable`: The server's osrlib can't load the session's stored state, for example because a server running another osrlib version wrote it. Report the session's id and `request_id` to the server's operator.
+             */
+            500: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
+            503: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying: `1`. */
+                    "Retry-After"?: number;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `storage_full`: Stored documents for your client have reached `BXAPI_MAX_CLIENT_BYTES` (1,073,741,824 bytes by default). `used_bytes` and `max_bytes` report your current usage and limit, and the request stored nothing. Delete unused sessions, saves, adventures, or characters, then retry. Stateless operations such as dice rolls return this code only when `Idempotency-Key` is set, because storing the replay response counts toward the limit. */
+            507: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_session_member: {
+        parameters: {
+            query?: {
+                /** @description Require the session to be at this exact `revision` (0 or greater) before running the command. Returns 409 `revision_conflict` if another command was already accepted. Omit to run at the current revision. */
+                expected_revision?: number | null;
+                /** @description Event visibility filter (`player` or `referee`, defaults to `player`). `player` returns only player-visible events, whereas `referee` returns both player and referee events (`referee` role required). */
+                visibility?: components["schemas"]["Visibility"];
+                /** @description Pass `view` to include the updated `PlayerView` in the response's `view` field, built while still holding the session lock at the returned `revision` (replacing a separate `GET /v1/sessions/{session_id}/view` call). Omit to leave `view` out of the response. */
+                include?: "view" | null;
+            };
+            header?: {
+                /** @description Client-chosen key (1 to 255 printable ASCII characters with no spaces, such as a UUID) that deduplicates retries of this `POST` for 24 hours. Resending the identical request with the same key returns the stored 2xx response with `Idempotent-Replayed: true` instead of running the operation again. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description Session `id` (`ses_` followed by 22 characters), from `POST /v1/sessions`, `POST /v1/saves/{save_id}/restore`, or `GET /v1/sessions`. */
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddSessionMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Command outcome of osrlib's `add_member` command, with a `member_added` event that has the new member's id when osrlib accepts it (`accepted: false` with `rejections` when osrlib refuses it). */
+            200: {
+                headers: {
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    Link: components["headers"]["Link"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandOutcome"];
+                };
+            };
+            /** @description - `bad_request`: The body doesn't decode as text, or contains a disallowed value: an integer with more than 4,300 digits, `NaN`, `Infinity`, a number too large for a 64-bit float, a string with half of a UTF-16 surrogate pair, or arrays and objects nested more than 100 levels deep. Check `detail` and send UTF-8 JSON without those values. Retrying the same body fails. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `unauthorized`: The request has no API key or has an unknown key. Send `Authorization: Bearer <key>` with a key configured on the server. Retrying the same request fails. */
+            401: {
+                headers: {
+                    /** @description `Bearer`, the authentication scheme the server accepts. */
+                    "WWW-Authenticate"?: string;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `referee_required`: A player called this operation, which needs a `referee` key. Nothing ran. */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `not_found`: Your client has no session with this id. `GET /v1/sessions` lists your sessions.
+             *     - `not_found`: Your client has no stored character with `character_id` (`resource` is `character`). `GET /v1/characters` lists your characters.
+             */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `request_timeout`: The full request body didn't arrive within `BXAPI_BODY_TIMEOUT_SECONDS` (30 seconds by default). Retry the request. */
+            408: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `revision_conflict`: `expected_revision` doesn't match the session's current `revision` (reported in `revision`). Nothing ran. Refresh `GET /v1/sessions/{session_id}/view` before deciding whether to send a new command.
+             *     - `session_busy`: The request waited more than 5 seconds for the session lock, or another server process updated the session concurrently. Nothing took effect, and `revision` reports the current revision. If you passed `expected_revision`, check `GET /v1/sessions/{session_id}` first and retry only when `revision` still matches `expected_revision`. Otherwise retry directly.
+             *     - `idempotency_key_in_progress`: The first request with this `Idempotency-Key` is still running. Wait the 1 second in the `Retry-After` header and retry.
+             *     - `idempotency_key_interrupted`: The server failed or stopped while handling the first request with this `Idempotency-Key` and has no record of whether it took effect. Inspect the target resource first. If the change didn't take effect, send the request again with a new key.
+             */
+            409: {
+                headers: {
+                    /** @description With `idempotency_key_in_progress`, whole seconds to wait before retrying: `1`. */
+                    "Retry-After"?: number;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `content_too_large`: The request body exceeds 65,536 bytes (the limit for operations that take no document), or exceeds `BXAPI_MAX_BODY_BYTES` when set lower. Send a smaller body. Retrying the same body fails. */
+            413: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `unsupported_media_type`: The request includes a non-empty body without a JSON `Content-Type` header. Send `Content-Type: application/json`. */
+            415: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `misdirected_request`: The server runs without API keys, and the request's `Host` header isn't `localhost`, `127.0.0.1`, or `[::1]`. Call the server by one of those names, or configure API keys on the server. A server with API keys never returns this code. */
+            421: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again.
+             *     - `party_invalid`: The command is `add_member` and the party already has 20 members, the most the server allows. The server checks the party's size before osrlib checks the command, so a full party gets this code in any mode. Nothing ran, and `revision` stays as it was. Send `remove_member` first to make room.
+             *     - `content_invalid`: The server's osrlib refuses the stored character, which an older osrlib version accepted, such as a character whose custom class casts from two spell lists. `detail` has osrlib's reason. Import a fixed character via `POST /v1/characters/import` and send its new id.
              *     - `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.
              */
             422: {
@@ -33429,6 +34111,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -33442,6 +34125,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -33551,6 +34235,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -33564,6 +34249,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -33676,6 +34362,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -33689,6 +34376,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -33799,6 +34487,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -33812,6 +34501,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -33936,6 +34626,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -33949,6 +34640,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -34459,7 +35151,7 @@ export interface operations {
             };
             /**
              * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again.
-             *     - `content_invalid`: osrlib can't load the save document, the embedded adventure fails osrlib's checks (such as unknown monster, item, area, or quest references or a treasure type letter outside `A` to `V`), the saved state is one that play can't use (such as an effect param that play can't read, an unknown magic item id, a malformed map key, a party member without an id, or a `provisions_day` that isn't the day of `clock_rounds`), the adventure's `name` contains a control character, or `clock.rounds` exceeds 2^63 - 1. Check `detail` and fix the document.
+             *     - `content_invalid`: osrlib can't load the save document, the embedded adventure fails osrlib's checks (such as unknown monster, item, area, or quest references or a treasure type letter outside `A` to `V`), the saved state is one that play can't use (such as an effect param that play can't read, an unknown magic item id, a malformed map key, a party member without an id, or a `provisions_day` that isn't the day of `clock_rounds`), the adventure's `name` contains a control character, `clock.rounds` exceeds 2^63 - 1, or the party has more than 20 members, the most the server allows. Check `detail` and fix the document.
              *     - `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.
              */
             422: {
@@ -35056,6 +35748,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -35069,6 +35762,7 @@ export interface operations {
                     ETag: components["headers"]["ETag"];
                     /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
                     "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
