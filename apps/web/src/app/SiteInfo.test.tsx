@@ -18,15 +18,21 @@ describe('SiteInfo', () => {
   });
 
   it('links to the Open Game License in a new tab, on the page and in the tool rail', () => {
+    const names = {
+      page: /^Open Game License\s*\(opens in a new tab\)$/,
+      stack: /^OGL\s*\(Open Game License\)\s*\(opens in a new tab\)$/,
+    };
     for (const layout of ['page', 'stack'] as const) {
       const { unmount } = render(<SiteInfo layout={layout} />);
-      const link = screen.getByRole('link', { name: /^Open Game License/ });
+      const link = screen.getByRole('link', { name: names[layout] });
       expect(link).toHaveAttribute('href', LICENSE_PATH);
       expect(LICENSE_PATH).toBe('/license');
       expect(link).toHaveAttribute('target', '_blank');
-      expect(link).toHaveAccessibleName(/^Open Game License\s*\(opens in a new tab\)$/);
       unmount();
     }
+    // The rail shows the short name, and the accessible name starts with it.
+    render(<SiteInfo layout="stack" />);
+    expect(screen.getByRole('link', { name: names.stack }).textContent).toMatch(/^OGL/);
   });
 
   it('shows the version that the build injected', () => {

@@ -7,14 +7,29 @@ export const DOCS_URL = 'https://mmacy.github.io/bxvtt/';
 /** The app's page for the Open Game License of the rules content. */
 export const LICENSE_PATH = '/license';
 
+export interface LicenseLinkProps {
+  /**
+   * Shows "OGL" in place of the full name, for the narrow tool rail. The accessible name starts with "OGL" and
+   * spells out the name after it.
+   */
+  short?: boolean;
+  className?: string;
+}
+
 /**
  * A quiet link to the Open Game License, which opens in a new tab so a player at a table stays at the table. Every
  * screen that shows rules text shows it, through `SiteInfo` or on its own, as the character wizard does.
  */
-export function LicenseLink({ className }: { className?: string }) {
+export function LicenseLink({ short = false, className }: LicenseLinkProps) {
   return (
     <Link tone="quiet" external href={LICENSE_PATH} className={className}>
-      Open Game License
+      {short ? (
+        <>
+          OGL<span className="visually-hidden"> (Open Game License)</span>
+        </>
+      ) : (
+        'Open Game License'
+      )}
     </Link>
   );
 }
@@ -41,7 +56,7 @@ export function SiteInfo({ layout = 'page', className }: SiteInfoProps) {
       <Link tone="quiet" external href={DOCS_URL}>
         Docs
       </Link>
-      <LicenseLink className={styles.license} />
+      <LicenseLink short={layout === 'stack'} />
       {/* A screen reader says "v0.2.0" letter by letter, so it gets the word instead. */}
       <span aria-hidden="true">v{__BXVTT_VERSION__}</span>
       <span className="visually-hidden">Version {__BXVTT_VERSION__}</span>

@@ -18,7 +18,7 @@ export type { IdentityState, IdentityStatus } from './identity';
 export { DEFAULT_PREFERENCES, PLAYBACK_SPEEDS, usePreferences, useReduceMotion } from './preferences';
 export { AppKitProvider } from './AppKitProvider';
 export { DOCS_URL, LICENSE_PATH, LicenseLink, SiteInfo } from './SiteInfo';
-export type { SiteInfoProps } from './SiteInfo';
+export type { LicenseLinkProps, SiteInfoProps } from './SiteInfo';
 export { YoursBadge } from './YoursBadge';
 export type { DockTabId, MapThemeName, MotionPreference, PlaybackSpeed, Preferences } from './preferences';
 export {

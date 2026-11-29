@@ -295,6 +295,23 @@ async function openScene(page) {
   await hide.waitFor();
 }
 
+/**
+ * Ends a page's playback of a battle's last round with Skip playback, so the page leaves the battle. A round of
+ * playback starts paused, and the page stays in the battle until its playback ends.
+ */
+async function skipPlayback(page) {
+  const skip = page.getByRole('button', { name: /^Skip playback/ });
+  for (let tries = 0; tries < 30; tries += 1) {
+    if (await page.getByRole('banner').getByText('Exploring', { exact: true }).first().isVisible()) return;
+    if (await skip.first().isVisible())
+      await skip
+        .first()
+        .click()
+        .catch(() => {});
+    await sleep(1000);
+  }
+}
+
 /** Fails the capture when a page doesn't show the mode a screenshot needs. */
 async function expectMode(page, mode) {
   await page.getByRole('banner').getByText(mode, { exact: true }).first().waitFor({ timeout: 30_000 });
@@ -537,6 +554,7 @@ async function main() {
   await waitForGame(apis.ruth, (next) => next.revision > game.revision, 'the first round to resolve');
   await sleep(4000);
   await fightOut(apis, { pause: 1500 });
+  await skipPlayback(samPage);
   await expectMode(samPage, 'Exploring');
   await closeAftermath(samPage);
 
@@ -610,6 +628,7 @@ async function main() {
       };
     },
   });
+  await skipPlayback(samPage);
   await expectMode(samPage, 'Exploring');
   game = await apis.sam.game();
   const fallen = game.view.party.filter((member) => member.current_hp <= 0).map((member) => member.name);

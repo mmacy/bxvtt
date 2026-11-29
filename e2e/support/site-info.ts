@@ -8,9 +8,9 @@ const VERSION = (JSON.parse(readFileSync(`${REPO_ROOT}/package.json`, 'utf8')) a
   .version;
 
 /**
- * Checks that a screen shows the link to the documentation and the version of the build, at the bottom left of
- * the window, or of the page when the page scrolls. The link opens the published documentation in a new tab and
- * has an accessible name.
+ * Checks that a screen shows the links to the documentation and the Open Game License, and the version of the
+ * build, at the bottom left of the window, or of the page when the page scrolls. Both links open in a new tab and
+ * have an accessible name.
  *
  * @param page - A page that shows any screen of the app.
  */
@@ -23,6 +23,10 @@ export async function expectSiteInfo(page: Page): Promise<void> {
   await expect(link).toHaveAttribute('href', 'https://mmacy.github.io/bxvtt/');
   await expect(link).toHaveAttribute('target', '_blank');
   await expect(link).toHaveAccessibleName(/\(opens in a new tab\)/);
+  const license = page.getByRole('link', { name: /^(Open Game License|OGL\s*\(Open Game License\))/ });
+  await expect(license).toBeVisible();
+  await expect(license).toHaveAttribute('href', '/license');
+  await expect(license).toHaveAttribute('target', '_blank');
   const version = page.getByText(`v${VERSION}`, { exact: true });
   await expect(version).toBeVisible();
   // The same place on every screen: the bottom left corner of the window.
