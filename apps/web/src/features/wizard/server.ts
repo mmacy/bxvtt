@@ -16,7 +16,7 @@ import {
   type TextContext,
 } from '@bxvtt/shared/text';
 import { describeProblem, toParamMap } from '@/app';
-import type { StepId } from './draft';
+import { STEP_IDS, type StepId } from './draft';
 
 /**
  * Checks a set of choices against the roll they name.
@@ -26,8 +26,38 @@ import type { StepId } from './draft';
  * @throws `not_found` for a roll the user doesn't have, `ability_roll_used`, `ability_roll_superseded`, or
  *   `rate_limited`.
  */
-export function checkChoices(api: BxvttClient, body: CharacterRequest): Promise<CharacterCheck> {
+export function checkChoices(
+  api: Pick<BxvttClient, 'checkCharacter'>,
+  body: CharacterRequest,
+): Promise<CharacterCheck> {
   return api.checkCharacter(body);
+}
+
+/**
+ * Checks the choices so far and explains the refusal that blocks the player from leaving a step. A refusal that a
+ * later step fixes doesn't block, because the player hasn't reached that step.
+ *
+ * @param api - The API client.
+ * @param body - The choices, with `ability_roll_id`.
+ * @param upTo - The step the player is leaving.
+ * @returns The refusal, or `null` when the player may go on.
+ * @throws Whatever {@link checkChoices} throws.
+ */
+export async function checkProblem(
+  api: Pick<BxvttClient, 'checkCharacter'>,
+  body: CharacterRequest,
+  upTo: StepId,
+): Promise<WizardProblem | null> {
+  const result = await checkChoices(api, body);
+  if (result.valid || !result.problem) return null;
+  const explained = explainInvalid(result.problem);
+  if (
+    explained.step !== null &&
+    STEP_IDS.indexOf(explained.step) > STEP_IDS.indexOf(upTo) &&
+    explained.step !== 'review'
+  )
+    return null;
+  return explained;
 }
 
 /**

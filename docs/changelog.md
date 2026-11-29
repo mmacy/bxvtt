@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Roll everything in the character wizard (`@bxvtt/web`):** A secondary **Roll everything** button on the first step of the wizard rolls a whole character and stops on **Review**, where you name it. It rolls ability scores through the same route as **Roll ability scores**, and rolls again only while no class qualifies and the table's reroll limit allows another roll. A class qualifies when `eligible_class_ids` includes it and its `xp_tiers` give the scores no experience penalty. The wizard picks one qualifying class at random, or any eligible class when none qualifies, then an alignment at random, and a random first spell for an arcane caster. It then rolls hit points (the maximum when the table's rules say so) and gold, and fills the cart as the class kit button does, skipping what the gold doesn't cover. A failed request stops on its step with the wizard's usual banner, and every step before it keeps its choices ([#123](https://github.com/mmacy/bxvtt/issues/123)).
+
 ### Changed
 
 - **The adventure build writes the engine version of the `bxapi` it builds against (adventure tools):** `node adventures/tools/build.mjs` reads the `osrlib` version from `GET /v1/meta` (`BXAPI_URL` or `--url`, default port 8651) and writes it into each document's `engine_version`, where it wrote `2.5.0` into every adventure. `--engine-version` stamps a version and asks no server. `osrlib` doesn't read the stamp when it loads an adventure, so play doesn't change. The two bundled adventures are rebuilt, and only that line differs. `check.mjs` notes a document whose stamp differs from the engine it runs on ([#104](https://github.com/mmacy/bxvtt/issues/104)).

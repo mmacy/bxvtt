@@ -543,4 +543,53 @@ test.describe('character wizard', () => {
     await expect(dialog.getByRole('button', { name: 'Roll hit points' })).toHaveCount(0);
     await expect(dialog.getByRole('button', { name: 'Roll starting gold' })).toBeEnabled();
   });
+
+  test('Roll everything fills every step, stops at the name, and makes a character with gear', async ({
+    crew,
+  }) => {
+    const sam = await crew.person('Sam');
+    const table = await sam.client.createTable({ name: 'Roll everything' });
+    await sam.seedAbilityRolls([ROLL_SEEDS.fighter]);
+    // The class and the alignment are random choices, so the page's random source gives 0.5 each time: the fourth of
+    // the seven classes the roll qualifies for, and the middle alignment.
+    await sam.page.addInitScript(() => {
+      Math.random = () => 0.5;
+    });
+    await sam.page.goto(`/tables/${table.id}`);
+    const dialog = await openWizard(sam.page);
+
+    await dialog.getByRole('button', { name: 'Roll everything' }).click();
+    // The review step has the sheet and an empty name field with focus.
+    await expect(dialog.getByRole('heading', { name: 'Review', level: 3 })).toBeVisible({ timeout: 20_000 });
+    await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
+    await expect(dialog.getByRole('region', { name: 'Equipment' })).toContainText('Sword');
+    const steps = dialog.getByRole('navigation', { name: 'Character creation' });
+    await expect(steps).toContainText('Fighter');
+    await expect(steps).toContainText('Neutral');
+    await expect(steps).toContainText(/\d+ hp, \d+ gp/);
+
+    // The player can go back to a step and change it, as if they had made it by hand.
+    await steps.getByRole('button', { name: /^Alignment and languages/ }).click();
+    await expect(dialog.getByRole('radio', { name: 'Neutral' })).toBeChecked();
+    await dialog.getByRole('radio', { name: 'Lawful' }).click();
+    await next(dialog);
+    await next(dialog);
+    await next(dialog);
+
+    await createFromReview(sam.page, dialog, 'Lucky');
+    await expect(
+      sam.page
+        .getByRole('list', { name: 'Party in marching order' })
+        .getByRole('listitem')
+        .filter({ hasText: 'Lucky' }),
+    ).toBeVisible({ timeout: 20_000 });
+    const summary = (await sam.client.listCharacters()).items.find((item) => item.name === 'Lucky');
+    if (summary === undefined) throw new Error('Lucky was not stored.');
+    expect(summary.class_id).toBe('fighter');
+    const sheet = (await sam.client.getCharacter(summary.id)).character;
+    expect(sheet.alignment).toBe('lawful');
+    expect(sheet.inventory?.wielded.length).toBe(1);
+    expect(sheet.inventory?.worn_armour).toBeTruthy();
+    expect(sheet.inventory?.items.length).toBeGreaterThan(3);
+  });
 });
