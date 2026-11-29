@@ -616,8 +616,10 @@ export function useApiAction(): {
       } catch (error) {
         const problem = describeProblem(error);
         if ((options.display ?? 'toast') === 'toast' && !hasOwnScreen(problem)) {
+          // A refused document has its own sentence, and the title above it would only repeat it.
+          const repeats = options.errorTitle === undefined || problem.engineDetail !== undefined;
           toast.error(options.errorTitle ?? problem.title, {
-            description: options.errorTitle ? `${problem.title}. ${problem.detail}` : problem.detail,
+            description: repeats ? problem.detail : `${problem.title}. ${problem.detail}`,
             id: `problem-${problem.code}`,
           });
         }

@@ -1342,6 +1342,93 @@ describe('the spells tab, from the view', () => {
     expect(screen.getByText('60’')).toBeInTheDocument();
   });
 
+  it("shows a reversed copy's own range from the view, and both ranges in the details when they differ", async () => {
+    const { snapshot, caster } = mageSnapshot({
+      memorized_spells: [{ spell_id: 'light_mu' }, { spell_id: 'light_mu', reversed: true }],
+    });
+    const view = snapshot.game?.view;
+    if (!view) throw new Error('no view');
+    view.spell_range_texts = { light_mu: 'The caster or a creature touched' };
+    view.reversed_spell_range_texts = { light_mu: '120’' };
+    const { user } = renderWithTable(<CharacterSheet memberId={caster.id} onClose={() => {}} />, {
+      snapshot,
+      api: spellApi(),
+    });
+    await openSpells(user);
+    // The memorized copy and the spell book's row both read the normal range.
+    expect(
+      (await screen.findAllByText('1st level · Range: the caster or a creature touched · Instant')).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByText('1st level · Range: 120’ · Instant')).toBeInTheDocument();
+    const [about] = screen.getAllByRole('button', { name: 'About Light' });
+    if (!about) throw new Error('No About Light button.');
+    await user.click(about);
+    const range = await screen.findByText('Reversed range');
+    expect(range.previousElementSibling?.previousElementSibling).toHaveTextContent('Reversed');
+    expect(range.nextElementSibling).toHaveTextContent('120’');
+    expect(screen.getByText('The caster or a creature touched')).toBeInTheDocument();
+  });
+
+  it('shows one range in the details when the reverse has the same range', async () => {
+    const { snapshot, caster } = mageSnapshot({
+      memorized_spells: [{ spell_id: 'light_mu', reversed: true }],
+    });
+    const view = snapshot.game?.view;
+    if (!view) throw new Error('no view');
+    view.spell_range_texts = { light_mu: '120’' };
+    view.reversed_spell_range_texts = { light_mu: '120’' };
+    const { user } = renderWithTable(<CharacterSheet memberId={caster.id} onClose={() => {}} />, {
+      snapshot,
+      api: spellApi(),
+    });
+    await openSpells(user);
+    expect((await screen.findAllByText('1st level · Range: 120’ · Instant')).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: 'About Darkness' }));
+    expect(await screen.findByText('Range')).toBeInTheDocument();
+    expect(screen.queryByText('Reversed range')).toBeNull();
+  });
+
+  it("shows a card's range from the view before the spell's details load", async () => {
+    const { snapshot, caster } = mageSnapshot({
+      memorized_spells: [{ spell_id: 'light_mu', reversed: true }],
+    });
+    const view = snapshot.game?.view;
+    if (!view) throw new Error('no view');
+    view.reversed_spell_range_texts = { light_mu: '120’' };
+    const api = spellApi();
+    // The spell catalog never answers, so the duration never joins the range.
+    api.fullCatalog.mockImplementation((name) =>
+      name === 'spells'
+        ? new Promise(() => {})
+        : Promise.resolve({ catalog: name, total: 0, items: [] } as never),
+    );
+    const { user } = renderWithTable(<CharacterSheet memberId={caster.id} onClose={() => {}} />, {
+      snapshot,
+      api,
+    });
+    await openSpells(user);
+    expect(await screen.findByText('1st level · Range: 120’')).toBeInTheDocument();
+  });
+
+  it("keeps the details' range for a stored view without range texts", async () => {
+    const { snapshot, caster } = mageSnapshot({
+      memorized_spells: [{ spell_id: 'light_mu', reversed: true }],
+    });
+    const view = snapshot.game?.view;
+    if (!view) throw new Error('no view');
+    view.spell_range_texts = {};
+    view.reversed_spell_range_texts = {};
+    const { user } = renderWithTable(<CharacterSheet memberId={caster.id} onClose={() => {}} />, {
+      snapshot,
+      api: spellApi(),
+    });
+    await openSpells(user);
+    expect((await screen.findAllByText('1st level · Range: 60 feet · Instant')).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: 'About Darkness' }));
+    expect(await screen.findByText('Range')).toBeInTheDocument();
+    expect(screen.queryByText('Reversed range')).toBeNull();
+  });
+
   it('puts the info button at the top right of both kinds of card', async () => {
     const { snapshot, caster } = mageSnapshot({ memorized_spells: [{ spell_id: 'sleep' }] });
     const { user } = renderWithTable(<CharacterSheet memberId={caster.id} onClose={() => {}} />, {

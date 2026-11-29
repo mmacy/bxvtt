@@ -1156,7 +1156,13 @@ export interface paths {
          *       `true` also takes a cell of the level the party stands on, in the form `"cell:barrow:1:0,0"`. A usage whose
          *       `one_target_per_missile` is `true` takes exactly the caster's `missile_counts[spell_id]` targets.
          *     - **Scrolls (`use_item`):** An identified spell scroll's entry in a member's `inventory` lists the spells left on
-         *       it in `spells`. Pass one of them as `spell_id`, or leave `spell_id` out to read the first.
+         *       it in `spells`. Pass one of them as `spell_id`, or leave `spell_id` out to read the first. A scroll whose
+         *       spell the session's catalog doesn't have, such as a scroll carried in from another adventure, stays in the
+         *       inventory, and reading it gets `items.scroll.unknown_spell`, with the scroll's instance id in the `item`
+         *       param, both here and in a battle's `use_item` declaration. A scroll of a spell that no built-in class casts
+         *       gets the same rejection, such as a spell an adventure adds on a list only a custom class uses, or a 6th-level
+         *       cleric spell. osrlib reads a scroll at the lowest level at which a built-in class casts its spell, so a
+         *       custom class that casts from the spell's list gets the rejection too.
          *     - **Battle rounds (`resolve_battle_round`):** Include exactly one `BattleDeclaration` in `declarations` for each
          *       member ID in `encounter.declarers`. Pass `target_group_id` from `encounter.groups[i].id` (such as
          *       `"group-0001"`) for `attack`, `close`, thrown splash items, and spells whose usage has a `target_group` of
@@ -1224,7 +1230,12 @@ export interface paths {
          *     - A close and attack is the same `attack` with `move` set to `"close"`.
          *     - Each missile weapon the member wields is an `attack` of its own with that `weapon_id`.
          *     - A spell is a `cast` with `spell_id`, `spell_mode`, and `reversed`. Use `target_group_id` for a spell aimed at a
-         *       group, and `targets` for one aimed at a member, a monster, or an NPC.
+         *       group, and `targets` for one aimed at a member, a monster, or an NPC. For a usage whose
+         *       `one_target_per_missile` is `true`, such as `magic_missile` cast by a 6th-level magic-user with 3 missiles,
+         *       each target's entry says whether that target can take one missile, and no entry has
+         *       `magic.cast.target_count`. Let the player pick exactly the caster's `missile_counts[spell_id]` targets from the
+         *       IDs whose entries are empty. The plan's `rejections` still refuse a cast with too few or too many targets. A
+         *       `use_item` that reads a scroll of such a spell is judged the same way.
          *     - A potion given to another member, or a touch with an item such as a staff of healing, is a `use_item` with
          *       `item_id`, at member IDs in `targets`.
          *     - Handing over an item is a `give_item` with `item_id`, at member IDs in `targets`.
@@ -1232,7 +1243,9 @@ export interface paths {
          *     Name `weapon_id` in every `attack` candidate. When you leave it out, the session picks the weapon at the member's
          *     projected distance to each group, and the answer doesn't say which weapon it judged. A `move` with
          *     `fighting_withdrawal` or `retreat` can't be a candidate, because it takes no target and can turn the plan into a
-         *     formation move. Send it in `declarations` instead.
+         *     formation move. Send it in `declarations` instead. The preview accepts a `turn_undead` whether or not the
+         *     encounter has undead, and neither the preview nor the player view says ahead of time whether the turn would
+         *     affect any group.
          *
          *     The response's `candidates` has one `BattleCandidateJudgement` for each candidate, in the order you sent them.
          *     Its `rejections` maps each target ID to every reason the session would refuse the action there, with the same
@@ -1247,7 +1260,8 @@ export interface paths {
          *     move, as `can_hide` is judged. The member's own planned move isn't made first, so a candidate that closes is judged
          *     from where the member stands now. A candidate's entry reports only its own rejections: a close that would push
          *     another member's planned close and attack out of the front rank is still accepted, and the other member's
-         *     rejection shows in the next preview. To send the action the player picks, set the target in the candidate's
+         *     rejection shows in the next preview. The judgement doesn't say which of the other planned declarations the
+         *     candidate would make the session refuse. To send the action the player picks, set the target in the candidate's
          *     declaration and put it in `declarations`, replacing the member's earlier declaration.
          *
          *     A request takes at most 64 candidates and 256 target IDs counted over every candidate's `target_ids`. Split a
@@ -1301,6 +1315,17 @@ export interface paths {
          *       that the party hasn't learned stay omitted.
          *     - `features_here`: the feature IDs that `inspect_treasure`, `remove_treasure_trap`, and `take_treasure` accept as
          *       `feature_id` from where the party stands. It's empty outside `exploring` mode.
+         *     - Exploration rejection maps: in `exploring` mode, the rejections the session would give five commands from each
+         *       member now, keyed by member ID, with an empty list where it would accept the command. Read them to disable a
+         *       member's control and show the reason instead of sending the command to find out. On each door of the party's
+         *       cell, an edge's `listen_rejections` answers `listen_at_door` and its `pick_lock_rejections` answers
+         *       `pick_lock`, with the door's direction from the party's cell as `direction`. `search_rejections` answers
+         *       `search` of the party's cell, keyed by member ID and then by `kind` (`"secret_doors"`, `"room_traps"`, or
+         *       `"construction"`). On each feature in `features_here`, `inspect_rejections` answers `inspect_treasure` and
+         *       `remove_trap_rejections` answers `remove_treasure_trap`. Each map has an entry for every member, the dead
+         *       included, and is empty on every other edge and feature and in every other mode. A remove-trap entry has
+         *       `exploration.feature.unknown` until the party finds a trap on the cache, whether or not it has one, and a
+         *       pick-lock entry answers for a door as for a locked one until the party unlocks or opens it.
          *     - `spell_names`, `reversed_spell_names`, and `spell_levels`: the name and level of every spell ID the view
          *       shows. Each member's `spell_slots`, `preparable_spells`, and `learnable_spells` give what a `prepare_spells` or
          *       `learn_spell` dialog offers that member. A member's `can_prepare_now` says whether the session accepts a
@@ -1331,9 +1356,13 @@ export interface paths {
          *       the rejections the session would give that `evade` now, and an empty list means it would accept it. Read it to
          *       enable or disable each choice of a flee menu, and show the reason, such as
          *       `encounter.evade.nobody_able_to_act` when no living member can act or `encounter.evade.cannot_move` when a
-         *       member is entangled or overloaded. The map is empty in `battle` mode, where the session refuses every `evade`.
-         *       While monsters pursue the party, `pursuit_gap_feet` is the distance to the nearest pursuer, and each group's
-         *       `distance_feet` follows the chase.
+         *       member can't move. `encounter.evade.cannot_move` has a `reason` param, `"entangled"` or `"overloaded"`, and
+         *       a `character` param with the first member in marching order that the reason applies to. The map is empty in
+         *       `battle` mode, where the session refuses every `evade`. While monsters pursue the party, `pursuit_gap_feet`
+         *       is the distance to the nearest pursuer, and each group's `distance_feet` follows the chase. A group's
+         *       `pursuing` is `true` while it chases the party. A group that stops pursuing, such as one that fell more than
+         *       120' behind, stays in `groups` with `pursuing` set to `false` and a `distance_feet` that grows as the party
+         *       flees. Your client decides from `pursuing` and `distance_feet` whether to show such a group.
          *     - `journal` and `quests`: discovered journal entries and active or completed quests.
          *     - `supplies`: how long the party's light and food last, in rounds and days, so a client can show "light left"
          *       and "food left" without counting items. `light_reserve_usable` says whether the party has what a
@@ -2182,7 +2211,8 @@ export interface components {
              * Value
              * @description The signed adjustment, like +1 for *bless*'s attack bonus or -1 for *protection from evil*'s penalty on
              *     attackers. For `ac_set` and `ac_set_vs_missile` it's the armour class to set, and for `strength_set` the
-             *     strength score. Leave it at 0 for a kind that uses `dice` or acts as a flag.
+             *     strength score, from 3 to 18: constructing a `strength_set` modifier with any other value raises
+             *     `pydantic.ValidationError`. Leave it at 0 for a kind that uses `dice` or acts as a flag.
              * @default 0
              */
             value: number;
@@ -3363,6 +3393,28 @@ export interface components {
              * @default false
              */
             back_stab: boolean;
+            /**
+             * Defender Retreating
+             * @description True when the defender was retreating, so your game can word the attack as a blow at a combatant who turned to
+             *     run.
+             *
+             *     `attack_roll` sets it from the attack's
+             *     `AttackContext.defender_retreating`, the same fact that
+             *     gives the attack its +2. On a rolled attack the +2 is part of `modifier`, and `defender_ac` doesn't count the
+             *     defender's shield. It's true on an automatic hit too, which has no roll for the +2 to change.
+             *
+             *     A `GameSession` sets the context's flag, and so this field, on the attacks
+             *     that `AttackContext.defender_retreating` lists: a party member's attack on a monster group that runs, because it
+             *     failed morale or because its living monsters are all turned or afraid, and a monster's or an NPC adventurer's
+             *     attack on a member who declared a retreat that round. A member who stood within 5' of a group when the round was
+             *     accepted still strikes it after it runs. When the group acts first, its
+             *     `GroupMovedEvent` comes before this event, because the session reports
+             *     events in the order it resolves them. The group might be 70' away by the time the event arrives, so word the
+             *     attack as a blow struck as the group turned to run, such as "As the goblin turns to run, Flarg strikes it",
+             *     rather than as a sword stroke at the distance the group now stands.
+             * @default false
+             */
+            defender_retreating: boolean;
         };
         /**
          * AttackRoutine
@@ -3538,6 +3590,24 @@ export interface components {
              *     `candidate.declaration_for(target_id)`. It has the same codes and params, and every rejection has
              *     the member's id as its `character` param. A rejection that doesn't depend on the target, such as
              *     `battle.declaration.weapon_not_wielded`, appears under every target.
+             *
+             *     A spell usage that takes one target per missile, such as *magic missile*'s, needs exactly one
+             *     target for each of the caster's missiles, and the SRD lets several missiles strike one target.
+             *     So a declaration with one target is refused with `magic.cast.target_count` whenever the caster
+             *     has more or fewer than one missile, and that rejection is about the declaration, not the
+             *     target. For a `cast` or a scroll read with `use_item` of such a usage, at ids in `targets`, the
+             *     entry is the plan's rejections for `candidate.declaration_for(target_id)` without
+             *     `magic.cast.target_count`. No other check depends on how many targets the declaration names, so
+             *     an entry says whether the target can take a missile, with the rejections that belong to it, such
+             *     as `magic.cast.out_of_range` or `battle.declaration.invisible_target`. An entry for such a usage
+             *     never has `magic.cast.target_count`, whatever the caster's missile count.
+             *
+             *     An entry is about the target, not about how many targets the declaration names. For every usage,
+             *     the entries agree with the declaration you send in two ways. A declaration whose targets are
+             *     all accepted ids, in a number the usage takes, is accepted. A declaration that names a refused
+             *     id beside accepted ids, in a number the usage takes, is refused with that id's rejections. A
+             *     declaration that names too few or too many targets gets `magic.cast.target_count` in the plan's
+             *     `rejections`.
              */
             rejections: {
                 [key: string]: components["schemas"]["Rejection"][];
@@ -4380,7 +4450,10 @@ export interface components {
              *     first, so a candidate that closes is judged from where the member stands now. For each
              *     candidate and each of its targets, the entry matches what this function returns for the same
              *     plan with that member's declaration replaced by `candidate.declaration_for(target_id)`: the
-             *     judgement's `rejections` entry is that preview's `rejections` for the member.
+             *     judgement's `rejections` entry is that preview's `rejections` for the member. For a spell usage
+             *     that takes one target per missile, the entry leaves out `magic.cast.target_count`, as
+             *     `BattleCandidateJudgement.rejections`
+             *     describes.
              * @default []
              */
             candidates: components["schemas"]["BattleCandidateJudgement"][];
@@ -5278,6 +5351,21 @@ export interface components {
              *
              *     A `divine_magic` or `arcane_magic` ability has a `spell_list`, the id of the spell list the class casts from, like
              *     `"magic_user"`. `ClassDefinition` refuses a casting ability without one.
+             *
+             *     Constructing the ability raises `pydantic.ValidationError` when a param that play reads as a whole number isn't
+             *     one, so `model_validate` refuses a character, a party, or a save whose custom class has such a param. The check
+             *     reads the number with `int()`, as play does, so `"2"` passes. The whole-number params, by tag:
+             *
+             *     - `listening_at_doors`, `detect_secret_doors`, `detect_room_traps`, and `detect_construction_tricks`:
+             *       `chance_in_six`.
+             *     - `infravision`: `range_feet`.
+             *     - `initiative_bonus` and `missile_attack_bonus`: `bonus`.
+             *     - `back_stab`: `attack_bonus` and `damage_multiplier`.
+             *     - `defensive_bonus`: `ac_bonus`.
+             *     - `scroll_use`: `min_level` and `error_pct`.
+             *
+             *     The check doesn't constrain any other key, or any key of a tag the list leaves out. The casting tags' `spell_list`
+             *     is checked by `ClassDefinition`, as the paragraph above says.
              * @default {}
              */
             params: {
@@ -7537,6 +7625,11 @@ export interface components {
          *       feature you wrote, like `"crypt:1:shrine"`.
          *     - `cell_ref` keys drop piles, like `"cell:crypt:1:2,3"`.
          *
+         *     Constructing the state raises `pydantic.ValidationError` for an `explored` or `seen` key that isn't of the
+         *     `"{dungeon}:{level}"` form with a whole-number level, and for a `doors` key that isn't of the `edge_ref` form with
+         *     whole numbers, because the views and the session split these keys to read them. A key that is well formed but
+         *     refers to a dungeon or a level the adventure doesn't have still loads, and the views pass over it.
+         *
          *     `explored` and `seen` are both maps of cells, and they mean different things. `explored` contains
          *     the cells the party has walked into, and the session uses it for movement cost. `seen` contains the
          *     cells the party's light has shown it, and only the player view reads it, so a map can still show
@@ -7760,7 +7853,9 @@ export interface components {
          *     `kind="special"` with no other field set.
          *
          *     Constructing one raises `pydantic.ValidationError` when `dice` isn't a valid dice expression,
-         *     or when a `fixed` duration has no `unit`, or has no `amount`, `dice`, or `per_level`.
+         *     or when a `fixed` duration has no `unit`, or has no `amount`, `dice`, or `per_level`. It raises the same
+         *     error for `dice` with a multiplier, such as `"1d6×10"`, together with a `per_level` bonus, because casting
+         *     adds the bonus to the dice's modifier, before the multiplier.
          */
         DurationSpec: {
             /**
@@ -7904,6 +7999,75 @@ export interface components {
              *     secret door, which the view shows as a wall.
              */
             trap_state?: ("found" | "sprung" | "removed") | null;
+            /**
+             * Listen Rejections
+             * @description Why the session would refuse a `ListenAtDoor` at this door now, for each
+             *     party member, keyed by `MemberView.id`.
+             *
+             *     Read it to leave a member out of your listen menu, or to show the reason. Each value is a tuple of
+             *     `Rejection` models with the `code` and `params` that a `ListenAtDoor` by
+             *     that member toward this door gets, from the same check the command makes. An empty tuple means that the session
+             *     accepts it. The codes you'll meet are these:
+             *
+             *     - `exploration.listen.already_tried`, for a member who has listened at this door before. Each member listens at
+             *       a door once, and the refusal never lifts. The attempt is recorded for the door, so the refusal holds from the
+             *       cell on either side of it, and a different door is a new door.
+             *     - `session.command.member_incapacitated`, for a member who is dead, paralysed, petrified, or asleep.
+             *     - `exploration.action.requires_light`, for a member who can't see: the party has no light, and the member has no
+             *       infravision or a darkness effect stops it.
+             *
+             *     The map has an entry for every party member, the dead included, on each door of the party's cell while the
+             *     session is in the `exploring` mode. Find the door's direction from the party's cell and send it as
+             *     `ListenAtDoor.direction`. On every other edge, and in every other mode, the map is empty, because the command
+             *     acts only on the party's cell and only while exploring. A member's entry shows only whether that member has
+             *     listened here, which the player saw when they sent the command, and never what the member heard. A `PlayerView`
+             *     that osrlib 2.13.0 or earlier built validates with this map empty.
+             * @default {}
+             */
+            listen_rejections: {
+                [key: string]: components["schemas"]["Rejection"][];
+            };
+            /**
+             * Pick Lock Rejections
+             * @description Why the session would refuse a `PickLock` at this door now, for each party
+             *     member, keyed by `MemberView.id`.
+             *
+             *     Read it to leave a member out of your pick-lock menu, or to show the reason. Each value is a tuple of
+             *     `Rejection` models with the `code` and `params` that a `PickLock` by that
+             *     member toward this door gets, from the same check the command makes. An empty tuple means that the session lets
+             *     the member try. The codes you'll meet are these:
+             *
+             *     - `exploration.lock.locked_out`, for a thief who failed to pick this lock and hasn't gained an experience level
+             *       since. The refusal lifts when the thief's level rises above the level they failed at.
+             *     - `exploration.lock.not_locked`, for every thief, once the door has been unlocked, and on a door with no lock
+             *       that stands open because the party opened it.
+             *     - `exploration.lock.not_a_thief`, for a member with no thief skills, and `exploration.lock.no_tools`, for a
+             *       thief who carries no thieves' tools.
+             *     - `session.command.member_incapacitated`, for a member who is dead, paralysed, petrified, or asleep.
+             *     - `exploration.action.requires_light`, for a thief when the party has no light. Infravision isn't enough to pick
+             *       a lock.
+             *
+             *     The players can't see whether a door has a lock until play shows them, so the map answers for a door as for a
+             *     locked one until the party has unlocked it, or until it stands open because the party opened it with an
+             *     `OpenDoor` or a `ForceDoor`, which a
+             *     locked door refuses. A `PickLock` at any other door with no lock can still get `exploration.lock.not_locked`.
+             *     That includes a door that started open, one the referee opened, and one the party opened and then closed,
+             *     because a referee's `SetDoorState` can lock a door again. An `OpenDoor`
+             *     refused with `exploration.door.locked` is how the player learns that the door is locked. A door the party has
+             *     opened and that stands open gets the answer the command gives, in the command's order, so a thief there at a
+             *     door with no lock gets `exploration.lock.not_locked` even in the dark.
+             *
+             *     The map has an entry for every party member, the dead included, on each door of the party's cell while the
+             *     session is in the `exploring` mode, and it's empty on every other edge and in every other mode, as
+             *     `listen_rejections` is. A failed pick shows here only as
+             *     `locked_out` for the thief who tried, which the player can tell from the command's events, because a pick that
+             *     works reports `exploration.door.unlocked`. A `PlayerView` that osrlib 2.13.0 or earlier built validates with this
+             *     map empty.
+             * @default {}
+             */
+            pick_lock_rejections: {
+                [key: string]: components["schemas"]["Rejection"][];
+            };
         };
         /**
          * EffectActiveCondition
@@ -8005,6 +8169,7 @@ export interface components {
          *     - `permanent` is set and the definition has a duration.
          *     - `tick` or `expiry` isn't a name osrlib defines.
          *     - The `"splash_damage"` expiry has no `dice` param.
+         *     - A param that osrlib reads has a value it can't use, as `params` lists.
          *
          *     A malformed dice expression in `duration_dice`, in the `"splash_damage"` expiry's `dice` param, or in the
          *     `"regeneration"` tick's `revive` param raises `ContentValidationError`.
@@ -8126,9 +8291,33 @@ export interface components {
              *
              *     Constructing a definition raises `pydantic.ValidationError` when one of these integer params is present and
              *     isn't a whole number: `per_round` and `delay_rounds` on a regeneration tick, which can't be negative either,
-             *     `strength_set` on a `weakness_strength_set` expiry, and `healing_rest_days`, which has to be at least 1.
+             *     `strength_set` on a `weakness_strength_set` expiry, which is required and has to be an ability score from 3 to
+             *     18, and `healing_rest_days`, which has to be at least 1. It raises the same error when the `"splash_damage"`
+             *     expiry's `dice` can roll below 0, because the ledger deals the roll as damage, and when a regeneration tick's
+             *     `while_alive` isn't a flag, as the next paragraph describes flags.
              *
-             *     osrlib ignores any key it doesn't read, so you can store your own values here.
+             *     The crawl reads more params, by the effect's kind or condition, and constructing a definition raises
+             *     `pydantic.ValidationError` for a value it can't use, so `load_game` refuses a
+             *     save whose ledger holds one. A whole number is checked with `int()`, as play reads it, so `"60"` and `true` pass.
+             *     A flag is read by its meaning: `true`, `1`, and `"true"` in any letter case are true, and `false`, `0`, and
+             *     `"false"` in any letter case are false, and any other value is refused. The checked params:
+             *
+             *     - On any effect: `attacks_multiplier` and `movement_multiplier` are whole numbers, `bars_melee_from` is a list
+             *       of creature categories or one category as a string, and `healing_rest_days` is as above.
+             *     - On an effect whose `condition` is `confused`: `resave_category` is a
+             *       `SaveCategory` value, `behaviour_dice` is a dice expression,
+             *       `resave_hd_min_count` is a whole number, `resave_at_hd_count_2_with_bonus` is a flag, and each entry of
+             *       `behaviour_table` is a band and an outcome, like `"2-5:attack_caster_group"`.
+             *     - `light` and `continual_light`: `light_radius_feet`, or `radius_feet` when that's absent, is a whole number.
+             *     - `darkness` and `continual_darkness`: `blocks_infravision` is a flag.
+             *     - `infravision`: `range_feet` is a whole number.
+             *     - `protection_ward`: `affected_1_3`, `affected_4_5`, and `affected_6_plus` are whole numbers, `all_affected` is
+             *       a flag, and `bars_template_ids` and `bars_categories` are lists or one name as a string.
+             *     - `web`: `escape_unit` is a `TimeUnit` value and `escape_dice` a dice expression.
+             *     - `burning_oil_pool`: `dice` is a dice expression that can't roll below 0.
+             *
+             *     osrlib ignores any other key, and any key of a kind the list leaves out, so you can store your own values
+             *     there.
              * @default {}
              */
             params: {
@@ -8649,6 +8838,9 @@ export interface components {
              *     The session emits a `MonsterEscapedEvent` for the
              *     group in the command result in which `fled` becomes true, and in no other result. You can show
              *     the group getting away from the event stream, and then drop it from your target lists.
+             *
+             *     During a chase, a group with `fled` false isn't always chasing the party. Read `pursuing` to tell
+             *     whether it is.
              * @default false
              */
             fled: boolean;
@@ -8659,10 +8851,44 @@ export interface components {
              *
              *     It stays true after the group gets away, when `fled` becomes true as well. A group that's
              *     `fleeing` and not `fled` is running and still in the battle, so you can show it running and
-             *     still offer it as a target.
+             *     still offer it as a target. During a chase, read `pursuing` to tell which groups are chasing the
+             *     party.
              * @default false
              */
             fleeing: boolean;
+            /**
+             * Pursuing
+             * @description True while the party is running from a chase and this group is one of the pursuers. False when no
+             *     chase is running, in a battle, and for a group that isn't chasing the party.
+             *
+             *     Use it to name the pursuers, such as "The goblins give chase", rather than reading `fled`. A group
+             *     that hasn't fled can still be out of the chase. Its living members are held by a condition that
+             *     stops it pursuing, such as sleep, paralysis, fear, turning, or a web, or all of its members are
+             *     dead, or it's running after a failed morale check, with `fleeing` true. A group also stays out
+             *     when it dropped out and fell more than 120' behind before it could follow again.
+             *
+             *     The view asks the check that the next chase round runs to pick its pursuers, so after a command
+             *     that ran a chase round, the flag is true for the groups that moved as pursuers in that round. A
+             *     `UseItem` that paralyses or frightens a pursuer takes effect
+             *     before the round it takes, so in the view after that command the group's flag is already false.
+             *     The round begins by advancing the clock, so a condition that ends then can change the answer: when
+             *     the condition that stopped a group pursuing ends as the next round begins, the group rejoins in
+             *     that round if it's within 120', and its flag turns true in the view after that round.
+             *     `PursuitState.pursuer_ids` records the groups
+             *     that pursued in the latest round, in the session state that the referee view contains.
+             *
+             *     A group that dropped out of the chase stays in `groups` until the encounter ends, with `pursuing`
+             *     and `fled` false and `fleeing` unchanged. Its `distance_feet` grows by the party's running rate
+             *     each round, because it stands still while the party runs on. Show it as left behind, not as
+             *     chasing or routed.
+             *
+             *     The flag reveals nothing that the view doesn't already show the players, because every group's
+             *     `distance_feet` and conditions appear here during a chase whether or not the party can see the
+             *     group, and each round a pursuer's distance changes by a different amount than the distance of a
+             *     group that has dropped out. A view built by osrlib 2.12.0 or earlier validates with the flag false.
+             * @default false
+             */
+            pursuing: boolean;
             /**
              * Member Distance Feet
              * @description Each living party member's distance to this group, in feet, keyed by member id. Empty outside a
@@ -9156,7 +9382,9 @@ export interface components {
              * Pursuit Gap Feet
              * @description How far ahead of its nearest pursuer the fleeing party is, in feet. `null` when the party
              *     isn't being pursued. A pursuing group's `distance_feet` in `groups` shows the same chase, so the
-             *     nearest pursuer's distance is this value.
+             *     nearest pursuer's distance is this value. Each group's
+             *     `pursuing` says whether it's one of the
+             *     pursuers.
              */
             pursuit_gap_feet?: number | null;
             /**
@@ -9337,11 +9565,12 @@ export interface components {
              *       `DropItems` instead.
              *     - `encounter.evade.nobody_able_to_act`, for every value, when no living member can act, because each one is
              *       paralysed, petrified, or asleep.
-             *     - `encounter.evade.cannot_move`, for every value, with the `character` param, when that living member is caught in
-             *       a *web*.
+             *     - `encounter.evade.cannot_move`, for every value, with the `reason` param `"entangled"`, when a living member is
+             *       caught in a *web*. The `character` param names the first such member in marching order.
              *     - `encounter.evade.cannot_move`, with the `reason` param `"overloaded"`, when a living member would still carry
-             *       more than the maximum load after the drop. The `"treasure"` drop scatters every coin before the party runs, so
-             *       an overloaded party can get the rejection for `"none"` and `"food"` and none for `"treasure"`.
+             *       more than the maximum load after the drop. The `character` param names the first such member in marching
+             *       order, so you can say whose pack to lighten. The `"treasure"` drop scatters every coin before the party runs,
+             *       so an overloaded party can get the rejection for `"none"` and `"food"` and none for `"treasure"`.
              *     - `encounter.evade.nothing_to_drop`, with the `drop` param `"treasure"`, when no living member has a coin in
              *       their purse.
              *     - `encounter.evade.nothing_to_drop`, with the `drop` param `"food"`, when no living member carries a
@@ -9868,10 +10097,11 @@ export interface components {
          *     - `encounter.evade.already_evading` - a pursuit is already running.
          *     - `encounter.evade.nobody_able_to_act` - no living member can act, because each one
          *       is paralysed, petrified, or asleep. A party with nobody able to act can't run.
-         *     - `encounter.evade.cannot_move` - the party can't run. The `character` param names a
-         *       living member caught in a *web*. The `reason` param `overloaded` means that a living
-         *       member would still carry more than the maximum load once the drop is made. In
-         *       practice only `treasure` can clear an overload, because it scatters every coin first.
+         *     - `encounter.evade.cannot_move` - the party can't run. The `reason` param says why, and
+         *       the `character` param names the first living member in marching order that it applies
+         *       to. With `entangled`, the member is caught in a *web*. With `overloaded`, the member
+         *       would still carry more than the maximum load once the drop is made. In practice only
+         *       `treasure` can clear an overload, because it scatters every coin first.
          *     - `encounter.evade.nothing_to_drop` - no living member has coins (for
          *       `treasure`) or rations (for `food`) to scatter.
          *
@@ -14008,6 +14238,12 @@ export interface components {
          *     cursed item's curse at the same moment. From then on the bearer can't take it off until the *remove curse* spell
          *     lifts the curse, and `unequip` raises a `ValueError` whose
          *     message includes `items.curse.stuck`.
+         *
+         *     Constructing an instance raises `pydantic.ValidationError` when play couldn't use it, so `model_validate` refuses
+         *     a character, a party, or a save that contains one. It refuses an instance whose `template_id` isn't in
+         *     `load_magic_items`, whose `base_item_id` isn't empty and isn't in
+         *     `load_equipment`, or whose `state` has a `drains_remaining` that `int()` can't read,
+         *     as a hit with an energy-drain sword reads it.
          */
         MagicItemInstance: {
             /**
@@ -14432,6 +14668,63 @@ export interface components {
              * @default false
              */
             emptied: boolean;
+            /**
+             * Inspect Rejections
+             * @description Why the session would refuse an `InspectTreasure` of this cache now,
+             *     for each party member, keyed by `MemberView.id`.
+             *
+             *     Read it to leave a member out of your find-traps menu, or to show the reason. Each value is a tuple of
+             *     `Rejection` models with the `code` and `params` that an `InspectTreasure` by
+             *     that member with this `id` as its `feature_id` gets, from the same check the command makes. An empty tuple means
+             *     that the session lets the member try. The codes you'll meet are these:
+             *
+             *     - `exploration.search.already_tried`, for a thief who has inspected this cache before. Each thief inspects a
+             *       cache once, and the refusal never lifts.
+             *     - `exploration.trap.not_a_thief`, for a member with no thief skills.
+             *     - `session.command.member_incapacitated`, for a member who is dead, paralysed, petrified, or asleep.
+             *     - `exploration.action.requires_light`, for a thief when the party has no light.
+             *
+             *     The check doesn't read whether the cache is trapped, so the map is the same for a trapped cache and for one with
+             *     no trap. A thief's entry shows only that the thief has tried, never what the roll was. The map has an entry for
+             *     every party member, the dead included, on each cache whose `id` is in
+             *     `PlayerView.features_here`, and it's empty on every other feature,
+             *     because the command acts only on those caches and only while exploring. A `PlayerView` that osrlib 2.13.0 or
+             *     earlier built validates with this map empty.
+             * @default {}
+             */
+            inspect_rejections: {
+                [key: string]: components["schemas"]["Rejection"][];
+            };
+            /**
+             * Remove Trap Rejections
+             * @description Why the session would refuse a `RemoveTreasureTrap` of this
+             *     cache's trap now, for each party member, keyed by `MemberView.id`.
+             *
+             *     Read it to leave a member out of your remove-trap menu, or to show the reason. Each value is a tuple of
+             *     `Rejection` models with the `code` and `params` that a `RemoveTreasureTrap`
+             *     by that member with this `id` as its `feature_id` gets, from the same check the command makes. An empty tuple
+             *     means that the session lets the member try. The codes you'll meet are these:
+             *
+             *     - `exploration.feature.unknown`, for every thief, while the party hasn't found a trap on the cache. A cache with
+             *       no trap gets the same rejection, so the map doesn't show the players whether a cache is trapped.
+             *     - `exploration.search.already_tried`, for a thief who has tried to remove this trap before. Each thief tries
+             *       once, and the refusal never lifts. It appears only when
+             *       `Ruleset.failed_trap_removal_springs` is off, because
+             *       with it on, a failed removal springs the trap.
+             *     - `exploration.trap.already_resolved`, for every thief, once the trap has been removed or has sprung.
+             *     - `exploration.trap.not_a_thief`, for a member with no thief skills.
+             *     - `session.command.member_incapacitated`, for a member who is dead, paralysed, petrified, or asleep.
+             *     - `exploration.action.requires_light`, for a thief when the party has no light.
+             *
+             *     The map has an entry for every party member, the dead included, on each cache whose `id` is in
+             *     `PlayerView.features_here`, and it's empty on every other feature,
+             *     as `inspect_rejections` is. A `PlayerView` that osrlib
+             *     2.13.0 or earlier built validates with this map empty.
+             * @default {}
+             */
+            remove_trap_rejections: {
+                [key: string]: components["schemas"]["Rejection"][];
+            };
         };
         /**
          * MarkTriggerFired
@@ -15445,7 +15738,8 @@ export interface components {
              * Value
              * @description The signed adjustment, like +1 for *bless*'s attack bonus or -1 for *protection from evil*'s penalty on
              *     attackers. For `ac_set` and `ac_set_vs_missile` it's the armour class to set, and for `strength_set` the
-             *     strength score. Leave it at 0 for a kind that uses `dice` or acts as a flag.
+             *     strength score, from 3 to 18: constructing a `strength_set` modifier with any other value raises
+             *     `pydantic.ValidationError`. Leave it at 0 for a kind that uses `dice` or acts as a flag.
              * @default 0
              */
             value: number;
@@ -15548,10 +15842,35 @@ export interface components {
              *     A troll's regeneration has `delay_rounds` 3 and `per_round` 3, and a wight's energy drain has
              *     `levels` 1. The keys differ by tag. Empty when the SRD gives no numbers.
              *
-             *     A `regeneration` ability's params become an effect when an encounter starts, through
-             *     `regeneration_definition`. Constructing the ability raises
-             *     `pydantic.ValidationError` when the params can't build that effect, such as a `per_round` of `"three"` or a
-             *     `revive` of `"lots"`, which isn't a dice expression.
+             *     Constructing the ability raises `pydantic.ValidationError` when a param that play reads has a value play can't
+             *     use, so `model_validate` refuses an adventure, a content pack, or a save that contains such a monster. A whole
+             *     number is checked with `int()`, as play reads it, so `"90"` and `true` pass. A flag is read by its meaning:
+             *     `true`, `1`, and `"true"` in any letter case are true, `false`, `0`, and `"false"` in any letter case are false,
+             *     and any other value is refused. The checked params, by tag:
+             *
+             *     - `breath_weapon`: `damage` is `"current_hp"` or a dice expression, such as a hellhound's `"3d6"`, unless
+             *       `outcome` is `"death"`, as the sea dragon's is. `per_round_chance_in_six`, `uses_per_day`, and `length_feet`
+             *       are whole numbers. Unless `targeting` is `"single"`, the param that sizes the area for its `shape` is a
+             *       whole number: `radius_feet` for a `"sphere"`, `side_feet` for a `"cube"`, and `length_feet` for a
+             *       `"cone"`, which is also the shape when `shape` is absent. For any other shape, it's the first of
+             *       `length_feet`, `side_feet`, and `diameter_feet` that the params have.
+             *     - `energy_drain`: `levels` is a whole number of at least 1, and `xp_policy` is `"halfway"` or
+             *       `"level_minimum"`.
+             *     - `paralysis`: `unit` is a `TimeUnit` value, `duration` is a dice expression,
+             *       `unaffected` is a list or a string, and `attacks_others` is a flag.
+             *     - `poison`: `save_modifier` is a whole number. When `onset_unit` is given, it's a `TimeUnit` value, and
+             *       exactly one of `onset_amount`, a whole number, and `onset_dice`, a dice expression, goes with it.
+             *     - `disease`: `kind` isn't empty.
+             *     - `regeneration`: the params build an effect through
+             *       `regeneration_definition`, so `per_round` and
+             *       `delay_rounds` are whole numbers of at least 0, `revive` is a dice expression, and `while_alive` is a flag.
+             *       `blocked_by` is a list of elements or one element as a string.
+             *     - `surprise`: `meets_gaze` is a flag, unless the ability is `manual`, which a battle never reads.
+             *
+             *     A hit with a `paralysis`, `poison`, `disease`, or `energy_drain` effect uses the first ability with that tag that
+             *     isn't `manual` and whose `vector` is `"touch"` or absent, and a battle reads no other ability with those tags.
+             *     The check covers each ability that a hit can use, so it skips one that's `manual` or has another vector. Any
+             *     key the list leaves out, and every key of a tag the list leaves out, can have any value.
              * @default {}
              */
             params: {
@@ -15572,7 +15891,7 @@ export interface components {
         MonsterAttack: {
             /**
              * Count
-             * @description How many of this attack the monster makes in a round.
+             * @description How many of this attack the monster makes in a round, from 1 to 100. A battle resolves each one in turn.
              * @default 1
              */
             count: number;
@@ -15878,7 +16197,8 @@ export interface components {
         MonsterHitDice: {
             /**
              * Count
-             * @description How many dice are rolled. 0 for a creature whose hit points are fixed.
+             * @description How many dice are rolled, at most 100. 0 for a creature whose hit points are fixed. Spawning the monster rolls
+             *     each die, so the bound keeps a bundled monster from making a spawn run without end.
              * @default 0
              */
             count: number;
@@ -18542,6 +18862,36 @@ export interface components {
              */
             features_here: string[];
             /**
+             * Search Rejections
+             * @description Why the session would refuse a `Search` of the party's cell now, for each party
+             *     member and each kind of search, keyed by `MemberView.id` and then by the
+             *     `Search.kind` value: `"secret_doors"`, `"room_traps"`, and `"construction"`.
+             *
+             *     Read it to leave a member out of your search menu for a kind, or to show the reason. Each value is a tuple of
+             *     `Rejection` models with the `code` and `params` that a `Search` of that kind
+             *     by that member gets, from the same check the command makes. An empty tuple means that the session accepts it.
+             *     The codes you'll meet are these:
+             *
+             *     - `exploration.search.already_tried`, for a member who has searched this cell for this kind before. Each member
+             *       searches a cell once for each kind. The refusal lifts on another cell, and a member's `"room_traps"` search of
+             *       a cell comes back when the party discovers a secret door on one of the cell's sides.
+             *     - `session.command.member_incapacitated`, for a member who is dead, paralysed, petrified, or asleep.
+             *     - `exploration.action.requires_light`, for a member who can't see: the party has no light, and the member has no
+             *       infravision or a darkness effect stops it.
+             *
+             *     The check doesn't read what the cell hides, so a member's entry shows only that the member has searched here,
+             *     never whether the search found anything or whether there was anything to find. The map has an entry for every
+             *     party member, the dead included, and every kind while the session is in the `exploring` mode, and it's empty in
+             *     every other mode, because the session refuses every `Search` there with `session.command.wrong_mode`. A
+             *     `PlayerView` that osrlib 2.13.0 or earlier built validates with this map empty.
+             * @default {}
+             */
+            search_rejections: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["Rejection"][];
+                };
+            };
+            /**
              * Piles
              * @description The dropped piles the party knows about, keyed by the cell reference
              *     `cell_ref` returns. A pile in a cell the party has
@@ -19555,6 +19905,13 @@ export interface components {
              *     left each group at the encounter's starting distance, so
              *     `load_game` moves every group that hasn't fled to `gap_feet`, and
              *     the next round counts every group able and willing to pursue as a pursuer.
+             *
+             *     This field records the latest round. The player view's
+             *     `EncounterGroupView.pursuing` gives the answer
+             *     for the next round, from the check that round runs. The two can differ: after a referee's
+             *     `AdvanceTime` ends the condition that stopped a group
+             *     pursuing, this list leaves the group out while its flag is true, and in a restored chase this
+             *     field is None while the flags are set.
              */
             pursuer_ids?: string[] | null;
         };
@@ -20826,7 +21183,7 @@ export interface components {
          *     - Item declarations: `battle.declaration.item_unusable`,
          *       `battle.declaration.unknown_group`, `battle.declaration.no_target`,
          *       `items.use.not_usable`, `items.device.inert`, `items.scroll.spent`,
-         *       `items.scroll.wrong_caster`, `items.scroll.no_such_spell`,
+         *       `items.scroll.wrong_caster`, `items.scroll.no_such_spell`, `items.scroll.unknown_spell`,
          *       `exploration.action.requires_light`, and `combat.attack.out_of_reach`. A staff's
          *       strike for a charge is a melee attack, so it also gets
          *       `battle.declaration.not_in_front_rank` when the member won't stand in the group's
@@ -22790,6 +23147,43 @@ export interface components {
              *     They include damage dice, per-level scaling, which creatures are eligible, how long after death
              *     a spell can revive, and area sizes. The keys differ by spell and by kind, so read them for the
              *     mode you have rather than expecting a fixed set.
+             *
+             *     Constructing the `SpellTemplate` raises `pydantic.ValidationError` when a
+             *     param that play reads has a value play can't use, so `model_validate` refuses an adventure or a save whose
+             *     spell has one. A whole number is checked with `int()`, as play reads it, so `"3"` and `true` pass. A flag is
+             *     read by its meaning: `true`, `1`, and `"true"` in any letter case are true, and `false`, `0`, and `"false"` in
+             *     any letter case are false, and any other value is refused. A dice expression is checked with
+             *     `parse`. The checked params of an automated mode, by kind:
+             *
+             *     - Every kind: `excludes_undead`, `undead_only`, `person_gate`, `arcane_caster_only`, `hd_bonus_required`,
+             *       `excludes_hd_4_plus`, and `includes_caster` are flags. With `hd_bonus_required`, `hd_count` is a whole
+             *       number.
+             *     - `damage`: `destructive` and `touch_attack` are flags. With `missiles_base` or `touch_attack`, `dice` is
+             *       required and can't roll below 0, because each roll is dealt as damage. Otherwise `dice_per_level` is a dice
+             *       expression, or `dice` is required when there's no `dice_per_level`.
+             *     - `heal`: `dice` is required and can't roll below 0.
+             *     - `cure`: `magical_fear_save` is a `SaveCategory` value, and with it
+             *       `save_bonus_per_level` is a whole number. `revives_poison_dead` is a flag, and with it
+             *       `revive_window_rounds` is a whole number.
+             *     - `condition`, `modifiers`, and `attach_only`: `permanent` and `indefinite` are flags. With `duration_dice` or
+             *       `duration_amount`, `duration_unit` is required and is a `TimeUnit` value,
+             *       `duration_dice` is a dice expression, and `duration_amount` is a whole number. `expiry` is a name that
+             *       `EffectDefinition.expiry` accepts, and `effect_kind` isn't
+             *       empty. With `escape_dice`, `escape_unit` is required and is a `TimeUnit` value, and
+             *       `augmented_strength_rounds` and `giant_strength_rounds`, when given, are whole numbers. A creature of a
+             *       strength tier whose rounds the params leave out escapes as a creature of normal strength. `images_dice` is a dice
+             *       expression. The params the cast copies onto the effect it attaches are checked as
+             *       `EffectDefinition.params` lists, for an effect whose kind is
+             *       the `effect_kind` param, or the spell's id when there's none.
+             *     - `kill`: `permanent` and `destroy_equipment` are flags.
+             *     - `dispel`: `survival_pct_per_level` is a whole number.
+             *     - `restore_life`: `days_per_level_above` and `weakness_days` are whole numbers.
+             *     - A missile mode, whose targeting is `up_to_n` and whose params have `missiles_base`: `missiles_base`,
+             *       `missiles_step`, and `missiles_per_levels` are whole numbers, and `missiles_per_levels` isn't 0, because
+             *       the missile count divides by it. This is checked on a manual mode too, because
+             *       `validate_cast` counts a manual mode's missiles.
+             *
+             *     Any other key can have any value, and casting reads nothing else from a manual mode.
              * @default {}
              */
             params: {
@@ -23131,7 +23525,8 @@ export interface components {
          *     effects a cast leaves on the ledger. Both refer to the template by id.
          *
          *     Constructing one raises `pydantic.ValidationError` when two modes of the same form have the
-         *     same key.
+         *     same key, or when a param of a mode's effect has a value play can't use, as
+         *     `SpellEffect.params` describes.
          */
         SpellTemplate: {
             /**
@@ -24251,8 +24646,8 @@ export interface components {
              *     `TravelToTown` each advance the clock by this many turns,
              *     so on the way to a distant dungeon and back, light sources burn down and the session uses up the
              *     party's rations at each day boundary. A trip to a dungeon with no entry here, or with 0, takes no
-             *     time. Each value is 0 or more, and the model raises `ValueError` when you construct it with a
-             *     negative one. Every key has to be the id of a dungeon in this adventure, and
+             *     time. Each value is from 0 to 4,032, which is 28 days, and the model raises `ValueError` when you
+             *     construct it with a value outside that range. Every key has to be the id of a dungeon in this adventure, and
              *     `validate_adventure` reports one that isn't.
              *
              *     You pass a dict, and the town stores a read-only `FrozenMap` of
@@ -24493,7 +24888,8 @@ export interface components {
             condition_duration_unit?: components["schemas"]["TimeUnit"] | null;
             /**
              * Fall Feet
-             * @description How far the victim falls, in feet, or `null` for a trap with no fall, like a pit's depth. The
+             * @description How far the victim falls, in feet, or `null` for a trap with no fall, like a pit's depth, at most 9,999 feet,
+             *     the longest fall the dice can roll. The
              *     fall deals 1d6 damage for each full 10 feet, the OSE SRD's falling rule, as
              *     `falling_damage` rolls it. That damage is separate from
              *     `damage_dice`, and a `"half"` save halves it too.
@@ -24843,9 +25239,10 @@ export interface components {
             extra_gp: number;
             /**
              * Multiplier
-             * @description How many times to generate every listed letter, as with a noble's `V × 3`.
+             * @description How many times to generate every listed letter, as with a noble's `V × 3`, from 1 to 100.
              *
-             *     1 unless the SRD prints a multiplier.
+             *     1 unless the SRD prints a multiplier. Spawning the monster generates its treasure this many times, so the bound
+             *     keeps a bundled monster from making a spawn run without end.
              * @default 1
              */
             multiplier: number;
@@ -25636,8 +26033,11 @@ export interface components {
          *       id, and `items.use.target_cannot_drink` when it's the id of a member who is dead or
          *       turned to stone. A member who is asleep or paralysed can be given a potion to drink.
          *     - Scrolls: `exploration.action.requires_light` (reading needs light, and
-         *       infravision isn't enough), `items.scroll.spent`, `items.scroll.wrong_caster`, and
-         *       `items.scroll.no_such_spell`, in that order, so a member who can't read the scroll
+         *       infravision isn't enough), `items.scroll.spent`, `items.scroll.wrong_caster`,
+         *       `items.scroll.no_such_spell`, and `items.scroll.unknown_spell` (the session's spell
+         *       catalog doesn't have the spell, or no built-in class casts it, so it has no
+         *       `minimum_caster_level` to resolve at), in
+         *       that order, so a member who can't read the scroll
          *       gets `items.scroll.wrong_caster` whatever `spell_id` names. A read also gets the checks of a cast, at the
          *       scroll's level: `magic.cast.unknown_target` (a target that isn't a party member and
          *       isn't a living creature in a group of the open encounter that hasn't fled, or a cell
@@ -27118,7 +27518,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -27227,7 +27627,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -27334,7 +27734,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -27445,7 +27845,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -27552,7 +27952,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -27677,7 +28077,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -27784,7 +28184,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -27897,7 +28297,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -28004,7 +28404,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -28117,7 +28517,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -28224,7 +28624,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -28333,7 +28733,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -28442,7 +28842,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -28549,7 +28949,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -28662,7 +29062,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -28769,7 +29169,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -28863,7 +29263,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -29017,7 +29417,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -29181,7 +29581,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -29345,7 +29745,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -29508,7 +29908,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -29671,7 +30071,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -29835,7 +30235,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -30008,7 +30408,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -30125,7 +30525,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -30248,7 +30648,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -30417,7 +30817,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -30536,7 +30936,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -30712,7 +31112,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -30855,7 +31255,7 @@ export interface operations {
             };
             /**
              * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again.
-             *     - `content_invalid`: The body isn't a valid character document, osrlib refuses the character or cannot compute derived stats (such as an unknown item id), `stat_modifiers` is non-empty, a condition has an `effect_id`, `max_hp` exceeds 2^63 - 1, or `name` contains a control character. Check `detail` and fix the document.
+             *     - `content_invalid`: The body isn't a valid character document, osrlib refuses the character (such as a magic item id osrlib doesn't have, or a custom class ability param that play can't read, like a `chance_in_six` of `"two"`), `stat_modifiers` is non-empty, a condition has an `effect_id`, `max_hp` exceeds 2^63 - 1, or `name` contains a control character. Check `detail` and fix the document.
              *     - `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.
              */
             422: {
@@ -30889,7 +31289,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -31016,7 +31416,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -31104,7 +31504,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -31213,7 +31613,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -31336,7 +31736,7 @@ export interface operations {
             };
             /**
              * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again.
-             *     - `content_invalid`: osrlib refuses the document: the envelope is malformed, `payload` fails osrlib's `Adventure` schema, a monster, item, area, or quest reference is unknown, a gameplay constraint fails (such as a treasure type letter outside `A` to `V`), or the adventure's `name` contains a control character. Check `detail` and fix the document.
+             *     - `content_invalid`: osrlib refuses the document: the envelope is malformed, `payload` fails osrlib's `Adventure` schema, a monster, item, area, or quest reference is unknown, a gameplay constraint fails (such as a treasure type letter outside `A` to `V`), a monster ability or spell effect param is one that play can't use (such as a `breath_weapon` `damage` of `"lots"` or a flag of `"yes"`), a number is past its limit (such as a trap's `fall_feet` above 9,999), or the adventure's `name` contains a control character. Check `detail` and fix the document.
              *     - `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.
              */
             422: {
@@ -31370,7 +31770,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -31535,7 +31935,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -31652,7 +32052,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -31750,7 +32150,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -31869,7 +32269,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -31980,7 +32380,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -32155,7 +32555,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -32272,7 +32672,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -32360,7 +32760,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -32504,7 +32904,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -32611,7 +33011,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -32802,7 +33202,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -32984,7 +33384,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -33114,7 +33514,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -33239,7 +33639,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -33364,7 +33764,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -33494,7 +33894,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -33641,7 +34041,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -33807,7 +34207,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -33928,7 +34328,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -34059,7 +34459,7 @@ export interface operations {
             };
             /**
              * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again.
-             *     - `content_invalid`: osrlib can't load the save document, the embedded adventure fails osrlib's checks (such as unknown monster, item, area, or quest references or a treasure type letter outside `A` to `V`), the adventure's `name` contains a control character, or `clock.rounds` exceeds 2^63 - 1. Check `detail` and fix the document.
+             *     - `content_invalid`: osrlib can't load the save document, the embedded adventure fails osrlib's checks (such as unknown monster, item, area, or quest references or a treasure type letter outside `A` to `V`), the saved state is one that play can't use (such as an effect param that play can't read, an unknown magic item id, a malformed map key, a party member without an id, or a `provisions_day` that isn't the day of `clock_rounds`), the adventure's `name` contains a control character, or `clock.rounds` exceeds 2^63 - 1. Check `detail` and fix the document.
              *     - `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.
              */
             422: {
@@ -34093,7 +34493,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -34210,7 +34610,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -34298,7 +34698,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -34442,7 +34842,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -34611,7 +35011,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */
@@ -34738,7 +35138,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second in the `Retry-After` header and retry. */
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
             503: {
                 headers: {
                     /** @description Whole seconds to wait before retrying: `1`. */

@@ -220,6 +220,16 @@ describe('rejections', () => {
     ],
     ['items.scroll.no_such_spell', { spell: 'sleep' }, "That scroll doesn't contain Sleep."],
     [
+      'items.scroll.unknown_spell',
+      { item: 'magic-item-0001', character: 'character-0003' },
+      "No one can cast the spell on a potion, so Wren can't read it.",
+    ],
+    [
+      'items.scroll.unknown_spell',
+      { item: 'magic-item-0001' },
+      "No one can cast the spell on a potion, so it can't be read.",
+    ],
+    [
       'town.healing.no_effect',
       { item: 'cure_disease', character: 'character-0001' },
       "Brenna doesn't need cure disease right now.",
@@ -1054,6 +1064,80 @@ describe('trap events', () => {
     );
     expect(safe?.text).toBe("The trap doesn't go off.");
   });
+
+  it('names a sprung room trap by its area only when the view names it, and never reads an authored id', () => {
+    const named = emptyContext();
+    named.members['character-0001'] = { name: 'Brenna' };
+    named.areas['hollow:1:pit_room'] = 'The sunken hall';
+    const sprung = (fields: Record<string, unknown>) => {
+      const line = describeEvent(
+        {
+          event_type: 'trap',
+          code: 'exploration.trap.sprung',
+          visibility: 'player',
+          character_id: 'character-0001',
+          direction: null,
+          ...fields,
+        } as never,
+        named,
+      );
+      return [line.text, line.detail, line.refereeDetail];
+    };
+    expect(sprung({ trap_ref: 'hollow:1:pit_room', feature_id: null })).toEqual([
+      'A trap springs on Brenna.',
+      'Trap: The sunken hall.',
+      undefined,
+    ]);
+    // An area the view doesn't name has no line.
+    expect(sprung({ trap_ref: 'hollow:1:lich_crypt', feature_id: null })).toEqual([
+      'A trap springs on Brenna.',
+      undefined,
+      undefined,
+    ]);
+    // A treasure trap has no name in the context, so it has no line, with or without the reference.
+    for (const trap_ref of ['hollow:1:iron_chest', undefined]) {
+      expect(sprung({ trap_ref, feature_id: 'feature:3f2a' })).toEqual([
+        'A trap springs on Brenna.',
+        undefined,
+        undefined,
+      ]);
+    }
+    // An event stored before osrlib 2.12 has no feature_id, and reads by its area's name when the view has one.
+    expect(sprung({ trap_ref: 'hollow:1:pit_room' })).toEqual([
+      'A trap springs on Brenna.',
+      'Trap: The sunken hall.',
+      undefined,
+    ]);
+    expect(sprung({ trap_ref: 'hollow:1:iron_chest' })).toEqual([
+      'A trap springs on Brenna.',
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('words a room trap a search found without naming an area the party has not entered', () => {
+    const named = emptyContext();
+    named.members['character-0001'] = { name: 'Brenna' };
+    named.areas['relic_vault'] = 'Relic vault';
+    const found = (reference: string) =>
+      describeEvent(
+        {
+          event_type: 'search_completed',
+          code: 'exploration.search.found',
+          visibility: 'player',
+          character_id: 'character-0001',
+          kind: 'room_traps',
+          found: [reference],
+        } as never,
+        named,
+      ).text;
+    expect(found('room_trap:lich_crypt:north')).toContain('finds a trap beyond the north door');
+    expect(found('room_trap:lich_crypt:north')).not.toMatch(/lich/i);
+    expect(found('room_trap:relic_vault:north')).toContain(
+      'finds a trap in Relic vault beyond the north door',
+    );
+    expect(found('room_trap:lich_crypt')).toMatch(/finds a trap\.?$/);
+  });
 });
 
 describe('the event fields of osrlib 2.12, and the events stored before them', () => {
@@ -1174,13 +1258,16 @@ describe('the defeats that close an encounter (D-3)', () => {
     ];
     const player = redactForPlayers(run as unknown as GameEvent[], [], memberTest([])).events;
     expect(player.some((event) => 'xp' in event)).toBe(false);
-    expect(
-      describeEvents(player, emptyContext()).map((line) => [line.text, line.detail, line.amount]),
-    ).toEqual([
+    // A player's copy has no template, so the lines read by the names the player's context holds, which the server
+    // records for every monster a player's view showed.
+    const known = emptyContext();
+    for (const id of ['monster-0001', 'monster-0002', 'monster-0003'])
+      known.monsters[id] = { label: 'goblin', labelPlural: 'goblins', tableName: id };
+    expect(describeEvents(player, known).map((line) => [line.text, line.detail, line.amount])).toEqual([
       ['The party defeats 2 goblins.', undefined, undefined],
       ['The party drives off a goblin.', undefined, undefined],
     ]);
-    expect(describeEvent(player[0] as GameEvent, emptyContext()).detail).toBeUndefined();
+    expect(describeEvent(player[0] as GameEvent, known).detail).toBeUndefined();
     expect(describeEvents(run, emptyContext()).map((line) => line.text)).toEqual([
       'The party defeats 2 goblins, worth 10 experience points.',
       'The party drives off a goblin, worth 5 experience points.',

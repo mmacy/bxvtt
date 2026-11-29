@@ -13,6 +13,7 @@ import {
   useTableSettings,
   useTableUi,
   useTableUser,
+  type ProblemMessage,
 } from '@/app';
 import {
   Badge,
@@ -24,6 +25,7 @@ import {
   DropdownMenu,
   EmptyState,
   Field,
+  FullMessage,
   Icon,
   IconButton,
   ModeBadge,
@@ -296,6 +298,8 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
   const [saveFirst, setSaveFirst] = useState(true);
   const [deleting, setDeleting] = useState<SaveEntry | null>(null);
   const [filter, setFilter] = useState<'all' | 'named'>('all');
+  // Why the last restore failed, shown above the list until the next attempt or until the dialog closes.
+  const [restoreProblem, setRestoreProblem] = useState<ProblemMessage | null>(null);
 
   const names = useMemo(() => new Map(members.map((m) => [m.user_id, m.name])), [members]);
   const shown = (saves ?? []).filter((s) => filter === 'all' || !s.autosave);
@@ -322,6 +326,7 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
   const restore = async () => {
     const save = restoring;
     if (!save) return;
+    setRestoreProblem(null);
     if (saveFirst && game && !game.ended) {
       const before = await run(
         () => getApi().createSave(tableId, `Before restoring ${saveTitle(save)}`.slice(0, LIMITS.saveLabel)),
@@ -333,10 +338,13 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
     }
     const result = await run(() => getApi().restoreSave(tableId, save.id), {
       errorTitle: "Couldn't restore the save",
+      display: 'inline',
     });
     if (result.ok) {
       setRestoring(null);
       onOpenChange(false);
+    } else {
+      setRestoreProblem(result.problem);
     }
   };
 
@@ -359,7 +367,10 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
     <>
       <Dialog
         open={open}
-        onOpenChange={onOpenChange}
+        onOpenChange={(next) => {
+          if (!next) setRestoreProblem(null);
+          onOpenChange(next);
+        }}
         title={game ? 'Saves' : 'Continue from a save'}
         description={
           game
@@ -430,6 +441,15 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
               }
             >
               {error}
+            </Banner>
+          )}
+
+          {restoreProblem && (
+            <Banner tone="danger" title="Couldn't restore the save">
+              <p className={styles.bannerLine}>{restoreProblem.detail}</p>
+              {restoreProblem.engineDetail !== undefined && (
+                <FullMessage message={restoreProblem.engineDetail} />
+              )}
             </Banner>
           )}
 

@@ -90,7 +90,7 @@ Select any character in the **Party** tab to open their character sheet in a sid
 
 ### Prepare, learn, and cast spells
 
-The **Spells** tab lists **Memorized spells** first. A **Slots** row shows each spell level's slots and how many are filled, such as **1st level 1 of 2**. Each memorized spell has a card with its level, range, and duration, a **×2** badge when more than one copy is memorized, an **About** button for its full description, and a **Cast** button. A character with slots but nothing memorized shows **No spells memorized**, and a caster without slots yet, such as a 1st-level cleric, shows **No spell slots yet**. When a caster has nothing memorized, the reason that **Cast** gives says to rest for a night first only if the caster needs sleep before preparing, and otherwise says to prepare spells from this tab.
+The **Spells** tab lists **Memorized spells** first. A **Slots** row shows each spell level's slots and how many are filled, such as **1st level 1 of 2**. Each memorized spell has a card with its level, range, and duration (a reversed copy shows the reverse's range, which can differ from the spell's, and **About** lists both ranges when they differ), a **×2** badge when more than one copy is memorized, an **About** button for its full description, and a **Cast** button. A character with slots but nothing memorized shows **No spells memorized**, and a caster without slots yet, such as a 1st-level cleric, shows **No spell slots yet**. When a caster has nothing memorized, the reason that **Cast** gives says to rest for a night first only if the caster needs sleep before preparing, and otherwise says to prepare spells from this tab.
 
 To prepare spells:
 

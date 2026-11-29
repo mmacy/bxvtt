@@ -135,9 +135,11 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
       case 'monster_defeated': {
         const monsterId = str(event, 'monster_id') ?? '';
         const how = str(event, 'outcome') ?? 'slain';
-        const template = str(event, 'template_id') ?? '';
+        const template = str(event, 'template_id') ?? undefined;
         const known = learned.monsters[monsterId];
-        const label = known?.label ?? prettifyId(template).toLowerCase();
+        // A player's copy has no template, so a monster the player's names don't cover reads as "monster".
+        const label =
+          known?.label ?? (template === undefined ? 'monster' : prettifyId(template).toLowerCase());
         // By label, so a named individual such as Gashnak One-Ear stays apart from the goblins he leads.
         const key = `${label}:${how}`;
         const entry = defeated.get(key) ?? {

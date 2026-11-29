@@ -68,6 +68,16 @@ export type {
 export { usePlayerTextContext, useTextContext } from './text';
 export { cachesNotEmptied, cachesToTake, partyHere, rolledTreasureNumbers, treasureRowText } from './here';
 export type { Cell, Here, HereFeature } from './here';
+export {
+  chosenUsage,
+  memberMissileCount,
+  needsTarget,
+  scrollMissileCount,
+  spellUsages,
+  targetPlan,
+  usageOptions,
+} from './spellUsages';
+export type { TargetPlan } from './spellUsages';
 export { itemStackPhrase, itemStackPhrases, pileContents, pileContentsSentence } from './items';
 export type { ItemStack } from './items';
 export * from './rules';

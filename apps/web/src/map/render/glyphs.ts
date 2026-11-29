@@ -62,6 +62,7 @@ export function drawDoor(ctx: Ctx2D, edge: MapEdge, s: GlyphStyle): void {
       ctx.fillRect(OPEN_FROM, -thick / 2, length, thick);
     }
     ctx.restore();
+    drawDoorTrap(ctx, edge, door, s);
     return;
   }
 
@@ -157,6 +158,26 @@ export function drawDoor(ctx: Ctx2D, edge: MapEdge, s: GlyphStyle): void {
       { color: theme.floor.color, width: Math.max(2, s.scale * 0.05) },
     );
   }
+  ctx.restore();
+  drawDoorTrap(ctx, edge, door, s);
+}
+
+/** Where along a door's edge the trap mark sits: past the keyhole at 0.5 and before the jamb at `OPEN_TO`. */
+const DOOR_TRAP_AT = 0.66;
+/** The trap mark's size on a door, in cells. */
+const DOOR_TRAP_SIZE = 0.26;
+
+/**
+ * The trap the party knows a door belongs to: the triangle a treasure's trap uses, filled for a trap found and
+ * crossed for one sprung. It sits on the door's line, because the view doesn't say which side is trapped, and it
+ * stays upright on every edge, so it draws in world coordinates after the leaf.
+ */
+function drawDoorTrap(ctx: Ctx2D, edge: MapEdge, door: NonNullable<MapEdge['door']>, s: GlyphStyle): void {
+  if (door.trap === null) return;
+  const cx = edge.side === 'north' ? edge.x + DOOR_TRAP_AT : edge.x;
+  const cy = edge.side === 'north' ? edge.y : edge.y + DOOR_TRAP_AT;
+  ctx.save();
+  trapBadge(ctx, cx, cy, DOOR_TRAP_SIZE, door.trap, s);
   ctx.restore();
 }
 

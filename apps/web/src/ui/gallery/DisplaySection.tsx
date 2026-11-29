@@ -6,6 +6,7 @@ import { DataTable, type DataColumn } from '../components/DataTable';
 import { Divider } from '../components/Divider';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { Banner, EmptyState, ProgressBar, Skeleton } from '../components/Feedback';
+import { FullMessage } from '../components/FullMessage';
 import { List, ListItem } from '../components/List';
 import { ResizablePanels } from '../components/ResizablePanels';
 import { SectionLabel } from '../components/SectionLabel';
@@ -141,6 +142,13 @@ export function DisplaySection() {
           <Banner tone="danger" title="bxapi refused the round" onDismiss={() => {}}>
             Wren can&apos;t attack the ogre in melee because she isn&apos;t in the front rank. Change her
             declaration and resolve the round again.
+          </Banner>
+          <Banner tone="danger" title="Couldn't restore the save">
+            The game service can&apos;t load this save. Restore another save, or ask the server host to check
+            that the game service is up to date.
+            <FullMessage
+              message={'save document failed validation: 1 validation error for Save\nadventure.name'}
+            />
           </Banner>
           <Banner tone="referee" title="Only referees see this">
             The ogre in room 14 is asleep. A successful listen check hears it snore.

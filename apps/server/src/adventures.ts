@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import { z } from 'zod';
 import type { AdventureInfo, AdventureListing, AdventureValidation, User } from '@bxvtt/shared/protocol';
 import { AdventureDocument, LIMITS } from '@bxvtt/shared/protocol';
-import { BxapiProblem, callBxapi } from './bxapi';
+import { BxapiProblem, REFUSED_DOCUMENT, callBxapi, callBxapiWithDocument, engineDetail } from './bxapi';
 import type { Context } from './context';
 import { json, str } from './db';
 import { ApiError, notFound, parseBody } from './errors';
@@ -99,8 +99,9 @@ export class AdventureCatalog {
       );
       if (known !== undefined && !forceUpload)
         return { bxapiId: str(known, 'adventure_id'), info: sample.info };
-      const info = await callBxapi(() =>
-        this.ctx.bxapi.request<AdventureInfo>('POST', '/v1/adventures', { rawBody: sample.text }),
+      const info = await callBxapiWithDocument(
+        () => this.ctx.bxapi.request<AdventureInfo>('POST', '/v1/adventures', { rawBody: sample.text }),
+        REFUSED_DOCUMENT.serverAdventure,
       );
       this.ctx.db.run(
         `INSERT OR REPLACE INTO samples (file_name, content_hash, adventure_id, info_json, uploaded_at)
@@ -133,8 +134,17 @@ export class AdventureCatalog {
    *
    * @param document - The document.
    */
-  validate(document: unknown): Promise<AdventureValidation> {
-    return callBxapi(() => this.ctx.bxapi.post<AdventureValidation>('/v1/adventures/validate', document));
+  async validate(document: unknown): Promise<AdventureValidation> {
+    const result = await callBxapi(() =>
+      this.ctx.bxapi.post<AdventureValidation>('/v1/adventures/validate', document),
+    );
+    if (result.valid || result.code !== 'content_invalid') return result;
+    return {
+      valid: false,
+      code: result.code,
+      detail: REFUSED_DOCUMENT.adventureFile,
+      engine_detail: engineDetail(result.detail),
+    };
   }
 
   /**
@@ -152,7 +162,10 @@ export class AdventureCatalog {
         `This table already has ${count} uploaded adventures, which is the limit. Delete an uploaded adventure first.`,
       );
     }
-    const info = await callBxapi(() => this.ctx.bxapi.post<AdventureInfo>('/v1/adventures', document));
+    const info = await callBxapiWithDocument(
+      () => this.ctx.bxapi.post<AdventureInfo>('/v1/adventures', document),
+      REFUSED_DOCUMENT.adventureFile,
+    );
     const uploadedAt = now();
     this.ctx.db.run(
       'INSERT INTO adventures (id, table_id, info_json, uploaded_by, uploaded_at) VALUES (?, ?, ?, ?, ?)',
@@ -280,7 +293,7 @@ export class AdventureCatalog {
     const result = await this.validate(document);
     if (!result.valid) {
       this.ctx.log.warn(
-        { file: path, code: result.code, detail: result.detail },
+        { file: path, code: result.code, detail: result.engine_detail ?? result.detail },
         'sample adventure is invalid; skipped',
       );
       return null;

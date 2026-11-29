@@ -10,6 +10,7 @@
  */
 import { expect, sdkClient, test } from './support/fixtures';
 import { BELL_MARKERS, SAMPLE_REFEREE_NOTES, STRUCTURAL_MARKERS, findLeaks } from './support/privacy';
+import { lightTorch } from './support/map';
 import { searchFor } from './support/party-actions';
 import { clickMapOffset, openRefereeSection } from './support/referee';
 import { openTable, placeParty, send, setupTable, waitForGame } from './support/table';
@@ -86,6 +87,14 @@ test('a player receives no referee data through a whole game of The Drowned Bell
     const now = await openRefereeSection(ruth.page, 'now');
     await expect(now.getByRole('region', { name: 'Referee notes' }).first()).toContainText(CHAPEL_NOTE);
     await expect(sam.page.getByText(CHAPEL_NOTE)).toHaveCount(0);
+    // The game refuses a search in the dark, and the Search menu leaves the entry unavailable. This party has torches
+    // and no tinder box, so the referee gives Flarg one and Flarg lights a torch.
+    await send(ruth.client, tableId, {
+      command_type: 'grant_item',
+      character_id: 'character-0001',
+      item_id: 'tinder_box',
+    });
+    await lightTorch(sam.page);
     await searchFor(sam.page);
 
     // Placing the party starts no encounter, so it walks the last step into the guardroom.

@@ -28,8 +28,29 @@ const DEFENDER_FIELDS = ['defender_ac', 'required', 'natural'] as const;
 const SAVE_FIELDS = ['roll', 'modifier', 'required'] as const;
 /** The fields a player's copy of a drained monster leaves out. */
 const DRAIN_FIELDS = ['new_level', 'hp_lost'] as const;
-/** The fields a player's copy of a monster's defeat leaves out: its experience value gives away its Hit Dice. */
-const DEFEAT_FIELDS = ['xp'] as const;
+/**
+ * The fields a player's copy of a monster's defeat leaves out: its experience value gives away its Hit Dice, and its
+ * template is what it really was, which the player view hides behind a label when the creature is disguised.
+ */
+const DEFEAT_FIELDS = ['xp', 'template_id'] as const;
+
+/**
+ * A player's copy of a treasure trap's event leaves out `trap_ref`, `<dungeon>:<level>:<feature id>`, because its
+ * last part is the authored ID that the `feature:` handle in `feature_id` stands in for. A room trap's `trap_ref`
+ * stays, because the text layer reads the area's name from it, and a player's text names an area only when the
+ * view does.
+ */
+const TREASURE_TRAP_FIELDS = ['trap_ref'] as const;
+
+/**
+ * A player's copy of a turning attempt leaves out `column` from each kind it lists: the turning table's column is
+ * set by the kind's Hit Dice. Nothing in the client reads it. `template_id` stays, because the text names a built-in
+ * kind by it and nothing else in a player's data says which kind a failed turning was read for.
+ */
+function withoutTurningColumns(event: Extract<GameEvent, { event_type: 'undead_turned' }>): GameEvent {
+  if (!event.types.some((entry) => 'column' in entry)) return event;
+  return { ...event, types: event.types.map(({ column: _column, ...entry }) => entry) };
+}
 
 /** A copy of an event without some fields, or the event itself when it has none of them. */
 function without(event: GameEvent, fields: readonly string[]): GameEvent {
@@ -58,6 +79,37 @@ function outcomeMessage(event: GameEvent): string {
       const outcome = event.code === 'combat.save.failed' ? 'fails' : 'passes';
       return `${event.target_id} ${outcome} a save versus ${event.category}.`;
     }
+    case 'damage_dealt':
+      return `${event.target_id} takes ${event.amount} damage${event.attacker_id ? ` from ${event.attacker_id}` : ''}.`;
+    case 'trap': {
+      // bxapi's lines for a trap name `trap_ref` in parentheses, so a copy without it reads without them.
+      const who = event.character_id ?? 'The party';
+      switch (event.code) {
+        case 'exploration.trap.sprung':
+          return `A trap springs${event.character_id ? ` on ${event.character_id}` : ''}!`;
+        case 'exploration.trap.safe':
+          return 'The known trap does not go off.';
+        case 'exploration.trap.found':
+          return `${who} finds a trap${event.direction ? ` beyond the ${event.direction} door` : ''}.`;
+        case 'exploration.trap.removed':
+          return `${who} removes the trap.`;
+        case 'exploration.trap.removal_failed':
+          return `${who} fails to remove the trap.`;
+        default:
+          return '';
+      }
+    }
+    case 'undead_turned': {
+      const outcome =
+        event.code === 'magic.turning.turned'
+          ? 'the undead are turned'
+          : event.code === 'magic.turning.destroyed'
+            ? 'undead are destroyed'
+            : 'the turning fails';
+      const pool =
+        event.hd_pool === null || event.hd_pool === undefined ? '' : `, ${event.hd_pool} HD affected`;
+      return `${event.caster_id} presents the holy symbol (rolled ${event.roll}${pool}): ${outcome}.`;
+    }
     case 'monster_defeated':
       // bxapi's line names the monster's true template, which would give away a disguise.
       return `${event.monster_id} is ${event.outcome}.`;
@@ -79,7 +131,11 @@ function outcomeMessage(event: GameEvent): string {
  *   armour class.
  * - A monster's saving throw has no `roll`, `modifier`, or `required`.
  * - A drained monster has no `new_level` or `hp_lost`, which would state its Hit Dice and hit points.
- * - A monster's defeat has no `xp`, which would state its Hit Dice. The party's award, `xp_awarded`, keeps it.
+ * - A monster's damage has no `rolls`, the dice behind the amount. The amount stays.
+ * - A turning attempt's kinds have no `column`, which the kind's Hit Dice set.
+ * - A treasure trap's event has no `trap_ref`, the authored ID of the trap.
+ * - A monster's defeat has no `xp`, which would state its Hit Dice, and no `template_id`, which would name a
+ *   disguised creature. The text reads the monster's name from the player's own names. The party's award, `xp_awarded`, keeps it.
  *
  * An automatic hit or save has no roll to hide, and the outcome code, the damage, and the hit or miss stay.
  *
@@ -100,6 +156,15 @@ export function redactEvent(event: GameEvent, isMember: IsMember): GameEvent {
       return isMember(event.target_id) ? event : without(event, SAVE_FIELDS);
     case 'level_drained':
       return isMember(event.target_id) ? event : without(event, DRAIN_FIELDS);
+    case 'damage_dealt':
+      // An empty list is how an event states damage that wasn't rolled, so the text layer reads it as no dice.
+      return event.attacker_id && !isMember(event.attacker_id) && event.rolls.length > 0
+        ? { ...event, rolls: [] }
+        : event;
+    case 'trap':
+      return typeof event.feature_id === 'string' ? without(event, TREASURE_TRAP_FIELDS) : event;
+    case 'undead_turned':
+      return withoutTurningColumns(event);
     case 'monster_defeated':
       return without(event, DEFEAT_FIELDS);
     default:

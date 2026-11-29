@@ -74,6 +74,7 @@ describe('Scene', () => {
       secret: null,
       discovered: null,
       gated: null,
+      trap: null,
     };
     const runs = new Scene(m).wallRuns.filter((r) => r.y1 === 0 && r.y2 === 0).map((r) => [r.x1, r.x2]);
     expect(runs).toEqual(
@@ -116,6 +117,34 @@ describe('Scene', () => {
     // Moving the party alone changes nothing static.
     const moved = { ...state, location: { ...state.location, position: [16, 14] as [number, number] } };
     expect(new Scene(fromRefereeView(level, moved, { dungeonId: 'vault' })).signature).toBe(before.signature);
+  });
+
+  it("redraws a door's cells when the trap on it is found and again when it springs", () => {
+    const withTrap = (trap: 'found' | 'sprung' | null) => {
+      const m = room();
+      const edge = m.edges.find((e) => e.key === '1,1:north');
+      if (!edge) throw new Error('no edge');
+      edge.kind = 'door';
+      edge.door = {
+        open: false,
+        wedged: false,
+        locked: null,
+        unlocked: null,
+        stuck: null,
+        secret: null,
+        discovered: null,
+        gated: null,
+        trap,
+      };
+      return new Scene(m);
+    };
+    const none = withTrap(null);
+    const found = withTrap('found');
+    const sprung = withTrap('sprung');
+    expect(new Set([none.signature, found.signature, sprung.signature]).size).toBe(3);
+    const cells = (a: Scene, b: Scene) => (changedCells(a, b) ?? []).map((c) => `${c.x},${c.y}`).sort();
+    expect(cells(none, found)).toEqual(['1,0', '1,1']);
+    expect(cells(found, sprung)).toEqual(['1,0', '1,1']);
   });
 
   it('groups consecutive values into runs', () => {

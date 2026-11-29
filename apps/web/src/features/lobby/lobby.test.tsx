@@ -1,4 +1,5 @@
 import type { AdventureListing, CreationRules, StartingRuleset, TableDetail } from '@bxvtt/shared/protocol';
+import { BxvttProblemError } from '@bxvtt/shared/client';
 import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetMyCharacters } from '@/app';
@@ -175,6 +176,40 @@ describe('LobbyPage', () => {
       adventure_id: 'sample:the-drowned-bell',
     });
     await waitFor(() => expect(store.getState().game?.mode).toBe('town'));
+  });
+
+  it('says who fixes an adventure the game service refuses, with its message under Full message', async () => {
+    const fake = createFakeApi();
+    fake.listAdventures.mockResolvedValue({ items: [bell] });
+    fake.listCharacters.mockResolvedValue({ items: [] });
+    const { api, user } = renderWithTable(<LobbyPage />, {
+      snapshot: fixtureSnapshot('lobby', 'referee'),
+      api: fake,
+    });
+    const sentence =
+      "The game service can't load this adventure, so the game can't start. Ask the server host to update bxvtt, or choose another adventure.";
+    const engine = 'adventure document payload failed validation: monsters.0.abilities.0.params';
+    api.startGame.mockRejectedValue(
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: 'Unprocessable Content',
+        status: 422,
+        code: 'content_invalid',
+        detail: sentence,
+        engine_detail: engine,
+      }),
+    );
+    await screen.findByRole('radio', { name: /The Drowned Bell/ });
+    await user.click(screen.getByRole('button', { name: 'Start game' }));
+    const banner = (await screen.findByText(sentence)).closest('[role="alert"]');
+    if (!(banner instanceof HTMLElement)) throw new Error('No banner holds the sentence.');
+    expect(banner).toHaveTextContent("The game service can't load this file");
+    const full = within(banner).getByRole('button', { name: 'Full message' });
+    expect(full).toHaveAttribute('aria-expanded', 'false');
+    expect(banner).not.toHaveTextContent(engine);
+    await user.click(full);
+    expect(full).toHaveAttribute('aria-expanded', 'true');
+    expect(banner).toHaveTextContent(engine);
   });
 
   it("says why the game can't start and why the leader can't move forward", async () => {

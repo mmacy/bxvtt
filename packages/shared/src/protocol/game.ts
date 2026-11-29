@@ -17,8 +17,12 @@ type BxapiEvent = CommandOutcome['events'][number];
  *   attack on a monster has no `defender_ac`, `required`, or `natural`.
  * - `saving_throw_rolled`: a monster's saving throw has no `roll`, `modifier`, or `required`.
  * - `level_drained`: a drained monster has no `new_level` or `hp_lost`.
- * - `monster_defeated`: has no `xp`, because a monster's experience value gives away its Hit Dice. The party's
- *   award, `xp_awarded`, keeps its amounts.
+ * - `monster_defeated`: has no `xp`, because a monster's experience value gives away its Hit Dice, and no
+ *   `template_id`, because it names what a disguised creature really was. The party's award, `xp_awarded`, keeps
+ *   its amounts.
+ * - `undead_turned`: each kind in `types` has no `column`, which the kind's Hit Dice set.
+ * - `damage_dealt`: a monster's damage has an empty `rolls`, so a player reads the amount and not the dice.
+ * - `trap`: a treasure trap's event has no `trap_ref`, the authored ID of the trap. `feature_id` stands in for it.
  *
  * A referee's copy has every field.
  */
@@ -28,8 +32,12 @@ export type GameEvent = BxapiEvent extends infer Event
     : Event extends { event_type: 'level_drained' }
       ? Omit<Event, 'new_level' | 'hp_lost'> & { new_level?: number; hp_lost?: number }
       : Event extends { event_type: 'monster_defeated' }
-        ? Omit<Event, 'xp'> & { xp?: number }
-        : Event
+        ? Omit<Event, 'xp' | 'template_id'> & { xp?: number; template_id?: string }
+        : Event extends { event_type: 'undead_turned'; types: ReadonlyArray<infer Kind> }
+          ? Omit<Event, 'types'> & { types: Array<Omit<Kind, 'column'> & { column?: string | null }> }
+          : Event extends { event_type: 'trap' }
+            ? Omit<Event, 'trap_ref'> & { trap_ref?: string }
+            : Event
   : never;
 
 /**

@@ -1,8 +1,9 @@
 /**
  * What the table has learned this session that the player view doesn't state: whether a door turned out to be
- * locked or stuck, what a listener heard at it, who already tried a lock, and what each member's light is. It comes from bxapi's events in the
- * feed and from the refusals of this user's own commands. This browser keeps it in session storage, so a reload
- * keeps it for as long as the tab is open.
+ * locked or stuck, what a listener heard at it, who failed to pick a lock, and what each member's light is. It
+ * words the lines a door's menu shows, and never decides who a menu offers, because bxapi's rejection maps say who
+ * it would refuse (`refusals.ts`). It comes from bxapi's events in the feed and from the refusals of this user's
+ * own commands. This browser keeps it in session storage, so a reload keeps it for as long as the tab is open.
  *
  * Every rule stays with bxapi. The lore only remembers what bxapi said.
  */
@@ -19,9 +20,7 @@ export interface DoorLore {
   stuck?: boolean;
   /** What the last listener heard beyond it. */
   heard?: 'noise' | 'silence';
-  /** The members who listened at it. */
-  listened?: string[];
-  /** The members whose lock pick failed. */
+  /** The members whose lock pick failed, for the line that says so. It never decides who a menu offers. */
   pickFailed?: string[];
 }
 
@@ -152,13 +151,11 @@ export function learnFromEvents(
       }
       case 'listened': {
         const direction = str(event, 'direction');
-        const member = str(event, 'character_id');
         const key = isDirection(direction) ? doorKeyAt(before, direction) : null;
         if (key === null) break;
         next = updateDoor(next, key, (door) => ({
           ...door,
           heard: event.code === 'exploration.listen.heard' ? 'noise' : 'silence',
-          listened: member ? addUnique(door.listened, member) : door.listened,
         }));
         break;
       }
@@ -228,10 +225,6 @@ export function learnFromRefusal(
             pickFailed: addUnique(door.pickFailed, member),
           }));
         break;
-      case 'exploration.listen.already_tried':
-        if (member)
-          next = updateDoor(next, key, (door) => ({ ...door, listened: addUnique(door.listened, member) }));
-        break;
       default:
         break;
     }
@@ -291,10 +284,9 @@ function readDoor(value: unknown): DoorLore | null {
     if (typeof record[flag] === 'boolean') door[flag] = record[flag];
   }
   if (record['heard'] === 'noise' || record['heard'] === 'silence') door.heard = record['heard'];
-  for (const list of ['listened', 'pickFailed'] as const) {
-    const items = record[list];
-    if (Array.isArray(items)) door[list] = items.filter((item): item is string => typeof item === 'string');
-  }
+  const failed = record['pickFailed'];
+  if (Array.isArray(failed))
+    door.pickFailed = failed.filter((item): item is string => typeof item === 'string');
   return door;
 }
 

@@ -1233,6 +1233,25 @@ export function areaName(
   return ctx.areas[id] ?? capitalizeFirst(prettifyId(id));
 }
 
+/**
+ * The name of an area when the context names it, and `undefined` otherwise. A player's context names only the areas
+ * the party has entered, so this never turns the authored ID of an unentered area into words, as {@link areaName}
+ * does.
+ */
+export function knownAreaName(
+  id: string | null | undefined,
+  ctx: TextContext,
+  dungeonId?: string | null,
+  level?: number | null,
+): string | undefined {
+  if (!id) return undefined;
+  if (dungeonId && level !== undefined && level !== null) {
+    const specific = ctx.areas[`${dungeonId}:${level}:${id}`];
+    if (specific) return specific;
+  }
+  return ctx.areas[id];
+}
+
 /** Name of a dungeon: its name when known, and otherwise the words of its ID, in lower case. */
 export function dungeonName(id: string | null | undefined, ctx: TextContext): string {
   if (!id) return 'the dungeon';

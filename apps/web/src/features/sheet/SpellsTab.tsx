@@ -2,6 +2,12 @@ import type { MemberView, PlayerView, SpellModeView } from '@bxvtt/shared/bxapi'
 import { capitalizeFirst, ordinal, spellFormName, type TextContext } from '@bxvtt/shared/text';
 import { useMemo, useRef, useState, type RefObject } from 'react';
 import {
+  chosenUsage,
+  memberMissileCount,
+  needsTarget,
+  spellUsages,
+  targetPlan,
+  usageOptions,
   useParty,
   usePartyLocation,
   usePlayerView,
@@ -24,11 +30,11 @@ import {
   RadioGroup,
   Skeleton,
 } from '@/ui';
-import { spellModeOptions, spellRangeText } from '../combat/model';
+import { spellRangeText } from '../combat/model';
 import { useMemberCommand } from './actions';
 import { spellDuration, spellRange } from './spellText';
 import { SpellProse, spellTexts } from './SpellProse';
-import { chosenTargets, needsTarget, SpellTargets, targetOptions, targetPlan } from './spellTargets';
+import { chosenTargets, SpellTargets, targetOptions } from './spellTargets';
 import { RuleLink } from './RuleLink';
 import type { SheetModel } from './model';
 import styles from './sheet.module.css';
@@ -50,6 +56,23 @@ function useSpellLevels(): SpellLevels {
   return usePlayerView()?.spell_levels ?? NO_LEVELS;
 }
 
+/** A spell's range texts by spell ID, as the view prints them. */
+type RangeTexts = PlayerView['spell_range_texts'];
+
+const NO_RANGES: RangeTexts = {};
+
+/**
+ * The view's range texts for a spell's normal form and its reverse, by spell ID. A view from osrlib 2.11.0 or
+ * earlier has none, and a card then reads the range from the spell's details.
+ */
+function useSpellRangeTexts(): { normal: RangeTexts; reversed: RangeTexts } {
+  const view = usePlayerView();
+  return {
+    normal: view?.spell_range_texts ?? NO_RANGES,
+    reversed: view?.reversed_spell_range_texts ?? NO_RANGES,
+  };
+}
+
 /** The text a spell's details show when they failed to load. */
 const DETAILS_FAILED = "This spell's details didn't load. Try again in a moment.";
 
@@ -57,22 +80,33 @@ const DETAILS_FAILED = "This spell's details didn't load. Try again in a moment.
 export function SpellDetailBody({ spellId }: { spellId: string }) {
   const entry = useSpellDetail(spellId);
   const levels = useSpellLevels();
+  const ranges = useSpellRangeTexts();
   if (entry.loading) return <Skeleton lines={4} />;
   if (!entry.data) return <p className={styles.detailProse}>{DETAILS_FAILED}</p>;
   const spell = entry.data;
+  const range = ranges.normal[spellId] ?? spellRangeText(spell);
+  // The reverse's range shows only when it differs, because the view repeats the spell's range for a reverse
+  // without one of its own.
+  const reversedRange = ranges.reversed[spellId];
   return (
     <div className={styles.detail}>
       <dl className={styles.detailFacts}>
         <dt>Level</dt>
         <dd>{ordinal(levels[spellId] ?? spell.level)}</dd>
         <dt>Range</dt>
-        <dd>{spellRangeText(spell)}</dd>
+        <dd>{range}</dd>
         <dt>Duration</dt>
         <dd>{spell.duration}</dd>
         {spell.reversed_form && (
           <>
             <dt>Reversed</dt>
             <dd>{spell.reversed_form.name}</dd>
+          </>
+        )}
+        {reversedRange !== undefined && reversedRange !== range && (
+          <>
+            <dt>Reversed range</dt>
+            <dd>{reversedRange}</dd>
           </>
         )}
       </dl>
@@ -104,18 +138,32 @@ function SpellCardName({ spellId, name }: { spellId: string; name: string }) {
 }
 
 /**
- * "1st level · Range: 120’ · 2 turns". The level comes from the view, and the range and duration join it once
- * the spell's details load.
+ * "1st level · Range: 120’ · 2 turns". The level and the range come from the view, with the reverse's range for a
+ * reversed copy, and the duration joins them once the spell's details load. A view without the spell's range
+ * reads it from the details, which describe the normal form.
  */
-function SpellMeta({ spellId, levels }: { spellId: string; levels: SpellLevels }) {
+function SpellMeta({
+  spellId,
+  reversed,
+  levels,
+}: {
+  spellId: string;
+  /** Whether the copy is the spell's reverse. */
+  reversed: boolean;
+  levels: SpellLevels;
+}) {
   const detail = useSpellDetail(spellId);
+  const ranges = useSpellRangeTexts();
   const level = levels[spellId] ?? detail.data?.level;
   if (level === undefined) return null;
+  const range =
+    (reversed ? ranges.reversed : ranges.normal)[spellId] ??
+    (detail.data ? spellRangeText(detail.data) : undefined);
   return (
     <span className={styles.spellMeta}>
       {ordinal(level)} level
-      {detail.data &&
-        ` · ${spellRange(spellRangeText(detail.data))} · ${spellDuration(detail.data.duration)}`}
+      {range !== undefined && ` · ${spellRange(range)}`}
+      {detail.data && ` · ${spellDuration(detail.data.duration)}`}
     </span>
   );
 }
@@ -256,7 +304,7 @@ export function SpellsTab({ member, model }: { member: MemberView; model: SheetM
                       <SpellInfo spellId={copy.spellId} name={name} />
                     </span>
                   </div>
-                  <SpellMeta spellId={copy.spellId} levels={levels} />
+                  <SpellMeta spellId={copy.spellId} reversed={copy.reversed} levels={levels} />
                   {cast.legal && (
                     <div className={styles.spellActions}>
                       <Button
@@ -315,7 +363,7 @@ export function SpellsTab({ member, model }: { member: MemberView; model: SheetM
                         <SpellInfo spellId={id} name={name} />
                       </span>
                     </div>
-                    <SpellMeta spellId={id} levels={levels} />
+                    <SpellMeta spellId={id} reversed={false} levels={levels} />
                   </div>
                 );
               })}
@@ -554,9 +602,6 @@ const PREPARE_FOCUS = { selector: '[role="spinbutton"]' };
 const CAST_FOCUS = { selector: '[role="radio"][data-state="checked"], [role="combobox"]' };
 const LEARN_FOCUS = { selector: '[role="combobox"]' };
 
-/** Usages with no entry, for a spell a stored view doesn't describe. */
-const NO_MODES: readonly SpellModeView[] = [];
-
 /**
  * Casts a memorized spell outside battle, with its usage and targets. The usages and what each one takes come from
  * the view's `spell_modes` and `reversed_spell_modes`, and the text from the spell's details.
@@ -585,9 +630,8 @@ function CastDialog({
   const [error, setError] = useState<string | null>(null);
   const spell = entry.data;
   // A reversed form has its own ways to cast it, with their own keys.
-  const modes =
-    (reversed ? view?.reversed_spell_modes[copy.spellId] : view?.spell_modes[copy.spellId]) ?? NO_MODES;
-  const mode = modes.find((m) => m.key === modeKey) ?? modes[0];
+  const modes = spellUsages(view, copy.spellId, reversed);
+  const mode = chosenUsage(modes, modeKey);
   const form = reversed && spell?.reversed_form ? spell.reversed_form : spell;
   const prose = form?.modes.find((m) => m.key === mode?.key)?.prose;
   // A divine caster chooses the form as they cast. An arcane caster chose it when memorizing the copy.
@@ -600,8 +644,7 @@ function CastDialog({
     value: m.id,
     label: m.id === member.id ? `${m.name} (self)` : m.name,
   }));
-  const missiles = (reversed ? member.reversed_missile_counts : member.missile_counts)[copy.spellId];
-  const plan = mode ? targetPlan(mode, missiles) : null;
+  const plan = mode ? targetPlan(mode, memberMissileCount(member, copy.spellId, reversed, mode)) : null;
   const options = mode ? targetOptions(mode, creatures, cell) : [];
   const targets = plan ? chosenTargets(plan, options, chosen) : [];
   // The title names the form being cast, so it follows the "instead" checkbox.
@@ -711,7 +754,7 @@ export function UsageChoice({
             aria-label="How to cast"
             value={mode?.key}
             onValueChange={onChange}
-            options={spellModeOptions(modes, name)}
+            options={usageOptions(modes, name)}
           />
         </Field>
       )}

@@ -36,11 +36,29 @@ import { livingMembers } from './party';
 import { levelKey } from '@/map';
 import { useExploreSend } from './useExploreSend';
 
-/** The listen actions for every closed door beside the party. */
+/** The listen entries for the bar, and why the button is off when the menu's one entry is. */
+interface ListenMenu {
+  items: MenuEntry[];
+  /** The reason the one entry is disabled, which the button then shows instead, or `null`. */
+  reason: string | null;
+}
+
+/** The reason of the one entry in a list, when that entry is a disabled item or submenu. */
+function onlyDisabledReason(entries: readonly MenuEntry[]): string | null {
+  const [only] = entries;
+  if (entries.length !== 1 || only === undefined) return null;
+  if (only.type !== undefined && only.type !== 'item' && only.type !== 'submenu') return null;
+  return only.disabled === true ? (only.disabledReason ?? null) : null;
+}
+
+/**
+ * The listen actions for every closed door beside the party. A door that nobody can listen at now stays, disabled,
+ * with the reason. With one such door the bar's button takes that reason, so the menu isn't one disabled line.
+ */
 function listenEntries(
   ctx: ActionContext,
   doorLore: (direction: string) => ReturnType<typeof useSessionDoors>[string] | undefined,
-): MenuEntry[] {
+): ListenMenu {
   const closed = doorsHere(ctx.view).filter((door) => !door.open);
   const groups = closed.map((door) => {
     const entries = doorEntries(ctx, door.direction, door, doorLore(door.direction));
@@ -50,18 +68,25 @@ function listenEntries(
   const usable = groups.filter((group) => group.listen.length > 0);
   if (usable.length === 1) {
     const [only] = usable;
-    if (!only) return [];
-    return [
-      { type: 'label', label: `Door to the ${directionLabel(only.door.direction).toLowerCase()}` },
-      ...unwrap(only.listen),
-    ];
+    if (!only) return { items: [], reason: null };
+    return {
+      items: [
+        { type: 'label', label: `Door to the ${directionLabel(only.door.direction).toLowerCase()}` },
+        ...unwrap(only.listen),
+      ],
+      reason: onlyDisabledReason(only.listen),
+    };
   }
-  return usable.map((group) => ({
-    type: 'submenu' as const,
-    label: `Door to the ${directionLabel(group.door.direction).toLowerCase()}`,
-    icon: 'door' as const,
-    items: unwrap(group.listen),
-  }));
+  return {
+    items: usable.map((group): MenuEntry => {
+      const label = `Door to the ${directionLabel(group.door.direction).toLowerCase()}`;
+      const reason = onlyDisabledReason(group.listen);
+      if (reason !== null)
+        return { type: 'submenu', label, icon: 'door', items: [], disabled: true, disabledReason: reason };
+      return { type: 'submenu', label, icon: 'door', items: unwrap(group.listen) };
+    }),
+    reason: null,
+  };
 }
 
 /** Opens a single submenu into its items, so a short menu doesn't nest. */
@@ -229,7 +254,7 @@ export function ExploreActions() {
   if (ctx === null || location?.kind !== 'dungeon') return null;
 
   const search = searchEntries(ctx);
-  const listen = listenEntries(ctx, doorLore);
+  const { items: listen, reason: listenReason } = listenEntries(ctx, doorLore);
   const light = lightEntries(ctx);
   const rest = restEntries(ctx);
   const treasure = treasureEntries(ctx);
@@ -261,7 +286,7 @@ export function ExploreActions() {
           hasDoor
             ? listen.length === 0
               ? 'None of your characters can listen at this door.'
-              : null
+              : listenReason
             : 'No closed door is beside the party.'
         }
         loading={pendingType === 'listen_at_door'}

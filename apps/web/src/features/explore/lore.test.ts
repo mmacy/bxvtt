@@ -85,7 +85,21 @@ describe('learnFromEvents', () => {
       ],
       at(7, 7),
     );
-    expect(lore.doors['priory:1:7,7:north']).toEqual({ heard: 'noise', listened: ['character-0001'] });
+    // Who listened isn't kept: bxapi's `listen_rejections` says who it would refuse.
+    expect(lore.doors['priory:1:7,7:north']).toEqual({ heard: 'noise' });
+  });
+
+  it('keeps no list of who listened from a refusal, or from a stored lore that has one', () => {
+    const refused = learnFromRefusal(
+      emptyLore('s'),
+      { command_type: 'listen_at_door', direction: 'north', character_id: 'character-0001' },
+      [{ code: 'exploration.listen.already_tried', params: {} }],
+      at(7, 7),
+    );
+    expect(refused.doors['priory:1:7,7:north']).toBeUndefined();
+    const stored = { doors: { 'priory:1:7,7:north': { heard: 'silence', listened: ['character-0001'] } } };
+    window.sessionStorage.setItem('bxvtt.explore.lore.t.s', JSON.stringify(stored));
+    expect(readStoredLore('t', 's').doors['priory:1:7,7:north']).toEqual({ heard: 'silence' });
   });
 
   it('remembers a failed pick when bxapi accepts it and nothing unlocks', () => {

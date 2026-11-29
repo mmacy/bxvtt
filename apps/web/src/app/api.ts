@@ -34,6 +34,11 @@ export interface ProblemMessage {
   detail: string;
   /** The stable problem code, for branching. Never show it. */
   code: string;
+  /**
+   * The game service's own message about a file it refused, which names the field at fault, for the person who
+   * fixes the file. A banner shows it under a collapsed "Full message" section, and a toast leaves it out.
+   */
+  engineDetail?: string;
 }
 
 /** Whether an error is a network failure: the request never reached the server, or the answer wasn't JSON. */
@@ -310,6 +315,15 @@ function describeKnownProblem(problem: Problem, options: DescribeOptions): Probl
     return { code, title: 'Too many map marks on this level', detail: problem.detail };
   }
   if (code === 'content_invalid') {
+    // The server writes the detail for a refused adventure or save, and keeps the game service's message apart.
+    if (problem.engine_detail !== undefined) {
+      return {
+        code,
+        title: "The game service can't load this file",
+        detail: problem.detail,
+        engineDetail: problem.engine_detail,
+      };
+    }
     return { code, title: "That file isn't valid", detail: problem.detail };
   }
   const fixed = FIXED[code];
@@ -357,8 +371,10 @@ export function hasOwnScreen(problem: ProblemMessage): boolean {
 export function reportError(error: unknown, options: { title?: string } = {}): ProblemMessage {
   const message = describeProblem(error);
   if (hasOwnScreen(message)) return message;
+  // A refused document has its own sentence, and the title above it would only repeat it.
+  const repeats = options.title === undefined || message.engineDetail !== undefined;
   toast.error(options.title ?? message.title, {
-    description: options.title ? `${message.title}. ${message.detail}` : message.detail,
+    description: repeats ? message.detail : `${message.title}. ${message.detail}`,
     id: `problem-${message.code}`,
   });
   return message;

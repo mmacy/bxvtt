@@ -118,7 +118,11 @@ export const PROBLEM_CODES = {
   validation_error: 422,
   /** 422: the command type isn't one bxapi knows. Extra member: `command_type`. */
   unknown_command: 422,
-  /** 422 (from bxapi): a document or value is malformed, such as a dice expression bxapi can't parse. */
+  /**
+   * 422 (from bxapi): a document or value is malformed, such as a dice expression bxapi can't parse. When the game
+   * service refuses an adventure or a save, `detail` says who fixes the file, and the extra member `engine_detail`
+   * holds the game service's own message, at most 1,000 characters, for the person who fixes it.
+   */
   content_invalid: 422,
   /** 422 (from bxapi): character choices break a rule. Extra members: `rejections`, or `field`, `index`, and `id`. */
   character_invalid: 422,
@@ -207,6 +211,7 @@ export const Problem = z.looseObject({
   class_id: z.string().optional(),
   ability_score_rerolls: z.number().int().optional(),
   roll_id: z.string().nullable().optional(),
+  engine_detail: z.string().optional(),
 });
 /** An RFC 9457 problem document. */
 export type Problem = z.infer<typeof Problem>;

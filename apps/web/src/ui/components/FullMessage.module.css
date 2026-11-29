@@ -1,0 +1,17 @@
+.root {
+  margin-top: var(--space-2);
+}
+
+/* The accordion's header is a heading, which the global heading rule sets in the display face. */
+.root h3 {
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.text {
+  margin: 0;
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -195,27 +195,30 @@ export function playerViewFrom(
       .map((t) => edgeKey(t.position[0], t.position[1], t.side ?? 'north')),
   );
   const edges: PlayerView['explored'][number]['edges'] = {};
+  // The harness checks no command, so no edge refuses one.
+  const refusals = { listen_rejections: {}, pick_lock_rejections: {} };
   for (const [x, y] of cells) {
     for (const d of DIRECTIONS) {
       const k = edgeKey(x, y, d);
       if (edges[k]) continue;
       if (passages.has(k)) {
-        edges[k] = { kind: 'open' };
+        edges[k] = { kind: 'open', ...refusals };
         continue;
       }
       const [nx, ny] = step(x, y, d);
       const inBounds = nx >= 0 && ny >= 0 && nx < level.width && ny < level.height;
       const edge = inBounds ? level.edges[k] : undefined;
-      if (!edge || edge.kind === 'wall') edges[k] = { kind: 'wall' };
-      else if (edge.kind === 'open') edges[k] = { kind: 'open' };
+      if (!edge || edge.kind === 'wall') edges[k] = { kind: 'wall', ...refusals };
+      else if (edge.kind === 'open') edges[k] = { kind: 'open', ...refusals };
       else {
         const s = state.doors[doorRef(dungeonId, level, k)];
-        if (edge.door?.kind === 'secret' && !s?.discovered) edges[k] = { kind: 'wall' };
+        if (edge.door?.kind === 'secret' && !s?.discovered) edges[k] = { kind: 'wall', ...refusals };
         else
           edges[k] = {
             kind: 'door',
             door_open: s ? s.open : (edge.door?.starts_open ?? false),
             door_wedged: s?.wedged ?? false,
+            ...refusals,
           };
       }
     }
@@ -270,5 +273,6 @@ export function playerViewFrom(
     deprivation: {},
     journal: [],
     quests: [],
+    search_rejections: {},
   };
 }

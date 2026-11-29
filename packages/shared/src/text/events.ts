@@ -30,6 +30,7 @@ import {
   isPluralGroup,
   itemList,
   itemName,
+  knownAreaName,
   memberClass,
   memberName,
   spellFormName,
@@ -301,6 +302,27 @@ function attackWeapon(attackName: string, attackerId: string, ctx: TextContext):
   return ` with its ${name}`;
 }
 
+/**
+ * The opening of an attack line on a retreating defender: "As Goblin 2 turns to run" for a monster or an NPC, and
+ * "As Tinks turns to retreat" for a party member. A defender named by its label reads with "the": "As the ogre".
+ */
+function retreatClause(defender: string, defenderId: string, member: boolean): string {
+  // Only a monster's label starts with an article. A member or an NPC named "An Li" keeps the name.
+  const name = idKind(defenderId) === 'monster' ? defender.replace(/^(?:a|an)\s+/i, 'the ') : defender;
+  return `As ${name} turns to ${member ? 'retreat' : 'run'}`;
+}
+
+/**
+ * The pronoun for a defender already named in the line: "it" for a monster known by a common label, such as a
+ * goblin, and "them" for a party member, an NPC adventurer, or a monster with a proper name.
+ */
+function defenderPronoun(defenderId: string, ctx: TextContext): string {
+  if (isParty(defenderId, ctx) || idKind(defenderId) === 'npc') return 'them';
+  const known = ctx.monsters[defenderId];
+  if (known?.name || (known && isProperLabel(known.label))) return 'them';
+  return 'it';
+}
+
 function rollDetail(event: {
   code: string;
   roll?: number | null;
@@ -353,13 +375,33 @@ function foundReference(reference: string, ctx: TextContext): string {
   switch (kind) {
     case 'secret_door':
       return `a secret door to the ${doorSide(first ?? '')}`;
-    case 'room_trap':
-      return `a trap in ${first ? areaName(first, ctx) : 'the room'}${second ? ` beyond the ${doorSide(second)} door` : ''}`;
+    case 'room_trap': {
+      // The name only when the view names the area. A player's context names the areas the party has entered.
+      const area = first ? knownAreaName(first, ctx) : 'the room';
+      return `a trap${area ? ` in ${area}` : ''}${second ? ` beyond the ${doorSide(second)} door` : ''}`;
+    }
     case 'construction':
       return 'a construction trick';
     default:
       return prettifyId(reference);
   }
+}
+
+/**
+ * Which trap sprang, for the detail line. Since osrlib 2.12, `feature_id` is the handle of the treasure cache whose
+ * trap it is, and `null` for a room trap. A room trap reads by the name of its area, and only when the view names
+ * the area, because a player's view names only the areas the party has entered. The detail never reads the words of
+ * an authored ID. A treasure trap has no detail yet: the context has no name for a cache's handle, so its line waits
+ * for one. A player's copy of the event has no `trap_ref` for a treasure trap.
+ */
+function sprungTrapDetail(
+  event: { trap_ref?: string; feature_id?: string | null },
+  ctx: TextContext,
+): Pick<Parts, 'detail' | 'refereeDetail'> {
+  if (typeof event.feature_id === 'string') return {};
+  const [dungeonId, level, place] = event.trap_ref?.split(':') ?? [];
+  const area = knownAreaName(place, ctx, dungeonId, Number(level));
+  return area ? { detail: `Trap: ${area}.` } : {};
 }
 
 function effectTarget(targetRef: string, ctx: TextContext): string {
@@ -509,10 +551,16 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           : `${attacker} strikes the helpless ${defender.replace(/^(?:a|an|the)\s+/i, '')}${weapon}.`;
         return { text, detail, category: 'battle', tone: byParty ? 'good' : 'bad', icon: 'sword', ids };
       }
+      // osrlib 2.14 marks an attack on a defender that turned away, such as a monster group that broke and ran.
+      // The line opens with the moment of the blow and names the defender again with a pronoun. An event stored
+      // before 2.14 has no field and reads as before.
+      const retreating = event.defender_retreating === true;
+      const opening = retreating ? `${retreatClause(defender, event.defender_id, targetIsParty)}, ` : '';
+      const object = retreating ? defenderPronoun(event.defender_id, ctx) : defender;
       if (event.code === 'combat.attack.hit') {
         const verb = event.back_stab ? 'back-stabs' : 'hits';
         return {
-          text: `${attacker} ${verb} ${defender}${weapon}.`,
+          text: `${opening}${attacker} ${verb} ${object}${weapon}.`,
           detail,
           category: 'battle',
           tone: byParty ? 'good' : targetIsParty ? 'bad' : 'neutral',
@@ -520,9 +568,9 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           ids,
         };
       }
-      const target = event.back_stab ? `a back-stab on ${defender}` : defender;
+      const target = event.back_stab ? `a back-stab on ${object}` : object;
       return {
-        text: `${attacker} misses ${target}${weapon}.`,
+        text: `${opening}${attacker} misses ${target}${weapon}.`,
         detail,
         category: 'battle',
         tone: 'neutral',
@@ -1218,14 +1266,12 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     }
     case 'trap': {
       const who = event.character_id ? memberName(event.character_id, ctx) : undefined;
-      const parts = event.trap_ref.split(':');
-      const place = parts.length === 3 && parts[2] ? parts[2] : undefined;
       const ids = [event.character_id];
       switch (event.code) {
         case 'exploration.trap.sprung':
           return {
             text: who ? `A trap springs on ${who}.` : 'A trap springs.',
-            detail: place ? `Trap: ${prettifyId(place)}.` : undefined,
+            ...sprungTrapDetail(event, ctx),
             category: 'exploration',
             tone: 'danger',
             icon: 'trap',
@@ -2547,7 +2593,9 @@ function defeatLines(
     const kinds = new Map<string, { label: string; plural: string | undefined; count: number }>();
     for (const event of defeats) {
       const known = ctx.monsters[event.monster_id];
-      const labels = known ?? monsterTemplateLabels(event.template_id);
+      // A player's copy has no template, so the player's own names stand in.
+      const labels =
+        known ?? (event.template_id === undefined ? undefined : monsterTemplateLabels(event.template_id));
       const label = labels?.label ?? 'monster';
       const plural = labels?.labelPlural;
       const kind = kinds.get(label) ?? { label, plural, count: 0 };

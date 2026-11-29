@@ -2,7 +2,17 @@ import type { AdventureListing, AdventureValidation } from '@bxvtt/shared/protoc
 import { LIMITS } from '@bxvtt/shared/protocol';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { describeProblem, getApi, useApiAction } from '@/app';
-import { Badge, Banner, Button, ConfirmDialog, EmptyState, IconButton, Skeleton, cx } from '@/ui';
+import {
+  Badge,
+  Banner,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  FullMessage,
+  IconButton,
+  Skeleton,
+  cx,
+} from '@/ui';
 import styles from './lobby.module.css';
 
 /** "For 3 to 6 characters of level 1", from an adventure's party recommendation. */
@@ -31,7 +41,7 @@ const SOURCE_LABEL: Record<AdventureListing['source'], string> = {
 type UploadState =
   | { kind: 'idle' }
   | { kind: 'checking'; fileName: string }
-  | { kind: 'invalid'; fileName: string; title: string; detail: string }
+  | { kind: 'invalid'; fileName: string; title: string; detail: string; engineDetail?: string | undefined }
   | {
       kind: 'valid';
       fileName: string;
@@ -114,12 +124,19 @@ export function AdventurePicker({
         setUpload({
           kind: 'invalid',
           fileName,
-          title: 'This adventure has validation errors',
+          title: "The game service can't load this file",
           detail: verdict.detail,
+          engineDetail: verdict.engine_detail,
         });
     } catch (problem) {
       const message = describeProblem(problem);
-      setUpload({ kind: 'invalid', fileName, title: message.title, detail: message.detail });
+      setUpload({
+        kind: 'invalid',
+        fileName,
+        title: message.title,
+        detail: message.detail,
+        engineDetail: message.engineDetail,
+      });
     }
   };
 
@@ -235,7 +252,10 @@ export function AdventurePicker({
       />
       {upload.kind === 'invalid' && (
         <Banner tone="warning" title={upload.title} onDismiss={() => setUpload({ kind: 'idle' })}>
-          {upload.fileName}: {upload.detail}
+          <p className={styles.bannerLine}>
+            {upload.fileName}: {upload.detail}
+          </p>
+          {upload.engineDetail !== undefined && <FullMessage message={upload.engineDetail} />}
         </Banner>
       )}
       {upload.kind === 'valid' && (

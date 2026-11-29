@@ -12,6 +12,9 @@ import {
   type LevelMap,
 } from './model';
 
+const never = (): never => {
+  throw new Error('no map');
+};
 const edge = (map: LevelMap, key: string) => map.edges.find((e) => e.key === key);
 const explored = fixture('showcase-explored');
 const referee = () =>
@@ -43,9 +46,38 @@ describe('fromPlayerView', () => {
       secret: null,
       discovered: null,
       gated: null,
+      trap: null,
     });
     expect(edge(map, '14,4:west')?.door?.open).toBe(true);
     expect(edge(map, '26,8:north')?.door?.open).toBe(false);
+  });
+
+  it("reads a door's known trap from the view, and a view without the field as no trap", () => {
+    const view = structuredClone(explored.view);
+    const level = view.explored[0];
+    if (!level) throw new Error('no level');
+    const edges = level.edges;
+    const found = edges['16,9:north'];
+    const sprung = edges['14,4:west'];
+    if (!found || !sprung) throw new Error('no doors');
+    found.trap_state = 'found';
+    sprung.trap_state = 'sprung';
+    const map = fromPlayerView(view);
+    expect(edge(map ?? never(), '16,9:north')?.door?.trap).toBe('found');
+    expect(edge(map ?? never(), '14,4:west')?.door?.trap).toBe('sprung');
+    expect(edge(map ?? never(), '26,8:north')?.door?.trap).toBeNull();
+    // A trap that a thief took out can't show on a door, and a view from osrlib 2.13.0 or earlier has no field.
+    found.trap_state = 'removed';
+    delete sprung.trap_state;
+    const older = fromPlayerView(view);
+    expect(edge(older ?? never(), '16,9:north')?.door?.trap).toBeNull();
+    expect(edge(older ?? never(), '14,4:west')?.door?.trap).toBeNull();
+  });
+
+  it('leaves the trap off every door of a referee map, which marks the trap on the area', () => {
+    const doors = referee().edges.flatMap((e) => (e.door ? [e.door] : []));
+    expect(doors.length).toBeGreaterThan(0);
+    expect(doors.every((door) => door.trap === null)).toBe(true);
   });
 
   it('shows an unfound secret door as a wall and holds no transitions, features, or areas', () => {

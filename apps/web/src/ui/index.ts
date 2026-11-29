@@ -55,6 +55,8 @@ export { CommandPalette, useCommandPaletteShortcut } from './components/CommandP
 export type { CommandAction, CommandPaletteProps } from './components/CommandPalette';
 export { Accordion } from './components/Accordion';
 export type { AccordionProps, AccordionItem } from './components/Accordion';
+export { FullMessage } from './components/FullMessage';
+export type { FullMessageProps } from './components/FullMessage';
 export { Stepper } from './components/Stepper';
 export type { StepperProps, StepperStep } from './components/Stepper';
 export { KitProvider } from './components/KitProvider';
