@@ -142,6 +142,9 @@ function isTitleCase(name: string): boolean {
   return words.length >= 2 && words.every((word) => /^[A-Z]/.test(word));
 }
 
+/** A name that starts with a capital and has a capitalized word in the possessive: `Morla's jewel box`, not `abbot's ring`. */
+const CAPITALIZED_POSSESSIVE = /^(?=\p{Lu})(?:\S+\s+)*?\p{Lu}[\p{L}-]*(?:['’]s|s['’])\s/u;
+
 /** Lower-case the first word of a sentence-case name, but keep an acronym or a word such as `McGuffin`. */
 function lowerFirstWord(name: string): string {
   const [first = '', ...rest] = name.split(' ');
@@ -238,15 +241,15 @@ export function itemNounFromName(name: string, options: ItemNameOptions = {}): I
     const one = lowerCatalogName(text);
     return { one, many: pluralize(one) };
   }
-  if (definite || isTitleCase(text)) return { one: text, many: pluralize(text), proper: true };
-  // A name that starts with a person's name of two or more words in the possessive, such as `Miller Aske's
-  // strongbox`, takes no article and keeps its capitals.
-  if (/^(?:\p{Lu}[\p{L}-]*\s+)+\p{Lu}[\p{L}-]*['’]s?\s/u.test(text)) {
+  // A name that starts with a capital and has a capitalized possessive in it, such as `Morla's jewel box` or `Miller
+  // Aske's strongbox`, is a person's or a place's own thing. It reads as written, with no article and its capitals.
+  if (!definite && CAPITALIZED_POSSESSIVE.test(text)) {
     return { one: text, many: pluralize(text), noArticle: true };
   }
+  if (definite || isTitleCase(text)) return { one: text, many: pluralize(text), proper: true };
   // Any other name, such as an adventure item's `Moonstone lamp`, reads as a common noun with its first letter in
-  // lower case: "a moonstone lamp". A possessive in it, as in `Prior's iron key`, names one particular thing, so
-  // it takes `the`: "the prior's iron key". A gem or a piece of jewellery doesn't read through here: bxapi's
+  // lower case: "a moonstone lamp". A lower-case possessive in it, as in `abbot's ring`, names one particular thing, so
+  // it takes `the`: "the abbot's ring". A gem or a piece of jewellery doesn't read through here: bxapi's
   // `valuable_phrases` words it. Only an entry stored before osrlib 2.10.0 reaches this for a valuable.
   const one = lowerFirstWord(text);
   if (/\p{L}['’]s\b/u.test(text)) return { one, many: pluralize(one), definite: true };

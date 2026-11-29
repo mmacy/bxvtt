@@ -15,5 +15,6 @@ export * from './humanize';
 export * from './labels';
 export * from './rejections';
 export * from './rolls';
+export * from './story';
 export * from './template';
 export * from './types';

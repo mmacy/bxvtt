@@ -18,6 +18,7 @@ import {
   type TextContext,
 } from './context';
 import {
+  areaPlace,
   capitalizeFirst,
   count,
   joinList,
@@ -62,9 +63,14 @@ const HYPHENATED_WORDS = new Set([
 function encounterList(list: string, ctx: TextContext): string {
   const parts = list.split(/, and |, | and /).map((part) => /^(\d+) (.+)$/.exec(part));
   if (parts.some((part) => part === null)) return list;
-  const groups = parts.flatMap((part) =>
-    part?.[1] && part[2] ? [{ n: Number(part[1]), label: part[2] }] : [],
-  );
+  const groups: { n: number; label: string }[] = [];
+  for (const part of parts) {
+    if (!part?.[1] || !part[2]) continue;
+    // Groups of one common label read as one counted phrase: "5 goblins", not "2 goblins and 3 goblins".
+    const same = isProperLabel(part[2]) ? undefined : groups.find((group) => group.label === part[2]);
+    if (same === undefined) groups.push({ n: Number(part[1]), label: part[2] });
+    else same.n += Number(part[1]);
+  }
   const first = groups[0];
   if (groups.length === 1 && first) return encounterCompany(first.n, first.label, ctx);
   return joinList(
@@ -121,7 +127,7 @@ function tidyWording(text: string, ctx: TextContext): string {
       .replace(ENTERS_PLACE, (_match, kind: string, id: string, level: string) =>
         kind === 'dungeon'
           ? `The party enters ${placeInSentence(dungeonName(id, ctx))}, level ${level}.`
-          : `The party enters ${placeInSentence(areaName(id, ctx))}.`,
+          : `The party enters ${areaPlace(areaName(id, ctx))}.`,
       )
       .replace(
         ENCOUNTER,
@@ -170,10 +176,10 @@ export function humanizeMessage(message: string, ctx: TextContext): string {
   text = text.replace(
     TRAP_REF,
     (_match, dungeon: string, level: string, area: string) =>
-      `the trap in ${placeInSentence(areaName(area, ctx, dungeon, Number(level)))}`,
+      `the trap in ${areaPlace(areaName(area, ctx, dungeon, Number(level)))}`,
   );
   text = text.replace(DUNGEON_OR_AREA, (_match, kind: string, id: string) =>
-    kind === 'dungeon' ? dungeonName(id, ctx) : placeInSentence(areaName(id, ctx)),
+    kind === 'dungeon' ? dungeonName(id, ctx) : areaPlace(areaName(id, ctx)),
   );
   text = text.replace(SNAKE_OR_KEBAB_TOKEN, (token) => nameForToken(token, ctx));
   return capitalizeSentences(removeDashes(text));

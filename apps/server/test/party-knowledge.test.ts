@@ -361,7 +361,7 @@ describe('what the party knows of the dungeon', () => {
     const text = describeGameEntry(entry, emptyContext(), { only: 'player' })
       .map((line) => line.text)
       .join(' ');
-    expect(text).toMatch(/takes the prior's iron key, a moonstone/);
+    expect(text).toMatch(/takes Prior's iron key, a moonstone/);
     expect(text).not.toMatch(/gem\b|jewellery/);
   });
 });

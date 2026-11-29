@@ -80,6 +80,46 @@ export class AdventureCatalog {
   }
 
   /**
+   * Lists the adventures a player at a table may read: none before a game starts, and the adventure being played
+   * after, with only what the party's screens read from it, which is the adventure's name and each dungeon's ID and
+   * name (the town lists the dungeons the party can set out for, and the level switcher names them). The
+   * description, the hooks, the party recommendation, and the town's name and description are empty, because the
+   * lobby shows a player none of them. A referee reads the whole list from {@link AdventureCatalog.list}.
+   *
+   * @param tableId - The table ID.
+   */
+  async listForPlayer(tableId: string): Promise<AdventureListing[]> {
+    const game = this.ctx.tables.game(tableId);
+    if (game === null) return [];
+    const { adventure_id: playedId, adventure_name: playedName } = game.record;
+    const listings = await this.list(tableId);
+    const played =
+      listings.find((listing) => listing.id === playedId) ??
+      listings.find((listing) => listing.info.name === playedName);
+    if (played === undefined) return [];
+    const { info } = played;
+    return [
+      {
+        id: played.id,
+        source: played.source,
+        info: {
+          id: info.id,
+          name: info.name,
+          description: '',
+          hooks: [],
+          party: null,
+          town: { name: '', description: '' },
+          dungeons: info.dungeons.map(({ id, name }) => ({ id, name })),
+          builtin: info.builtin,
+          created_at: null,
+        },
+        uploaded_by: null,
+        uploaded_at: null,
+      },
+    ];
+  }
+
+  /**
    * Finds the bxapi adventure for an ID from a table's list, uploading a sample when needed.
    *
    * @param tableId - The table ID.
@@ -319,8 +359,12 @@ export class AdventureCatalog {
 export function registerAdventureRoutes(app: FastifyInstance, ctx: Context): void {
   app.get('/api/tables/:tableId/adventures', async (request) => {
     const { tableId } = TableParams.parse(request.params);
-    ctx.tables.requireMember(tableId, ctx.auth.user(request));
-    return { items: await ctx.adventures.list(tableId) };
+    const role = ctx.tables.requireMember(tableId, ctx.auth.user(request));
+    // The lobby shows the adventures to a referee only, so a player's answer holds only what play reads.
+    return {
+      items:
+        role === 'referee' ? await ctx.adventures.list(tableId) : await ctx.adventures.listForPlayer(tableId),
+    };
   });
 
   app.post(
@@ -341,7 +385,8 @@ export function registerAdventureRoutes(app: FastifyInstance, ctx: Context): voi
       const user = ctx.auth.user(request);
       ctx.tables.requireReferee(tableId, user);
       const listing = await ctx.adventures.upload(tableId, user, parseBody(AdventureDocument, request));
-      ctx.feed.system(tableId, user.id, 'adventure_uploaded', {
+      // The name of an adventure the referee hasn't played is the referee's to share.
+      ctx.feed.refereeNotice(tableId, user.id, 'adventure_uploaded', {
         adventure_id: listing.id,
         name: listing.info.name,
       });

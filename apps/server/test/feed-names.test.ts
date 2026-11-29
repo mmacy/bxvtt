@@ -178,6 +178,30 @@ describe('names on feed entries', () => {
     expect(lines.indexOf('The goblins are now 10 feet away.')).toBeLessThan(lines.indexOf('Goblin 1 dies.'));
   });
 
+  // A guard on the names the server writes into each entry. It doesn't test the text layer learning groups from an
+  // `encounter_started` event, which only matters for an entry stored before the server wrote names, and waits on
+  // osrlib-python#562.
+  it('words the lines of the last goblin as one creature when a new browser reads them after the fight', async () => {
+    const tableId = await table('builtin-barrow', 21);
+    await alice.client.sendCommand(tableId, { command_type: 'enter_dungeon', dungeon_id: 'barrow' });
+    await referee.client.sendCommand(tableId, {
+      command_type: 'spawn_monsters',
+      template_id: 'goblin',
+      count_fixed: 2,
+      distance_feet: 30,
+    });
+    const engaged = await alice.client.sendCommand(tableId, { command_type: 'engage_battle' });
+    const game = await fight(alice, tableId, engaged.game);
+    expect(game.view.encounter).toBeNull();
+    const lines = (await battleEntries(alice, tableId)).flatMap((entry) =>
+      describeGameEntry(entry, emptyContext(), { only: 'player' }).map((line) => line.text),
+    );
+    // One goblin dies, and the other runs away alone until it escapes.
+    expect(lines).toContain('The goblin breaks and runs.');
+    expect(lines).toContain('The goblin escapes.');
+    expect(lines.filter((line) => /^The goblins /.test(line))).toEqual([]);
+  });
+
   it('stores the label players see for a disguised monster, never its true name', async () => {
     const tableId = await table('sample:the-drowned-bell', 7);
     await alice.client.sendCommand(tableId, { command_type: 'enter_dungeon', dungeon_id: 'priory' });

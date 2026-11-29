@@ -147,7 +147,7 @@ describe('item names (reported)', () => {
       expect(describeEvent(acquired(['hand_of_saint_corvane'], 'treasure'), ctx).text).toBe(
         'Wren takes the Hand of Saint Corvane.',
       );
-      expect(itemName('priors_iron_key', ctx)).toBe("the prior's iron key");
+      expect(itemName('priors_iron_key', ctx)).toBe("Prior's iron key");
       expect(itemName('tongue_of_mercy', ctx)).toBe('a tongue of the bell Mercy');
       expect(itemName('valuable-0001', ctx)).toBe('the Jade Idol');
       expect(itemName('valuable-0002', ctx)).toBe('a silver torc');
@@ -169,7 +169,7 @@ describe('item names (reported)', () => {
       },
     });
     expect(itemName('hand_of_saint_corvane', ctx)).toBe('the Hand of Saint Corvane');
-    expect(itemName('priors_iron_key', ctx)).toBe("the prior's iron key");
+    expect(itemName('priors_iron_key', ctx)).toBe("Prior's iron key");
   });
 
   it('makes good nouns from catalog listings whatever names the caller passes', () => {
@@ -381,7 +381,7 @@ describe('labels (reported missing)', () => {
     expect(timeUnitNoun('day', 3)).toBe('days');
   });
 
-  it('describes a fired trigger by what set it off, never by a quoted ID', () => {
+  it('titles a fired trigger as the Story tab does, never by a quoted ID', () => {
     const fired = {
       event_type: 'trigger_fired',
       code: 'session.trigger.fired',
@@ -390,7 +390,7 @@ describe('labels (reported missing)', () => {
       narrative: null,
     };
     // Reported: `The adventure trigger "drain_folk_talk" fires.`
-    expect(describeEvent(fired, base).text).toBe('The drain folk talk trigger fires.');
+    expect(describeEvent(fired, base).text).toBe('Trigger fired: Drain folk talk.');
     const ctx = extendContextWithReferee(base, {
       adventure: {
         town: { name: 'Hollin Ferry' },
@@ -416,15 +416,19 @@ describe('labels (reported missing)', () => {
           { id: 'relic', when: { pattern_type: 'item_acquired', item_id: 'hand_of_saint_corvane' } },
           { id: 'home', when: { pattern_type: 'town_entered' } },
           { id: 'lever', when: { pattern_type: 'flag_set', key: 'crypt.lever' } },
+          { id: 'crypt.bell_tolls', name: 'The bell tolls', when: { pattern_type: 'town_entered' } },
         ],
       },
     });
     const text = (triggerId: string) => describeEvent({ ...fired, trigger_id: triggerId }, ctx).text;
-    expect(text('drain_folk_talk')).toBe('The trigger for entering the drain warren fires.');
-    expect(text('landing')).toBe("The trigger for entering the priory on Corvane's Holm fires.");
-    expect(text('relic')).toBe('The trigger for finding the Hand of Saint Corvane fires.');
-    expect(text('home')).toBe('The trigger for arriving in Hollin Ferry fires.');
-    expect(text('lever')).toBe('The trigger for setting the crypt lever flag fires.');
+    expect(text('drain_folk_talk')).toBe('Trigger fired: Drain folk talk.');
+    expect(text('landing')).toBe('Trigger fired: Landing.');
+    expect(text('lever')).toBe('Trigger fired: Lever.');
+    // An author's own name for a trigger wins over its ID, once the engine carries one.
+    expect(text('crypt.bell_tolls')).toBe('Trigger fired: The bell tolls.');
+    expect(
+      describeEvent({ ...fired, trigger_id: 'landing', narrative: 'The ferry grounds.' }, ctx).text,
+    ).toBe('Trigger fired: Landing. The ferry grounds.');
   });
 });
 
@@ -876,24 +880,56 @@ describe('flags in words (referee confirmations)', () => {
   const flagSet = (key: string, value: unknown) =>
     ({ event_type: 'flag_set', code: 'session.flag.set', visibility: 'referee', key, value }) as never;
 
-  it('names a flag by the words of its key and writes the value in words', () => {
+  it('names a flag by its key as written and writes the value in words', () => {
     // Reported: "The referee sets the flag priory.lever to true".
     expect(describeEvent(flagSet('priory.lever', true), emptyContext()).text).toBe(
-      'The referee sets the priory lever flag to on.',
+      'The referee sets priory.lever to true.',
     );
-    expect(flagValueText(false)).toBe('off');
+    expect(flagValueText(false)).toBe('false');
     expect(flagValueText('laid_to_rest')).toBe('"laid_to_rest"');
-    expect(flagName('quest.bell', emptyContext())).toBe('the quest bell flag');
+    expect(flagName('quest.bell')).toBe('quest.bell');
+  });
+
+  it('names at most three parts in each clause of a flag line, then counts the rest', () => {
+    const triggers = Array.from({ length: 26 }, (_, i) => ({
+      id: `t${String(i).padStart(2, '0')}`,
+      when: { pattern_type: 'area_entered', dungeon_id: 'd', level_number: 1, area_id: 'a' },
+      conditions: [],
+      repeatable: false,
+      consequences: [{ command_type: 'set_flag', key: 'k.many', value: i < 23 ? 'x' : 'y' }],
+    }));
+    const readers = Array.from({ length: 4 }, (_, i) => ({
+      id: `r${i}`,
+      when: { pattern_type: 'flag_set', key: 'k.many', value: null },
+      conditions: [],
+      repeatable: false,
+      consequences: [],
+    }));
+    const ctx = extendContextWithReferee(emptyContext(), {
+      adventure: { triggers: [...triggers, ...readers], quests: [], dungeons: [] },
+    } as never);
+    expect(describeEvent(flagSet('k.many', 'x'), ctx).detail).toBe(
+      'Also set by the trigger T00, the trigger T01, the trigger T02, and 23 more. ' +
+        'Checked by the trigger R0, the trigger R1, the trigger R2, and 1 more.',
+    );
+    const three = extendContextWithReferee(emptyContext(), {
+      adventure: { triggers: triggers.slice(0, 3), quests: [], dungeons: [] },
+    } as never);
+    expect(describeEvent(flagSet('k.many', 'x'), three).detail).toBe(
+      'Also set by the trigger T00, the trigger T01, and the trigger T02.',
+    );
   });
 
   it('says what sets and reads a flag, from the adventure', () => {
     const priory = extendContextWithReferee(emptyContext(), { adventure: bell.payload } as never);
     const sluice = describeEvent(flagSet('priory.sluice', 'open'), priory);
-    expect(sluice.text).toBe('The referee sets the priory sluice flag to "open".');
-    expect(sluice.detail).toMatch(/^Also set by entering the sluice room\./);
+    expect(sluice.text).toBe('The referee sets priory.sluice to "open".');
+    expect(sluice.detail).toBe(
+      'Also set by the trigger Sluice runs. Checked by the gate Stairs down in the flooded stair.',
+    );
     const toll = extendContextWithReferee(emptyContext(), { adventure: bridge.payload } as never);
     expect(describeEvent(flagSet('bridge.captain', 'beaten'), toll).detail).toMatch(
-      /Checked by the trigger for entering the toll gate\./,
+      /Checked by the trigger Gate surrenders\./,
     );
   });
 });
@@ -1246,7 +1282,8 @@ describe('the last QA run (F-102, F-103, F-204, F-208)', () => {
       origin: 'treasure',
     } as never;
     expect(describeEvent(take, ctx).text).toBe("Osric takes Miller Aske's strongbox and coins worth 73 gp.");
-    expect(itemPhrase(itemNounFromName("Prior's iron key"))).toBe("the prior's iron key");
+    expect(itemPhrase(itemNounFromName("Prior's iron key"))).toBe("Prior's iron key");
+    expect(itemPhrase(itemNounFromName("abbot's ring"))).toBe("the abbot's ring");
   });
 
   it('says that a share counts its coins rounded down, not that coins went missing (F-208)', () => {

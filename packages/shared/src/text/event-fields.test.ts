@@ -609,7 +609,7 @@ describe('names from the player view', () => {
     const referee: TextContext = {
       ...emptyContext(),
       flags: {
-        'priory.sluice': { name: 'the sluice flag', setBy: ['entering the sluice room'], readBy: [] },
+        'priory.sluice': { setBy: ['the trigger Sluice runs'], readBy: [] },
       },
     };
     const lines = describeEvents(
@@ -621,8 +621,8 @@ describe('names from the player view', () => {
       ],
       extendContextWithEntryNames(referee, { members: { 'character-0001': 'Brenna' } }),
     );
-    expect(lines[0]?.text).toBe('The referee sets the sluice flag to on.');
-    expect(lines[0]?.detail).toBe('Also set by entering the sluice room.');
+    expect(lines[0]?.text).toBe('The referee sets priory.sluice to true.');
+    expect(lines[0]?.detail).toBe('Also set by the trigger Sluice runs.');
   });
 });
 

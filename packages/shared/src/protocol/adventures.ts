@@ -16,8 +16,8 @@ export type AdventureSource = z.infer<typeof AdventureSource>;
 /**
  * One adventure a table can play. `id` is what `POST /api/tables/{table_id}/game` takes as `adventure_id`: a
  * bxapi ID for a built-in or uploaded adventure, and `sample:<file name>` for a sample, which the server uploads
- * to bxapi the first time a table plays it. `info` is bxapi's adventure info, which holds only what a player
- * may know before play.
+ * to bxapi the first time a table plays it. `info` is bxapi's adventure info. A player's copy has an empty
+ * description, no hooks, no party recommendation, and an empty town, and its dungeons keep only `id` and `name`.
  */
 export const AdventureListing = z.object({
   id: z.string(),

@@ -1149,7 +1149,7 @@ describe('trap events', () => {
     expect(found('room_trap:lich_crypt:north')).toContain('finds a trap beyond the north door');
     expect(found('room_trap:lich_crypt:north')).not.toMatch(/lich/i);
     expect(found('room_trap:relic_vault:north')).toContain(
-      'finds a trap in Relic vault beyond the north door',
+      'finds a trap in the relic vault beyond the north door',
     );
     expect(found('room_trap:lich_crypt')).toMatch(/finds a trap\.?$/);
   });
