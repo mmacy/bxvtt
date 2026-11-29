@@ -15,6 +15,7 @@ import {
   displayStringIssue,
   displayStringProblem,
   getApi,
+  LicenseLink,
   useClassCatalog,
   useCurrentUser,
   useEquipmentCatalog,
@@ -1206,6 +1207,8 @@ function WizardDialog({ onClose, onCreated }: Omit<CharacterWizardProps, 'open'>
 
   const footer = (
     <>
+      {/* The wizard shows rules text and covers the page, so it links to the license itself. */}
+      <LicenseLink className={styles.footerLicense} />
       {/* On the roll step, Roll again does the same job. Without rerolls left, new scores can't replace these. */}
       {draft.roll !== null && draft.step !== 'roll' && canStartOver && (
         <Button

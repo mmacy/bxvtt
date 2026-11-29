@@ -61,7 +61,7 @@ Choosing one sets every switch in the panel to match it, then lets you change an
 
 ### Optional rules from the SRD
 
-The SRD has two optional rules for creating a character, and both are switches under **Optional rules**.
+The SRD has two optional rules for creating a character, and both are switches under **Optional rules**. The two quotes from the SRD below are Open Game Content under the [Open Game License](../license.mdx).
 
 - **Hit die reroll (on by default):** The SRD says: "If your roll for hit points comes up 1 or 2 (before applying any CON modifier), the referee may allow you to re-roll. This is in order to increase the survivability of 1st level PCs." With the rule on, a first-level character rolls the hit die again whenever it comes up 1 or 2. The hit points step of the wizard shows the dice that were set aside.
 - **Sub-par characters (off by default):** The SRD says: "If you roll a character with very poor ability scores - for example an 8 or less in every score or an extremely low rating in more than one ability - the referee may allow you to discard the character and start again." With the rule on, a player whose roll `bxapi` finds sub-par sees a **Sub-par** badge and a **Start again** button, which rolls new scores without using one of the player's rerolls. `bxapi` decides what counts as sub-par, so you don't judge the scores.

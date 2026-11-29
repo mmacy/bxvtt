@@ -108,14 +108,14 @@ export function FormsSection() {
                 placeholder="Choose an adventure"
                 options={[
                   {
-                    label: 'Included with bxapi',
+                    label: 'Included with bxvtt',
                     options: [
-                      { value: 'b2', label: 'The Keep on the Borderlands', icon: 'town' },
-                      { value: 'b1', label: 'In Search of the Unknown', icon: 'map' },
+                      { value: 'drowned-bell', label: 'The Drowned Bell', icon: 'town' },
+                      { value: 'toll-bridge', label: 'The Toll at Crookback Bridge', icon: 'map' },
                     ],
                   },
                   {
-                    label: 'Samples',
+                    label: 'Uploaded',
                     options: [
                       { value: 'crypt', label: 'The Sunken Crypt', icon: 'skull' },
                       {

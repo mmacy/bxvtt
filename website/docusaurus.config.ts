@@ -79,6 +79,13 @@ const config: Config = {
           ],
         },
         {
+          title: 'Legal',
+          items: [
+            { label: 'Credits and licenses', to: '/credits' },
+            { label: 'Open Game License', to: '/license' },
+          ],
+        },
+        {
           title: 'Projects',
           items: [
             { label: 'bxvtt on GitHub', href: 'https://github.com/mmacy/bxvtt' },

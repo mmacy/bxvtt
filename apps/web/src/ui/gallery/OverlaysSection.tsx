@@ -307,7 +307,7 @@ export function OverlaysSection() {
             <Button
               variant="secondary"
               icon="success"
-              onClick={() => toast.success('Game saved', { description: 'Turn 14, the caves of chaos.' })}
+              onClick={() => toast.success('Game saved', { description: 'Turn 14, the sunken priory.' })}
             >
               Success
             </Button>

@@ -34,7 +34,7 @@ function Broken(): never {
 export function DisplaySection() {
   const [selected, setSelected] = useState<string | null>('wren');
   const [tags, setTags] = useState(['Torch', 'Rope, 50 ft', 'Iron spikes']);
-  const [chosen, setChosen] = useState('b2');
+  const [chosen, setChosen] = useState('drowned-bell');
   const [showBroken, setShowBroken] = useState(false);
   return (
     <Section
@@ -170,15 +170,15 @@ export function DisplaySection() {
           <Stack gap="sm">
             {[
               {
-                id: 'b2',
-                title: 'The Keep on the Borderlands',
-                meta: 'Levels 1 to 3, included with bxapi',
+                id: 'drowned-bell',
+                title: 'The Drowned Bell',
+                meta: 'Level 1, included with bxvtt',
                 icon: 'town' as const,
               },
               {
-                id: 'b1',
-                title: 'In Search of the Unknown',
-                meta: 'Levels 1 to 3, included with bxapi',
+                id: 'toll-bridge',
+                title: 'The Toll at Crookback Bridge',
+                meta: 'Levels 1 and 2, included with bxvtt',
                 icon: 'map' as const,
               },
             ].map((adventure) => (

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isProblem } from '@bxvtt/shared/client';
 import type { TestServer, TestUser } from './helpers';
@@ -113,6 +114,25 @@ describe('adventures, rules, and generators', () => {
       isProblem(error, 'not_found'),
     );
     await expect(player.client.rules('../meta')).rejects.toSatisfy((error) => isProblem(error, 'not_found'));
+  });
+
+  it('serves the license without a token, and it matches LICENSE-OGL.md', async () => {
+    const response = await fetch(`${server.url}/api/rules/license?limit=1`);
+    expect(response.status).toBe(200);
+    const license = (await response.json()) as { name: string; text: string };
+    expect(license.name).toBe('Open Game License 1.0a');
+    const etag = response.headers.get('etag');
+    const again = await fetch(`${server.url}/api/rules/license`, {
+      headers: { 'If-None-Match': etag ?? '' },
+    });
+    expect(again.status).toBe(304);
+    // The repository's copy reproduces the served license from its designations to its end.
+    const body = (text: string) => text.slice(text.indexOf('\nDESIGNATION OF PRODUCT IDENTITY\n'));
+    const file = await readFile(new URL('../../../LICENSE-OGL.md', import.meta.url), 'utf8');
+    expect(body(file).trimEnd()).toBe(body(license.text).trimEnd());
+    // Every other rules route still needs a token.
+    expect((await fetch(`${server.url}/api/rules/classes`)).status).toBe(401);
+    expect((await fetch(`${server.url}/api/rules/license/x`)).status).toBe(401);
   });
 
   it('runs the generators for referees only', async () => {

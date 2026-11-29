@@ -136,8 +136,8 @@ Read [AGENTS.md](AGENTS.md) and [docs/architecture.md](docs/architecture.md) bef
 
 ## License
 
-The bxvtt source code is licensed under the [MIT License](LICENSE).
+The bxvtt source code is licensed under the [MIT License](LICENSE). Bundled fonts, icons, and third-party libraries remain under their respective licenses, listed in [docs/credits.md](docs/credits.md).
 
-Rules content served by `bxapi` derives from `osrlib` and is Open Game Content under the Open Game License 1.0a. Select **Open Game License** in the rules compendium to read the license text and Section 15 copyright notice. Bundled fonts, icons, and third-party libraries remain under their respective licenses, listed in [docs/credits.md](docs/credits.md).
+The rules content is Open Game Content under the Open Game License 1.0a. It comes from the Old-School Essentials System Reference Document through `osrlib`, and `bxapi` serves it. The repository also contains copies of it, such as the monster entries in the sample adventures, so those parts are under the Open Game License and not the MIT License. [LICENSE-OGL.md](LICENSE-OGL.md) identifies the Open Game Content in this repository and reproduces the license in full. In the app, select **Open Game License** at the bottom of any page to read it.
 
 bxvtt is an independent project and is not affiliated with or endorsed by Necrotic Gnome. "Old-School Essentials" is a trademark of Necrotic Gnome, used only to identify the source of Open Game Content. bxvtt makes no claim of compatibility.

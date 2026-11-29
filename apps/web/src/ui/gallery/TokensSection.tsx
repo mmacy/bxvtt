@@ -220,7 +220,7 @@ export function TokensSection() {
             note="Soft and wonky axes recall the Windsor and Souvenir faces on 1980s modules."
           >
             <Stack gap="sm">
-              <p className={styles.displaySample}>The Keep on the Borderlands</p>
+              <p className={styles.displaySample}>The Toll at Crookback Bridge</p>
               <p className={styles.displaySampleSm}>The Drowned Bell, level one</p>
               <Caption>
                 --font-display, weight 600, SOFT 50 for headings and SOFT 100 with WONK for the wordmark
@@ -267,7 +267,7 @@ export function TokensSection() {
                 <code className={styles.scaleToken}>{step.token}</code>
                 <span className={styles.scalePx}>{step.px}</span>
                 <span className={styles.scaleSample} style={{ fontSize: `var(${step.token})` }}>
-                  {step.px >= 21 ? 'Into the caves' : 'The party enters the caves of chaos'}
+                  {step.px >= 21 ? 'Into the priory' : 'The party wades along the causeway to the priory'}
                 </span>
               </div>
             ))}
