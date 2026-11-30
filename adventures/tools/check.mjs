@@ -263,10 +263,11 @@ class Session {
     this.mode = this.view.mode;
   }
 
-  // Close any open encounter, so the referee commands that move the party are legal.
-  async calm() {
+  // Close any open encounter, so the referee commands that move the party are legal. With `resolveArea`, the referee
+  // also rules the keyed area resolved, so its monsters no longer guard the treasure there.
+  async calm({ resolveArea = false } = {}) {
     if (this.mode === 'encounter' || this.mode === 'battle') {
-      await this.must({ command_type: 'end_encounter', outcome: 'departed', resolve_area: false });
+      await this.must({ command_type: 'end_encounter', outcome: 'departed', resolve_area: resolveArea });
     }
     if (this.mode === 'game_over') throw new Error('the party died');
     // A member who is asleep or paralysed stops the party from moving. Let time pass.
@@ -588,7 +589,8 @@ async function satisfy(session, pattern, conditions = []) {
             if (![...feature.item_ids, ...feature.magic_item_ids].includes(pattern.item_id)) continue;
             if (area) {
               await enterArea(session, dungeon.id, level, area);
-              await session.calm();
+              // The engine keeps a cache from the party while the area's monsters remain.
+              await session.calm({ resolveArea: true });
             }
             await session.place(dungeon.id, level.number, feature.cell ?? area.cells[0]);
             return session.must(
