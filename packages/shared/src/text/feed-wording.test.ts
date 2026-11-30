@@ -287,3 +287,138 @@ describe('a trapdoor and a fatigued party (F-6, F-7)', () => {
     expect(text(event)).toBe('The party is fatigued until it rests.');
   });
 });
+
+describe('the fields of osrlib 2.16.0 in a player’s lines (merge check)', () => {
+  /** Each event as the referee's copy has it, then as a player's copy after the server's redaction. */
+  function asPlayer(event: GameEvent): GameEvent {
+    const [copy] = redactForPlayers([event], [], memberTest(['character-0001'])).events;
+    if (copy === undefined) throw new Error('The redaction dropped the event.');
+    return copy;
+  }
+
+  function playersContext(): TextContext {
+    const ctx = context();
+    // The player view names an entered area and its handle, and a group with the label the players see.
+    ctx.areas['area:kitchen'] = '4. Old kitchen';
+    ctx.groups['group-0001'] = { label: 'goblin', labelPlural: 'goblins', count: 2, size: 2 };
+    ctx.groups['group-0002'] = { label: 'goblin', labelPlural: 'goblins', count: 1, size: 1 };
+    ctx.groups['group-0003'] = { label: 'robed corpse', labelPlural: 'robed corpses', count: 3, size: 3 };
+    return ctx;
+  }
+
+  it('reads a sprung room trap by the area’s handle, with the key left out', () => {
+    const event = {
+      event_type: 'trap',
+      code: 'exploration.trap.sprung',
+      visibility: 'referee',
+      character_id: 'character-0001',
+      trap_ref: 'priory:1:kitchen',
+      area_handle: 'area:kitchen',
+      feature_id: null,
+    } as unknown as GameEvent;
+    const line = describeEvent(asPlayer(event), playersContext());
+    expect(line.text).toBe('A trap springs on Wren.');
+    expect(line.detail).toBe('Trap: Old kitchen.');
+    // A player's copy carries no authored reference, so the line can't read it.
+    expect(JSON.stringify(asPlayer(event))).not.toContain('priory:1:kitchen');
+  });
+
+  it('names no area for a handle the player view doesn’t know', () => {
+    const event = {
+      event_type: 'trap',
+      code: 'exploration.trap.sprung',
+      visibility: 'referee',
+      character_id: 'character-0001',
+      trap_ref: 'priory:1:cellar',
+      area_handle: 'area:cellar',
+      feature_id: null,
+    } as unknown as GameEvent;
+    const line = describeEvent(asPlayer(event), playersContext());
+    expect(line.detail).toBeUndefined();
+    expect(JSON.stringify(line)).not.toContain('cellar');
+  });
+
+  it('reads the referee’s ruling on a trap in a numbered area as a place', () => {
+    const ruling = {
+      event_type: 'trap_state_set',
+      code: 'session.trap.state_set',
+      visibility: 'referee',
+      trap_ref: 'priory:1:kitchen',
+      kind: 'room',
+      state: 'disarmed',
+      previous_state: 'armed',
+    } as unknown as GameEvent;
+    expect(describeEvent(ruling, context()).text).toBe('The referee disarms the trap in the old kitchen.');
+  });
+
+  it('reads a search that finds a room trap and a secret door, with a numbered area name', () => {
+    const event = {
+      event_type: 'search_completed',
+      code: 'exploration.search.found',
+      visibility: 'referee',
+      character_id: 'character-0001',
+      kind: 'room_traps',
+      found: ['room_trap:kitchen:north'],
+      finds: [
+        { kind: 'room_trap', direction: 'north', area_handle: 'area:kitchen', feature_id: null },
+        { kind: 'secret_door', direction: 'east', area_handle: null, feature_id: null },
+      ],
+    } as unknown as GameEvent;
+    const line = describeEvent(asPlayer(event), playersContext());
+    expect(line.text).toBe(
+      'Wren searches for room traps and finds a trap in the old kitchen beyond the north door and a secret door to the east.',
+    );
+  });
+
+  it('reads a defeat by the label of its group, for one group or two with the same label', () => {
+    const slain = (id: string, group: string) =>
+      ({
+        event_type: 'monster_defeated',
+        code: 'battle.monster.defeated',
+        visibility: 'referee',
+        monster_id: id,
+        outcome: 'slain',
+        template_id: 'goblin',
+        family_id: 'goblin',
+        group_id: group,
+        xp: 5,
+      }) as unknown as GameEvent;
+    const events = [
+      slain('monster-0001', 'group-0001'),
+      slain('monster-0002', 'group-0001'),
+      slain('monster-0003', 'group-0002'),
+    ].map(asPlayer);
+    expect(describeEvents(events, playersContext()).map((l) => l.text)).toEqual([
+      'The party defeats 3 goblins.',
+    ]);
+    expect(JSON.stringify(events)).not.toContain('"xp"');
+  });
+
+  it('reads a turning by the label the players saw, and without the roll needed', () => {
+    const event = {
+      event_type: 'undead_turned',
+      code: 'magic.turning.turned',
+      visibility: 'referee',
+      caster_id: 'character-0001',
+      roll: 8,
+      hd_pool: 6,
+      types: [
+        {
+          template_id: 'skeleton',
+          family_id: 'skeleton',
+          group_ids: ['group-0003'],
+          column: '1',
+          outcome: 'turn',
+          threshold: 7,
+        },
+      ],
+      affected_ids: ['monster-0001'],
+    } as unknown as GameEvent;
+    const referee = describeEvent(event, playersContext());
+    const player = describeEvent(asPlayer(event), playersContext());
+    expect(player.text).toBe('Wren presents the holy symbol, and the undead are turned.');
+    expect(player.detail).toContain('Robed corpse: turned');
+    expect(player.detail).not.toContain('needed');
+    expect(referee.detail).toContain('Robed corpse: turned, needed 7');
+  });
+});

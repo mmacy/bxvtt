@@ -25,6 +25,7 @@ type BxapiEvent = CommandOutcome['events'][number];
  * - `damage_dealt`: a monster's damage has an empty `rolls`, so a player reads the amount and not the dice.
  * - `trap`: has no `trap_ref`, the authored ID of the trap. `area_handle` or `feature_id` stands in for it.
  * - `search_completed`: has no `found`, which lists authored IDs. `finds` stands in for it.
+ * - `initiative_rolled`: the monsters' entries have no `rolls`, `modifier`, or `total`. `order` says who acts first.
  *
  * A referee's copy has every field.
  */
@@ -49,7 +50,17 @@ export type GameEvent = BxapiEvent extends infer Event
             ? Omit<Event, 'trap_ref'> & { trap_ref?: string }
             : Event extends { event_type: 'search_completed' }
               ? Omit<Event, 'found'> & { found?: string[] }
-              : Event
+              : Event extends { event_type: 'initiative_rolled'; entries: ReadonlyArray<infer Entry> }
+                ? Omit<Event, 'entries'> & {
+                    entries: Array<
+                      Omit<Entry, 'rolls' | 'modifier' | 'total'> & {
+                        rolls?: number[];
+                        modifier?: number;
+                        total?: number;
+                      }
+                    >;
+                  }
+                : Event
   : never;
 
 /**

@@ -1153,6 +1153,60 @@ describe('trap events', () => {
     );
     expect(found('room_trap:lich_crypt')).toMatch(/finds a trap\.?$/);
   });
+
+  it('writes one line for a trap a search found, the search’s (D-11)', () => {
+    const named = emptyContext();
+    named.members['character-0001'] = { name: 'Flarg' };
+    named.areas['area:3'] = 'Scriptorium';
+    const trap = {
+      event_type: 'trap',
+      code: 'exploration.trap.found',
+      visibility: 'player',
+      character_id: 'character-0001',
+      area_handle: 'area:3',
+    };
+    const search = {
+      event_type: 'search_completed',
+      code: 'exploration.search.found',
+      visibility: 'player',
+      character_id: 'character-0001',
+      kind: 'room_traps',
+      finds: [{ kind: 'room_trap', area_handle: 'area:3' }],
+    };
+    const texts = (events: Record<string, unknown>[]) =>
+      describeEvents(events as never, named).map((line) => line.text);
+    expect(texts([trap, search])).toEqual([
+      'Flarg searches for room traps and finds a trap in the scriptorium.',
+    ]);
+    // A referee's copy stored before osrlib 2.16.0 names the trap by its reference.
+    expect(
+      texts([
+        { ...trap, area_handle: undefined, trap_ref: 'priory:1:scriptorium' },
+        { ...search, finds: undefined, found: ['room_trap:scriptorium'] },
+      ]),
+    ).toHaveLength(1);
+    // A trap found through a door has the door's direction after the area ID.
+    expect(
+      texts([
+        { ...trap, area_handle: undefined, trap_ref: 'priory:1:scriptorium', direction: 'north' },
+        { ...search, finds: undefined, found: ['room_trap:scriptorium:north'] },
+      ]),
+    ).toHaveLength(1);
+    // An area whose ID only begins with the trap's area ID is another area.
+    expect(
+      texts([
+        { ...trap, area_handle: undefined, trap_ref: 'priory:1:scriptorium' },
+        { ...search, finds: undefined, found: ['room_trap:scriptorium_annex'] },
+      ]),
+    ).toHaveLength(2);
+    // A trap that no search in the entry names, such as one a thief finds on a treasure, keeps its line.
+    expect(texts([{ ...trap, area_handle: null, feature_id: 'feature:abc' }])).toEqual([
+      'Flarg finds a trap.',
+    ]);
+    expect(texts([trap, { ...search, finds: [{ kind: 'room_trap', area_handle: 'area:9' }] }])).toHaveLength(
+      2,
+    );
+  });
 });
 
 describe('the event fields of osrlib 2.12, and the events stored before them', () => {
@@ -1617,9 +1671,9 @@ describe('the refusals, commands, and events of osrlib 2.16.0 and 2.17.0', () =>
         }),
         refCtx,
       ).text;
-    expect(ruling('armed')).toBe('The referee arms the trap in Guard room.');
-    expect(ruling('disarmed')).toBe('The referee disarms the trap in Guard room.');
-    expect(ruling('sprung')).toBe('The referee marks the trap in Guard room as sprung.');
+    expect(ruling('armed')).toBe('The referee arms the trap in the guard room.');
+    expect(ruling('disarmed')).toBe('The referee disarms the trap in the guard room.');
+    expect(ruling('sprung')).toBe('The referee marks the trap in the guard room as sprung.');
     expect(ruling('disarmed', 'treasure')).toBe('The referee disarms the treasure trap.');
     expect(
       describeEvent(

@@ -70,6 +70,55 @@ function withoutTurningNumbers(event: Extract<GameEvent, { event_type: 'undead_t
   };
 }
 
+/**
+ * A player's copy of an initiative roll leaves out `rolls`, `modifier`, and `total` from each monster's entry: the
+ * monsters' side under side initiative (`key` `monsters`), and each monster or NPC adventurer under individual
+ * initiative. `order` states the outcome, who acts first, and it stays.
+ *
+ * The party's entries keep their numbers, apart from the rolls that broke a tie with a monster, because a tie states
+ * the monster's number:
+ *
+ * - Under side initiative, only the party and the monsters roll, so a party entry with more than one roll tied the
+ *   monsters. It keeps its last roll, the one its total comes from.
+ * - Under individual initiative, a member with more than one roll rolled off with everyone who had its total. It
+ *   keeps its first roll, the one its total comes from, when a monster's entry has its total, or when no other
+ *   member's entry does, which is how a copy stored without the monsters' totals shows a tie with a monster. A
+ *   roll-off among members alone keeps its rolls.
+ */
+function withoutMonsterInitiative(
+  event: Extract<GameEvent, { event_type: 'initiative_rolled' }>,
+  isMember: IsMember,
+): GameEvent {
+  type Entry = (typeof event.entries)[number];
+  const monsters = (key: string) => key !== 'party' && !isMember(key);
+  const tiedTotal = (entry: Entry, others: (key: string) => boolean) =>
+    event.entries.some((other) => other !== entry && others(other.key) && other.total === entry.total);
+  const tiedMonster = (entry: Entry): boolean => {
+    if (monsters(entry.key) || (entry.rolls?.length ?? 0) < 2) return false;
+    if (event.mode === 'side') return true;
+    return tiedTotal(entry, monsters) || !tiedTotal(entry, (key) => !monsters(key));
+  };
+  const outcome = (entry: Entry): Entry => {
+    const { rolls } = entry;
+    if (rolls === undefined || !tiedMonster(entry)) return entry;
+    return { ...entry, rolls: event.mode === 'side' ? rolls.slice(-1) : rolls.slice(0, 1) };
+  };
+  if (
+    !event.entries.some(
+      (entry) => (monsters(entry.key) && ('rolls' in entry || 'total' in entry)) || tiedMonster(entry),
+    )
+  )
+    return event;
+  return {
+    ...event,
+    entries: event.entries.map((entry) => {
+      if (!monsters(entry.key)) return outcome(entry);
+      const { rolls: _rolls, modifier: _modifier, total: _total, ...rest } = entry;
+      return rest;
+    }),
+  };
+}
+
 /** A copy of an event without some fields, or the event itself when it has none of them. */
 function without(event: GameEvent, fields: readonly string[]): GameEvent {
   const record = event as unknown as Record<string, unknown>;
@@ -137,6 +186,13 @@ function outcomeMessage(event: GameEvent): string {
         event.hd_pool === null || event.hd_pool === undefined ? '' : `, ${event.hd_pool} HD affected`;
       return `${event.caster_id} presents the holy symbol (rolled ${event.roll}${pool}): ${outcome}.`;
     }
+    case 'initiative_rolled': {
+      // bxapi's line lists each entry's total, so a copy lists only the entries that keep one.
+      const rolled = event.entries
+        .flatMap((entry) => (entry.total === undefined ? [] : [`${entry.key} ${entry.total}`]))
+        .join(', ');
+      return `Initiative (${event.mode})${rolled ? `: ${rolled}` : ''}. Order: ${event.order.join(', ')}.`;
+    }
     case 'monster_defeated':
       // bxapi's line names the monster's true template, which would give away a disguise.
       return `${event.monster_id} is ${event.outcome}.`;
@@ -167,6 +223,8 @@ function outcomeMessage(event: GameEvent): string {
  *   authored IDs. The text reads `area_handle`, `feature_id`, and `finds` in their place.
  * - A monster's defeat has no `xp`, which would state its Hit Dice, and no `template_id`, which would name a
  *   disguised creature. The text reads the monster's name from the player's own names. The party's award, `xp_awarded`, keeps it.
+ * - An initiative roll's entries for the monsters' side, or for each monster, have no `rolls`, `modifier`, or
+ *   `total`. `order` says who acts first. A party entry that tied a monster keeps only the roll its total comes from.
  *
  * An automatic hit or save has no roll to hide, and the outcome code, the damage, and the hit or miss stay.
  *
@@ -200,6 +258,8 @@ export function redactEvent(event: GameEvent, isMember: IsMember): GameEvent {
       return withoutTurningNumbers(event);
     case 'monster_defeated':
       return without(event, DEFEAT_FIELDS);
+    case 'initiative_rolled':
+      return withoutMonsterInitiative(event, isMember);
     default:
       return event;
   }

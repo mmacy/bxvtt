@@ -297,6 +297,21 @@ export const REFEREE_MARKERS = [
   'reaction_rolled',
 ];
 
+/** The player-visibility events that carry a `monster_ids` list of their own (osrlib 2.17.0), the creatures that split off. */
+const EVENTS_WITH_MONSTER_IDS = new Set(['monster_fled', 'monsters_left_behind']);
+
+/**
+ * Whether the text at an index sits inside one of the events that list `monster_ids`. The marker `"monster_ids"` finds
+ * a referee view's encounter group, whose player view has `members`, so a player's own event with the same key isn't it.
+ */
+function inEventWithMonsterIds(text: string, index: number): boolean {
+  const before = text.slice(0, index);
+  const at = before.lastIndexOf('"event_type":"');
+  if (at < 0) return false;
+  const type = /^"event_type":"([^"]*)"/.exec(before.slice(at))?.[1];
+  return type !== undefined && EVENTS_WITH_MONSTER_IDS.has(type);
+}
+
 /**
  * Finds referee-only data in what a player received.
  *
@@ -308,7 +323,10 @@ export function findRefereeData(texts: string[], extraMarkers: string[] = []): s
   const found: string[] = [];
   for (const text of texts) {
     for (const marker of [...REFEREE_MARKERS, ...extraMarkers]) {
-      const index = text.indexOf(marker);
+      let index = text.indexOf(marker);
+      while (index >= 0 && marker === '"monster_ids"' && inEventWithMonsterIds(text, index)) {
+        index = text.indexOf(marker, index + marker.length);
+      }
       if (index >= 0) found.push(`${marker}: …${text.slice(Math.max(0, index - 80), index + 80)}…`);
     }
     if (/"referee":\{/.test(text)) found.push('"referee":{ (a referee state)');
@@ -488,6 +506,7 @@ const REMOVES_OWN_NUMBERS = new Set([
   'saving_throw_rolled',
   'level_drained',
   'damage_dealt',
+  'initiative_rolled',
 ]);
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);

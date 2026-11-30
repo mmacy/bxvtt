@@ -140,6 +140,13 @@ describe('previewing the declarations of a battle round', () => {
     expect(state.refusals).toEqual([]);
     expect(state.projection?.advance_feet['character-0002']).toBe(25);
     expect(state.projection?.front_rank[group()]).toEqual(['character-0002']);
+    // The preview's ranks pass through, so the board can stand each planned portrait in its rank (spec 217, K-12).
+    expect(state.projection?.ranks?.[0]).toContain('character-0002');
+    expect(state.projection?.ranks?.flat().sort()).toEqual([
+      'character-0001',
+      'character-0002',
+      'character-0003',
+    ]);
     // Brenna's close puts Tess behind the front rank, so the preview offers her a hide that the encounter view
     // doesn't list yet.
     expect(state.projection?.can_hide).toEqual(['character-0001']);

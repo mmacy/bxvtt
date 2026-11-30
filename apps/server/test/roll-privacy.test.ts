@@ -70,6 +70,30 @@ function monsterNumbers(events: Record<string, unknown>[]): string[] {
       event.types.some((kind) => typeof kind === 'object' && kind !== null && 'threshold' in kind)
     )
       found.add('undead_turned.types.threshold');
+    // An initiative entry for the monsters' side, or for one monster, holds the monsters' roll. `order` says who
+    // acts first, and it stays.
+    if (event.event_type === 'initiative_rolled' && Array.isArray(event.entries)) {
+      const entries = event.entries.filter(
+        (entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null,
+      );
+      const ours = (record: Record<string, unknown>) =>
+        record.key === 'party' || String(record.key).startsWith('character-');
+      for (const record of entries) {
+        if (!ours(record)) {
+          for (const field of ['rolls', 'modifier', 'total'])
+            if (field in record) found.add(`initiative_rolled.entries.${field}`);
+          continue;
+        }
+        // A party entry's later rolls broke a tie. A tie with the monsters states their number: under side
+        // initiative only the two sides roll, and under individual initiative a roll-off is among equal totals, so
+        // it was with a monster when a monster's entry has the total or no other member's entry does.
+        if (!Array.isArray(record.rolls) || record.rolls.length < 2) continue;
+        const tied = (others: (other: Record<string, unknown>) => boolean) =>
+          entries.some((other) => other !== record && others(other) && other.total === record.total);
+        if (event.mode === 'side' || tied((other) => !ours(other)) || !tied(ours))
+          found.add('initiative_rolled.entries.tie');
+      }
+    }
     // What a slain victim becomes can name the true kind of a disguised undead.
     if (event.event_type === 'level_drained' && 'spawn_consequence' in event)
       found.add('level_drained.spawn_consequence');
@@ -218,6 +242,9 @@ describe("a player sees only the outcome of a monster's roll", () => {
       'attack_rolled.roll',
       'attack_rolled.total',
       'damage_dealt.rolls',
+      'initiative_rolled.entries.modifier',
+      'initiative_rolled.entries.rolls',
+      'initiative_rolled.entries.total',
       'monster_defeated.template_id',
       'monster_defeated.xp',
       'saving_throw_rolled.modifier',
@@ -298,7 +325,9 @@ describe("a player sees only the outcome of a monster's roll", () => {
     // keeps nothing the engine blanks, and drops no field the engine keeps apart from a monster's numbers.
     const members = ['character-0001', 'character-0002', 'character-0003', 'character-0004'];
     const report = await comparePlayerCopies(server, game.session_id, members);
-    expect(report.types).toEqual(expect.arrayContaining(['attack_rolled', 'monster_defeated']));
+    expect(report.types).toEqual(
+      expect.arrayContaining(['attack_rolled', 'initiative_rolled', 'monster_defeated']),
+    );
     expect(report.problems).toEqual([]);
   });
 
@@ -319,6 +348,73 @@ describe("a player sees only the outcome of a monster's roll", () => {
     );
     expect(monsterNumbers(events)).toEqual([]);
     expect(results.flatMap((result) => result.messages).join(' ')).not.toMatch(/needing/);
+  });
+});
+
+describe('an initiative roll-off with a monster', () => {
+  let server: TestServer;
+
+  beforeAll(async () => {
+    server = await startServer();
+  });
+
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('leaves the roll-off out of everything a player receives, and keeps it for the referee', async () => {
+    const referee = await createUser(server, 'Rhea');
+    const alice = await createUser(server, 'Alice');
+    const tableId = (await createTable(referee, [alice], 'Roll-off')).id;
+    await referee.client.updateTable(tableId, {
+      settings: { ruleset: { individual_initiative: true }, auto_resolve: false },
+    });
+    for (let index = 0; index < 6; index += 1) {
+      await alice.client.addToRoster(
+        tableId,
+        (await createCharacter(alice, `Fighter ${index}`, 'fighter', 70 + index, tableId)).id,
+      );
+    }
+    const aliceWs = await connect(server, alice, tableId);
+    // Seed 1: a fighter and the goblins both total 1, and their roll-off would state the goblins' total.
+    await referee.client.startGame(tableId, { adventure_id: 'builtin-barrow', seed: 1 });
+    await alice.client.sendCommand(tableId, { command_type: 'enter_dungeon', dungeon_id: 'barrow' });
+    for (const direction of ['east', 'east']) {
+      await alice.client.sendCommand(tableId, { command_type: 'move_party', direction });
+    }
+    await alice.client.sendCommand(tableId, { command_type: 'engage_battle' });
+    await referee.client.resolveRound(tableId, true);
+
+    expect(monsterNumbers(eventsIn(await referee.client.getFeed(tableId, { limit: 50 })))).toContain(
+      'initiative_rolled.entries.tie',
+    );
+    const late = await connect(server, alice, tableId);
+    late.close();
+    aliceWs.close();
+    const player = eventsIn([
+      await alice.client.getFeed(tableId, { limit: 50 }),
+      await alice.client.listEvents(tableId),
+      ...parsed(alice.received),
+      aliceWs.messages,
+      late.messages,
+    ]);
+    expect(player.some((event) => event.event_type === 'initiative_rolled')).toBe(true);
+    expect(monsterNumbers(player)).toEqual([]);
+
+    // An entry stored with the referee's numbers in it is still trimmed when a player reads it back.
+    const { db } = server.server.ctx;
+    for (const row of db.all(
+      `SELECT seq, data_json, referee_json FROM feed WHERE table_id = ? AND kind = 'game'`,
+      tableId,
+    )) {
+      const stored = JSON.parse(String(row.data_json)) as { events: Record<string, unknown>[] };
+      const whole = JSON.parse(String(row.referee_json)) as { events: Record<string, unknown>[] };
+      stored.events = whole.events.filter((event) => event.visibility === 'player');
+      db.run('UPDATE feed SET data_json = ? WHERE seq = ?', JSON.stringify(stored), Number(row.seq));
+    }
+    const stale = eventsIn(await alice.client.getFeed(tableId, { limit: 50 }));
+    expect(stale.some((event) => event.event_type === 'initiative_rolled')).toBe(true);
+    expect(monsterNumbers(stale)).toEqual([]);
   });
 });
 

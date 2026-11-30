@@ -87,6 +87,12 @@ describe("last round's declarations", () => {
     expect(result.accepted).toBe(true);
     game = result.game;
     expect(result.declarations.round).toBe(1);
+    // The round that resolved is numbered from 1 in its `battle_round` event, so `previous` is the declarations of
+    // the round whose number is now `round`, and the next round to declare is `round + 1`.
+    const started = (await bob.client.getFeed(tableId, { limit: 50 })).entries
+      .flatMap((entry) => (entry.kind === 'game' ? entry.events : []))
+      .find((event) => event.event_type === 'battle_round');
+    expect(started?.event_type === 'battle_round' ? started.round : null).toBe(result.declarations.round);
     expect(result.declarations.declarations).toEqual({});
     expect(result.declarations.previous).toEqual({
       'character-0001': { character_id: 'character-0001', action: 'hold' },

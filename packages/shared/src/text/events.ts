@@ -397,6 +397,29 @@ function sourceNoun(source: string): string {
  * One find of a search, from `finds`: what was found, and for a trap the area it is in and the door it is behind. The
  * area is named when the view does, by the `area_handle` that the view's entered area carries.
  */
+type SearchEvent = Extract<GameEvent, { event_type: 'search_completed' }>;
+type TrapEvent = Extract<GameEvent, { event_type: 'trap' }>;
+
+/**
+ * Whether a search names the room trap a `trap` event found: a find with the trap's `area:` handle, or, in a copy
+ * stored before osrlib 2.16.0, a `found` entry with the area ID that ends the trap's reference, with or without the
+ * door's direction after it.
+ */
+function searchNamesTrap(search: SearchEvent, trap: TrapEvent): boolean {
+  if (search.code === 'exploration.search.nothing') return false;
+  const handle = trap.area_handle;
+  if (handle && (search.finds ?? []).some((find) => find.kind === 'room_trap' && find.area_handle === handle))
+    return true;
+  const place = trap.trap_ref?.split(':')[2];
+  // A trap found through a door has the door's direction after the area ID, as `room_trap:<area id>:<direction>`.
+  return (
+    place !== undefined &&
+    (search.found ?? []).some(
+      (entry) => entry === `room_trap:${place}` || entry.startsWith(`room_trap:${place}:`),
+    )
+  );
+}
+
 function findText(
   find: { kind: string; direction?: string | null; area_handle?: string | null },
   ctx: TextContext,
@@ -405,7 +428,8 @@ function findText(
     case 'secret_door':
       return `a secret door to the ${doorSide(find.direction ?? '')}`;
     case 'room_trap': {
-      const area = find.area_handle ? knownAreaName(find.area_handle, ctx) : undefined;
+      const name = find.area_handle ? knownAreaName(find.area_handle, ctx) : undefined;
+      const area = name === undefined ? undefined : areaPlace(name);
       return `a trap${area ? ` in ${area}` : ''}${find.direction ? ` beyond the ${doorSide(find.direction)} door` : ''}`;
     }
     case 'construction':
@@ -603,7 +627,11 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
             ? 'The party wins initiative and acts first.'
             : 'The monsters win initiative and act first.'
           : `Initiative order: ${joinList(event.order.map((id) => entityName(id, ctx)))}.`;
+      // A player's copy has no numbers for the monsters' entries, so their detail lists only the party's rolls.
       const detail = event.entries
+        .flatMap(({ rolls, modifier = 0, total, ...entry }) =>
+          rolls === undefined || total === undefined ? [] : [{ ...entry, rolls, modifier, total }],
+        )
         .map((entry) => {
           const key =
             entry.key === 'party'
@@ -1457,8 +1485,8 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       // The referee's line only. The reference names the area, and the context names it when the referee view does.
       // A treasure has no name in the context yet, so its line reads as the treasure trap.
       const [dungeonId, level, place] = event.trap_ref.split(':');
-      const area = event.kind === 'room' ? knownAreaName(place, ctx, dungeonId, Number(level)) : undefined;
-      const trap = area === undefined ? `the ${event.kind} trap` : `the trap in ${area}`;
+      const name = event.kind === 'room' ? knownAreaName(place, ctx, dungeonId, Number(level)) : undefined;
+      const trap = name === undefined ? `the ${event.kind} trap` : `the trap in ${areaPlace(name)}`;
       return {
         text:
           event.state === 'sprung'
@@ -2651,6 +2679,19 @@ export function describeEvents(
               earlier.target_id === target),
         );
       if (slain) continue;
+    }
+    if (
+      dropRedundant &&
+      event.event_type === 'trap' &&
+      event.code === 'exploration.trap.found' &&
+      list.some(
+        (other) =>
+          other.event_type === 'search_completed' &&
+          searchNamesTrap(other as SearchEvent, event as TrapEvent),
+      )
+    ) {
+      // The search's line already says the member finds the trap, so the trap's own line would say it twice.
+      continue;
     }
     if (
       dropRedundant &&

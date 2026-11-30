@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { isProblem } from '@bxvtt/shared/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { findRepoRoot } from '../src/config';
 import type { TestServer, TestUser } from './helpers';
@@ -167,7 +168,17 @@ describe("a player's copy of an event against the engine's", () => {
     expect(alice.received.join('')).not.toContain('trap_state_set');
     const view = (await alice.client.getGame(tableId)).view;
     expect(view.explored.flatMap((level) => level.areas.map((area) => area.trap_state))).toContain('removed');
-    // The command is the referee's, and a player is not offered it.
+    // The command is the referee's: a player who sends it anyway is refused before bxapi sees it, and a player is
+    // not offered it.
+    await expect(
+      alice.client.sendCommand(tableId, {
+        command_type: 'set_trap_state',
+        dungeon_id: 'priory',
+        level_number: 1,
+        area_id: 'scriptorium',
+        state: 'armed',
+      }),
+    ).rejects.toSatisfy((error) => isProblem(error, 'referee_command') && error.status === 403);
     const offered = (await alice.client.getGame(tableId)).commands.map((command) => command.command_type);
     expect(offered).not.toContain('set_trap_state');
     expect(offered).toContain('set_party_columns');

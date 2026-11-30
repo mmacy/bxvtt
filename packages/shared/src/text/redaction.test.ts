@@ -204,6 +204,145 @@ describe('a player sees only the outcome of a monster’s roll', () => {
     expect(describeEvents([bare], emptyContext())[0]?.text).toBe('The party defeats a monster.');
   });
 
+  describe('an initiative roll', () => {
+    const ctx = () => {
+      const c = context();
+      c.members['character-0002'] = { name: 'Brenna' };
+      return c;
+    };
+    const side = {
+      event_type: 'initiative_rolled',
+      code: 'combat.initiative.rolled',
+      visibility: 'player',
+      mode: 'side',
+      entries: [
+        { key: 'party', rolls: [2], modifier: 0, total: 2 },
+        { key: 'monsters', rolls: [4], modifier: 0, total: 4 },
+      ],
+      order: ['group-0001', 'character-0001'],
+    } as unknown as GameEvent;
+    const individual = {
+      event_type: 'initiative_rolled',
+      code: 'combat.initiative.rolled',
+      visibility: 'player',
+      mode: 'individual',
+      entries: [
+        { key: 'character-0002', rolls: [4, 5], modifier: 1, total: 5 },
+        { key: 'monster-0001', rolls: [5, 2], modifier: 0, total: 5 },
+        { key: 'character-0001', rolls: [3], modifier: 0, total: 3 },
+      ],
+      order: ['character-0002', 'monster-0001', 'character-0001'],
+    } as unknown as GameEvent;
+
+    it('leaves the monsters’ side’s roll out of side initiative for a player, and keeps the outcome', () => {
+      const player = redactForPlayers(
+        [side],
+        ['Initiative (side): party 2, monsters 4. Order: …'],
+        memberTest([]),
+      );
+      expect(player.events[0]).toEqual({
+        ...side,
+        entries: [{ key: 'party', rolls: [2], modifier: 0, total: 2 }, { key: 'monsters' }],
+      });
+      expect(player.messages[0]).toBe('Initiative (side): party 2. Order: group-0001, character-0001.');
+      expect(describeEvents(player.events, ctx())[0]).toMatchObject({
+        text: 'The monsters win initiative and act first.',
+        detail: 'Party rolled 2.',
+      });
+      expect(describeEvents([side], ctx())[0]?.detail).toBe('Party rolled 2. Monsters rolled 4.');
+    });
+
+    it('lists only the party’s rolls in a player’s individual initiative, with the order unchanged', () => {
+      const player = redactForPlayers([individual], [''], memberTest([]));
+      const [line] = describeEvents(player.events, ctx());
+      const [refereeLine] = describeEvents([individual], ctx());
+      expect(line?.text).toBe(refereeLine?.text);
+      // Brenna's roll-off was against the goblin, whose total was hers, so her roll-off roll is left out too.
+      expect(line?.detail).toBe('Brenna rolled 4 +1 = 5. Flarg rolled 3.');
+      expect(refereeLine?.detail).toBe(
+        'Brenna rolled 4 +1 = 5, then 5 in the roll-off. Goblin 1 rolled 5, then 2 in the roll-off. Flarg rolled 3.',
+      );
+    });
+
+    it('keeps only the party’s last roll when a player’s side initiative tied the monsters', () => {
+      // Both sides rolled 3 and rolled again, so the party's first roll is the monsters' first roll.
+      const tied = {
+        ...side,
+        entries: [
+          { key: 'party', rolls: [3, 5], modifier: 0, total: 5 },
+          { key: 'monsters', rolls: [3, 2], modifier: 0, total: 2 },
+        ],
+        order: ['character-0001', 'group-0001'],
+      } as unknown as GameEvent;
+      const player = redactForPlayers(
+        [tied],
+        ['Initiative (side): party 5, monsters 2. Order: …'],
+        memberTest([]),
+      );
+      expect(player.events[0]).toEqual({
+        ...tied,
+        entries: [{ key: 'party', rolls: [5], modifier: 0, total: 5 }, { key: 'monsters' }],
+      });
+      expect(player.messages[0]).toBe('Initiative (side): party 5. Order: character-0001, group-0001.');
+      expect(describeEvents(player.events, ctx())[0]?.detail).toBe('Party rolled 5.');
+      expect(describeEvents([tied], ctx())[0]?.detail).toBe(
+        'Party rolled 3, then 5. Monsters rolled 3, then 2.',
+      );
+      // A copy stored before the tie was redacted has no monsters' rolls left to show the tie, and is trimmed too.
+      const stored = {
+        ...tied,
+        entries: [{ key: 'party', rolls: [3, 5], modifier: 0, total: 5 }, { key: 'monsters' }],
+      } as unknown as GameEvent;
+      expect(redactForPlayers([stored], [''], memberTest([])).events[0]).toEqual(player.events[0]);
+    });
+
+    it('keeps a roll-off among members alone in a player’s individual initiative', () => {
+      const tiedMembers = [
+        { key: 'character-0002', rolls: [4, 5], modifier: 1, total: 5 },
+        { key: 'character-0001', rolls: [5, 2], modifier: 0, total: 5 },
+      ];
+      const members = {
+        ...individual,
+        entries: [...tiedMembers, { key: 'monster-0001', rolls: [3], modifier: 0, total: 3 }],
+        order: ['character-0002', 'character-0001', 'monster-0001'],
+      } as unknown as GameEvent;
+      const player = redactForPlayers([members], [''], memberTest([]));
+      expect(describeEvents(player.events, ctx())[0]?.detail).toBe(
+        'Brenna rolled 4 +1 = 5, then 5 in the roll-off. Flarg rolled 5, then 2 in the roll-off.',
+      );
+      // When a monster had the same total, the roll-off was against it too, and both members keep their first roll.
+      const three = {
+        ...members,
+        entries: [...tiedMembers, { key: 'monster-0001', rolls: [5, 1], modifier: 0, total: 5 }],
+      } as unknown as GameEvent;
+      expect(describeEvents(redactForPlayers([three], [''], memberTest([])).events, ctx())[0]?.detail).toBe(
+        'Brenna rolled 4 +1 = 5. Flarg rolled 5.',
+      );
+    });
+
+    it('trims a stored player’s copy of individual initiative whose monsters’ totals are already gone', () => {
+      // A copy redacted before the tie rule kept Brenna's roll-off, and no other member has her total.
+      const stored = {
+        ...individual,
+        entries: [
+          { key: 'character-0002', rolls: [4, 5], modifier: 1, total: 5 },
+          { key: 'monster-0001' },
+          { key: 'character-0001', rolls: [3], modifier: 0, total: 3 },
+        ],
+      } as unknown as GameEvent;
+      const player = redactForPlayers([stored], ['old line'], memberTest([]));
+      expect(describeEvents(player.events, ctx())[0]?.detail).toBe('Brenna rolled 4 +1 = 5. Flarg rolled 3.');
+      expect(player.messages[0]).toBe(
+        'Initiative (individual): character-0002 5, character-0001 3. Order: character-0002, monster-0001, character-0001.',
+      );
+    });
+
+    it('leaves an initiative roll with no monster entries as it is', () => {
+      const party = { ...side, entries: [{ key: 'party', rolls: [2], modifier: 0, total: 2 }] } as GameEvent;
+      expect(redactForPlayers([party], ['line'], memberTest([])).events[0]).toBe(party);
+    });
+  });
+
   describe('a turning attempt', () => {
     const turn = {
       event_type: 'undead_turned',
@@ -510,14 +649,14 @@ describe('a player’s copy of a search', () => {
     );
     const named = context();
     named.areas['area:7c1d'] = 'The sunken hall';
-    expect(text(player, named)).toContain('a trap in The sunken hall beyond the north door');
+    expect(text(player, named)).toContain('a trap in the sunken hall beyond the north door');
     // The referee's copy has both lists and reads the same, and an event stored before osrlib 2.16.0 has `found`.
     const old = search('exploration.search.found', {
       found: ['room_trap:pit_room:north', 'secret_door:east'],
     });
     named.areas.pit_room = 'The pit room';
     expect(text([old], named)).toBe(
-      'Flarg searches for room traps and finds a trap in The pit room beyond the north door and a secret door to the east.',
+      'Flarg searches for room traps and finds a trap in the pit room beyond the north door and a secret door to the east.',
     );
   });
 
