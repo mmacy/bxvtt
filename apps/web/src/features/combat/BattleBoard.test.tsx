@@ -6,7 +6,9 @@ import { DEFAULT_PREFERENCES, ShortcutLayer, usePreferences } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import type { TableStore } from '@/app/table/store';
 import { createFakeApi, renderWithTable as renderTable, type FakeApi } from '@/app/testing/renderWithTable';
+import { ActionBar } from '@/ui';
 import { BattleBoard } from './BattleBoard';
+import { CombatActions } from './CombatActions';
 import { resetCombatMemory } from './memory';
 import { resetQuickActions } from './quick';
 import { acceptAll, judgeWith } from './judge.fixtures';
@@ -1113,61 +1115,134 @@ describe('BattleBoard', () => {
     receiveRound(store, snapshot, 2, 3);
     expect(await screen.findByText('Round 3 begins.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
-    // The declarations below the strip are the live ones, whatever the playback shows.
-    expect(footer()).toHaveTextContent('1 of 4 declared');
+    // Until the playback rests, the footer names the round on screen, not the next round's count (D-9).
+    expect(footer()).toHaveTextContent('Round 3 is playing');
+    expect(footer()).not.toHaveTextContent('declared for round');
 
     // One step back reaches the end of the round that was replaced.
     await user.click(screen.getByRole('button', { name: 'Step back' }));
     expect(screen.queryByText('Round 3 begins.')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
+    // Round 3 hasn't played yet, so the rows and the footer still offer nothing for round 4.
+    expect(footer()).toHaveTextContent('Round 2 is playing');
+    expect(footer()).not.toHaveTextContent('declared for round');
 
     // Skip lands on the summary of the newest round.
     await user.click(screen.getByRole('button', { name: 'Skip' }));
     expect(await screen.findByText('Round 3 result')).toBeInTheDocument();
   });
 
-  it('dims the rows and the footer while a round plays back, keeps them usable, and holds the live Hiding badge', async () => {
+  it('shows the round being played in the rows and the footer until its playback rests (D-9)', async () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = fixtureSnapshot('battle', 'player');
     const encounter = snapshot.game?.view.encounter;
     if (!encounter) throw new Error('No encounter in the fixture.');
     encounter.hiding = ['character-0001'];
+    // bxapi counts the rounds that resolved, so round 1 is declared at round 0, as the fixture has it (N-1).
+    expect((snapshot.declarations as DeclarationsState).round).toBe(0);
     api.declare.mockResolvedValue(snapshot.declarations as DeclarationsState);
     const { store, user } = renderWithTable(<BattleBoard />, {
       snapshot,
       api,
       preferences: { motion: 'full', playbackSpeed: 'slow' },
     });
-    const list = screen.getByRole('list', { name: 'Actions this round' });
     expect(within(row('Brenna')).getByText('Hiding')).toBeInTheDocument();
     // A keyboard user is on Brenna's Change button when the round resolves.
-    const change = within(row('Brenna')).getByRole('button', { name: 'Change' });
-    change.focus();
-    receiveRound(store, snapshot, 1, 2);
-    expect(await screen.findByText('Round 2 begins.')).toBeInTheDocument();
-    expect(list).not.toHaveAttribute('inert');
-    expect(footer()).not.toHaveAttribute('inert');
+    within(row('Brenna')).getByRole('button', { name: 'Change' }).focus();
+    // Round 1 resolves: Brenna's attack on the goblins is the declaration this round played.
+    receiveRound(store, snapshot, 1, 1);
+    expect(await screen.findByText('Round 1 begins.')).toBeInTheDocument();
+    // Before the server's declarations for round 2 arrive, the board reads round 1's from what it remembered.
+    expect(within(row('Brenna')).getByText(/attack the goblins/)).toBeInTheDocument();
+    // Then they arrive as the server sends them: round 1 resolved, its declarations in `previous`, with a hold the
+    // referee filled in for Wren, and none yet for round 2.
+    act(() => {
+      const declarations = store.getState().declarations;
+      if (!declarations) throw new Error('No declarations.');
+      store.getState().receive({
+        type: 'declarations',
+        declarations: {
+          ...declarations,
+          round: 1,
+          declared: [],
+          declarations: {},
+          previous: {
+            'character-0001': { action: 'attack', target_group_id: 'group-0001', move: 'close' },
+            'character-0002': { action: 'hold' },
+          },
+        },
+      });
+    });
+    expect(within(row('Wren')).getByText(/Hold/)).toBeInTheDocument();
     expect(row('Brenna').className).toMatch(/dimmedForPlayback/);
     expect(footer().className).toMatch(/dimmedForPlayback/);
-    // Focus stays where it was.
-    expect(change).toHaveFocus();
+    // Each row keeps its declaration from the round on screen, and offers nothing for the next round yet.
+    expect(within(row('Brenna')).getByText(/attack the goblins/)).toBeInTheDocument();
+    expect(within(row('Wren')).queryByText('Not declared yet')).not.toBeInTheDocument();
+    expect(within(row('Osric')).queryByText(/Waiting for/)).not.toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Actions this round' })).not.toContainElement(
+      screen.queryByRole('button', { name: /^(Actions|Change)$/ }),
+    );
+    // The footer names the round on screen in place of the next round's count and waiting list.
+    expect(footer()).toHaveTextContent('Round 1 is playing');
+    expect(footer()).not.toHaveTextContent(/declared for round|Waiting for/);
+    // Focus moves from the control that went to the playback strip, not to the page.
+    expect(document.activeElement).not.toBe(document.body);
+    expect(screen.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveFocus();
     // The live view already lists the hide, but the round that sets it up hasn't played yet.
     expect(within(row('Brenna')).queryByText('Hiding')).not.toBeInTheDocument();
-
-    // The player declares for the next round while the last one plays back.
-    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
-    const composer = screen.getByRole('region', { name: 'Declare for Wren' });
-    await user.click(within(composer).getByRole('radio', { name: 'Hold' }));
-    await user.click(within(composer).getByRole('button', { name: 'Hold this round' }));
-    expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, 'character-0002', { action: 'hold' });
-    expect(screen.getByText('Round 2 begins.')).toBeInTheDocument();
+    expect(api.declare).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'Skip' }));
-    expect(await screen.findByText('Round 2 result')).toBeInTheDocument();
+    expect(await screen.findByText('Round 1 result')).toBeInTheDocument();
     expect(row('Brenna').className).not.toMatch(/dimmedForPlayback/);
     expect(footer().className).not.toMatch(/dimmedForPlayback/);
     expect(within(row('Brenna')).getByText('Hiding')).toBeInTheDocument();
+    expect(within(row('Wren')).getByRole('button', { name: 'Actions' })).toBeInTheDocument();
+    expect(footer()).toHaveTextContent('declared for round 1');
+  });
+
+  it('keeps the rows, the footer, and an open composer through a step back or a replay of a watched round', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('battle', 'player');
+    const { store, user } = renderWithTable(
+      <>
+        <BattleBoard />
+        <ShortcutLayer />
+      </>,
+      {
+        snapshot,
+        api,
+        preferences: { motion: 'full', playbackSpeed: 'slow' },
+      },
+    );
+    receiveRound(store, snapshot, 1, 1);
+    expect(await screen.findByText('Round 1 begins.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(await screen.findByText('Round 1 result')).toBeInTheDocument();
+    // Wren's player has the round already watched, and starts on the next one.
+    await user.click(within(row('Wren')).getByRole('button', { name: 'Actions' }));
+    const composer = screen.getByRole('region', { name: 'Declare for Wren' });
+    await user.click(within(composer).getByRole('radio', { name: 'Hold' }));
+
+    // Step back from rest is a key, and Replay a button.
+    for (const control of ['Step back', 'Replay']) {
+      if (control === 'Replay') await user.click(screen.getByRole('button', { name: 'Replay' }));
+      else {
+        act(() => (document.activeElement as HTMLElement | null)?.blur());
+        await user.keyboard(',');
+      }
+      expect(screen.getByRole('button', { name: /^(Play|Pause)$/ })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Declare for Wren' })).toBe(composer);
+      expect(within(composer).getByRole('radio', { name: 'Hold' })).toBeChecked();
+      expect(footer()).not.toHaveTextContent('is playing');
+      expect(within(row('Brenna')).getByRole('button', { name: /^(Actions|Change)$/ })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Skip' }));
+      expect(await screen.findByText('Round 1 result')).toBeInTheDocument();
+    }
+    expect(within(composer).getByRole('radio', { name: 'Hold' })).toBeChecked();
   });
 
   it('remembers the speed each viewer chooses', async () => {
@@ -1212,7 +1287,7 @@ describe('BattleBoard', () => {
     expect(replay).toHaveFocus();
     // Replay hands focus back to the pause button, and plays without pausing, because the viewer asked to watch.
     await user.keyboard('{Enter}');
-    expect(screen.getByRole('button', { name: 'Pause' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveFocus();
   });
 
   it('stops each new round on its first beat with Play, by default, and K plays it', async () => {
@@ -1482,6 +1557,39 @@ describe("the row's offer: last round's action, and suggestions as a setting", (
   /** Renders with this browser's "Suggest actions" setting as given. */
   const render = (snapshot: Snapshot, api: FakeApi, suggestActions: boolean) =>
     renderWithTable(<BattleBoard />, { snapshot, api, preferences: { suggestActions } });
+
+  it("hides the action bar's repeat while a round plays for the first time, and keeps it in a replay (N-2)", async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = withPrevious('player', {
+      'character-0001': { action: 'hold' },
+      'character-0002': { action: 'hold' },
+    });
+    const declarations = snapshot.declarations as DeclarationsState;
+    declarations.declared = [];
+    declarations.declarations = {};
+    const { store, user } = renderWithTable(
+      <>
+        <BattleBoard />
+        <ActionBar aria-label="Party actions">
+          <CombatActions />
+        </ActionBar>
+      </>,
+      { snapshot, api, preferences: { suggestActions: true, motion: 'full', playbackSpeed: 'slow' } },
+    );
+    const repeat = () => screen.queryByRole('button', { name: /^Declare same as last round for all/ });
+    await waitFor(() => expect(repeat()).toBeInTheDocument());
+    receiveRound(store, snapshot, 1, 1);
+    expect(await screen.findByText('Round 1 begins.')).toBeInTheDocument();
+    // The next round's repeat names who declares in it, which could give away a fall the round hasn't shown yet.
+    expect(repeat()).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await waitFor(() => expect(repeat()).toBeInTheDocument());
+    // A replay of the round already watched can't run ahead, so the repeat stays.
+    await user.click(screen.getByRole('button', { name: 'Replay' }));
+    expect(screen.getByRole('button', { name: /^(Play|Pause)$/ })).toBeInTheDocument();
+    expect(repeat()).toBeInTheDocument();
+  });
 
   it('offers only Actions in round 1 when suggestions are off, as they are by default', async () => {
     const api = createFakeApi();

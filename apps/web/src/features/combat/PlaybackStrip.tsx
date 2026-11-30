@@ -5,6 +5,7 @@ import {
   groupName,
   joinList,
   memberName,
+  type EventIcon,
   type TextContext,
 } from '@bxvtt/shared/text';
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -24,10 +25,47 @@ import {
   useMediaQuery,
   type IconName,
 } from '@/ui';
-import { lineIcon, type Beat, type RoundDigest } from './playback';
+import type { Beat, RoundDigest } from './playback';
 import { SPEEDS } from './transport';
 import type { PlaybackItem, PlaybackView } from './usePlayback';
 import styles from './combat.module.css';
+
+const ICONS: Partial<Record<EventIcon, IconName>> = {
+  step: 'footprints',
+  run: 'footprints',
+  sword: 'weapon-sword',
+  shield: 'shield',
+  arrow: 'weapon-bow',
+  dice: 'dice',
+  wound: 'heart',
+  heart: 'heart',
+  skull: 'skull',
+  spell: 'spell',
+  book: 'book',
+  holy: 'class-cleric',
+  scroll: 'scroll',
+  potion: 'potion',
+  wand: 'wand',
+  coins: 'coins',
+  chest: 'chest',
+  gem: 'gem',
+  star: 'flag',
+  level: 'arrow-up',
+  monsters: 'battle',
+  clock: 'clock',
+  referee: 'referee',
+  info: 'info',
+  flag: 'flag',
+  party: 'users',
+  warning: 'warning',
+  ear: 'ear',
+  torch: 'torch',
+};
+
+/** The kit icon for a line's icon hint. */
+export function lineIcon(icon: EventIcon): IconName {
+  return ICONS[icon] ?? 'info';
+}
 
 /** The round in a few chips: who acted first, damage both ways, who fell, what was slain, who flees. */
 export function digestChips(

@@ -4,10 +4,8 @@
  */
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import type { FeedEntry } from '@bxvtt/shared/protocol';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
-  getApi,
-  loadCatalog,
   useCanActForParty,
   useEncounter,
   useFeed,
@@ -16,39 +14,9 @@ import {
   usePermissionContext,
   canSendCommand,
   useSendCommand,
-  type ClassDetail,
   type Permission,
 } from '@/app';
 import type { AnyEvent } from './playback';
-
-/** The class IDs whose class can turn undead, from the class catalog. */
-export function useTurnerClasses(classIds: readonly string[]): string[] {
-  const key = [...new Set(classIds)].sort().join(',');
-  const [turners, setTurners] = useState<string[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    const ids = key === '' ? [] : key.split(',');
-    Promise.all(
-      ids.map(async (classId) => {
-        try {
-          const path = `classes/${classId}`;
-          const entry = await loadCatalog<ClassDetail>(`entry:${path}`, () =>
-            getApi().rules<ClassDetail>(path),
-          );
-          return entry.abilities.some((a) => a.tag === 'turn_undead') ? classId : null;
-        } catch {
-          return null;
-        }
-      }),
-    ).then((found) => {
-      if (!cancelled) setTurners(found.filter((id): id is string => id !== null));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [key]);
-  return turners;
-}
 
 /** The surprise the encounter opened with, from the newest `encounter_started` event in the feed. */
 export function useEncounterOpening(): {

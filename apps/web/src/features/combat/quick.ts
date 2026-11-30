@@ -22,6 +22,7 @@ import {
   attackManner,
   declarationBody,
   describeDeclaration,
+  type DeclarationScene,
   hasArmour,
   liveGroups,
   meleeWeapon,
@@ -281,6 +282,7 @@ function previousKind(body: DeclarationBody, kind: 'melee' | 'missile' | null): 
  * @param ctx - The text context.
  * @param preview - Sends one candidate preview request.
  * @param check - Checks one declaration in the whole plan.
+ * @param scene - Which creatures are down and the player view, for the words of last round's action.
  */
 export async function pickOffers(
   inputs: Readonly<Record<string, OfferInput>>,
@@ -288,6 +290,7 @@ export async function pickOffers(
   ctx: TextContext,
   preview: PreviewCandidates,
   check: CheckDeclaration,
+  scene: Omit<DeclarationScene, 'memberId'> = {},
 ): Promise<Record<string, QuickAction | null>> {
   const sent: PreviewCandidate[] = [];
   const push = (c: PreviewCandidate): number => sent.push(c) - 1;
@@ -353,7 +356,7 @@ export async function pickOffers(
       refused: string | null,
     ): QuickAction => ({
       kind: previousKind(body, kind),
-      label: describeDeclaration(body, ctx, memberGear, kind),
+      label: describeDeclaration(body, ctx, memberGear, kind, { ...scene, memberId }),
       body,
       reason: null,
       checked: true,
@@ -438,6 +441,9 @@ interface QuickPick {
   failed: boolean;
 }
 
+/** No scene, for a caller that has none. */
+const NO_SCENE: Omit<DeclarationScene, 'memberId'> = {};
+
 /** The answers already asked for, by state, so the board and the action bar share one set of requests. */
 const answers = new Map<string, Promise<QuickPick>>();
 
@@ -468,6 +474,8 @@ export interface QuickAnswer {
  * @param state - What the answer depends on besides the candidates: the game's revision and the saved
  *   declarations.
  * @param enabled - Whether to ask at all, such as not once the battle has ended.
+ * @param scene - Which creatures are down and the player view, for the words of last round's action. Pass a
+ *   stable object.
  */
 export function useQuickActions(
   lists: Readonly<Record<string, OfferInput>>,
@@ -475,6 +483,7 @@ export function useQuickActions(
   ctx: TextContext,
   state: string,
   enabled: boolean,
+  scene: Omit<DeclarationScene, 'memberId'> = NO_SCENE,
 ): QuickAnswer {
   const tableId = useTableId();
   const key = `${tableId}|${state}|${JSON.stringify(lists)}`;
@@ -517,6 +526,7 @@ export function useQuickActions(
               throw error;
             }
           },
+          scene,
         );
         return { picked, failed };
       },
@@ -534,7 +544,7 @@ export function useQuickActions(
       cancelled = true;
       clearTimeout(retry);
     };
-  }, [key, enabled, lists, gear, ctx, tableId, retries]);
+  }, [key, enabled, lists, gear, ctx, tableId, retries, scene]);
   if (!enabled) return { actions: null, pending: false };
   return { actions: answer?.picked ?? null, pending: answer?.key !== key };
 }

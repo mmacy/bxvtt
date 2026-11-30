@@ -59,8 +59,24 @@
   position: absolute;
 }
 
-.rankLabelEnd {
-  text-align: right;
+.rankLabelCentre {
+  transform: translateX(-50%);
+}
+
+/* The ranks that don't fit across the lane, as one count in a token's place. */
+.overflow {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  border: var(--border-hair) solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-3);
+  font-family: var(--font-numeric);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-strong);
 }
 
 /* The view's front rank: a band behind the front rank's column, under its tokens. */
@@ -135,6 +151,17 @@
   opacity: 0.45;
   pointer-events: none;
   transition: left var(--duration-slower) var(--ease-out);
+}
+
+/* Members planned to one advance when the preview states no ranks: one count in the planned style. It takes the
+   pointer, so its tooltip names who it holds. */
+.plannedCount {
+  place-items: center;
+  font-family: var(--font-numeric);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-strong);
+  pointer-events: auto;
 }
 
 .group {
@@ -316,7 +343,8 @@
   color: var(--color-heal);
 }
 
-.pop-miss {
+.pop-miss,
+.pop-fallen {
   font-family: var(--font-ui);
   font-size: var(--text-xs);
   color: var(--color-text-muted);

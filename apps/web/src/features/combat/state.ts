@@ -26,7 +26,12 @@ interface CombatUiState {
   /** Whether a round is playing back, and how to skip it. */
   playing: boolean;
   skip: (() => void) | null;
-  setPlayback: (playing: boolean, skip: (() => void) | null) => void;
+  /**
+   * Whether the round playing back is one this viewer hasn't watched to the end yet, so no control for the next
+   * round may show. A replay of a watched round isn't fresh.
+   */
+  fresh: boolean;
+  setPlayback: (playing: boolean, skip: (() => void) | null, fresh?: boolean) => void;
 }
 
 export const useCombatUi = create<CombatUiState>()((set) => ({
@@ -47,7 +52,8 @@ export const useCombatUi = create<CombatUiState>()((set) => ({
   requestFleeMenu: () => set((state) => ({ fleeMenuRequests: state.fleeMenuRequests + 1 })),
   playing: false,
   skip: null,
-  setPlayback: (playing, skip) => set({ playing, skip }),
+  fresh: false,
+  setPlayback: (playing, skip, fresh = false) => set({ playing, skip, fresh }),
 }));
 
 /** Resets the shared state. Tests call it between cases. */
@@ -61,5 +67,6 @@ export function resetCombatUi(): void {
     fleeMenuRequests: 0,
     playing: false,
     skip: null,
+    fresh: false,
   });
 }

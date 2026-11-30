@@ -43,16 +43,11 @@ import {
 } from '@/ui';
 import { showAftermath } from './Aftermath';
 import { snapshotBefore } from './memory';
-import { memberGear, type CarriedItem } from './model';
+import { memberGear, turningRejections, type CarriedItem } from './model';
 import { PlaybackStrip } from './PlaybackStrip';
 import type { AnyEvent } from './playback';
 import { MonsterRoster, RefereeActions } from './RefereeTools';
-import {
-  useEncounterCommands,
-  useEncounterOpening,
-  useTurnerClasses,
-  type EncounterCommands,
-} from './useEncounterCommands';
+import { useEncounterCommands, useEncounterOpening, type EncounterCommands } from './useEncounterCommands';
 import { useCombatUi } from './state';
 import { ACCEPT_ALL, usePlayback } from './usePlayback';
 import { useRecordSnapshots } from './useSnapshots';
@@ -430,11 +425,18 @@ function PartyOptions({
   const cannotFlee = noWayToFlee(fleeing);
   const fleeRequests = useCombatUi((s) => s.fleeMenuRequests);
   const able = party.filter((m) => encounter.declarers.includes(m.id));
-  // A cleric who can't act this round (asleep, held, or paralyzed) is still a turner. The command's refusal says why,
-  // so the list doesn't drop a member for a condition that the engine words better. Only the dead drop out.
+  // bxapi's map says who can turn undead and why not (spec 217, C-22). A member whose class never turns is left out.
+  // A cleric who can't act this round (asleep, held, or paralysed) is still a turner, with bxapi's reason.
   const living = party.filter((m) => !m.conditions.includes('dead'));
-  const turnerClasses = useTurnerClasses(living.map((m) => m.class_id));
-  const turners = living.filter((m) => turnerClasses.includes(m.class_id));
+  const turners = living.filter((m) => turningRejections(encounter, m.id) !== null);
+  const turnReason = (memberId: string): string | null => {
+    const first = turningRejections(encounter, memberId)?.[0];
+    return first
+      ? describeRejection({ code: first.code, params: toParamMap(first.params ?? {}) }, ctx)
+      : null;
+  };
+  const turnable = turners.filter((m) => turnReason(m.id) === null);
+  const ready = turnable.filter((m) => commands.can('turn_undead', m.id).allowed);
   const undead = encounter.groups.some((g) => !g.fled && g.count > 0 && g.categories.includes('undead'));
   const busy = (type: string) => commands.pendingType === type;
   const sorted = [...able].sort((a, b) => b.npc_reaction_modifier - a.npc_reaction_modifier);
@@ -545,23 +547,25 @@ function PartyOptions({
     });
   }
   if (!commands.pursuit && commands.legal('turn_undead') && turners.length > 0) {
-    // The button opens for anyone who can act for one of the turners. Only a viewer who can act for none of them
-    // sees why, with the first turner's reason.
-    const ownTurner = turners.find((member) => commands.can('turn_undead', member.id).allowed);
+    // The button works when a turner bxapi accepts is one the viewer can act for (spec 217, C-24 and C-25). With
+    // none that bxapi accepts, it gives the first turner's reason, and with none the viewer can act for, why not.
+    const ownTurner = ready[0];
     options.push({
       icon: 'class-cleric',
       label: 'Turn undead',
       description: undead
         ? `Present a holy symbol. Any undead left standing attack at once.`
         : 'None of these monsters are undead.',
-      disabledReason: undead
-        ? ownTurner
-          ? null
-          : reasonFor(commands, 'turn_undead', turners[0]?.id)
-        : 'None of these monsters are undead.',
+      disabledReason: !undead
+        ? 'None of these monsters are undead.'
+        : turnable.length === 0
+          ? turnReason(turners[0]?.id ?? '')
+          : ownTurner
+            ? null
+            : reasonFor(commands, 'turn_undead', turnable[0]?.id),
       loading: busy('turn_undead'),
       popover:
-        turners.length > 1
+        ready.length > 1
           ? {
               title: 'Choose who turns undead',
               content: (close) => (
@@ -572,15 +576,18 @@ function PartyOptions({
                     close();
                   }}
                 >
-                  {turners.map((member) => (
-                    <ListItem
-                      key={member.id}
-                      value={member.id}
-                      title={member.name}
-                      disabled={!commands.can('turn_undead', member.id).allowed}
-                      disabledReason={commands.can('turn_undead', member.id).reason}
-                    />
-                  ))}
+                  {turners.map((member) => {
+                    const reason = turnReason(member.id) ?? reasonFor(commands, 'turn_undead', member.id);
+                    return (
+                      <ListItem
+                        key={member.id}
+                        value={member.id}
+                        title={member.name}
+                        disabled={reason !== null}
+                        disabledReason={reason}
+                      />
+                    );
+                  })}
                 </List>
               ),
             }

@@ -13,6 +13,7 @@ import {
   useFeed,
   useIsYours,
   useParty,
+  usePlayerView,
   usePreferences,
   useReduceMotion,
   useRefereeLens,
@@ -48,6 +49,7 @@ import { rememberDeclarations, useCombatMemory } from './memory';
 import {
   declarationBody,
   describeDeclaration,
+  fallenCreatures,
   memberGear,
   blockedNote,
   blockedReason,
@@ -139,7 +141,9 @@ export function useBattleQuickActions(enabled: boolean): QuickAnswer {
     return { lists: result, gear: gearOf };
   }, [encounter, party, declarations, projection, people, ctx, suggest]);
   const state = `${revision ?? ''}|${JSON.stringify(declarations?.declarations ?? {})}`;
-  return useQuickActions(lists, gear, ctx, state, enabled && encounter !== null);
+  const view = usePlayerView();
+  const scene = useMemo(() => ({ fallen: fallenCreatures(encounter), view }), [encounter, view]);
+  return useQuickActions(lists, gear, ctx, state, enabled && encounter !== null, scene);
 }
 
 /** The icon of each kind of suggestion. */
@@ -266,14 +270,17 @@ export function BattleBoard() {
   // so a reload still has them.
   useEffect(() => {
     if (!declarations?.active) return;
+    // `round` is bxapi's count of resolved rounds, so `previous` is round `round`, and the stored declarations are
+    // for round `round + 1`, the one being declared (N-1).
     const round = declarations.round ?? 0;
-    if (declarations.previous) rememberDeclarations(tableId, round - 1, declarations.previous);
+    if (declarations.previous) rememberDeclarations(tableId, round, declarations.previous);
     const bodies: Record<string, DeclarationBody> = {};
     for (const [memberId, declaration] of Object.entries(declarations.declarations))
       bodies[memberId] = declarationBody(declaration);
-    rememberDeclarations(tableId, round, bodies);
+    rememberDeclarations(tableId, round + 1, bodies);
   }, [declarations, tableId]);
 
+  const rememberedDeclarations = useCombatMemory((s) => s.declarations);
   const feed = useFeed();
   const battleStart = useMemo(
     () =>
@@ -313,9 +320,10 @@ export function BattleBoard() {
     historyFrom: battleStart,
     pauseNew: startPaused,
   });
-  useEffect(() => {
-    setPlayback(playback.playing, playback.playing ? playback.skip : null);
-  }, [playback.playing, playback.skip, setPlayback]);
+  // Before paint, so the action bar never shows a control for the next round in the frame a round starts.
+  useLayoutEffect(() => {
+    setPlayback(playback.playing, playback.playing ? playback.skip : null, playback.fresh);
+  }, [playback.playing, playback.skip, playback.fresh, setPlayback]);
   useEffect(() => () => setPlayback(false, null), [setPlayback]);
   // The beat count, for Back to the battle while a phone player looks at the map.
   const setBeatOf = useCombatUi((s) => s.setBeatOf);
@@ -374,6 +382,30 @@ export function BattleBoard() {
     node.style.minHeight = `${height}px`;
     if (ended) endHeight.current = height;
   });
+  // At 640 px and wider the list keeps room for three member rows, or every row of a smaller party, as they stand
+  // in the battle's first frame. When the lane, the strip, those rows, and the footer need more than the board's
+  // height, the board scrolls as one, as it does on a phone, and keeps its size: the stage clips anything taller
+  // (N-3). A new battle or a new window width measures again.
+  const list = useRef<HTMLUListElement>(null);
+  const listRoom = useRef<{ key: string; px: number } | null>(null);
+  useLayoutEffect(() => {
+    const node = list.current;
+    if (!node) return;
+    if (phone) {
+      node.style.minHeight = '';
+      return;
+    }
+    const key = `${battleStart}|${viewportWidth}`;
+    if (listRoom.current?.key !== key) {
+      const rows = [...node.children].slice(0, 3);
+      if (rows.length === 0) return;
+      const gap = Number.parseFloat(getComputedStyle(node).rowGap) || 0;
+      const px =
+        rows.reduce((sum, row) => sum + row.getBoundingClientRect().height, 0) + gap * (rows.length - 1);
+      listRoom.current = { key, px: Math.ceil(px) };
+    }
+    node.style.minHeight = `${listRoom.current.px}px`;
+  });
   useLayoutEffect(() => {
     // A pursuit can turn back into a battle while the board is still up, and that battle ends on its own.
     if (!ended) {
@@ -425,12 +457,37 @@ export function BattleBoard() {
   useEffect(() => {
     if (phone && playingSeq !== null) board.current?.scrollTo?.({ top: 0 });
   }, [phone, playingSeq]);
+  // A row's controls go while a round plays back for the first time. When the control a keyboard user was on goes with them, focus
+  // moves to the playback strip's first control that works, Play or Pause, rather than to the page.
+  const focusInList = useRef(false);
+  const roundShown = playback.fresh && playback.current?.digest.round != null;
+  useLayoutEffect(() => {
+    if (!roundShown || !focusInList.current) return;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    focusInList.current = false;
+    board.current
+      ?.querySelector<HTMLElement>(`.${styles.stripSlot} button:not([aria-disabled='true'])`)
+      ?.focus({ preventScroll: true });
+  }, [roundShown]);
 
   if (encounter === null) return null;
   // The game ended in this round, and the shell keeps the board up while the round plays back.
   const holding = liveEncounter === null;
   // While a round plays back, the heading names that round, as the top bar does. Then it names the next one.
   const playingRound = playback.playing ? (playback.current?.digest.round ?? null) : null;
+  // Until the first playback of a round rests, the rows and the footer show that round: each member's declaration
+  // from it, and no count or controls for the next round, so nothing on screen runs ahead of the beats (D-9). A step
+  // back or a replay of a round the viewer has watched can't run ahead, so the rows, the footer, and an open
+  // composer stay as they were.
+  const lockedRound = playback.fresh ? playingRound : null;
+  const playedDeclaration = (memberId: string): DeclarationBody | null => {
+    if (lockedRound === null) return null;
+    if (declarations?.previous && (declarations.round ?? 0) === lockedRound)
+      return declarations.previous[memberId] ?? null;
+    const remembered = rememberedDeclarations[`${tableId}:${memberId}`];
+    return remembered?.round === lockedRound ? remembered.declaration : null;
+  };
   const round = playingRound ?? battleRound(encounter) ?? 1;
   const declarers = declarations?.declarers ?? encounter.declarers;
   const declared = declarations?.declared ?? [];
@@ -449,7 +506,14 @@ export function BattleBoard() {
   return (
     <div
       ref={board}
-      className={cx(styles.board, phone && styles.boardPhone, phone && styles.boardFull)}
+      // At 640 px and wider the expanded board takes its full height for the whole battle, and its list of members
+      // scrolls inside it, so opening a composer or a footer line never changes its size (spec 217, K-16, #118).
+      className={cx(
+        styles.board,
+        phone && styles.boardPhone,
+        phone && styles.boardFull,
+        !phone && !collapsed && styles.boardFixed,
+      )}
       aria-label={`Battle, round ${round}`}
       role="region"
     >
@@ -523,6 +587,7 @@ export function BattleBoard() {
           animate={!reduce}
           laneRows={laneRows}
           planned={playback.track ? null : (projection?.advance_feet ?? null)}
+          plannedRanks={playback.track ? null : (projection?.ranks ?? null)}
         />
       )}
 
@@ -536,9 +601,20 @@ export function BattleBoard() {
 
       {!folded && (
         <>
-          {/* While a round plays back, the rows and the footer already show the next round. They dim so the eye
-              goes to the playback, but a player can still declare for the next round. */}
-          <ul id={listId} className={styles.memberList} aria-label="Actions this round">
+          {/* While a round plays back, the rows and the footer show that round, with no controls for the next
+              one, and dim so the eye goes to the playback (D-9). */}
+          <ul
+            ref={list}
+            id={listId}
+            className={styles.memberList}
+            aria-label="Actions this round"
+            onFocus={() => {
+              focusInList.current = true;
+            }}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) focusInList.current = false;
+            }}
+          >
             {party.map((member) => (
               <MemberRow
                 key={member.id}
@@ -554,6 +630,8 @@ export function BattleBoard() {
                 attackKind={projection?.attack_kinds?.[member.id] ?? null}
                 shown={playback.track?.members[member.id] ?? null}
                 playing={playback.track !== null}
+                playedRound={lockedRound !== null}
+                played={playedDeclaration(member.id)}
                 ended={holding}
                 composing={composing === member.id}
                 onCompose={(open) => setComposing(open ? member.id : null)}
@@ -583,6 +661,7 @@ export function BattleBoard() {
           ctx={ctx}
           waiting={<WaitingSummary waiting={waiting} people={people} ctx={ctx} />}
           playing={playback.playing}
+          playingRound={lockedRound}
           quicks={quicks}
         />
       )}
@@ -677,6 +756,13 @@ interface MemberRowProps {
    * Whether the battle has ended and its last round plays back, so the row offers nothing and says only who falls.
    */
   ended?: boolean;
+  /**
+   * Whether a battle round is playing back, so the row shows that round: the member's declaration from it, and no
+   * controls for the next round.
+   */
+  playedRound?: boolean;
+  /** The member's declaration in the round playing back, or `null` for none. */
+  played?: DeclarationBody | null;
   encounter: EncounterView;
   declarations: DeclarationsState | null;
   gear: MemberGear;
@@ -699,6 +785,8 @@ function MemberRow({
   shown,
   playing,
   ended = false,
+  playedRound = false,
+  played = null,
   encounter,
   declarations,
   gear,
@@ -716,13 +804,15 @@ function MemberRow({
   const isYours = useIsYours();
   const { declare, clear, pending } = useSendDeclaration();
   const declarer = encounter.declarers.includes(member.id);
+  const view = usePlayerView();
+  const scene = { fallen: fallenCreatures(encounter), view, memberId: member.id };
   // On a phone every control in the battle view is at least the medium size, for touch (F-9).
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const controlSize = phone ? 'md' : 'sm';
   const declaration = declarations?.declarations[member.id];
   const owner = people.ownerOf(member.id);
   const mine = people.isMine(member.id);
-  const canAct = permission.allowed && declarer && !ended;
+  const canAct = permission.allowed && declarer && !ended && !playedRound;
   // During playback the row follows the beat on screen, and lands on the live state when playback ends.
   const hp = shown ? shown.hp : member.current_hp;
   const dead = shown ? shown.down && shown.conditions.includes('dead') : member.conditions.includes('dead');
@@ -759,6 +849,21 @@ function MemberRow({
         {shown.conditions.includes('dead') ? conditionLabel('dead') : 'Unconscious'}
       </span>
     ) : null;
+  } else if (playedRound) {
+    // The round on screen: what the member declared for it, or, once they fall, that they're down.
+    status = shown?.down ? (
+      <span className={styles.statusMuted}>
+        {shown.conditions.includes('dead') ? conditionLabel('dead') : 'Unconscious'}
+      </span>
+    ) : played ? (
+      <span className={styles.statusDeclared}>
+        <Icon name="check" size={14} />
+        <span>
+          <span className={styles.declaredLabel}>Declared: </span>
+          {describeDeclaration(played, ctx, gear, null, scene)}
+        </span>
+      </span>
+    ) : null;
   } else if (!declarer) {
     // A member who falls this round shows as standing until the beat where they fall.
     status =
@@ -770,7 +875,7 @@ function MemberRow({
         <Icon name="warning" size={14} />
         <span>
           <span className={styles.declaredLabel}>Won't work: </span>
-          {describeDeclaration(declaration, ctx, gear, attackKind)}
+          {describeDeclaration(declaration, ctx, gear, attackKind, scene)}
         </span>
       </span>
     );
@@ -780,7 +885,7 @@ function MemberRow({
         <Icon name="check" size={14} />
         <span>
           <span className={styles.declaredLabel}>Declared: </span>
-          {describeDeclaration(declaration, ctx, gear, attackKind)}
+          {describeDeclaration(declaration, ctx, gear, attackKind, scene)}
         </span>
       </span>
     );
@@ -812,7 +917,7 @@ function MemberRow({
         styles.memberRow,
         mine && styles.memberMine,
         refusals.length > 0 && styles.memberRefused,
-        !declarer && styles.memberOut,
+        (playedRound ? Boolean(shown?.down) : !declarer) && styles.memberOut,
         playing && styles.dimmedForPlayback,
       )}
     >
@@ -865,7 +970,7 @@ function MemberRow({
             aria-live="polite"
             aria-atomic="true"
           >
-            {declaration && refusals.length > 0 ? refusals.join(' ') : ''}
+            {declaration && refusals.length > 0 && !playedRound ? refusals.join(' ') : ''}
           </span>
           {error && <span className={styles.refusalLine}>{error}</span>}
         </div>
@@ -998,6 +1103,7 @@ function RoundFooter({
   ctx,
   waiting,
   playing,
+  playingRound = null,
   phone = false,
   quicks,
 }: {
@@ -1017,6 +1123,11 @@ function RoundFooter({
   waiting: React.ReactNode;
   /** Whether a resolved round is playing back, which dims the footer. */
   playing: boolean;
+  /**
+   * The battle round playing back, or `null`. Until its playback rests, the footer names it in place of the next
+   * round's count, waiting list, and controls (D-9).
+   */
+  playingRound?: number | null;
   /** The offers, by member, from {@link useBattleQuickActions}. */
   quicks: QuickAnswer;
 }) {
@@ -1038,6 +1149,21 @@ function RoundFooter({
   const blocked = blockedReason(refusedNames);
   // A refusal of the round as a whole stays until someone changes an action, so resolving again would only fail.
   const resolveBlocked = blocked ?? (general.length > 0 ? ROUND_REFUSED_REASON : null);
+
+  if (playingRound !== null)
+    return (
+      <footer className={cx(styles.boardFoot, styles.dimmedForPlayback)}>
+        <div className={styles.footRow}>
+          <div className={styles.progressBlock}>
+            <div className={styles.progressLive} aria-live="polite">
+              <div className={styles.progressLine}>
+                <span className={styles.progress}>Round {playingRound} is playing</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </footer>
+    );
 
   return (
     <footer className={cx(styles.boardFoot, playing && styles.dimmedForPlayback)}>

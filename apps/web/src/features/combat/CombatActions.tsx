@@ -272,6 +272,8 @@ function BattleActions() {
   const canResolveEarly = useCanResolveRound({ early: true });
   const { declare, resolve, pending } = useSendDeclaration();
   const playing = useCombatUi((s) => s.playing);
+  // While a round plays for the first time, nothing for the next round shows, so nothing runs ahead of it (N-2).
+  const fresh = useCombatUi((s) => s.fresh);
   const skip = useCombatUi((s) => s.skip);
   const setComposing = useCombatUi((s) => s.setComposing);
   // While a member's choices are open, the bar steps aside, so A never declares something other than what the
@@ -317,7 +319,7 @@ function BattleActions() {
     else openComposer(next);
   };
   const again = () => {
-    if (repeatable.length > 1) void repeat.run(mine);
+    if (repeatable.length > 1 && !fresh) void repeat.run(mine);
   };
   // The round can't resolve while a declared action won't work, so the bar's button and the command palette's
   // action are unavailable then, with the reason, like the board's button.
@@ -400,7 +402,7 @@ function BattleActions() {
           tooltip={`Choose ${nextMember.name}'s action for this round`}
         />
       )}
-      {repeatable.length > 1 && (
+      {repeatable.length > 1 && !fresh && (
         <ActionButton
           label="Declare same as last round for all"
           keys="shift+a"

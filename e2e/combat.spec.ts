@@ -483,9 +483,16 @@ test.describe('battle', () => {
       });
     }
     await expect(board.getByRole('heading', { name: 'Round 1' })).toBeVisible();
-    await expect(board).toContainText(/0 of \d declared for round 2/);
+    // Until Sam's playback rests, his footer names the round on screen, not the next round's count (D-9), and each
+    // row shows what its member declared for that round (N-1).
+    await expect(board.getByText('Round 1 is playing', { exact: true })).toBeVisible();
+    await expect(declarationRow(sam.page, 'Tinks')).toContainText(
+      /Declared:\s*Close in and attack the goblins/,
+    );
+    await expect(board).not.toContainText(/declared for round 2/);
     await board.getByRole('button', { name: 'Skip' }).click();
     await expect(board.getByRole('heading', { name: 'Round 2' })).toBeVisible();
+    await expect(board).toContainText(/0 of \d declared for round 2/);
     // When the playback ends, the board sums the round up, and anyone can replay it at another speed.
     await expect(board.getByText('Round 1 result')).toBeVisible();
     await board.getByRole('button', { name: 'Replay' }).click();
@@ -495,6 +502,16 @@ test.describe('battle', () => {
     await expect(board.getByRole('button', { name: 'Playback speed: Very fast' })).toBeVisible();
     await board.getByRole('button', { name: 'Skip' }).click();
     await expect(board.getByText('Round 1 result')).toBeVisible();
+    // A replay of the round Sam has watched leaves his choice for round 2 open as it was.
+    await declarationRow(sam.page, 'Tinks').getByRole('button', { name: 'Actions' }).click();
+    const tinks = sam.page.getByRole('region', { name: 'Declare for Tinks' });
+    await tinks.getByRole('radio', { name: 'Hold' }).click();
+    await board.getByRole('button', { name: 'Replay' }).click();
+    await expect(board.getByRole('button', { name: /^(Play|Pause)$/ })).toBeVisible();
+    await expect(tinks.getByRole('radio', { name: 'Hold' })).toBeChecked();
+    await expect(board).not.toContainText('Round 1 is playing');
+    await board.getByRole('button', { name: 'Skip' }).click();
+    await expect(tinks.getByRole('radio', { name: 'Hold' })).toBeChecked();
     const feed = await openFeed(sam.page);
     await expect(feed).toContainText(/magic missile/i);
     await expect(feed).toContainText(/Mazpar/);
@@ -1186,7 +1203,9 @@ test.describe('choosing an action (R-7, R-8, R-9)', () => {
     await expect(hideTab).toBeChecked();
   });
 
-  test('the party line keeps its label when the front rank has advanced off it (A-21)', async ({ crew }) => {
+  test('the labels under an advanced front rank and the ranks behind it never cover one another (A-21, K-6)', async ({
+    crew,
+  }) => {
     const table = await combatTable(crew, { suggestActions: false });
     const { sam, tableId, memberId } = table;
     const game = await walkIntoGuardroom(sam.client, tableId);
@@ -1213,14 +1232,249 @@ test.describe('choosing an action (R-7, R-8, R-9)', () => {
     await expect(track).toContainText('Flarg, front rank');
     await expect(track).not.toContainText('Clarence, front rank');
     await expect(track.getByText('Front rank', { exact: true })).toBeVisible();
-    const line = track.getByText('Party line', { exact: true });
-    await expect(line).toBeVisible();
-    // The two labels sit side by side in the label row, and neither covers the other.
-    const front = await track.getByText('Front rank', { exact: true }).boundingBox();
-    const party = await line.boundingBox();
-    if (!front || !party) throw new Error('A label has no box.');
-    expect(party.x + party.width <= front.x || front.x + front.width <= party.x).toBe(true);
+    // The ranks behind stay at the line with a label of their own (spec 217, K-6). The party line's label stands
+    // beside the others only where the row has room for it, and no label covers another (A-21).
+    await expect(track.getByText('Rank 2', { exact: true })).toBeVisible();
+    const boxes = [];
+    for (const text of ['Front rank', 'Rank 2', 'Party line']) {
+      const label = track.getByText(text, { exact: true });
+      if ((await label.count()) === 0) continue;
+      const box = await label.boundingBox();
+      if (box) boxes.push(box);
+    }
+    for (const [i, a] of boxes.entries())
+      for (const b of boxes.slice(i + 1)) expect(a.x + a.width <= b.x || b.x + b.width <= a.x).toBe(true);
     await shot(sam.page, 'party-line-advanced');
+  });
+});
+
+test.describe('the label row under the track (spec 217, D-1 and D-2)', () => {
+  /** The gaps, in pixels, between each pair of neighbouring labels the row shows. */
+  const labelGaps = async (track: Locator) => {
+    const boxes: Array<{ text: string; x: number; width: number }> = [];
+    for (const label of await track.locator('[class*="_labels_"] > span').all()) {
+      const box = await label.boundingBox();
+      if (box && box.width > 0) boxes.push({ text: (await label.innerText()).trim(), ...box });
+    }
+    boxes.sort((a, b) => a.x - b.x);
+    return boxes.slice(1).map((box, index) => {
+      const before = boxes[index];
+      return {
+        pair: `${before?.text} | ${box.text}`,
+        gap: box.x - ((before?.x ?? 0) + (before?.width ?? 0)),
+      };
+    });
+  };
+
+  /** A party of `names` in the priory, `spot` on its first level, facing goblins 40 feet off, at 390 px. */
+  const labelsBattle = async (
+    crew: Crew,
+    names: readonly string[],
+    spot: { x: number; y: number },
+    columns?: number,
+    autoResolve = true,
+  ) => {
+    const ruth = await crew.person('Ruth', { playbackSpeed: 'fastest', startPaused: false });
+    const sam = await crew.person('Sam', { playbackSpeed: 'fastest', startPaused: false });
+    const classes = [
+      'fighter',
+      'thief',
+      'cleric',
+      'magic_user',
+      'fighter',
+      'dwarf',
+      'fighter',
+      'thief',
+    ] as const;
+    const setup = await setupTable({
+      name: 'Labels',
+      referee: ruth,
+      players: [sam],
+      party: names.map((name, index) => ({ owner: sam, name, classId: classes[index] ?? 'fighter' })),
+      seed: 7,
+      settings: { auto_resolve: autoResolve },
+    });
+    const tableId = setup.table.id;
+    await enterDungeon(sam.client, tableId, 'priory');
+    if (columns !== undefined)
+      await send(sam.client, tableId, { command_type: 'set_party_columns', columns });
+    await placeParty(ruth.client, tableId, { dungeon: 'priory', level: 1, ...spot, facing: 'north' });
+    let game = await send(ruth.client, tableId, {
+      command_type: 'spawn_monsters',
+      template_id: 'goblin',
+      count_fixed: 4,
+      distance_feet: 40,
+    });
+    if (game.mode === 'encounter') game = await send(sam.client, tableId, { command_type: 'engage_battle' });
+    expect(game.mode).toBe('battle');
+    await sam.page.setViewportSize({ width: 390, height: 844 });
+    await openTable(sam.page, setup.path);
+    return { sam, tableId, game, track: battleBoard(sam.page).getByRole('figure', { name: /^Battlefield/ }) };
+  };
+
+  /** Every pair of neighbouring labels keeps at least 8 px at 1440, 640, and 390 px (ruling 1). */
+  const expectGapsAtEveryWidth = async (page: Page, track: Locator, name: string) => {
+    for (const viewport of [
+      { width: 1440, height: 900 },
+      { width: 640, height: 900 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await expect(track.getByText('Front rank', { exact: true })).toBeVisible();
+      // The label row places "Party line" after it measures the others, so wait for it to settle.
+      await expect
+        .poll(async () => Math.min(...(await labelGaps(track)).map((g) => g.gap)), { message: name })
+        .toBeGreaterThanOrEqual(8);
+      for (const { pair, gap } of await labelGaps(track))
+        expect(gap, `${pair} at ${viewport.width}`).toBeGreaterThanOrEqual(8);
+      await shot(page, `labels-${name}-${viewport.width}`);
+    }
+  };
+
+  test('in a room, "Party line" keeps its distance from "Rank 2" when Flarg closes in alone', async ({
+    crew,
+  }) => {
+    const { sam, tableId, game, track } = await labelsBattle(
+      crew,
+      ['Flarg', 'Tinks', 'Clarence', 'Mazpar', 'Huge', 'Doke'],
+      { x: 3, y: 11 },
+    );
+    const goblins = game.view.encounter?.groups[0]?.id ?? '';
+    const before = game.revision;
+    for (const seat of game.seats)
+      await sam.client.declare(
+        tableId,
+        seat.member_id,
+        seat.name === 'Flarg'
+          ? { action: 'move', move: 'close', target_group_id: goblins }
+          : { action: 'hold' },
+      );
+    await waitForGame(sam.client, tableId, (next) => next.revision > before, 'round 1 to resolve');
+    await expect(battleBoard(sam.page).getByText('Round 1 result')).toBeVisible({ timeout: 30_000 });
+    await expect(track).toContainText('Flarg, front rank');
+    await expect(track.getByText('Rank 2', { exact: true })).toBeVisible();
+    // Every pair of labels keeps at least --space-2 (8 px) between them. Before the fix, "Rank 2" ran 1 px into
+    // "Party line".
+    const gaps = await labelGaps(track);
+    expect(gaps.map((g) => g.pair)).toContain('Rank 2 | Party line');
+    for (const { pair, gap } of gaps) expect(gap, pair).toBeGreaterThanOrEqual(8);
+    await shot(sam.page, 'labels-room-390');
+  });
+
+  test('a count of the ranks that don’t fit is labelled with the range alone, and named in full', async ({
+    crew,
+  }) => {
+    const { sam, track } = await labelsBattle(
+      crew,
+      ['Flarg', 'Tinks', 'Clarence', 'Mazpar', 'Huge', 'Doke', 'Osric', 'Wren'],
+      { x: 8, y: 12 },
+      1,
+    );
+    await expect(track.getByText('3 to 8', { exact: true })).toBeVisible();
+    await expect(
+      track.getByText(/^Ranks 3 to 8: Clarence, Mazpar, Huge, Doke, Osric, and Wren$/),
+    ).toHaveCount(1);
+    // Ruling 1: the band reads "Front rank", and each later rank its number alone.
+    const gaps = await labelGaps(track);
+    expect(gaps.map((g) => g.pair)).toContain('3 to 8 | 2');
+    expect(gaps.map((g) => g.pair)).toContain('2 | Front rank');
+    await expectGapsAtEveryWidth(sam.page, track, 'width1');
+    // At 1440 px two ranks are left over, and their count is named with "and", as its label reads (N-6).
+    await sam.page.setViewportSize({ width: 1440, height: 900 });
+    await expect(track.getByText('7 and 8', { exact: true })).toBeVisible();
+    await expect(track.getByText(/^Ranks 7 and 8: Osric and Wren$/)).toHaveCount(1);
+  });
+
+  test('six in a corridor two abreast keep 8 px between their labels at every width', async ({ crew }) => {
+    const { sam, track } = await labelsBattle(
+      crew,
+      ['Flarg', 'Tinks', 'Clarence', 'Mazpar', 'Huge', 'Doke'],
+      { x: 8, y: 12 },
+    );
+    await expect(track.getByText('3', { exact: true })).toBeVisible();
+    await expectGapsAtEveryWidth(sam.page, track, 'corridor');
+  });
+
+  for (const [place, spot] of [
+    ['corridor', { x: 8, y: 12 }],
+    ['room', { x: 3, y: 11 }],
+  ] as const) {
+    test(`at 390 px no planned mark comes within 4 px of a standing token or the band in a ${place} (ruling 2)`, async ({
+      crew,
+    }) => {
+      const { sam, tableId, game, track } = await labelsBattle(
+        crew,
+        ['Flarg', 'Tinks', 'Clarence', 'Mazpar', 'Huge', 'Doke'],
+        spot,
+        undefined,
+        false,
+      );
+      const goblins = game.view.encounter?.groups[0]?.id ?? '';
+      for (const seat of game.seats)
+        await sam.client.declare(tableId, seat.member_id, {
+          action: 'move',
+          move: 'close',
+          target_group_id: goblins,
+        });
+      // The planned stacks join behind Mazpar, and the standing ranks leave room for one count alone.
+      const chip = track.getByTitle('Planned: Mazpar, Tinks, Flarg, Clarence, Huge, and Doke');
+      await expect(chip).toBeVisible();
+      await expect(chip).toHaveText(/\+6$/);
+      const boxes = async (selector: string) =>
+        (await Promise.all((await track.locator(selector).all()).map((el) => el.boundingBox()))).filter(
+          (box): box is NonNullable<typeof box> => box !== null,
+        );
+      const planned = await boxes('[class*="_planned_"]');
+      const standing = [
+        ...(await boxes('[class*="_band_"]')),
+        ...(await boxes('[class*="_member_"]:not([class*="_planned_"])')),
+      ];
+      expect(planned.length).toBeGreaterThan(0);
+      expect(standing.length).toBeGreaterThan(0);
+      for (const mark of planned)
+        for (const box of standing) {
+          const apart =
+            mark.x >= box.x + box.width + 4 ||
+            box.x >= mark.x + mark.width + 4 ||
+            mark.y >= box.y + box.height + 4 ||
+            box.y >= mark.y + mark.height + 4;
+          expect(apart, `a planned mark at ${mark.x},${mark.y} and a token at ${box.x},${box.y}`).toBe(true);
+        }
+      await shot(sam.page, `planned-${place}-390`);
+    });
+  }
+
+  test('at 640 px with six in a room the list keeps room for three rows, and the board keeps its height (N-3)', async ({
+    crew,
+  }) => {
+    const { sam } = await labelsBattle(
+      crew,
+      ['Flarg', 'Tinks', 'Clarence', 'Mazpar', 'Huge', 'Doke'],
+      { x: 3, y: 11 },
+      undefined,
+      false,
+    );
+    await sam.page.setViewportSize({ width: 640, height: 900 });
+    await sam.page.reload();
+    const board = battleBoard(sam.page);
+    const list = board.getByRole('list', { name: 'Actions this round' });
+    await expect(list.getByRole('listitem').first()).toBeVisible();
+    const rows = await Promise.all(
+      (await list.getByRole('listitem').all()).slice(0, 3).map((row) => row.boundingBox()),
+    );
+    const three = rows.reduce((sum, box) => sum + (box?.height ?? 0), 0);
+    const listBox = await list.boundingBox();
+    expect(listBox?.height ?? 0).toBeGreaterThanOrEqual(three);
+    const height = (await board.boundingBox())?.height;
+    // Opening Huge's composer changes nothing about the board's size.
+    await list
+      .getByRole('listitem')
+      .filter({ hasText: /^Huge/ })
+      .getByRole('button', { name: 'Actions' })
+      .click();
+    await expect(sam.page.getByRole('region', { name: 'Declare for Huge' })).toBeVisible();
+    expect((await board.boundingBox())?.height).toBe(height);
+    await shot(sam.page, 'list-640-room');
   });
 });
 
@@ -1497,6 +1751,16 @@ async function recordFrames(page: Page): Promise<void> {
   });
 }
 
+/** Opens a member's composer and closes it again, waiting for each. */
+async function openAndCloseComposer(page: Page, name: string): Promise<void> {
+  await declarationRow(page, name).getByRole('button', { name: 'Actions' }).click();
+  const composer = page.getByRole('region', { name: `Declare for ${name}` });
+  await expect(composer).toBeVisible();
+  await page.waitForTimeout(300);
+  await page.getByRole('button', { name: `Close ${name}'s actions` }).click();
+  await expect(composer).toHaveCount(0);
+}
+
 /** The largest difference between two values in a list, or 0 for an empty list. */
 function spread(values: readonly number[]): number {
   return values.length === 0 ? 0 : Math.max(...values) - Math.min(...values);
@@ -1528,8 +1792,10 @@ test.describe('the board keeps one place and size through a whole battle (R-4)',
             await recordFrames(page);
           }
 
-          // Round after round: the players declare, the round resolves, and each viewer watches it to the end.
+          // Round after round: the players declare, the round resolves, and each viewer watches it to the end. In
+          // round 1 Sam opens a composer and closes it first, which leaves the board as it was (#118).
           for (let round = 0; round < 12; round += 1) {
+            if (round === 0) await openAndCloseComposer(sam.page, 'Flarg');
             const game = await fightThroughSdk(table, () => false, 1);
             for (const { page } of viewers) {
               const board = battleBoard(page);
@@ -1586,6 +1852,39 @@ test.describe('the board keeps one place and size through a whole battle (R-4)',
       }
     }
   }
+});
+
+test.describe('the board keeps one height with a party of two (#118, spec 217 K-16)', () => {
+  test('at 1440 px the board is as tall as the screen allows at rest, with a composer open, and once everyone has declared', async ({
+    crew,
+  }) => {
+    const table = await combatTable(crew, { party: 'weak', autoResolve: false });
+    const { sam, ann, tableId, memberId } = table;
+    await walkIntoGuardroom(sam.client, tableId);
+    await send(sam.client, tableId, { command_type: 'engage_battle' });
+    await sam.page.setViewportSize({ width: 1440, height: 900 });
+    await openTable(sam.page, table.path);
+    const board = battleBoard(sam.page);
+    await expect(board.getByRole('heading', { name: 'Round 1' })).toBeVisible();
+    await recordFrames(sam.page);
+    await openAndCloseComposer(sam.page, 'Flarg');
+    // Everyone declares, and the footer says the round is ready, before the referee resolves it.
+    await sam.client.declare(tableId, memberId('Flarg'), { action: 'hold' });
+    await ann.client.declare(tableId, memberId('Mazpar'), { action: 'hold' });
+    for (const name of ['Flarg', 'Mazpar'])
+      await expect(declarationRow(sam.page, name)).toContainText('Declared', { timeout: 30_000 });
+    await sam.page.waitForTimeout(500);
+    const frames = await sam.page.evaluate(
+      () => (window as unknown as { panelFrames: FrameSample[] }).panelFrames,
+    );
+    const heights = frames.filter((f) => f.panel === 'board').map((f) => f.height);
+    expect(heights.length).toBeGreaterThan(0);
+    expect(spread(heights)).toBeLessThanOrEqual(1);
+    // The board takes its maximum height from the first frame, not the height its two rows would need.
+    const maxHeight = await board.evaluate((node) => parseFloat(getComputedStyle(node).maxHeight));
+    expect(Math.abs((heights[0] ?? 0) - maxHeight)).toBeLessThanOrEqual(1);
+    await shot(sam.page, 'board-two-members-1440');
+  });
 });
 
 test.describe('the summary after a reload (R-4, E-31)', () => {
