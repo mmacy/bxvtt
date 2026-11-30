@@ -84,6 +84,24 @@ describe('partyHere', () => {
     expect(here?.pile).toBeNull();
   });
 
+  it('reads a room trap the referee disarmed as removed', () => {
+    const view = viewAt([0, 0], []);
+    const level = view.explored[0];
+    const area = level?.areas[0];
+    if (area === undefined) throw new Error('The fixture has no area.');
+    area.trap_state = 'removed';
+    expect(partyHere(view)?.roomTrap).toBe('removed');
+  });
+
+  it('reads no room trap when the area lacks the trap_state field, as in a stored view', () => {
+    const view = viewAt([0, 0], []);
+    const area = view.explored[0]?.areas[0];
+    if (area === undefined) throw new Error('The fixture has no area.');
+    delete (area as { trap_state?: unknown }).trap_state;
+    expect('trap_state' in area).toBe(false);
+    expect(partyHere(view)?.roomTrap).toBeNull();
+  });
+
   it('outside an area, lists only what is on the cell: the rolled cache, the stairs, and the pile', () => {
     const here = partyHere(viewAt([3, 0], ['feature:hoard']));
     expect(here?.area).toBeNull();

@@ -141,7 +141,7 @@ export function doorsHere(view: PlayerView): Array<{
   open: boolean;
   wedged: boolean;
   /** The trap the party knows the door belongs to, from `EdgeView.trap_state`. */
-  trap: 'found' | 'sprung' | null;
+  trap: 'found' | 'sprung' | 'removed' | null;
 }> {
   return DIRECTIONS.flatMap((direction) => {
     const edge = partyEdge(view, direction);
@@ -153,10 +153,11 @@ export function doorsHere(view: PlayerView): Array<{
 }
 
 /**
- * The trap the party knows is on a door (`EdgeView.trap_state`), or `null`. A door never shows `removed`, because no
- * command removes a room trap, and a view from a stored game has no field.
+ * The trap the party knows is on a door (`EdgeView.trap_state`), or `null`. A view from a stored game has no field.
  */
-export function doorTrap(edge: Pick<EdgeView, 'trap_state'> | null | undefined): 'found' | 'sprung' | null {
+export function doorTrap(
+  edge: Pick<EdgeView, 'trap_state'> | null | undefined,
+): 'found' | 'sprung' | 'removed' | null {
   return doorTrapState(edge?.trap_state);
 }
 
@@ -330,7 +331,12 @@ export function lightEntries(ctx: ActionContext): MenuEntry[] {
       icon: light.itemId === 'lantern' ? 'lantern' : 'torch',
       onSelect: () =>
         ctx.run(
-          { command_type: 'light_source', character_id: light.memberId, item_id: light.itemId },
+          {
+            command_type: 'light_source',
+            character_id: light.memberId,
+            item_id: light.itemId,
+            until_lit: true,
+          },
           { nothingText: `${name(light.memberId)} strikes a light, but it doesn't catch.` },
         ),
     });
@@ -342,7 +348,12 @@ export function lightEntries(ctx: ActionContext): MenuEntry[] {
         label: `${name(memberId)} sets fire to the oil`,
         icon: 'potion',
         onSelect: () =>
-          ctx.run({ command_type: 'light_source', character_id: memberId, item_id: 'oil_flask' }),
+          ctx.run({
+            command_type: 'light_source',
+            character_id: memberId,
+            item_id: 'oil_flask',
+            until_lit: true,
+          }),
       });
       break;
     }

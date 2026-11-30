@@ -23,10 +23,12 @@ import {
   search,
   showIds,
 } from './support/referee';
+import { dungeonTable, lightTorch, openScene, scenePanel } from './support/map';
 import {
   enterDungeon,
   openTable,
   placeParty,
+  send,
   setupTable,
   waitForGame,
   type SetupResult,
@@ -179,6 +181,97 @@ test.describe('referee tools', () => {
     await expect(sam.page.getByText(note)).toHaveCount(0);
     expect(await sam.page.content()).not.toContain('clay bottle in the altar cloth holds');
     await screenshot(ruth.page, 'referee-notes');
+  });
+
+  test('the referee disarms a room trap and arms it again, and the player’s scene follows', async ({
+    crew,
+  }) => {
+    const { ruth, sam, table } = await dungeonTable(crew, { seed: 4 });
+    const scene = scenePanel(sam.page);
+    await lightTorch(sam.page);
+    await openScene(sam.page);
+
+    // With this seed, Flarg's first search of the scriptorium finds its trap.
+    await placeParty(ruth.client, table.id, { dungeon: 'priory', level: 1, x: 9, y: 3, facing: 'east' });
+    await send(sam.client, table.id, {
+      command_type: 'search',
+      character_id: 'character-0001',
+      kind: 'room_traps',
+    });
+    const header = scene.getByRole('heading', { name: 'Scriptorium' }).locator('xpath=ancestor::header');
+    await expect(header.getByText('Trapped', { exact: true })).toBeVisible();
+
+    // The referee's key shows the room trap as found, and the control reads Armed.
+    const now = await openRefereeSection(ruth.page, 'now');
+    const control = now.getByRole('radiogroup', { name: 'Room trap state' });
+    await expect(control.getByRole('radio', { name: 'Armed', exact: true })).toBeChecked();
+    await expect(now.getByText('Found', { exact: true })).toBeVisible();
+
+    await control.getByRole('radio', { name: 'Disarmed', exact: true }).click();
+    await expect(control.getByRole('radio', { name: 'Disarmed', exact: true })).toBeChecked();
+    // Focus stays on the option just chosen while the command runs and after it settles.
+    await expect(control.getByRole('radio', { name: 'Disarmed', exact: true })).toBeFocused();
+    await expect(now.getByRole('status')).toContainText('The referee disarms the trap in the scriptorium.');
+    await expect(now.getByText('Arming it again makes the party forget they found it.')).toBeVisible();
+    await screenshot(ruth.page, 'referee-trap-disarmed');
+    // The player's scene reads Trap disarmed, and the player has no control for it.
+    await expect(header.getByText('Trap disarmed', { exact: true })).toBeVisible();
+    await expect(header.getByText('Trapped', { exact: true })).toHaveCount(0);
+    await expect(sam.page.getByRole('radiogroup', { name: 'Room trap state' })).toHaveCount(0);
+
+    await control.getByRole('radio', { name: 'Armed', exact: true }).click();
+    await expect(control.getByRole('radio', { name: 'Armed', exact: true })).toBeChecked();
+    await expect(control.getByRole('radio', { name: 'Armed', exact: true })).toBeFocused();
+    // The party forgets the trap, so the badge is gone and the referee's key reads Not found.
+    await expect(header.getByText(/^Trap/)).toHaveCount(0);
+    await expect(now.getByText('Not found', { exact: true }).first()).toBeVisible();
+    await expect(now.getByText('Arming it again makes the party forget they found it.')).toHaveCount(0);
+    await screenshot(ruth.page, 'referee-trap-armed');
+  });
+
+  test('a door to a room the referee disarmed reads Trap disarmed in the player’s scene', async ({
+    crew,
+  }) => {
+    const { ruth, sam, table } = await dungeonTable(crew, { seed: 4 });
+    const scene = scenePanel(sam.page);
+    await send(sam.client, table.id, {
+      command_type: 'light_source',
+      character_id: 'character-0001',
+      item_id: 'torch',
+    });
+    // The relic vault's room trap springs when its door opens, so the engine marks that door once the party knows of
+    // the trap. With this seed, Flarg's search from the cell below the door finds it.
+    await placeParty(ruth.client, table.id, { dungeon: 'priory', level: 2, x: 27, y: 9, facing: 'north' });
+    await send(sam.client, table.id, {
+      command_type: 'search',
+      character_id: 'character-0001',
+      kind: 'room_traps',
+    });
+    await openScene(sam.page);
+    const door = scene.getByText('A door to the north is closed.').locator('xpath=ancestor::li');
+    await expect(door.getByText('Trapped', { exact: true })).toBeVisible();
+
+    // The referee disarms the room's trap, and the door reads the new state without a line in the player's feed.
+    await send(ruth.client, table.id, {
+      command_type: 'set_trap_state',
+      dungeon_id: 'priory',
+      level_number: 2,
+      area_id: 'relic_vault',
+      state: 'disarmed',
+    });
+    await expect(door.getByText('Trap disarmed', { exact: true })).toBeVisible();
+    await expect(door.getByText('Trapped', { exact: true })).toHaveCount(0);
+    await screenshot(sam.page, 'door-trap-disarmed');
+
+    // Arming it again makes the party forget the trap, so the door has no mark.
+    await send(ruth.client, table.id, {
+      command_type: 'set_trap_state',
+      dungeon_id: 'priory',
+      level_number: 2,
+      area_id: 'relic_vault',
+      state: 'armed',
+    });
+    await expect(door.getByText(/^Trap/)).toHaveCount(0);
   });
 
   test('the referee gives an item and coins, and the player sees them', async ({ crew }) => {

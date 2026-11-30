@@ -154,6 +154,17 @@ describe('PlayShell at the end of a game', () => {
     expect(screen.getByText('The party has fallen')).toBeInTheDocument();
   });
 
+  it('moves focus to the result when the board a keyboard user was on goes (N-4)', () => {
+    const { end } = endTheGame();
+    // A keyboard user is on a control in the board when the last round ends the game.
+    const board = screen.getByRole('region', { name: /^Battle, round/ });
+    within(board).getAllByRole('button')[0]?.focus();
+    expect(document.activeElement).not.toBe(document.body);
+    end();
+    act(() => vi.advanceTimersByTime(END_GRACE_MS));
+    expect(screen.getByRole('heading', { name: 'The party has fallen' })).toHaveFocus();
+  });
+
   it('holds the end screen while combat playback runs, and shows it when playback stops', () => {
     const { end } = endTheGame();
     act(() => useCombatStage.getState().setPlaying(true));

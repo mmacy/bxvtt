@@ -13,7 +13,19 @@ import {
   type TextContext,
 } from '@bxvtt/shared/text';
 import { useMapBus } from '@/app';
-import { Badge, type BadgeTone, Banner, Button, Icon, Parchment, SectionLabel, useCloseDock } from '@/ui';
+import {
+  Badge,
+  type BadgeTone,
+  Banner,
+  breakpoints,
+  Button,
+  Icon,
+  Parchment,
+  SectionLabel,
+  SegmentedControl,
+  useCloseDock,
+  useMediaQuery,
+} from '@/ui';
 import {
   areaAt,
   areaCenter,
@@ -24,6 +36,7 @@ import {
   featureRef,
   levelFeaturesOn,
   transitionsOn,
+  trapState,
   trapStatus,
   type Adventure,
   type AreaSpec,
@@ -32,6 +45,7 @@ import {
   type LevelSpec,
   type PlayRecord,
   type TrapSpec,
+  type TrapState,
   type TrapStatus,
   type TransitionSpec,
 } from '../model/adventure';
@@ -57,8 +71,39 @@ const TRAP_BADGE: Record<TrapStatus, { label: string; tone: BadgeTone }> = {
   removed: { label: 'Disarmed', tone: 'success' },
 };
 
-function TrapBlock({ trap, status, title }: { trap: TrapSpec; status: TrapStatus; title: string }) {
+/** Which trap a referee's ruling names: a room trap by its area, or a treasure trap by its cache. */
+type TrapTarget = { area_id: string } | { feature_id: string };
+
+const TRAP_STATES: Array<{ value: TrapState; label: string }> = [
+  { value: 'armed', label: 'Armed' },
+  { value: 'disarmed', label: 'Disarmed' },
+  { value: 'sprung', label: 'Sprung' },
+];
+
+function TrapBlock({
+  trap,
+  title,
+  dungeonId,
+  levelNumber,
+  target,
+  record,
+  trapRef,
+}: {
+  trap: TrapSpec;
+  title: string;
+  dungeonId: string;
+  levelNumber: number;
+  target: TrapTarget;
+  record: PlayRecord;
+  trapRef: string;
+}) {
+  const status = trapStatus(record, trapRef);
+  const state = trapState(record, trapRef);
   const badge = TRAP_BADGE[status];
+  const { run, busy, outcome, clear } = useRefereeCommand();
+  const kind = 'area_id' in target ? 'Room trap' : 'Treasure trap';
+  // A thumb needs the taller segments in the dock drawer.
+  const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   return (
     <div className={styles.trap}>
       <div className={styles.rowHead}>
@@ -68,6 +113,26 @@ function TrapBlock({ trap, status, title }: { trap: TrapSpec; status: TrapStatus
       </div>
       <p className={styles.prose}>{trapTriggerText(trap)}</p>
       <p className={styles.prose}>{trapText(trap)}</p>
+      <SegmentedControl
+        size={phone ? 'md' : 'sm'}
+        aria-label={`${kind} state`}
+        value={state}
+        busy={busy}
+        onValueChange={(next) =>
+          void run({
+            command_type: 'set_trap_state',
+            dungeon_id: dungeonId,
+            level_number: levelNumber,
+            ...target,
+            state: next,
+          })
+        }
+        options={TRAP_STATES}
+      />
+      {status !== 'hidden' && state !== 'armed' && (
+        <p className={styles.secondaryLine}>Arming it again makes the party forget they found it.</p>
+      )}
+      <CommandOutcome outcome={outcome} onDismiss={clear} />
     </div>
   );
 }
@@ -138,7 +203,17 @@ function FeatureBlock({
           ))}
         </ul>
       )}
-      {feature.trap && <TrapBlock trap={feature.trap} status={trapStatus(record, ref)} title="Trapped" />}
+      {feature.trap && (
+        <TrapBlock
+          trap={feature.trap}
+          title="Trapped"
+          dungeonId={dungeonId}
+          levelNumber={levelNumber}
+          target={{ feature_id: feature.id }}
+          record={record}
+          trapRef={ref}
+        />
+      )}
     </li>
   );
 }
@@ -357,7 +432,17 @@ export function AreaDetails({
         </section>
       )}
 
-      {area.trap && <TrapBlock trap={area.trap} status={trapStatus(record, ref)} title="Room trap" />}
+      {area.trap && (
+        <TrapBlock
+          trap={area.trap}
+          title="Room trap"
+          dungeonId={dungeonId}
+          levelNumber={level.number}
+          target={{ area_id: area.id }}
+          record={record}
+          trapRef={ref}
+        />
+      )}
 
       {features.length > 0 && (
         <ul className={styles.featureList} aria-label="Features and treasure">

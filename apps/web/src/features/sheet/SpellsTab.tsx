@@ -34,7 +34,7 @@ import { spellRangeText } from '../combat/model';
 import { useMemberCommand } from './actions';
 import { spellDuration, spellRange } from './spellText';
 import { SpellProse, spellTexts } from './SpellProse';
-import { chosenTargets, SpellTargets, targetOptions } from './spellTargets';
+import { chosenTargets, SpellTargets, usageTargets } from './spellTargets';
 import { RuleLink } from './RuleLink';
 import type { SheetModel } from './model';
 import styles from './sheet.module.css';
@@ -644,8 +644,14 @@ function CastDialog({
     value: m.id,
     label: m.id === member.id ? `${m.name} (self)` : m.name,
   }));
-  const plan = mode ? targetPlan(mode, memberMissileCount(member, copy.spellId, reversed, mode)) : null;
-  const options = mode ? targetOptions(mode, creatures, cell) : [];
+  const { plan, options } = mode
+    ? usageTargets(
+        mode,
+        targetPlan(mode, memberMissileCount(member, copy.spellId, reversed, mode)),
+        creatures,
+        cell,
+      )
+    : { plan: null, options: [] };
   const targets = plan ? chosenTargets(plan, options, chosen) : [];
   // The title names the form being cast, so it follows the "instead" checkbox.
   const name = nameOf(copy.spellId, reversed, ctx);

@@ -18,7 +18,7 @@ Once the party enters a dungeon, the central stage displays the explored map in 
   - **Map themes:** Choose **Blueprint map**, **Torchlit map**, or **Parchment map**. Your choice applies only to your own browser.
   - **Pins:** Lists every note pin placed on the current level, with buttons to center on a pin, read it, or **Add pin at party**.
   - **Light status:** Shows remaining light duration (such as `6 turns`), **No light** (`The party has no light.`), or **Darkness** (`Magical darkness covers the party.`). Click this button at any time to light a torch or lantern or put out an active light.
-- **Scene panel (top-left, below toolbar):** Shows the name and description of the room the party occupies (or **On the way** where the adventure keys no room), the direction the party faces, and a list of what the party perceives here, each with its action: stairs, passages, treasure, dropped goods, and doors. When the party knows about a trap in the room, a **Trapped** or **Trap sprung** badge appears beside the room's name, and it stays there when the panel folds. A stairway says which way it leads, and a trapdoor, chute, or passage says what it is, but none says where it takes the party. The description collapses automatically after 10 seconds or when you click the map. Select **Collapse description** or **Show description** to keep it folded or open. When it's folded, a button counts what's here (**1 thing here**, **3 things here**) and opens a menu of the actions. On a phone-width screen, the button shows an icon and the number, so the room's name has more space. An emptied treasure doesn't count.
+- **Scene panel (top-left, below toolbar):** Shows the name and description of the room the party occupies (or **On the way** where the adventure keys no room), the direction the party faces, and a list of what the party perceives here, each with its action: stairs, passages, treasure, dropped goods, and doors. When the party knows about a trap in the room, a **Trapped**, **Trap sprung**, or **Trap disarmed** badge appears beside the room's name, and it stays there when the panel folds. A stairway says which way it leads, and a trapdoor, chute, or passage says what it is, but none says where it takes the party. The description collapses automatically after 10 seconds or when you click the map. Select **Collapse description** or **Show description** to keep it folded or open. When it's folded, a button counts what's here (**1 thing here**, **3 things here**) and opens a menu of the actions. On a phone-width screen, the button shows an icon and the number, so the room's name has more space. An emptied treasure doesn't count.
 - **Bottom-right camera controls and minimap:** Use **Zoom in**, **Zoom out**, **Fit map**, **Center on the party**, and **Follow the party** (which tracks the party automatically until you pan manually), plus the collapsible minimap and compass.
 
 ## Move, turn, and track time
@@ -28,6 +28,8 @@ If you are the caller (or if **Anyone with a character** is enabled), move the p
 - **Move and face:** Press an arrow key, or click an adjacent square with the **Select and move** (`V`) tool. Walls and closed doors block movement.
 - **Turn in place:** Hold `Alt` (`Option` on macOS) and press an arrow key to change the direction the party faces without stepping forward.
 - **Pan the camera:** Hold `Shift` and press an arrow key, hold `Space` and drag, middle-click and drag, or switch to **Pan the map** (`H`).
+
+**Width** in the **Party** tab's **Marching order** section sets how many members stand side by side at most, from **As the space allows** to the widest the game accepts. A narrow space can make the rows narrower still. The party can change it in town and while exploring, and it is unavailable during an encounter, with the reason.
 
 The party moves at the speed of its slowest member. A member who carries too much to move can't move at all, so the whole party can't move. The **Party** tab then shows **Can't move** and an **Overloaded** marker on each such member, and a move is refused with a sentence that names them. Open the marker's inventory and give coins or gear to a member who can carry more, or drop some. You can't exchange coins outside town.
 
@@ -39,7 +41,7 @@ Dungeon actions advance the game clock in the top bar. A lit torch or lantern bu
 | --- | --- | --- |
 | **Search** | `S` | Choose secret doors, room traps, or construction tricks, then pick the character who searches. The list leaves out a character who already searched here for that kind, and a character who can't see or can't act. A kind that no character can search stays in the menu, unavailable, with the reason. |
 | **Listen** | `L` | Listen for sound behind a closed door adjacent to the party's square (works on any side of your square, regardless of facing). The list leaves out a character who already listened at that door, and a character who can't see or can't act. When no character can listen, the button is unavailable and says who already did. |
-| **Light** | `T` | Light a torch or lantern, set fire to dropped oil, or put out a character's light. |
+| **Light** | `T` | Light a torch or lantern, set fire to dropped oil, or put out a character's light. A character with a tinder box keeps striking until the torch catches, in one action, and the feed says how many tries it took. The action stops when something interrupts it, such as a monster, and the feed says the tinder box didn't catch. |
 | **Rest** | `Z` | Rest for one turn, a night, or a full day inside the dungeon. |
 | **Treasure** / **Dropped goods** | `G` | Appears when treasure or dropped goods are in reach. |
 | **Go down the stairs** / **Climb the stairs** | `U` | Appears when the party stands on stairs, a trapdoor, or a chute between levels. |
@@ -58,7 +60,7 @@ Stand next to a door and click it on the map, right-click it, or open the **Door
 - **Listen at door** to spend a turn listening for monsters beyond. A character who already listened at this door isn't listed.
 - **Wedge shut with a spike** or **Wedge open with a spike** using iron spikes.
 
-A door the party knows belongs to a trapped room shows a trap mark on its line, **Trapped** or **Trap sprung** in its row, and a line in its tooltip. The game doesn't say which side of the door is trapped, so the mark sits on the door itself. When the room's own **Trapped** or **Trap sprung** badge already shows the same state, the door's row leaves its badge out.
+A thief who picks a door with no lock learns that it isn't locked, and **Pick lock** leaves that door's menu. A trap the referee disarms shows as **Trap disarmed**, and a trap the referee arms again is forgotten until a search finds it. A door the party knows belongs to a trapped room shows a trap mark on its line, **Trapped**, **Trap sprung**, or **Trap disarmed** in its row, and a line in its tooltip. The game doesn't say which side of the door is trapped, so the mark sits on the door itself. When the room's own **Trapped** or **Trap sprung** badge already shows the same state, the door's row leaves its badge out.
 
 ### Treasure and traps
 

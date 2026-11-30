@@ -8,7 +8,7 @@ import {
   SECONDS_PER_ROUND,
   sessionModeDescription,
 } from '@bxvtt/shared/text';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   describeProblem,
   getApi,
@@ -233,6 +233,14 @@ export function EndScreen() {
   const referee = useIsReferee();
   const tableId = useTableId();
   const { quests, closing } = useGameOutcome(tableId, game?.session_id ?? null, game?.revision ?? 0);
+  // When the battle board a keyboard user was on goes as the game ends, focus moves to the result rather than to
+  // the page (N-4).
+  const title = useRef<HTMLHeadingElement>(null);
+  const shown = game !== null;
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (shown && (active === null || active === document.body)) title.current?.focus({ preventScroll: true });
+  }, [shown]);
   if (game === null) return null;
   const victory = game.mode === 'victory';
   const fallen = party.filter((member) => member.conditions.includes('dead')).map((member) => member.name);
@@ -240,7 +248,9 @@ export function EndScreen() {
     <div className={styles.end}>
       <div className={styles.endCard}>
         <p className={styles.endKicker}>{game.adventure_name}</p>
-        <h2 className={styles.endTitle}>{victory ? 'Victory' : 'The party has fallen'}</h2>
+        <h2 ref={title} tabIndex={-1} className={styles.endTitle}>
+          {victory ? 'Victory' : 'The party has fallen'}
+        </h2>
         <p className={styles.endLead}>{sessionModeDescription(game.mode)}</p>
         {victory && closing !== null && <p className={styles.endClosing}>{closing}</p>}
 

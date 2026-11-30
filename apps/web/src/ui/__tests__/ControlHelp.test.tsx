@@ -11,6 +11,7 @@ import { CommandPalette } from '../components/CommandPalette';
 import { Dialog } from '../components/Dialog';
 import { Field } from '../components/Field';
 import { NumberInput } from '../components/NumberInput';
+import { Select } from '../components/Select';
 import { Popover, Tooltip } from '../components/Popover';
 import { Tabs, TabsList, TabsTrigger } from '../components/Tabs';
 import { ActionBar, ActionBarMenu } from '../layout/ActionBar';
@@ -308,6 +309,49 @@ describe('unavailable controls', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
       "The referee hasn't revealed this monster yet.",
     );
+  });
+
+  it('gives a select the same unavailable state, and keeps its list shut', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <Field label="Width">
+        <Select
+          value="none"
+          onValueChange={onValueChange}
+          disabled
+          disabledReason="You can't set the marching width during an encounter."
+          options={[
+            { value: 'none', label: 'As the space allows' },
+            { value: '2', label: '2 abreast' },
+          ]}
+        />
+      </Field>,
+    );
+    const select = screen.getByRole('combobox', { name: 'Width' });
+    expect(select).not.toBeDisabled();
+    expect(select).toHaveAttribute('aria-disabled', 'true');
+    expect(select).toHaveAccessibleDescription("You can't set the marching width during an encounter.");
+    await user.tab();
+    expect(select).toHaveFocus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      "You can't set the marching width during an encounter.",
+    );
+    await user.click(select);
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('option')).toBeNull();
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('opens an available select as before, and disables one with no reason natively', async () => {
+    const user = userEvent.setup();
+    const options = [{ value: 'a', label: 'Alpha' }];
+    const { rerender } = render(<Select aria-label="Pick" options={options} disabledReason="Not now." />);
+    await user.click(screen.getByRole('combobox', { name: 'Pick' }));
+    expect(await screen.findByRole('option', { name: 'Alpha' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    rerender(<Select aria-label="Pick" options={options} disabled />);
+    expect(screen.getByRole('combobox', { name: 'Pick' })).toBeDisabled();
   });
 
   it('shows an unavailable menu item its reason and keeps it reachable', async () => {

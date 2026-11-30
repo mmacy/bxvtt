@@ -114,12 +114,13 @@ These controls take the props:
 
 - `Button`, `IconButton`, and `LinkButton`: `tooltip`, `disabledReason`, and `tooltipSide`. `Button` and `IconButton` also take `shortcut`.
 - `ToolRailButton` and `ActionBarMenu`: `tooltip`, `disabledReason`, and `shortcut`.
+- `Select`: `disabledReason`, which works as a button's does. The select stays focusable, never opens, and shows the reason on hover and focus.
 - `TabsTrigger` and `SegmentedControl` options: `tooltip`. With `iconOnly`, the tooltip shows the label.
 - `MenuEntry` items and submenus: `disabledReason`, which the menu shows as text under the label instead of in a tooltip.
 - `ListItem`: `disabledReason`, which the list shows as text under the label instead of in a tooltip. In a selectable list the item stays reachable with the arrow keys, and choosing it does nothing.
 - `CommandPalette` actions (and `useAction` definitions in `@/app`): `disabledReason`, which the palette shows under the label.
 
-Form controls (`TextInput`, `NumberInput`, `Select`, `Combobox`, `Switch`, `Checkbox`, `RadioGroup`, and `Slider`) take their help as visible text: the `hint` of their `Field`, or their own `description`. A `NumberInput` also takes `minReason` and `maxReason`, which say why the value can't go further, such as `maxReason="All 2 first-level slots are full."`. While the value sits at that limit, the reason joins the field's description, and the step button shows it on hover.
+Form controls (`TextInput`, `NumberInput`, `Select` (apart from `disabledReason`), `Combobox`, `Switch`, `Checkbox`, `RadioGroup`, and `Slider`) take their help as visible text: the `hint` of their `Field`, or their own `description`. A `NumberInput` also takes `minReason` and `maxReason`, which say why the value can't go further, such as `maxReason="All 2 first-level slots are full."`. While the value sits at that limit, the reason joins the field's description, and the step button shows it on hover.
 
 These parts take no hover help, because their visible text already names them:
 
@@ -154,7 +155,7 @@ Follow the writing rules in `AGENTS.md`: sentence case, no em dashes or en dashe
 6. **Pass keys in `shortcut`, never in text.** Write "Search the room", not "Search the room (S)".
 7. **State a cost only when bxapi states it.** Write "(1 turn)" or a price in a tooltip only when a catalog field supplies it. Never compute or remember a rule in the client.
 8. **Keep it to one line.** A tooltip is at most 260 px wide, which fits about 80 characters on two short lines. Text longer than that belongs on the screen.
-9. **Leave a control without a reason only while it waits for a request.** Show `loading` on the control that sent the request. Other controls can stay natively disabled for that moment without a reason.
+9. **Leave a control without a reason only while it waits for a request.** Show `loading` on the control that sent the request. Other controls can stay natively disabled for that moment without a reason. A `Select` takes `loading` and a `SegmentedControl` takes `busy`. Neither sets the native `disabled`, so focus stays on the control after the choice. Never set `disabled` on a control that has focus while its own request runs, because the browser drops focus to the page.
 
 Put help in visible text instead of a tooltip when any of these is true:
 
@@ -183,7 +184,7 @@ Put help in visible text instead of a tooltip when any of these is true:
 | --- | --- | --- |
 | `tokens.css`, `base.css`, `styles` | CSS tokens, reset/focus rules, and font + stylesheet loader. | `tokens.css`, `base.css`, `styles.ts`, `fonts.ts` |
 | Token objects | `playerColors`, `eventColors`, `coinColors`, `chromeColors`, `fonts`, `durations`, `zIndex`, `breakpoints`, `layout`. | `tokens.ts` |
-| `Icon`, `iconNames`, `classIconNames` | Typed icon component combining Lucide UI icons and custom B/X game icons. | `icons/Icon.tsx`, `icons/gameIcons.tsx` |
+| `Icon`, `iconNames`, `classIconNames` | Typed icon component combining Lucide UI icons and custom B/X game icons, such as `food` and `water` for the supply badges. | `icons/Icon.tsx`, `icons/gameIcons.tsx` |
 | `cx`, `useMediaQuery`, `useReducedMotion`, `useControllableState`, `useKitReducedMotion` | Class joiner and state/media/motion hooks. | `lib/` |
 | `colorIdForName`, `initialsForName`, `hashString` | Deterministic color ID and avatar initials from a display name. | `lib/identity.ts` |
 | `KitProvider` | Root provider for motion preference, tooltip timing, and `Toaster`. | `components/KitProvider.tsx` |
@@ -199,7 +200,7 @@ Put help in visible text instead of a tooltip when any of these is true:
 | `Field` | Label, hint, and error wrapper wired to its child control. | `components/Field.tsx` |
 | `TextInput`, `SearchInput`, `Textarea` | Single-line input, clearable search field (`Esc` clears), and multi-line input (`minRows`, `autoGrow`, `maxRows`). | `components/TextInput.tsx` |
 | `NumberInput` | Stepper input with arrow-key stepping, clamping, and accessible step button names. | `components/NumberInput.tsx` |
-| `Select`, `Combobox` | Short-list picker and searchable portal combobox for long catalogs. | `components/Select.tsx`, `components/Combobox.tsx` |
+| `Select`, `Combobox` | Short-list picker (with `disabledReason`) and searchable portal combobox for long catalogs. | `components/Select.tsx`, `components/Combobox.tsx` |
 | `Checkbox`, `Switch`, `RadioGroup`, `SegmentedControl`, `Slider` | Selection and range controls. | `components/Choice.tsx` |
 
 ### Navigation, overlays, surfaces, feedback, game pieces, dice, and layout

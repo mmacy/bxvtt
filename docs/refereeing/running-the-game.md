@@ -48,7 +48,7 @@ With the **Referee lens** on, select **Referee** (`Alt+4`) in the dock. A persis
 | **Roll** | **Generators** | Roll stateless **Treasure** (types A-V), **Monsters** (hit points), **Room** stocking, and **NPCs** parties. Rolls stay out of the game until you click **Give coins**, **Give**, **Spawn these**, **Spawn these monsters**, or **Spawn a party like this**, and **Same roll** repeats any result from its seed. |
 | **Log** | **Referee log** | Inspect the referee events in the game's event log, filtered to **Referee only** or **All events**, by event category (**All categories** by default), or by search text. A flag line lists what sets and checks the flag under the line, naming at most three parts and counting the rest. |
 | **Notes** | **Private notes** | Write up to 50,000 characters of referee-only notes that save automatically 1.2 seconds after you stop typing (or immediately on `Ctrl+Enter` / `Cmd+Enter`) and persist with the table across games. |
-| **All** | **Every referee command** | Search and submit schema-driven forms for all 23 `bxapi` referee commands, sorted with currently legal commands first. |
+| **All** | **Every referee command** | Search and submit schema-driven forms for every `bxapi` referee command, sorted with currently legal commands first. |
 
 ## Read what the players read and what only you read
 
@@ -57,9 +57,17 @@ Each treasure and feature in a room's key, under **Now** and **Key**, shows two 
 - **Players read:** The feature's description, on the same parchment as the players' scene panel. Every player reads it once the feature comes into the party's sight, so it never names what a treasure holds or a trap the party hasn't found.
 - **Referee notes:** What the adventure's author wrote for you alone, such as what a chest holds, whose money it is, or how its trap is hidden. Players never receive it.
 
-A treasure also shows **Still here** or **Emptied** beside its label and lists its contents after the notes, and a trap shows **Not found**, **Found**, **Sprung**, or **Disarmed**. On the referee map, the tooltip of a treasure shows its description, what it holds (**Holds:**), the first 120 characters of its referee notes (**Referee notes:**), and **Unseen by the party.** until the party has seen it.
+A treasure also shows **Still here** or **Emptied** beside its label and lists its contents after the notes, and a trap shows **Not found**, **Found**, **Sprung**, or **Disarmed**, which is what the players know of it. On the referee map, the tooltip of a treasure shows its description, what it holds (**Holds:**), the first 120 characters of its referee notes (**Referee notes:**), and **Unseen by the party.** until the party has seen it.
 
 The scene panel always shows what the players see, even with the **Referee lens** on, so it never shows referee notes.
+
+## Change a trap's state
+
+A room trap in the room's key, and a treasure trap under its treasure, has a control with **Armed**, **Disarmed**, and **Sprung**. It shows the state the game records, and choosing another state sends the ruling at once. Use it for a ruling the rules can't model, such as a pressure plate wedged with a spike. The trap doesn't need to be near the party, and nothing rolls.
+
+- **Disarmed** and **Sprung** change what the players see only for a trap they know of. Their scene panel and the doors of the room show **Trap disarmed** or **Trap sprung**, and their feed shows no line, because the game sends players no event for your ruling. A trap they never met stays unknown to them, and its badge in your key reads **Not found**.
+- **Armed** makes the party forget a trap they found. Their scene panel and the doors of the room show no trap, and each member gets back the search that found it. The control says so while the party knows of the trap and the control isn't on **Armed**.
+- Only you see your own line in the feed, such as "The referee disarms the trap in the scriptorium." The game refuses a ruling on a room or cache that has no trap, and the refusal shows under the control.
 
 ## Run the story
 

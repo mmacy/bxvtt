@@ -112,6 +112,33 @@ describe('learnFromEvents', () => {
   });
 });
 
+describe('a pick at a door with no lock', () => {
+  const command = { command_type: 'pick_lock', direction: 'east', character_id: 'character-0002' };
+
+  it('does not mark the thief as having failed', () => {
+    const noLock = event({
+      event_type: 'door',
+      code: 'exploration.door.not_locked',
+      character_id: 'character-0002',
+      x: 2,
+      y: 2,
+      direction: 'east',
+    });
+    const lore = learnFromEvents(emptyLore('s'), [noLock], at(2, 2), command);
+    expect(lore.doors['priory:1:3,2:west']?.pickFailed).toBeUndefined();
+  });
+
+  it('keeps no memory of the refusal, because the map answers it', () => {
+    const lore = learnFromRefusal(
+      emptyLore('s'),
+      command,
+      [{ code: 'exploration.lock.not_locked', params: {} }],
+      at(2, 2),
+    );
+    expect(lore.doors).toEqual({});
+  });
+});
+
 describe('learnFromFeed', () => {
   const entry = (seq: number, revision: number, events: GameEvent[]) =>
     ({

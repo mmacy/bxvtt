@@ -265,7 +265,7 @@ describe('lightEntries', () => {
     expect(entries.map(entryLabel)).toEqual(['Brenna lights a torch']);
     select(entries, 'Brenna lights a torch');
     expect(run).toHaveBeenCalledWith(
-      { command_type: 'light_source', character_id: 'character-0001', item_id: 'torch' },
+      { command_type: 'light_source', character_id: 'character-0001', item_id: 'torch', until_lit: true },
       expect.anything(),
     );
   });
@@ -480,13 +480,14 @@ describe('a door with a trap the party knows', () => {
     const { ctx } = context('player', withNorthDoor({ trap_state: 'found' }));
     expect(doorsHere(ctx.view)).toEqual([{ direction: 'north', open: false, wedged: false, trap: 'found' }]);
     expect(doorTrap({ trap_state: 'sprung' })).toBe('sprung');
-    expect(doorTrap({ trap_state: 'removed' })).toBeNull();
+    expect(doorTrap({ trap_state: 'removed' })).toBe('removed');
+    expect(doorTrap({ trap_state: 'armed' as never })).toBeNull();
     expect(doorTrap({})).toBeNull();
     expect(doorTrap(null)).toBeNull();
   });
 
   it('keeps the label "Open door" for every trap state, and sends open_door', () => {
-    for (const trap of ['found', 'sprung', undefined] as const) {
+    for (const trap of ['found', 'sprung', 'removed', undefined] as const) {
       const { ctx, run } = context('player', withNorthDoor(trap ? { trap_state: trap } : {}));
       const entries = doorEntries(ctx, 'north', CLOSED);
       expect(find(entries, 'Open door')).toMatchObject({ icon: 'door-open' });

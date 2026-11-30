@@ -1593,6 +1593,103 @@ describe('the cast dialog, from the spell usages in the view', () => {
     await waitFor(() => expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ targets: [] }));
   });
 
+  describe('a usage the referee resolves', () => {
+    /** Wren has a memorized spell whose one usage is manual with the `manual_target` given. */
+    async function castManual(target: SpellModeView['manual_target'], inDungeon = false) {
+      const { snapshot, caster } = mageSnapshot({
+        spell_book: ['knock'],
+        preparable_spells: ['knock'],
+        memorized_spells: [{ spell_id: 'knock' }],
+      });
+      const view = snapshot.game?.view;
+      if (!view) throw new Error('no view');
+      view.spell_names.knock = 'Knock';
+      const knock = modeView('cast', 'Knock', {
+        manual: true,
+        manual_target: target,
+        targeting: null,
+        min_targets: 0,
+        max_targets: null,
+      });
+      // An `undefined` target is a usage without the field, as a stored game has it, not a field with no value.
+      if (target === undefined) delete (knock as { manual_target?: unknown }).manual_target;
+      view.spell_modes.knock = [knock];
+      if (inDungeon)
+        view.location = {
+          kind: 'dungeon',
+          dungeon_id: 'priory',
+          level_number: 1,
+          position: [14, 22],
+          facing: 'north',
+        };
+      const api = spellApi();
+      api.sendCommand.mockResolvedValue(accepted(snapshot));
+      const { user } = renderWithTable(<CharacterSheet memberId={caster.id} onClose={() => {}} />, {
+        snapshot,
+        api,
+      });
+      await openSpells(user);
+      await user.click(screen.getByRole('button', { name: 'Cast' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Cast Knock' });
+      return { dialog, user, api };
+    }
+
+    it.each(['none', 'caster'] as const)(
+      'asks for no target when the usage is aimed at %s',
+      async (target) => {
+        const { dialog, user, api } = await castManual(target);
+        expect(within(dialog).getByText('The referee decides what this does.')).toBeInTheDocument();
+        expect(within(dialog).queryByRole('group', { name: 'Targets' })).toBeNull();
+        expect(within(dialog).queryByRole('combobox')).toBeNull();
+        await user.click(within(dialog).getByRole('button', { name: 'Cast' }));
+        await waitFor(() => expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ targets: [] }));
+      },
+    );
+
+    it('offers the creatures for a usage aimed at a creature, and sends the one chosen', async () => {
+      const { dialog, user, api } = await castManual('creature');
+      await user.click(within(dialog).getByRole('combobox', { name: 'Target' }));
+      expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+        'Brenna',
+        'Wren (self)',
+        'Osric',
+        'Tamsin',
+      ]);
+      await user.click(screen.getByRole('option', { name: 'Osric' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Cast' }));
+      await waitFor(() =>
+        expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ targets: ['character-0003'] }),
+      );
+    });
+
+    it('offers only the party’s cell for a usage aimed at an object or a place', async () => {
+      const { dialog, user, api } = await castManual('object_or_place', true);
+      await user.click(within(dialog).getByRole('combobox', { name: 'Target' }));
+      expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+        'Where the party stands',
+      ]);
+      await user.keyboard('{Escape}');
+      // The target is optional, since bxapi accepts the cast with none.
+      await user.click(within(dialog).getByRole('button', { name: 'Cast' }));
+      await waitFor(() => expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ targets: [] }));
+    });
+
+    it('offers no place for a usage aimed at an object or a place in town, where no cell names one', async () => {
+      const { dialog } = await castManual('object_or_place');
+      expect(within(dialog).queryByRole('combobox')).toBeNull();
+    });
+
+    it('keeps the usual target list when the author left the target out', async () => {
+      const { dialog } = await castManual(null);
+      expect(within(dialog).getByRole('group', { name: 'Targets' })).toBeInTheDocument();
+    });
+
+    it('keeps the usual target list when the usage has no manual_target field, as in a stored game', async () => {
+      const { dialog } = await castManual(undefined);
+      expect(within(dialog).getByRole('group', { name: 'Targets' })).toBeInTheDocument();
+    });
+  });
+
   it("shows one picker per missile from the caster's missile count, and says when the referee decides", async () => {
     const { snapshot, caster } = mageSnapshot({
       spell_book: ['magic_missile'],
@@ -1817,5 +1914,272 @@ describe('one row per item', () => {
     await user.click(await screen.findByRole('tab', { name: 'Inventory' }));
     expect(screen.getAllByText(`${total} torches`)).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: 'Light a torch' })).toHaveLength(1);
+  });
+});
+
+describe('taking from a member who can not hand over', () => {
+  const ABLE = { code: 'exploration.take.source_able', params: { character: 'character-0001' } };
+  const STONE = { code: 'exploration.take.source_petrified', params: { character: 'character-0001' } };
+  const DOWN = { code: 'session.command.member_incapacitated', params: {} };
+
+  /** Brenna can't act. `takers` says what bxapi answers for each of the others. */
+  function deadBrenna(takers: Record<string, unknown[]>, mode = 'exploring') {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const game = snapshot.game;
+    if (!game) throw new Error('No game.');
+    game.mode = mode as typeof game.mode;
+    game.view = {
+      ...game.view,
+      mode,
+      take_items_rejections: { 'character-0001': takers },
+    } as typeof game.view;
+    game.commands = [
+      ...game.commands,
+      { command_type: 'take_items', kind: 'play', class: 'member', member_field: 'character_id' },
+    ];
+    return snapshot;
+  }
+
+  async function openInventory(snapshot: ReturnType<typeof fixtureSnapshot>, api = createFakeApi()) {
+    const rendered = renderWithTable(<CharacterSheet memberId="character-0001" onClose={() => {}} />, {
+      api,
+      snapshot,
+    });
+    await rendered.user.click(await screen.findByRole('tab', { name: 'Inventory' }));
+    return { ...rendered, api };
+  }
+
+  it('offers Take in place of Give, and keeps Drop', async () => {
+    await openInventory(deadBrenna({ 'character-0002': [], 'character-0003': [], 'character-0004': [] }));
+    expect(screen.getByRole('button', { name: 'Take' })).not.toHaveAttribute('aria-disabled');
+    expect(screen.getByRole('button', { name: 'Take' })).toHaveAccessibleDescription(
+      'Take items or coins from Brenna',
+    );
+    expect(screen.queryByRole('button', { name: 'Give' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Drop' })).toBeInTheDocument();
+  });
+
+  it('keeps Give, and never offers Take, for a member who can act', async () => {
+    await openInventory(
+      deadBrenna({ 'character-0002': [ABLE], 'character-0003': [ABLE], 'character-0004': [ABLE] }),
+    );
+    expect(screen.getByRole('button', { name: 'Give' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Take' })).toBeNull();
+  });
+
+  it('keeps Give and offers no Take when the view lacks the field, as a stored game does', async () => {
+    const snapshot = deadBrenna({ 'character-0002': [] });
+    const view = snapshot.game?.view as unknown as Record<string, unknown>;
+    delete view.take_items_rejections;
+    expect('take_items_rejections' in view).toBe(false);
+    await openInventory(snapshot);
+    expect(screen.getByRole('button', { name: 'Give' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Take' })).toBeNull();
+  });
+
+  it('offers nothing to take in a mode where bxapi sends no map', async () => {
+    const snapshot = deadBrenna({});
+    await openInventory(snapshot);
+    expect(screen.queryByRole('button', { name: 'Take' })).toBeNull();
+  });
+
+  it('takes the worn and wielded items, the pack, and the coins, for the first member bxapi accepts', async () => {
+    const api = createFakeApi();
+    const snapshot = deadBrenna({ 'character-0002': [], 'character-0003': [], 'character-0004': [] });
+    api.sendCommand.mockResolvedValue(accepted(snapshot));
+    const { user } = await openInventory(snapshot, api);
+    await user.click(screen.getByRole('button', { name: 'Take' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Take from Brenna' });
+    expect(dialog).toHaveAccessibleDescription('Choose what to take and who takes it.');
+    // Sam acts for Brenna and Wren, so Brenna is not a taker and Wren is the first.
+    expect(within(dialog).getByRole('combobox', { name: 'Taken by' })).toHaveTextContent('Wren');
+    expect(within(dialog).getByText('Worn and wielded')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Taking uses the round.')).toBeNull();
+    const submit = within(dialog).getByRole('button', { name: 'Take' });
+    expect(submit).toHaveAttribute('aria-disabled', 'true');
+    expect(submit).toHaveAccessibleDescription('Choose at least one item or some coins to take.');
+    // The item's visible name labels the checkbox, so a click on the name toggles it.
+    const armour = within(dialog).getByRole('checkbox', { name: /^Leather armour/ });
+    expect(armour).not.toBeChecked();
+    await user.click(within(dialog).getByText('Leather armour'));
+    expect(armour).toBeChecked();
+    await user.click(within(dialog).getByRole('button', { name: 'More torches' }));
+    await user.click(within(dialog).getByRole('button', { name: 'More gold pieces' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Take' }));
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({
+      command_type: 'take_items',
+      character_id: 'character-0002',
+      from_id: 'character-0001',
+      item_ids: ['leather', 'torch'],
+      coins: { gp: 1 },
+    });
+  });
+
+  it('says the take uses the round during an encounter', async () => {
+    const snapshot = deadBrenna({ 'character-0002': [] }, 'encounter');
+    const { user } = await openInventory(snapshot);
+    await user.click(screen.getByRole('button', { name: 'Take' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Take from Brenna' });
+    expect(within(dialog).getByText('Taking uses the round.')).toBeInTheDocument();
+  });
+
+  it('keeps the dialog open with the refusal when bxapi refuses', async () => {
+    const api = createFakeApi();
+    const snapshot = deadBrenna({ 'character-0002': [] });
+    api.sendCommand.mockResolvedValue({
+      accepted: false,
+      rejections: [{ code: 'items.curse.stuck', params: { item: 'sword' } }],
+      events: [],
+      messages: [],
+      game: snapshot.game,
+    } as unknown as CommandResult);
+    const { user } = await openInventory(snapshot, api);
+    await user.click(screen.getByRole('button', { name: 'Take' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Take from Brenna' });
+    await user.click(within(dialog).getByRole('button', { name: 'More gold pieces' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Take' }));
+    expect(await within(dialog).findByText("Couldn't take items")).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Take' })).toBeInTheDocument();
+  });
+
+  it('disables Take with bxapi’s reason for a member turned to stone', async () => {
+    await openInventory(
+      deadBrenna({ 'character-0002': [STONE], 'character-0003': [STONE], 'character-0004': [DOWN] }),
+    );
+    const take = screen.getByRole('button', { name: 'Take' });
+    expect(take).toHaveAttribute('aria-disabled', 'true');
+    expect(take).toHaveAccessibleDescription(/turned to stone/);
+  });
+
+  it('disables Take when none of the viewer’s characters is an accepted taker', async () => {
+    await openInventory(deadBrenna({ 'character-0002': [DOWN], 'character-0003': [], 'character-0004': [] }));
+    const take = screen.getByRole('button', { name: 'Take' });
+    expect(take).toHaveAttribute('aria-disabled', 'true');
+    expect(take).toHaveAccessibleDescription('None of your characters can take from Brenna.');
+  });
+
+  it('disables Take when the member carries nothing', async () => {
+    const snapshot = deadBrenna({ 'character-0002': [] });
+    const brenna = snapshot.game?.view.party[0];
+    if (!brenna) throw new Error('No member.');
+    (brenna as { inventory: unknown }).inventory = {
+      items: [],
+      wielded: [],
+      valuables: [],
+      purse: { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 },
+    };
+    await openInventory(snapshot);
+    const take = screen.getByRole('button', { name: 'Take' });
+    expect(take).toHaveAttribute('aria-disabled', 'true');
+    expect(take).toHaveAccessibleDescription("Brenna isn't carrying anything.");
+  });
+});
+
+describe('the marching width', () => {
+  const none: unknown[] = [];
+  const refused = [
+    { code: 'session.command.wrong_mode', params: { command: 'set_party_columns', mode: 'encounter' } },
+  ];
+
+  function withWidth(map: Record<string, unknown[]>, columns: number | null = null, mode = 'exploring') {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const game = snapshot.game;
+    if (!game) throw new Error('No game.');
+    game.view = {
+      ...game.view,
+      mode,
+      party_columns: columns,
+      party_columns_rejections: map,
+    } as typeof game.view;
+    if (mode === 'exploring')
+      game.commands = [
+        ...game.commands,
+        { command_type: 'set_party_columns', kind: 'play', class: 'party', member_field: null },
+      ];
+    return snapshot;
+  }
+
+  it('lists the widths bxapi accepts, with the space first, and shows the setting', async () => {
+    const snapshot = withWidth(
+      { none, '1': none, '2': none, '3': [{ code: 'x', params: {} }], '4': none },
+      2,
+    );
+    const { user } = renderWithTable(<PartyPanel />, { snapshot });
+    const select = screen.getByRole('combobox', { name: 'Width' });
+    expect(select).toHaveTextContent('2 abreast');
+    await user.click(select);
+    const options = await screen.findAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual([
+      'As the space allows',
+      '1 abreast',
+      '2 abreast',
+      '3 abreast',
+      '4 abreast',
+    ]);
+    expect(options[3]).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('reads "As the space allows" when the party has set no width', () => {
+    renderWithTable(<PartyPanel />, { snapshot: withWidth({ none, '1': none, '2': none }) });
+    expect(screen.getByRole('combobox', { name: 'Width' })).toHaveTextContent('As the space allows');
+  });
+
+  it('sends the width at once, and null for the space', async () => {
+    const api = createFakeApi();
+    const snapshot = withWidth({ none, '1': none, '2': none }, 2);
+    api.sendCommand.mockResolvedValue(accepted(snapshot));
+    const { user } = renderWithTable(<PartyPanel />, { api, snapshot });
+    await user.click(screen.getByRole('combobox', { name: 'Width' }));
+    await user.click(await screen.findByRole('option', { name: 'As the space allows' }));
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
+    expect(api.sendCommand.mock.calls[0]?.[1]).toEqual({ command_type: 'set_party_columns', columns: null });
+  });
+
+  it('shows a refusal in the panel and keeps the setting the view states', async () => {
+    const api = createFakeApi();
+    const snapshot = withWidth({ none, '1': none, '2': none }, 2);
+    api.sendCommand.mockResolvedValue({
+      accepted: false,
+      rejections: [{ code: 'exploration.party.bad_columns', params: { columns: 5, max_columns: 4 } }],
+      events: [],
+      messages: [],
+      game: snapshot.game,
+    } as unknown as CommandResult);
+    const { user } = renderWithTable(<PartyPanel />, { api, snapshot });
+    await user.click(screen.getByRole('combobox', { name: 'Width' }));
+    await user.click(await screen.findByRole('option', { name: '1 abreast' }));
+    expect(await screen.findByText('Choose a width from 1 to 4 abreast.')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Width' })).toHaveTextContent('2 abreast');
+  });
+
+  it('disables the select with bxapi’s reason when every width is refused', () => {
+    const snapshot = withWidth({ none: refused, '1': refused, '2': refused }, null, 'encounter');
+    renderWithTable(<PartyPanel />, { snapshot });
+    const select = screen.getByRole('combobox', { name: 'Width' });
+    expect(select).toHaveAttribute('aria-disabled', 'true');
+    expect(select).toHaveAccessibleDescription("You can't set the marching width during an encounter.");
+  });
+
+  it('shows no select when the view has no map, as in a stored game', () => {
+    renderWithTable(<PartyPanel />, { snapshot: withWidth({}) });
+    expect(screen.queryByRole('combobox', { name: 'Width' })).toBeNull();
+  });
+
+  it('shows no select when the view lacks the fields themselves', () => {
+    const snapshot = withWidth({ none, '2': none }, 2);
+    const view = snapshot.game?.view as unknown as Record<string, unknown>;
+    delete view.party_columns_rejections;
+    delete view.party_columns;
+    expect('party_columns_rejections' in view || 'party_columns' in view).toBe(false);
+    renderWithTable(<PartyPanel />, { snapshot });
+    expect(screen.queryByRole('combobox', { name: 'Width' })).toBeNull();
+  });
+
+  it('reads "As the space allows" when the view lacks the setting but has the map', () => {
+    const snapshot = withWidth({ none, '2': none }, 2);
+    delete (snapshot.game?.view as unknown as Record<string, unknown>).party_columns;
+    renderWithTable(<PartyPanel />, { snapshot });
+    expect(screen.getByRole('combobox', { name: 'Width' })).toHaveTextContent('As the space allows');
   });
 });

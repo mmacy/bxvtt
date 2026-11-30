@@ -91,8 +91,8 @@ export function thingsHere(count: number): string {
 type KnownTrapState = 'found' | 'sprung' | 'removed';
 
 /**
- * The badge for a trap the party knows about: beside a treasure, or beside the room's name in the header for a
- * room trap, which is only ever found or sprung.
+ * The badge for a trap the party knows about: beside a treasure, beside a door, or beside the room's name in the
+ * header for a room trap.
  */
 export function treasureTrapBadge(state: KnownTrapState): {
   label: string;

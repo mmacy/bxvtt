@@ -50,6 +50,7 @@ const gameGroups: Array<{ title: string; names: IconName[] }> = [
       'rest',
       'town',
       'food',
+      'water',
     ],
   },
   {

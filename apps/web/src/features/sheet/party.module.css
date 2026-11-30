@@ -41,6 +41,28 @@
   color: var(--color-text-muted);
 }
 
+.width {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* The label and the select share a line. */
+.widthField {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.widthField > div:first-child {
+  flex: none;
+}
+
+.widthField > button {
+  flex: 1;
+  min-width: 0;
+}
+
 .hint {
   margin: 0;
   font-size: var(--text-sm);

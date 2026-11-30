@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { BadgePopover } from '../components/Badge';
-import { Checkbox, Switch } from '../components/Choice';
+import { Checkbox, SegmentedControl, Switch } from '../components/Choice';
 import { KitProvider } from '../components/KitProvider';
 import { LinkButton } from '../components/Link';
 import { NumberInput } from '../components/NumberInput';
@@ -160,5 +160,91 @@ describe('read-only values', () => {
     expect(screen.getByRole('button', { name: 'Increase Rerolls' })).toBeDisabled();
     expect(onChange).not.toHaveBeenCalled();
     expect(input).toHaveValue('2');
+  });
+});
+
+describe('controls waiting for a request', () => {
+  it('keeps a select focusable and shut, and ignores a change, while it loads', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <Select
+        aria-label="Width"
+        value="none"
+        loading
+        onValueChange={onValueChange}
+        options={[
+          { value: 'none', label: 'As the space allows' },
+          { value: '2', label: '2 abreast' },
+        ]}
+      />,
+    );
+    const trigger = screen.getByRole('combobox', { name: 'Width' });
+    expect(trigger).toBeEnabled();
+    expect(trigger).toHaveAttribute('aria-busy', 'true');
+    expect(trigger).toHaveAttribute('aria-disabled', 'true');
+    await user.tab();
+    expect(trigger).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await user.keyboard('2');
+    await user.keyboard('{ArrowDown}');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(trigger).toHaveTextContent('As the space allows');
+  });
+
+  it('opens a select again once it stops loading', async () => {
+    const user = userEvent.setup();
+    const options = [{ value: 'a', label: 'Alpha' }];
+    const { rerender } = render(<Select aria-label="Pick" options={options} loading />);
+    rerender(<Select aria-label="Pick" options={options} />);
+    const trigger = screen.getByRole('combobox', { name: 'Pick' });
+    expect(trigger).not.toHaveAttribute('aria-busy');
+    await user.click(trigger);
+    expect(await screen.findByRole('option', { name: 'Alpha' })).toBeInTheDocument();
+  });
+
+  it('keeps a segmented control focusable and ignores a choice while it is busy', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <SegmentedControl
+        aria-label="Room trap state"
+        value="armed"
+        busy
+        onValueChange={onValueChange}
+        options={[
+          { value: 'armed', label: 'Armed' },
+          { value: 'disarmed', label: 'Disarmed' },
+        ]}
+      />,
+    );
+    const group = screen.getByRole('radiogroup', { name: 'Room trap state' });
+    expect(group).toHaveAttribute('aria-busy', 'true');
+    const disarmed = screen.getByRole('radio', { name: 'Disarmed' });
+    expect(disarmed).toBeEnabled();
+    disarmed.focus();
+    await user.keyboard(' ');
+    await user.click(disarmed);
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(disarmed).toHaveFocus();
+  });
+
+  it('sends a segmented choice when it is not busy', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <SegmentedControl
+        aria-label="Room trap state"
+        value="armed"
+        onValueChange={onValueChange}
+        options={[
+          { value: 'armed', label: 'Armed' },
+          { value: 'disarmed', label: 'Disarmed' },
+        ]}
+      />,
+    );
+    await user.click(screen.getByRole('radio', { name: 'Disarmed' }));
+    expect(onValueChange).toHaveBeenCalledWith('disarmed');
   });
 });

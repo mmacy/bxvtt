@@ -252,6 +252,13 @@ export interface SegmentedControlProps {
   value: string;
   onValueChange: (value: string) => void;
   size?: 'sm' | 'md';
+  /**
+   * Marks the control as waiting for a request it sent, such as a command. The control reports `aria-busy`,
+   * ignores a choice until the request settles, and keeps every segment enabled so focus stays on the segment
+   * just chosen. Don't set `disabled` on the options for this, because the browser drops focus from a control
+   * that becomes disabled.
+   */
+  busy?: boolean;
   'aria-label': string;
   className?: string;
 }
@@ -262,6 +269,7 @@ export function SegmentedControl({
   value,
   onValueChange,
   size = 'md',
+  busy = false,
   'aria-label': ariaLabel,
   className,
 }: SegmentedControlProps) {
@@ -270,9 +278,10 @@ export function SegmentedControl({
       type="single"
       value={value}
       onValueChange={(next) => {
-        if (next) onValueChange(next);
+        if (next && !busy) onValueChange(next);
       }}
       aria-label={ariaLabel}
+      aria-busy={busy || undefined}
       className={cx(styles.segmented, styles[`seg-${size}`], className)}
     >
       {options.map((option) => (

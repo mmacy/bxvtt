@@ -274,7 +274,12 @@ function drawAreaMarkers(
   if (area.encounter) marks.push({ kind: 'encounter', done: area.encounter.resolved });
   if (area.treasure) marks.push({ kind: 'treasure', done: area.treasure.rolled });
   else if (area.encounter?.hoard) marks.push({ kind: 'treasure', done: area.encounter.resolved });
-  if (area.trap) marks.push({ kind: 'trap', done: area.trap.state === 'sprung', state: area.trap.state });
+  if (area.trap)
+    marks.push({
+      kind: 'trap',
+      done: area.trap.state === 'sprung' || area.trap.state === 'removed',
+      state: area.trap.state,
+    });
   if (marks.length === 0) return;
   const r = 8 * dpr;
   const gap = 3 * dpr;

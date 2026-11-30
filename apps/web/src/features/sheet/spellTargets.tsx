@@ -33,6 +33,46 @@ export function targetOptions(
 }
 
 /**
+ * What a cast offers for a usage, from how many targets bxapi says it takes (`plan`) and, for a usage the referee
+ * resolves, what the usage is aimed at (`manual_target`). The session checks no target of a manual usage, so
+ * `manual_target` is what tells the dialog whether to ask for one:
+ *
+ * - `none` and `caster`: no target controls, and the cast sends no targets.
+ * - `creature`: a single choice among the creatures, so the referee sees whom the caster named.
+ * - `object_or_place`: a single choice of the party's cell, the only place a target can name, or nothing in town.
+ * - Anything else, including a manual usage whose author left the field out: the usual controls for `plan`.
+ *
+ * @param mode - The usage.
+ * @param plan - How the usage takes its targets, from `targetPlan`.
+ * @param creatures - The creatures the caster can name.
+ * @param cell - The party's cell reference, or `null` outside a dungeon.
+ * @returns The plan, which is `null` when the dialog asks for no target, and the options to choose from.
+ */
+export function usageTargets(
+  mode: SpellModeView,
+  plan: TargetPlan,
+  creatures: readonly TargetOption[],
+  cell: string | null,
+): { plan: TargetPlan | null; options: TargetOption[] } {
+  if (mode.manual) {
+    switch (mode.manual_target) {
+      case 'none':
+      case 'caster':
+        return { plan: null, options: [] };
+      case 'creature':
+        return { plan: { kind: 'one' }, options: [...creatures] };
+      case 'object_or_place':
+        return cell === null
+          ? { plan: null, options: [] }
+          : { plan: { kind: 'one' }, options: [{ value: cell, label: 'Where the party stands' }] };
+      default:
+        break;
+    }
+  }
+  return { plan, options: targetOptions(mode, creatures, cell) };
+}
+
+/**
  * The targets to send, from what the player chose. A choice the options no longer offer, such as the cell after a
  * switch to a usage that works only on creatures, is dropped. Each missile picker starts empty, because outside a
  * battle the first option is a party member.

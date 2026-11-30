@@ -113,7 +113,8 @@ function num(event: GameEvent, field: string): number | null {
  * @param lore - The lore so far.
  * @param events - The command's events.
  * @param before - The party's location before the command, or `null` when unknown.
- * @param command - What was sent, when this browser sent it, to learn from a pick that changed nothing.
+ * @param command - What was sent, when this browser sent it, to learn from a pick that failed. A pick at a door
+ *   with no lock fails nothing: bxapi says so with `exploration.door.not_locked`.
  */
 export function learnFromEvents(
   lore: Lore,
@@ -182,7 +183,11 @@ export function learnFromEvents(
     command?.command_type === 'pick_lock' &&
     isDirection(command.direction) &&
     typeof command.character_id === 'string' &&
-    !events.some((event) => event.event_type === 'door' && event.code === 'exploration.door.unlocked')
+    !events.some(
+      (event) =>
+        event.event_type === 'door' &&
+        (event.code === 'exploration.door.unlocked' || event.code === 'exploration.door.not_locked'),
+    )
   ) {
     const key = doorKeyAt(before, command.direction);
     const member = command.character_id;
@@ -214,9 +219,6 @@ export function learnFromRefusal(
         break;
       case 'exploration.door.not_stuck':
         next = updateDoor(next, key, (door) => ({ ...door, stuck: false }));
-        break;
-      case 'exploration.lock.not_locked':
-        next = updateDoor(next, key, (door) => ({ ...door, locked: false }));
         break;
       case 'exploration.lock.locked_out':
         if (member)

@@ -11,6 +11,7 @@ import {
   edgeRef,
   findArea,
   findLevel,
+  trapState,
   trapStatus,
   type Adventure,
   type PlayRecord,
@@ -40,6 +41,7 @@ function record(partial: Partial<PlayRecord> = {}): PlayRecord {
     foundTricks: none,
     sprungTraps: none,
     removedTraps: none,
+    unnoticedTraps: none,
     emptiedCaches: none,
     resolvedEncounters: none,
     generatedTreasureAreas: none,
@@ -113,6 +115,25 @@ describe('areas and doors', () => {
     expect(trapStatus(record({ sprungTraps: new Set([ref]), removedTraps: new Set([ref]) }), ref)).toBe(
       'removed',
     );
+  });
+});
+
+describe('a trap the referee rules on', () => {
+  const ref = 'priory:1:scriptorium';
+
+  it('reads the engine record as armed, disarmed, or sprung', () => {
+    expect(trapState(record(), ref)).toBe('armed');
+    expect(trapState(record({ foundTraps: new Set([ref]) }), ref)).toBe('armed');
+    expect(trapState(record({ sprungTraps: new Set([ref]) }), ref)).toBe('sprung');
+    expect(trapState(record({ removedTraps: new Set([ref]) }), ref)).toBe('disarmed');
+  });
+
+  it('is not found to the players while the party never met it', () => {
+    const unmet = { removedTraps: new Set([ref]), unnoticedTraps: new Set([ref]) };
+    expect(trapState(record(unmet), ref)).toBe('disarmed');
+    expect(trapStatus(record(unmet), ref)).toBe('hidden');
+    const sprung = { sprungTraps: new Set([ref]), unnoticedTraps: new Set([ref]) };
+    expect(trapStatus(record(sprung), ref)).toBe('hidden');
   });
 });
 

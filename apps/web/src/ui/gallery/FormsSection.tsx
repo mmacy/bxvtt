@@ -103,6 +103,18 @@ export function FormsSection() {
                 ]}
               />
             </Field>
+            <Field label="Width">
+              <Select
+                size="sm"
+                value="none"
+                disabled
+                disabledReason="You can't set the marching width during an encounter."
+                options={[
+                  { value: 'none', label: 'As the space allows' },
+                  { value: '2', label: '2 abreast' },
+                ]}
+              />
+            </Field>
             <Field label="Adventure">
               <Select
                 placeholder="Choose an adventure"

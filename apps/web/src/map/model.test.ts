@@ -66,11 +66,11 @@ describe('fromPlayerView', () => {
     expect(edge(map ?? never(), '16,9:north')?.door?.trap).toBe('found');
     expect(edge(map ?? never(), '14,4:west')?.door?.trap).toBe('sprung');
     expect(edge(map ?? never(), '26,8:north')?.door?.trap).toBeNull();
-    // A trap that a thief took out can't show on a door, and a view from osrlib 2.13.0 or earlier has no field.
+    // A trap the referee disarmed shows as removed, and a view from osrlib 2.13.0 or earlier has no field.
     found.trap_state = 'removed';
     delete sprung.trap_state;
     const older = fromPlayerView(view);
-    expect(edge(older ?? never(), '16,9:north')?.door?.trap).toBeNull();
+    expect(edge(older ?? never(), '16,9:north')?.door?.trap).toBe('removed');
     expect(edge(older ?? never(), '14,4:west')?.door?.trap).toBeNull();
   });
 

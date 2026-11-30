@@ -31,6 +31,7 @@ import {
   DoorClosedLocked,
   DoorOpen,
   Download,
+  Droplet,
   Drumstick,
   Ear,
   Ellipsis,
@@ -215,6 +216,7 @@ const lucideIcons = {
   rest: Tent,
   town: Castle,
   food: Drumstick,
+  water: Droplet,
 } satisfies Record<string, LucideIcon>;
 
 type LucideIconName = keyof typeof lucideIcons;

@@ -3,7 +3,7 @@ import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
-import { PartySupplies, TopBarSupplies, foodBadge, lightBadge, lightTime } from './Supplies';
+import { PartySupplies, TopBarSupplies, foodBadge, lightBadge, lightTime, waterBadge } from './Supplies';
 
 /** A new party's supplies in the priory: six torches, no tinder box, and no rations. */
 function supplies(fields: Partial<SuppliesView> = {}): SuppliesView {
@@ -133,6 +133,36 @@ describe('food left', () => {
   });
 });
 
+describe('water', () => {
+  it('shows no badge when every living member carries a waterskin, or a stored view lists no one', () => {
+    expect(waterBadge(supplies({ waterskins: 3 }), party)).toBeNull();
+  });
+
+  it('shows no badge when a stored view lacks both water fields', () => {
+    const stored: Partial<SuppliesView> = supplies();
+    delete stored.waterskins;
+    delete stored.water_short_ids;
+    expect('waterskins' in stored || 'water_short_ids' in stored).toBe(false);
+    expect(waterBadge(stored as SuppliesView, party)).toBeNull();
+  });
+
+  it('says no one carries one when the list names every living member', () => {
+    const none = supplies({ waterskins: 0, water_short_ids: party.map((member) => member.id) });
+    expect(waterBadge(none, party)).toEqual({
+      text: 'No water',
+      tone: 'danger',
+      tooltip: 'No one in the party carries a waterskin',
+    });
+  });
+
+  it('names the members who carry none', () => {
+    const one = supplies({ waterskins: 1, water_short_ids: ['character-0003'] });
+    expect(waterBadge(one, party)?.tooltip).toBe('Clarence carries no waterskin');
+    const two = supplies({ waterskins: 1, water_short_ids: ['character-0001', 'character-0003'] });
+    expect(waterBadge(two, party)?.tooltip).toBe('Flarg and Clarence carry no waterskin');
+  });
+});
+
 describe('the supply badges', () => {
   function render(value: SuppliesView | null, mode = 'exploring') {
     const snapshot = fixtureSnapshot('exploring', 'player');
@@ -151,6 +181,25 @@ describe('the supply badges', () => {
     render(supplies({ light_reserve_usable: true }));
     expect(screen.getAllByText('Light left:')[0]?.parentElement).toHaveTextContent('Light left: 6 hours');
     expect(screen.getAllByText('Food left:')[0]?.parentElement).toHaveTextContent('Food left: No food');
+  });
+
+  it('adds a water badge after the food badge only while someone carries no waterskin', () => {
+    render(supplies({ waterskins: 1, water_short_ids: ['character-0002'] }));
+    expect(screen.getAllByText('Water:')[0]?.parentElement).toHaveTextContent('Water: No water');
+  });
+
+  it('leaves the water badge out when every member carries a waterskin', () => {
+    render(supplies({ waterskins: 3 }));
+    expect(screen.queryByText('Water:')).toBeNull();
+  });
+
+  it('leaves the water badge out and keeps the others when the view lacks the water fields', () => {
+    const stored: Partial<SuppliesView> = supplies({ light_reserve_usable: true });
+    delete stored.waterskins;
+    delete stored.water_short_ids;
+    render(stored as SuppliesView);
+    expect(screen.queryByText('Water:')).toBeNull();
+    expect(screen.getAllByText('Light left:')[0]?.parentElement).toHaveTextContent('Light left: 6 hours');
   });
 
   it('shows nothing for a stored view without supplies', () => {

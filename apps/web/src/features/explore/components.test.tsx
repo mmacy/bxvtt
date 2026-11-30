@@ -538,6 +538,7 @@ describe('ScenePanel', () => {
   it.each([
     ['found', 'Trapped'],
     ['sprung', 'Trap sprung'],
+    ['removed', 'Trap disarmed'],
   ] as const)('marks the room as %s beside its name, open or folded, without a row', (state, badge) => {
     vi.useFakeTimers();
     try {
@@ -582,6 +583,7 @@ describe('ScenePanel', () => {
   it.each([
     ['found', 'Trapped'],
     ['sprung', 'Trap sprung'],
+    ['removed', 'Trap disarmed'],
   ] as const)('marks a door with a %s trap, and keeps the Open item as Open door', async (state, badge) => {
     const { snapshot } = exploring();
     setRoomTrap(snapshot, null);
@@ -599,6 +601,26 @@ describe('ScenePanel', () => {
     setRoomTrap(snapshot, null);
     addNorthDoor(snapshot);
     renderWithTable(<ScenePanel />, { snapshot });
+    const row = screen.getByText('A door to the north is closed.').closest('li');
+    if (!row) throw new Error('The door has no row.');
+    expect(within(row).queryByText(/^Trap/)).toBeNull();
+  });
+
+  it('marks no trap on a room or a door whose view lacks trap_state, as in a stored game', () => {
+    const { snapshot } = exploring();
+    const { area } = partyCell(snapshot);
+    if (area === null) throw new Error('The party is in a passage.');
+    delete (area as { trap_state?: unknown }).trap_state;
+    addNorthDoor(snapshot);
+    const { level, position } = partyCell(snapshot);
+    const edge = level.edges[`${position[0]},${position[1]}:north`];
+    if (edge === undefined) throw new Error('The door is missing.');
+    delete (edge as { trap_state?: unknown }).trap_state;
+    expect('trap_state' in area || 'trap_state' in edge).toBe(false);
+    renderWithTable(<ScenePanel />, { snapshot });
+    const header = screen.getByRole('heading', { name: 'Gatehouse stair' }).closest('header');
+    if (!header) throw new Error('The panel has no header.');
+    expect(within(header).queryByText(/^Trap/)).toBeNull();
     const row = screen.getByText('A door to the north is closed.').closest('li');
     if (!row) throw new Error('The door has no row.');
     expect(within(row).queryByText(/^Trap/)).toBeNull();

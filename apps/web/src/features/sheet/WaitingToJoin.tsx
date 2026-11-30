@@ -196,9 +196,10 @@ export function WaitingToJoin({ party, mode }: WaitingToJoinProps) {
             Waiting to join
           </SectionLabel>
           {banner}
-          {canOffer && !hasOwnRow && (
+          {/* After the game ends nobody can add a character, so the panel doesn't say the referee can (N-5). */}
+          {canOffer && !hasOwnRow && !ended && (
             <p className={styles.empty}>
-              You have no character in this game. Offer one and the referee can add it.
+              You have no living character in this game. Offer one and the referee can add it.
             </p>
           )}
           <EntryList label="Waiting to join" entries={waiting} buttons={waitingButtons} />
