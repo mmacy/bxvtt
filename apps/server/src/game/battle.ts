@@ -261,6 +261,8 @@ export class BattleService {
         projection: {
           advance_feet: result.advance_feet,
           front_rank: result.front_rank,
+          // A preview from osrlib 2.15.0 or earlier parses with no ranks, which states nothing about the rows.
+          ...(Array.isArray(result.ranks) && result.ranks.length > 0 ? { ranks: result.ranks } : {}),
           can_hide: canHide,
           can_back_stab: canBackStab,
           attack_kinds: attackKinds(attacks, result.candidates ?? []),

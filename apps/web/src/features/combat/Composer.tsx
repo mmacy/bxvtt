@@ -4,13 +4,14 @@ import {
   conditionLabel,
   describeRejection,
   formatFeet,
+  isProperLabel,
   joinList,
   memberName,
   monsterName,
   spellFormName,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   chosenUsage,
   getApi,
@@ -21,22 +22,22 @@ import {
   useDeclarations,
   useMonsterCatalog,
   useRevision,
-  useRulesEntry,
   useSendDeclaration,
   useSpellDetail,
   usePlayerView,
   useTextContext,
   toParamMap,
   usageOptions,
-  type ClassDetail,
 } from '@/app';
 import {
   Badge,
   Banner,
+  breakpoints,
   Button,
   Card,
   Checkbox,
   cx,
+  DropdownMenu,
   Field,
   Icon,
   RadioGroup,
@@ -44,7 +45,9 @@ import {
   SegmentedControl,
   Select,
   Skeleton,
+  useMediaQuery,
   type IconName,
+  type MenuEntry,
 } from '@/ui';
 import {
   attackManner,
@@ -54,8 +57,10 @@ import {
   carries,
   castBody,
   currentProjection,
+  declaredItem,
   liveGroups,
   memberDistance,
+  turningRejections,
   memberGap,
   memorizedSpells,
   spellRangeText,
@@ -83,18 +88,6 @@ const TAB_LABELS: Record<ComposerTab, { label: string; icon: IconName }> = {
   hide: { label: 'Hide', icon: 'eye-off' },
   hold: { label: 'Hold', icon: 'pause' },
 };
-
-/**
- * Whether the member's class turns undead, from the class catalog. Hide and back-stab come from bxapi's lists
- * instead (`stealthLists`).
- */
-export function useTurnsUndead(classId: string | null): boolean {
-  const entry = useRulesEntry<ClassDetail>(classId === null ? null : `classes/${classId}`);
-  return useMemo(
-    () => (entry.data?.abilities ?? []).some((ability) => ability.tag === 'turn_undead'),
-    [entry.data],
-  );
-}
 
 interface MonsterEntry {
   abilities?: Array<{ tag: string; params?: Record<string, unknown> | null }>;
@@ -191,11 +184,22 @@ export function composerCandidates(
     seen.add(key);
     list.push(candidate(member.id, body, field, ids));
   };
+  // Each group's creatures, the fallen included, for an attack that names one of them. A group of one has no
+  // creature to choose (spec 217, C-1).
+  const creaturesOf = (groupId: string) =>
+    (encounter.groups.find((g) => g.id === groupId)?.members ?? []).map((m) => m.id);
+  const atCreatures = (body: DeclarationBody) => {
+    for (const groupId of groups) {
+      const ids = creaturesOf(groupId);
+      if (ids.length > 1) add({ ...body, target_group_id: groupId }, 'targets', ids);
+    }
+  };
   if (groups.length > 0) {
     for (const weaponId of [null, ...gear.wielded.map((w) => w.id)]) {
       for (const stab of canStab ? [false, true] : [false]) {
         for (const option of attackOptions(member, encounter, gear, weaponId, stab)) {
           add(option.body, 'target_group_id', groups);
+          atCreatures(option.body);
         }
       }
     }
@@ -209,7 +213,12 @@ export function composerCandidates(
       for (const mode of spellUsages(view, spell.spellId, reversed)) {
         const body = castBody(spell.spellId, mode.key, reversed);
         if (mode.target_group !== 'none') add(body, 'target_group_id', groups);
-        else if (mode.targeting === 'single' || mode.targeting === 'up_to_n')
+        // An area usage can be centred on any member, the caster included, as bxapi judges each (spec 217, C-13).
+        if (mode.targeting === 'area') add(body, 'targets', encounter.declarers);
+        else if (
+          mode.target_group === 'none' &&
+          (mode.targeting === 'single' || mode.targeting === 'up_to_n')
+        )
           add(body, 'targets', [...encounter.declarers, ...monsterIds]);
       }
     }
@@ -217,6 +226,7 @@ export function composerCandidates(
   for (const item of usableItems(gear)) {
     if (item.kind === 'potion' || item.kind === 'scroll') continue;
     add(itemUseBody(item.id), 'target_group_id', groups);
+    if (item.kind === 'splash') atCreatures(itemUseBody(item.id));
     if (item.kind === 'staff') add(itemUseBody(item.id), 'targets', others);
   }
   for (const item of gear.items) add(giveBody(item.id), 'targets', others);
@@ -265,7 +275,8 @@ export function Composer({
 }: ComposerProps) {
   const ctx = useTextContext();
   const { declare, pending } = useSendDeclaration();
-  const turnsUndead = useTurnsUndead(member.class_id);
+  // bxapi's map says who can turn and why not, and a member whose class never turns gets no tab (spec 217, C-26).
+  const turning = turningRejections(encounter, member.id);
   const lists = stealthLists(encounter, currentProjection(useDeclarations(), useRevision()));
   const gazers = useGazeGroups(encounter);
   const spells = memorizedSpells(member);
@@ -281,7 +292,7 @@ export function Composer({
   tabs.push('move');
   if (usable.length > 0) tabs.push('item');
   if (gear.items.length > 0 && others.length > 0) tabs.push('give');
-  if (turnsUndead) tabs.push('turn');
+  if (turning !== null) tabs.push('turn');
   // Hide is offered every round to a member with the hide in shadows skill, whether or not they can hide now, and
   // to the members bxapi lists in `can_hide` and a member whose saved action is a hide. bxapi's judgement of the
   // hide enables or disables its button. Once offered, the tab stays until the composer closes.
@@ -322,10 +333,21 @@ export function Composer({
   const [error, setError] = useState<string | null>(null);
   const refusal = current && refusals.length > 0 ? refusals.join(' ') : null;
 
-  // The whole composer comes into view when it opens, even when the board is at its height limit.
+  // The composer comes into view when it opens, even when the board is at its height limit. Where the member list
+  // scrolls inside the board, at 640 px and wider, the list scrolls so the member's row, with its name, stays in
+  // view and the composer follows it (D-8). Elsewhere the page brings the composer into view.
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
-    section.current?.scrollIntoView?.({ block: 'nearest' });
+    const node = section.current;
+    const row = node?.closest('li');
+    const list = row?.parentElement;
+    if (node && row && list && list.scrollHeight > list.clientHeight) {
+      const view = list.getBoundingClientRect();
+      const box = row.getBoundingClientRect();
+      list.scrollTop += revealDelta(box.top, box.bottom, view.top, view.bottom);
+      return;
+    }
+    node?.scrollIntoView?.({ block: 'nearest' });
   }, []);
 
   const submit = async (body: DeclarationBody) => {
@@ -463,6 +485,11 @@ export function Composer({
           <TurnChoice
             member={member}
             encounter={encounter}
+            refused={
+              turning?.[0]
+                ? rejectionText({ code: turning[0].code, params: turning[0].params ?? {} }, ctx)
+                : null
+            }
             current={current}
             refusal={refusal}
             pending={pending}
@@ -554,6 +581,8 @@ interface TileProps {
   onClick: () => void;
   pending?: boolean;
   selected?: boolean;
+  /** A control under the description and outside the tile's button, such as the menu of one creature to strike. */
+  footer?: ReactNode;
 }
 
 /** One choice, such as a target group. A disabled tile says why. */
@@ -569,6 +598,7 @@ function Tile({
   onClick,
   pending,
   selected,
+  footer,
 }: TileProps) {
   const refused = Boolean(disabledReason) || Boolean(position);
   const disabled = refused || pending;
@@ -625,7 +655,112 @@ function Tile({
           )
         )}
       </button>
+      {footer && <div className={styles.tileFooter}>{footer}</div>}
     </Card>
+  );
+}
+
+/**
+ * How far to scroll a list so a row comes into view, in pixels, positive to scroll down: as far as its bottom needs,
+ * but never so far that its top leaves the list, so the row's first line stays in view when the row is taller than
+ * the list (D-8).
+ *
+ * @param top - The row's top.
+ * @param bottom - The row's bottom.
+ * @param viewTop - The list's visible top.
+ * @param viewBottom - The list's visible bottom.
+ */
+export function revealDelta(top: number, bottom: number, viewTop: number, viewBottom: number): number {
+  if (top < viewTop) return top - viewTop;
+  if (bottom > viewBottom) return Math.min(bottom - viewBottom, top - viewTop);
+  return 0;
+}
+
+/**
+ * The accessible name of a tile's creature menu: "Choose one goblin to attack", or, once a creature is chosen, its
+ * visible text first, "Goblin 1, chosen. Choose one goblin to attack", so a speech user can say what they see (D-4).
+ *
+ * @param label - The group's label, such as "goblin".
+ * @param verb - The tile's verb, such as "Close in and attack" or "Throw a flask of oil at".
+ * @param chosen - The chosen creature's name, or `null`.
+ */
+export function creatureMenuName(label: string, verb: string, chosen: string | null): string {
+  const action = `Choose one ${label} to ${verb.charAt(0).toLowerCase()}${verb.slice(1)}`;
+  return chosen === null ? action : `${chosen}, chosen. ${action}`;
+}
+
+interface CreatureMenuProps {
+  group: EncounterGroupView;
+  /** The tile's declaration at the group, without `targets`. */
+  body: DeclarationBody;
+  /** The tile's verb, such as "Close in and attack", for the menu's name. */
+  verb: string;
+  member: MemberView;
+  judged: JudgementLookup;
+  current: DeclarationBody | null;
+  pending: boolean;
+  onSubmit: (body: DeclarationBody) => Promise<void>;
+}
+
+/**
+ * The menu on a group's tile that names one of its creatures as the target (spec 217, C-3 to C-6). It lists only
+ * the creatures bxapi's judgement accepts, standing first and then fallen, and is absent when it accepts none.
+ */
+function CreatureMenu({ group, body, verb, member, judged, current, pending, onSubmit }: CreatureMenuProps) {
+  const creatures = useEncounterCreatures();
+  const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
+  const accepted = creatures.filter(
+    (creature) =>
+      creature.group_id === group.id &&
+      judged.rejections(member.id, body, 'targets', creature.id)?.length === 0,
+  );
+  if (accepted.length === 0) return null;
+  const named = current?.targets?.length === 1 ? current.targets[0] : undefined;
+  const chosen =
+    current !== null &&
+    current.target_group_id === group.id &&
+    current.action === body.action &&
+    (body.item_id === undefined || current.item_id === body.item_id) &&
+    named !== undefined
+      ? creatures.find((creature) => creature.id === named)
+      : undefined;
+  const label = group.label;
+  const section = (title: string, list: typeof accepted): MenuEntry[] =>
+    list.length === 0
+      ? []
+      : [
+          { type: 'label', label: title },
+          ...list.map((creature) => ({
+            label: creature.name,
+            onSelect: () => void onSubmit({ ...body, target_group_id: group.id, targets: [creature.id] }),
+          })),
+        ];
+  return (
+    <DropdownMenu
+      align="start"
+      trigger={
+        <Button
+          size={phone ? 'md' : 'sm'}
+          variant="ghost"
+          icon="target"
+          className={styles.creatureTrigger}
+          disabled={pending}
+          aria-label={creatureMenuName(label, verb, chosen?.name ?? null)}
+        >
+          {chosen ? chosen.name : isProperLabel(group.label) ? group.label : `One ${group.label}`}
+        </Button>
+      }
+      items={[
+        ...section(
+          'Standing',
+          accepted.filter((creature) => creature.status === 'alive'),
+        ),
+        ...section(
+          'Fallen',
+          accepted.filter((creature) => creature.status === 'defeated'),
+        ),
+      ]}
+    />
   );
 }
 
@@ -770,6 +905,18 @@ function AttackChoices({
           return (
             <Tile
               key={group.id}
+              footer={
+                <CreatureMenu
+                  group={group}
+                  body={{ ...option.body, target_group_id: group.id }}
+                  verb={attackVerb(option, manner)}
+                  member={member}
+                  judged={judged}
+                  current={current}
+                  pending={pending}
+                  onSubmit={onSubmit}
+                />
+              }
               icon={manner === 'throw' ? 'target' : manner === 'shoot' ? 'weapon-bow' : 'weapon-sword'}
               title={groupTitle(group)}
               meta={groupMeta(group, distance)}
@@ -910,8 +1057,11 @@ function SpellTargets({
   const single = targeting === 'single' || plan.kind === 'one';
   const toggle = (id: string) =>
     setTargets((list) => (list.includes(id) ? list.filter((t) => t !== id) : single ? [id] : [...list, id]));
+  // A usage names a group when its `target_group` is `required` or `optional`, and an area usage can be centred on
+  // a member instead (spec 217, C-12 and C-13). Which side it helps is the player's choice: no view field says.
   const byGroup = mode.target_group !== 'none';
-  const byTargets = !byGroup && (targeting === 'single' || targeting === 'up_to_n');
+  const area = targeting === 'area';
+  const byTargets = !byGroup && !area && (targeting === 'single' || targeting === 'up_to_n');
   // bxapi judges each target alone, and for a usage that takes one target per missile it says whether that target
   // can take one missile. A missile picker offers the targets with no rejection.
   const targetRejections = (id: string) => judged.rejections(member.id, base, 'targets', id);
@@ -1000,7 +1150,21 @@ function SpellTargets({
         </div>
       )}
 
-      {!byGroup && !byTargets && (
+      {area && (
+        <AreaCentres
+          member={member}
+          encounter={encounter}
+          name={name}
+          base={base}
+          ctx={ctx}
+          judged={judged}
+          current={current}
+          pending={pending}
+          onSubmit={onSubmit}
+        />
+      )}
+
+      {!byGroup && !byTargets && !area && (
         <div className={styles.choiceRow}>
           <Button
             size="sm"
@@ -1109,6 +1273,88 @@ function SpellTargets({
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * The member a saved declaration centres this area usage on, or `null`. Usage keys repeat across spells (`damage` is
+ * both *fire ball* and *lightning bolt*), so the saved cast must name the same spell, the same usage, and the same
+ * form, reversed or not (A-4). A cast with no target centres on its caster.
+ *
+ * @param casterId - The caster.
+ * @param current - The saved declaration, or `null`.
+ * @param base - The cast this panel declares, without targets.
+ */
+export function savedCentre(
+  casterId: string,
+  current: DeclarationBody | null,
+  base: DeclarationBody,
+): string | null {
+  if (
+    current?.action !== 'cast' ||
+    current.spell_id !== base.spell_id ||
+    current.spell_mode !== base.spell_mode ||
+    (current.reversed === true) !== (base.reversed === true) ||
+    current.target_group_id
+  )
+    return null;
+  const targets = current.targets ?? [];
+  if (targets.length === 0) return casterId;
+  return targets.length === 1 ? (targets[0] ?? null) : null;
+}
+
+/**
+ * The members an area spell can be centred on, each as bxapi judges it (spec 217, C-14 to C-17): a member it accepts
+ * is a button, a member it refuses because the usage centres only on its caster isn't shown, and a member it refuses
+ * for another reason is a disabled button with the reason. The caster's button sends no target, as the session
+ * centres such a cast on the caster.
+ */
+function AreaCentres({
+  member,
+  encounter,
+  name,
+  base,
+  ctx,
+  judged,
+  current = null,
+  pending,
+  onSubmit,
+}: ChoiceProps & { name: string; base: DeclarationBody; ctx: TextContext; judged: JudgementLookup }) {
+  const [saving, setSaving] = useState<string | null>(null);
+  const saved = savedCentre(member.id, current, base);
+  const centres = encounter.declarers.flatMap((id) => {
+    const first = judged.rejections(member.id, base, 'targets', id)?.[0];
+    if (first?.code === 'battle.declaration.area_around_caster') return [];
+    return [{ id, reason: first ? rejectionText(first, ctx) : null }];
+  });
+  if (centres.length === 0) return null;
+  return (
+    <div className={styles.chipGroup} role="group" aria-label="Centred on a party member">
+      <span className={styles.chipLabel}>Centred on</span>
+      {centres.map(({ id, reason }) => {
+        const self = id === member.id;
+        const chosen = saved === id;
+        return (
+          <Button
+            key={id}
+            size="sm"
+            className={styles.centreChip}
+            variant={chosen ? 'primary' : 'ghost'}
+            aria-pressed={chosen}
+            aria-label={`Cast ${name} centred on ${memberName(id, ctx)}${self ? ' (self)' : ''}`}
+            loading={pending && saving === id}
+            disabled={reason !== null}
+            disabledReason={reason}
+            onClick={() => {
+              setSaving(id);
+              void onSubmit(self ? { ...base, targets: [] } : { ...base, targets: [id] });
+            }}
+          >
+            {self ? `${memberName(id, ctx)} (self)` : memberName(id, ctx)}
+          </Button>
+        );
+      })}
     </div>
   );
 }
@@ -1312,6 +1558,20 @@ function ItemChoices({
                 return (
                   <Tile
                     key={group.id}
+                    footer={
+                      thrown ? (
+                        <CreatureMenu
+                          group={group}
+                          body={{ ...itemUseBody(item.id), target_group_id: group.id }}
+                          verb={`Throw ${declaredItem(item.id, { wielded: [], items }, ctx)} at`}
+                          member={member}
+                          judged={judged}
+                          current={used}
+                          pending={pending}
+                          onSubmit={onSubmit}
+                        />
+                      ) : undefined
+                    }
                     title={groupTitle(group)}
                     meta={groupMeta(group, distance)}
                     disabledReason={verdict.disabledReason}
@@ -1430,9 +1690,17 @@ function GiveChoices({
   );
 }
 
-function TurnChoice({ member, encounter, current = null, refusal = null, pending, onSubmit }: ChoiceProps) {
+function TurnChoice({
+  member,
+  encounter,
+  refused,
+  current = null,
+  refusal = null,
+  pending,
+  onSubmit,
+}: ChoiceProps & { refused: string | null }) {
   const undead = liveGroups(encounter).filter((g) => g.categories.includes('undead'));
-  const reason = undead.length === 0 ? 'None of these monsters are undead.' : null;
+  const reason = refused ?? (undead.length === 0 ? 'None of these monsters are undead.' : null);
   return (
     <div className={styles.tiles}>
       <Tile

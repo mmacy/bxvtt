@@ -84,15 +84,13 @@ describe('describeProblem', () => {
       title: 'Forbidden',
       status: 403,
       code: 'forbidden',
-      detail: 'Individual initiative needs a newer game service. Ask the server host to update it.',
+      detail: 'You can erase only your own map marks. A referee can erase any mark.',
     });
     toast.clear();
-    reportError(forbidden, { title: "Couldn't change the rules" });
+    reportError(forbidden, { title: "Couldn't erase the mark" });
     const [shown] = toastStore.getSnapshot();
-    expect(shown?.title).toBe("Couldn't change the rules");
-    expect(shown?.description).toBe(
-      'Individual initiative needs a newer game service. Ask the server host to update it.',
-    );
+    expect(shown?.title).toBe("Couldn't erase the mark");
+    expect(shown?.description).toBe('You can erase only your own map marks. A referee can erase any mark.');
     expect(underTitle(describeProblem(forbidden))).toBe(shown?.description);
     // Any other problem keeps its own title as the first sentence.
     const missing = describeProblem(

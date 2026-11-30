@@ -339,3 +339,45 @@ describe("a valuable's own name and phrase", () => {
     expect(itemPhrase(itemNounFromName("Prior's iron key"), 2)).toBe("2 Prior's iron keys");
   });
 });
+
+describe('a named valuable that an item event states (osrlib 2.17.0)', () => {
+  const given = {
+    event_type: 'items_given',
+    code: 'exploration.item.given',
+    visibility: 'player',
+    character_id: 'character-0001',
+    recipient_id: 'character-0002',
+    item_ids: ['valuable-0001', 'valuable-0002'],
+    coins_gp_value: 0,
+    coins: { gp: 0 },
+    item_names: { 'valuable-0001': 'piece of jewellery', 'valuable-0002': 'gem' },
+    item_names_plural: { 'valuable-0001': 'pieces of jewellery', 'valuable-0002': 'gems' },
+    valuable_names: { 'valuable-0001': "Prior's chain of office" },
+    valuable_phrases: { 'valuable-0001': "the prior's chain of office" },
+  } as unknown as GameEvent;
+  const members = () => {
+    const ctx = emptyContext();
+    ctx.members['character-0001'] = { name: 'Flarg' };
+    ctx.members['character-0002'] = { name: 'Tinks' };
+    return ctx;
+  };
+
+  it('names the piece by its own name and phrase when no view lists it', () => {
+    const ctx = extendContextWithEvents(members(), [given]);
+    expect(describeEvent(given, ctx).text).toBe(
+      "Flarg gives the prior's chain of office and a gem to Tinks.",
+    );
+  });
+
+  it('reads a piece with no stated name by its kind, as an event from before osrlib 2.17.0 does', () => {
+    const {
+      valuable_names: _names,
+      valuable_phrases: _phrases,
+      ...old
+    } = given as unknown as Record<string, unknown>;
+    const ctx = extendContextWithEvents(members(), [old as unknown as GameEvent]);
+    expect(describeEvent(old as unknown as GameEvent, ctx).text).toBe(
+      'Flarg gives a piece of jewellery and a gem to Tinks.',
+    );
+  });
+});

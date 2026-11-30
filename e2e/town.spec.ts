@@ -560,4 +560,36 @@ test.describe('town', () => {
     await sheet.getByRole('button', { name: 'Close' }).click();
     await expect(sheet).toHaveCount(0);
   });
+
+  test('the top bar shows who carries no waterskin, in town too, and the badge goes when everyone has one', async ({
+    crew,
+  }) => {
+    const staged = await stagedTable(crew, 'town');
+    const { ruth, sam, tableId } = staged;
+    await openTable(sam.page, staged.path);
+    const bar = sam.page.getByRole('banner');
+    const badge = bar.getByText('Water: No water');
+    await expect(badge).toBeVisible();
+    await badge.hover();
+    await expect(sam.page.getByRole('tooltip')).toContainText('No one in the party carries a waterskin');
+    await sam.page.keyboard.press('Escape');
+    await screenshot(sam.page, 'no-water-badge');
+
+    // A waterskin for Flarg leaves the others named.
+    await send(ruth.client, tableId, {
+      command_type: 'grant_item',
+      character_id: 'character-0001',
+      item_id: 'waterskin',
+    });
+    await sam.page.mouse.move(0, 0);
+    await badge.hover();
+    await expect(sam.page.getByRole('tooltip')).toContainText(
+      'Tinks, Clarence, and Mazpar carry no waterskin',
+    );
+    await sam.page.keyboard.press('Escape');
+
+    for (const character_id of ['character-0002', 'character-0003', 'character-0004'])
+      await send(ruth.client, tableId, { command_type: 'grant_item', character_id, item_id: 'waterskin' });
+    await expect(badge).toHaveCount(0);
+  });
 });

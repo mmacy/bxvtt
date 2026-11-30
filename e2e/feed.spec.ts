@@ -156,6 +156,28 @@ test.describe('feed', () => {
       );
       await sam.page.waitForTimeout(800);
     }
+    // osrlib 2.17.0 keeps the warden's cell guarded until its keyed group is gone, so the party steps in from the
+    // corridor and the referee ends the encounter and resolves the area before the chest is offered.
+    await place(26, 15, 'south');
+    await send(ruth.client, table.id, {
+      command_type: 'set_door_state',
+      dungeon_id: 'priory',
+      level_number: 1,
+      x: 26,
+      y: 16,
+      direction: 'north',
+      open: true,
+    });
+    await send(sam.client, table.id, { command_type: 'move_party', direction: 'south' });
+    await send(ruth.client, table.id, {
+      command_type: 'end_encounter',
+      outcome: 'departed',
+      resolve_area: true,
+    });
+    // The player reads the summary of the encounter that ended before the scene is in reach again.
+    const summary = sam.page.getByRole('region', { name: 'Departed' });
+    await summary.getByRole('button', { name: 'Close' }).click();
+    await expect(summary).toBeHidden();
     await place(26, 17, 'east');
     const take = scene.getByRole('button', { name: 'Take', exact: true });
     await take.click();

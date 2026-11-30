@@ -13,13 +13,11 @@ import {
   extendContextWithEvents,
   idKind,
   SILENT_EVENT_TYPES,
-  type EventIcon,
   type EventLine,
   type GroupCounts,
   type LooseEvent,
   type TextContext,
 } from '@bxvtt/shared/text';
-import type { IconName } from '@/ui';
 
 /** An event as the feed delivers it. Fields are read defensively, because bxapi can add event types. */
 export type AnyEvent = LooseEvent;
@@ -50,7 +48,10 @@ export interface TrackGroup {
   fleeing: boolean;
   conditions: Record<string, number>;
   categories: string[];
+  /** The members in melee with the group, from the view's `front_rank` or the last event that stated it. */
   frontRank: string[];
+  /** The IDs of the group's monsters, the dead included, from the view or the events, or `null` when none said. */
+  memberIds: string[] | null;
 }
 
 export interface TrackState {
@@ -61,10 +62,17 @@ export interface TrackState {
   /** The members in the party's first row toward the nearest group, from the view's `front_rank`. */
   partyFrontRank?: string[];
   /**
-   * Each member's advance when the view stated `partyFrontRank`. Once a beat moves a member away from it, the view's
-   * ranks no longer hold, and the track stops drawing them until the next view.
+   * Every row of the party toward the nearest group, nearest first, from the view's `ranks` or the last event that
+   * stated them. Empty when nothing stated them, such as a view from an engine before osrlib 2.16.0.
+   */
+  ranks?: string[][];
+  /**
+   * Each member's advance when the ranks were last stated. A round recorded before the events stated ranks can move
+   * a member away from them, and the track then stops drawing them until the next view.
    */
   rankAdvance?: Record<string, number | null>;
+  /** The labels of the groups that the last `encounter_started` opened, in the view's order, for a battle's start. */
+  openingLabels?: Array<{ label: string; labelPlural: string; count: number }>;
 }
 
 /** Builds the battlefield from the view. */
@@ -99,6 +107,7 @@ export function trackFromView(encounter: EncounterView | null, party: readonly M
       conditions: { ...group.condition_counts },
       categories: [...group.categories],
       frontRank: [...group.front_rank],
+      memberIds: (group.members ?? []).map((m) => m.id),
     };
   }
   return {
@@ -107,7 +116,8 @@ export function trackFromView(encounter: EncounterView | null, party: readonly M
     groups,
     groupOrder: (encounter?.groups ?? []).map((g) => g.id),
     partyFrontRank: [...(encounter?.front_rank ?? [])],
-    rankAdvance: Object.fromEntries(Object.values(members).map((m) => [m.id, m.advance])),
+    ranks: (encounter?.ranks ?? []).map((row) => [...row]),
+    rankAdvance: advancesOf(members),
   };
 }
 
@@ -124,6 +134,28 @@ function num(event: AnyEvent, key: string): number | null {
   return typeof value === 'number' ? value : null;
 }
 
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+}
+
+/** An object field of an event, such as `advance_feet`, or `null` when the event lacks it or it is empty. */
+function record(event: AnyEvent, key: string): Record<string, unknown> | null {
+  const value = event[key];
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
+  const entries = value as Record<string, unknown>;
+  return Object.keys(entries).length > 0 ? entries : null;
+}
+
+function numbers(entries: Record<string, unknown>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [key, value] of Object.entries(entries)) if (typeof value === 'number') out[key] = value;
+  return out;
+}
+
+function advancesOf(members: Record<string, TrackMember>): Record<string, number | null> {
+  return Object.fromEntries(Object.values(members).map((m) => [m.id, m.advance]));
+}
+
 /** The token a creature ID lands on: the member itself, or a monster's group. */
 export function tokenFor(id: string | null, lookup: MonsterGroupLookup): string | null {
   if (id === null) return null;
@@ -132,35 +164,149 @@ export function tokenFor(id: string | null, lookup: MonsterGroupLookup): string 
   return lookup(id);
 }
 
-/** Changes every group's front rank, and returns the same state when none changed. */
-function mapFrontRanks(state: TrackState, change: (frontRank: string[]) => string[]): TrackState {
-  let changed = false;
-  const groups: Record<string, TrackGroup> = {};
-  for (const [id, group] of Object.entries(state.groups)) {
-    const frontRank = change(group.frontRank);
-    const same =
-      frontRank.length === group.frontRank.length && frontRank.every((m, i) => m === group.frontRank[i]);
-    groups[id] = same ? group : { ...group, frontRank };
-    if (!same) changed = true;
-  }
-  return changed ? { ...state, groups } : state;
+/** The group the battlefield lists a monster in, from the view's members and the events that moved them. */
+function listedGroup(state: TrackState, monsterId: string): string | null {
+  for (const id of state.groupOrder) if (state.groups[id]?.memberIds?.includes(monsterId)) return id;
+  return null;
 }
 
-/** Takes a member who fell out of every front rank. */
-function outOfFrontRanks(state: TrackState, memberId: string): TrackState {
-  return mapFrontRanks(state, (rank) => rank.filter((m) => m !== memberId));
+/**
+ * The ranks an event states: every row of the party, the party's front rank, and each group's front rank. An
+ * event that a session before osrlib 2.16.0 recorded states none, and has no entry in `group_front_ranks`, because
+ * a battle always has a group.
+ */
+function statedRanks(
+  event: AnyEvent,
+): { ranks: string[][]; frontRank: string[]; groups: Record<string, string[]> } | null {
+  const groups = record(event, 'group_front_ranks');
+  if (groups === null || !Array.isArray(event.ranks)) return null;
+  return {
+    ranks: (event.ranks as unknown[]).map(strings),
+    frontRank: strings(event.front_rank),
+    groups: Object.fromEntries(Object.entries(groups).map(([id, rank]) => [id, strings(rank)])),
+  };
+}
+
+/**
+ * Replaces the ranks with the ones an event states. A member who stood and is in no row has died, so their advance
+ * goes.
+ */
+function withRanks(state: TrackState, stated: NonNullable<ReturnType<typeof statedRanks>>): TrackState {
+  const standing = new Set(stated.ranks.flat());
+  const members: Record<string, TrackMember> = {};
+  for (const [id, member] of Object.entries(state.members))
+    members[id] = member.advance !== null && !standing.has(id) ? { ...member, advance: null } : member;
+  const groups: Record<string, TrackGroup> = { ...state.groups };
+  for (const [id, frontRank] of Object.entries(stated.groups)) {
+    const group = groups[id];
+    if (group) groups[id] = { ...group, frontRank };
+  }
+  return {
+    ...state,
+    members,
+    groups,
+    ranks: stated.ranks,
+    partyFrontRank: stated.frontRank,
+    rankAdvance: advancesOf(members),
+  };
+}
+
+/**
+ * Sets the battlefield as a battle's start states it: each member's advance, each group's distance and monsters.
+ * A group keeps what the view before said about it, and a group that the same command opened takes its label from
+ * the `encounter_started` before it, which lists the groups in the view's order.
+ */
+function startBattle(state: TrackState, event: AnyEvent): TrackState {
+  const distances = record(event, 'group_distance_feet');
+  const advances = record(event, 'advance_feet');
+  if (distances === null || advances === null) return state;
+  const feet = numbers(advances);
+  const roster = record(event, 'group_member_ids') ?? {};
+  const members: Record<string, TrackMember> = {};
+  for (const [id, member] of Object.entries(state.members))
+    members[id] = { ...member, advance: feet[id] ?? null };
+  const groups: Record<string, TrackGroup> = {};
+  const order = Object.keys(numbers(distances));
+  order.forEach((id, index) => {
+    const before = state.groups[id];
+    const opening = state.openingLabels?.[index];
+    const distance = numbers(distances)[id] ?? before?.distance ?? 0;
+    const memberIds = roster[id] === undefined ? (before?.memberIds ?? null) : strings(roster[id]);
+    groups[id] = {
+      id,
+      label: before?.label ?? opening?.label ?? '',
+      labelPlural: before?.labelPlural ?? opening?.labelPlural ?? opening?.label ?? '',
+      distance,
+      count: before?.count ?? opening?.count ?? memberIds?.length ?? 0,
+      fled: before?.fled ?? false,
+      fleeing: before?.fleeing ?? false,
+      conditions: before?.conditions ?? {},
+      categories: before?.categories ?? [],
+      frontRank: [],
+      memberIds,
+    };
+  });
+  return {
+    ...state,
+    members,
+    groups,
+    groupOrder: order,
+    ranks: [],
+    partyFrontRank: [],
+    rankAdvance: advancesOf(members),
+  };
+}
+
+/**
+ * Moves the monsters a split names from their group to a new one, which takes the source group's label. Neither the
+ * events nor the view say which monster has which condition, so both groups show none until the next view.
+ */
+function split(state: TrackState, event: AnyEvent, fleeing: boolean): TrackState | null {
+  const groupId = str(event, 'group_id');
+  const sourceId = str(event, 'source_group_id');
+  const moved = strings(event.monster_ids);
+  const source = sourceId !== null ? state.groups[sourceId] : undefined;
+  if (groupId === null || source === undefined || moved.length === 0 || groupId === sourceId) return null;
+  const leaving = new Set(moved);
+  const groups: Record<string, TrackGroup> = {
+    ...state.groups,
+    [source.id]: {
+      ...source,
+      count: Math.max(0, source.count - moved.length),
+      conditions: {},
+      memberIds: source.memberIds?.filter((id) => !leaving.has(id)) ?? null,
+    },
+    [groupId]: {
+      ...source,
+      id: groupId,
+      distance: num(event, 'distance_feet') ?? source.distance,
+      count: moved.length,
+      fled: false,
+      fleeing,
+      conditions: {},
+      frontRank: [],
+      memberIds: moved,
+    },
+  };
+  const order = state.groupOrder.includes(groupId) ? state.groupOrder : [...state.groupOrder, groupId];
+  return { ...state, groups, groupOrder: order };
 }
 
 /**
  * Applies one event to the battlefield. Returns a new state when anything changed.
  *
- * Each group's front rank starts as the view had it before the round, and changes only where an event says so: a
- * group that moves away leaves its melee, and a member who falls leaves every front rank. A member who closes in,
- * withdraws, or trades places joins or leaves no front rank during playback, because no event says who the front
- * rank holds after a move. The view after the round shows it.
+ * The battlefield changes only as an event states it (osrlib 2.16.0, mmacy/bxvtt#119): a battle's start sets every
+ * advance and distance, `member_moved` a member's advance, `group_moved` a group's distance, `party_line_moved`
+ * every advance and distance, a split a new group, and every event that carries `ranks` the party's rows and each
+ * group's front rank. Nothing here works out a rank or a distance. A round recorded before the events stated ranks
+ * moves the tokens and leaves the ranks as the view had them.
  */
 export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGroupLookup): TrackState {
   const member = (id: string | null) => (id !== null ? state.members[id] : undefined);
+  const groupOf = (id: string | null) =>
+    id !== null && idKind(id) !== 'character' && idKind(id) !== 'group'
+      ? (listedGroup(state, id) ?? lookup(id))
+      : tokenFor(id, lookup);
   const withMember = (id: string, patch: Partial<TrackMember>): TrackState => {
     const current = state.members[id];
     return current ? { ...state, members: { ...state.members, [id]: { ...current, ...patch } } } : state;
@@ -171,20 +317,80 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
       ? { ...state, groups: { ...state.groups, [id]: { ...current, ...patch(current) } } }
       : state;
   };
+  const ranked = (next: TrackState): TrackState => {
+    const stated = statedRanks(event);
+    return stated ? withRanks(next, stated) : next;
+  };
   switch (event.event_type) {
+    case 'encounter_started': {
+      const labels = strings(event.group_labels);
+      if (labels.length === 0) return state;
+      const plurals = strings(event.group_labels_plural);
+      const counts = Array.isArray(event.group_counts) ? event.group_counts : [];
+      return {
+        ...state,
+        openingLabels: labels.map((label, i) => ({
+          label,
+          labelPlural: plurals[i] || label,
+          count: typeof counts[i] === 'number' ? counts[i] : 0,
+        })),
+      };
+    }
+    case 'encounter_group_joined': {
+      const id = str(event, 'group_id');
+      if (id === null || state.groups[id]) return state;
+      const label = str(event, 'label') ?? '';
+      const monsterIds = strings(event.monster_ids);
+      const group: TrackGroup = {
+        id,
+        label,
+        labelPlural: str(event, 'label_plural') || label,
+        distance: num(event, 'distance_feet') ?? 0,
+        count: num(event, 'count') ?? monsterIds.length,
+        fled: false,
+        fleeing: false,
+        conditions: {},
+        categories: [],
+        frontRank: [],
+        memberIds: monsterIds.length > 0 ? monsterIds : null,
+      };
+      return { ...state, groups: { ...state.groups, [id]: group }, groupOrder: [...state.groupOrder, id] };
+    }
+    case 'battle_started':
+      return startBattle(state, event);
     case 'member_moved': {
       const id = str(event, 'character_id');
       const advance = num(event, 'advance_feet');
-      return id !== null && advance !== null ? withMember(id, { advance }) : state;
+      return ranked(id !== null && advance !== null ? withMember(id, { advance }) : state);
     }
+    case 'member_withdrew':
+    case 'party_ranks_changed':
+      return ranked(state);
     case 'group_moved': {
       const distance = num(event, 'distance_feet');
-      // A group that draws off, such as a broken group running, leaves the melee it was in.
-      return distance !== null
-        ? withGroup(str(event, 'group_id'), (g) =>
-            distance > g.distance ? { distance, frontRank: [] } : { distance },
-          )
-        : state;
+      return ranked(distance !== null ? withGroup(str(event, 'group_id'), () => ({ distance })) : state);
+    }
+    case 'party_line_moved': {
+      const advances = record(event, 'advance_feet');
+      const distances = record(event, 'group_distance_feet');
+      let next = state;
+      if (advances !== null) {
+        const members = { ...next.members };
+        for (const [id, feet] of Object.entries(numbers(advances))) {
+          const current = members[id];
+          if (current) members[id] = { ...current, advance: feet };
+        }
+        next = { ...next, members, rankAdvance: advancesOf(members) };
+      }
+      if (distances !== null) {
+        const groups = { ...next.groups };
+        for (const [id, feet] of Object.entries(numbers(distances))) {
+          const current = groups[id];
+          if (current) groups[id] = { ...current, distance: feet };
+        }
+        next = { ...next, groups };
+      }
+      return next;
     }
     case 'damage_dealt': {
       const target = str(event, 'target_id');
@@ -201,12 +407,12 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
     case 'death': {
       const target = str(event, 'target_id');
       const m = member(target);
-      if (m)
-        return outOfFrontRanks(withMember(m.id, { down: true, hp: Math.min(m.hp, 0), advance: null }), m.id);
-      return withGroup(tokenFor(target, lookup), (g) => ({ count: Math.max(0, g.count - 1) }));
+      // The `party_ranks_changed` that follows says how the rows close up.
+      if (m) return withMember(m.id, { down: true, hp: Math.min(m.hp, 0), advance: null });
+      return withGroup(groupOf(target), (g) => ({ count: Math.max(0, g.count - 1) }));
     }
     case 'monster_revived':
-      return withGroup(tokenFor(str(event, 'target_id'), lookup), (g) => ({ count: g.count + 1 }));
+      return withGroup(groupOf(str(event, 'target_id')), (g) => ({ count: g.count + 1 }));
     case 'condition_gained':
     case 'condition_removed': {
       const target = str(event, 'target_id');
@@ -219,12 +425,11 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
           ? [...new Set([...m.conditions, condition])]
           : m.conditions.filter((c) => c !== condition);
         const falls = gained && (condition === 'dead' || condition === 'petrified');
-        const next = withMember(m.id, { conditions, down: m.down || falls });
-        return falls ? outOfFrontRanks(next, m.id) : next;
+        return withMember(m.id, { conditions, down: m.down || falls });
       }
       // A group's dead are counted off its size, not listed as a condition.
       if (condition === 'dead') return state;
-      return withGroup(tokenFor(target, lookup), (g) => {
+      return withGroup(groupOf(target), (g) => {
         const count = Math.max(0, (g.conditions[condition] ?? 0) + (gained ? 1 : -1));
         const conditions = { ...g.conditions };
         if (count === 0) delete conditions[condition];
@@ -233,8 +438,11 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
       });
     }
     case 'monster_fled':
-      // The group breaks and runs, but stays in the battle until a `monster_escaped` takes it off the track.
-      return withGroup(str(event, 'group_id'), () => ({ fleeing: true }));
+      // Some of a group turned or took fright and split off. Otherwise the whole group breaks and runs, and stays in
+      // the battle until a `monster_escaped` takes it off the track.
+      return split(state, event, true) ?? withGroup(str(event, 'group_id'), () => ({ fleeing: true }));
+    case 'monsters_left_behind':
+      return split(state, event, false) ?? state;
     case 'monster_escaped':
       return withGroup(str(event, 'group_id'), () => ({ fleeing: true, fled: true }));
     default:
@@ -247,7 +455,8 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
 /** Something to float over a token for a moment. */
 export interface Pop {
   tokenId: string;
-  kind: 'damage' | 'heal' | 'miss' | 'death' | 'condition' | 'hide';
+  /** `fallen` is the damage of a blow at a creature already down, which no attack roll decided. */
+  kind: 'damage' | 'heal' | 'miss' | 'death' | 'condition' | 'hide' | 'fallen';
   text: string;
 }
 
@@ -264,6 +473,12 @@ export interface Beat {
   roll: { natural: number; modifier: number; total: number; hit: boolean } | null;
   /** Whether every event in the beat is referee-only. */
   referee: boolean;
+  /**
+   * The events that change the battlefield at this beat, in the round's order: the beat's own events, and the ones
+   * that play no beat of their own, such as `party_ranks_changed`, which apply at the beat of the event before them.
+   * Without it, the beat's own events.
+   */
+  applies?: AnyEvent[];
 }
 
 /** Bookkeeping events that stay in the feed and out of the playback. */
@@ -365,9 +580,16 @@ export function beatDuration(lines: readonly EventLine[], events: readonly AnyEv
 
 function popsFor(events: AnyEvent[], lookup: MonsterGroupLookup): Pop[] {
   const pops: Pop[] = [];
-  for (const event of events) {
+  for (const [index, event] of events.entries()) {
     switch (event.event_type) {
       case 'damage_dealt': {
+        // The damage of a blow at a fallen creature lands on the group the blow names, muted, because no roll hit.
+        const blow = events[index - 1];
+        if (blow?.event_type === 'fallen_struck' && blow.target_id === event.target_id) {
+          const token = str(blow, 'group_id') ?? tokenFor(str(event, 'target_id'), lookup);
+          if (token) pops.push({ tokenId: token, kind: 'fallen', text: `${num(event, 'amount') ?? 0}` });
+          break;
+        }
         const token = tokenFor(str(event, 'target_id'), lookup);
         if (token) pops.push({ tokenId: token, kind: 'damage', text: `−${num(event, 'amount') ?? 0}` });
         break;
@@ -450,12 +672,13 @@ export function sliceBeats(events: readonly AnyEvent[]): AnyEvent[][] {
     if (event === undefined) break;
     const slice = [event];
     index += 1;
-    if (event.event_type === 'attack_rolled') {
+    if (event.event_type === 'attack_rolled' || event.event_type === 'fallen_struck') {
       const next = events[index];
+      const target = event.event_type === 'attack_rolled' ? event.defender_id : event.target_id;
       if (
         next &&
         (next.event_type === 'damage_dealt' || next.event_type === 'damage_absorbed') &&
-        next.target_id === event.defender_id
+        next.target_id === target
       ) {
         slice.push(next);
         index += 1;
@@ -508,6 +731,8 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
   });
   const messageOf = new Map(kept.map((k) => [k.event, k.message]));
   const beats: Beat[] = [];
+  // The beat each event plays in. An event with no beat of its own applies at the beat of the event before it.
+  const beatOf = new Map<AnyEvent, number>();
   let counts = options.groupCounts;
   for (const slice of sliceBeats(kept.map((k) => k.event))) {
     const messages = slice.map((e) => messageOf.get(e) ?? '');
@@ -522,6 +747,7 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
     // as one beat, so the strip never shows the same sentence twice.
     const previous = beats.at(-1);
     if (previous && sameText(previous.lines, lines)) {
+      for (const event of slice) beatOf.set(event, beats.length - 1);
       const events = [...previous.events, ...slice];
       beats[beats.length - 1] = {
         ...previous,
@@ -532,6 +758,7 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
       };
       continue;
     }
+    for (const event of slice) beatOf.set(event, beats.length);
     beats.push({
       index: beats.length,
       events: slice,
@@ -543,11 +770,60 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
       referee: slice.every((e) => e.visibility === 'referee'),
     });
   }
-  return beats;
+  if (beats.length === 0) return beats;
+  const applies: AnyEvent[][] = beats.map(() => []);
+  let at = 0;
+  for (const event of events) {
+    at = beatOf.get(event) ?? at;
+    if (options.includeReferee || event.visibility !== 'referee') applies[at]?.push(event);
+  }
+  return beats.map((beat, i) => ({ ...beat, applies: applies[i] ?? [] }));
 }
 
 function sameText(a: readonly EventLine[], b: readonly EventLine[]): boolean {
   return a.length === b.length && a.every((line, i) => line.text === b[i]?.text);
+}
+
+/**
+ * Whether a feed entry is a command sent between a battle's rounds, such as a referee's `spawn_monsters` or
+ * `advance_time`. Its events state no ranks, so the board reads the view after it (the engine's guide, "Read the
+ * view instead of applying events"). A player's entry has no command type for a referee's command, so this reads the
+ * events: a round has `battle_round`, and the command that opens a battle has `battle_started`.
+ *
+ * @param events - The entry's events.
+ * @param before - The encounter before the entry's command.
+ */
+export function isBetweenRounds(
+  events: readonly AnyEvent[],
+  before: Pick<EncounterView, 'in_battle'> | null,
+): boolean {
+  return (
+    before?.in_battle === true &&
+    !events.some((e) => e.event_type === 'battle_round' || e.event_type === 'battle_started')
+  );
+}
+
+/**
+ * The battlefield after each beat of a feed entry. A round and a battle's opening apply their events beat by beat
+ * from `start`. A command between rounds (`isBetweenRounds`) shows the view after it at every beat, so nothing on
+ * the board comes from its events, and shows `start` when that view isn't known yet.
+ *
+ * @param start - The battlefield before the entry.
+ * @param beats - The entry's beats.
+ * @param lookup - Finds a monster's group.
+ * @param betweenRounds - Whether the entry is a command between rounds.
+ * @param after - The battlefield of the view after the entry, or `null` when it isn't known.
+ */
+export function entryStates(
+  start: TrackState,
+  beats: readonly Beat[],
+  lookup: MonsterGroupLookup,
+  betweenRounds: boolean,
+  after: TrackState | null,
+): TrackState[] {
+  if (!betweenRounds) return trackStates(start, beats, lookup);
+  const shown = after ?? start;
+  return beats.map(() => shown);
 }
 
 /** The battlefield after each beat: entry `i` is the state once beat `i` has played. */
@@ -559,7 +835,7 @@ export function trackStates(
   const states: TrackState[] = [];
   let state = start;
   for (const beat of beats) {
-    for (const event of beat.events) state = applyEvent(state, event, lookup);
+    for (const event of beat.applies ?? beat.events) state = applyEvent(state, event, lookup);
     states.push(state);
   }
   return states;
@@ -617,6 +893,8 @@ export function digestRound(events: readonly AnyEvent[], lookup: MonsterGroupLoo
         digest.round = num(event, 'round');
         break;
       case 'initiative_rolled': {
+        // Who acts first is the first entry of `order`. Under individual initiative no side goes first.
+        if (event.mode !== undefined && event.mode !== 'side') break;
         const order = Array.isArray(event.order) ? event.order : [];
         const first = order[0];
         if (typeof first === 'string') digest.first = idKind(first) === 'character' ? 'party' : 'monsters';
@@ -684,8 +962,9 @@ export function digestRound(events: readonly AnyEvent[], lookup: MonsterGroupLoo
 }
 
 /**
- * Pairs each monster with the group a party member declared against, from the round's attacks and spells, so a
- * player's board can float damage over the right group.
+ * Pairs each monster with its group, so a player's board can float damage over the right group: from the events
+ * that name a monster's group (a battle's start, a blow at a fallen creature, a split), and otherwise from the group a
+ * party member declared against, for the round's attacks and spells.
  */
 export function monsterGroupsFromRound(
   events: readonly AnyEvent[],
@@ -698,6 +977,18 @@ export function monsterGroupsFromRound(
       const defender = str(event, 'defender_id');
       const group = attacker ? declarations[attacker]?.target_group_id : null;
       if (defender && group && idKind(defender) !== 'character') pairs.push([defender, group]);
+    } else if (event.event_type === 'fallen_struck') {
+      // The blow names the group of the creature it struck.
+      const target = str(event, 'target_id');
+      const group = str(event, 'group_id');
+      if (target && group) pairs.push([target, group]);
+    } else if (event.event_type === 'battle_started') {
+      const roster = record(event, 'group_member_ids') ?? {};
+      for (const [group, ids] of Object.entries(roster))
+        for (const id of strings(ids)) pairs.push([id, group]);
+    } else if (event.event_type === 'monster_fled' || event.event_type === 'monsters_left_behind') {
+      const group = str(event, 'group_id');
+      if (group) for (const id of strings(event.monster_ids)) pairs.push([id, group]);
     } else if (event.event_type === 'spell_cast') {
       const caster = str(event, 'caster_id');
       const group = caster ? declarations[caster]?.target_group_id : null;
@@ -708,43 +999,4 @@ export function monsterGroupsFromRound(
     }
   }
   return pairs;
-}
-
-// Icons --------------------------------------------------------------------------------------------------------
-
-const ICONS: Partial<Record<EventIcon, IconName>> = {
-  step: 'footprints',
-  run: 'footprints',
-  sword: 'weapon-sword',
-  shield: 'shield',
-  arrow: 'weapon-bow',
-  dice: 'dice',
-  wound: 'heart',
-  heart: 'heart',
-  skull: 'skull',
-  spell: 'spell',
-  book: 'book',
-  holy: 'class-cleric',
-  scroll: 'scroll',
-  potion: 'potion',
-  wand: 'wand',
-  coins: 'coins',
-  chest: 'chest',
-  gem: 'gem',
-  star: 'flag',
-  level: 'arrow-up',
-  monsters: 'battle',
-  clock: 'clock',
-  referee: 'referee',
-  info: 'info',
-  flag: 'flag',
-  party: 'users',
-  warning: 'warning',
-  ear: 'ear',
-  torch: 'torch',
-};
-
-/** The kit icon for a line's icon hint. */
-export function lineIcon(icon: EventIcon): IconName {
-  return ICONS[icon] ?? 'info';
 }

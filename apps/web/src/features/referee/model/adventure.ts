@@ -214,6 +214,8 @@ export interface PlayRecord {
   foundTricks: ReadonlySet<string>;
   sprungTraps: ReadonlySet<string>;
   removedTraps: ReadonlySet<string>;
+  /** Traps a referee disarmed or sprang while the party didn't know of them. Each is also in one of the two sets above. */
+  unnoticedTraps: ReadonlySet<string>;
   emptiedCaches: ReadonlySet<string>;
   resolvedEncounters: ReadonlySet<string>;
   generatedTreasureAreas: ReadonlySet<string>;
@@ -235,6 +237,7 @@ export function playRecord(state: RefereeState): PlayRecord {
     foundTricks: new Set(d.found_tricks ?? []),
     sprungTraps: new Set(d.sprung_traps ?? []),
     removedTraps: new Set(d.removed_traps ?? []),
+    unnoticedTraps: new Set(d.unnoticed_traps ?? []),
     emptiedCaches: new Set(d.emptied_caches ?? []),
     resolvedEncounters: new Set(d.resolved_encounters ?? []),
     generatedTreasureAreas: new Set(d.generated_treasure_areas ?? []),
@@ -255,14 +258,26 @@ export function areaVisited(
   return area.cells.some((c) => record.explored.has(`${dungeonId}:${levelNumber}:${c[0]},${c[1]}`));
 }
 
-/** The state of a trap in play, from the references osrlib recorded. */
+/** What the players know of a trap in play, from the references osrlib recorded. */
 export type TrapStatus = 'hidden' | 'found' | 'sprung' | 'removed';
 
 export function trapStatus(record: PlayRecord, ref: string): TrapStatus {
+  // A trap the referee ruled on before the party met it is still unknown to them.
+  if (record.unnoticedTraps.has(ref)) return 'hidden';
   if (record.removedTraps.has(ref)) return 'removed';
   if (record.sprungTraps.has(ref)) return 'sprung';
   if (record.foundTraps.has(ref)) return 'found';
   return 'hidden';
+}
+
+/** The state of a trap as `set_trap_state` names it. */
+export type TrapState = 'armed' | 'disarmed' | 'sprung';
+
+/** The trap's state in the engine's record: disarmed over sprung, and armed when neither list has it. */
+export function trapState(record: PlayRecord, ref: string): TrapState {
+  if (record.removedTraps.has(ref)) return 'disarmed';
+  if (record.sprungTraps.has(ref)) return 'sprung';
+  return 'armed';
 }
 
 /** A door's state now: the recorded state, or the state its `DoorSpec` starts in, as osrlib's `door()` reads it. */

@@ -1,7 +1,15 @@
 import type { MemberView, SpellModeView } from '@bxvtt/shared/bxapi';
-import { capitalizeFirst, count, creatureNames, groupName, spellName } from '@bxvtt/shared/text';
+import {
+  capitalizeFirst,
+  count,
+  creatureNames,
+  describeRejectionsText,
+  groupName,
+  spellName,
+} from '@bxvtt/shared/text';
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
+  canSendCommand,
   chosenUsage,
   needsTarget,
   scrollMissileCount,
@@ -10,8 +18,10 @@ import {
   useCanControlMember,
   useEncounter,
   useHere,
+  useLegalCommand,
   useParty,
   usePartyLocation,
+  usePermissionContext,
   usePlayerView,
   useSendCommand,
   useTextContext,
@@ -38,9 +48,10 @@ import { effectLabel, effectRemaining, useMemberCommand } from './actions';
 import { ItemDetailButton } from './ItemDetail';
 import { ExchangeButton } from '../town/ExchangeDialog';
 import { LoadSection } from './LoadSection';
+import { takeStanding } from './take';
 import { RuleLink } from './RuleLink';
 import { UsageChoice } from './SpellsTab';
-import { chosenTargets, SpellTargets, targetOptions } from './spellTargets';
+import { chosenTargets, SpellTargets, usageTargets } from './spellTargets';
 import { equippedEntries, type InventoryEntry, type Purse, type SheetModel } from './model';
 import styles from './sheet.module.css';
 
@@ -54,6 +65,9 @@ const COIN_NAMES: Record<keyof Purse, string> = {
 };
 
 const LIGHT_SOURCES = new Set(['torch', 'lantern']);
+
+/** What the transfer dialog does: hand goods to a member, leave them on the square, or take them from a member. */
+type TransferMode = 'give' | 'drop' | 'take';
 
 /** Whether to offer "Equip" for a pack entry. The server decides whether the member may. */
 function offersEquip(entry: InventoryEntry): boolean {
@@ -127,7 +141,9 @@ export function InventoryTab({ member, model }: TabProps) {
   const view = usePlayerView();
   const ctx = useTextContext();
   const here = useHere();
-  const [transfer, setTransfer] = useState<{ mode: 'give' | 'drop'; entryKey: string | null } | null>(null);
+  const take = useLegalCommand('take_items');
+  const permissions = usePermissionContext();
+  const [transfer, setTransfer] = useState<{ mode: TransferMode; entryKey: string | null } | null>(null);
   const [using, setUsing] = useState<InventoryEntry | null>(null);
   // Using, giving, or dropping the last of an item removes the row whose menu opened the dialog, so focus returns
   // to the pack's heading.
@@ -158,6 +174,28 @@ export function InventoryTab({ member, model }: TabProps) {
         : null;
   const dropBlock = !drop.permission.allowed ? drop.permission.reason : !carrying ? empty : null;
 
+  // A member who can't hand goods over, such as one who is dead, is taken from. bxapi's map says who and by whom.
+  const standing = takeStanding(
+    view?.take_items_rejections?.[member.id],
+    party.map((other) => other.id),
+  );
+  const takers = party.filter(
+    (other) =>
+      standing.accepted.includes(other.id) && canSendCommand(permissions, 'take_items', other.id).allowed,
+  );
+  const carriesAnything =
+    equippedEntries(inventory).length > 0 ||
+    inventory.pack.length + inventory.valuables.length > 0 ||
+    Object.values(inventory.purse).some((coins) => coins > 0);
+  const takeBlock = !carriesAnything
+    ? `${member.name} isn't carrying anything.`
+    : standing.accepted.length === 0 && standing.refusal !== null
+      ? describeRejectionsText([standing.refusal], ctx)
+      : takers.length === 0
+        ? `None of your characters can take from ${member.name}.`
+        : null;
+  const offersTake = take !== null && standing.helpless;
+
   const menuFor = (entry: InventoryEntry): MenuEntry[] => {
     const items: MenuEntry[] = [];
     if (equip.legal && offersEquip(entry))
@@ -184,9 +222,14 @@ export function InventoryTab({ member, model }: TabProps) {
         disabled: !light.permission.allowed || pending,
         disabledReason: light.permission.reason,
         onSelect: () =>
-          void send({ command_type: 'light_source', character_id: member.id, item_id: entry.commandId }),
+          void send({
+            command_type: 'light_source',
+            character_id: member.id,
+            item_id: entry.commandId,
+            until_lit: true,
+          }),
       });
-    if (give.legal)
+    if (give.legal && !standing.helpless)
       items.push({
         label: 'Give to…',
         icon: 'hand',
@@ -321,6 +364,7 @@ export function InventoryTab({ member, model }: TabProps) {
                         command_type: 'light_source',
                         character_id: member.id,
                         item_id: entry.commandId,
+                        until_lit: true,
                       })
                     }
                   >
@@ -348,7 +392,12 @@ export function InventoryTab({ member, model }: TabProps) {
                 disabledReason={light.permission.reason}
                 tooltip="Set fire to the flask of oil dropped on this square"
                 onClick={() =>
-                  void send({ command_type: 'light_source', character_id: member.id, item_id: 'oil_flask' })
+                  void send({
+                    command_type: 'light_source',
+                    character_id: member.id,
+                    item_id: 'oil_flask',
+                    until_lit: true,
+                  })
                 }
               >
                 Light dropped oil
@@ -364,7 +413,20 @@ export function InventoryTab({ member, model }: TabProps) {
             Pack
           </h3>
           <span className={styles.itemActions}>
-            {give.legal && (
+            {offersTake && (
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="hand"
+                disabled={takeBlock !== null}
+                disabledReason={takeBlock}
+                tooltip={`Take items or coins from ${member.name}`}
+                onClick={() => setTransfer({ mode: 'take', entryKey: null })}
+              >
+                Take
+              </Button>
+            )}
+            {give.legal && !standing.helpless && (
               <Button
                 size="sm"
                 variant="secondary"
@@ -424,6 +486,7 @@ export function InventoryTab({ member, model }: TabProps) {
         <TransferDialog
           mode={transfer.mode}
           member={member}
+          takers={takers}
           model={model}
           initialKey={transfer.entryKey}
           returnFocus={packHeading}
@@ -443,8 +506,10 @@ export function InventoryTab({ member, model }: TabProps) {
 }
 
 interface TransferProps {
-  mode: 'give' | 'drop';
+  mode: TransferMode;
   member: MemberView;
+  /** The members bxapi accepts as the taker and the viewer may act for, in marching order. Used in `take` mode. */
+  takers: readonly MemberView[];
   model: SheetModel;
   initialKey: string | null;
   /** Where focus goes when the dialog's action removed the row that opened it. */
@@ -452,23 +517,31 @@ interface TransferProps {
   onClose: () => void;
 }
 
-/** Gives items and coins to another member, or drops them on the party's cell. */
-function TransferDialog({ mode, member, model, initialKey, returnFocus, onClose }: TransferProps) {
+/**
+ * Gives items and coins to another member, drops them on the party's cell, or takes them from a member who can't
+ * hand them over. A take includes what the member wears and wields, because the engine takes it off.
+ */
+function TransferDialog({ mode, member, takers, model, initialKey, returnFocus, onClose }: TransferProps) {
   const party = useParty();
+  const view = usePlayerView();
   const { send, pending } = useSendCommand();
-  const recipients = party.filter((m) => m.id !== member.id);
+  const recipients = mode === 'take' ? takers : party.filter((m) => m.id !== member.id);
   const [chosenRecipient, setRecipient] = useState<string>('');
   // The recipient is worked out on every render, so a member who leaves the party never stays chosen.
   const recipient = recipients.some((m) => m.id === chosenRecipient)
     ? chosenRecipient
     : (recipients[0]?.id ?? '');
+  const worn = useMemo(
+    () => (mode === 'take' ? equippedEntries(model.inventory) : []),
+    [mode, model.inventory],
+  );
   const entries = useMemo(
     () => [
       ...model.inventory.pack,
       ...model.inventory.valuables,
-      ...equippedEntries(model.inventory).filter((e) => e.kind === 'magic'),
+      ...(mode === 'take' ? [] : equippedEntries(model.inventory).filter((e) => e.kind === 'magic')),
     ],
-    [model.inventory],
+    [mode, model.inventory],
   );
   const [counts, setCounts] = useState<Record<string, number>>(() => {
     const first = entries.find((e) => e.key === initialKey);
@@ -477,13 +550,51 @@ function TransferDialog({ mode, member, model, initialKey, returnFocus, onClose 
   const [coins, setCoins] = useState<Purse>({ pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 });
   const [error, setError] = useState<string | null>(null);
 
-  const itemIds = entries.flatMap((entry) =>
+  const itemIds = [...worn, ...entries].flatMap((entry) =>
     Array.from({ length: Math.min(counts[entry.key] ?? 0, entry.quantity) }, () => entry.commandId),
   );
   const coinTotal = COINS.reduce((sum, c) => sum + coins[c], 0);
   const nothing = itemIds.length === 0 && coinTotal === 0;
-  const noRecipient = mode === 'give' && recipient === '';
-  const title = mode === 'give' ? `Give from ${member.name}'s pack` : `Drop from ${member.name}'s pack`;
+  const noRecipient = mode !== 'drop' && recipient === '';
+  const title =
+    mode === 'give'
+      ? `Give from ${member.name}'s pack`
+      : mode === 'take'
+        ? `Take from ${member.name}`
+        : `Drop from ${member.name}'s pack`;
+  const failure = { give: "Couldn't give items", drop: "Couldn't drop items", take: "Couldn't take items" }[
+    mode
+  ];
+
+  /** One row of a list of goods: a count, or a checkbox for a worn item or one with no count to choose. */
+  const pickRow = (entry: InventoryEntry, onlyOne: boolean) =>
+    entry.quantity > 1 || (entry.kind === 'item' && !onlyOne) ? (
+      <li key={entry.key} className={styles.pickRow}>
+        <span className={styles.pickName}>
+          <EntryName entry={entry} />
+        </span>
+        <NumberInput
+          aria-label={`How many ${entry.units}`}
+          incrementLabel={`More ${entry.units}`}
+          decrementLabel={`Fewer ${entry.units}`}
+          value={counts[entry.key] ?? 0}
+          min={0}
+          max={entry.quantity}
+          maxReason={`${member.name} carries only ${entry.quantity} ${entry.units}.`}
+          onChange={(value) => setCounts((c) => ({ ...c, [entry.key]: value ?? 0 }))}
+        />
+      </li>
+    ) : (
+      // The item's name is the checkbox's label, so a click anywhere on the row toggles it.
+      <li key={entry.key} className={cx(styles.pickRow, styles.pickRowCheck)}>
+        <Checkbox
+          className={styles.pickCheck}
+          label={<EntryName entry={entry} />}
+          checked={(counts[entry.key] ?? 0) > 0}
+          onCheckedChange={(checked) => setCounts((c) => ({ ...c, [entry.key]: checked ? 1 : 0 }))}
+        />
+      </li>
+    );
 
   const submit = async () => {
     setError(null);
@@ -497,7 +608,15 @@ function TransferDialog({ mode, member, model, initialKey, returnFocus, onClose 
             item_ids: itemIds,
             coins: coinBody,
           }
-        : { command_type: 'drop_items', character_id: member.id, item_ids: itemIds, coins: coinBody };
+        : mode === 'take'
+          ? {
+              command_type: 'take_items',
+              character_id: recipient,
+              from_id: member.id,
+              item_ids: itemIds,
+              coins: coinBody,
+            }
+          : { command_type: 'drop_items', character_id: member.id, item_ids: itemIds, coins: coinBody };
     const result = await send(command, { display: 'inline' });
     if (result.status === 'accepted') onClose();
     else if (result.status === 'refused' || result.status === 'error' || result.status === 'skipped')
@@ -515,7 +634,9 @@ function TransferDialog({ mode, member, model, initialKey, returnFocus, onClose 
       description={
         mode === 'give'
           ? 'Choose items or coins to hand to another party member.'
-          : 'Dropped goods stay on this square until someone picks them up.'
+          : mode === 'take'
+            ? 'Choose what to take and who takes it.'
+            : 'Dropped goods stay on this square until someone picks them up.'
       }
       size="md"
       footer={
@@ -529,24 +650,26 @@ function TransferDialog({ mode, member, model, initialKey, returnFocus, onClose 
             disabled={noRecipient || nothing}
             disabledReason={
               noRecipient
-                ? `${member.name} has no one to give items to. The party has no other members.`
+                ? mode === 'take'
+                  ? `None of your characters can take from ${member.name}.`
+                  : `${member.name} has no one to give items to. The party has no other members.`
                 : `Choose at least one item or some coins to ${mode}.`
             }
             onClick={() => void submit()}
           >
-            {mode === 'give' ? 'Give' : 'Drop'}
+            {mode === 'give' ? 'Give' : mode === 'take' ? 'Take' : 'Drop'}
           </Button>
         </>
       }
     >
       <div className={styles.form}>
         {error && (
-          <Banner tone="warning" title={mode === 'give' ? "Couldn't give items" : "Couldn't drop items"}>
+          <Banner tone="warning" title={failure}>
             {error}
           </Banner>
         )}
-        {mode === 'give' && (
-          <Field label="Give to">
+        {mode !== 'drop' && (
+          <Field label={mode === 'take' ? 'Taken by' : 'Give to'}>
             <Select
               value={recipient}
               onValueChange={setRecipient}
@@ -555,38 +678,16 @@ function TransferDialog({ mode, member, model, initialKey, returnFocus, onClose 
             />
           </Field>
         )}
+        {worn.length > 0 && (
+          <fieldset className={styles.section}>
+            <legend className={styles.slotLabel}>Worn and wielded</legend>
+            <ul className={styles.pickList}>{worn.map((entry) => pickRow(entry, true))}</ul>
+          </fieldset>
+        )}
         {entries.length > 0 && (
           <fieldset className={styles.section}>
             <legend className={styles.slotLabel}>Items</legend>
-            <ul className={styles.pickList}>
-              {entries.map((entry) => (
-                <li key={entry.key} className={styles.pickRow}>
-                  <span className={styles.pickName}>
-                    <EntryName entry={entry} />
-                  </span>
-                  {entry.quantity > 1 || entry.kind === 'item' ? (
-                    <NumberInput
-                      aria-label={`How many ${entry.units}`}
-                      incrementLabel={`More ${entry.units}`}
-                      decrementLabel={`Fewer ${entry.units}`}
-                      value={counts[entry.key] ?? 0}
-                      min={0}
-                      max={entry.quantity}
-                      maxReason={`${member.name} carries only ${entry.quantity} ${entry.units}.`}
-                      onChange={(value) => setCounts((c) => ({ ...c, [entry.key]: value ?? 0 }))}
-                    />
-                  ) : (
-                    <Checkbox
-                      label={<span className="visually-hidden">{entry.name}</span>}
-                      checked={(counts[entry.key] ?? 0) > 0}
-                      onCheckedChange={(checked) =>
-                        setCounts((c) => ({ ...c, [entry.key]: checked ? 1 : 0 }))
-                      }
-                    />
-                  )}
-                </li>
-              ))}
-            </ul>
+            <ul className={styles.pickList}>{entries.map((entry) => pickRow(entry, false))}</ul>
           </fieldset>
         )}
         <fieldset className={styles.section}>
@@ -611,6 +712,9 @@ function TransferDialog({ mode, member, model, initialKey, returnFocus, onClose 
             )}
           </div>
         </fieldset>
+        {mode === 'take' && view?.mode === 'encounter' && (
+          <p className={styles.muted}>Taking uses the round.</p>
+        )}
       </div>
     </Dialog>
   );
@@ -679,8 +783,10 @@ function UseItemDialog({
     location?.kind === 'dungeon' && location.position
       ? `cell:${location.dungeon_id}:${location.level_number}:${location.position[0]},${location.position[1]}`
       : null;
-  const plan = scroll && mode ? targetPlan(mode, scrollMissileCount(mode)) : null;
-  const options = mode ? targetOptions(mode, creatures, cell) : [];
+  const { plan, options } =
+    scroll && mode
+      ? usageTargets(mode, targetPlan(mode, scrollMissileCount(mode)), creatures, cell)
+      : { plan: null, options: [] };
   const targets = plan ? chosenTargets(plan, options, chosen) : [];
   const missing = mode !== undefined && plan !== null && needsTarget(mode, plan, targets);
   const only = onScroll.length === 1 ? onScroll[0] : undefined;

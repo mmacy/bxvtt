@@ -107,6 +107,7 @@ describe('Scene', () => {
           discovered: false,
           unlocked: false,
           opened_by_party: true,
+          known_not_locked: false,
         },
       },
     };
@@ -120,7 +121,7 @@ describe('Scene', () => {
   });
 
   it("redraws a door's cells when the trap on it is found and again when it springs", () => {
-    const withTrap = (trap: 'found' | 'sprung' | null) => {
+    const withTrap = (trap: 'found' | 'sprung' | 'removed' | null) => {
       const m = room();
       const edge = m.edges.find((e) => e.key === '1,1:north');
       if (!edge) throw new Error('no edge');
@@ -141,10 +142,12 @@ describe('Scene', () => {
     const none = withTrap(null);
     const found = withTrap('found');
     const sprung = withTrap('sprung');
-    expect(new Set([none.signature, found.signature, sprung.signature]).size).toBe(3);
+    const removed = withTrap('removed');
+    expect(new Set([none.signature, found.signature, sprung.signature, removed.signature]).size).toBe(4);
     const cells = (a: Scene, b: Scene) => (changedCells(a, b) ?? []).map((c) => `${c.x},${c.y}`).sort();
     expect(cells(none, found)).toEqual(['1,0', '1,1']);
     expect(cells(found, sprung)).toEqual(['1,0', '1,1']);
+    expect(cells(found, removed)).toEqual(['1,0', '1,1']);
   });
 
   it('groups consecutive values into runs', () => {

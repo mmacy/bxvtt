@@ -1,6 +1,6 @@
 /**
- * The party's light and food left, as two badges: in the top bar on a wide screen, and at the top of the party panel
- * on a phone. Every number comes from bxapi's `PlayerView.supplies`. The client only converts rounds to hours,
+ * The party's light and food left, and who has no water, as badges: in the top bar on a wide screen, and at the top
+ * of the party panel on a phone. Every number comes from bxapi's `PlayerView.supplies`. The client only converts rounds to hours,
  * turns, or rounds, by the clock's own arithmetic.
  */
 import type { MemberView, SuppliesView } from '@bxvtt/shared/bxapi';
@@ -102,8 +102,43 @@ export function foodBadge(
   };
 }
 
+/**
+ * The water badge: the living members who carry no waterskin, or `null` when every living member carries one. A
+ * waterskin is never used up, so water has no countdown and the badge states only who is short.
+ *
+ * @param supplies - The player view's `supplies`.
+ * @param party - The party, to name the members who carry no waterskin.
+ */
+export function waterBadge(
+  supplies: SuppliesView,
+  party: readonly Pick<MemberView, 'id' | 'name'>[],
+): SupplyBadge | null {
+  const short = supplies.water_short_ids ?? [];
+  if (short.length === 0) return null;
+  // No waterskin among the living members means the list names all of them.
+  if (supplies.waterskins === 0) {
+    return { text: 'No water', tone: 'danger', tooltip: 'No one in the party carries a waterskin' };
+  }
+  const names = joinList(
+    short.map((id) => party.find((member) => member.id === id)?.name ?? 'A party member'),
+  );
+  return {
+    text: 'No water',
+    tone: 'danger',
+    tooltip: `${names} ${short.length === 1 ? 'carries' : 'carry'} no waterskin`,
+  };
+}
+
 /** One badge with its tooltip, focusable so a keyboard user reaches the tooltip, as the clock is. */
-function SupplyItem({ label, icon, badge }: { label: string; icon: 'torch' | 'food'; badge: SupplyBadge }) {
+function SupplyItem({
+  label,
+  icon,
+  badge,
+}: {
+  label: string;
+  icon: 'torch' | 'food' | 'water';
+  badge: SupplyBadge;
+}) {
   return (
     <Tooltip content={badge.tooltip}>
       <span className={styles.supply} tabIndex={0}>
@@ -119,16 +154,18 @@ function SupplyItem({ label, icon, badge }: { label: string; icon: 'torch' | 'fo
 /** The modes with a player view in which the badges show: every one but the end of the game. */
 const HIDDEN_MODES: readonly string[] = ['game_over', 'victory'];
 
-/** The two supply badges from the player view, or nothing when the view states no supplies. */
+/** The supply badges from the player view, or nothing when the view states no supplies. */
 function SupplyBadges() {
   const view = usePlayerView();
   const supplies = view?.supplies;
   if (view === null || supplies === null || supplies === undefined || HIDDEN_MODES.includes(view.mode))
     return null;
+  const water = waterBadge(supplies, view.party);
   return (
     <>
       <SupplyItem label="Light left" icon="torch" badge={lightBadge(supplies)} />
       <SupplyItem label="Food left" icon="food" badge={foodBadge(supplies, view.party)} />
+      {water !== null && <SupplyItem label="Water" icon="water" badge={water} />}
     </>
   );
 }

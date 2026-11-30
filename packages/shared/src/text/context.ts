@@ -241,7 +241,7 @@ export interface PlayerViewLike {
   explored?: ReadonlyArray<{
     dungeon_id: string;
     level_number: number;
-    areas?: ReadonlyArray<{ id?: string; name?: string }>;
+    areas?: ReadonlyArray<{ id?: string; name?: string; handle?: string }>;
   }>;
 }
 
@@ -403,6 +403,8 @@ export function contextFromPlayerView(view: PlayerViewLike, base?: TextContext):
       if (!area.id || !area.name) continue;
       ctx.areas[`${level.dungeon_id}:${level.level_number}:${area.id}`] = area.name;
       if (!(area.id in ctx.areas)) ctx.areas[area.id] = area.name;
+      // An event names a room trap's area by its handle (osrlib 2.16.0), which only the view connects to the name.
+      if (area.handle) ctx.areas[area.handle] = area.name;
     }
   }
   // While an encounter is open, its groups replace the groups of earlier encounters, so that a monster ID
@@ -800,6 +802,8 @@ export interface LearnableEvent {
  *   `equipment_destroyed` event names its saved items in `saved_item_names`), with the names the party knew when it
  *   happened. Those names fill in only the items the context doesn't name, so an item a command used up, sold, or
  *   left behind still has a name. An event stored before 2.12 has none.
+ * - Since osrlib 2.17.0, an item event also states the own name and the phrase of each named valuable it lists
+ *   (`valuable_names` and `valuable_phrases`), so a gem or a piece of jewellery that left the view reads by its name.
  *
  * Call it with the events of a command outcome before you describe them, so that a line like `monster-0003 is
  * slain` can say which kind of monster it was.
@@ -815,6 +819,13 @@ export function extendContextWithEvents(ctx: TextContext, events: readonly Learn
       );
       if (Object.keys(unknown).length > 0)
         registerItemNames(edit(), unknown, stringRecord(event[pluralsKey]));
+    }
+    // Since osrlib 2.17.0, an item event states the own name and the phrase of each named valuable it lists, by instance
+    // ID, as the party knew it then. The name goes on top of the kind that `item_names` gives, as the view's does.
+    const valuablePhrasesOf = stringRecord(event.valuable_phrases);
+    for (const [id, name] of Object.entries(stringRecord(event.valuable_names))) {
+      if (idKind(id) === 'valuable' && name.trim() !== '')
+        registerValuable(edit(), id, name, valuablePhrasesOf[id]);
     }
     switch (event.event_type) {
       case 'monster_defeated': {
@@ -1012,11 +1023,18 @@ function soleGroupLabel(ctx: TextContext): string | undefined {
  * (`Goblin 2`), or its label (`a goblin`). A monster the context can't resolve takes the label of the encounter's
  * only monster group when there is just one kind, and otherwise reads as `a monster`.
  */
-export function monsterName(id: string | null | undefined, ctx: TextContext): string {
+export function monsterName(
+  id: string | null | undefined,
+  ctx: TextContext,
+  groupId?: string | null,
+): string {
   if (!id) return 'a monster';
   const known = ctx.monsters[id];
   if (known?.name) return known.name;
   if (known) return tabledName(known);
+  // An event that states the creature's group (osrlib 2.16.0) names it by the label the players saw for the group.
+  const group = groupId ? ctx.groups[groupId] : undefined;
+  if (group) return oneOf(group.label);
   const sole = soleGroupLabel(ctx);
   return sole ? oneOf(sole) : 'a monster';
 }

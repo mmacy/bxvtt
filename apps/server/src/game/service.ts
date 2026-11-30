@@ -36,7 +36,7 @@ import {
 import type { Context } from '../context';
 import { str } from '../db';
 import { ApiError, notFound } from '../errors';
-import { checkHealth, individualInitiativeUnsafe } from '../health';
+import { checkHealth } from '../health';
 import { now } from '../ids';
 import type { GameRecord } from '../tables';
 import { KeyedMutex, sleep } from '../util';
@@ -483,12 +483,6 @@ export class GameService {
       let adventure = await this.ctx.adventures.resolve(tableId, request.adventure_id);
       // The game plays by the table's stored ruleset, which bxapi fixes for the session.
       const { ruleset } = this.ctx.tables.settings(tableId);
-      if (ruleset.individual_initiative && (await individualInitiativeUnsafe(this.ctx))) {
-        throw new ApiError(
-          'forbidden',
-          'Turn off Individual initiative in the table rules to start. It needs a newer game service.',
-        );
-      }
       const body = (bxapiId: string) => ({
         adventure_id: bxapiId,
         character_ids: roster.map((entry) => entry.character_id),

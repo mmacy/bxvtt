@@ -1,7 +1,9 @@
 import { Select as SelectPrimitive } from 'radix-ui';
+import { useState, type ReactNode } from 'react';
 import { Icon, type IconName } from '../icons/Icon';
 import { cx } from '../lib/cx';
 import { useControllableState } from '../lib/hooks';
+import { hasContent, joinIds, useControlHelp } from './ControlHelp';
 import { useFieldContext } from './Field';
 import type { InputSize } from './TextInput';
 import styles from './Select.module.css';
@@ -38,6 +40,19 @@ export interface SelectProps {
    * `aria-readonly`, and never opens its list.
    */
   readOnly?: boolean;
+  /**
+   * Why the select is unavailable and what would make it available, such as "You can't set the marching width
+   * during an encounter." It applies only while `disabled` is true. The select then stays focusable, announces
+   * itself with `aria-disabled`, never opens, shows the reason in a tooltip on hover and focus, and gives the
+   * reason to screen readers as its description, as a `Button`'s `disabledReason` does.
+   */
+  disabledReason?: ReactNode;
+  /**
+   * Marks the select as waiting for a request it sent, such as a command. The select keeps focus, reports
+   * `aria-busy` and `aria-disabled`, never opens, and ignores a change until the request settles. It is never
+   * natively `disabled`, because the browser drops focus from a control that becomes disabled.
+   */
+  loading?: boolean;
   invalid?: boolean;
   id?: string;
   /** Accessible name when the select is not inside a Field. */
@@ -59,6 +74,8 @@ export function Select({
   placeholderTone = 'hint',
   size = 'md',
   disabled,
+  disabledReason,
+  loading = false,
   readOnly = false,
   invalid,
   id,
@@ -70,6 +87,17 @@ export function Select({
   // Radix always gets a controlled value, so a caller whose value starts undefined and later becomes a string
   // doesn't switch the select from uncontrolled to controlled. An empty string shows the placeholder.
   const [current, setCurrent] = useControllableState(value, defaultValue ?? '', onValueChange);
+  const isDisabled = disabled ?? field?.disabled ?? false;
+  const help = useControlHelp({
+    tooltip: null,
+    tooltipIsName: false,
+    reason: isDisabled && hasContent(disabledReason) ? disabledReason : null,
+  });
+  // A select with a reason, or one that is waiting for a request, stays focusable and never opens, as a read-only
+  // one does.
+  const locked = readOnly || help.unavailable || loading;
+  // The list is always controlled, so a select that becomes locked or unlocked doesn't change how it is driven.
+  const [open, setOpen] = useState(false);
   const renderOption = (option: SelectOption) => (
     <SelectPrimitive.Item
       key={option.value}
@@ -90,37 +118,45 @@ export function Select({
   return (
     <SelectPrimitive.Root
       value={current}
-      // A read-only trigger ignores the typeahead that changes a closed select's value, and never opens.
-      onValueChange={readOnly ? undefined : setCurrent}
-      {...(readOnly ? { open: false, onOpenChange: () => {} } : {})}
-      disabled={disabled ?? field?.disabled}
+      // A locked trigger ignores the typeahead that changes a closed select's value, and never opens.
+      onValueChange={locked ? undefined : setCurrent}
+      open={locked ? false : open}
+      onOpenChange={locked ? () => {} : setOpen}
+      disabled={help.unavailable ? undefined : isDisabled}
       required={field?.required}
     >
-      <SelectPrimitive.Trigger
-        id={id ?? field?.id}
-        aria-label={ariaLabel}
-        aria-invalid={isInvalid || undefined}
-        aria-readonly={readOnly || undefined}
-        aria-describedby={field?.describedBy}
-        className={cx(
-          styles.trigger,
-          styles[size],
-          isInvalid && styles.invalid,
-          readOnly && styles.readOnly,
-          className,
-        )}
-      >
-        <SelectPrimitive.Value
-          placeholder={
-            <span className={placeholderTone === 'value' ? undefined : styles.placeholder}>
-              {placeholder}
-            </span>
-          }
-        />
-        <SelectPrimitive.Icon className={styles.chevron}>
-          <Icon name="chevrons-up-down" size={14} />
-        </SelectPrimitive.Icon>
-      </SelectPrimitive.Trigger>
+      {help.render(
+        <SelectPrimitive.Trigger
+          id={id ?? field?.id}
+          aria-label={ariaLabel}
+          aria-invalid={isInvalid || undefined}
+          aria-readonly={readOnly || undefined}
+          aria-busy={loading || undefined}
+          aria-disabled={help.unavailable || loading || undefined}
+          data-unavailable={help.unavailable || undefined}
+          data-loading={loading || undefined}
+          {...help.handlers<HTMLButtonElement>({})}
+          aria-describedby={joinIds(field?.describedBy, help.describedBy)}
+          className={cx(
+            styles.trigger,
+            styles[size],
+            isInvalid && styles.invalid,
+            readOnly && styles.readOnly,
+            className,
+          )}
+        >
+          <SelectPrimitive.Value
+            placeholder={
+              <span className={placeholderTone === 'value' ? undefined : styles.placeholder}>
+                {placeholder}
+              </span>
+            }
+          />
+          <SelectPrimitive.Icon className={styles.chevron}>
+            <Icon name="chevrons-up-down" size={14} />
+          </SelectPrimitive.Icon>
+        </SelectPrimitive.Trigger>,
+      )}
       <SelectPrimitive.Portal>
         <SelectPrimitive.Content className={styles.content} position="popper" sideOffset={4}>
           <SelectPrimitive.ScrollUpButton className={styles.scrollButton}>

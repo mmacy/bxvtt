@@ -80,6 +80,12 @@ export const RoundProjection = z.object({
    */
   front_rank: z.record(z.string(), z.array(MemberId)),
   /**
+   * Every row of the party's ranks toward the nearest group after the declared moves, nearest first, each row in
+   * marching order, as in `view.encounter.ranks`. From the preview's `ranks`. The board stands each planned portrait
+   * in its rank's column. Absent from a projection stored before this field, and when the preview states no ranks.
+   */
+  ranks: z.array(z.array(MemberId)).optional(),
+  /**
    * The declarers who could declare `hide` beside the other stored declarations, in marching order, each judged
    * as if the hide took the place of their own declaration. From the preview's `can_hide`.
    */
@@ -109,7 +115,11 @@ export const DeclarationsState = z.object({
   active: z.boolean(),
   /** The session revision the declarations were made at. */
   revision: z.number().int(),
-  /** bxapi's battle round number, or `null` before the first round. */
+  /**
+   * How many rounds of the battle bxapi has resolved (`EncounterView.battle_round`), or `null` outside a battle.
+   * Round 1 is declared at 0, the declarations stored here are for round `round + 1`, and `previous` holds those of
+   * round `round`.
+   */
   round: z.number().int().nullable(),
   /** The members who must declare this round, from `view.encounter.declarers`. */
   declarers: z.array(MemberId),

@@ -46,7 +46,7 @@ export interface Here {
   /** The transitions on the party's cell. */
   transitions: TransitionView[];
   /** The state of the trap the party knows in its area (`EnteredAreaView.trap_state`), or `null`. */
-  roomTrap: 'found' | 'sprung' | null;
+  roomTrap: 'found' | 'sprung' | 'removed' | null;
   /** The pile dropped on the party's cell, which `take_treasure` takes with `feature_id: "pile"`, or `null`. */
   pile: PileView | null;
   /** Whether the party stands on the level's entrance. */
@@ -105,8 +105,7 @@ export function partyHere(view: PlayerView): Here | null {
     caches: here.filter((feature) => CACHE_KINDS.has(feature.kind)),
     features: here.filter((feature) => !CACHE_KINDS.has(feature.kind)),
     transitions: level.transitions.filter((transition) => sameCell(transition.position, position)),
-    // A room never shows `removed`, because no command removes a room trap.
-    roomTrap: roomTrap === 'found' || roomTrap === 'sprung' ? roomTrap : null,
+    roomTrap: roomTrap === 'found' || roomTrap === 'sprung' || roomTrap === 'removed' ? roomTrap : null,
     pile: view.piles[pileRef] ?? null,
     atEntrance: sameCell(level.entrance, position),
   };

@@ -5,11 +5,13 @@
 import type { Page } from '@playwright/test';
 import { expect, test, type Crew } from './support/fixtures';
 import { screenshot } from './support/referee';
+import { explorationParty } from './support/map';
 import {
   ADVENTURES,
   createCharacter,
   enterDungeon,
   openTable,
+  placeParty,
   send,
   setupTable,
   waitForGame,
@@ -177,7 +179,7 @@ test.describe('the character sheet', () => {
     const waiting = bea.page.getByRole('heading', { name: 'Waiting to join' });
     await expect(waiting).toBeVisible();
     await expect(
-      bea.page.getByText('You have no character in this game. Offer one and the referee can add it.'),
+      bea.page.getByText('You have no living character in this game. Offer one and the referee can add it.'),
     ).toBeVisible();
     // Sam has a living character, so he sees neither the section nor the button.
     await openTable(sam.page, path);
@@ -289,5 +291,152 @@ test.describe('the character sheet', () => {
     expect(game.seats.find((seat) => seat.member_id === member?.id)?.user_id).toBe(alice.id);
     await expect(ruth.page.getByRole('heading', { name: 'Left the party' })).toHaveCount(0);
     await expect(ruth.page.getByRole('heading', { name: 'Marching order' })).toBeFocused();
+  });
+
+  /**
+   * A dungeon table where Mazpar's sleep spell puts Flarg and Tinks to sleep. Ruth referees and plays Clarence and
+   * Mazpar, so she acts for the members who can take from the sleepers.
+   */
+  async function sleepers(crew: Crew) {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const { table, path } = await setupTable({
+      name: 'Sleepers',
+      referee: ruth,
+      players: [sam],
+      party: explorationParty(sam, ruth),
+      seed: 4,
+    });
+    const id = table.id;
+    await send(sam.client, id, { command_type: 'rest', kind: 'night' });
+    await send(ruth.client, id, {
+      command_type: 'prepare_spells',
+      character_id: 'character-0004',
+      selections: [{ spell_id: 'sleep' }],
+    });
+    await enterDungeon(sam.client, id, 'priory');
+    await send(ruth.client, id, {
+      command_type: 'cast_spell',
+      character_id: 'character-0004',
+      spell_id: 'sleep',
+      mode: 'hd_budget',
+      targets: ['character-0001', 'character-0002'],
+    });
+    await openTable(ruth.page, path);
+    return { ruth, sam, id, path };
+  }
+
+  async function openMemberSheet(page: Page, name: string) {
+    await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+    await page
+      .getByRole('list', { name: 'Marching order' })
+      .getByRole('button', { name, exact: true })
+      .click();
+    const sheet = page.getByRole('dialog', { name: new RegExp(name) });
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('tab', { name: 'Inventory' }).click();
+    return sheet;
+  }
+
+  test('a sleeping member is taken from, and a member who can act is given to', async ({ crew }) => {
+    const { ruth, id } = await sleepers(crew);
+    const asleep = await ruth.client.getGame(id);
+    expect(asleep.view.party.filter((m) => m.conditions.length > 0).map((m) => m.name)).toEqual([
+      'Flarg',
+      'Tinks',
+    ]);
+
+    // Clarence can act, so his pack offers Give and never Take.
+    let sheet = await openMemberSheet(ruth.page, 'Clarence');
+    await expect(sheet.getByRole('button', { name: 'Give' })).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Take', exact: true })).toHaveCount(0);
+    await sheet.getByRole('button', { name: 'Close' }).first().click();
+
+    // Flarg sleeps, so his pack offers Take in place of Give, and Drop stays.
+    sheet = await openMemberSheet(ruth.page, 'Flarg');
+    await expect(sheet.getByRole('button', { name: 'Give' })).toHaveCount(0);
+    await expect(sheet.getByRole('button', { name: 'Drop' })).toBeVisible();
+    await sheet.getByRole('button', { name: 'Take', exact: true }).click();
+    const dialog = ruth.page.getByRole('dialog', { name: 'Take from Flarg' });
+    await expect(dialog.getByRole('button', { name: 'Take', exact: true })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    // Tinks sleeps too, so only Clarence and Mazpar can take, and Clarence is first in the marching order.
+    const taker = dialog.getByRole('combobox', { name: 'Taken by' });
+    await expect(taker).toHaveText('Clarence');
+    await taker.click();
+    await expect(ruth.page.getByRole('option')).toHaveText(['Clarence', 'Mazpar']);
+    await ruth.page.keyboard.press('Escape');
+    await expect(dialog.getByText('Worn and wielded')).toBeVisible();
+    await screenshot(ruth.page, 'take-dialog');
+    // The item's visible name labels the checkbox, so a click on the name toggles it.
+    const sword = dialog.getByRole('checkbox', { name: /^Sword/ });
+    await dialog.getByText('Sword', { exact: true }).click();
+    await expect(sword).toBeChecked();
+    await dialog.getByRole('button', { name: 'Take', exact: true }).click();
+    await expect(dialog).toBeHidden();
+
+    const after = await ruth.client.getGame(id);
+    const holds = (name: string, item: string) =>
+      JSON.stringify(after.view.party.find((m) => m.name === name)?.inventory).includes(`"id":"${item}"`);
+    expect(holds('Flarg', 'sword')).toBe(false);
+    expect(holds('Clarence', 'sword')).toBe(true);
+  });
+
+  test('the party’s marching width is set from its panel and disabled during an encounter', async ({
+    crew,
+  }) => {
+    const { ruth, id } = await sleepers(crew);
+    await ruth.page
+      .getByRole('tablist', { name: 'Table panels' })
+      .getByRole('tab', { name: 'Party' })
+      .click();
+    const width = ruth.page.getByRole('combobox', { name: 'Width' });
+    await expect(width).toHaveText('As the space allows');
+    await width.click();
+    await expect(ruth.page.getByRole('option')).toHaveText([
+      'As the space allows',
+      '1 abreast',
+      '2 abreast',
+      '3 abreast',
+      '4 abreast',
+    ]);
+    await ruth.page.getByRole('option', { name: '2 abreast' }).click();
+    await expect(width).toHaveText('2 abreast');
+    expect((await ruth.client.getGame(id)).view.party_columns).toBe(2);
+    await expect(width).toBeFocused();
+    await screenshot(ruth.page, 'marching-width');
+
+    // A keyboard user chooses with the arrows and Enter, and focus stays on the select while the command runs and
+    // after it settles.
+    await width.focus();
+    await ruth.page.keyboard.press('Enter');
+    await ruth.page.getByRole('option', { name: '3 abreast' }).focus();
+    await ruth.page.keyboard.press('Enter');
+    await expect(width).toHaveText('3 abreast');
+    await expect(width).toBeFocused();
+    await expect(width).not.toHaveAttribute('aria-busy', 'true');
+    await ruth.page.keyboard.press('Enter');
+    await expect(ruth.page.getByRole('option', { name: '3 abreast' })).toBeVisible();
+    await ruth.page.keyboard.press('Escape');
+    await expect(width).toBeFocused();
+
+    // The referee puts goblins in the party's way, and bxapi refuses every width during the encounter.
+    await placeParty(ruth.client, id, {
+      dungeon: 'priory',
+      level: 1,
+      x: 23,
+      y: 2,
+      facing: 'east',
+    });
+    await send(ruth.client, id, {
+      command_type: 'spawn_monsters',
+      template_id: 'goblin',
+      count_fixed: 3,
+      distance_feet: 30,
+    });
+    await expect(width).toHaveAttribute('aria-disabled', 'true');
+    await expect(width).toHaveAccessibleDescription("You can't set the marching width during an encounter.");
   });
 });

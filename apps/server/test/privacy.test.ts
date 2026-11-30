@@ -144,7 +144,7 @@ describe('autosaves', () => {
     const saves = (await referee.client.listSaves(table.id)).items;
     const autosaves = saves.filter((save) => save.autosave);
     expect(autosaves).toHaveLength(10);
-    expect(autosaves[0]?.label).toBe('Autosave: Returned to Threshold');
+    expect(autosaves[0]?.label).toBe('Autosave: Returned to Startingdale');
     expect(autosaves[1]?.label).toBe('Autosave: Entered the Barrow');
     // Turning the setting off stops the autosaves.
     await referee.client.updateTable(table.id, { settings: { autosave: false } });

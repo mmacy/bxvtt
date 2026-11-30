@@ -10,6 +10,8 @@ import {
   buildBeats,
   PACE,
   digestRound,
+  entryStates,
+  isBetweenRounds,
   monsterGroupsFromRound,
   sliceBeats,
   trackFromView,
@@ -330,7 +332,19 @@ describe('the melee on the track during playback', () => {
     return { start, ids };
   }
 
-  it('takes a group that breaks and runs out of melee once it moves away (seed 7, round 3)', () => {
+  /** A group's move as osrlib 2.16.0 reports it, with the ranks after the move. */
+  const moved = (distance: number, frontRank: string[], ranks: string[][]) =>
+    p({
+      event_type: 'group_moved',
+      code: 'battle.group.moved',
+      group_id: 'group-0001',
+      distance_feet: distance,
+      ranks,
+      front_rank: ranks[0] ?? [],
+      group_front_ranks: { 'group-0001': frontRank },
+    });
+
+  it('takes a group that breaks and runs out of melee when its move says so (seed 7, round 3)', () => {
     const { start, ids } = engaged();
     // The events of that round, up to the goblin's move.
     const fled = applyEvent(
@@ -340,12 +354,18 @@ describe('the melee on the track during playback', () => {
     );
     // It broke, but it still stands where it fought until it moves.
     expect(fled.groups['group-0001']).toMatchObject({ fleeing: true, frontRank: ids });
+    const ran = applyEvent(fled, moved(90, [], [ids]), lookup);
+    expect(ran.groups['group-0001']).toMatchObject({ distance: 90, fleeing: true, frontRank: [] });
+  });
+
+  it('leaves the melee as the view had it for a move recorded before the events stated ranks', () => {
+    const { start, ids } = engaged();
     const ran = applyEvent(
-      fled,
+      start,
       p({ event_type: 'group_moved', code: 'battle.group.moved', group_id: 'group-0001', distance_feet: 90 }),
       lookup,
     );
-    expect(ran.groups['group-0001']).toMatchObject({ distance: 90, fleeing: true, frontRank: [] });
+    expect(ran.groups['group-0001']).toMatchObject({ distance: 90, frontRank: ids });
   });
 
   /** Seed 7, round 3: the goblin breaks, runs to 90 feet, and then takes a blow struck as it turned (R-12). */
@@ -356,7 +376,7 @@ describe('the melee on the track during playback', () => {
     if (!attacker) throw new Error('The fixture needs a member.');
     const events = [
       p({ event_type: 'monster_fled', code: 'battle.side.fled', group_id: 'group-0001' }),
-      p({ event_type: 'group_moved', code: 'battle.group.moved', group_id: 'group-0001', distance_feet: 90 }),
+      moved(90, [], [ids]),
       p({
         event_type: 'attack_rolled',
         code,
@@ -470,37 +490,38 @@ describe('the melee on the track during playback', () => {
     });
   });
 
-  it('keeps the melee of a group that closes in', () => {
+  it('keeps the melee of a group that closes in, as its move states it', () => {
     const { start, ids } = engaged();
-    const closer = applyEvent(
-      start,
-      p({ event_type: 'group_moved', code: 'battle.group.moved', group_id: 'group-0001', distance_feet: 28 }),
-      lookup,
-    );
+    const closer = applyEvent(start, moved(28, ids, [ids]), lookup);
     expect(closer.groups['group-0001']?.frontRank).toEqual(ids);
   });
 
-  it('takes a member who dies or turns to stone out of the front rank', () => {
+  it('closes up the rows behind a member who dies when the ranks event says so, and drops their place', () => {
     const { start, ids } = engaged();
-    const [first, second] = ids;
-    if (!first || !second) throw new Error('The fixture needs two members.');
+    const [first, ...rest] = ids;
+    if (!first) throw new Error('The fixture needs a member.');
     const died = applyEvent(
       start,
       p({ event_type: 'death', code: 'combat.death.died', target_id: first }),
       lookup,
     );
-    expect(died.groups['group-0001']?.frontRank).not.toContain(first);
-    const stone = applyEvent(
+    // The death alone changes no rank: the engine states the new ones right after it.
+    expect(died.groups['group-0001']?.frontRank).toEqual(ids);
+    expect(died.members[first]?.advance).toBeNull();
+    const closed = applyEvent(
       died,
       p({
-        event_type: 'condition_gained',
-        code: 'effects.condition.gained',
-        target_id: second,
-        condition: 'petrified',
+        event_type: 'party_ranks_changed',
+        code: 'battle.ranks.changed',
+        ranks: [rest],
+        front_rank: rest,
+        group_front_ranks: { 'group-0001': rest },
       }),
       lookup,
     );
-    expect(stone.groups['group-0001']?.frontRank).toEqual(ids.filter((id) => id !== first && id !== second));
+    expect(closed.groups['group-0001']?.frontRank).toEqual(rest);
+    expect(closed.ranks).toEqual([rest]);
+    expect(closed.partyFrontRank).toEqual(rest);
   });
 });
 
@@ -699,6 +720,278 @@ describe('summarizeFight', () => {
       contextFromPlayerView(view),
     );
     expect(summary.awards.map((award) => award.xp)).toEqual([3999, 44]);
+  });
+});
+
+describe('the ranks and places the events state (osrlib 2.16.0)', () => {
+  const lookup = () => null;
+  const { encounter, party } = battle();
+  const ids = party.map((m) => m.id);
+  const [a, b, c] = ids;
+
+  it('sets a member’s advance and the rows from a move, and stops drawing stale ranks only for a stored move', () => {
+    if (!a || !b) throw new Error('The fixture needs two members.');
+    const start = trackFromView(encounter, party);
+    const moved = applyEvent(
+      start,
+      p({
+        event_type: 'member_moved',
+        code: 'battle.member.closed',
+        character_id: a,
+        move: 'close',
+        advance_feet: 20,
+        group_id: 'group-0001',
+        distance_feet: 10,
+        ranks: [[a], ids.slice(1)],
+        front_rank: [a],
+        group_front_ranks: { 'group-0001': [a] },
+      }),
+      lookup,
+    );
+    expect(moved.members[a]?.advance).toBe(20);
+    expect(moved.ranks).toEqual([[a], ids.slice(1)]);
+    expect(moved.groups['group-0001']?.frontRank).toEqual([a]);
+    expect(moved.rankAdvance?.[a]).toBe(20);
+    const stored = applyEvent(
+      start,
+      p({ event_type: 'member_moved', code: 'battle.member.closed', character_id: a, advance_feet: 20 }),
+      lookup,
+    );
+    expect(stored.ranks).toEqual(start.ranks);
+    expect(stored.rankAdvance?.[a]).not.toBe(20);
+  });
+
+  it('moves the party line: every advance and every group distance', () => {
+    if (!a || !b) throw new Error('The fixture needs two members.');
+    const state = applyEvent(
+      trackFromView(encounter, party),
+      p({
+        event_type: 'party_line_moved',
+        code: 'battle.line.moved',
+        feet: 10,
+        advance_feet: { [a]: 0, [b]: -10 },
+        group_distance_feet: { 'group-0001': 40 },
+      }),
+      lookup,
+    );
+    expect(state.members[a]?.advance).toBe(0);
+    expect(state.members[b]?.advance).toBe(-10);
+    expect(state.groups['group-0001']?.distance).toBe(40);
+  });
+
+  it('builds a battle’s start from its events, with the labels of the encounter that opened it', () => {
+    if (!a || !b || !c) throw new Error('The fixture needs three members.');
+    let state = trackFromView(null, party);
+    for (const event of [
+      p({
+        event_type: 'encounter_started',
+        code: 'encounter.started',
+        group_labels: ['kobold'],
+        group_labels_plural: ['kobolds'],
+        group_counts: [3],
+      }),
+      p({
+        event_type: 'battle_started',
+        code: 'battle.started',
+        advance_feet: { [a]: 0, [b]: 0, [c]: 0 },
+        group_distance_feet: { 'group-0004': 30 },
+        group_member_ids: { 'group-0004': ['monster-0007', 'monster-0008', 'monster-0009'] },
+      }),
+      p({
+        event_type: 'party_ranks_changed',
+        code: 'battle.ranks.changed',
+        ranks: [[a, b], [c]],
+        front_rank: [a, b],
+        group_front_ranks: { 'group-0004': [] },
+      }),
+    ])
+      state = applyEvent(state, event, lookup);
+    expect(state.groupOrder).toEqual(['group-0004']);
+    expect(state.groups['group-0004']).toMatchObject({
+      label: 'kobold',
+      labelPlural: 'kobolds',
+      count: 3,
+      distance: 30,
+      frontRank: [],
+      memberIds: ['monster-0007', 'monster-0008', 'monster-0009'],
+    });
+    expect(state.ranks).toEqual([[a, b], [c]]);
+    // A monster's damage lands on the group the start listed it in, with no lookup.
+    const struck = applyEvent(
+      state,
+      p({ event_type: 'death', code: 'combat.death.died', target_id: 'monster-0008' }),
+      lookup,
+    );
+    expect(struck.groups['group-0004']?.count).toBe(2);
+  });
+
+  it('splits a group as the event says, with the source group’s label', () => {
+    const state = applyEvent(
+      trackFromView(encounter, party),
+      p({
+        event_type: 'monster_fled',
+        code: 'battle.side.fled',
+        group_id: 'group-0009',
+        source_group_id: 'group-0001',
+        monster_ids: ['monster-0002'],
+        distance_feet: 60,
+      }),
+      lookup,
+    );
+    const source = state.groups['group-0001'];
+    expect(state.groupOrder.at(-1)).toBe('group-0009');
+    expect(state.groups['group-0009']).toMatchObject({
+      label: source?.label,
+      distance: 60,
+      count: 1,
+      fleeing: true,
+      memberIds: ['monster-0002'],
+    });
+    expect(source?.memberIds).not.toContain('monster-0002');
+  });
+
+  it('clears both groups’ conditions on a split, because nothing says which monster had them', () => {
+    const start = trackFromView(encounter, party);
+    const source = start.groups['group-0001'];
+    if (!source) throw new Error('The fixture needs group-0001.');
+    const asleep = {
+      ...start,
+      groups: { ...start.groups, [source.id]: { ...source, conditions: { asleep: 2 } } },
+    };
+    const state = applyEvent(
+      asleep,
+      p({
+        event_type: 'monsters_left_behind',
+        code: 'battle.group.left_behind',
+        group_id: 'group-0009',
+        source_group_id: 'group-0001',
+        count: 1,
+        monster_ids: ['monster-0002'],
+        distance_feet: 30,
+      }),
+      lookup,
+    );
+    expect(state.groups['group-0001']?.conditions).toEqual({});
+    expect(state.groups['group-0009']?.conditions).toEqual({});
+  });
+
+  it('shows the view after a command between rounds at every beat, and applies none of its events', () => {
+    if (!encounter) throw new Error('The fixture needs an encounter.');
+    const { view } = battle();
+    const joined = p({
+      event_type: 'encounter_group_joined',
+      code: 'encounter.group.joined',
+      group_id: 'group-0009',
+      label: 'goblin',
+      label_plural: 'goblins',
+      count: 3,
+      distance_feet: 5,
+    });
+    expect(isBetweenRounds([joined], encounter)).toBe(encounter.in_battle);
+    expect(isBetweenRounds([joined], { in_battle: true })).toBe(true);
+    expect(isBetweenRounds([joined], null)).toBe(false);
+    expect(
+      isBetweenRounds([p({ event_type: 'battle_round', code: 'battle.round.started', round: 3 }), joined], {
+        in_battle: true,
+      }),
+    ).toBe(false);
+    expect(
+      isBetweenRounds([p({ event_type: 'battle_started', code: 'battle.started' }), joined], {
+        in_battle: true,
+      }),
+    ).toBe(false);
+    const beats = buildBeats([joined], contextFromPlayerView(view), { includeReferee: false, lookup });
+    expect(beats.length).toBeGreaterThan(0);
+    const start = trackFromView(encounter, party);
+    const after = { ...start, groupOrder: [...start.groupOrder, 'stated-by-the-view'] };
+    expect(entryStates(start, beats, lookup, true, after).every((s) => s === after)).toBe(true);
+    // Before the view after arrives, the board holds where everyone stood.
+    expect(entryStates(start, beats, lookup, true, null).every((s) => s === start)).toBe(true);
+    // A round applies its events.
+    expect(entryStates(start, beats, lookup, false, after).at(-1)?.groupOrder).toContain('group-0009');
+  });
+
+  it('applies a ranks event at the beat of the event before it, and one that opens the round at its first beat', () => {
+    if (!a) throw new Error('The fixture needs a member.');
+    const { view } = battle();
+    const ranks = p({
+      event_type: 'party_ranks_changed',
+      code: 'battle.ranks.changed',
+      ranks: [ids.slice(1)],
+      front_rank: ids.slice(1),
+      group_front_ranks: { 'group-0001': [] },
+    });
+    const events = [
+      ranks,
+      p({ event_type: 'battle_round', code: 'battle.round.started', round: 2 }),
+      p({ event_type: 'death', code: 'combat.death.died', target_id: a }),
+      ranks,
+    ];
+    const beats = buildBeats(events, contextFromPlayerView(view), { includeReferee: false, lookup });
+    expect(beats).toHaveLength(2);
+    expect(beats[0]?.applies?.map((e) => e.event_type)).toEqual(['party_ranks_changed', 'battle_round']);
+    expect(beats[1]?.applies?.map((e) => e.event_type)).toEqual(['death', 'party_ranks_changed']);
+    const states = trackStates(trackFromView(encounter, party), beats, lookup);
+    expect(states[1]?.ranks).toEqual([ids.slice(1)]);
+  });
+});
+
+describe('a blow at a fallen creature', () => {
+  it('plays one beat on the attacker and the group, with a muted pop of its damage and no die', () => {
+    const { view, party } = battle();
+    const attacker = party[0]?.id ?? '';
+    const events = [
+      p({
+        event_type: 'fallen_struck',
+        code: 'battle.fallen.struck',
+        character_id: attacker,
+        target_id: 'monster-0001',
+        group_id: 'group-0001',
+        item_id: null,
+        item_names: {},
+        item_names_plural: {},
+        missile: false,
+      }),
+      p({
+        event_type: 'damage_dealt',
+        code: 'combat.damage.dealt',
+        target_id: 'monster-0001',
+        attacker_id: attacker,
+        amount: 5,
+        rolls: [5],
+        keys: [],
+        non_regenerable: false,
+      }),
+    ];
+    const beats = buildBeats(events, contextFromPlayerView(view), {
+      includeReferee: false,
+      lookup: () => null,
+    });
+    expect(beats).toHaveLength(1);
+    expect(beats[0]?.lines[0]?.text).toMatch(/strikes the fallen Goblin 1 with bare hands for 5 damage\.$/);
+    expect(beats[0]?.focus).toEqual([attacker, 'group-0001']);
+    expect(beats[0]?.pops).toEqual([{ tokenId: 'group-0001', kind: 'fallen', text: '5' }]);
+    expect(beats[0]?.roll).toBeNull();
+  });
+});
+
+describe('who acts first', () => {
+  it('names a side under side initiative, and none under individual initiative', () => {
+    const lookup = () => null;
+    const side = p({
+      event_type: 'initiative_rolled',
+      mode: 'side',
+      entries: [],
+      order: ['monster-0001', 'character-0001'],
+    });
+    const individual = p({
+      event_type: 'initiative_rolled',
+      mode: 'individual',
+      entries: [],
+      order: ['character-0002', 'monster-0001'],
+    });
+    expect(digestRound([side], lookup).first).toBe('monsters');
+    expect(digestRound([individual], lookup).first).toBeNull();
   });
 });
 

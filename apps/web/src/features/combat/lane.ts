@@ -5,7 +5,7 @@
 import type { GameEntry } from '@bxvtt/shared/protocol';
 import { countedLabel, formatFeet } from '@bxvtt/shared/text';
 import { useMemo } from 'react';
-import { useFeed, useParty, useTableId } from '@/app';
+import { useFeed, useParty, usePlayerView, useTableId } from '@/app';
 import { useCombatMemory } from './memory';
 import type { TrackGroup, TrackState } from './playback';
 
@@ -25,11 +25,20 @@ export function resetLaneRows(): void {
 }
 
 /**
- * The number of rows the range track keeps room for in this battle: the members standing when the battle started.
- * It stays the same all battle, so the lane never changes height between rounds. When this browser didn't see the
- * battle start, such as after a reload, it counts the members who aren't dead when it first looks.
+ * The number of rows the range track keeps room for in this battle: the members standing when the battle started,
+ * and no more than one rank holds, `PlayerView.rank_width`, because each rank is a column of its own (spec 217,
+ * K-14). It stays the same all battle, so the lane never changes height between rounds. When this browser didn't
+ * see the battle start, such as after a reload, it counts the members who aren't dead when it first looks. A view
+ * without a rank width, from an engine before osrlib 2.17.0, leaves the count of members.
  */
 export function useLaneRows(): number {
+  const width = usePlayerView()?.rank_width ?? null;
+  const members = useMemberRows();
+  return width !== null && width > 0 ? Math.min(width, members) : members;
+}
+
+/** The members standing when the battle started, or not dead when this browser first looked. */
+function useMemberRows(): number {
   const feed = useFeed();
   const tableId = useTableId();
   const party = useParty();

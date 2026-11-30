@@ -1,20 +1,41 @@
 import { emptyContext } from '@bxvtt/shared/text';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import bell from '../../../../../../adventures/the-drowned-bell.json';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
-import { renderWithTable } from '@/app/testing/renderWithTable';
+import { renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { asAdventure, findArea, playRecord, type Adventure } from '../model/adventure';
+import { commandResult, refereeApi } from '../testing/helpers';
 import { AreaDetails } from './AreaDetails';
 
 const adventure = asAdventure(bell.payload as unknown as Record<string, unknown>) as Adventure;
 
 /** The area key for one area of The Drowned Bell, as the referee reads it at the start of the game. */
-function renderArea(areaId: string) {
+function renderArea(
+  areaId: string,
+  options: {
+    api?: FakeApi;
+    traps?: Partial<Record<'found' | 'sprung' | 'removed' | 'unnoticed', string[]>>;
+  } = {},
+) {
   const found = findArea(adventure, areaId);
-  const referee = fixtureSnapshot('exploring', 'referee').game?.referee;
+  const snapshot = fixtureSnapshot('exploring', 'referee');
+  const referee = snapshot.game?.referee;
+  // The fixture predates the command, which the engine offers a referee in every mode.
+  if (!snapshot.game?.commands.some((c) => c.command_type === 'set_trap_state'))
+    snapshot.game?.commands.push({
+      command_type: 'set_trap_state',
+      kind: 'referee',
+      class: 'referee',
+      member_field: null,
+    });
   if (!found || !referee) throw new Error('The fixture lacks the area or the referee state.');
-  renderWithTable(
+  const { found: foundTraps, sprung, removed, unnoticed } = options.traps ?? {};
+  referee.dungeon_state.found_traps = foundTraps ?? [];
+  referee.dungeon_state.sprung_traps = sprung ?? [];
+  referee.dungeon_state.removed_traps = removed ?? [];
+  referee.dungeon_state.unnoticed_traps = unnoticed ?? [];
+  return renderWithTable(
     <AreaDetails
       adventure={adventure}
       dungeonId={found.dungeon.id}
@@ -23,7 +44,7 @@ function renderArea(areaId: string) {
       record={playRecord(referee)}
       ctx={emptyContext()}
     />,
-    { snapshot: fixtureSnapshot('exploring', 'referee') },
+    { snapshot, api: options.api },
   );
 }
 
@@ -45,5 +66,102 @@ describe('a feature in the area key', () => {
     renderArea('gatehouse_stair');
     expect(screen.getByText(/The statue is Saint Corvane/)).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Referee notes' })).toBeNull();
+  });
+});
+
+describe('the referee’s control for a trap’s state', () => {
+  const scriptorium = 'priory:1:scriptorium';
+
+  it('sends the state the referee chooses for a room trap, and shows what the engine did', async () => {
+    const api = refereeApi();
+    const snapshot = fixtureSnapshot('exploring', 'referee');
+    api.sendCommand.mockResolvedValue(
+      commandResult(snapshot, {
+        events: [
+          {
+            event_type: 'trap_state_set',
+            visibility: 'referee',
+            trap_ref: scriptorium,
+            kind: 'room',
+            state: 'disarmed',
+            previous_state: 'armed',
+          } as never,
+        ],
+      }),
+    );
+    const { user } = renderArea('scriptorium', { api });
+    const control = screen.getByRole('radiogroup', { name: 'Room trap state' });
+    expect(within(control).getByRole('radio', { name: 'Armed' })).toBeChecked();
+    await user.click(within(control).getByRole('radio', { name: 'Disarmed' }));
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
+    expect(api.sendCommand).toHaveBeenCalledWith(
+      expect.any(String),
+      {
+        command_type: 'set_trap_state',
+        dungeon_id: 'priory',
+        level_number: 1,
+        area_id: 'scriptorium',
+        state: 'disarmed',
+      },
+      expect.any(Number),
+    );
+    expect(await screen.findByText(/The referee disarms the trap/)).toBeInTheDocument();
+  });
+
+  it('names a treasure trap by its cache', async () => {
+    const api = refereeApi();
+    api.sendCommand.mockResolvedValue(commandResult(fixtureSnapshot('exploring', 'referee')));
+    const { user } = renderArea('wardens_cell', { api });
+    const control = screen.getByRole('radiogroup', { name: 'Treasure trap state' });
+    await user.click(within(control).getByRole('radio', { name: 'Sprung' }));
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
+    expect(api.sendCommand).toHaveBeenCalledWith(
+      expect.any(String),
+      {
+        command_type: 'set_trap_state',
+        dungeon_id: 'priory',
+        level_number: 1,
+        feature_id: 'iron_chest',
+        state: 'sprung',
+      },
+      expect.any(Number),
+    );
+  });
+
+  it('shows bxapi’s refusal in the trap’s block', async () => {
+    const api = refereeApi();
+    api.sendCommand.mockResolvedValue(
+      commandResult(fixtureSnapshot('exploring', 'referee'), {
+        accepted: false,
+        rejections: [{ code: 'session.command.no_trap', params: {} }],
+      }),
+    );
+    const { user } = renderArea('scriptorium', { api });
+    await user.click(screen.getByRole('radio', { name: 'Sprung' }));
+    expect(await screen.findByText('That has no trap to change.')).toBeInTheDocument();
+  });
+
+  it('reads the engine’s record, and warns that arming makes the party forget a trap they know', () => {
+    renderArea('scriptorium', { traps: { found: [scriptorium], removed: [scriptorium] } });
+    const control = screen.getByRole('radiogroup', { name: 'Room trap state' });
+    expect(within(control).getByRole('radio', { name: 'Disarmed' })).toBeChecked();
+    expect(
+      within(screen.getByRole('radiogroup', { name: 'Room trap state' })).getAllByRole('radio'),
+    ).toHaveLength(3);
+    expect(screen.getByText('Arming it again makes the party forget they found it.')).toBeInTheDocument();
+  });
+
+  it('says Not found and skips the warning for a trap the party never met', () => {
+    renderArea('scriptorium', { traps: { removed: [scriptorium], unnoticed: [scriptorium] } });
+    const control = screen.getByRole('radiogroup', { name: 'Room trap state' });
+    expect(within(control).getByRole('radio', { name: 'Disarmed' })).toBeChecked();
+    expect(screen.getByText('Not found')).toBeInTheDocument();
+    expect(screen.queryByText(/forget they found it/)).toBeNull();
+  });
+
+  it('shows no warning while the trap is armed', () => {
+    renderArea('scriptorium', { traps: { found: [scriptorium] } });
+    expect(screen.getByText('Found')).toBeInTheDocument();
+    expect(screen.queryByText(/forget they found it/)).toBeNull();
   });
 });

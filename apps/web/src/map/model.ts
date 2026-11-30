@@ -81,7 +81,7 @@ export interface MapDoor {
    * The trap the party knows belongs to a room this door leads into, from `EdgeView.trap_state`. `null` when the party
    * knows of none, on a view from before osrlib 2.14.0, and on a referee's map, which marks the trap on the area.
    */
-  trap: 'found' | 'sprung' | null;
+  trap: 'found' | 'sprung' | 'removed' | null;
 }
 
 export interface MapEdge extends ParsedEdgeKey {
@@ -849,11 +849,11 @@ function describeContents(spec: FeatureSpec, name: ItemPhrase): string[] {
 }
 
 /**
- * The trap a player's map shows on a door, from `EdgeView.trap_state`. A door never shows `removed`, because no command
- * removes a room trap, and a view from before osrlib 2.14.0 has no field.
+ * The trap a player's map shows on a door, from `EdgeView.trap_state`: `removed` once a referee has disarmed it. A
+ * view from before osrlib 2.14.0 has no field.
  */
-export function doorTrapState(state: string | null | undefined): 'found' | 'sprung' | null {
-  return state === 'found' || state === 'sprung' ? state : null;
+export function doorTrapState(state: string | null | undefined): 'found' | 'sprung' | 'removed' | null {
+  return state === 'found' || state === 'sprung' || state === 'removed' ? state : null;
 }
 
 /** A short summary of a trap's effect, for the referee. */

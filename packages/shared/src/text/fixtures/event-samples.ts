@@ -88,6 +88,7 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
         reason: 'session.command.member_incapacitated',
       },
       'battle.melee.fizzled': { group_id: 'group-0001' },
+      'battle.missile.fizzled': { group_id: 'group-0001', item_id: 'dagger' },
       'magic.device.fizzled': { item_id: 'magic-item-0006', reason: 'battle.declaration.unknown_group' },
       'magic.potion.fizzled': {
         item_id: 'magic-item-0001',
@@ -103,8 +104,18 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
     base: { x: 1, y: 0, direction: 'east', character_id: null, narrative: null },
     codes: {
       'exploration.door.forced': { character_id: A },
+      'exploration.door.not_locked': { character_id: A },
       'exploration.door.stuck': { character_id: A },
       'exploration.door.unlocked': { character_id: B },
+    },
+  },
+  fallen_struck: {
+    base: {
+      character_id: A,
+      target_id: 'monster-0001',
+      group_id: 'group-0001',
+      item_id: 'dagger',
+      missile: false,
     },
   },
   effect_attached: {
@@ -205,6 +216,9 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
     base: { character_id: A, recipient_id: B, item_ids: ['rope'], coins_gp_value: 5, coins: { gp: 5 } },
   },
   items_left_behind: { base: { item_ids: ['chainmail'], coins_gp_value: 200, coins: { gp: 200 } } },
+  items_taken: {
+    base: { character_id: A, from_id: B, item_ids: ['tinder_box'], coins_gp_value: 0, coins: { gp: 0 } },
+  },
   items_removed: { base: { character_id: A, item_ids: ['rope'], coins_gp_value: 0, coins: { cp: 0 } } },
   journal_entry_added: { base: { text: 'The party found a rusted key.', rounds: 1200 } },
   level_drained: {
@@ -279,7 +293,14 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
       narrative: null,
     },
   },
+  party_columns_set: { base: { columns: 2 } },
+  party_line_moved: {
+    base: { feet: 10, advance_feet: { [A]: 0 }, group_distance_feet: { 'group-0001': 30 } },
+  },
   party_moved: { base: { x: 2, y: 0, facing: 'east', narrative: null } },
+  party_ranks_changed: {
+    base: { ranks: [[A], [B]], front_rank: [A], group_front_ranks: { 'group-0001': [A] } },
+  },
   party_reordered: { base: { order: [B, A] } },
   provisions: { base: { character_id: A, kind: 'food' } },
   pursuit: { base: { round: 2, gap_feet: 30 } },
@@ -320,6 +341,9 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
   trap: {
     base: { trap_ref: 'hollow:1:pit_room', character_id: A, direction: null },
     codes: { 'exploration.trap.found': { direction: 'east' } },
+  },
+  trap_state_set: {
+    base: { trap_ref: 'hollow:1:pit_room', kind: 'room', state: 'disarmed', previous_state: 'armed' },
   },
   treasure_sold: { base: { character_id: A, instance_ids: ['valuable-0001'], gp_value: 100 } },
   trigger_fired: { base: { trigger_id: 'alarm', narrative: null } },

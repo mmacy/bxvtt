@@ -59,6 +59,10 @@ export function playerView(fields: Partial<PlayerView> = {}): PlayerView {
     quests: [],
     encounter: null,
     search_rejections: {},
+    take_items_rejections: {},
+    party_columns: null,
+    party_columns_rejections: {},
+    rank_width: null,
     ...fields,
   };
 }
@@ -67,12 +71,21 @@ export function playerView(fields: Partial<PlayerView> = {}): PlayerView {
 export function exploredLevel(
   fields: Partial<ExploredLevelView> & Pick<ExploredLevelView, 'dungeon_id' | 'level_number'>,
 ): ExploredLevelView {
-  return { cells: [], edges: {}, areas: [], features: [], transitions: [], entrance: null, ...fields };
+  return {
+    cells: [],
+    edges: {},
+    areas: [],
+    features: [],
+    transitions: [],
+    entrance: null,
+    light: 'dark',
+    ...fields,
+  };
 }
 
 /** An entered area with no trap the party knows, with `fields` on top. */
 export function enteredArea(fields: Partial<EnteredAreaView> & Pick<EnteredAreaView, 'id'>): EnteredAreaView {
-  return { name: '', description: '', cells: [], trap_state: null, ...fields };
+  return { name: '', description: '', cells: [], handle: '', trap_state: null, ...fields };
 }
 
 /** A treasure cache of the player view that the party hasn't emptied and knows no trap on, with `fields` on top. */

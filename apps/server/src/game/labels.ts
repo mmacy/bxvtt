@@ -107,6 +107,20 @@ export function itemNames(
       }
     }
   }
+  // Since osrlib 2.17.0, an item event states the own name and the phrase of each named valuable it lists. A valuable
+  // is one thing, so its own name has no plural.
+  for (const event of events) {
+    const fields = event as unknown as Record<string, unknown>;
+    const phrases = stringRecord(fields.valuable_phrases);
+    for (const [id, name] of Object.entries(stringRecord(fields.valuable_names))) {
+      if (name.trim() === '') continue;
+      names.one.set(id, name);
+      names.many.delete(id);
+      const phrase = phrases[id];
+      if (phrase === undefined) names.phrases.delete(id);
+      else names.phrases.set(id, phrase);
+    }
+  }
   const plurals = view.item_names_plural ?? {};
   for (const [id, name] of Object.entries(view.item_names ?? {})) {
     if (names.one.has(id)) continue;

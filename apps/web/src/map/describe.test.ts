@@ -166,7 +166,7 @@ describe('gated ways', () => {
 });
 
 describe('a trapped door', () => {
-  const door = (trap: 'found' | 'sprung' | null) => ({
+  const door = (trap: 'found' | 'sprung' | 'removed' | null) => ({
     open: false,
     wedged: false,
     locked: true,
@@ -177,7 +177,7 @@ describe('a trapped door', () => {
     gated: null,
     trap,
   });
-  const describeDoor = (trap: 'found' | 'sprung' | null) =>
+  const describeDoor = (trap: 'found' | 'sprung' | 'removed' | null) =>
     describeTarget(
       {
         kind: 'edge',
@@ -197,6 +197,14 @@ describe('a trapped door', () => {
     expect(describeDoor('sprung')?.lines).toEqual([
       'Closed, locked.',
       'Trap sprung',
+      'To the north of the party.',
+    ]);
+  });
+
+  it('words a trap the referee disarmed as Trap disarmed', () => {
+    expect(describeDoor('removed')?.lines).toEqual([
+      'Closed, locked.',
+      'Trap disarmed',
       'To the north of the party.',
     ]);
   });

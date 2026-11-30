@@ -46,6 +46,7 @@ function playingBeat(beat: Beat): PlaybackView {
     playing: true,
     paused: true,
     canStepBack: false,
+    fresh: false,
     speed: 'normal',
     setSpeed: noop,
     togglePause: noop,

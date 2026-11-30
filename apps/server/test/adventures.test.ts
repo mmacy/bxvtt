@@ -125,7 +125,7 @@ describe('adventures, rules, and generators', () => {
     expect(barrow?.info).toMatchObject({
       description: 'A plundered barrow outside town, and the idol the temple wants back.',
       hooks: ["The temple pays 200 gp for the Jade Idol's return."],
-      town: { name: 'Threshold' },
+      town: { name: 'Startingdale' },
       dungeons: [{ id: 'barrow', name: 'The Barrow' }],
     });
     expect(forReferee.items.map((item) => item.id)).toEqual(['builtin-barrow', 'sample:crypt']);
@@ -152,7 +152,8 @@ describe('adventures, rules, and generators', () => {
     });
     expect(listing?.uploaded_by).toBeNull();
     const text = JSON.stringify(forPlayer);
-    for (const secret of ['plundered barrow', 'temple pays', 'Threshold']) expect(text).not.toContain(secret);
+    for (const secret of ['plundered barrow', 'temple pays', 'Startingdale'])
+      expect(text).not.toContain(secret);
     // The referee's answer is the whole list, whatever the game.
     const forReferee = await referee.client.listAdventures(tableId);
     expect(forReferee.items.map((item) => item.id)).toEqual(['builtin-barrow', 'sample:crypt']);

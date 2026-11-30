@@ -179,6 +179,170 @@ describe('a player sees only the outcome of a monster’s roll', () => {
     ]);
   });
 
+  it('names a defeated monster by the label of its group when no other name covers it', () => {
+    const defeat = {
+      event_type: 'monster_defeated',
+      code: 'battle.monster.defeated',
+      visibility: 'player',
+      monster_id: 'monster-0009',
+      template_id: 'doppelganger',
+      outcome: 'slain',
+      xp: 125,
+      family_id: 'goblin',
+      group_id: 'group-0001',
+    } as unknown as GameEvent;
+    const player = redactForPlayers([defeat], [''], memberTest([])).events;
+    // The engine's copy keeps what the players saw, and bxvtt's copy keeps it too.
+    expect(player[0]).toMatchObject({ family_id: 'goblin', group_id: 'group-0001' });
+    expect(player[0]).not.toHaveProperty('template_id');
+    expect(player[0]).not.toHaveProperty('xp');
+    expect(describeEvents(player, context())[0]?.text).toBe('The party defeats a goblin.');
+    // Once the group has left the view, the family says what the players saw.
+    expect(describeEvents(player, emptyContext())[0]?.text).toBe('The party defeats a goblin.');
+    // An event with neither, as an older engine wrote it, has nothing to name a creature that nobody named.
+    const bare = { ...player[0], family_id: null, group_id: null } as unknown as GameEvent;
+    expect(describeEvents([bare], emptyContext())[0]?.text).toBe('The party defeats a monster.');
+  });
+
+  describe('an initiative roll', () => {
+    const ctx = () => {
+      const c = context();
+      c.members['character-0002'] = { name: 'Brenna' };
+      return c;
+    };
+    const side = {
+      event_type: 'initiative_rolled',
+      code: 'combat.initiative.rolled',
+      visibility: 'player',
+      mode: 'side',
+      entries: [
+        { key: 'party', rolls: [2], modifier: 0, total: 2 },
+        { key: 'monsters', rolls: [4], modifier: 0, total: 4 },
+      ],
+      order: ['group-0001', 'character-0001'],
+    } as unknown as GameEvent;
+    const individual = {
+      event_type: 'initiative_rolled',
+      code: 'combat.initiative.rolled',
+      visibility: 'player',
+      mode: 'individual',
+      entries: [
+        { key: 'character-0002', rolls: [4, 5], modifier: 1, total: 5 },
+        { key: 'monster-0001', rolls: [5, 2], modifier: 0, total: 5 },
+        { key: 'character-0001', rolls: [3], modifier: 0, total: 3 },
+      ],
+      order: ['character-0002', 'monster-0001', 'character-0001'],
+    } as unknown as GameEvent;
+
+    it('leaves the monsters’ side’s roll out of side initiative for a player, and keeps the outcome', () => {
+      const player = redactForPlayers(
+        [side],
+        ['Initiative (side): party 2, monsters 4. Order: …'],
+        memberTest([]),
+      );
+      expect(player.events[0]).toEqual({
+        ...side,
+        entries: [{ key: 'party', rolls: [2], modifier: 0, total: 2 }, { key: 'monsters' }],
+      });
+      expect(player.messages[0]).toBe('Initiative (side): party 2. Order: group-0001, character-0001.');
+      expect(describeEvents(player.events, ctx())[0]).toMatchObject({
+        text: 'The monsters win initiative and act first.',
+        detail: 'Party rolled 2.',
+      });
+      expect(describeEvents([side], ctx())[0]?.detail).toBe('Party rolled 2. Monsters rolled 4.');
+    });
+
+    it('lists only the party’s rolls in a player’s individual initiative, with the order unchanged', () => {
+      const player = redactForPlayers([individual], [''], memberTest([]));
+      const [line] = describeEvents(player.events, ctx());
+      const [refereeLine] = describeEvents([individual], ctx());
+      expect(line?.text).toBe(refereeLine?.text);
+      // Brenna's roll-off was against the goblin, whose total was hers, so her roll-off roll is left out too.
+      expect(line?.detail).toBe('Brenna rolled 4 +1 = 5. Flarg rolled 3.');
+      expect(refereeLine?.detail).toBe(
+        'Brenna rolled 4 +1 = 5, then 5 in the roll-off. Goblin 1 rolled 5, then 2 in the roll-off. Flarg rolled 3.',
+      );
+    });
+
+    it('keeps only the party’s last roll when a player’s side initiative tied the monsters', () => {
+      // Both sides rolled 3 and rolled again, so the party's first roll is the monsters' first roll.
+      const tied = {
+        ...side,
+        entries: [
+          { key: 'party', rolls: [3, 5], modifier: 0, total: 5 },
+          { key: 'monsters', rolls: [3, 2], modifier: 0, total: 2 },
+        ],
+        order: ['character-0001', 'group-0001'],
+      } as unknown as GameEvent;
+      const player = redactForPlayers(
+        [tied],
+        ['Initiative (side): party 5, monsters 2. Order: …'],
+        memberTest([]),
+      );
+      expect(player.events[0]).toEqual({
+        ...tied,
+        entries: [{ key: 'party', rolls: [5], modifier: 0, total: 5 }, { key: 'monsters' }],
+      });
+      expect(player.messages[0]).toBe('Initiative (side): party 5. Order: character-0001, group-0001.');
+      expect(describeEvents(player.events, ctx())[0]?.detail).toBe('Party rolled 5.');
+      expect(describeEvents([tied], ctx())[0]?.detail).toBe(
+        'Party rolled 3, then 5. Monsters rolled 3, then 2.',
+      );
+      // A copy stored before the tie was redacted has no monsters' rolls left to show the tie, and is trimmed too.
+      const stored = {
+        ...tied,
+        entries: [{ key: 'party', rolls: [3, 5], modifier: 0, total: 5 }, { key: 'monsters' }],
+      } as unknown as GameEvent;
+      expect(redactForPlayers([stored], [''], memberTest([])).events[0]).toEqual(player.events[0]);
+    });
+
+    it('keeps a roll-off among members alone in a player’s individual initiative', () => {
+      const tiedMembers = [
+        { key: 'character-0002', rolls: [4, 5], modifier: 1, total: 5 },
+        { key: 'character-0001', rolls: [5, 2], modifier: 0, total: 5 },
+      ];
+      const members = {
+        ...individual,
+        entries: [...tiedMembers, { key: 'monster-0001', rolls: [3], modifier: 0, total: 3 }],
+        order: ['character-0002', 'character-0001', 'monster-0001'],
+      } as unknown as GameEvent;
+      const player = redactForPlayers([members], [''], memberTest([]));
+      expect(describeEvents(player.events, ctx())[0]?.detail).toBe(
+        'Brenna rolled 4 +1 = 5, then 5 in the roll-off. Flarg rolled 5, then 2 in the roll-off.',
+      );
+      // When a monster had the same total, the roll-off was against it too, and both members keep their first roll.
+      const three = {
+        ...members,
+        entries: [...tiedMembers, { key: 'monster-0001', rolls: [5, 1], modifier: 0, total: 5 }],
+      } as unknown as GameEvent;
+      expect(describeEvents(redactForPlayers([three], [''], memberTest([])).events, ctx())[0]?.detail).toBe(
+        'Brenna rolled 4 +1 = 5. Flarg rolled 5.',
+      );
+    });
+
+    it('trims a stored player’s copy of individual initiative whose monsters’ totals are already gone', () => {
+      // A copy redacted before the tie rule kept Brenna's roll-off, and no other member has her total.
+      const stored = {
+        ...individual,
+        entries: [
+          { key: 'character-0002', rolls: [4, 5], modifier: 1, total: 5 },
+          { key: 'monster-0001' },
+          { key: 'character-0001', rolls: [3], modifier: 0, total: 3 },
+        ],
+      } as unknown as GameEvent;
+      const player = redactForPlayers([stored], ['old line'], memberTest([]));
+      expect(describeEvents(player.events, ctx())[0]?.detail).toBe('Brenna rolled 4 +1 = 5. Flarg rolled 3.');
+      expect(player.messages[0]).toBe(
+        'Initiative (individual): character-0002 5, character-0001 3. Order: character-0002, monster-0001, character-0001.',
+      );
+    });
+
+    it('leaves an initiative roll with no monster entries as it is', () => {
+      const party = { ...side, entries: [{ key: 'party', rolls: [2], modifier: 0, total: 2 }] } as GameEvent;
+      expect(redactForPlayers([party], ['line'], memberTest([])).events[0]).toBe(party);
+    });
+  });
+
   describe('a turning attempt', () => {
     const turn = {
       event_type: 'undead_turned',
@@ -188,34 +352,101 @@ describe('a player sees only the outcome of a monster’s roll', () => {
       roll: 9,
       hd_pool: 4,
       types: [
-        { template_id: 'skeleton', column: '1', outcome: 'turn', threshold: 7 },
-        { template_id: 'ghoul', column: null, outcome: 'fail', threshold: null },
+        {
+          template_id: 'skeleton',
+          family_id: 'skeleton',
+          group_ids: ['group-0001'],
+          column: '1',
+          outcome: 'turn',
+          threshold: 7,
+        },
+        {
+          template_id: 'ghoul',
+          family_id: 'ghoul',
+          group_ids: ['group-0002'],
+          column: null,
+          outcome: 'fail',
+          threshold: null,
+        },
       ],
       affected_ids: [],
     } as unknown as GameEvent;
+    /** The view's groups, as the players saw them. */
+    const turningContext = () => {
+      const ctx = context();
+      ctx.groups['group-0001'] = { label: 'skeleton', labelPlural: 'skeletons', count: 2, size: 2 };
+      ctx.groups['group-0002'] = { label: 'ghoul', labelPlural: 'ghouls', count: 1, size: 1 };
+      return ctx;
+    };
 
-    it('leaves the turning table’s column and the roll needed out of every kind, and keeps the kind and its outcome', () => {
+    it('leaves the template, the turning table’s column, and the roll needed out of every kind, and keeps what the players saw and its outcome', () => {
       const player = redactForPlayers([turn], ['x'], memberTest([]));
       const kinds = (player.events[0] as unknown as { types: object[] }).types;
       for (const kind of kinds) {
+        expect(kind).not.toHaveProperty('template_id');
         expect(kind).not.toHaveProperty('column');
         expect(kind).not.toHaveProperty('threshold');
       }
-      expect(kinds[0]).toMatchObject({ template_id: 'skeleton', outcome: 'turn' });
+      expect(kinds[0]).toMatchObject({ family_id: 'skeleton', group_ids: ['group-0001'], outcome: 'turn' });
       expect(player.messages).toEqual([
         'character-0001 presents the holy symbol (rolled 9, 4 HD affected): the undead are turned.',
       ]);
       // The referee's copy is unchanged.
-      expect(turn).toMatchObject({ types: [{ column: '1', threshold: 7 }, { column: null }] });
+      expect(turn).toMatchObject({
+        types: [
+          { template_id: 'skeleton', column: '1', threshold: 7 },
+          { template_id: 'ghoul', column: null },
+        ],
+      });
     });
 
     it('reads the cleric’s roll and each outcome to a player, and the number needed to the referee', () => {
       const player = redactForPlayers([turn], ['x'], memberTest([]));
-      expect(describeEvents(player.events, context())[0]?.detail).toBe(
+      expect(describeEvents(player.events, turningContext())[0]?.detail).toBe(
         'Rolled 9 on 2d6. Affected up to 4 Hit Dice. Skeleton: turned; Ghoul: not turned.',
       );
-      expect(describeEvents([turn], context())[0]?.detail).toBe(
+      expect(describeEvents([turn], turningContext())[0]?.detail).toBe(
         'Rolled 9 on 2d6. Affected up to 4 Hit Dice. Skeleton: turned, needed 7; Ghoul: not turned.',
+      );
+    });
+
+    it('names a kind by the label the players saw for its group, even when the template is a disguise', () => {
+      const disguised = {
+        ...turn,
+        types: [
+          {
+            template_id: 'drowned_prior',
+            family_id: 'skeleton',
+            group_ids: ['group-0001'],
+            column: '1',
+            outcome: 'turn',
+            threshold: 7,
+          },
+        ],
+      } as unknown as GameEvent;
+      const player = redactForPlayers([disguised], ['x'], memberTest([]));
+      expect(describeEvents(player.events, turningContext())[0]?.detail).toBe(
+        'Rolled 9 on 2d6. Affected up to 4 Hit Dice. Skeleton: turned.',
+      );
+    });
+
+    it('falls back to the family, and for an event from an older engine to a built-in template', () => {
+      const types = (entry: Record<string, unknown>) =>
+        ({
+          ...turn,
+          types: [{ outcome: 'turn', column: null, threshold: null, ...entry }],
+        }) as unknown as GameEvent;
+      // The group has left the view, so the family says what the players saw.
+      expect(
+        describeEvents([types({ family_id: 'ghoul', group_ids: ['group-0009'] })], context())[0]?.detail,
+      ).toContain('Ghoul: turned');
+      // An event stored before osrlib 2.16.0 has only the template, and a built-in one names the kind.
+      expect(describeEvents([types({ template_id: 'skeleton' })], context())[0]?.detail).toContain(
+        'Skeleton: turned',
+      );
+      // A template of the adventure's own never names the kind.
+      expect(describeEvents([types({ template_id: 'drowned_prior' })], context())[0]?.detail).toContain(
+        'Undead: turned',
       );
     });
   });
@@ -281,10 +512,10 @@ describe('a player’s copy of a trap event', () => {
       direction: null,
       ...fields,
     }) as unknown as GameEvent;
-  const treasure = trap({ trap_ref: 'priory:1:iron_chest', feature_id: 'feature:3f2a' });
-  const room = trap({ trap_ref: 'hollow:1:pit_room', feature_id: null });
+  const treasure = trap({ trap_ref: 'priory:1:iron_chest', feature_id: 'feature:3f2a', area_handle: null });
+  const room = trap({ trap_ref: 'hollow:1:pit_room', feature_id: null, area_handle: 'area:7c1d' });
 
-  it('has no authored ID for a treasure trap, and keeps the room trap’s reference for its area’s name', () => {
+  it('has no authored ID for a treasure trap or a room trap, and keeps the handles that stand in for it', () => {
     const messages = [
       'A trap springs (priory:1:iron_chest) on character-0001!',
       'A trap springs (hollow:1:pit_room) on character-0001!',
@@ -292,10 +523,14 @@ describe('a player’s copy of a trap event', () => {
     const player = redactForPlayers([treasure, room], messages, memberTest([]));
     expect(player.events[0]).not.toHaveProperty('trap_ref');
     expect(player.events[0]).toHaveProperty('feature_id', 'feature:3f2a');
-    expect(player.messages[0]).toBe('A trap springs on character-0001!');
-    expect(player.events[1]).toBe(room);
-    expect(player.messages[1]).toBe(messages[1]);
+    expect(player.events[1]).not.toHaveProperty('trap_ref');
+    expect(player.events[1]).toHaveProperty('area_handle', 'area:7c1d');
+    expect(player.messages).toEqual([
+      'A trap springs on character-0001!',
+      'A trap springs on character-0001!',
+    ]);
     expect(treasure).toHaveProperty('trap_ref', 'priory:1:iron_chest');
+    expect(room).toHaveProperty('trap_ref', 'hollow:1:pit_room');
   });
 
   it('words each code without the reference', () => {
@@ -315,15 +550,23 @@ describe('a player’s copy of a trap event', () => {
     );
   });
 
-  it('reads the same for a player whether or not the reference is there, and names no area it does not know', () => {
+  it('names no area the view does not name, and names the room by its handle once the view does', () => {
     const lines = (events: GameEvent[]) =>
       describeEvents(events, context()).map((line) => [line.text, line.detail, line.refereeDetail]);
-    const player = redactForPlayers([treasure], [''], memberTest([])).events;
-    expect(lines(player)).toEqual([['A trap springs on Flarg.', undefined, undefined]]);
-    expect(lines([room])).toEqual([['A trap springs on Flarg.', undefined, undefined]]);
+    const [playerTreasure, playerRoom] = redactForPlayers([treasure, room], ['', ''], memberTest([])).events;
+    if (playerTreasure === undefined || playerRoom === undefined) throw new Error('no events');
+    expect(lines([playerTreasure])).toEqual([['A trap springs on Flarg.', undefined, undefined]]);
+    expect(lines([playerRoom])).toEqual([['A trap springs on Flarg.', undefined, undefined]]);
+    // The view lists the area under its handle, once the party has entered it.
     const named = context();
-    named.areas['hollow:1:pit_room'] = 'The sunken hall';
-    expect(describeEvents([room], named)[0]?.detail).toBe('Trap: The sunken hall.');
+    named.areas['area:7c1d'] = 'The sunken hall';
+    expect(describeEvents([playerRoom], named)[0]?.detail).toBe('Trap: The sunken hall.');
+    // The referee's copy and an event from before osrlib 2.16.0 name the area by the reference.
+    const old = trap({ trap_ref: 'hollow:1:pit_room', feature_id: null });
+    const byReference = context();
+    byReference.areas['hollow:1:pit_room'] = 'The sunken hall';
+    expect(describeEvents([room], byReference)[0]?.detail).toBe('Trap: The sunken hall.');
+    expect(describeEvents([old], byReference)[0]?.detail).toBe('Trap: The sunken hall.');
   });
 });
 
@@ -363,5 +606,64 @@ describe('the events of osrlib 2.15.0 that the party causes', () => {
     const redacted = redactForPlayers(events, lines, memberTest(['character-0001', 'character-0002']));
     expect(redacted.events).toEqual(events);
     expect(redacted.messages).toEqual(lines);
+  });
+});
+
+describe('a player’s copy of a search', () => {
+  const search = (code: string, fields: Record<string, unknown>) =>
+    ({
+      event_type: 'search_completed',
+      code,
+      visibility: 'player',
+      character_id: 'character-0001',
+      kind: 'room_traps',
+      feature_ids: [],
+      ...fields,
+    }) as unknown as GameEvent;
+  const found = search('exploration.search.found', {
+    found: ['room_trap:pit_room:north', 'secret_door:east', 'construction:rope_bridge'],
+    finds: [
+      { kind: 'room_trap', direction: 'north', area_handle: 'area:7c1d', feature_id: null },
+      { kind: 'secret_door', direction: 'east', area_handle: null, feature_id: null },
+      { kind: 'construction', direction: null, area_handle: null, feature_id: 'feature:91ab' },
+    ],
+  });
+  const nothing = search('exploration.search.nothing', { found: [], finds: [] });
+
+  it('has no list of authored IDs, and keeps the finds that stand in for it', () => {
+    const player = redactForPlayers([found, nothing], ['x', 'y'], memberTest([]));
+    for (const event of player.events) expect(event).not.toHaveProperty('found');
+    expect(player.events[0]).toHaveProperty('finds');
+    expect(player.messages).toEqual([
+      'character-0001 searches (room_traps) and finds: room_trap:north, secret_door:east, construction.',
+      'character-0001 searches (room_traps) and finds nothing.',
+    ]);
+    expect(found).toHaveProperty('found');
+  });
+
+  it('reads a find by its kind, its door, and the area the view names by handle', () => {
+    const player = redactForPlayers([found], ['x'], memberTest([])).events;
+    const text = (events: GameEvent[], ctx = context()) => describeEvents(events, ctx)[0]?.text;
+    expect(text(player)).toBe(
+      'Flarg searches for room traps and finds a trap beyond the north door, a secret door to the east, and a construction trick.',
+    );
+    const named = context();
+    named.areas['area:7c1d'] = 'The sunken hall';
+    expect(text(player, named)).toContain('a trap in the sunken hall beyond the north door');
+    // The referee's copy has both lists and reads the same, and an event stored before osrlib 2.16.0 has `found`.
+    const old = search('exploration.search.found', {
+      found: ['room_trap:pit_room:north', 'secret_door:east'],
+    });
+    named.areas.pit_room = 'The pit room';
+    expect(text([old], named)).toBe(
+      'Flarg searches for room traps and finds a trap in the pit room beyond the north door and a secret door to the east.',
+    );
+  });
+
+  it('says a search found something even when no list says what', () => {
+    const bare = search('exploration.search.found', {});
+    expect(describeEvents([bare], context())[0]?.text).toBe(
+      'Flarg searches for room traps and finds something.',
+    );
   });
 });

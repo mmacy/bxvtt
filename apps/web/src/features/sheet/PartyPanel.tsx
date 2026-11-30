@@ -41,6 +41,7 @@ import {
 import { PartySupplies } from '@/features/table/Supplies';
 import { isOverloaded } from '../town/overload';
 import { effectLabel, effectRemaining } from './actions';
+import { MarchingWidth } from './MarchingWidth';
 import { conditionTone } from './SheetSections';
 import { WaitingToJoin } from './WaitingToJoin';
 import styles from './party.module.css';
@@ -247,6 +248,7 @@ export function PartyPanel() {
       >
         Marching order
       </SectionLabel>
+      <MarchingWidth />
       {editing && (
         <p className={styles.hint}>
           Drag a character, or focus a handle and press the Up or Down arrow key. The front rank leads the

@@ -103,7 +103,7 @@ describe('Waiting to join, for a player', () => {
     } as never);
     const { user, store } = renderWithTable(<PartyPanel />, { snapshot, api });
     expect(
-      screen.getByText('You have no character in this game. Offer one and the referee can add it.'),
+      screen.getByText('You have no living character in this game. Offer one and the referee can add it.'),
     ).toBeInTheDocument();
     api.addToRoster.mockImplementation(() => {
       const table = {
@@ -144,6 +144,8 @@ describe('Waiting to join, for a player', () => {
       'aria-disabled',
       'true',
     );
+    // Nobody can add a character to a game that has ended, so the panel doesn't say the referee can.
+    expect(screen.queryByText(/Offer one and the referee can add it/)).not.toBeInTheDocument();
   });
 
   it("gives Withdraw to the owner alone, and no button to another player's offer", async () => {
@@ -191,7 +193,7 @@ describe('Waiting to join, while a battle plays back', () => {
   it('offers nothing to a player whose last member dies in the round that plays back', () => {
     killSamsMembers();
     expect(screen.queryByRole('button', { name: 'Offer a character' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/You have no character in this game/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/You have no living character in this game/)).not.toBeInTheDocument();
     act(() => useCombatStage.getState().setPlaying(false));
     expect(screen.getByRole('button', { name: 'Offer a character' })).toBeInTheDocument();
   });
@@ -380,7 +382,7 @@ describe('Left the party', () => {
     snapshot.table.roster.push(leftEntry(snapshot, snapshot.user?.id ?? ''));
     renderWithTable(<PartyPanel />, { snapshot });
     expect(screen.getByRole('button', { name: 'Withdraw Clarence' })).toBeInTheDocument();
-    expect(screen.queryByText(/You have no character in this game/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/You have no living character in this game/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Offer a character' })).toBeInTheDocument();
   });
 
@@ -390,7 +392,7 @@ describe('Left the party', () => {
     if (!ruth) throw new Error('The fixture needs Ruth.');
     snapshot.table.roster.push(waitingEntry(snapshot, ruth.user_id, 'Pip'));
     renderWithTable(<PartyPanel />, { snapshot });
-    expect(screen.getByText(/You have no character in this game/)).toBeInTheDocument();
+    expect(screen.getByText(/You have no living character in this game/)).toBeInTheDocument();
   });
 
   it('disables Add back in a battle with the reason, and keeps the refusal banner above the list', async () => {

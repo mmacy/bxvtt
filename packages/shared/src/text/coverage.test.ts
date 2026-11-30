@@ -12,7 +12,13 @@ import {
 } from './commands';
 import { emptyContext } from './context';
 import { BATTLE_ACTION_VALUES } from './labels';
-import { describeEvent, fallbackEventText, isKnownEventType } from './events';
+import {
+  SILENT_EVENT_TYPES,
+  describeEvent,
+  describeEvents,
+  fallbackEventText,
+  isKnownEventType,
+} from './events';
 import {
   ADJUSTMENT_MERGED_PARAMS,
   DECLARATION_CODES,
@@ -206,14 +212,30 @@ describe('event coverage', () => {
     expect(Object.keys(EVENT_SAMPLES).filter((type) => !eventTypes.includes(type))).toEqual([]);
   });
 
-  const cases = eventTypes.flatMap((type) =>
+  // The feed leaves a silent type out on purpose, so it has no wording to test.
+  const worded = eventTypes.filter((type) => !SILENT_EVENT_TYPES.has(type));
+  const cases = worded.flatMap((type) =>
     ((codes.events as Record<string, { codes: string[]; visibility: string }>)[type]?.codes ?? []).map(
       (code) => [type, code] as const,
     ),
   );
 
   it('covers the number of codes that osrlib defines', () => {
-    expect(cases.length).toBe(143);
+    const silent = [...SILENT_EVENT_TYPES].flatMap(
+      (type) => (codes.events as Record<string, { codes: string[] }>)[type]?.codes ?? [],
+    );
+    expect(cases.length + silent.length).toBe(151);
+  });
+
+  it('lists as silent only event types that osrlib defines, and writes no feed line for them', () => {
+    expect([...SILENT_EVENT_TYPES].filter((type) => !eventTypes.includes(type))).toEqual([]);
+    for (const type of SILENT_EVENT_TYPES) {
+      const code = (codes.events as Record<string, { codes: string[] }>)[type]?.codes[0] ?? '';
+      const event = { event_type: type, code, visibility: 'player', ...EVENT_SAMPLES[type]?.base };
+      expect(describeEvents([event], emptyContext(), { messages: ['bxapi says something.'] }), type).toEqual(
+        [],
+      );
+    }
   });
 
   it.each(cases)('%s / %s has its own wording', (type, code) => {
@@ -237,7 +259,7 @@ describe('event coverage', () => {
   });
 
   it('gives every code of one event type different wording', () => {
-    for (const type of eventTypes) {
+    for (const type of worded) {
       const codeList = (codes.events as Record<string, { codes: string[] }>)[type]?.codes ?? [];
       if (codeList.length < 2) continue;
       const sample = EVENT_SAMPLES[type];
@@ -308,7 +330,7 @@ describe('command coverage', () => {
   const commandTypes = Object.keys(mapping);
 
   it('covers every command in the OpenAPI document', () => {
-    expect(commandTypes.length).toBe(61);
+    expect(commandTypes.length).toBe(64);
     expect(commandTypes.filter((type) => !(type in COMMAND_INFO))).toEqual([]);
     expect(Object.keys(COMMAND_INFO).filter((type) => !commandTypes.includes(type))).toEqual([]);
   });
@@ -333,6 +355,7 @@ describe('command coverage', () => {
       'spawn_monsters',
       'spawn_npc_party',
       'set_door_state',
+      'set_trap_state',
       'place_party',
       'advance_time',
       'identify_item',

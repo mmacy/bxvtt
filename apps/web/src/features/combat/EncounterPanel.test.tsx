@@ -26,6 +26,21 @@ function stubRules(api: FakeApi) {
   });
 }
 
+/** A refusal of a turning, as `EncounterView.turn_undead_rejections` gives it. */
+const NOT_A_TURNER = [{ code: 'magic.turning.not_a_turner', params: { class: 'fighter' } }];
+
+/** Sets bxapi's answer for a turning by each member: the clerics named in `turners` can turn, and nobody else. */
+function turning(
+  game: GameState,
+  turners: Record<string, Array<{ code: string; params: Record<string, string> }>>,
+) {
+  const encounter = game.view.encounter;
+  if (!encounter) throw new Error('No encounter in the fixture.');
+  encounter.turn_undead_rejections = Object.fromEntries(
+    game.view.party.map((m) => [m.id, turners[m.id] ?? NOT_A_TURNER]),
+  );
+}
+
 function accepted(game: GameState): CommandResult {
   return {
     accepted: true,
@@ -135,10 +150,22 @@ describe('EncounterPanel', () => {
     expect(fight).toHaveAccessibleDescription('Only the caller can start a battle. Ruth is the caller.');
   });
 
+  it('leaves out turn undead when bxapi says nobody in the party turns undead', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('encounter', 'player');
+    turning(snapshot.game as GameState, {});
+    renderWithTable(<EncounterPanel />, { snapshot, api });
+    await screen.findByRole('button', { name: 'Fight' });
+    expect(screen.queryByRole('button', { name: 'Turn undead' })).not.toBeInTheDocument();
+  });
+
   it('offers turn undead only when a cleric can act, and explains it when no monster is undead', async () => {
     const api = createFakeApi();
     stubRules(api);
-    renderWithTable(<EncounterPanel />, { snapshot: fixtureSnapshot('encounter', 'player'), api });
+    const snapshot = fixtureSnapshot('encounter', 'player');
+    turning(snapshot.game as GameState, { 'character-0003': [] });
+    renderWithTable(<EncounterPanel />, { snapshot, api });
     expect(await screen.findByRole('button', { name: 'Turn undead' })).toHaveAttribute(
       'aria-disabled',
       'true',
@@ -157,10 +184,11 @@ describe('turn undead with two turners (#30)', () => {
     if (tamsin) tamsin.class_id = 'cleric';
     for (const seat of game.seats) if (seat.member_id === 'character-0004') seat.user_id = viewer;
     for (const group of game.view.encounter?.groups ?? []) group.categories = ['undead'];
+    turning(game, { 'character-0003': [], 'character-0004': [] });
     return snapshot;
   }
 
-  it('lets the player of the second cleric open the turners and pick their own', async () => {
+  it('turns undead with the one cleric the viewer plays, without asking who', async () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = twoClerics();
@@ -169,8 +197,6 @@ describe('turn undead with two turners (#30)', () => {
     const turn = await screen.findByRole('button', { name: 'Turn undead' });
     expect(turn).not.toHaveAttribute('aria-disabled', 'true');
     await user.click(turn);
-    expect(await screen.findByRole('option', { name: /Osric/ })).toHaveAttribute('aria-disabled', 'true');
-    await user.click(screen.getByRole('option', { name: /Tamsin/ }));
     expect(api.sendCommand).toHaveBeenCalledWith(
       expect.any(String),
       { command_type: 'turn_undead', character_id: 'character-0004' },
@@ -178,26 +204,44 @@ describe('turn undead with two turners (#30)', () => {
     );
   });
 
-  it('still lists a cleric who is asleep, and lets the command say why they cannot turn', async () => {
+  it('lets a viewer who plays both clerics choose who turns', async () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = twoClerics();
     const game = snapshot.game as GameState;
-    const encounter = game.view.encounter;
-    if (!encounter) throw new Error('No encounter in the fixture.');
-    // Tamsin sleeps, so she is not among the members who can act this round.
-    const tamsin = game.view.party.find((m) => m.id === 'character-0004');
-    if (tamsin) tamsin.conditions = ['asleep'];
-    encounter.declarers = encounter.declarers.filter((id) => id !== 'character-0004');
+    for (const seat of game.seats) if (seat.member_id === 'character-0003') seat.user_id = snapshot.user.id;
+    const turn = async () => {
+      await user.click(await screen.findByRole('button', { name: 'Turn undead' }));
+    };
     api.sendCommand.mockResolvedValue(accepted(game));
-    const { user } = renderWithTable(<EncounterPanel />, { snapshot, api });
-    await user.click(await screen.findByRole('button', { name: 'Turn undead' }));
+    const { user, unmount } = renderWithTable(<EncounterPanel />, { snapshot, api });
+    await turn();
     await user.click(await screen.findByRole('option', { name: /Tamsin/ }));
     expect(api.sendCommand).toHaveBeenCalledWith(
       expect.any(String),
       { command_type: 'turn_undead', character_id: 'character-0004' },
       expect.any(Number),
     );
+    unmount();
+  });
+
+  it('gives bxapi’s reason when no cleric can turn now, and never names a class', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = twoClerics();
+    const game = snapshot.game as GameState;
+    const asleep = [
+      { code: 'session.command.member_incapacitated', params: { character: 'character-0004' } },
+    ];
+    turning(game, {
+      'character-0003': asleep.map((r) => ({ ...r, params: { character: 'character-0003' } })),
+      'character-0004': asleep,
+    });
+    renderWithTable(<EncounterPanel />, { snapshot, api });
+    const turn = await screen.findByRole('button', { name: 'Turn undead' });
+    expect(turn).toHaveAttribute('aria-disabled', 'true');
+    expect(turn).toHaveAccessibleDescription(/Osric/);
+    expect(turn).not.toHaveAccessibleDescription(/cleric/i);
   });
 
   it('does not list a cleric who is dead', async () => {
@@ -781,6 +825,9 @@ describe('the chase names its pursuers', () => {
               visibility: 'player',
               group_id: 'group-0002',
               distance_feet: 70,
+              ranks: [],
+              front_rank: [],
+              group_front_ranks: {},
             },
           ],
           messages: ['The ogre is now 70 feet away.'],

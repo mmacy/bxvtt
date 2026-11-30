@@ -26,14 +26,15 @@ import {
   type PlaybackMemberState,
   type PlaybackSpeed,
 } from '@/app';
-import { learnMonsterGroups, snapshotBefore, useCombatMemory } from './memory';
+import { learnMonsterGroups, snapshotAt, snapshotBefore, useCombatMemory } from './memory';
 import {
   beatDuration,
   buildBeats,
   digestRound,
+  entryStates,
+  isBetweenRounds,
   monsterGroupsFromRound,
   trackFromView,
-  trackStates,
   type AnyEvent,
   type Beat,
   type MonsterGroupLookup,
@@ -66,6 +67,10 @@ export function useMonsterLookup(): MonsterGroupLookup {
   const ctx = useTextContext();
   return useMemo(() => {
     const exact = new Map<string, string>();
+    // The player view lists each group's monsters, the dead included.
+    for (const group of encounter?.groups ?? []) {
+      for (const monster of group.members ?? []) exact.set(monster.id, group.id);
+    }
     for (const group of referee?.encounter?.groups ?? []) {
       for (const monsterId of group.monster_ids) exact.set(monsterId, group.id);
     }
@@ -142,6 +147,12 @@ export interface PlaybackView {
   playing: boolean;
   /** Whether the beat on screen stays until the viewer moves on. */
   paused: boolean;
+  /**
+   * Whether a beat is on screen while an entry the viewer hasn't watched to the end is still on the tape: the first
+   * play of a round, including a step back inside it. A step back or a replay at rest, of entries already watched, is
+   * not fresh.
+   */
+  fresh: boolean;
   /** Whether a beat comes before the one on screen, or before rest, for stepping back. */
   canStepBack: boolean;
   /** The viewer's playback speed. */
@@ -229,8 +240,12 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
             };
         const events = entry.events as AnyEvent[];
         const before = snapshotBefore(tableId, entry.revision);
-        const pairs = new Map(monsterGroupsFromRound(events, declaredGroups(tableId)));
         const groups = before?.encounter?.groups ?? [];
+        // Where the view before the round listed each monster, and then what the round's events say.
+        const pairs = new Map([
+          ...groups.flatMap((g) => (g.members ?? []).map((m): [string, string] => [m.id, g.id])),
+          ...monsterGroupsFromRound(events, declaredGroups(tableId)),
+        ]);
         const local = (id: string) => {
           const known = pairs.get(id) ?? lookup(id);
           if (known) return known;
@@ -253,6 +268,9 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
               });
         const beats = built.length > 0 ? built : whole();
         const start = before ? trackFromView(before.encounter, before.party) : null;
+        // A command between rounds, such as a referee's spawn, states no ranks: every beat shows the view after it.
+        const betweenRounds = isBetweenRounds(events, before?.encounter ?? null);
+        const after = betweenRounds ? snapshotAt(tableId, entry.revision) : null;
         return {
           seq: entry.seq,
           revision: entry.revision,
@@ -260,7 +278,15 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
           events,
           beats,
           start,
-          states: start ? trackStates(start, beats, local) : [],
+          states: start
+            ? entryStates(
+                start,
+                beats,
+                local,
+                betweenRounds,
+                after ? trackFromView(after.encounter, after.party) : null,
+              )
+            : [],
           digest: digestRound(events, local),
           clockBefore:
             feed
@@ -332,6 +358,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
     last,
     playing: current !== null,
     paused: current !== null && state.paused,
+    fresh: current !== null && tape.some((entry) => entry.seq > state.done),
     canStepBack,
     speed,
     setSpeed,

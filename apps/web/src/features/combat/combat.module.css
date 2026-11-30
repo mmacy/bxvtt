@@ -7,8 +7,9 @@
   gap: var(--space-2);
   /* The strip inside answers to the board's own width, which a docked panel narrows as much as the screen does. */
   container-type: inline-size;
+  --board-max-height: calc(100vh - var(--topbar-height) - var(--actionbar-height) - var(--space-12));
   width: min(760px, 100%);
-  max-height: calc(100vh - var(--topbar-height) - var(--actionbar-height) - var(--space-12));
+  max-height: var(--board-max-height);
   padding: var(--space-3);
   border: var(--border-hair) solid var(--color-border-strong);
   border-radius: var(--radius-lg);
@@ -23,6 +24,22 @@
   align-items: center;
   gap: var(--space-2) var(--space-3);
   min-height: var(--control-sm);
+}
+
+/* The expanded board on a wide screen keeps its full height all battle, and the member list scrolls inside it. */
+.boardFixed {
+  height: var(--board-max-height);
+}
+
+/* When the list's room for three rows makes the board scroll as one (N-3), its header stays at the top, as on a
+   phone. The negative margin and the padding keep it where it was, and cover the board's padding as it scrolls. */
+.boardFixed > .boardHead {
+  position: sticky;
+  top: calc(-1 * var(--space-3));
+  z-index: 2;
+  margin-top: calc(-1 * var(--space-3));
+  padding-top: var(--space-3);
+  background: var(--color-surface-2);
 }
 
 /* On a phone the rows don't shrink at all. The board scrolls as one, so every row can be reached. */
@@ -701,6 +718,24 @@
 }
 
 /* bxapi's refusal of the saved choice, under the choice it names. */
+/* A control under a tile's description, outside its button, such as the menu of one creature to strike. */
+.tileFooter {
+  padding: 0 var(--space-2-5) var(--space-2);
+}
+
+/* On a phone the menu's trigger takes its own line, full width (spec 217, C-11). */
+@media (max-width: 639px) {
+  .creatureTrigger {
+    width: 100%;
+    min-height: var(--control-md);
+  }
+
+  /* Each member an area spell can centre on keeps the touch height (spec 217, C-21). */
+  .centreChip {
+    min-height: var(--control-md);
+  }
+}
+
 .tileRefusal {
   font-size: var(--text-sm);
   line-height: var(--leading-snug);

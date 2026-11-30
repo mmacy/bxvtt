@@ -6,7 +6,13 @@
  * judge whether an attack, a spell, or a touch reaches its target: bxapi's round preview judges each candidate at
  * each target, and each declaration once it's declared.
  */
-import type { BattleDeclaration, EncounterGroupView, EncounterView, MemberView } from '@bxvtt/shared/bxapi';
+import type {
+  BattleDeclaration,
+  EncounterGroupView,
+  EncounterView,
+  MemberView,
+  PlayerView,
+} from '@bxvtt/shared/bxapi';
 import type {
   DeclarationBody,
   DeclarationRefusal,
@@ -28,7 +34,7 @@ import {
   withArticle,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { toParamMap } from '@/app';
+import { spellUsages, toParamMap } from '@/app';
 
 // Inventory ----------------------------------------------------------------------------------------------------
 
@@ -409,7 +415,12 @@ function targetPhrase(ids: readonly string[], ctx: TextContext): string {
   return joinList([...members, ...monsters]);
 }
 
-function declaredItem(itemId: string | null | undefined, gear: MemberGear | null, ctx: TextContext): string {
+/** An item a declaration names, as a row reads it, such as "a flask of oil", or a magic item's own name. */
+export function declaredItem(
+  itemId: string | null | undefined,
+  gear: MemberGear | null,
+  ctx: TextContext,
+): string {
   if (!itemId) return 'an item';
   const carried = gear?.items.find((item) => item.id === itemId);
   if (carried?.magic) return carried.name;
@@ -441,6 +452,57 @@ export function attackLabel(
 }
 
 /**
+ * bxapi's refusals of a turning by a member, from `EncounterView.turn_undead_rejections`: an empty list when the
+ * session accepts it, the refusals otherwise, and `null` for a member who never turns undead, whose refusal is
+ * `magic.turning.not_a_turner`, or who has no entry (spec 217, C-22).
+ */
+export function turningRejections(
+  encounter: EncounterView | null,
+  memberId: string,
+): ReadonlyArray<{ code: string; params?: Record<string, unknown> | null }> | null {
+  const entry = encounter?.turn_undead_rejections?.[memberId];
+  if (entry === undefined || entry[0]?.code === 'magic.turning.not_a_turner') return null;
+  return entry;
+}
+
+/** The creatures the encounter lists as defeated, the ones a blow can name as fallen. */
+export function fallenCreatures(encounter: EncounterView | null): Set<string> {
+  return new Set(
+    (encounter?.groups ?? []).flatMap((g) =>
+      (g.members ?? []).filter((m) => m.status === 'defeated').map((m) => m.id),
+    ),
+  );
+}
+
+/** What a declaration's words depend on besides the declaration itself. */
+export interface DeclarationScene {
+  /** The creatures that are down, from {@link fallenCreatures}, so a blow at one reads as a blow at the fallen. */
+  fallen?: ReadonlySet<string>;
+  /** The player view, for whether a cast's usage is an area that centres on someone. */
+  view?: Pick<PlayerView, 'spell_modes' | 'reversed_spell_modes'> | null;
+  /** The declaring member, the centre of an area cast that names no one. */
+  memberId?: string;
+}
+
+/** Describes an attack at one creature (spec 217, C-7), such as "Strike the fallen Goblin 1 with a sword". */
+function creatureAttackLabel(
+  option: Pick<AttackOption, 'close' | 'weapon'>,
+  manner: AttackManner,
+  creature: string,
+  fallen: boolean,
+  backStab: boolean,
+): string {
+  if (!fallen) return attackLabel(option, manner, creature, backStab);
+  const weapon = option.weapon?.name;
+  const close = option.close ? 'Close in and ' : '';
+  if (manner === 'throw' && weapon)
+    return `${close ? 'Close in and throw' : 'Throw'} ${weapon} at the fallen ${creature}`;
+  if (manner === 'shoot' && weapon)
+    return `${close ? 'Close in and shoot' : 'Shoot'} at the fallen ${creature} with ${weapon}`;
+  return `${close ? 'Close in and strike' : 'Strike'} the fallen ${creature}${weapon ? ` with ${weapon}` : ''}`;
+}
+
+/**
  * Describes a declaration in a short phrase for the round's list, such as "Close in and attack the goblins".
  *
  * @param declaration - The declaration.
@@ -448,28 +510,54 @@ export function attackLabel(
  * @param gear - The declaring member's gear, to name items and weapons.
  * @param kind - For an attack, whether bxapi's preview judged it a melee or a missile attack, or `null` when no
  *   answer says. Without one, a weapon that is only a missile weapon shoots, and any other strikes.
+ * @param scene - Which creatures are down, and the view and the member for an area cast.
  */
 export function describeDeclaration(
   declaration: Partial<BattleDeclaration> | DeclarationBody,
   ctx: TextContext,
   gear: MemberGear | null = null,
   kind: 'melee' | 'missile' | null = null,
+  scene: DeclarationScene = {},
 ): string {
   const d = declaration as Partial<BattleDeclaration>;
   const group = d.target_group_id ? groupName(d.target_group_id, ctx) : null;
   const targets = d.targets ?? [];
+  const [creature] = targets;
+  const fallen = creature !== undefined && (scene.fallen?.has(creature) ?? false);
   let text: string;
   switch (d.action) {
     case 'attack': {
       const weapon = (d.weapon_id ? gear?.wielded.find((w) => w.id === d.weapon_id) : undefined) ?? null;
       const option = { close: d.move === 'close', weapon };
-      text = attackLabel(option, attackManner(option, kind), group ?? 'the monsters', d.back_stab === true);
+      const manner = attackManner(option, kind);
+      text =
+        creature !== undefined && targets.length === 1
+          ? creatureAttackLabel(option, manner, monsterName(creature, ctx), fallen, d.back_stab === true)
+          : attackLabel(option, manner, group ?? 'the monsters', d.back_stab === true);
       break;
     }
     case 'cast': {
       const spell = spellName(d.spell_id, ctx);
+      const name = d.reversed ? `reversed ${spell}` : spell;
+      const usage = d.spell_id
+        ? spellUsages(scene.view, d.spell_id, d.reversed === true).find((u) => u.key === d.spell_mode)
+        : undefined;
+      // An area cast with no group is centred on the member it names, or on the caster (spec 217, C-19).
+      const caster = d.character_id ?? scene.memberId;
+      const centre =
+        usage?.targeting === 'area' && !group
+          ? targets.length === 1 && creature?.startsWith('character-')
+            ? creature
+            : targets.length === 0
+              ? caster
+              : undefined
+          : undefined;
+      if (centre !== undefined) {
+        text = `Cast ${name} centred on ${memberName(centre, ctx)}`;
+        break;
+      }
       const at = targets.length > 0 ? targetPhrase(targets, ctx) : group;
-      text = `Cast ${d.reversed ? `reversed ${spell}` : spell}${at ? ` at ${at}` : ''}`;
+      text = `Cast ${name}${at ? ` at ${at}` : ''}`;
       break;
     }
     case 'move':
@@ -485,7 +573,11 @@ export function describeDeclaration(
       if (carried?.kind === 'potion') {
         text = targets[0] ? `Give ${memberName(targets[0], ctx)} ${item} to drink` : `Drink ${item}`;
       } else if (carried?.kind === 'splash') {
-        text = `Throw ${item} at ${group ?? 'the monsters'}`;
+        const at =
+          creature !== undefined && targets.length === 1
+            ? `${fallen ? 'the fallen ' : ''}${monsterName(creature, ctx)}`
+            : (group ?? 'the monsters');
+        text = `Throw ${item} at ${at}`;
       } else if (carried?.kind === 'scroll') {
         text = `Read ${item}`;
       } else if (group) {

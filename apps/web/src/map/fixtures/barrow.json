@@ -3,7 +3,7 @@
   "view": {
     "adventure_name": "The Barrow of the Forgotten King",
     "adventure_description": "A plundered barrow outside town, and the idol the temple wants back.",
-    "town_name": "Threshold",
+    "town_name": "Startingdale",
     "town_description": "A walled market town at the edge of the moors.",
     "town_services": ["equipment", "temple healing", "treasure buyers"],
     "town_healing_prices": {

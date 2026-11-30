@@ -215,7 +215,8 @@ export function stressLevel(
     areas,
     features: [],
     transitions,
-    wandering: { chance_in_six: 1, interval_turns: 2 },
+    wandering: { chance_in_six: 1, interval_turns: 2, enabled: true },
+    light: 'dark',
     entrance: center(first),
     guidance: '',
   };

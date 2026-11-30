@@ -32,8 +32,33 @@
   border-color: var(--color-focus);
 }
 
-.trigger:disabled {
+.trigger:disabled,
+.trigger[data-unavailable] {
   opacity: 0.5;
+}
+
+/* An unavailable select stays focusable so it can say why. The cursor says it won't open. */
+.trigger[data-unavailable] {
+  cursor: not-allowed;
+}
+
+.trigger[data-unavailable]:hover {
+  border-color: var(--color-border-input);
+}
+
+/* The fade would dim the focus ring too, so a focused unavailable select fades less. */
+.trigger[data-unavailable]:focus-visible {
+  opacity: 0.8;
+}
+
+/* A select waiting for its request stays focusable and dims a little. The cursor says it is working. */
+.trigger[data-loading] {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.trigger[data-loading]:hover {
+  border-color: var(--color-border-input);
 }
 
 /* Read-only: the value stays easy to read, and only the chevron says it can't open. */

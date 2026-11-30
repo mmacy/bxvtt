@@ -36,6 +36,47 @@ function placer({ ruth, table }: DungeonTable) {
     placeParty(ruth.client, table.id, { dungeon: PRIORY, level, x, y, facing });
 }
 
+/**
+ * Settles a guarded area for good, so its treasure is offered. osrlib 2.17.0 keeps a keyed group guarding its area's
+ * caches until the group is gone, and a party placed inside doesn't open the encounter. So the party steps in from
+ * outside, and the referee ends the encounter and resolves the area.
+ *
+ * @param setup - The table.
+ * @param from - The cell outside the area, the side the party faces, and the level.
+ * @param door - A closed door to open first, as the door between the party and the area.
+ */
+async function settleGuardedArea(
+  setup: DungeonTable,
+  from: { x: number; y: number; facing: 'north' | 'south' | 'east' | 'west'; level?: number },
+  door?: { x: number; y: number; direction: 'north' | 'south' | 'east' | 'west' },
+): Promise<void> {
+  const { ruth, sam, table } = setup;
+  const level = from.level ?? 1;
+  await placeParty(ruth.client, table.id, {
+    dungeon: PRIORY,
+    level,
+    x: from.x,
+    y: from.y,
+    facing: from.facing,
+  });
+  if (door)
+    await send(ruth.client, table.id, {
+      command_type: 'set_door_state',
+      dungeon_id: PRIORY,
+      level_number: level,
+      x: door.x,
+      y: door.y,
+      direction: door.direction,
+      open: true,
+    });
+  await send(sam.client, table.id, { command_type: 'move_party', direction: from.facing });
+  await send(ruth.client, table.id, {
+    command_type: 'end_encounter',
+    outcome: 'departed',
+    resolve_area: true,
+  });
+}
+
 /** Opens the feed tab and returns its lines. */
 async function feedLines(page: Page): Promise<string[]> {
   await page.getByRole('tab', { name: /^Feed/ }).click();
@@ -299,7 +340,9 @@ test.describe('exploration', () => {
     await openScene(sam.page);
 
     // The warden's iron chest is trapped, but the party hasn't found the trap, so the row doesn't say so.
+    await settleGuardedArea(setup, { x: 26, y: 15, facing: 'south' }, { x: 26, y: 16, direction: 'north' });
     await place(26, 17, 'east');
+    await openScene(sam.page);
     const take = scene.getByRole('button', { name: 'Take', exact: true });
     await expect(scene.getByText(/A heavy hasp holds the lid shut/)).toBeVisible();
     await expect(scene.getByText('Trapped', { exact: true })).toHaveCount(0);
@@ -397,7 +440,9 @@ test.describe('exploration', () => {
     await openScene(sam.page);
 
     // The sealed coffin in the founders' tomb, on level 2, holds the abbot's gold ring, whose default phrase would be "an abbot's".
+    await settleGuardedArea(setup, { x: 25, y: 3, facing: 'west', level: 2 });
     await placer(setup)(22, 3, 'east', 2);
+    await openScene(sam.page);
     await scene.getByRole('button', { name: 'Take', exact: true }).click();
     await expect(scene.getByRole('button', { name: 'Take', exact: true })).toHaveCount(0);
     const game = await sam.client.getGame(table.id);
@@ -683,5 +728,105 @@ test.describe('exploration', () => {
     for (const line of before.filter((text) => /Flarg lights a torch|is placed/.test(text))) {
       expect(after).toContain(line);
     }
+  });
+
+  test('lighting keeps trying until the torch catches, and the feed says how many strikes it took', async ({
+    crew,
+  }) => {
+    // With this seed, Flarg's tinder box needs three strikes. One command makes them all.
+    const { sam } = await dungeonTable(crew, { seed: 10 });
+    await lightTorch(sam.page);
+    const lines = await feedLines(sam.page);
+    expect(lines.filter((line) => /Flarg lights a torch/.test(line))).toEqual([
+      'Flarg lights a torch after 3 tries.',
+    ]);
+  });
+
+  test('a pick at a door with no lock tells the thief, and Pick lock leaves that door’s menu', async ({
+    crew,
+  }) => {
+    const setup = await dungeonTable(crew, { seed: 4 });
+    const { sam } = setup;
+    const scene = scenePanel(sam.page);
+    const door = scene.getByRole('button', { name: 'Door' });
+    await lightTorch(sam.page);
+    await openScene(sam.page);
+
+    // The scriptorium's west door has no lock, and the party doesn't know it yet.
+    await placer(setup)(9, 3, 'east');
+    await expect(scene.getByRole('heading', { name: 'Scriptorium' })).toBeVisible();
+    await expect.poll(() => menuEntries(door)).toContain('Pick lock: Tinks');
+    await pickFromMenu(door, 'Pick lock: Tinks');
+    const lines = await feedLines(sam.page);
+    expect(lines).toContain("Tinks finds that the door to the west isn't locked.");
+    // The pick didn't fail, so the door doesn't say Tinks couldn't do it, and the menu follows bxapi's answer.
+    await expect(scene.getByText(/couldn't pick the lock/)).toHaveCount(0);
+    await expect
+      .poll(async () => (await menuEntries(door)).filter((entry) => entry.startsWith('Pick lock')))
+      .toEqual([]);
+    expect(await menuEntries(door)).toContain('Open door');
+  });
+
+  test('a trap the referee disarms reads as disarmed, a trap armed again is forgotten, and a player gets no line', async ({
+    crew,
+  }) => {
+    const setup = await dungeonTable(crew, { seed: 4 });
+    const { sam, ruth, table } = setup;
+    const scene = scenePanel(sam.page);
+    await lightTorch(sam.page);
+    await openScene(sam.page);
+
+    // With this seed, Flarg's first search of the scriptorium finds its trap.
+    await placer(setup)(9, 3, 'east');
+    await send(sam.client, table.id, {
+      command_type: 'search',
+      character_id: 'character-0001',
+      kind: 'room_traps',
+    });
+    const header = scene.getByRole('heading', { name: 'Scriptorium' }).locator('xpath=ancestor::header');
+    await expect(header.getByText('Trapped', { exact: true })).toBeVisible();
+    const before = await feedLines(sam.page);
+
+    const trap = (state: 'armed' | 'disarmed') =>
+      send(ruth.client, table.id, {
+        command_type: 'set_trap_state',
+        dungeon_id: PRIORY,
+        level_number: 1,
+        area_id: 'scriptorium',
+        state,
+      });
+    await trap('disarmed');
+    await expect(header.getByText('Trap disarmed', { exact: true })).toBeVisible();
+    await expect(header.getByText('Trapped', { exact: true })).toHaveCount(0);
+    await sam.page.screenshot({ path: `${SCREENS_DIR}/explore-trap-disarmed.png` });
+
+    await trap('armed');
+    await expect(header.getByText(/^Trap/)).toHaveCount(0);
+    // The engine sends a player no event for either change, so the feed has nothing new.
+    expect(await feedLines(sam.page)).toEqual(before);
+  });
+
+  test('a party that evades a keyed encounter stands where it came from, and its treasure isn’t offered', async ({
+    crew,
+  }) => {
+    const setup = await dungeonTable(crew, { seed: 14 });
+    const { sam, table } = setup;
+    const scene = scenePanel(sam.page);
+    await openScene(sam.page);
+
+    // The drain warren's kobolds guard a hoard. Stepping into the warren opens the encounter on its first cell.
+    await placer(setup)(23, 2, 'east');
+    await send(sam.client, table.id, { command_type: 'move_party', direction: 'east' });
+    await expectPartyAt(sam.page, 24, 2);
+    await expect(sam.page.getByRole('banner').getByText('Encounter')).toBeVisible();
+
+    await send(sam.client, table.id, { command_type: 'evade' });
+    // The engine's last event moves the party back to the cell it stepped in from, and the map follows it.
+    await expectPartyAt(sam.page, 23, 2);
+    await expect(sam.page.getByRole('banner').getByText('Exploring')).toBeVisible();
+    await expect(scene.getByRole('heading', { name: 'Drain warren' })).toHaveCount(0);
+    await expect(scene.getByRole('button', { name: 'Take', exact: true })).toHaveCount(0);
+    await expect(partyActions(sam.page).getByRole('button', { name: /^Treasure/ })).toHaveCount(0);
+    await sam.page.screenshot({ path: `${SCREENS_DIR}/explore-evaded-keyed.png` });
   });
 });

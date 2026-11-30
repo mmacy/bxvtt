@@ -140,6 +140,13 @@ describe('previewing the declarations of a battle round', () => {
     expect(state.refusals).toEqual([]);
     expect(state.projection?.advance_feet['character-0002']).toBe(25);
     expect(state.projection?.front_rank[group()]).toEqual(['character-0002']);
+    // The preview's ranks pass through, so the board can stand each planned portrait in its rank (spec 217, K-12).
+    expect(state.projection?.ranks?.[0]).toContain('character-0002');
+    expect(state.projection?.ranks?.flat().sort()).toEqual([
+      'character-0001',
+      'character-0002',
+      'character-0003',
+    ]);
     // Brenna's close puts Tess behind the front rank, so the preview offers her a hide that the encounter view
     // doesn't list yet.
     expect(state.projection?.can_hide).toEqual(['character-0001']);
@@ -213,6 +220,17 @@ describe('previewing the declarations of a battle round', () => {
       },
     ]);
     expect(judged.judgements[0]?.rejections[group()]).toBeDefined();
+    // Still true on osrlib 2.17.0: the judgement of Brenna's hold names no rejection, though the plan with it refuses
+    // Tess's hide. The check below asks the plan.
+    const held = await alice.client.previewCandidates(tableId, [
+      {
+        member_id: 'character-0002',
+        declaration: { action: 'hold' },
+        target_field: 'target_group_id',
+        target_ids: [group()],
+      },
+    ]);
+    expect(held.judgements[0]?.rejections[group()]).toEqual([]);
     const hold = await alice.client.checkDeclaration(tableId, 'character-0002', { action: 'hold' });
     // Only another member's declaration fails, so the check names no reason of the hold's own.
     expect(hold).toEqual({ revision: game.revision, accepted: false, unavailable: false, rejections: [] });

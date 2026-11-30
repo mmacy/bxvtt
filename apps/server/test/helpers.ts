@@ -3,8 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { BxvttClient, TableConnection } from '@bxvtt/shared/client';
-import type { CharacterChoices, GameState, ServerMessage, StoredCharacter } from '@bxvtt/shared/protocol';
-import { RefereeTableDetail } from '@bxvtt/shared/protocol';
+import type {
+  CharacterChoices,
+  GameEvent,
+  GameState,
+  ServerMessage,
+  StoredCharacter,
+} from '@bxvtt/shared/protocol';
+import { RefereeTableDetail, memberTest, redactEvent } from '@bxvtt/shared/protocol';
 import { createServer } from '../src/app';
 import type { Server } from '../src/app';
 import type { Config } from '../src/config';
@@ -291,6 +297,21 @@ export const REFEREE_MARKERS = [
   'reaction_rolled',
 ];
 
+/** The player-visibility events that carry a `monster_ids` list of their own (osrlib 2.17.0), the creatures that split off. */
+const EVENTS_WITH_MONSTER_IDS = new Set(['monster_fled', 'monsters_left_behind']);
+
+/**
+ * Whether the text at an index sits inside one of the events that list `monster_ids`. The marker `"monster_ids"` finds
+ * a referee view's encounter group, whose player view has `members`, so a player's own event with the same key isn't it.
+ */
+function inEventWithMonsterIds(text: string, index: number): boolean {
+  const before = text.slice(0, index);
+  const at = before.lastIndexOf('"event_type":"');
+  if (at < 0) return false;
+  const type = /^"event_type":"([^"]*)"/.exec(before.slice(at))?.[1];
+  return type !== undefined && EVENTS_WITH_MONSTER_IDS.has(type);
+}
+
 /**
  * Finds referee-only data in what a player received.
  *
@@ -302,7 +323,10 @@ export function findRefereeData(texts: string[], extraMarkers: string[] = []): s
   const found: string[] = [];
   for (const text of texts) {
     for (const marker of [...REFEREE_MARKERS, ...extraMarkers]) {
-      const index = text.indexOf(marker);
+      let index = text.indexOf(marker);
+      while (index >= 0 && marker === '"monster_ids"' && inEventWithMonsterIds(text, index)) {
+        index = text.indexOf(marker, index + marker.length);
+      }
       if (index >= 0) found.push(`${marker}: …${text.slice(Math.max(0, index - 80), index + 80)}…`);
     }
     if (/"referee":\{/.test(text)) found.push('"referee":{ (a referee state)');
@@ -465,4 +489,119 @@ export function recordBxapi(server: TestServer): {
       bxapi.request = original;
     },
   };
+}
+
+/** One field of an event, found where a player's copy from bxvtt and the engine's copy disagree with the referee's. */
+export interface CopyProblem {
+  /** The event type and the path of the field, such as `trap.trap_ref`. */
+  path: string;
+  /** What is wrong. */
+  problem: 'gains' | 'loses';
+  detail: string;
+}
+
+/** The event types for which bxvtt removes a number that the engine keeps, so a missing field there is no loss. */
+const REMOVES_OWN_NUMBERS = new Set([
+  'attack_rolled',
+  'saving_throw_rolled',
+  'level_drained',
+  'damage_dealt',
+  'initiative_rolled',
+]);
+
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Walks an event as the referee, the engine's player copy, and bxvtt's player copy hold it, and records where bxvtt's
+ * copy keeps what the engine withholds (a "gain") and where it drops what the engine keeps (a "loss").
+ */
+function walkCopies(
+  type: string,
+  path: string,
+  referee: unknown,
+  engine: unknown,
+  mine: unknown,
+  out: CopyProblem[],
+): void {
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (isRecord(referee) && isRecord(engine)) {
+    for (const key of Object.keys(referee)) {
+      const mineValue = isRecord(mine) ? mine[key] : undefined;
+      const present = isRecord(mine) && key in mine;
+      if (isRecord(referee[key]) || (Array.isArray(referee[key]) && referee[key].every(isRecord))) {
+        walkCopies(type, `${path}.${key}`, referee[key], engine[key], present ? mineValue : undefined, out);
+        continue;
+      }
+      if (!same(referee[key], engine[key])) {
+        // The engine withheld or changed this field. bxvtt's copy may omit it, or hold the engine's value.
+        if (present && !same(mineValue, engine[key]))
+          out.push({
+            path: `${path}.${key}`,
+            problem: 'gains',
+            detail: `bxvtt keeps ${JSON.stringify(mineValue)}, the engine's copy has ${JSON.stringify(engine[key])}`,
+          });
+      } else if (!present && !REMOVES_OWN_NUMBERS.has(type)) {
+        out.push({
+          path: `${path}.${key}`,
+          problem: 'loses',
+          detail: `the engine keeps ${JSON.stringify(engine[key])}`,
+        });
+      }
+    }
+    return;
+  }
+  if (Array.isArray(referee) && Array.isArray(engine)) {
+    referee.forEach((entry, index) =>
+      walkCopies(
+        type,
+        `${path}[${index}]`,
+        entry,
+        engine[index],
+        Array.isArray(mine) ? mine[index] : undefined,
+        out,
+      ),
+    );
+  }
+}
+
+/**
+ * Compares a game's player events as bxvtt makes them with the copies the engine makes of the same events. It reads
+ * the session's events from bxapi at referee visibility and at player visibility, makes bxvtt's copy of each
+ * player-visible event with `redactEvent`, and reports every field where bxvtt's copy keeps what the engine's copy
+ * blanks, and every field the engine's copy keeps that bxvtt's copy lacks, apart from the numbers bxvtt removes
+ * itself (a monster's roll).
+ *
+ * @param server - The test server.
+ * @param sessionId - The game's bxapi session ID.
+ * @param members - The IDs of the party's members.
+ * @returns The number of events checked, their types, and the problems found.
+ */
+export async function comparePlayerCopies(
+  server: TestServer,
+  sessionId: string,
+  members: readonly string[],
+): Promise<{ checked: number; types: string[]; problems: CopyProblem[] }> {
+  const bxapi = server.server.ctx.bxapi;
+  const page = (visibility: 'player' | 'referee') =>
+    bxapi.get<{ events: Array<Record<string, unknown>> }>(
+      `/v1/sessions/${encodeURIComponent(sessionId)}/events`,
+      { visibility, limit: 500, after: 0 },
+    );
+  const referee = (await page('referee')).events.filter((event) => event.visibility === 'player');
+  const engine = (await page('player')).events;
+  if (engine.length !== referee.length)
+    throw new Error(
+      `The engine's player events (${engine.length}) differ in number from the referee's player events (${referee.length}).`,
+    );
+  const isMember = memberTest(members);
+  const problems: CopyProblem[] = [];
+  const types = new Set<string>();
+  referee.forEach((event, index) => {
+    const type = String(event.event_type);
+    types.add(type);
+    const mine = redactEvent(event as unknown as GameEvent, isMember);
+    walkCopies(type, type, event, engine[index], mine, problems);
+  });
+  return { checked: referee.length, types: [...types].sort(), problems };
 }

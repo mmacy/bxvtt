@@ -51,7 +51,7 @@ const party = {
     { id: 'character-0004', name: 'Ilsa', class_id: 'magic_user', level: 1 },
   ],
   encounter: { groups: [{ id: 'group-0001', label: 'goblin', label_plural: 'goblins', count: 3 }] },
-  town_name: 'Threshold',
+  town_name: 'Startingdale',
   item_names: { 'valuable-0001': 'gem' },
   item_names_plural: { 'valuable-0001': 'gems' },
   valuable_names: { 'valuable-0001': 'Ruby' },
@@ -67,7 +67,7 @@ const refCtx = extendContextWithReferee(ctx, {
   ],
   npcs: [{ id: 'npc-0001', name: 'Aldric', class_id: 'fighter', level: 2 }],
   adventure: {
-    town: { name: 'Threshold' },
+    town: { name: 'Startingdale' },
     dungeons: [
       {
         id: 'barrow',
@@ -804,7 +804,7 @@ describe('events', () => {
       level_number: null,
       dungeon_id: null,
     };
-    expect(describeEvent(town, ctx).text).toBe('The party arrives in Threshold.');
+    expect(describeEvent(town, ctx).text).toBe('The party arrives in Startingdale.');
   });
 
   it('collapses a run of empty wandering checks into one line', () => {
@@ -981,7 +981,7 @@ describe('contexts', () => {
     expect(ctx.groups['group-0001']).toEqual({ label: 'goblin', labelPlural: 'goblins', count: 3, size: 3 });
     expect(ctx.items['magic-item-0001']).toBe('potion');
     expect(ctx.items['valuable-0001']).toBe('ruby');
-    expect(ctx.townName).toBe('Threshold');
+    expect(ctx.townName).toBe('Startingdale');
   });
 
   it('keeps names from earlier views when a new view adds more', () => {
@@ -1153,6 +1153,60 @@ describe('trap events', () => {
     );
     expect(found('room_trap:lich_crypt')).toMatch(/finds a trap\.?$/);
   });
+
+  it('writes one line for a trap a search found, the search’s (D-11)', () => {
+    const named = emptyContext();
+    named.members['character-0001'] = { name: 'Flarg' };
+    named.areas['area:3'] = 'Scriptorium';
+    const trap = {
+      event_type: 'trap',
+      code: 'exploration.trap.found',
+      visibility: 'player',
+      character_id: 'character-0001',
+      area_handle: 'area:3',
+    };
+    const search = {
+      event_type: 'search_completed',
+      code: 'exploration.search.found',
+      visibility: 'player',
+      character_id: 'character-0001',
+      kind: 'room_traps',
+      finds: [{ kind: 'room_trap', area_handle: 'area:3' }],
+    };
+    const texts = (events: Record<string, unknown>[]) =>
+      describeEvents(events as never, named).map((line) => line.text);
+    expect(texts([trap, search])).toEqual([
+      'Flarg searches for room traps and finds a trap in the scriptorium.',
+    ]);
+    // A referee's copy stored before osrlib 2.16.0 names the trap by its reference.
+    expect(
+      texts([
+        { ...trap, area_handle: undefined, trap_ref: 'priory:1:scriptorium' },
+        { ...search, finds: undefined, found: ['room_trap:scriptorium'] },
+      ]),
+    ).toHaveLength(1);
+    // A trap found through a door has the door's direction after the area ID.
+    expect(
+      texts([
+        { ...trap, area_handle: undefined, trap_ref: 'priory:1:scriptorium', direction: 'north' },
+        { ...search, finds: undefined, found: ['room_trap:scriptorium:north'] },
+      ]),
+    ).toHaveLength(1);
+    // An area whose ID only begins with the trap's area ID is another area.
+    expect(
+      texts([
+        { ...trap, area_handle: undefined, trap_ref: 'priory:1:scriptorium' },
+        { ...search, finds: undefined, found: ['room_trap:scriptorium_annex'] },
+      ]),
+    ).toHaveLength(2);
+    // A trap that no search in the entry names, such as one a thief finds on a treasure, keeps its line.
+    expect(texts([{ ...trap, area_handle: null, feature_id: 'feature:abc' }])).toEqual([
+      'Flarg finds a trap.',
+    ]);
+    expect(texts([trap, { ...search, finds: [{ kind: 'room_trap', area_handle: 'area:9' }] }])).toHaveLength(
+      2,
+    );
+  });
 });
 
 describe('the event fields of osrlib 2.12, and the events stored before them', () => {
@@ -1182,7 +1236,7 @@ describe('the event fields of osrlib 2.12, and the events stored before them', (
       'The party arrives in Oakhollow.',
     );
     expect(line(entered({ location_kind: 'town', location_id: 'town' }))).toBe(
-      'The party arrives in Threshold.',
+      'The party arrives in Startingdale.',
     );
     expect(
       line(
@@ -1409,5 +1463,298 @@ describe('a move refused for the load, and the coin and treasure lines (osrlib 2
       });
     expect(judged(true)).toBe('Tomas is now carrying a significant amount of treasure.');
     expect(judged(false)).toBe('Tomas is no longer carrying a significant amount of treasure.');
+  });
+});
+
+describe('the refusals, commands, and events of osrlib 2.16.0 and 2.17.0', () => {
+  const event = (fields: Record<string, unknown>) => ({ visibility: 'player', ...fields }) as never;
+
+  it('words a refusal of a blow at a creature that is not a fallen one of the group', () => {
+    const unknown = (params: Record<string, string | number>, context = ctx) =>
+      rej('battle.declaration.unknown_target', { character: 'character-0001', ...params }, context);
+    expect(unknown({ reason: 'count', supplied: 2 })).toBe('Brenna can single out only one creature.');
+    expect(unknown({ reason: 'back_stab', target: 'monster-0001' })).toBe(
+      "Brenna can't back-stab a fallen creature.",
+    );
+    expect(unknown({ reason: 'not_fallen', target: 'monster-0001' }, refCtx)).toBe(
+      "A goblin is still standing, so Brenna can't single it out.",
+    );
+    expect(unknown({ reason: 'not_in_group', target: 'character-0002' })).toBe(
+      "That creature isn't with the group Brenna is attacking.",
+    );
+    expect(rej('battle.declaration.unknown_target', { reason: 'elsewhere' })).toBe(
+      "That creature can't be struck.",
+    );
+  });
+
+  it('words the refusals of a spell around its caster, of a marching width, and of a take', () => {
+    expect(
+      rej('battle.declaration.area_around_caster', { character: 'character-0004', target: 'character-0001' }),
+    ).toBe('Ilsa can centre this spell only on themself.');
+    expect(rej('battle.declaration.area_around_caster', { target: 'character-0001' })).toBe(
+      'This spell can be centred only on its caster.',
+    );
+    expect(rej('exploration.party.bad_columns', { columns: 9, max_columns: 4 })).toBe(
+      'Choose a width from 1 to 4 abreast.',
+    );
+    expect(rej('exploration.party.bad_columns', {})).toBe("The party can't march that wide.");
+    expect(rej('exploration.take.source_able', { character: 'character-0002' })).toBe(
+      'Tomas can still act, so they can hand their own items over.',
+    );
+    expect(rej('exploration.take.source_petrified', { character: 'character-0002' })).toBe(
+      'Tomas is turned to stone, and their gear with them.',
+    );
+  });
+
+  it('words a marching width change outside play and the referee commands that name no trap', () => {
+    expect(rej('session.command.wrong_mode', { command: 'set_party_columns', mode: 'encounter' })).toBe(
+      "You can't set the marching width during an encounter.",
+    );
+    expect(rej('session.command.wrong_mode', { command: 'set_party_columns', mode: 'battle' })).toBe(
+      "You can't set the marching width during a battle.",
+    );
+    expect(rej('session.command.no_trap', { trap: 'scriptorium' })).toBe('That has no trap to change.');
+    expect(rej('session.command.unknown_area', { area: 'scriptorium' })).toBe('That level has no such room.');
+    expect(rej('session.command.unknown_feature', { feature: 'iron_chest' })).toBe(
+      'That level has no such treasure.',
+    );
+  });
+
+  it('describes the three new commands and their fields', () => {
+    expect(commandInfo('take_items')).toMatchObject({ label: 'Take items from a member', kind: 'play' });
+    expect(commandInfo('set_party_columns')).toMatchObject({ label: 'Set the marching width', kind: 'play' });
+    expect(commandInfo('set_trap_state')).toMatchObject({
+      label: 'Change a trap',
+      kind: 'referee',
+      description: 'Arm, disarm, or mark as sprung a room trap or a treasure trap on any level.',
+    });
+    expect(commandFieldText('set_party_columns', 'columns').label).toBe('Width');
+    expect(commandFieldText('light_source', 'until_lit').label).toBe('Keep trying');
+  });
+
+  it('writes a take, with and without goods', () => {
+    const take = (fields: Record<string, unknown>) =>
+      describeEvent(
+        event({
+          event_type: 'items_taken',
+          code: 'exploration.item.taken',
+          character_id: 'character-0001',
+          from_id: 'character-0002',
+          item_ids: [],
+          coins_gp_value: 0,
+          coins: { gp: 0 },
+          ...fields,
+        }),
+        ctx,
+      );
+    expect(take({ item_ids: ['torch', 'torch'], coins_gp_value: 5, coins: { gp: 5 } }).text).toBe(
+      'Brenna takes 2 torches and 5 gold pieces from Tomas.',
+    );
+    expect(take({}).text).toBe('Brenna takes nothing from Tomas.');
+  });
+
+  it('writes a marching width, and a door with no lock', () => {
+    const columns = (value: number | null) =>
+      describeEvent(
+        event({ event_type: 'party_columns_set', code: 'exploration.party.columns_set', columns: value }),
+        ctx,
+      );
+    expect(columns(2).text).toBe('The party now marches at most 2 abreast.');
+    expect(columns(null).text).toBe('The party now marches as wide as the space allows.');
+    const door = describeEvent(
+      event({
+        event_type: 'door',
+        code: 'exploration.door.not_locked',
+        character_id: 'character-0003',
+        direction: 'east',
+        x: 9,
+        y: 3,
+        narrative: null,
+      }),
+      ctx,
+    );
+    expect(door.text).toBe("Wren finds that the door to the east isn't locked.");
+  });
+
+  it('writes a missile that fizzles', () => {
+    const fizzle = (reason: string) =>
+      describeEvent(
+        event({
+          event_type: 'declaration_fizzled',
+          code: 'battle.missile.fizzled',
+          actor_id: 'character-0003',
+          item_id: 'dagger',
+          target_id: null,
+          group_id: 'group-0001',
+          reason,
+        }),
+        ctx,
+      );
+    expect(fizzle('battle.declaration.no_target').text).toBe(
+      'Wren has nothing left to shoot at and holds fire.',
+    );
+    expect(fizzle('combat.attack.out_of_range').text).toBe(
+      'The goblins are out of range, so Wren holds fire.',
+    );
+  });
+
+  describe('a blow at a fallen creature', () => {
+    const struck = (fields: Record<string, unknown> = {}) =>
+      event({
+        event_type: 'fallen_struck',
+        code: 'battle.fallen.struck',
+        character_id: 'character-0001',
+        target_id: 'monster-0001',
+        group_id: 'group-0001',
+        item_id: 'sword',
+        item_names: { sword: 'sword' },
+        missile: false,
+        ...fields,
+      });
+    const damage = (amount: number) =>
+      event({
+        event_type: 'damage_dealt',
+        code: 'combat.damage.dealt',
+        target_id: 'monster-0001',
+        attacker_id: 'character-0001',
+        amount,
+        rolls: [amount],
+        keys: [],
+        non_regenerable: false,
+      });
+    const lines = (events: unknown[]) => describeEvents(events as never[], refCtx).map((line) => line.text);
+
+    it('reads as one line with the damage that follows', () => {
+      expect(lines([struck(), damage(5)])).toEqual([
+        'Brenna strikes the fallen goblin with a sword for 5 damage.',
+      ]);
+    });
+
+    it('names a thrown item as the one that strikes, and a bare hand as bare hands', () => {
+      expect(
+        lines([
+          struck({ item_id: 'oil_flask', item_names: { oil_flask: 'flask of oil' }, missile: true }),
+          damage(4),
+        ]),
+      ).toEqual(["Brenna's flask of oil strikes the fallen goblin for 4 damage."]);
+      expect(lines([struck({ item_id: null }), damage(2)])).toEqual([
+        'Brenna strikes the fallen goblin with bare hands for 2 damage.',
+      ]);
+    });
+
+    it('reads without damage when none follows, and says a blow that did nothing had no effect', () => {
+      expect(lines([struck()])).toEqual(['Brenna strikes the fallen goblin with a sword.']);
+      const absorbed = event({
+        event_type: 'damage_absorbed',
+        code: 'combat.damage.absorbed',
+        target_id: 'monster-0001',
+        attacker_id: 'character-0001',
+        keys: ['fire'],
+      });
+      expect(lines([struck(), absorbed])).toEqual([
+        'Brenna strikes the fallen goblin with a sword, but it has no effect.',
+      ]);
+    });
+  });
+
+  it('writes the referee’s ruling on a trap, naming the room when the context does', () => {
+    const ruling = (state: string, kind = 'room') =>
+      describeEvent(
+        event({
+          event_type: 'trap_state_set',
+          code: 'session.trap.state_set',
+          visibility: 'referee',
+          trap_ref: 'barrow:1:guard_room',
+          kind,
+          state,
+          previous_state: 'armed',
+        }),
+        refCtx,
+      ).text;
+    expect(ruling('armed')).toBe('The referee arms the trap in the guard room.');
+    expect(ruling('disarmed')).toBe('The referee disarms the trap in the guard room.');
+    expect(ruling('sprung')).toBe('The referee marks the trap in the guard room as sprung.');
+    expect(ruling('disarmed', 'treasure')).toBe('The referee disarms the treasure trap.');
+    expect(
+      describeEvent(
+        event({
+          event_type: 'trap_state_set',
+          code: 'session.trap.state_set',
+          visibility: 'referee',
+          trap_ref: 'barrow:1:unknown_room',
+          kind: 'room',
+          state: 'armed',
+          previous_state: 'sprung',
+        }),
+        ctx,
+      ).text,
+    ).toBe('The referee arms the room trap.');
+  });
+
+  it('writes a light that took several strikes, or never caught', () => {
+    const light = (code: string, fields: Record<string, unknown> = {}) =>
+      describeEvent(
+        event({
+          event_type: 'light',
+          code,
+          character_id: 'character-0003',
+          source: 'torch',
+          ...fields,
+        }),
+        ctx,
+      ).text;
+    expect(light('exploration.light.lit', { tries: 1, rounds: 1, stopped_by: null })).toBe(
+      'Wren lights a torch.',
+    );
+    expect(light('exploration.light.lit', { tries: 4, rounds: 4, stopped_by: null })).toBe(
+      'Wren lights a torch after 4 tries.',
+    );
+    expect(light('exploration.light.lit')).toBe('Wren lights a torch.');
+    expect(light('exploration.light.failed', { tries: 3, rounds: 3, stopped_by: 'interrupted' })).toBe(
+      "Wren strikes the tinder box 3 times, but it doesn't catch.",
+    );
+    expect(light('exploration.light.failed', { tries: 1, rounds: 1, stopped_by: 'limit' })).toBe(
+      "Wren strikes the tinder box once, but it doesn't catch.",
+    );
+    expect(light('exploration.light.failed')).toBe("Wren can't get a flame from the tinder box.");
+  });
+
+  it('reads the order of play from `order`, and a roll-off from the rolls', () => {
+    const initiative = (mode: string, entries: unknown[], order: string[]) =>
+      describeEvent(
+        event({
+          event_type: 'initiative_rolled',
+          code: 'combat.initiative.rolled',
+          mode,
+          entries,
+          order,
+        }),
+        refCtx,
+      );
+    // Two combatants with the same total: the roll-off in `rolls` decided, and `order` says who goes first.
+    const tied = initiative(
+      'individual',
+      [
+        { key: 'character-0001', rolls: [4, 5], modifier: 1, total: 5 },
+        { key: 'monster-0001', rolls: [5, 2], modifier: 0, total: 5 },
+        { key: 'character-0002', rolls: [3], modifier: 0, total: 3 },
+      ],
+      ['character-0001', 'monster-0001', 'character-0002'],
+    );
+    expect(tied.text).toBe('Initiative order: Brenna, a goblin, and Tomas.');
+    expect(tied.detail).toBe(
+      'Brenna rolled 4 +1 = 5, then 5 in the roll-off. A goblin rolled 5, then 2 in the roll-off. Tomas rolled 3.',
+    );
+    // A tied side rolls again, and the last roll counts.
+    expect(
+      initiative(
+        'side',
+        [
+          { key: 'party', rolls: [3, 5], modifier: 0, total: 5 },
+          { key: 'monsters', rolls: [3, 2], modifier: 0, total: 2 },
+        ],
+        ['party', 'monsters'],
+      ).detail,
+    ).toBe('Party rolled 3, then 5. Monsters rolled 3, then 2.');
   });
 });
