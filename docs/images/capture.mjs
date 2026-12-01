@@ -674,6 +674,8 @@ async function main() {
   await expectMode(ruthPage, 'Exploring');
   await ruthPage.getByRole('tab', { name: 'Referee', exact: true }).click();
   await ruthPage.getByRole('tab', { name: /^(Act|Quick actions)$/ }).click();
+  // The reload shows the aftermath card of the warden's cell battle over the map, so close it first.
+  await closeAftermath(ruthPage);
   await sleep(1200);
   await snap(ruthPage, 'referee');
 }
