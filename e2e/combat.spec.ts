@@ -38,6 +38,10 @@ import {
 } from './support/table';
 
 /** Saves a screenshot for the defect report. */
+// Each test sets up its own table, so the tests run in parallel. This file holds the longest tests in the suite, and in
+// CI its tests spread across the shards instead of setting the length of one.
+test.describe.configure({ mode: 'parallel' });
+
 const shot = (page: Page, name: string) => page.screenshot({ path: `${SCREENS_DIR}/combat-${name}.png` });
 
 test.describe('encounters', () => {
