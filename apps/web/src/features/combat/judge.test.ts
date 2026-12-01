@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FAILED_ANSWER_MS, sharedAnswer } from './judge';
+import { MAX_PREVIEW_CANDIDATES, MAX_PREVIEW_TARGETS, type PreviewCandidate } from '@bxvtt/shared/protocol';
+import { candidate, FAILED_ANSWER_MS, judgeCandidates, sharedAnswer, splitCandidates } from './judge';
+import { acceptAll } from './judge.fixtures';
 
 describe('sharedAnswer', () => {
   beforeEach(() => {
@@ -43,5 +45,37 @@ describe('sharedAnswer', () => {
         () => false,
       );
     expect([...cache.keys()]).toEqual(['state-2', 'state-3']);
+  });
+});
+
+describe('splitting candidates into requests (spec 218, N-2)', () => {
+  const ids = (n: number, prefix = 'monster') =>
+    Array.from({ length: n }, (_, i) => `${prefix}-${String(i + 1).padStart(4, '0')}`);
+  const tile = (n: number, weapon: string): PreviewCandidate =>
+    candidate(
+      'character-0001',
+      { action: 'attack', weapon_id: weapon, target_group_id: 'group-0001' },
+      'targets',
+      ids(n),
+    );
+
+  it('keeps every request within both limits, in order, and drops no candidate', () => {
+    const list = Array.from({ length: 70 }, (_, i) => tile(20, `w${i}`));
+    const batches = splitCandidates(list);
+    for (const batch of batches) {
+      expect(batch.length).toBeLessThanOrEqual(MAX_PREVIEW_CANDIDATES);
+      expect(batch.reduce((sum, p) => sum + p.candidate.target_ids.length, 0)).toBeLessThanOrEqual(
+        MAX_PREVIEW_TARGETS,
+      );
+    }
+    expect(batches.flat().map((p) => p.source)).toEqual(list.map((_, i) => i));
+  });
+
+  it('sends a candidate with too many targets in pieces and merges its answer', async () => {
+    const big = tile(MAX_PREVIEW_TARGETS + 10, 'sword');
+    const preview = vi.fn(async (batch: readonly PreviewCandidate[]) => acceptAll(batch));
+    const answer = await judgeCandidates([big], preview);
+    expect(preview).toHaveBeenCalledTimes(2);
+    expect(Object.keys(answer.judgements[0]?.rejections ?? {})).toHaveLength(MAX_PREVIEW_TARGETS + 10);
   });
 });

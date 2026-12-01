@@ -6,11 +6,19 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { BattleBoard } from './BattleBoard';
-import { creatureMenuName, revealDelta, savedCentre } from './Composer';
+import {
+  creatureChoices,
+  creatureMenuEntries,
+  creatureMenuName,
+  offersCreatureChoice,
+  revealDelta,
+  savedCentre,
+  type CreatureChoice,
+} from './Composer';
 import { judgeWith } from './judge.fixtures';
 import { resetJudgements } from './judge';
 import { resetCombatMemory } from './memory';
-import { describeDeclaration } from './model';
+import { describeDeclaration, repeatableDeclaration } from './model';
 import { resetQuickActions } from './quick';
 import { resetCombatUi } from './state';
 
@@ -47,7 +55,7 @@ function oneFallen() {
   return snapshot;
 }
 
-/** bxapi's judgement as osrlib 2.17.0 gives it: a blow can name a fallen creature of its group, and no other. */
+/** bxapi's judgement of a blow that reaches only the fallen creatures of its group: every standing one is out of reach. */
 function fallenOnly(api: FakeApi, fallen: readonly string[]) {
   api.rules.mockImplementation(
     async (path: string) => ({ id: path, abilities: [], progression: [] }) as never,
@@ -56,7 +64,7 @@ function fallenOnly(api: FakeApi, fallen: readonly string[]) {
   api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
     judgeWith(candidates, (c, target) =>
       c.target_field === 'targets' && target.startsWith('monster-') && !fallen.includes(target)
-        ? { code: 'battle.declaration.unknown_target', params: { reason: 'not_fallen', target } }
+        ? { code: 'battle.declaration.unknown_target', params: { reason: 'out_of_reach', target } }
         : null,
     ),
   );
@@ -81,8 +89,8 @@ describe('one creature as an attack’s target (spec 217, C-1 to C-7)', () => {
     expect(await screen.findByText('Fallen')).toBeInTheDocument();
     expect(screen.queryByText('Standing')).toBeNull();
     // A living goblin is refused, so it isn't named anywhere.
-    expect(screen.queryByRole('menuitem', { name: 'Goblin 2' })).toBeNull();
-    await user.click(screen.getByRole('menuitem', { name: 'Goblin 1' }));
+    expect(screen.queryByRole('menuitemradio', { name: /^Goblin 2/ })).toBeNull();
+    await user.click(screen.getByRole('menuitemradio', { name: 'Goblin 1, fallen' }));
     expect(api.declare).toHaveBeenCalledWith(
       expect.any(String),
       'character-0002',
@@ -387,5 +395,204 @@ describe('bringing an opened composer into view (D-8)', () => {
     // A row above the list scrolls up to its top, and a row in view doesn't scroll.
     expect(revealDelta(50, 200, 100, 400)).toBe(-50);
     expect(revealDelta(150, 300, 100, 400)).toBe(0);
+  });
+});
+
+describe('choosing a monster in the composer (spec 218, section 1)', () => {
+  const names = [
+    { id: 'monster-0001', name: 'Goblin 1' },
+    { id: 'monster-0002', name: 'Goblin 2' },
+    { id: 'monster-0003', name: 'Goblin 3' },
+    { id: 'monster-0004', name: 'Goblin 4' },
+  ];
+  const group = (members: Array<{ id: string; status: 'alive' | 'defeated' | 'fled'; helpless?: boolean }>) =>
+    ({ id: 'group-0001', label: 'goblin', members }) as never;
+
+  it('offers the accepted monsters by state, in the order of the group, and never one that fled or was refused', () => {
+    const choices = creatureChoices(
+      group([
+        { id: 'monster-0001', status: 'defeated', helpless: false },
+        { id: 'monster-0002', status: 'alive', helpless: true },
+        { id: 'monster-0003', status: 'alive', helpless: false },
+        { id: 'monster-0004', status: 'fled', helpless: false },
+      ]),
+      names,
+      (id) => id !== 'monster-0003',
+    );
+    expect(choices).toEqual([
+      { id: 'monster-0001', name: 'Goblin 1', section: 'fallen' },
+      { id: 'monster-0002', name: 'Goblin 2', section: 'helpless' },
+    ]);
+  });
+
+  it('reads a stored view without helpless as every living monster standing (N-19)', () => {
+    const choices = creatureChoices(
+      group([
+        { id: 'monster-0001', status: 'alive' },
+        { id: 'monster-0002', status: 'alive' },
+      ]),
+      names,
+      () => true,
+    );
+    expect(choices.map((c) => c.section)).toEqual(['standing', 'standing']);
+  });
+
+  it('shows the menu for two monsters or one fallen one, and not for one standing (N-4)', () => {
+    const standing: CreatureChoice = { id: 'monster-0001', name: 'Goblin 1', section: 'standing' };
+    const fallen: CreatureChoice = { id: 'monster-0002', name: 'Goblin 2', section: 'fallen' };
+    expect(offersCreatureChoice([])).toBe(false);
+    expect(offersCreatureChoice([standing])).toBe(false);
+    expect(offersCreatureChoice([{ ...standing, section: 'helpless' }])).toBe(false);
+    expect(offersCreatureChoice([fallen])).toBe(true);
+    expect(offersCreatureChoice([standing, fallen])).toBe(true);
+  });
+
+  it('builds Any, a separator, and the three sections in order, with the checked entry and the names (N-6, N-7, N-10)', () => {
+    const chosen: Array<string | null> = [];
+    const entries = creatureMenuEntries(
+      'goblin',
+      [
+        { id: 'monster-0004', name: 'Goblin 4', section: 'fallen' },
+        { id: 'monster-0001', name: 'Goblin 1', section: 'standing' },
+        { id: 'monster-0003', name: 'Goblin 3', section: 'helpless' },
+        { id: 'monster-0002', name: 'Goblin 2', section: 'standing' },
+      ],
+      'monster-0003',
+      (id) => chosen.push(id),
+    );
+    expect(
+      entries.map((e) =>
+        e.type === 'radio'
+          ? `${e.checked ? '*' : ''}${e.ariaLabel ?? e.label}`
+          : e.type === 'label'
+            ? `[${e.label}]`
+            : '---',
+      ),
+    ).toEqual([
+      'Any goblin',
+      '---',
+      '[Standing]',
+      'Goblin 1',
+      'Goblin 2',
+      '[Helpless]',
+      '*Goblin 3, helpless',
+      '[Fallen]',
+      'Goblin 4, fallen',
+    ]);
+    const any = entries[0];
+    if (any?.type === 'radio') any.onSelect();
+    expect(chosen).toEqual([null]);
+    const anyChecked = creatureMenuEntries('goblin', [], 'any', () => {})[0];
+    expect(anyChecked?.type === 'radio' && anyChecked.checked).toBe(true);
+  });
+
+  it('declares a named goblin, and the group again from Any goblin (N-8)', async () => {
+    const api = createFakeApi();
+    api.rules.mockImplementation(
+      async (path: string) => ({ id: path, abilities: [], progression: [] }) as never,
+    );
+    api.checkDeclaration.mockResolvedValue({ revision: 0, accepted: true, unavailable: false });
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
+      judgeWith(candidates, () => null),
+    );
+    const snapshot = fixtureSnapshot('battle', 'player');
+    const view = (snapshot.game as GameState).view;
+    const goblins = view.encounter?.groups[0];
+    if (!goblins) throw new Error('No group in the fixture.');
+    goblins.members = goblins.members.map((m) => (m.id === 'monster-0003' ? { ...m, helpless: true } : m));
+    const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
+    const composer = await openActions(user, 'Wren');
+    const triggers = await within(composer).findAllByRole('button', { name: /^Choose one goblin to / });
+    const trigger = triggers[0];
+    if (!trigger) throw new Error('No menu.');
+    await user.click(trigger);
+    expect(await screen.findByRole('menuitemradio', { name: 'Goblin 3, helpless' })).toBeInTheDocument();
+    expect(screen.getByText('Standing')).toBeInTheDocument();
+    expect(screen.getByText('Helpless')).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitemradio', { name: 'Goblin 2' }));
+    expect(api.declare).toHaveBeenLastCalledWith(
+      expect.any(String),
+      'character-0002',
+      expect.objectContaining({ target_group_id: 'group-0001', targets: ['monster-0002'] }),
+    );
+  });
+
+  it('has no menu when bxapi accepts only one standing goblin (N-4)', async () => {
+    const api = createFakeApi();
+    api.rules.mockImplementation(
+      async (path: string) => ({ id: path, abilities: [], progression: [] }) as never,
+    );
+    api.checkDeclaration.mockResolvedValue({ revision: 0, accepted: true, unavailable: false });
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
+      judgeWith(candidates, (c, target) =>
+        c.target_field === 'targets' && target !== 'monster-0001'
+          ? { code: 'battle.declaration.unknown_target', params: { reason: 'out_of_reach', target } }
+          : null,
+      ),
+    );
+    const { user } = renderWithTable(<BattleBoard />, { snapshot: fixtureSnapshot('battle', 'player'), api });
+    const composer = await openActions(user, 'Wren');
+    await within(composer).findByRole('button', { name: /goblins/ });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(within(composer).queryByRole('button', { name: /^Choose one/ })).toBeNull();
+  });
+
+  it('repeats a named blow while the monster lives, and at the group once it is down, gone, or fled (N-14)', () => {
+    const blow = {
+      action: 'attack' as const,
+      target_group_id: 'group-0001',
+      targets: ['monster-0002'],
+      weapon_id: 'sword',
+    };
+    const encounter = (status: 'alive' | 'defeated' | 'fled' | null) =>
+      ({
+        groups: [
+          {
+            id: 'group-0001',
+            members: status === null ? [] : [{ id: 'monster-0002', status, helpless: false }],
+          },
+        ],
+      }) as never;
+    expect(repeatableDeclaration(blow, encounter('alive'))).toBe(blow);
+    for (const status of ['defeated', 'fled', null] as const)
+      expect(repeatableDeclaration(blow, encounter(status))).toEqual({
+        action: 'attack',
+        target_group_id: 'group-0001',
+        weapon_id: 'sword',
+      });
+    const atAlly = { action: 'cast' as const, spell_id: 'cure_light_wounds', targets: ['character-0001'] };
+    expect(repeatableDeclaration(atAlly, encounter(null))).toBe(atAlly);
+  });
+
+  it('words a blow at a named monster with the tile verb (N-12)', () => {
+    const ctx = emptyContext();
+    ctx.monsters['monster-0003'] = { label: 'goblin', name: 'Goblin 3' } as never;
+    const gear = {
+      wielded: [
+        {
+          id: 'sling',
+          name: 'a sling',
+          melee: false,
+          missile: true,
+          thrown: false,
+          reload: false,
+          improvised: false,
+        },
+      ],
+      items: [
+        { id: 'oil', name: 'flask of oil', kind: 'splash' as const, quantity: 2, magic: false },
+        { id: 'staff-1', name: 'Staff of Striking', kind: 'staff' as const, quantity: 1, magic: true },
+      ],
+    };
+    const at = { target_group_id: 'group-0001', targets: ['monster-0003'] };
+    expect(describeDeclaration({ action: 'attack', weapon_id: 'sling', ...at }, ctx, gear, 'missile')).toBe(
+      'Shoot at Goblin 3 with a sling',
+    );
+    expect(describeDeclaration({ action: 'use_item', item_id: 'oil', ...at }, ctx, gear)).toMatch(
+      /^Throw .* at Goblin 3$/,
+    );
+    expect(describeDeclaration({ action: 'use_item', item_id: 'staff-1', ...at }, ctx, gear)).toBe(
+      'Strike Goblin 3 with the staff of striking',
+    );
   });
 });

@@ -3,7 +3,10 @@ import type { DeclarationBody } from '@bxvtt/shared/protocol';
 import { emptyContext, contextFromPlayerView } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { composerCandidates } from './Composer';
 import {
+  battleSpells,
+  battleUsages,
   spellRangeText,
   blockedReason,
   blockingMembers,
@@ -286,8 +289,8 @@ describe('monster targets by ID', () => {
     const { view, encounter } = battle();
     const roster = withGroup(encounter, {
       members: [
-        { id: 'monster-0001', status: 'defeated' },
-        { id: 'monster-0002', status: 'alive' },
+        { id: 'monster-0001', status: 'defeated', helpless: false },
+        { id: 'monster-0002', status: 'alive', helpless: false },
       ],
     });
     const ctx = contextFromPlayerView({ ...view, encounter: roster });
@@ -304,5 +307,70 @@ describe('spellRangeText', () => {
     expect(spellRangeText({ range: 'The caster', range_spec: { kind: 'caster', feet: null } })).toBe(
       'The caster',
     );
+  });
+});
+
+describe('spells and items in the battle composer (spec 218, D-6 and N-1)', () => {
+  const usage = (key: string, accepts_doors: boolean) =>
+    ({
+      key,
+      display_name: key,
+      manual: false,
+      targeting: 'single',
+      min_targets: 1,
+      accepts_doors,
+      target_group: 'none',
+    }) as never;
+
+  it('leaves out a spell whose only usage takes a door, and keeps one the view lists no usages for', () => {
+    const { view, party } = battle();
+    const caster = {
+      ...party[0],
+      memorized_spells: [{ spell_id: 'hold_portal' }, { spell_id: 'sleep' }, { spell_id: 'unknown_spell' }],
+    } as MemberView;
+    const scene = {
+      spell_modes: { hold_portal: [usage('cast', true)], sleep: [usage('hd_budget', false)] },
+    } as never;
+    expect(battleSpells(caster, scene).map((s) => s.spellId)).toEqual(['sleep', 'unknown_spell']);
+    expect(battleUsages(scene, 'hold_portal', false)).toEqual([]);
+    expect(view).toBeTruthy();
+  });
+
+  it('judges a flask and a staff at each creature of a group that has more than one, leaving out the fled', () => {
+    const { view, encounter, party } = battle();
+    const wielder = party[0] as MemberView;
+    const group = encounter.groups[0] as EncounterGroupView;
+    const members = group.members.map((m, i) => (i === 0 ? { ...m, status: 'fled' as const } : m));
+    const scene = { ...encounter, groups: [{ ...group, members }] } as EncounterView;
+    const gear = {
+      wielded: [],
+      items: [
+        { id: 'oil_flask', name: 'flask of oil', kind: 'splash' as const, quantity: 1, magic: false },
+        { id: 'staff-1', name: 'Staff of Striking', kind: 'staff' as const, quantity: 1, magic: true },
+      ],
+    };
+    const list = composerCandidates(wielder, scene, gear, view, [], false);
+    const atCreatures = list.filter((c) => c.target_field === 'targets' && c.declaration.target_group_id);
+    expect(atCreatures.map((c) => c.declaration.item_id ?? c.declaration.action)).toEqual(
+      expect.arrayContaining(['oil_flask', 'staff-1']),
+    );
+    for (const c of atCreatures) expect(c.target_ids).toEqual(members.slice(1).map((m) => m.id));
+  });
+});
+
+describe('memberGear', () => {
+  it('counts two stacks of one catalog item as one item, so each choice is listed once', () => {
+    const { party } = battle();
+    const flask = {
+      template: { id: 'oil_flask', name: 'Oil (1 flask)', combat: { qualities: ['splash'] } },
+      quantity: 1,
+    };
+    const holder = {
+      ...party[0],
+      inventory: { wielded: [], items: [flask, { ...flask, quantity: 2 }] },
+    } as MemberView;
+    expect(memberGear(holder, emptyContext()).items).toEqual([
+      expect.objectContaining({ id: 'oil_flask', kind: 'splash', quantity: 3 }),
+    ]);
   });
 });

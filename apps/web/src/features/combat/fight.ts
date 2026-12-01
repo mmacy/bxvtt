@@ -126,9 +126,14 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
               ? 'defeat'
               : 'fled';
         break;
-      case 'encounter_ended':
-        if (outcome === null || outcome === 'fled') outcome = str(event, 'outcome') ?? outcome;
+      case 'encounter_ended': {
+        // A retreat from monsters too slow to give chase ends the battle and the encounter at once (osrlib 2.18.0),
+        // with the encounter's outcome `evaded`. The party escaped, as after a retreat that leads to a chase.
+        const ended = str(event, 'outcome');
+        if (outcome === 'fled' && ended === 'evaded') break;
+        if (outcome === null || outcome === 'fled') outcome = ended ?? outcome;
         break;
+      }
       case 'game_over':
         outcome = 'defeat';
         break;

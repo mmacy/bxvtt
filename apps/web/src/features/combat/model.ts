@@ -12,6 +12,7 @@ import type {
   EncounterView,
   MemberView,
   PlayerView,
+  SpellModeView,
 } from '@bxvtt/shared/bxapi';
 import type {
   DeclarationBody,
@@ -181,6 +182,13 @@ export function memberGear(member: MemberView, ctx: TextContext): MemberGear {
     const template = asRecord(record.template);
     const id = asString(template?.id);
     if (template === null || id === null) continue;
+    // Two stacks of one catalog item, such as flasks of oil bought twice, are one choice: a declaration names the
+    // item by its catalog ID.
+    const stack = items.find((item) => !item.magic && item.id === id);
+    if (stack) {
+      stack.quantity += quantity;
+      continue;
+    }
     const splash = qualitiesOf(asRecord(template.combat)).includes('splash');
     items.push({
       id,
@@ -427,6 +435,17 @@ export function declaredItem(
   return itemPhrase(resolveItemNoun(itemId, ctx, carried ? { name: carried.name } : {}));
 }
 
+/** An item's name without its article, in lower case, such as "staff of striking" for "Staff of Striking". */
+function bareItem(name: string): string {
+  return name.replace(/^(a|an|the) /i, '').toLowerCase();
+}
+
+/** An item's name with "a" or "an", such as "a staff of striking", for a staff's charged strike. */
+export function indefiniteItem(name: string): string {
+  const bare = bareItem(name);
+  return `${/^[aeiou]/.test(bare) ? 'an' : 'a'} ${bare}`;
+}
+
 /**
  * Describes an attack in the board's words, such as "Close in and throw a dagger at the goblins". A label that starts
  * "Close in and" moves and attacks, and "Close in on" (a move) only moves.
@@ -472,6 +491,31 @@ export function fallenCreatures(encounter: EncounterView | null): Set<string> {
       (g.members ?? []).filter((m) => m.status === 'defeated').map((m) => m.id),
     ),
   );
+}
+
+/**
+ * Last round's declaration as the board offers it again (spec 218, N-14). A blow that named one creature of a group
+ * names it again while the view lists it in that group as `alive`. Once it is defeated, has fled, or is no longer in
+ * the group, the offer is the same blow at the group, so a repeat never turns an attack on a living creature into a
+ * strike at its body.
+ *
+ * @param previous - Last round's declaration.
+ * @param encounter - The encounter view now.
+ */
+export function repeatableDeclaration<T extends DeclarationBody>(
+  previous: T,
+  encounter: EncounterView | null,
+): T {
+  const groupId = previous.target_group_id;
+  const targets = previous.targets ?? [];
+  const [named] = targets;
+  if (!groupId || targets.length !== 1 || named === undefined || named.startsWith('character-'))
+    return previous;
+  const group = encounter?.groups.find((g) => g.id === groupId);
+  const status = group?.members?.find((m) => m.id === named)?.status;
+  if (status === 'alive') return previous;
+  const { targets: _targets, ...atGroup } = previous;
+  return atGroup as T;
 }
 
 /** What a declaration's words depend on besides the declaration itself. */
@@ -580,6 +624,9 @@ export function describeDeclaration(
         text = `Throw ${item} at ${at}`;
       } else if (carried?.kind === 'scroll') {
         text = `Read ${item}`;
+      } else if (carried?.kind === 'staff' && group && creature !== undefined && targets.length === 1) {
+        // A staff's charged strike at one creature of the group (spec 218, N-12).
+        text = `Strike ${monsterName(creature, ctx)} with the ${bareItem(carried.name)}`;
       } else if (group) {
         text = `Use ${item} on ${group}`;
       } else if (targets[0]) {
@@ -706,6 +753,33 @@ export function memorizedSpells(
     else list.push({ spellId, reversed, copies: 1 });
   }
   return list;
+}
+
+/**
+ * The usages of a spell form that a battle declaration can take: every usage but one aimed at a door, such as
+ * *hold portal*'s, because a declaration can't name a door (spec 218, D-6).
+ */
+export function battleUsages(
+  view: Pick<PlayerView, 'spell_modes' | 'reversed_spell_modes'> | null | undefined,
+  spellId: string,
+  reversed: boolean,
+): SpellModeView[] {
+  return spellUsages(view, spellId, reversed).filter((usage) => usage.accepts_doors !== true);
+}
+
+/**
+ * The member's memorized spells that a battle declaration can cast: each one with a usage that isn't aimed at a door,
+ * or that the view lists no usages for, which bxapi then judges.
+ */
+export function battleSpells(
+  member: MemberView,
+  view: Pick<PlayerView, 'spell_modes' | 'reversed_spell_modes'> | null | undefined,
+): Array<{ spellId: string; reversed: boolean; copies: number }> {
+  return memorizedSpells(member).filter(
+    (spell) =>
+      spellUsages(view, spell.spellId, spell.reversed).length === 0 ||
+      battleUsages(view, spell.spellId, spell.reversed).length > 0,
+  );
 }
 
 /** The declaration of a cast in one usage, without its target. */

@@ -342,16 +342,26 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     ] as const) {
       await attack(page, name, 'the ink-stained clerk');
     }
-    await newRound(players);
-    // One slain clerk reads in the singular (R-523).
-    await expect(battleBoard(sam.page)).toContainText('The ink-stained clerk, slain');
-    for (const [page, name] of [
-      [sam.page, 'Flarg'],
-      [sam.page, 'Clarence'],
-      [ann.page, 'Mazpar'],
-      [ann.page, 'Elfy'],
-    ] as const) {
-      await attack(page, name, 'the bandit');
+    // The clerk falls to the first blow. On osrlib 2.18.0 the monsters check morale as one side, so the bandit can
+    // break and get away in the same round, and the fight ends without a third round.
+    await expect(async () => {
+      const board = battleBoard(sam.page);
+      if ((await board.count()) === 0) return;
+      await expect(board).toContainText(/(?<!\d)0 of \d declared/, { timeout: 1000 });
+    }).toPass({ timeout: 30_000 });
+    // One slain clerk reads in the singular (R-523), on the board or on the summary that takes its place.
+    await expect(
+      sam.page.getByRole('region', { name: /^Battle, round \d+$|are beaten$/ }).first(),
+    ).toContainText('The ink-stained clerk, slain');
+    if ((await battleBoard(sam.page).count()) > 0) {
+      for (const [page, name] of [
+        [sam.page, 'Flarg'],
+        [sam.page, 'Clarence'],
+        [ann.page, 'Mazpar'],
+        [ann.page, 'Elfy'],
+      ] as const) {
+        await attack(page, name, 'the bandit');
+      }
     }
     for (const page of everyone) {
       await expect(battleBoard(page)).toHaveCount(0, { timeout: 30_000 });

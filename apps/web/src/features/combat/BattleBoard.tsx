@@ -50,6 +50,7 @@ import {
   declarationBody,
   describeDeclaration,
   fallenCreatures,
+  repeatableDeclaration,
   memberGear,
   blockedNote,
   blockedReason,
@@ -124,7 +125,8 @@ export function useBattleQuickActions(enabled: boolean): QuickAnswer {
         !people.isMine(member.id)
       )
         continue;
-      const previous = declarations?.previous?.[member.id] ?? null;
+      const last = declarations?.previous?.[member.id] ?? null;
+      const previous = last === null ? null : repeatableDeclaration(last, encounter);
       if (previous === null && !suggest) continue;
       const gear = memberGear(member, ctx);
       gearOf[member.id] = gear;

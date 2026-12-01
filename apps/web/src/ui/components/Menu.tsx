@@ -14,6 +14,8 @@ export type MenuEntry =
       onSelect?: () => void;
       /** Marks a destructive item, such as "Remove from table". */
       danger?: boolean;
+      /** The item's accessible name, when it says more than the label. It begins with the label. */
+      ariaLabel?: string;
       disabled?: boolean;
       /**
        * Why the item is unavailable, shown under its label while `disabled` is true, such as "Make another member a
@@ -30,6 +32,18 @@ export type MenuEntry =
       disabled?: boolean;
       /** Why the item can't be changed, shown under its label while `disabled` is true. Its check mark stays. */
       disabledReason?: string | null;
+    }
+  | {
+      /**
+       * One choice of a radio group, with the check mark a checkbox entry draws on the chosen one. Every radio entry
+       * in a menu belongs to one group, so at most one is `checked`.
+       */
+      type: 'radio';
+      label: string;
+      checked: boolean;
+      onSelect: () => void;
+      /** The entry's accessible name, when it says more than the label. It begins with the label. */
+      ariaLabel?: string;
     }
   | { type: 'separator' }
   | { type: 'label'; label: string }
@@ -57,12 +71,17 @@ interface MenuParts {
       'aria-disabled'?: boolean;
       'aria-describedby'?: string;
       'aria-checked'?: boolean;
+      'aria-label'?: string;
       role?: string;
       'data-disabled'?: string;
     }
   >;
   CheckboxItem: ComponentType<
     ChildProps & { checked?: boolean; onCheckedChange?: (checked: boolean) => void; disabled?: boolean }
+  >;
+  RadioGroup: ComponentType<ChildProps & { value?: string }>;
+  RadioItem: ComponentType<
+    ChildProps & { value: string; onSelect?: (event: Event) => void; 'aria-label'?: string }
   >;
   ItemIndicator: ComponentType<ChildProps>;
   Separator: ComponentType<ChildProps>;
@@ -115,7 +134,23 @@ function UnavailableItem({
   );
 }
 
+/** The value of the radio entry at an index, which the menu's one radio group reads. */
+function radioValue(index: number): string {
+  return `radio-${index}`;
+}
+
+/**
+ * Renders a menu's entries. A menu with radio entries is one radio group, with its labels and separators inside it,
+ * so its checked entry is the group's value.
+ */
 function renderEntries(entries: MenuEntry[], parts: MenuParts): ReactNode {
+  const rendered = renderEach(entries, parts);
+  if (!entries.some((entry) => entry.type === 'radio')) return rendered;
+  const checked = entries.findIndex((entry) => entry.type === 'radio' && entry.checked);
+  return <parts.RadioGroup value={checked >= 0 ? radioValue(checked) : ''}>{rendered}</parts.RadioGroup>;
+}
+
+function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
   return entries.map((entry, index) => {
     const key = `${entry.type ?? 'item'}-${'label' in entry ? entry.label : index}-${index}`;
     if (
@@ -154,6 +189,23 @@ function renderEntries(entries: MenuEntry[], parts: MenuParts): ReactNode {
           <parts.Label key={key} className={styles.label}>
             {entry.label}
           </parts.Label>
+        );
+      case 'radio':
+        return (
+          <parts.RadioItem
+            key={key}
+            className={styles.item}
+            value={radioValue(index)}
+            onSelect={() => entry.onSelect()}
+            aria-label={entry.ariaLabel}
+          >
+            <span className={styles.iconSlot}>
+              <parts.ItemIndicator>
+                <Icon name="check" size={14} />
+              </parts.ItemIndicator>
+            </span>
+            <span className={styles.itemLabel}>{entry.label}</span>
+          </parts.RadioItem>
         );
       case 'checkbox':
         return (
@@ -195,6 +247,7 @@ function renderEntries(entries: MenuEntry[], parts: MenuParts): ReactNode {
             disabled={entry.disabled}
             onSelect={() => entry.onSelect?.()}
             aria-keyshortcuts={entry.shortcut ? ariaKeyShortcuts(entry.shortcut) : undefined}
+            aria-label={entry.ariaLabel}
           >
             <span className={styles.iconSlot}>{entry.icon && <Icon name={entry.icon} size={16} />}</span>
             <span className={styles.itemLabel}>{entry.label}</span>
@@ -208,6 +261,8 @@ function renderEntries(entries: MenuEntry[], parts: MenuParts): ReactNode {
 const dropdownParts: MenuParts = {
   Item: DropdownPrimitive.Item,
   CheckboxItem: DropdownPrimitive.CheckboxItem,
+  RadioGroup: DropdownPrimitive.RadioGroup,
+  RadioItem: DropdownPrimitive.RadioItem,
   ItemIndicator: DropdownPrimitive.ItemIndicator,
   Separator: DropdownPrimitive.Separator,
   Label: DropdownPrimitive.Label,
@@ -220,6 +275,8 @@ const dropdownParts: MenuParts = {
 const contextParts: MenuParts = {
   Item: ContextPrimitive.Item,
   CheckboxItem: ContextPrimitive.CheckboxItem,
+  RadioGroup: ContextPrimitive.RadioGroup,
+  RadioItem: ContextPrimitive.RadioItem,
   ItemIndicator: ContextPrimitive.ItemIndicator,
   Separator: ContextPrimitive.Separator,
   Label: ContextPrimitive.Label,
@@ -259,7 +316,27 @@ function triggerDisabled(trigger: ReactElement): boolean {
   return trigger.props.disabled === true;
 }
 
-/** A menu of actions that opens from a button. Arrow keys move, type-ahead jumps, Escape closes. */
+/**
+ * Moves focus to a menu's checked radio entry once the menu has opened, and scrolls it into view, in place of the
+ * entry Radix focuses. A menu without one keeps Radix's focus. Radix focuses the content after its children mount,
+ * so this waits a task.
+ *
+ * @param content - The menu's content element, as it mounts, or `null` as it unmounts.
+ */
+function focusChecked(content: HTMLDivElement | null): void {
+  if (content === null) return;
+  setTimeout(() => {
+    const checked = content.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]');
+    if (checked === null || !content.isConnected) return;
+    checked.focus({ preventScroll: true });
+    checked.scrollIntoView?.({ block: 'nearest' });
+  }, 0);
+}
+
+/**
+ * A menu of actions that opens from a button. Arrow keys move, type-ahead jumps, Escape closes. A menu taller than the
+ * room on screen scrolls inside itself, and a menu of radio entries opens on its checked entry.
+ */
 export function DropdownMenu({
   trigger,
   items,
@@ -280,6 +357,7 @@ export function DropdownMenu({
           align={align}
           sideOffset={4}
           collisionPadding={8}
+          ref={focusChecked}
         >
           {renderEntries(items, dropdownParts)}
         </DropdownPrimitive.Content>
