@@ -35,6 +35,7 @@ import {
   Icon,
   LinkButton,
   Literal,
+  NumberInput,
   Panel,
   SearchInput,
   SectionLabel,
@@ -83,7 +84,9 @@ import { carriedItems, questStatusLabel } from '../pickers';
 import { IdMark } from '../details';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import { knownFlagKeys } from '../schema/fields';
+import { integerLimits, rangeSentence, useCommandSpecs } from '../schema/useFieldSpecs';
 import { CommandForm } from '../schema/CommandForm';
+import { useCommandReason } from '../useCommandReason';
 import type { RefereeData } from '../useReferee';
 import { RunTriggerButton } from './FollowUps';
 import { PlayersRead, RefereeText, RichText } from './RichText';
@@ -632,6 +635,54 @@ function CurrentValue({
   );
 }
 
+/** A counted flag's row under its values: how much to add, and the button that adds it. */
+function AddToCount({
+  flagKey,
+  command,
+  buttons,
+}: {
+  flagKey: string;
+  command: ReturnType<typeof useRefereeCommand>;
+  buttons: ReturnType<typeof useButtons>;
+}) {
+  const [amount, setAmount] = useState<number | null>(1);
+  const state = useCommandSpecs('increment_flag');
+  const limits = integerLimits(state.status === 'ready' ? state.specs.increment_flag?.get('by') : undefined);
+  const outside =
+    amount === null ||
+    (limits.min !== undefined && amount < limits.min) ||
+    (limits.max !== undefined && amount > limits.max);
+  const reason = useCommandReason('increment_flag');
+  return (
+    <div className={styles.countRow}>
+      <NumberInput
+        size="sm"
+        aria-label={`Amount to add to ${flagKey}`}
+        value={amount}
+        min={limits.min}
+        max={limits.max}
+        width={8}
+        onChange={setAmount}
+      />
+      <Button
+        size="sm"
+        variant="secondary"
+        {...buttons.state('add')}
+        disabled={buttons.state('add').disabled || outside || !reason.available}
+        disabledReason={outside ? rangeSentence(limits) : reason.reason}
+        onClick={() => {
+          if (amount === null) return;
+          void buttons.press('add', () =>
+            command.run({ command_type: 'increment_flag', key: flagKey, by: amount }),
+          );
+        }}
+      >
+        Add
+      </Button>
+    </div>
+  );
+}
+
 function FlagBody({
   entry,
   current,
@@ -647,7 +698,7 @@ function FlagBody({
   const used = entry.values.length > 0 || entry.anyUses.length > 0;
   return (
     <div className={styles.questBody}>
-      {used ? (
+      {used || entry.counted ? (
         <div>
           <SectionLabel level={4}>Values</SectionLabel>
           <ul className={styles.valueList}>
@@ -681,6 +732,7 @@ function FlagBody({
               </li>
             )}
           </ul>
+          {entry.counted && <AddToCount flagKey={entry.key} command={command} buttons={buttons} />}
         </div>
       ) : (
         <p className={styles.secondaryLine}>Nothing in this adventure sets or checks this flag.</p>
@@ -923,7 +975,13 @@ function TriggerBody({
               variant="ghost"
               loading={busy}
               tooltip="Record it as fired without running what it does"
-              onClick={() => run({ command_type: 'mark_trigger_fired', trigger_id: trigger.id })}
+              onClick={() =>
+                run({
+                  command_type: 'mark_trigger_fired',
+                  trigger_id: trigger.id,
+                  ...(trigger.name ? { name: trigger.name } : {}),
+                })
+              }
             >
               Mark fired
             </Button>

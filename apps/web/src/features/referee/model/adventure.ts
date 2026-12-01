@@ -5,6 +5,7 @@
  */
 import type { components } from '@bxvtt/shared/bxapi';
 import type { RefereeState } from '@bxvtt/shared/protocol';
+import { hiddenWayRef } from '@bxvtt/shared/text';
 
 type Schemas = components['schemas'];
 export type Adventure = Schemas['Adventure'];
@@ -128,6 +129,11 @@ export function featureRef(dungeonId: string, levelNumber: number, featureId: st
   return `${dungeonId}:${levelNumber}:${featureId}`;
 }
 
+/** The reference a hidden transition is recorded by, as `hiddenWayRef` in the text layer builds it. */
+export function transitionRef(dungeonId: string, levelNumber: number, transition: TransitionSpec): string {
+  return hiddenWayRef(dungeonId, levelNumber, transition.position, transition.side);
+}
+
 function neighbour(x: number, y: number, direction: Direction): Cell {
   switch (direction) {
     case 'north':
@@ -217,6 +223,10 @@ export interface PlayRecord {
   /** Traps a referee disarmed or sprang while the party didn't know of them. Each is also in one of the two sets above. */
   unnoticedTraps: ReadonlySet<string>;
   emptiedCaches: ReadonlySet<string>;
+  /** The hidden caches the party has found, by feature reference. */
+  foundCaches: ReadonlySet<string>;
+  /** The hidden ways out the party has found, by {@link transitionRef}. */
+  foundTransitions: ReadonlySet<string>;
   resolvedEncounters: ReadonlySet<string>;
   generatedTreasureAreas: ReadonlySet<string>;
   generatedLairHoards: ReadonlySet<string>;
@@ -239,6 +249,8 @@ export function playRecord(state: RefereeState): PlayRecord {
     removedTraps: new Set(d.removed_traps ?? []),
     unnoticedTraps: new Set(d.unnoticed_traps ?? []),
     emptiedCaches: new Set(d.emptied_caches ?? []),
+    foundCaches: new Set(d.found_caches ?? []),
+    foundTransitions: new Set(d.found_transitions ?? []),
     resolvedEncounters: new Set(d.resolved_encounters ?? []),
     generatedTreasureAreas: new Set(d.generated_treasure_areas ?? []),
     generatedLairHoards: new Set(d.generated_lair_hoards ?? []),
@@ -289,8 +301,17 @@ export function doorNow(facts: Pick<DoorFacts, 'spec' | 'state'>): {
   wedged: boolean;
   stuck: boolean;
   gated: boolean;
+  /** The clock reading at which a hold ends, or `null` for a door that isn't held. */
+  heldUntilRound: number | null;
+  /** Whether the party knows of the hold. */
+  knownHeld: boolean;
+  /** Whether a wizard lock is on the door. A door whose spec writes one starts with it. */
+  wizardLocked: boolean;
+  /** Whether the party knows of the wizard lock. */
+  knownWizardLocked: boolean;
 } {
   const state = facts.state;
+  const lockLevel = state ? state.wizard_lock_level : facts.spec.wizard_lock_level;
   return {
     open: state ? state.open : facts.spec.starts_open,
     locked: facts.spec.locked && !(state?.unlocked ?? false),
@@ -299,6 +320,10 @@ export function doorNow(facts: Pick<DoorFacts, 'spec' | 'state'>): {
     wedged: state?.wedged ?? false,
     stuck: facts.spec.stuck,
     gated: facts.spec.requires !== null && facts.spec.requires !== undefined,
+    heldUntilRound: state?.held_until_round ?? null,
+    knownHeld: state?.known_held ?? false,
+    wizardLocked: lockLevel !== null && lockLevel !== undefined,
+    knownWizardLocked: state?.known_wizard_locked ?? false,
   };
 }
 

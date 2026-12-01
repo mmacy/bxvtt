@@ -7,12 +7,13 @@ import {
   capitalizeFirst,
   directionLabel,
   formatCoins,
+  formatGameClock,
   itemList,
   stripArticle,
   TRANSITION_KIND_LABELS,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { useMapBus } from '@/app';
+import { useMapBus, type GameCommand } from '@/app';
 import {
   Badge,
   type BadgeTone,
@@ -38,6 +39,7 @@ import {
   transitionsOn,
   trapState,
   trapStatus,
+  transitionRef,
   type Adventure,
   type AreaSpec,
   type DoorFacts,
@@ -137,6 +139,48 @@ function TrapBlock({
   );
 }
 
+/**
+ * A hidden cache's or way's state: whether the party has found it, and the button that sets it found or hides it
+ * again. The party's map and scene follow at once, with no line for the players.
+ */
+function HiddenControl({
+  found,
+  reveal,
+  hide,
+  change,
+}: {
+  found: boolean;
+  /** What **Reveal** does, as a tooltip. */
+  reveal: string;
+  /** What **Hide** does, as a tooltip. */
+  hide: string;
+  /** The command that sets the thing found or hidden. */
+  change: (found: boolean) => GameCommand;
+}) {
+  const { run, busy, outcome, clear } = useRefereeCommand();
+  return (
+    <div className={styles.keyActions}>
+      <div className={styles.rowActions}>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={busy}
+          tooltip={found ? hide : reveal}
+          onClick={() => void run(change(!found))}
+        >
+          {found ? 'Hide' : 'Reveal'}
+        </Button>
+      </div>
+      <CommandOutcome outcome={outcome} onDismiss={clear} />
+    </div>
+  );
+}
+
+/** The badge for a hidden cache or way: **Hidden** until the party finds it, then **Hidden, found**. */
+function HiddenBadge({ found }: { found: boolean }) {
+  return found ? <Badge tone="info">Hidden, found</Badge> : <Badge tone="referee">Hidden</Badge>;
+}
+
 function cacheContents(feature: FeatureSpec, ctx: TextContext): string[] {
   const lines: string[] = [];
   const coins = formatCoins(feature.coins, 'long');
@@ -163,6 +207,8 @@ function FeatureBlock({
   const ref = featureRef(dungeonId, levelNumber, feature.id);
   const isCache = feature.kind === 'treasure_cache';
   const emptied = record.emptiedCaches.has(ref);
+  const hidden = isCache && feature.hidden;
+  const foundHidden = record.foundCaches.has(ref);
   const trick = feature.kind === 'construction_trick';
   const contents = isCache ? cacheContents(feature, ctx) : [];
   return (
@@ -174,6 +220,7 @@ function FeatureBlock({
         </span>
         <IdMark className={styles.idMark}>{feature.id}</IdMark>
         {isCache && <Badge tone={emptied ? 'neutral' : 'gold'}>{emptied ? 'Emptied' : 'Still here'}</Badge>}
+        {hidden && <HiddenBadge found={foundHidden} />}
         {trick && (
           <Badge tone={record.foundTricks.has(ref) ? 'warning' : 'neutral'}>
             {record.foundTricks.has(ref) ? 'Found' : 'Not found'}
@@ -195,6 +242,20 @@ function FeatureBlock({
             <p className={styles.notesProse}>{feature.referee_notes}</p>
           </Banner>
         </section>
+      )}
+      {hidden && (
+        <HiddenControl
+          found={foundHidden}
+          reveal="Mark this treasure as found by the party"
+          hide="Mark this treasure as not found"
+          change={(found) => ({
+            command_type: 'set_hidden_state',
+            dungeon_id: dungeonId,
+            level_number: levelNumber,
+            feature_id: feature.id,
+            found,
+          })}
+        />
       )}
       {contents.length > 0 && (
         <ul className={styles.contents} aria-label="Contents">
@@ -244,7 +305,7 @@ export function DoorRow({
 }) {
   const now = doorNow(door);
   const { run, busy, outcome, clear } = useRefereeCommand();
-  const set = (change: Record<string, boolean>) =>
+  const set = (change: Record<string, boolean | number>) =>
     run({
       command_type: 'set_door_state',
       dungeon_id: dungeonId,
@@ -263,6 +324,10 @@ export function DoorRow({
   if (now.stuck) tags.push({ label: 'Stuck', tone: 'warning' });
   if (now.wedged) tags.push({ label: 'Wedged', tone: 'warning' });
   if (now.gated) tags.push({ label: 'Gated', tone: 'magic' });
+  // A hold or lock the party knows of reads as magic, and one it doesn't know of reads as the referee's secret.
+  if (now.heldUntilRound !== null) tags.push({ label: 'Held', tone: now.knownHeld ? 'magic' : 'referee' });
+  if (now.wizardLocked)
+    tags.push({ label: 'Wizard locked', tone: now.knownWizardLocked ? 'magic' : 'referee' });
   const gate = door.spec.requires;
   const label = doorLabel(door);
   return (
@@ -315,8 +380,21 @@ export function DoorRow({
               Remove spike
             </Button>
           )}
+          {now.heldUntilRound !== null && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => set({ held_turns: 0 })}>
+              End hold
+            </Button>
+          )}
+          {now.wizardLocked && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => set({ wizard_lock_level: 0 })}>
+              Lift wizard lock
+            </Button>
+          )}
         </div>
       </div>
+      {now.heldUntilRound !== null && (
+        <p className={styles.secondaryLine}>Held until {formatGameClock(now.heldUntilRound)}.</p>
+      )}
       {gate && (
         <div className={styles.gate}>
           <p className={styles.prose}>
@@ -409,8 +487,14 @@ export function AreaDetails({
           {encounter.hoard && record.generatedLairHoards.has(ref) && (
             <p className={styles.secondaryLine}>The lair hoard has been rolled.</p>
           )}
-          {data && !resolved && !data.state?.encounter && (
-            <SpawnKeyedButton encounter={encounter} adventure={adventure} />
+          {data && (
+            <SpawnKeyedButton
+              encounter={encounter}
+              adventure={adventure}
+              resolved={resolved}
+              spawn={!data.state?.encounter}
+              clearRoom={{ dungeonId, levelNumber: level.number, area }}
+            />
           )}
         </section>
       )}
@@ -470,11 +554,32 @@ export function AreaDetails({
                   {transitionDestination(adventure, t, dungeonId, ctx)}
                 </span>
                 <IdMark className={styles.idMark}>cell {t.position.join(', ')}</IdMark>
+                {t.hidden && (
+                  <HiddenBadge
+                    found={record.foundTransitions.has(transitionRef(dungeonId, level.number, t))}
+                  />
+                )}
               </div>
               {t.requires && (
                 <p className={styles.secondaryLine}>
                   Needs: <RichText parts={conditionRich(t.requires.condition, ctx, adventure)} />.
                 </p>
+              )}
+              {t.hidden && (
+                <HiddenControl
+                  found={record.foundTransitions.has(transitionRef(dungeonId, level.number, t))}
+                  reveal="Mark this way as found by the party"
+                  hide="Mark this way as not found"
+                  change={(found) => ({
+                    command_type: 'set_hidden_state',
+                    dungeon_id: dungeonId,
+                    level_number: level.number,
+                    x: t.position[0],
+                    y: t.position[1],
+                    ...(t.side ? { side: t.side } : {}),
+                    found,
+                  })}
+                />
               )}
             </li>
           ))}

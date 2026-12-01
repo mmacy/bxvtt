@@ -55,6 +55,7 @@ import styles from '../referee.module.css';
 import type { RefereeData } from '../useReferee';
 import type { Adventure } from '../model/adventure';
 import { authoredFlagValues, valuePart } from '../model/describe';
+import { LabelledChoice } from '../sections/formParts';
 import { RichText } from '../sections/RichText';
 import {
   emptyValue,
@@ -66,6 +67,7 @@ import {
   type FormErrors,
   type FormValue,
 } from './model';
+import { integerLimits, useCommandSpecs } from './useFieldSpecs';
 
 /** What every editor of one form shares. */
 export interface FormEnv {
@@ -384,6 +386,9 @@ function useSmartEditor(props: FieldEditorProps): ReactNode | undefined {
       </Labelled>
     );
   }
+  // `remove_coins` takes coins or a value, never both. One editor takes both, so its `value_cp` field has none.
+  if (commandType === 'remove_coins' && name === 'coins') return <TakeCoinsEditor {...props} />;
+  if (commandType === 'remove_coins' && name === 'value_cp') return null;
   if (name === 'coins' && field.node.kind === 'object') return <CoinsEditor {...props} />;
   if (name === 'location' && field.node.kind === 'object') return <LocationEditor {...props} />;
   if (name === 'character' && commandType === 'add_member' && field.node.kind === 'object') {
@@ -899,6 +904,65 @@ export function CoinsEditor(props: FieldEditorProps) {
   );
 }
 
+const NO_COINS = { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 };
+
+/**
+ * How `remove_coins` names what to take: the coins, by kind, or a value in copper pieces that the purse pays from
+ * any coins with change. Choosing one clears the other, so the command sends one of them.
+ */
+function TakeCoinsEditor(props: FieldEditorProps) {
+  const env = useEnv();
+  const { value, parent, onChange, onParentChange } = props;
+  const [by, setBy] = useState<'coins' | 'value'>(parent.value_cp !== undefined ? 'value' : 'coins');
+  const specs = useCommandSpecs('remove_coins');
+  const limits = integerLimits(
+    specs.status === 'ready' ? specs.specs.remove_coins?.get('value_cp') : undefined,
+  );
+  const valueCp = typeof parent.value_cp === 'number' ? parent.value_cp : null;
+  // Coins start at none, so a form sent as it opens names its coins.
+  useEffect(() => {
+    if (by === 'coins' && value === undefined) onChange(NO_COINS);
+  }, [by, value, onChange]);
+  const error = env.showErrors ? env.errors.value_cp : undefined;
+  return (
+    <>
+      <LabelledChoice
+        label="Take by"
+        value={by}
+        onChange={(next) => {
+          setBy(next === 'value' ? 'value' : 'coins');
+          onParentChange({ coins: next === 'value' ? undefined : NO_COINS, value_cp: undefined });
+        }}
+        options={[
+          { value: 'coins', label: 'Coins' },
+          { value: 'value', label: 'Value' },
+        ]}
+      />
+      {by === 'coins' ? (
+        <CoinsEditor
+          {...props}
+          field={{ ...props.field, required: true }}
+          onChange={(next) => onParentChange({ coins: next, value_cp: undefined })}
+        />
+      ) : (
+        <Field
+          label={commandFieldText('remove_coins', 'value_cp').label}
+          hint="Paid from any coins the member carries, with change."
+          error={error}
+        >
+          <NumberInput
+            value={valueCp}
+            min={limits.min}
+            max={limits.max}
+            width={10}
+            onChange={(next) => onParentChange({ coins: undefined, value_cp: next ?? undefined })}
+          />
+        </Field>
+      )}
+    </>
+  );
+}
+
 /** Town, or a dungeon cell picked on the map, with a facing. */
 function LocationEditor(props: FieldEditorProps) {
   const env = useEnv();
@@ -1077,7 +1141,11 @@ export function adventureFlagKeys(adventure: Adventure): readonly string[] {
     else if (isRecord(value)) {
       const kind = value.condition_type ?? value.pattern_type ?? value.command_type;
       if (
-        (kind === 'flag_equals' || kind === 'flag_set' || kind === 'set_flag') &&
+        (kind === 'flag_equals' ||
+          kind === 'flag_at_least' ||
+          kind === 'flag_set' ||
+          kind === 'set_flag' ||
+          kind === 'increment_flag') &&
         typeof value.key === 'string'
       ) {
         keys.add(value.key);
@@ -1087,12 +1155,8 @@ export function adventureFlagKeys(adventure: Adventure): readonly string[] {
   };
   visit(adventure.triggers);
   visit(adventure.quests);
-  for (const dungeon of adventure.dungeons) {
-    for (const level of dungeon.levels) {
-      visit(level.edges);
-      visit(level.transitions);
-    }
-  }
+  // Doors, ways out, keyed monsters, and features can each carry a condition that reads a flag.
+  visit(adventure.dungeons);
   const sorted = [...keys].sort();
   adventureKeys.set(adventure, sorted);
   return sorted;

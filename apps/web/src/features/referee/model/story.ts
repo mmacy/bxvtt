@@ -40,6 +40,8 @@ export function flagUseKey(use: FlagUse): string {
 /** A flag the Story tab lists: the values the adventure uses with what uses each, and the uses of any value. */
 export interface FlagEntry {
   key: string;
+  /** Whether the adventure reads the flag as a count: a `flag_at_least` condition or an `increment_flag` names it. */
+  counted: boolean;
   values: Array<{ value: FlagValue; uses: FlagUse[] }>;
   /** Uses that watch for any value: a `flag_set` pattern with `value: null`. */
   anyUses: FlagUse[];
@@ -56,6 +58,36 @@ export function compareNatural(a: string, b: string): number {
   return NATURAL.compare(a, b);
 }
 
+const countedKeys = new WeakMap<Adventure, ReadonlySet<string>>();
+
+/**
+ * The flag keys that the adventure reads as counts: a `flag_at_least` condition tests the key, or an
+ * `increment_flag` consequence adds to it, anywhere in the document. A document doesn't change, so each is read
+ * once.
+ */
+export function countedFlagKeys(adventure: Adventure): ReadonlySet<string> {
+  const cached = countedKeys.get(adventure);
+  if (cached) return cached;
+  const keys = new Set<string>();
+  const visit = (node: unknown) => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (typeof node !== 'object' || node === null) return;
+    const record = node as Record<string, unknown>;
+    if (
+      (record.condition_type === 'flag_at_least' || record.command_type === 'increment_flag') &&
+      typeof record.key === 'string'
+    ) {
+      keys.add(record.key);
+    }
+    Object.values(record).forEach(visit);
+  };
+  visit(adventure.triggers);
+  visit(adventure.quests);
+  visit(adventure.dungeons);
+  countedKeys.set(adventure, keys);
+  return keys;
+}
+
 /**
  * Every flag key the Story tab lists, each with what the adventure does with it.
  *
@@ -69,10 +101,11 @@ export function flagCatalog(
   keys: readonly string[],
 ): FlagEntry[] {
   const entries = new Map<string, FlagEntry>();
+  const counted = countedFlagKeys(adventure);
   const entry = (key: string) => {
     let found = entries.get(key);
     if (!found) {
-      found = { key, values: [], anyUses: [] };
+      found = { key, counted: counted.has(key), values: [], anyUses: [] };
       entries.set(key, found);
     }
     return found;
