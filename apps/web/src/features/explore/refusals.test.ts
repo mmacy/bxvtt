@@ -176,6 +176,16 @@ describe('offerFor, from the rejection maps', () => {
     expect(offerFor(PICK, party, party, map, text)).toEqual({ kind: 'hidden' });
   });
 
+  it('leaves Pick lock out of the menu once every thief meets a wizard lock the party knows of', () => {
+    const map = mapOf({
+      [wren.id]: ['exploration.lock.wizard_locked'],
+      [brenna.id]: ['exploration.lock.not_a_thief'],
+      [osric.id]: ['exploration.lock.not_a_thief'],
+      [tamsin.id]: ['exploration.lock.not_a_thief'],
+    });
+    expect(offerFor(PICK, party, party, map, text)).toEqual({ kind: 'hidden' });
+  });
+
   it('words Check for traps and Disarm trap, and never names a code the menu cannot reach', () => {
     const inspect: MemberAction = { kind: 'inspect' };
     const remove: MemberAction = { kind: 'remove_trap' };

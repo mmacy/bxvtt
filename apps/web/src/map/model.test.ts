@@ -47,6 +47,8 @@ describe('fromPlayerView', () => {
       discovered: null,
       gated: null,
       trap: null,
+      held: false,
+      wizardLocked: false,
     });
     expect(edge(map, '14,4:west')?.door?.open).toBe(true);
     expect(edge(map, '26,8:north')?.door?.open).toBe(false);

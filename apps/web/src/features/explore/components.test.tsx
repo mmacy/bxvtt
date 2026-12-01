@@ -12,6 +12,9 @@ import { useMapFeedback } from './feedback';
 import { MapStage } from './MapStage';
 import { RECEDE_MS, ScenePanel } from './ScenePanel';
 
+/** An edge's empty rejection maps. */
+const NO_MAPS = { listen_rejections: {}, pick_lock_rejections: {} };
+
 /** The action bar as the shell renders it, which the bar's buttons need for arrow-key navigation. */
 function Bar() {
   return (
@@ -624,6 +627,83 @@ describe('ScenePanel', () => {
     const row = screen.getByText('A door to the north is closed.').closest('li');
     if (!row) throw new Error('The door has no row.');
     expect(within(row).queryByText(/^Trap/)).toBeNull();
+  });
+
+  it('marks a guarded treasure, keeps Take with the reason, and offers no more until the guard ends', () => {
+    const { snapshot } = exploring();
+    const chest = addFeatureAtParty(snapshot, { ...CHEST, guarded: true, trap_state: 'found' });
+    const { unmount } = renderWithTable(<ScenePanel />, { snapshot });
+    const row = screen.getByText(CHEST.description).closest('li');
+    if (!row) throw new Error('The treasure has no row.');
+    expect(
+      within(row)
+        .getAllByText(/^(Guarded|Trapped)$/)
+        .map((badge) => badge.textContent),
+    ).toEqual(['Guarded', 'Trapped']);
+    const take = within(row).getByRole('button', { name: 'Take anyway' });
+    expect(take).toHaveAttribute('aria-disabled', 'true');
+    expect(take).toHaveAccessibleDescription(/The monsters here guard that treasure\./);
+    expect(within(row).queryByRole('button', { name: /^More for/ })).toBeNull();
+    unmount();
+    chest.guarded = false;
+    renderWithTable(<ScenePanel />, { snapshot });
+    const after = screen.getByText(CHEST.description).closest('li');
+    if (!after) throw new Error('The treasure has no row.');
+    expect(within(after).queryByText('Guarded')).toBeNull();
+    expect(within(after).getByRole('button', { name: 'Take anyway' })).not.toHaveAttribute('aria-disabled');
+    expect(within(after).getByRole('button', { name: 'More for this treasure' })).toBeInTheDocument();
+  });
+
+  it('reads a treasure whose view lacks guarded as not guarded, as in a stored game', () => {
+    const { snapshot } = exploring();
+    const chest = addFeatureAtParty(snapshot, CHEST);
+    delete (chest as { guarded?: unknown }).guarded;
+    renderWithTable(<ScenePanel />, { snapshot });
+    expect(screen.queryByText('Guarded')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Take' })).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('marks a held and a wizard-locked door, and keeps Open door and Force door', async () => {
+    const { snapshot } = exploring();
+    setRoomTrap(snapshot, null);
+    addNorthDoor(snapshot, { door_held: true, door_wizard_locked: true });
+    const { user } = renderWithTable(<ScenePanel />, { snapshot });
+    const row = screen.getByText('A door to the north is closed.').closest('li');
+    if (!row) throw new Error('The door has no row.');
+    expect(within(row).getByText('Held')).toBeInTheDocument();
+    expect(within(row).getByText('Wizard locked')).toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: 'Door' }));
+    expect(await screen.findByRole('menuitem', { name: 'Open door' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /^Force door/ })).toBeInTheDocument();
+  });
+
+  it('marks neither on a door whose view has no hold or lock fields, as in a stored game', () => {
+    const { snapshot } = exploring();
+    addNorthDoor(snapshot, { door_held: null, door_wizard_locked: null });
+    renderWithTable(<ScenePanel />, { snapshot });
+    expect(screen.queryByText('Held')).toBeNull();
+    expect(screen.queryByText('Wizard locked')).toBeNull();
+  });
+
+  it('lists a trap beyond an open side, with its badge unless the room’s badge shows it', () => {
+    const { snapshot } = exploring();
+    setRoomTrap(snapshot, null);
+    const { level, position } = partyCell(snapshot);
+    level.edges[`${position[0] + 1},${position[1]}:west`] = {
+      kind: 'open',
+      trap_state: 'sprung',
+      ...NO_MAPS,
+    };
+    const { unmount } = renderWithTable(<ScenePanel />, { snapshot });
+    const row = screen.getByText('A trap lies beyond the east side.').closest('li');
+    if (!row) throw new Error('The trap has no row.');
+    expect(within(row).getByText('Trap sprung')).toBeInTheDocument();
+    unmount();
+    setRoomTrap(snapshot, 'sprung');
+    renderWithTable(<ScenePanel />, { snapshot });
+    const again = screen.getByText('A trap lies beyond the east side.').closest('li');
+    if (!again) throw new Error('The trap has no row.');
+    expect(within(again).queryByText('Trap sprung')).toBeNull();
   });
 
   it('shows the same trap once when the room’s badge already shows it', () => {

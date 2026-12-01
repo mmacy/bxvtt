@@ -82,6 +82,16 @@ export interface MapDoor {
    * knows of none, on a view from before osrlib 2.14.0, and on a referee's map, which marks the trap on the area.
    */
   trap: 'found' | 'sprung' | 'removed' | null;
+  /**
+   * Whether a *hold portal* holds it shut. On a player map, only a hold the party knows of (`EdgeView.door_held`),
+   * and false on a view from before osrlib 2.18.0.
+   */
+  held: boolean;
+  /**
+   * Whether a *wizard lock* seals it. On a player map, only a lock the party knows of
+   * (`EdgeView.door_wizard_locked`), and false on a view from before osrlib 2.18.0.
+   */
+  wizardLocked: boolean;
 }
 
 export interface MapEdge extends ParsedEdgeKey {
@@ -92,6 +102,11 @@ export interface MapEdge extends ParsedEdgeKey {
   kind: EdgeKind;
   /** The door, when `kind` is `door`. */
   door: MapDoor | null;
+  /**
+   * The room trap the party knows lies beyond an open side, from `EdgeView.trap_state` on an edge whose kind is
+   * `open`. Absent or `null` on any other edge: a door carries its trap in `door.trap`.
+   */
+  trap?: 'found' | 'sprung' | 'removed' | null;
 }
 
 export type TransitionKind = 'stairs_up' | 'stairs_down' | 'trapdoor' | 'chute' | 'passage';
@@ -188,6 +203,8 @@ export interface MapParty {
   x: number;
   y: number;
   facing: Direction;
+  /** Whether a referee placed the party here (`exploration.party.placed`), so the token jumps instead of walking. */
+  jump?: boolean;
 }
 
 export interface MapWandering {
@@ -322,8 +339,11 @@ export function fromPlayerView(
               discovered: null,
               gated: null,
               trap: doorTrapState(edge.trap_state),
+              held: edge.door_held === true,
+              wizardLocked: edge.door_wizard_locked === true,
             }
           : null,
+      ...(kind === 'open' ? { trap: doorTrapState(edge.trap_state) } : {}),
     });
   }
 
@@ -541,6 +561,9 @@ export function fromRefereeView(level: LevelSpec, state: DungeonState, options: 
             discovered: secret ? (doorState?.discovered ?? false) : null,
             gated: door?.requires != null,
             trap: null,
+            // A referee's map shows every hold and wizard lock, known to the party or not.
+            held: doorState?.held_until_round != null,
+            wizardLocked: (doorState?.wizard_lock_level ?? 0) > 0,
           },
         });
       }

@@ -136,16 +136,27 @@ describe('Waiting to join, for a player', () => {
     expect(within(dialog).queryByRole('button', { name: 'Offer' })).not.toBeInTheDocument();
   });
 
-  it('disables the offer after the game ends', () => {
+  it('hides the whole section after the game ends when nobody waits', () => {
     const snapshot = seatlessPlayer();
     if (snapshot.game) snapshot.game.mode = 'game_over';
     renderWithTable(<PartyPanel />, { snapshot });
+    // Nobody can add a character to a game that has ended, so the heading and the offer go with the sentence.
+    expect(screen.queryByText('Waiting to join')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Offer a character' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Offer one and the referee can add it/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the section after the game ends to list a character already waiting, with the offer disabled', () => {
+    const snapshot = seatlessPlayer();
+    if (!snapshot.game || !snapshot.user) throw new Error('The fixture has no game.');
+    snapshot.game.mode = 'game_over';
+    snapshot.table.roster.push(waitingEntry(snapshot, snapshot.user.id));
+    renderWithTable(<PartyPanel />, { snapshot });
+    expect(screen.getByRole('list', { name: 'Waiting to join' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Offer a character' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );
-    // Nobody can add a character to a game that has ended, so the panel doesn't say the referee can.
-    expect(screen.queryByText(/Offer one and the referee can add it/)).not.toBeInTheDocument();
   });
 
   it("gives Withdraw to the owner alone, and no button to another player's offer", async () => {

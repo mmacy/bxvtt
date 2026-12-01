@@ -79,6 +79,7 @@ describe('stat block formatters', () => {
           fixed_damage_options: [],
           by_weapon: false,
           by_weapon_modifier: 0,
+          small_missile: false,
           effects: [],
         },
         {
@@ -89,6 +90,7 @@ describe('stat block formatters', () => {
           fixed_damage_options: [],
           by_weapon: false,
           by_weapon_modifier: 0,
+          small_missile: false,
           effects: ['energy_drain'],
         },
         {
@@ -99,6 +101,7 @@ describe('stat block formatters', () => {
           fixed_damage_options: [],
           by_weapon: true,
           by_weapon_modifier: 1,
+          small_missile: false,
           effects: [],
         },
       ],

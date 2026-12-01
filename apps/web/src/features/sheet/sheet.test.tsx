@@ -653,6 +653,7 @@ function modeView(key: string, displayName: string, overrides: Partial<SpellMode
     one_target_per_missile: false,
     scroll_missile_count: null,
     accepts_cells: false,
+    accepts_doors: false,
     target_group: 'none',
     ...overrides,
   };
@@ -1035,6 +1036,105 @@ describe('the spells tab, from the view', () => {
         targets: ['character-0001'],
       }),
     );
+  });
+
+  describe('a door spell', () => {
+    function holdPortal(doors: Array<{ ref: string; direction: string; door_open: boolean }> | undefined) {
+      const { snapshot, caster } = casterSnapshot(
+        1,
+        {
+          class_id: 'magic_user',
+          class_name: 'Magic-user',
+          level: 1,
+          spell_slots: [1, 0, 0, 0, 0, 0],
+          spell_book: ['hold_portal'],
+          preparable_spells: ['hold_portal'],
+          memorized_spells: [{ spell_id: 'hold_portal' }],
+        },
+        {
+          names: { hold_portal: 'Hold Portal' },
+          levels: { hold_portal: 1 },
+          modes: { hold_portal: [modeView('cast', 'Cast', { accepts_doors: true })] },
+        },
+      );
+      const view = snapshot.game?.view;
+      if (!view) throw new Error('no view');
+      if (doors === undefined) delete (view as Partial<typeof view>).door_targets;
+      else view.door_targets = doors;
+      const api = spellApi();
+      api.getSessionSpell.mockResolvedValue(spellTemplate('hold_portal', 'Hold Portal') as never);
+      api.sendCommand.mockResolvedValue(accepted(snapshot));
+      return { snapshot, caster, api };
+    }
+
+    async function openCast(setup: ReturnType<typeof holdPortal>) {
+      const { user } = renderWithTable(<CharacterSheet memberId={setup.caster.id} onClose={() => {}} />, {
+        snapshot: setup.snapshot,
+        api: setup.api,
+      });
+      await openSpells(user);
+      await user.click(screen.getByRole('button', { name: 'Cast' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Cast Hold Portal' });
+      return { user, dialog };
+    }
+
+    it('chooses the only closed door and sends its reference as given', async () => {
+      const setup = holdPortal([
+        { ref: 'door:priory:1:2,20:north', direction: 'north', door_open: false },
+        { ref: 'door:priory:1:3,19:west', direction: 'east', door_open: true },
+      ]);
+      const { user, dialog } = await openCast(setup);
+      const door = within(dialog).getByRole('combobox', { name: 'Door' });
+      expect(door).toHaveTextContent('The door to the north');
+      expect(within(dialog).queryByRole('combobox', { name: 'Target' })).toBeNull();
+      await user.click(within(dialog).getByRole('button', { name: 'Cast' }));
+      await waitFor(() =>
+        expect(setup.api.sendCommand.mock.calls[0]?.[1]).toEqual({
+          command_type: 'cast_spell',
+          character_id: setup.caster.id,
+          spell_id: 'hold_portal',
+          mode: 'cast',
+          reversed: false,
+          targets: ['door:priory:1:2,20:north'],
+        }),
+      );
+    });
+
+    it('asks for a door when two are closed', async () => {
+      const setup = holdPortal([
+        { ref: 'door:priory:1:2,19:north', direction: 'north', door_open: false },
+        { ref: 'door:priory:1:2,20:north', direction: 'south', door_open: false },
+      ]);
+      const { user, dialog } = await openCast(setup);
+      const cast = within(dialog).getByRole('button', { name: 'Cast' });
+      expect(cast).toHaveAccessibleDescription('Choose a door.');
+      expect(within(dialog).getByRole('combobox', { name: 'Door' })).toHaveTextContent('Choose a door');
+      await user.click(within(dialog).getByRole('combobox', { name: 'Door' }));
+      await user.click(await screen.findByRole('option', { name: 'The door to the south' }));
+      expect(cast).not.toHaveAccessibleDescription('Choose a door.');
+      await user.click(cast);
+      await waitFor(() =>
+        expect(setup.api.sendCommand.mock.calls[0]?.[1]).toMatchObject({
+          targets: ['door:priory:1:2,20:north'],
+        }),
+      );
+    });
+
+    it.each([
+      [
+        'no door beside the party is closed',
+        [{ ref: 'door:priory:1:2,19:north', direction: 'north', door_open: true }],
+      ],
+      ['the view has no doors', undefined],
+    ])('says why it can go nowhere when %s', async (_case, doors) => {
+      const { dialog } = await openCast(holdPortal(doors));
+      const select = within(dialog).getByRole('combobox', { name: 'Door' });
+      expect(select).toHaveAttribute('aria-disabled', 'true');
+      expect(select).toHaveAccessibleDescription("There's no closed door beside the party.");
+      expect(within(dialog).getByRole('button', { name: 'Cast' })).toHaveAccessibleDescription(
+        "There's no closed door beside the party.",
+      );
+    });
   });
 
   it('leaves out a memorized copy of a spell bxapi no longer lists as preparable', async () => {

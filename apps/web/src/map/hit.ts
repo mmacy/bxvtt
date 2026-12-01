@@ -145,7 +145,7 @@ export function hitTest(scene: Scene, world: Point, options: HitOptions): MapTar
 
 /**
  * The edge of cell `(cx, cy)` nearest the point, when the point is close enough to it. In the
- * default mode only doors and passages count, because a wall isn't something to click. With
+ * default mode only doors, passages, and trapped openings count, because a wall isn't something to click. With
  * `anyEdge`, every edge of a floor cell counts, for the referee's pick-an-edge tool.
  */
 function nearestEdge(
@@ -170,7 +170,9 @@ function nearestEdge(
     if (distance > threshold) break;
     const edge = scene.edgeAt(cx, cy, side);
     if (!edge) continue;
-    const clickable = edge.kind === 'door' || edge.kind === 'passage';
+    // An open side with a known trap beyond it has a description, so the pointer finds it too.
+    const clickable =
+      edge.kind === 'door' || edge.kind === 'passage' || (edge.kind === 'open' && edge.trap != null);
     if (!anyEdge && !clickable) continue;
     const party = scene.map.party;
     const direction = party ? sideOfCell(edge, party.x, party.y) : null;

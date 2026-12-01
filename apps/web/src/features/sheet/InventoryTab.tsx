@@ -51,7 +51,7 @@ import { LoadSection } from './LoadSection';
 import { takeStanding } from './take';
 import { RuleLink } from './RuleLink';
 import { UsageChoice } from './SpellsTab';
-import { chosenTargets, SpellTargets, usageTargets } from './spellTargets';
+import { SpellTargets, targetsReason, usageChosenTargets, usageTargets } from './spellTargets';
 import { equippedEntries, type InventoryEntry, type Purse, type SheetModel } from './model';
 import styles from './sheet.module.css';
 
@@ -783,12 +783,14 @@ function UseItemDialog({
     location?.kind === 'dungeon' && location.position
       ? `cell:${location.dungeon_id}:${location.level_number}:${location.position[0]},${location.position[1]}`
       : null;
-  const { plan, options } =
+  const offered =
     scroll && mode
-      ? usageTargets(mode, targetPlan(mode, scrollMissileCount(mode)), creatures, cell)
-      : { plan: null, options: [] };
-  const targets = plan ? chosenTargets(plan, options, chosen) : [];
+      ? usageTargets(mode, targetPlan(mode, scrollMissileCount(mode)), creatures, cell, view?.door_targets)
+      : { plan: null, options: [], doors: false };
+  const { plan, options } = offered;
+  const targets = usageChosenTargets(offered, chosen);
   const missing = mode !== undefined && plan !== null && needsTarget(mode, plan, targets);
+  const missingReason = targetsReason(offered, missing);
   const only = onScroll.length === 1 ? onScroll[0] : undefined;
   const title = only
     ? `Read ${spellLabel(only.spellId)}`
@@ -832,7 +834,7 @@ function UseItemDialog({
             icon="spell"
             loading={pending}
             disabled={missing}
-            disabledReason={missing ? 'Choose a target first.' : undefined}
+            disabledReason={missingReason ?? undefined}
             onClick={() => void submit()}
           >
             {scroll ? 'Read scroll' : 'Use item'}
@@ -882,6 +884,7 @@ function UseItemDialog({
             chosen={chosen}
             onChange={setChosen}
             affects={member.name}
+            doors={offered.doors}
           />
         )}
       </div>

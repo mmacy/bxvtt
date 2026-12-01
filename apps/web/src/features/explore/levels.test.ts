@@ -5,10 +5,12 @@ import { addPileAtParty, enteredArea, exploredLevel, mapFeature } from '@/app/te
 import {
   areaCenterCell,
   buildPlayerLevel,
+  lastPlacement,
   levelOptions,
   refereeSource,
   viewExtras,
   wanderingTableName,
+  withPlacement,
 } from './levels';
 
 function exploring() {
@@ -185,5 +187,32 @@ describe('wanderingTableName', () => {
     expect(wanderingTableName(document, 'priory', 1)).toBe('Priory undercroft');
     expect(wanderingTableName(document, 'priory', 2)).toBeNull();
     expect(wanderingTableName(null, 'priory', 1)).toBeNull();
+  });
+});
+
+describe('a referee placing the party', () => {
+  const moved = (code: string, x: number, y: number, seq: number) =>
+    ({
+      kind: 'game',
+      seq,
+      events: [{ event_type: 'party_moved', code, visibility: 'player', x, y, facing: 'north' }],
+    }) as unknown as Parameters<typeof lastPlacement>[0][number];
+
+  it('reads the newest move, and only a placement counts', () => {
+    expect(lastPlacement([])).toBeNull();
+    expect(lastPlacement([moved('exploration.party.placed', 4, 5, 1)])).toEqual({ x: 4, y: 5 });
+    expect(
+      lastPlacement([moved('exploration.party.placed', 4, 5, 1), moved('exploration.party.moved', 4, 6, 2)]),
+    ).toBeNull();
+  });
+
+  it('marks the party to jump only where the referee placed it', () => {
+    const game = exploring();
+    const map = buildPlayerLevel(game.view, 'priory:1');
+    const party = map?.party;
+    if (!map || !party) throw new Error('No party on the map.');
+    expect(withPlacement(map, { x: party.x, y: party.y })?.party).toMatchObject({ jump: true });
+    expect(withPlacement(map, { x: party.x + 1, y: party.y })).toBe(map);
+    expect(withPlacement(map, null)).toBe(map);
   });
 });

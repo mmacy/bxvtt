@@ -18,6 +18,7 @@ function usage(fields: Partial<SpellModeView> & Pick<SpellModeView, 'key'>): Spe
     max_targets: 1,
     one_target_per_missile: false,
     accepts_cells: false,
+    accepts_doors: false,
     target_group: 'none',
     ...fields,
   };

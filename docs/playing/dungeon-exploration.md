@@ -60,13 +60,23 @@ Stand next to a door and click it on the map, right-click it, or open the **Door
 - **Listen at door** to spend a turn listening for monsters beyond. A character who already listened at this door isn't listed.
 - **Wedge shut with a spike** or **Wedge open with a spike** using iron spikes.
 
-A thief who picks a door with no lock learns that it isn't locked, and **Pick lock** leaves that door's menu. A trap the referee disarms shows as **Trap disarmed**, and a trap the referee arms again is forgotten until a search finds it. A door the party knows belongs to a trapped room shows a trap mark on its line, **Trapped**, **Trap sprung**, or **Trap disarmed** in its row, and a line in its tooltip. The game doesn't say which side of the door is trapped, so the mark sits on the door itself. When the room's own **Trapped** or **Trap sprung** badge already shows the same state, the door's row leaves its badge out.
+A thief who picks a door with no lock learns that it isn't locked, and **Pick lock** leaves that door's menu. A door that a party member holds shut with *hold portal* shows a **Held** badge in its row and a band across its line on the map, and a door the party knows is wizard locked shows a **Wizard locked** badge and a keyhole in the magic colour. **Open door** and **Force door** stay in the menu of a held door, because a character far above the caster can still force it, and the game says when it refuses. **Pick lock** leaves the menu of a door the party knows is wizard locked. A trap the referee disarms shows as **Trap disarmed**, and a trap the referee arms again is forgotten until a search finds it. A door the party knows belongs to a trapped room shows a trap mark on its line, **Trapped**, **Trap sprung**, or **Trap disarmed** in its row, and a line in its tooltip. The game doesn't say which side of the door is trapped, so the mark sits on the door itself. When the room's own **Trapped** or **Trap sprung** badge already shows the same state, the door's row leaves its badge out.
+
+A search for room traps also covers the floor just past an open side of the party's square. A trap found there shows a trap mark on that side of the map, and the scene panel lists it as "A trap lies beyond the east side." with its badge. The party walks around a trap it has found.
+
+### Door spells
+
+*Knock*, *hold portal*, and *wizard lock* go at a door beside the party. In the cast dialog, and in the dialog that reads a scroll, the **Door** list offers each closed door on a side of the party's square, such as "The door to the north". With one closed door, the dialog chooses it for you. When no door beside the party is closed, the list is unavailable and **Cast** says why. A battle can't aim a spell at a door, so the battle board doesn't offer these spells.
 
 ### Treasure and traps
 
 Each treasure the party can see appears in the scene panel as a row that leads with its description, before anyone opens it. The description says what the treasure looks like, not what it holds. A treasure with no description reads **Treasure lies here.**, or **Treasure 1 lies here.**, **Treasure 2 lies here.**, and so on when several lie in sight.
 
 A row shows a badge once the party knows about its trap: **Trapped** for a trap the party found, **Trap sprung**, or **Trap disarmed**. The game never says whether a treasure has a trap the party hasn't found. Once the party takes a treasure, its row stays on the list with an **Emptied** badge and no buttons, so you can see what the party already opened. Its map tooltip is titled **Treasure** and says "Emptied."
+
+A treasure that the monsters the party met in its room still guard shows a **Guarded** badge. Its **Take** button stays, unavailable, with the reason, and it has no **More** menu. Once the monsters are slain, routed, or cleared by the referee, the badge goes and the buttons work.
+
+A search for secret doors can also find a hidden treasure or a hidden way, such as a trapdoor. The map and the scene panel show it as soon as the search finds it.
 
 A treasure the party can see but can't reach from where it stands says **Step closer to reach it.** and has no buttons. Move onto its square, or into the room it belongs to, and the buttons appear.
 

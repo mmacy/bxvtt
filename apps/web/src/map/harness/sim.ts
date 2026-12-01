@@ -30,6 +30,9 @@ export function emptyDungeonState(): DungeonState {
     removal_attempts: {},
     lock_failures: {},
     trap_doors: {},
+    reset_traps: [],
+    found_caches: [],
+    found_transitions: [],
   };
 }
 
@@ -164,6 +167,9 @@ export function setDoor(
     unlocked: false,
     opened_by_party: false,
     known_not_locked: false,
+    known_held: false,
+    known_wizard_locked: false,
+    wizard_lock_pick_failures: {},
   };
   const next = { ...state, doors: { ...state.doors, [ref]: { ...current, ...change } } };
   const loc = next.location;
@@ -279,6 +285,7 @@ export function playerViewFrom(
     quests: [],
     search_rejections: {},
     take_items_rejections: {},
+    door_targets: [],
     party_columns_rejections: {},
   };
 }

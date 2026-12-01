@@ -75,6 +75,8 @@ describe('Scene', () => {
       discovered: null,
       gated: null,
       trap: null,
+      held: false,
+      wizardLocked: false,
     };
     const runs = new Scene(m).wallRuns.filter((r) => r.y1 === 0 && r.y2 === 0).map((r) => [r.x1, r.x2]);
     expect(runs).toEqual(
@@ -108,6 +110,9 @@ describe('Scene', () => {
           unlocked: false,
           opened_by_party: true,
           known_not_locked: false,
+          known_held: false,
+          known_wizard_locked: false,
+          wizard_lock_pick_failures: {},
         },
       },
     };
@@ -136,6 +141,8 @@ describe('Scene', () => {
         discovered: null,
         gated: null,
         trap,
+        held: false,
+        wizardLocked: false,
       };
       return new Scene(m);
     };

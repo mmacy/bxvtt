@@ -6,6 +6,7 @@ import {
   scopedStorage,
   useAdventureDocument,
   useCombatStage,
+  useFeed,
   useIsReferee,
   useMapBus,
   useMembers,
@@ -47,10 +48,12 @@ import { levelLabel, useActionContext, useDungeonNames, useLoreTracker, useSessi
 import {
   buildPlayerLevel,
   buildRefereeLevel,
+  lastPlacement,
   levelOptions,
   partyOffLevelReason,
   refereeSource,
   wanderingTableName,
+  withPlacement,
   type LevelOption,
 } from './levels';
 import {
@@ -172,12 +175,17 @@ export function MapStage() {
     partyLevel?.key ??
     levels[0]?.key ??
     null;
+  const feed = useFeed();
+  const placementAt = lastPlacement(feed);
+  const placedX = placementAt?.x ?? null;
+  const placedY = placementAt?.y ?? null;
   const map = useMemo(() => {
     if (view === null || viewedKey === null) return null;
-    return source
+    const built = source
       ? buildRefereeLevel(source, viewedKey, text)
       : buildPlayerLevel(view, viewedKey, doors, playerText);
-  }, [view, source, viewedKey, doors, text, playerText]);
+    return withPlacement(built, placedX === null || placedY === null ? null : { x: placedX, y: placedY });
+  }, [view, source, viewedKey, doors, text, playerText, placedX, placedY]);
   const mapDungeon = map?.dungeonId ?? null;
   const mapLevel = map?.levelNumber ?? null;
   const levelRef = useMemo<LevelRef | null>(

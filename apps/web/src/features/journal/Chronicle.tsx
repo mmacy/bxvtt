@@ -7,7 +7,7 @@ import styles from './journal.module.css';
 
 interface Day {
   label: string;
-  entries: Array<{ key: string; time: string; text: string }>;
+  entries: Array<{ key: string; time: string; text: string; speaker: string | null }>;
 }
 
 function splitClock(rounds: number): { day: string; time: string } {
@@ -36,7 +36,14 @@ export function Chronicle({
         current = { label: day, entries: [] };
         result.push(current);
       }
-      current.entries.push({ key: String(entry.index), time, text: entry.text });
+      // A stored entry from before the engine named speakers has no field.
+      const speaker = entry.speaker ?? null;
+      current.entries.push({
+        key: String(entry.index),
+        time,
+        text: entry.text,
+        speaker: speaker === '' ? null : speaker,
+      });
     }
     return result;
   }, [view?.journal, order]);
@@ -105,6 +112,7 @@ export function Chronicle({
                 {day.entries.map((entry) => (
                   <li key={entry.key} className={styles.entry}>
                     {entry.time !== '' && <span className={styles.entryTime}>{entry.time}</span>}
+                    {entry.speaker !== null && <p className={styles.speaker}>From {entry.speaker}</p>}
                     <p className={styles.entryText}>{entry.text}</p>
                   </li>
                 ))}

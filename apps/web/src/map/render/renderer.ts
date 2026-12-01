@@ -1276,7 +1276,8 @@ export class MapRenderer {
         cb.onCellClick?.(target, info);
         return;
       case 'edge':
-        if (cb.onEdgeClick) return cb.onEdgeClick(target, info);
+        // An opening has nothing of its own to do, so a click on it is a click on the cell.
+        if (cb.onEdgeClick && target.edge.kind !== 'open') return cb.onEdgeClick(target, info);
         break;
       case 'feature':
         if (cb.onFeatureClick) return cb.onFeatureClick(target, info);
