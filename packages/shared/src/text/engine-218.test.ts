@@ -131,9 +131,15 @@ describe('osrlib 2.18.0 feed lines', () => {
       const described = describeEvent(event(initiative({})), context());
       expect(described.text).toBe('The party wins initiative and acts first. The zombies always act last.');
       expect(described.detail).toBe('Party rolled 4.');
-      expect(line(initiative({ fixed: [{ key: 'group-0002', place: 'first' }] }))).toBe(
-        'The party wins initiative and acts first. The zombie always acts first.',
-      );
+      // The zombie leads the order, so the party that won the roll acts second and the headline stops at the win.
+      expect(
+        line(
+          initiative({
+            order: ['group-0002', 'character-0001', 'character-0002', 'group-0001'],
+            fixed: [{ key: 'group-0002', place: 'first' }],
+          }),
+        ),
+      ).toBe('The party wins initiative. The zombie always acts first.');
       expect(
         line(
           initiative({
@@ -143,6 +149,34 @@ describe('osrlib 2.18.0 feed lines', () => {
           }),
         ),
       ).toBe('Initiative order: Brenna, the goblins, Tinks, and the zombies. The zombies always act last.');
+    });
+
+    it('says a side acts first only when it holds the first place in the order', () => {
+      // The party won the roll, but a pit viper's group leads the order (bxapi 0.10.0, seed 7).
+      const viper = {
+        order: ['group-0002', 'character-0001', 'character-0002', 'group-0003'],
+        fixed: [{ key: 'group-0002', place: 'first' }],
+      };
+      expect(line(initiative(viper))).toBe('The party wins initiative. The zombie always acts first.');
+      // The monsters won the roll, and the viper is on their side, so their side acts first (seed 9).
+      expect(
+        line(
+          initiative({
+            order: ['group-0002', 'group-0003', 'character-0001', 'character-0002'],
+            fixed: [{ key: 'group-0002', place: 'first' }],
+            entries: [{ key: 'party', rolls: [1], modifier: 0, total: 1 }],
+          }),
+        ),
+      ).toBe('The monsters win initiative and act first. The zombie always acts first.');
+      // A group that trails the order doesn't change who acts first.
+      expect(
+        line(
+          initiative({
+            order: ['group-0003', 'character-0001', 'group-0001'],
+            fixed: [{ key: 'group-0001', place: 'last' }],
+          }),
+        ),
+      ).toBe('The monsters win initiative and act first. The zombies always act last.');
     });
 
     it('reads an event stored before osrlib 2.18.0 as before', () => {
@@ -242,16 +276,58 @@ describe('osrlib 2.18.0 feed lines', () => {
         'Tinks targets the door.',
       );
       expect(humanizeMessage('Tinks searches cell:priory:1:2,3:secret_doors.', context())).toBe(
-        'Tinks searches the area.',
+        'Tinks searches.',
       );
+      expect(humanizeMessage('Tinks casts Light at cell:priory:1:2,3.', context())).toBe(
+        'Tinks casts Light.',
+      );
+      expect(
+        humanizeMessage(
+          'Tinks targets door:priory:1:2,19:north, cell:priory:1:2,3, and portal:priory:1:2,4.',
+          context(),
+        ),
+      ).toBe('Tinks targets the door.');
+      expect(
+        humanizeMessage('Tinks targets cell:priory:1:2,3 and door:priory:1:2,19:north.', context()),
+      ).toBe('Tinks targets the door.');
     });
 
     it('never shows a reference of a kind the text doesn’t know', () => {
       const ctx = context();
       ctx.spells.knock = 'Knock';
       expect(lines([{ ...knock, target_ids: ['portal:priory:1:2,19'] }], ctx)).toEqual([
-        'Tinks casts Knock at something.',
+        'Tinks casts Knock.',
       ]);
+      expect(lines([{ ...knock, target_ids: ['cell:priory:1:2,3'] }], ctx)).toEqual(['Tinks casts Knock.']);
+    });
+
+    it('drops an unnamed target from a list and keeps the sentence whole', () => {
+      const ctx = context();
+      ctx.spells.knock = 'Knock';
+      const cast = (target_ids: string[]) => lines([{ ...knock, target_ids }], ctx);
+      expect(cast(['door:priory:1:2,19:north', 'cell:priory:1:2,3'])).toEqual([
+        'Tinks casts Knock at the door.',
+      ]);
+      expect(cast(['cell:priory:1:2,3', 'monster-0003', 'portal:priory:1:2,4'])).toEqual([
+        'Tinks casts Knock at Goblin 3.',
+      ]);
+      const selected = (target_ids: string[]) =>
+        line({ event_type: 'targets_selected', code: 'magic.targets.selected', mode: 'single', target_ids });
+      expect(selected(['monster-0003', 'cell:priory:1:2,3'])).toBe('The spell reaches Goblin 3.');
+      expect(selected(['cell:priory:1:2,3'])).toBe('The spell reaches its target.');
+      expect(selected(['cell:priory:1:2,3', 'portal:priory:1:2,4'])).toBe('The spell reaches its targets.');
+    });
+
+    it('leaves an unnamed place out of an effect line', () => {
+      const effect = (target_ref: string) =>
+        line({
+          event_type: 'effect_attached',
+          code: 'effects.effect.attached',
+          kind: 'light',
+          target_ref,
+          expires_round: null,
+        });
+      expect(effect('portal:priory:1:2,4')).toBe('A light effect begins.');
     });
 
     it('words the referee’s holds and wizard locks as the referee’s', () => {

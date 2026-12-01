@@ -1191,6 +1191,31 @@ describe('the playback on osrlib 2.18.0 (spec 218, section 2)', () => {
       'monsters',
     );
   });
+
+  it('marks a round with a fixed place, so the digest says who won the roll and not who acted first (D-11)', () => {
+    const initiative = (fixed: unknown) =>
+      p({
+        event_type: 'initiative_rolled',
+        code: 'combat.initiative.rolled',
+        mode: 'side',
+        entries: [{ key: 'party', rolls: [3], modifier: 0, total: 3 }, { key: 'monsters' }],
+        order: ['group-0001', 'character-0001', 'group-0002'],
+        fixed,
+      });
+    const withViper = digestRound([initiative([{ key: 'group-0001', place: 'first' }])], () => null);
+    expect(withViper).toMatchObject({ first: 'party', fixedPlace: true });
+    expect(digestRound([initiative(undefined)], () => null).fixedPlace).toBe(false);
+    // Zombies that act last leave the side that won the roll first, and the digest still names the roll only.
+    const zombies = p({
+      event_type: 'initiative_rolled',
+      code: 'combat.initiative.rolled',
+      mode: 'side',
+      entries: [],
+      order: ['character-0001', 'group-0002', 'group-0001'],
+      fixed: [{ key: 'group-0001', place: 'last' }],
+    });
+    expect(digestRound([zombies], () => null)).toMatchObject({ first: 'party', fixedPlace: true });
+  });
 });
 
 describe('a group no member sees (inventory 57)', () => {

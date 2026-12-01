@@ -18,6 +18,7 @@ import {
   memberName,
   monsterName,
   groupName,
+  namedTargets,
   spellName,
   type TextContext,
 } from './context';
@@ -195,7 +196,9 @@ function formatValue(value: ParamValue | null | undefined, format: string, ctx: 
     case 'save':
       return text ? saveVersus(text) : 'that saving throw';
     case 'members': {
-      const ids = (Array.isArray(value) ? value : value === undefined ? [] : [value]).map(String);
+      const ids = namedTargets(
+        (Array.isArray(value) ? value : value === undefined ? [] : [value]).map(String),
+      );
       return ids.length === 0 ? 'no one' : joinList(ids.map((id) => memberName(id, ctx)));
     }
     case 'inreverse':

@@ -1081,10 +1081,36 @@ export function initiativeWinner(event: object): string | undefined {
   return order.find((key): key is string => typeof key === 'string' && !fixed.has(key));
 }
 
+/**
+ * Whether the side that won an `initiative_rolled` event's roll holds the first place in `order`. A group with a
+ * fixed first place, such as a pit viper's, holds it ahead of the roll, so when the party wins the roll the monsters'
+ * group still acts before it. When the monsters win, the viper is on their side and the side still acts first.
+ * Returns `false` when the event names no winner.
+ */
+export function winnerActsFirst(event: object): boolean {
+  const winner = initiativeWinner(event);
+  const order: unknown[] = 'order' in event && Array.isArray(event.order) ? event.order : [];
+  const lead = order[0];
+  if (winner === undefined || typeof lead !== 'string') return false;
+  const partySide = (key: string) => key === 'party' || idKind(key) === 'character';
+  return partySide(lead) === partySide(winner);
+}
+
+/** Whether an `initiative_rolled` event lists a group with a fixed place, which leads or trails the order unrolled. */
+export function hasFixedPlace(event: object): boolean {
+  return 'fixed' in event && Array.isArray(event.fixed) && event.fixed.length > 0;
+}
+
 /** True when a string has the form of an ID that osrlib allocates, such as `character-0003`. */
 export function isEntityId(value: string): boolean {
   return idKind(value) !== 'other' && idKind(value) !== 'side';
 }
+
+/**
+ * What a name function returns for a reference that no words name, when its caller has no way to leave the target
+ * out. Lists and sentences that can drop a target use {@link namedTargets} or {@link isUnnamedReference} first.
+ */
+const UNNAMED_TARGET = 'a target';
 
 // Name resolution -------------------------------------------------------------------------------------------
 
@@ -1097,19 +1123,31 @@ export function memberName(id: string | null | undefined, ctx: TextContext): str
   if (kind === 'character') return 'a party member';
   if (kind === 'npc') return npcName(id, ctx);
   if (kind === 'monster' || kind === 'group') return entityName(id, ctx);
+  if (isUnnamedReference(id)) return UNNAMED_TARGET;
   return isEntityId(id) ? entityName(id, ctx) : (referenceName(id) ?? prettifyId(id));
 }
 
 /**
- * What a line calls a reference that osrlib builds from authored IDs, such as a door's `door:priory:1:2,19:north` or
- * a cell's `cell:priory:1:2,3`. The prefix says only what kind of place the reference names, so the client never
- * parses the rest. A reference of a kind this layer doesn't know reads as `something`, so no line shows the ID.
- * Returns `undefined` for a string that isn't a reference.
+ * What a line calls a reference that osrlib builds from authored IDs. Only a door's `door:priory:1:2,19:north` has a
+ * name in words: `the door`. The prefix of a cell reference or of a kind this layer doesn't know says nothing a
+ * reader can use, so those have no name, and a line leaves the target out (see {@link isUnnamedReference}).
+ * Returns `undefined` for a string that isn't a reference and for a reference with no name.
  */
 export function referenceName(id: string): string | undefined {
-  if (id.startsWith('door:')) return 'the door';
-  if (id.startsWith('cell:')) return 'the area';
-  return id.includes(':') ? 'something' : undefined;
+  return id.startsWith('door:') ? 'the door' : undefined;
+}
+
+/**
+ * True for a reference that no words name: a cell reference, or a reference of a kind this layer doesn't know. A
+ * line that lists targets drops such an entry with {@link namedTargets}, and a line with one target leaves it out.
+ */
+export function isUnnamedReference(id: string): boolean {
+  return id.includes(':') && referenceName(id) === undefined;
+}
+
+/** The ids that words can name, in order: the list without its cell references and references of unknown kinds. */
+export function namedTargets(ids: readonly string[]): string[] {
+  return ids.filter((id) => !isUnnamedReference(id));
 }
 
 /**
@@ -1427,6 +1465,7 @@ export function entityName(id: string | null | undefined, ctx: TextContext): str
       return id === 'party' ? 'the party' : 'the monsters';
     default:
       if (ctx.members[id]) return memberName(id, ctx);
+      if (isUnnamedReference(id)) return UNNAMED_TARGET;
       return referenceName(id) ?? lowerFirst(prettifyId(id));
   }
 }

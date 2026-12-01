@@ -10,6 +10,7 @@ import {
   groupName,
   idKind,
   initiativeWinner,
+  winnerActsFirst,
   isPluralGroup,
   memberName,
   type TextContext,
@@ -126,7 +127,17 @@ export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): R
       const side = str(event, 'mode') === 'side' && first !== undefined;
       return row({
         label: 'Initiative',
-        ...(side ? { badge: partyFirst ? 'Party first' : 'Monsters first' } : {}),
+        ...(side
+          ? {
+              badge: winnerActsFirst(event)
+                ? partyFirst
+                  ? 'Party first'
+                  : 'Monsters first'
+                : partyFirst
+                  ? 'Party won'
+                  : 'Monsters won',
+            }
+          : {}),
         owner: { kind: 'initiative' },
       });
     }

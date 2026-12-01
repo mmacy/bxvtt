@@ -12,6 +12,7 @@ import {
   describeEvents,
   extendContextWithEvents,
   idKind,
+  hasFixedPlace,
   initiativeWinner,
   SILENT_EVENT_TYPES,
   type EventLine,
@@ -841,8 +842,13 @@ export function trackStates(
 
 export interface RoundDigest {
   round: number | null;
-  /** `party` or `monsters`, whoever acted first, when initiative was rolled by side. */
+  /** `party` or `monsters`, whoever won the roll, when initiative was rolled by side. */
   first: 'party' | 'monsters' | null;
+  /**
+   * Whether a group had a fixed place in the order. Then the side that won the roll might not have acted first, so
+   * the digest says it won and leaves out that it acted first.
+   */
+  fixedPlace: boolean;
   damageDealt: number;
   damageTaken: number;
   healed: number;
@@ -890,6 +896,7 @@ export function digestRound(
   const digest: RoundDigest = {
     round: null,
     first: null,
+    fixedPlace: false,
     damageDealt: 0,
     damageTaken: 0,
     healed: 0,
@@ -911,10 +918,13 @@ export function digestRound(
         digest.round = num(event, 'round');
         break;
       case 'initiative_rolled': {
-        // The side that won the roll acts first. Under individual initiative no side goes first.
+        // The side that won the roll. Under individual initiative no side goes first.
         if (event.mode !== undefined && event.mode !== 'side') break;
         const first = initiativeWinner(event);
-        if (first !== undefined) digest.first = idKind(first) === 'character' ? 'party' : 'monsters';
+        if (first !== undefined) {
+          digest.first = idKind(first) === 'character' ? 'party' : 'monsters';
+          digest.fixedPlace = hasFixedPlace(event);
+        }
         break;
       }
       case 'damage_dealt': {

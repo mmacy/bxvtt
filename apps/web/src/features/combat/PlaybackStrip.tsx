@@ -67,7 +67,10 @@ export function lineIcon(icon: EventIcon): IconName {
   return ICONS[icon] ?? 'info';
 }
 
-/** The round in a few chips: who acted first, damage both ways, who fell, what was slain, who flees. */
+/**
+ * The round in a few chips: who acted first (or won initiative, when a group has a fixed place), damage both ways,
+ * who fell, what was slain, who flees.
+ */
 export function digestChips(
   digest: RoundDigest,
   ctx: TextContext,
@@ -75,7 +78,7 @@ export function digestChips(
   const chips: Array<{ text: string; tone: 'good' | 'bad' | 'neutral' }> = [];
   if (digest.first)
     chips.push({
-      text: digest.first === 'party' ? 'The party acted first' : 'The monsters acted first',
+      text: `${digest.first === 'party' ? 'The party' : 'The monsters'} ${digest.fixedPlace ? 'won initiative' : 'acted first'}`,
       tone: 'neutral',
     });
   if (digest.damageDealt > 0) chips.push({ text: `${digest.damageDealt} damage dealt`, tone: 'good' });

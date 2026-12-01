@@ -26,8 +26,10 @@ import {
   groupIsSingle,
   groupName,
   isProperLabel,
+  isUnnamedReference,
   idKind,
   initiativeWinner,
+  winnerActsFirst,
   isPluralGroup,
   itemList,
   itemName,
@@ -35,6 +37,7 @@ import {
   memberClass,
   memberName,
   monsterName,
+  namedTargets,
   spellFormName,
   spellName,
   type LearnableEvent,
@@ -238,10 +241,11 @@ function actorIdsFrom(ids: ReadonlyArray<string | null | undefined> | undefined)
   return result;
 }
 
+/** A list of what the ids name, with a count for repeats. An id that no words name is left out of the list. */
 function nameList(ids: readonly string[], ctx: TextContext): string {
   const order: string[] = [];
   const counts = new Map<string, number>();
-  for (const id of ids) {
+  for (const id of namedTargets(ids)) {
     const name = entityName(id, ctx);
     if (!counts.has(name)) order.push(name);
     counts.set(name, (counts.get(name) ?? 0) + 1);
@@ -555,9 +559,10 @@ function turnedKindLabel(
   return template ?? 'undead';
 }
 
+/** What an effect sits on, as a phrase that starts with `on `, or an empty string when no words name it. */
 function effectTarget(targetRef: string, ctx: TextContext): string {
-  if (targetRef.startsWith('cell:')) return 'a cell';
-  return entityName(targetRef, ctx);
+  if (targetRef.startsWith('cell:')) return ' on a cell';
+  return isUnnamedReference(targetRef) ? '' : ` on ${entityName(targetRef, ctx)}`;
 }
 
 /** The thief skills, whose chances bxapi states as percentages rolled on d100. Every other chance is in 6. */
@@ -692,11 +697,13 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     case 'initiative_rolled': {
       const first = initiativeWinner(event);
       const partyFirst = first !== undefined && isParty(first, ctx);
+      // A group with a fixed first place acts before the side that won the roll, so the win alone is stated then.
+      const acts = winnerActsFirst(event);
       const text =
         event.mode === 'side'
           ? partyFirst
-            ? 'The party wins initiative and acts first.'
-            : 'The monsters win initiative and act first.'
+            ? `The party wins initiative${acts ? ' and acts first' : ''}.`
+            : `The monsters win initiative${acts ? ' and act first' : ''}.`
           : `Initiative order: ${joinList(event.order.map((id) => entityName(id, ctx)))}.`;
       // osrlib 2.18.0 lists each group with a fixed place in the order, such as zombies, which always act last.
       const fixed = (event.fixed ?? []).map(
@@ -930,10 +937,10 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       const kind = prettifyId(event.kind);
       const target = effectTarget(event.target_ref, ctx);
       const verbs: Record<string, string> = {
-        'effects.effect.attached': `A ${kind} effect begins on ${target}.`,
-        'effects.effect.ticked': `The ${kind} effect on ${target} takes effect again.`,
-        'effects.effect.expired': `The ${kind} effect on ${target} runs out.`,
-        'effects.effect.released': `The ${kind} effect on ${target} ends early.`,
+        'effects.effect.attached': `A ${kind} effect begins${target}.`,
+        'effects.effect.ticked': `The ${kind} effect${target} takes effect again.`,
+        'effects.effect.expired': `The ${kind} effect${target} runs out.`,
+        'effects.effect.released': `The ${kind} effect${target} ends early.`,
       };
       let detail: string | undefined;
       if (
@@ -946,7 +953,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         detail = `Round ${formatInteger(event.round)}, at ${formatGameClock(event.round)}.`;
       }
       return {
-        text: verbs[event.code] ?? `The ${kind} effect on ${target} changes.`,
+        text: verbs[event.code] ?? `The ${kind} effect${target} changes.`,
         detail,
         category: 'referee',
         tone: 'info',
@@ -1083,7 +1090,9 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         text:
           event.target_ids.length === 0
             ? 'The spell reaches no one.'
-            : `The spell reaches ${nameList(event.target_ids, ctx)}.`,
+            : namedTargets(event.target_ids).length === 0
+              ? `The spell reaches ${event.target_ids.length === 1 ? 'its target' : 'its targets'}.`
+              : `The spell reaches ${nameList(event.target_ids, ctx)}.`,
         detail: `Targeting: ${prettifyId(event.mode)}.`,
         category: 'magic',
         tone: 'info',
@@ -1119,7 +1128,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           ids: [event.caster_id, ...event.target_ids],
         };
       }
-      const at = event.target_ids.length > 0 ? ` at ${nameList(event.target_ids, ctx)}` : '';
+      const at = namedTargets(event.target_ids).length > 0 ? ` at ${nameList(event.target_ids, ctx)}` : '';
       const manual = event.manual ? ' The referee adjudicates the effect.' : '';
       const mode = spellModeName(
         event.spell_id,
