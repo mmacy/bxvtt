@@ -98,7 +98,8 @@ describe('osrlib 2.17.0 through the routes', () => {
     expect(describeRejection(columns.rejections[0] ?? { code: '' })).toBe(
       "You can't set the marching width during a battle.",
     );
-    // A blow names no creature that is still standing, or two, or one that is not in the group.
+    // A blow names no more than one creature, and none that is not in the group. Since osrlib 2.18.0 a blow can name
+    // a living monster, so naming one at 10 feet is refused only for reach.
     const sessionId = engaged.game.session_id;
     const group = engaged.game.view.encounter?.groups[0]?.id ?? '';
     const living = engaged.game.view.encounter?.groups[0]?.members[0]?.id ?? '';
@@ -116,10 +117,7 @@ describe('osrlib 2.17.0 through the routes', () => {
       return preview.rejections['character-0001'] ?? [];
     };
     expect(await judge([living])).toEqual([
-      {
-        code: 'battle.declaration.unknown_target',
-        params: { character: 'character-0001', target: living, reason: 'not_fallen' },
-      },
+      { code: 'combat.attack.out_of_reach', params: { character: 'character-0001', distance_feet: 10 } },
     ]);
     expect((await judge(['monster-0001', 'monster-0002']))[0]?.params).toMatchObject({
       reason: 'count',

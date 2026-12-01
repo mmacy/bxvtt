@@ -1,0 +1,471 @@
+import { describe, expect, it } from 'vitest';
+import {
+  describeEvent,
+  describeEvents,
+  describeRejection,
+  emptyContext,
+  extendContextWithReferee,
+  type LooseEvent,
+  type TextContext,
+} from './index';
+
+/** Brenna and Tinks, a group of two zombies, one zombie alone, and two goblins. */
+function context(): TextContext {
+  const ctx = emptyContext();
+  ctx.members['character-0001'] = { name: 'Brenna' };
+  ctx.members['character-0002'] = { name: 'Tinks' };
+  ctx.groups['group-0001'] = { label: 'zombie', labelPlural: 'zombies', count: 2, size: 2 };
+  ctx.groups['group-0002'] = { label: 'zombie', labelPlural: 'zombies', count: 1, size: 1 };
+  ctx.groups['group-0003'] = { label: 'goblin', labelPlural: 'goblins', count: 2, size: 2 };
+  ctx.monsters['monster-0001'] = { label: 'goblin', labelPlural: 'goblins', tableName: 'Goblin 1' };
+  ctx.monsters['monster-0003'] = { label: 'goblin', labelPlural: 'goblins', tableName: 'Goblin 3' };
+  ctx.monsters['monster-0009'] = { label: 'manticore', labelPlural: 'manticores' };
+  return ctx;
+}
+
+const event = (fields: Record<string, unknown>): LooseEvent =>
+  ({ visibility: 'player', ...fields }) as unknown as LooseEvent;
+const line = (fields: Record<string, unknown>, ctx = context()) => describeEvent(event(fields), ctx).text;
+const lines = (events: Array<Record<string, unknown>>, ctx = context()) =>
+  describeEvents(events.map(event), ctx).map((l) => l.text);
+
+describe('osrlib 2.18.0 feed lines', () => {
+  describe('an attack at range', () => {
+    const attack = (fields: Record<string, unknown>) => ({
+      event_type: 'attack_rolled',
+      code: 'combat.attack.hit',
+      attacker_id: 'character-0002',
+      defender_id: 'monster-0003',
+      attack_name: 'Sling',
+      back_stab: false,
+      ...fields,
+    });
+
+    it('adds "at range" to a shot, a throw, and a monster’s missile, merged with the damage', () => {
+      expect(
+        lines([
+          attack({ missile: true }),
+          {
+            event_type: 'damage_dealt',
+            code: 'combat.damage.dealt',
+            target_id: 'monster-0003',
+            attacker_id: 'character-0002',
+            amount: 3,
+            rolls: [],
+            keys: [],
+          },
+        ]),
+      ).toEqual(['Tinks hits Goblin 3 with a sling at range for 3 damage.']);
+      expect(line(attack({ missile: true, code: 'combat.attack.missed' }))).toBe(
+        'Tinks misses Goblin 3 with a sling at range.',
+      );
+      expect(
+        line(
+          attack({
+            attacker_id: 'monster-0009',
+            defender_id: 'character-0001',
+            attack_name: 'tail spikes',
+            missile: true,
+            code: 'combat.attack.missed',
+          }),
+        ),
+      ).toMatch(/misses Brenna .*at range\.$/);
+    });
+
+    it('reads a blow, and an event stored before osrlib 2.18.0, without it', () => {
+      expect(line(attack({ missile: false, attack_name: 'Sword' }))).toBe(
+        'Tinks hits Goblin 3 with a sword.',
+      );
+      expect(line(attack({ attack_name: 'Sword' }))).toBe('Tinks hits Goblin 3 with a sword.');
+    });
+
+    it('names the monster the event says was struck', () => {
+      expect(line(attack({ defender_id: 'monster-0001', missile: true }))).toBe(
+        'Tinks hits Goblin 1 with a sling at range.',
+      );
+    });
+  });
+
+  it('reads a flask’s second die as the flask’s for the referee, and as plain damage for a player', () => {
+    const expired = {
+      event_type: 'effect_expired',
+      code: 'effects.effect.expired',
+      visibility: 'referee',
+      kind: 'splash_douse',
+      target_ref: 'monster-0001',
+    };
+    const second = {
+      event_type: 'damage_dealt',
+      code: 'combat.damage.dealt',
+      target_id: 'monster-0001',
+      attacker_id: null,
+      amount: 4,
+      rolls: [],
+      keys: ['fire'],
+    };
+    expect(lines([expired, second])).toEqual([
+      "Goblin 1 takes 4 more damage as the flask's liquid drips off.",
+    ]);
+    expect(lines([second])).toEqual(['Goblin 1 takes 4 damage.']);
+    // The effect alone has no line.
+    expect(lines([{ ...expired, event_type: 'effect_attached', code: 'effects.effect.attached' }])).toEqual(
+      [],
+    );
+    expect(lines([expired])).toEqual([]);
+  });
+
+  describe('initiative with a fixed place', () => {
+    const initiative = (fields: Record<string, unknown>) => ({
+      event_type: 'initiative_rolled',
+      code: 'combat.initiative.rolled',
+      mode: 'side',
+      order: ['character-0001', 'character-0002', 'group-0001'],
+      entries: [{ key: 'party', rolls: [4], modifier: 0, total: 4 }],
+      fixed: [{ key: 'group-0001', place: 'last' }],
+      ...fields,
+    });
+
+    it('names each fixed group by its place after the headline', () => {
+      const described = describeEvent(event(initiative({})), context());
+      expect(described.text).toBe('The party wins initiative and acts first. The zombies always act last.');
+      expect(described.detail).toBe('Party rolled 4.');
+      expect(line(initiative({ fixed: [{ key: 'group-0002', place: 'first' }] }))).toBe(
+        'The party wins initiative and acts first. The zombie always acts first.',
+      );
+      expect(
+        line(
+          initiative({
+            mode: 'individual',
+            order: ['character-0001', 'group-0003', 'character-0002', 'group-0001'],
+            entries: [],
+          }),
+        ),
+      ).toBe('Initiative order: Brenna, the goblins, Tinks, and the zombies. The zombies always act last.');
+    });
+
+    it('reads an event stored before osrlib 2.18.0 as before', () => {
+      expect(line(initiative({ fixed: undefined }))).toBe('The party wins initiative and acts first.');
+    });
+  });
+
+  describe('doors', () => {
+    const door = (code: string, fields: Record<string, unknown> = {}) => ({
+      event_type: 'door',
+      code,
+      x: 2,
+      y: 19,
+      direction: 'north',
+      character_id: 'character-0002',
+      ...fields,
+    });
+
+    it('words each new door code', () => {
+      expect(line(door('exploration.door.pick_failed'))).toBe(
+        'Tinks fails to pick the lock on the door to the north.',
+      );
+      expect(line(door('exploration.door.knocked'))).toBe('The door to the north swings open.');
+      expect(line(door('exploration.door.held'))).toBe('Magic holds the door to the north shut.');
+      expect(line(door('exploration.door.hold_broken'))).toBe(
+        'Tinks breaks the hold and forces the door to the north open.',
+      );
+      expect(line(door('exploration.door.hold_ended', { dungeon_id: 'priory', level_number: 1 }))).toBe(
+        'The magic holding a door shut ends.',
+      );
+      expect(line(door('exploration.door.wizard_locked'))).toBe('A wizard lock seals the door to the north.');
+      expect(line(door('exploration.door.wizard_lock_passed'))).toBe(
+        'Tinks passes the wizard lock on the door to the north.',
+      );
+      expect(line(door('exploration.door.wizard_lock_dispelled'))).toBe(
+        'Dispel magic ends the wizard lock on a door.',
+      );
+    });
+
+    it('names only the caster on the cast line before the door line, never the door’s reference', () => {
+      const cast = {
+        event_type: 'spell_cast',
+        code: 'magic.cast.cast',
+        caster_id: 'character-0002',
+        spell_id: 'hold_portal',
+        mode: 'cast',
+        reversed: false,
+        target_ids: ['door:priory:1:2,19:north'],
+        manual: false,
+      };
+      const ctx = context();
+      ctx.spells.hold_portal = 'Hold Portal';
+      expect(lines([cast, door('exploration.door.held')], ctx)).toEqual([
+        'Tinks casts Hold Portal.',
+        'Magic holds the door to the north shut.',
+      ]);
+    });
+
+    it('words the referee’s holds and wizard locks as the referee’s', () => {
+      const referee = { visibility: 'referee', character_id: null };
+      expect(line(door('exploration.door.held', referee))).toBe('The referee holds a door shut by magic.');
+      expect(line(door('exploration.door.wizard_locked', referee))).toBe(
+        'The referee seals a door with a wizard lock.',
+      );
+      expect(line(door('exploration.door.wizard_lock_lifted', referee))).toBe(
+        'The referee lifts the wizard lock on a door.',
+      );
+    });
+  });
+
+  it('words a trap found beyond a side as the side, which can be an opening', () => {
+    expect(
+      line({
+        event_type: 'trap',
+        code: 'exploration.trap.found',
+        character_id: 'character-0002',
+        direction: 'east',
+      }),
+    ).toBe('Tinks finds a trap beyond the east side.');
+  });
+
+  describe('a search', () => {
+    const search = (finds: Array<Record<string, unknown>>) => ({
+      event_type: 'search_completed',
+      code: 'exploration.search.found',
+      character_id: 'character-0002',
+      kind: 'secret_doors',
+      finds,
+    });
+
+    it('finds hidden treasure and hidden ways', () => {
+      expect(line(search([{ kind: 'treasure_cache', feature_id: 'feature:1a2b' }]))).toBe(
+        'Tinks searches for secret doors and finds hidden treasure.',
+      );
+      expect(
+        line(
+          search([
+            { kind: 'secret_door', direction: 'north' },
+            { kind: 'treasure_cache', feature_id: 'x' },
+          ]),
+        ),
+      ).toBe('Tinks searches for secret doors and finds a secret door to the north and hidden treasure.');
+      const way = (transition_kind: string | null, direction: string | null = null) =>
+        line(search([{ kind: 'transition', transition_kind, direction }]));
+      expect(way('stairs_down')).toBe('Tinks searches for secret doors and finds hidden stairs down.');
+      expect(way('stairs_up')).toContain('finds hidden stairs up.');
+      expect(way('trapdoor')).toContain('finds a hidden trapdoor.');
+      expect(way('chute')).toContain('finds a hidden chute.');
+      expect(way('passage', 'east')).toContain('finds a hidden passage to the east.');
+      expect(way(null)).toContain('finds a hidden way.');
+    });
+
+    it('writes a room trap’s side as a side, which can be an opening', () => {
+      expect(line({ ...search([{ kind: 'room_trap', direction: 'east' }]), kind: 'room_traps' })).toBe(
+        'Tinks searches for room traps and finds a trap beyond the east side.',
+      );
+    });
+  });
+
+  describe('speakers (mmacy/bxvtt#108)', () => {
+    it('attributes a quest’s narrative to its speaker', () => {
+      expect(
+        line({
+          event_type: 'quest_activated',
+          code: 'session.quest.activated',
+          quest_id: 'silence_the_bell',
+          name: 'Silence the bell',
+          narrative: 'The bell has rung for three nights.',
+          speaker: 'Sister Halda',
+        }),
+      ).toBe('New quest: Silence the bell. Sister Halda says, “The bell has rung for three nights.”');
+      expect(
+        line({
+          event_type: 'quest_completed',
+          code: 'session.quest.completed',
+          quest_id: 'q',
+          name: 'Silence the bell',
+          narrative: '“It is quiet at last.”',
+          speaker: 'the abbot',
+        }),
+      ).toBe('Quest complete: Silence the bell. The abbot says, “It is quiet at last.”');
+    });
+
+    it('leaves the line as it was with no speaker or no narrative', () => {
+      const quest = {
+        event_type: 'quest_activated',
+        code: 'session.quest.activated',
+        quest_id: 'q',
+        name: 'Silence the bell',
+      };
+      expect(line({ ...quest, narrative: 'The bell rings.' })).toBe(
+        'New quest: Silence the bell. The bell rings.',
+      );
+      expect(line({ ...quest, speaker: 'Sister Halda', narrative: null })).toBe(
+        'New quest: Silence the bell.',
+      );
+    });
+
+    it('attributes a journal entry and a trigger’s text', () => {
+      const journal = { event_type: 'journal_entry_added', code: 'session.journal.entry_added', rounds: 0 };
+      expect(line({ ...journal, text: 'Meet me at the ferry.', speaker: 'Sister Halda' })).toBe(
+        'Journal entry: Sister Halda says, “Meet me at the ferry.”',
+      );
+      expect(line({ ...journal, text: 'Meet me at the ferry.', speaker: null })).toBe(
+        'Journal entry: Meet me at the ferry.',
+      );
+      expect(
+        line({
+          event_type: 'trigger_fired',
+          code: 'session.trigger.fired',
+          visibility: 'referee',
+          trigger_id: 'sentinel_wakes',
+          name: 'The sentinel wakes',
+          speaker: 'the bronze sentinel',
+          narrative: 'Who walks here?',
+        }),
+      ).toBe('Trigger fired: The sentinel wakes. The bronze sentinel says, “Who walks here?”');
+    });
+  });
+
+  it('words a parley that the monsters don’t answer, a referee’s placement, and a payment with change', () => {
+    expect(
+      line({
+        event_type: 'parley_unanswered',
+        code: 'encounter.parley.unanswered',
+        character_id: 'character-0001',
+      }),
+    ).toBe("Brenna calls out to parley, but the monsters don't answer.");
+    expect(
+      line({ event_type: 'party_moved', code: 'exploration.party.placed', x: 1, y: 1, facing: 'east' }),
+    ).toBe('The referee places the party, facing east.');
+    const paid = {
+      event_type: 'items_removed',
+      code: 'session.items.removed',
+      character_id: 'character-0001',
+      item_ids: [],
+      coins_gp_value: 1,
+      coins: { pp: 0, gp: 1, ep: 0, sp: 0, cp: 0 },
+    };
+    expect(line({ ...paid, change: { pp: 0, gp: 0, ep: 1, sp: 0, cp: 0 } })).toBe(
+      'Brenna pays 1 gold piece and gets 1 electrum piece in change.',
+    );
+    expect(line({ ...paid, change: { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 } })).toBe(
+      'Brenna loses 1 gold piece.',
+    );
+  });
+
+  describe('the referee’s lines', () => {
+    const adventure = {
+      dungeons: [
+        {
+          id: 'priory',
+          name: 'The priory',
+          levels: [
+            {
+              number: 1,
+              areas: [
+                {
+                  id: 'crypt',
+                  name: 'Crypt',
+                  cells: [[4, 2]],
+                  features: [{ id: 'urn', kind: 'treasure_cache', hidden: true }],
+                },
+              ],
+              features: [{ id: 'loose_stone', kind: 'treasure_cache', hidden: true, cell: [4, 2] }],
+              transitions: [
+                { kind: 'stairs_down', position: [4, 2], hidden: true },
+                { kind: 'passage', position: [9, 9], side: 'east', hidden: true },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const referee = () => extendContextWithReferee(context(), { adventure } as never);
+    const ref = (fields: Record<string, unknown>) => line({ visibility: 'referee', ...fields }, referee());
+
+    it('words a hit effect due as a ruling', () => {
+      const due = {
+        event_type: 'hit_effect_due',
+        code: 'battle.hit_effect.due',
+        monster_id: 'monster-0001',
+        target_id: 'character-0001',
+        attack_name: 'Bite',
+        effect: 'blood_sucking',
+      };
+      expect(ref(due)).toBe("Ruling due: Goblin 1's bite on Brenna carries blood sucking.");
+      expect(ref({ ...due, attack_name: 'weapon', effect: 'curse' })).toBe(
+        "Ruling due: Goblin 1's hit on Brenna carries curse.",
+      );
+    });
+
+    it('names the room a referee clears', () => {
+      const cleared = {
+        event_type: 'area_resolved',
+        code: 'session.area.resolved',
+        area_ref: 'priory:1:crypt',
+        forgotten_monster_ids: [],
+      };
+      expect(ref(cleared)).toBe('The referee clears the crypt of its monsters.');
+      expect(ref({ ...cleared, area_ref: 'priory:1:nowhere' })).toBe(
+        'The referee clears a room of its monsters.',
+      );
+    });
+
+    it('names the hidden thing a referee reveals or hides, and where it is', () => {
+      const set = (ref: string, kind: string, found: boolean) => ({
+        event_type: 'hidden_state_set',
+        code: 'session.hidden.state_set',
+        ref,
+        kind,
+        found,
+      });
+      expect(ref(set('priory:1:urn', 'treasure_cache', true))).toBe(
+        'The referee reveals the hidden treasure in the crypt.',
+      );
+      expect(ref(set('priory:1:loose_stone', 'treasure_cache', false))).toBe(
+        'The referee hides the hidden treasure in the crypt again.',
+      );
+      expect(ref(set('cell:priory:1:4,2', 'transition', true))).toBe(
+        'The referee reveals the hidden stairs down in the crypt.',
+      );
+      expect(ref(set('cell:priory:1:9,9:east', 'transition', true))).toBe(
+        'The referee reveals the hidden passage at cell 9, 9.',
+      );
+      expect(ref(set('cell:priory:2:1,1', 'transition', true))).toBe('The referee reveals the hidden way.');
+    });
+  });
+});
+
+describe('osrlib 2.18.0 refusals', () => {
+  const rej = (code: string, params: Record<string, string | number>, ctx = context()) =>
+    describeRejection({ code, params }, ctx);
+
+  it('names a room by the referee’s context, or as that room', () => {
+    const ctx = extendContextWithReferee(context(), {
+      adventure: {
+        dungeons: [
+          {
+            id: 'priory',
+            name: 'The priory',
+            levels: [{ number: 1, areas: [{ id: 'crypt', name: 'Crypt' }] }],
+          },
+        ],
+      },
+    } as never);
+    expect(rej('session.area.no_encounter', { area: 'crypt' }, ctx)).toBe('Crypt has no monsters to clear.');
+    expect(rej('session.area.no_encounter', { area: 'vault' })).toBe('That room has no monsters to clear.');
+    expect(rej('session.area.encounter_open', { area: 'vault' })).toBe(
+      "The party is facing that room's monsters now. End the encounter first.",
+    );
+  });
+
+  it('words the door and way refusals', () => {
+    expect(rej('exploration.lock.wizard_locked', {})).toBe(
+      'That door is wizard locked, so no thief can pick it.',
+    );
+    expect(rej('magic.cast.target_must_be_door', { spell: 'knock' })).toBe(
+      'Knock can be cast only at a door.',
+    );
+    expect(rej('session.command.no_transition', { x: 3, y: 4 })).toBe(
+      "There's no stair, trapdoor, chute, or passage at cell 3, 4.",
+    );
+    expect(rej('session.command.flag_not_a_count', { key: 'priory.sluice' })).toBe(
+      "The flag priory.sluice holds a value that isn't a count.",
+    );
+  });
+});

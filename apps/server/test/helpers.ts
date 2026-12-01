@@ -297,8 +297,11 @@ export const REFEREE_MARKERS = [
   'reaction_rolled',
 ];
 
-/** The player-visibility events that carry a `monster_ids` list of their own (osrlib 2.17.0), the creatures that split off. */
-const EVENTS_WITH_MONSTER_IDS = new Set(['monster_fled', 'monsters_left_behind']);
+/**
+ * The player-visibility events that carry a `monster_ids` list of their own: the creatures that split off (osrlib
+ * 2.17.0), and the members of a group that joins a battle (osrlib 2.18.0).
+ */
+const EVENTS_WITH_MONSTER_IDS = new Set(['monster_fled', 'monsters_left_behind', 'encounter_group_joined']);
 
 /**
  * Whether the text at an index sits inside one of the events that list `monster_ids`. The marker `"monster_ids"` finds

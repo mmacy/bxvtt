@@ -83,7 +83,7 @@ import {
   timeUnitNoun,
 } from './labels';
 import { describeRejection } from './rejections';
-import { triggerTitle } from './story';
+import { refereeAreaInSentence, triggerTitle } from './story';
 import type { EventCategory, EventIcon, EventLine, EventTone, GameEvent, LooseEvent } from './types';
 
 const KNOWN_EVENT_TYPES = new Set([
@@ -188,6 +188,12 @@ const KNOWN_EVENT_TYPES = new Set([
   'undead_turned',
   'wandering_check',
   'xp_awarded',
+  // osrlib 2.18.0
+  'area_resolved',
+  'hidden_state_set',
+  'hit_effect_due',
+  'mirror_image_destroyed',
+  'parley_unanswered',
 ]);
 
 /**
@@ -421,21 +427,49 @@ function searchNamesTrap(search: SearchEvent, trap: TrapEvent): boolean {
 }
 
 function findText(
-  find: { kind: string; direction?: string | null; area_handle?: string | null },
+  find: {
+    kind: string;
+    direction?: string | null;
+    area_handle?: string | null;
+    transition_kind?: string | null;
+  },
   ctx: TextContext,
 ): string {
   switch (find.kind) {
     case 'secret_door':
       return `a secret door to the ${doorSide(find.direction ?? '')}`;
     case 'room_trap': {
+      // Since osrlib 2.18.0 the direction is a side of the searched cell, which can be an opening with no door.
       const name = find.area_handle ? knownAreaName(find.area_handle, ctx) : undefined;
       const area = name === undefined ? undefined : areaPlace(name);
-      return `a trap${area ? ` in ${area}` : ''}${find.direction ? ` beyond the ${doorSide(find.direction)} door` : ''}`;
+      return `a trap${area ? ` in ${area}` : ''}${find.direction ? ` beyond the ${doorSide(find.direction)} side` : ''}`;
     }
     case 'construction':
       return 'a construction trick';
+    case 'treasure_cache':
+      return 'hidden treasure';
+    case 'transition':
+      return hiddenWay(find.transition_kind, find.direction);
     default:
       return prettifyId(find.kind);
+  }
+}
+
+/** A hidden way that a search found (osrlib 2.18.0), by its kind, and for a passage the side it is on. */
+function hiddenWay(kind: string | null | undefined, side: string | null | undefined): string {
+  switch (kind) {
+    case 'stairs_up':
+      return 'hidden stairs up';
+    case 'stairs_down':
+      return 'hidden stairs down';
+    case 'trapdoor':
+      return 'a hidden trapdoor';
+    case 'chute':
+      return 'a hidden chute';
+    case 'passage':
+      return side ? `a hidden passage to the ${doorSide(side)}` : 'a hidden passage';
+    default:
+      return 'a hidden way';
   }
 }
 
@@ -448,10 +482,14 @@ function foundReference(reference: string, ctx: TextContext): string {
       // The name only when the view names the area. A player's context names the areas the party has entered.
       const area = first ? knownAreaName(first, ctx) : undefined;
       const place = first ? (area === undefined ? undefined : areaPlace(area)) : 'the room';
-      return `a trap${place ? ` in ${place}` : ''}${second ? ` beyond the ${doorSide(second)} door` : ''}`;
+      return `a trap${place ? ` in ${place}` : ''}${second ? ` beyond the ${doorSide(second)} side` : ''}`;
     }
     case 'construction':
       return 'a construction trick';
+    case 'treasure_cache':
+      return 'hidden treasure';
+    case 'transition':
+      return hiddenWay(first, second);
     default:
       return prettifyId(reference);
   }
@@ -572,8 +610,8 @@ export function describeEvent(
 ): EventLine {
   const visibility: 'player' | 'referee' = event.visibility === 'referee' ? 'referee' : 'player';
   if (!KNOWN_EVENT_TYPES.has(event.event_type)) {
-    const fallback =
-      options.message !== undefined ? humanizeMessage(options.message, ctx) : fallbackEventText(event);
+    // A player's copy of a type bxvtt doesn't know comes with an empty line, so it reads from its code.
+    const fallback = options.message ? humanizeMessage(options.message, ctx) : fallbackEventText(event);
     return {
       text: removeDashes(fallback),
       category: 'system',
@@ -615,6 +653,38 @@ function withNarrative(text: string, narrative: string | null | undefined): stri
   return narrative ? `${text} ${narrative}` : text;
 }
 
+/**
+ * A line with an authored narrative attributed to its speaker (osrlib 2.18.0, mmacy/bxvtt#108): `New quest: Silence
+ * the bell. Sister Halda says, “The bell has rung for three nights.”` A narrative that already opens with a quotation
+ * mark isn't wrapped again. With no speaker, or no narrative to attribute, the line reads as `withNarrative` has it.
+ */
+function spoken(
+  text: string,
+  speaker: string | null | undefined,
+  narrative: string | null | undefined,
+): string {
+  const who = speaker?.trim();
+  if (!who || !narrative) return withNarrative(text, narrative);
+  const quoted = /^["“'‘]/.test(narrative) ? narrative : `“${narrative}”`;
+  return `${text} ${capitalizeFirst(who)} says, ${quoted}`;
+}
+
+/**
+ * A hidden cache or transition that a referee revealed or hid, for the referee's line: `the hidden treasure in the
+ * crypt`, `the hidden stairs down at cell 4, 2`. The context's `hidden` names its kind and its area from the
+ * adventure. A thing the context doesn't know reads by the event's kind alone.
+ */
+function hiddenThing(ref: string, kind: string, ctx: TextContext): string {
+  const known = ctx.hidden?.[ref];
+  const what =
+    kind === 'treasure_cache'
+      ? 'the hidden treasure'
+      : `the hidden ${known && known.kind !== 'treasure_cache' ? prettifyId(known.kind).toLowerCase() : 'way'}`;
+  if (known?.area) return `${what} in ${refereeAreaInSentence(known.area)}`;
+  if (known?.cell) return `${what} at cell ${known.cell[0]}, ${known.cell[1]}`;
+  return what;
+}
+
 function describeKnown(event: GameEvent, ctx: TextContext): Parts {
   switch (event.event_type) {
     // Combat ----------------------------------------------------------------------------------------------------
@@ -627,6 +697,11 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
             ? 'The party wins initiative and acts first.'
             : 'The monsters win initiative and act first.'
           : `Initiative order: ${joinList(event.order.map((id) => entityName(id, ctx)))}.`;
+      // osrlib 2.18.0 lists each group with a fixed place in the order, such as zombies, which always act last.
+      const fixed = (event.fixed ?? []).map(
+        (entry) =>
+          ` ${capitalizeFirst(groupName(entry.key, ctx))} always ${groupIsPlural(entry.key, ctx) ? 'act' : 'acts'} ${entry.place}.`,
+      );
       // A player's copy has no numbers for the monsters' entries, so their detail lists only the party's rolls.
       const detail = event.entries
         .flatMap(({ rolls, modifier = 0, total, ...entry }) =>
@@ -653,7 +728,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         })
         .join('. ');
       return {
-        text,
+        text: text + fixed.join(''),
         detail: detail ? `${detail}.` : undefined,
         category: 'battle',
         tone: 'neutral',
@@ -681,10 +756,12 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       const retreating = event.defender_retreating === true;
       const opening = retreating ? `${retreatClause(defender, event.defender_id, targetIsParty)}, ` : '';
       const object = retreating ? defenderPronoun(event.defender_id, ctx) : defender;
+      // osrlib 2.18.0 marks a shot, a throw, and a monster's missile. An event stored before it reads as a blow.
+      const range = event.missile === true ? ' at range' : '';
       if (event.code === 'combat.attack.hit') {
         const verb = event.back_stab ? 'back-stabs' : 'hits';
         return {
-          text: `${opening}${attacker} ${verb} ${object}${weapon}.`,
+          text: `${opening}${attacker} ${verb} ${object}${weapon}${range}.`,
           detail,
           category: 'battle',
           tone: byParty ? 'good' : targetIsParty ? 'bad' : 'neutral',
@@ -694,7 +771,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       }
       const target = event.back_stab ? `a back-stab on ${object}` : object;
       return {
-        text: `${opening}${attacker} misses ${target}${weapon}.`,
+        text: `${opening}${attacker} misses ${target}${weapon}${range}.`,
         detail,
         category: 'battle',
         tone: 'neutral',
@@ -1243,7 +1320,9 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       const base =
         event.code === 'exploration.party.turned'
           ? `The party turns to face ${doorSide(event.facing)}.`
-          : `The party moves ${doorSide(event.facing)}.`;
+          : event.code === 'exploration.party.placed'
+            ? `The referee places the party, facing ${doorSide(event.facing)}.`
+            : `The party moves ${doorSide(event.facing)}.`;
       return {
         text: withNarrative(base, event.narrative),
         refereeDetail: `Cell (${event.x}, ${event.y}).`,
@@ -1345,6 +1424,96 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
             refereeDetail: place,
             category: 'door',
             tone: 'good',
+            icon: 'lock',
+            ids,
+          };
+        // A failed pick and the door spells (osrlib 2.18.0). The `spell_cast` line before a spell's line names the
+        // caster. A referee's hold or wizard lock is a referee event. A hold that ends and a wizard lock that a dispel or
+        // the referee ends can be on a door away from the party, so those lines name no side.
+        case 'exploration.door.pick_failed':
+          return {
+            text: `${who ?? 'A thief'} fails to pick the lock on the door to the ${side}.`,
+            refereeDetail: place,
+            category: 'door',
+            tone: 'bad',
+            icon: 'lock',
+            ids,
+          };
+        case 'exploration.door.knocked':
+          return {
+            text: `The door to the ${side} swings open.`,
+            refereeDetail: place,
+            category: 'door',
+            tone: 'good',
+            icon: 'spell',
+            ids,
+          };
+        case 'exploration.door.held':
+          return {
+            text:
+              event.visibility === 'referee'
+                ? 'The referee holds a door shut by magic.'
+                : `Magic holds the door to the ${side} shut.`,
+            refereeDetail: place,
+            category: 'door',
+            tone: 'neutral',
+            icon: 'spell',
+            ids,
+          };
+        case 'exploration.door.hold_broken':
+          return {
+            text: `${who ?? 'A party member'} breaks the hold and forces the door to the ${side} open.`,
+            refereeDetail: place,
+            category: 'door',
+            tone: 'good',
+            icon: 'door',
+            ids,
+          };
+        case 'exploration.door.hold_ended':
+          return {
+            text: 'The magic holding a door shut ends.',
+            refereeDetail: place,
+            category: 'door',
+            tone: 'neutral',
+            icon: 'spell',
+            ids,
+          };
+        case 'exploration.door.wizard_locked':
+          return {
+            text:
+              event.visibility === 'referee'
+                ? 'The referee seals a door with a wizard lock.'
+                : `A wizard lock seals the door to the ${side}.`,
+            refereeDetail: place,
+            category: 'door',
+            tone: 'neutral',
+            icon: 'lock',
+            ids,
+          };
+        case 'exploration.door.wizard_lock_passed':
+          return {
+            text: `${who ?? 'A party member'} passes the wizard lock on the door to the ${side}.`,
+            refereeDetail: place,
+            category: 'door',
+            tone: 'good',
+            icon: 'lock',
+            ids,
+          };
+        case 'exploration.door.wizard_lock_dispelled':
+          return {
+            text: 'Dispel magic ends the wizard lock on a door.',
+            refereeDetail: place,
+            category: 'door',
+            tone: 'neutral',
+            icon: 'spell',
+            ids,
+          };
+        case 'exploration.door.wizard_lock_lifted':
+          return {
+            text: 'The referee lifts the wizard lock on a door.',
+            refereeDetail: place,
+            category: 'door',
+            tone: 'neutral',
             icon: 'lock',
             ids,
           };
@@ -1452,7 +1621,8 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
             ids,
           };
         case 'exploration.trap.found': {
-          const beyond = event.direction ? ` beyond the ${doorSide(event.direction)} door` : '';
+          // The side can be an opening with no door (osrlib 2.18.0), so the line names the side (spec 218 T-12).
+          const beyond = event.direction ? ` beyond the ${doorSide(event.direction)} side` : '';
           return {
             text: `${who ?? 'The party'} finds a trap${beyond}.`,
             category: 'exploration',
@@ -2253,8 +2423,9 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       };
     case 'trigger_fired':
       return {
-        text: withNarrative(
-          `Trigger fired: ${ctx.triggers?.[event.trigger_id] ?? triggerTitle({ id: event.trigger_id })}.`,
+        text: spoken(
+          `Trigger fired: ${event.name?.trim() || (ctx.triggers?.[event.trigger_id] ?? triggerTitle({ id: event.trigger_id }))}.`,
+          event.speaker,
           event.narrative,
         ),
         category: 'referee',
@@ -2263,7 +2434,9 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       };
     case 'journal_entry_added':
       return {
-        text: `Journal entry: ${event.text}`,
+        text: event.speaker?.trim()
+          ? spoken('Journal entry:', event.speaker, event.text)
+          : `Journal entry: ${event.text}`,
         detail: `Written at ${formatGameClock(event.rounds)}.`,
         category: 'journal',
         tone: 'info',
@@ -2273,7 +2446,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       return { text: `Referee note: ${event.text}`, category: 'referee', tone: 'info', icon: 'journal' };
     case 'quest_activated':
       return {
-        text: withNarrative(`New quest: ${event.name}.`, event.narrative),
+        text: spoken(`New quest: ${event.name}.`, event.speaker, event.narrative),
         category: 'quest',
         tone: 'info',
         icon: 'quest',
@@ -2282,7 +2455,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       const quest = event.quest_name || prettifyId(event.quest_id);
       const objective = event.name || prettifyId(event.objective_id);
       return {
-        text: withNarrative(`New objective in ${quest}: ${objective}.`, event.narrative),
+        text: spoken(`New objective in ${quest}: ${objective}.`, event.speaker, event.narrative),
         category: 'quest',
         tone: 'info',
         icon: 'quest',
@@ -2292,7 +2465,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       const quest = event.quest_name || prettifyId(event.quest_id);
       const objective = event.name || prettifyId(event.objective_id);
       return {
-        text: withNarrative(`Objective completed in ${quest}: ${objective}.`, event.narrative),
+        text: spoken(`Objective completed in ${quest}: ${objective}.`, event.speaker, event.narrative),
         category: 'quest',
         tone: 'good',
         icon: 'quest',
@@ -2300,7 +2473,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     }
     case 'quest_completed':
       return {
-        text: withNarrative(`Quest complete: ${event.name}.`, event.narrative),
+        text: spoken(`Quest complete: ${event.name}.`, event.speaker, event.narrative),
         category: 'quest',
         tone: 'good',
         icon: 'quest',
@@ -2308,21 +2481,85 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     case 'adventure_completed': {
       const name = event.name || prettifyId(event.quest_id);
       return {
-        text: withNarrative(`${name} is complete, and the party wins the adventure!`, event.narrative),
+        text: spoken(
+          `${name} is complete, and the party wins the adventure!`,
+          event.speaker,
+          event.narrative,
+        ),
         category: 'quest',
         tone: 'good',
         icon: 'star',
       };
     }
-    case 'items_removed':
+    // New in osrlib 2.18.0: a mirror image, a parley in a fixed stance, and three referee events.
+    case 'mirror_image_destroyed': {
+      const target = entityName(event.target_id, ctx);
       return {
-        text: `${memberName(event.character_id, ctx)} loses ${goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx)}.`,
+        text: event.attacker_id
+          ? `${capitalizeFirst(entityName(event.attacker_id, ctx))} strikes one of ${possessive(target)} mirror images, and it vanishes.`
+          : `One of ${possessive(target)} mirror images vanishes.`,
+        category: 'battle',
+        tone: 'info',
+        icon: 'spell',
+        ids: [event.target_id, event.attacker_id],
+      };
+    }
+    case 'parley_unanswered': {
+      const who = memberName(event.character_id, ctx);
+      return {
+        text: `${who} calls out to parley, but the monsters don't answer.`,
+        category: 'encounter',
+        tone: 'neutral',
+        icon: 'monsters',
+        ids: [event.character_id],
+      };
+    }
+    case 'hit_effect_due': {
+      const attack = event.attack_name.trim().toLowerCase();
+      const blow = attack === '' || attack === 'weapon' ? 'hit' : attack;
+      return {
+        text: `Ruling due: ${possessive(entityName(event.monster_id, ctx))} ${blow} on ${entityName(event.target_id, ctx)} carries ${prettifyId(event.effect).toLowerCase()}.`,
+        category: 'referee',
+        tone: 'danger',
+        icon: 'dice',
+        ids: [event.target_id],
+      };
+    }
+    case 'area_resolved': {
+      const [dungeonId, level, place] = event.area_ref.split(':');
+      const name = place === undefined ? undefined : knownAreaName(place, ctx, dungeonId, Number(level));
+      return {
+        text: `The referee clears ${name === undefined ? 'a room' : refereeAreaInSentence(name)} of its monsters.`,
+        category: 'referee',
+        tone: 'info',
+        icon: 'monsters',
+      };
+    }
+    case 'hidden_state_set': {
+      const thing = hiddenThing(event.ref, event.kind, ctx);
+      return {
+        text: event.found ? `The referee reveals ${thing}.` : `The referee hides ${thing} again.`,
+        category: 'referee',
+        tone: 'info',
+        icon: 'search',
+      };
+    }
+    case 'items_removed': {
+      // A payment by value comes back with change (osrlib 2.18.0). Any other removal has none.
+      const change = exactCoins(event.change);
+      const paid = exactCoins(event.coins);
+      return {
+        text:
+          change !== undefined && paid !== undefined
+            ? `${memberName(event.character_id, ctx)} pays ${joinList(paid)} and gets ${joinList(change)} in change.`
+            : `${memberName(event.character_id, ctx)} loses ${goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx)}.`,
         category: 'item',
         tone: 'bad',
         icon: 'chest',
         ids: [event.character_id],
         amount: event.coins_gp_value > 0 ? event.coins_gp_value : undefined,
       };
+    }
     case 'member_added':
       return {
         text: `${event.name}, a level ${event.level} ${memberClass(event.character_id, ctx) ?? classInSentence(classLabel(event.class_id))}, joins the party.`,
@@ -2650,6 +2887,39 @@ export function describeEvents(
         index = end - 1;
         continue;
       }
+    }
+    if (event.event_type === 'spell_cast' && Array.isArray(event.target_ids) && event.target_ids.length > 0) {
+      // A door spell (osrlib 2.18.0) targets the door by a reference, which is an authored ID, and its `door` event
+      // follows at once. That line says which door and what happened to it, so the cast line names only the caster
+      // (spec 218 D-18).
+      const next = list[index + 1];
+      if (next?.event_type === 'door' && next.character_id === event.caster_id) {
+        lines.push(describeEvent({ ...event, target_ids: [] }, learned, messageOption(index)));
+        continue;
+      }
+    }
+    if (
+      dropRedundant &&
+      (event.event_type === 'effect_attached' || event.event_type === 'effect_expired') &&
+      event.kind === 'splash_douse'
+    ) {
+      // A thrown flask's liquid (osrlib 2.18.0): the hit already says it lands, so its effect has no line of its own.
+      // When it runs out, the second die it deals reads as the flask's, for the referee who sees the effect.
+      const next = list[index + 1];
+      if (
+        event.event_type === 'effect_expired' &&
+        next?.event_type === 'damage_dealt' &&
+        !next.attacker_id &&
+        next.target_id === event.target_ref
+      ) {
+        const damage = describeEvent(next, contextAt(index + 1), messageOption(index + 1));
+        lines.push({
+          ...damage,
+          text: `${capitalizeFirst(entityName(String(next.target_id), contextAt(index + 1)))} takes ${String(next.amount)} more damage as the flask's liquid drips off.`,
+        });
+        index += 1;
+      }
+      continue;
     }
     if (
       dropRedundant &&

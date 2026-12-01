@@ -1146,10 +1146,10 @@ describe('trap events', () => {
         } as never,
         named,
       ).text;
-    expect(found('room_trap:lich_crypt:north')).toContain('finds a trap beyond the north door');
+    expect(found('room_trap:lich_crypt:north')).toContain('finds a trap beyond the north side');
     expect(found('room_trap:lich_crypt:north')).not.toMatch(/lich/i);
     expect(found('room_trap:relic_vault:north')).toContain(
-      'finds a trap in the relic vault beyond the north door',
+      'finds a trap in the relic vault beyond the north side',
     );
     expect(found('room_trap:lich_crypt')).toMatch(/finds a trap\.?$/);
   });
@@ -1469,15 +1469,22 @@ describe('a move refused for the load, and the coin and treasure lines (osrlib 2
 describe('the refusals, commands, and events of osrlib 2.16.0 and 2.17.0', () => {
   const event = (fields: Record<string, unknown>) => ({ visibility: 'player', ...fields }) as never;
 
-  it('words a refusal of a blow at a creature that is not a fallen one of the group', () => {
+  it("words a refusal of a blow at a creature that the declaration can't single out", () => {
     const unknown = (params: Record<string, string | number>, context = ctx) =>
       rej('battle.declaration.unknown_target', { character: 'character-0001', ...params }, context);
     expect(unknown({ reason: 'count', supplied: 2 })).toBe('Brenna can single out only one creature.');
     expect(unknown({ reason: 'back_stab', target: 'monster-0001' })).toBe(
       "Brenna can't back-stab a fallen creature.",
     );
-    expect(unknown({ reason: 'not_fallen', target: 'monster-0001' }, refCtx)).toBe(
-      "A goblin is still standing, so Brenna can't single it out.",
+    // osrlib 2.18.0: a melee blow behind the front rank, and a staff's strike at a fallen creature.
+    expect(unknown({ reason: 'out_of_reach', target: 'monster-0001' }, refCtx)).toBe(
+      "A goblin isn't in the front rank, so Brenna can't reach it in melee.",
+    );
+    expect(unknown({ reason: 'out_of_reach' })).toBe(
+      "That creature isn't in the front rank, so Brenna can't reach it in melee.",
+    );
+    expect(unknown({ reason: 'fallen', target: 'monster-0001' })).toBe(
+      "Brenna can't use the staff's strike on a fallen creature.",
     );
     expect(unknown({ reason: 'not_in_group', target: 'character-0002' })).toBe(
       "That creature isn't with the group Brenna is attacking.",

@@ -1,3 +1,4 @@
+import { isKnownEventType } from '../text/events';
 import type { GameEvent } from './game';
 
 /**
@@ -228,11 +229,19 @@ function outcomeMessage(event: GameEvent): string {
  *
  * An automatic hit or save has no roll to hide, and the outcome code, the damage, and the hit or miss stay.
  *
+ * An event type that bxvtt doesn't know, from an engine newer than this build, keeps only `event_type`, `code`, and
+ * `visibility`, as the engine's own copy does for a type it can't read. bxvtt can't tell which of its fields name a
+ * monster's number or an authored ID.
+ *
  * @param event - The event, which isn't changed.
  * @param isMember - Whether an ID is a party member's.
  * @returns The event itself when nothing is left out, or a copy.
  */
 export function redactEvent(event: GameEvent, isMember: IsMember): GameEvent {
+  if (!isKnownEventType(event.event_type)) {
+    const { event_type, code, visibility } = event;
+    return { event_type, code, visibility } as GameEvent;
+  }
   switch (event.event_type) {
     case 'attack_rolled': {
       const fields = [
@@ -267,7 +276,8 @@ export function redactEvent(event: GameEvent, isMember: IsMember): GameEvent {
 
 /**
  * A player's copy of a list of events and bxapi's line for each: each event as {@link redactEvent} leaves it,
- * and for an event it changed, a line without the numbers, because bxapi's line states them too.
+ * and for an event it changed, a line without the numbers, because bxapi's line states them too. An event type that
+ * bxvtt doesn't know gets an empty line, because bxapi's line can state what its copy leaves out.
  *
  * @param events - The player-visible events.
  * @param messages - bxapi's line for each event, in the same order.

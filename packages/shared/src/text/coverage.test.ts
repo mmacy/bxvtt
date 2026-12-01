@@ -224,7 +224,7 @@ describe('event coverage', () => {
     const silent = [...SILENT_EVENT_TYPES].flatMap(
       (type) => (codes.events as Record<string, { codes: string[] }>)[type]?.codes ?? [],
     );
-    expect(cases.length + silent.length).toBe(151);
+    expect(cases.length + silent.length).toBe(166);
   });
 
   it('lists as silent only event types that osrlib defines, and writes no feed line for them', () => {
@@ -330,7 +330,7 @@ describe('command coverage', () => {
   const commandTypes = Object.keys(mapping);
 
   it('covers every command in the OpenAPI document', () => {
-    expect(commandTypes.length).toBe(64);
+    expect(commandTypes.length).toBe(71);
     expect(commandTypes.filter((type) => !(type in COMMAND_INFO))).toEqual([]);
     expect(Object.keys(COMMAND_INFO).filter((type) => !commandTypes.includes(type))).toEqual([]);
   });
@@ -373,6 +373,13 @@ describe('command coverage', () => {
       'set_carrying_treasure',
       'add_member',
       'remove_member',
+      'damage_member',
+      'heal_member',
+      'set_member_condition',
+      'clear_member_condition',
+      'resolve_area',
+      'set_hidden_state',
+      'increment_flag',
     ];
     for (const type of commandTypes)
       expect(COMMAND_INFO[type]?.kind, type).toBe(refereeTypes.includes(type) ? 'referee' : 'play');

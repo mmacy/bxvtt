@@ -130,6 +130,8 @@ export function feature(spec) {
     coins: coins(spec.coins),
     valuables: spec.valuables ?? [],
     trap: spec.trap ?? null,
+    // osrlib 2.18.0: a cache that a search has to find first.
+    ...(spec.hidden === undefined ? {} : { hidden: spec.hidden }),
   };
 }
 

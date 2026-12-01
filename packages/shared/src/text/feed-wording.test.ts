@@ -89,7 +89,7 @@ describe('an area with a key number (F-1)', () => {
         { ...context(), areas: { ...context().areas, kitchen: '4. Old kitchen' } },
       ).text;
     expect(search('room_trap:kitchen:north')).toContain(
-      'finds a trap in the old kitchen beyond the north door',
+      'finds a trap in the old kitchen beyond the north side',
     );
   });
 
@@ -366,7 +366,7 @@ describe('the fields of osrlib 2.16.0 in a player’s lines (merge check)', () =
     } as unknown as GameEvent;
     const line = describeEvent(asPlayer(event), playersContext());
     expect(line.text).toBe(
-      'Wren searches for room traps and finds a trap in the old kitchen beyond the north door and a secret door to the east.',
+      'Wren searches for room traps and finds a trap in the old kitchen beyond the north side and a secret door to the east.',
     );
   });
 

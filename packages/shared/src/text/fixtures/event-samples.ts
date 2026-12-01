@@ -23,6 +23,7 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
       survivors: [A, B, 'character-0003', 'character-0004'],
     },
   },
+  area_resolved: { base: { area_ref: 'crypt:1:hall', forgotten_monster_ids: ['monster-0001'] } },
   attack_rolled: {
     base: {
       attacker_id: A,
@@ -107,6 +108,12 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
       'exploration.door.not_locked': { character_id: A },
       'exploration.door.stuck': { character_id: A },
       'exploration.door.unlocked': { character_id: B },
+      'exploration.door.pick_failed': { character_id: A },
+      'exploration.door.knocked': { character_id: A },
+      'exploration.door.held': { character_id: A },
+      'exploration.door.hold_broken': { character_id: B },
+      'exploration.door.wizard_locked': { character_id: A },
+      'exploration.door.wizard_lock_passed': { character_id: A },
     },
   },
   fallen_struck: {
@@ -168,6 +175,10 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
       payers: [B, A],
       payments_gp: [19, 6],
     },
+  },
+  hidden_state_set: { base: { ref: 'crypt:1:loose-flagstone', kind: 'treasure_cache', found: true } },
+  hit_effect_due: {
+    base: { monster_id: 'monster-0001', target_id: A, attack_name: 'touch', effect: 'curse' },
   },
   hit_points_reported: { base: { target_id: A, current_hp: 3, max_hp: 7 } },
   hoard_generated: {
@@ -245,6 +256,7 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
   },
   member_removed: { base: { character_id: 'character-0005', name: 'Corwin', given_to: A } },
   member_withdrew: { base: { character_id: A, replacement_id: B } },
+  mirror_image_destroyed: { base: { target_id: A, attacker_id: 'monster-0001' } },
   monster_defeated: { base: { monster_id: 'monster-0001', template_id: 'goblin', outcome: 'slain', xp: 5 } },
   monster_escaped: { base: { group_id: 'group-0001' } },
   monster_fled: { base: { group_id: 'group-0001' } },
@@ -298,6 +310,7 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
     base: { feet: 10, advance_feet: { [A]: 0 }, group_distance_feet: { 'group-0001': 30 } },
   },
   party_moved: { base: { x: 2, y: 0, facing: 'east', narrative: null } },
+  parley_unanswered: { base: { character_id: A } },
   party_ranks_changed: {
     base: { ranks: [[A], [B]], front_rank: [A], group_front_ranks: { 'group-0001': [A] } },
   },

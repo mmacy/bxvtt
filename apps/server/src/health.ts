@@ -38,9 +38,13 @@ export const SERVER_VERSION = (
  * (`take_items_rejections`), the party's formation width (`party_columns`, `rank_width`), who can turn undead
  * (`turn_undead_rejections`), and which usage of a spell needs a target (`manual_target`), and the Individual
  * initiative rule settles a tie with a roll-off, where earlier engines hang the game service with seven or more
- * rollers (mmacy/osrlib-python#568).
+ * rollers (mmacy/osrlib-python#568). Since osrlib 2.18, an attack names the monster it struck
+ * (`AttackRolledEvent.defender_id`) and whether it was a shot or a throw (`missile`), a group that joins a battle
+ * names its monsters (`EncounterGroupJoinedEvent.monster_ids`), a command between battle rounds states the ranks it
+ * changes, the referee has commands for a member's hit points and conditions, and the player view states the doors a
+ * door spell can take (`door_targets`) and a guarded cache (`MapFeatureView.guarded`).
  */
-export const MIN_ENGINE_VERSION = '2.17.0';
+export const MIN_ENGINE_VERSION = '2.18.0';
 
 /**
  * Whether a dotted numeric version, such as `2.10.0`, is at least another. Missing parts count as zero, so `2.8`

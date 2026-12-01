@@ -476,7 +476,11 @@ async function enterArea(session, dungeonId, level, area) {
 async function satisfyGate(session, gate) {
   if (!gate) return;
   const condition = gate.condition;
-  if (condition.condition_type === 'has_item') {
+  // A negated condition (osrlib 2.18.0) holds until the party does something, so the checker leaves it be.
+  if (condition.negate) return;
+  if (condition.condition_type === 'flag_at_least') {
+    await satisfyCount(session, condition.key, condition.value);
+  } else if (condition.condition_type === 'has_item') {
     await session.must({
       command_type: 'grant_item',
       character_id: session.first.id,
@@ -488,6 +492,9 @@ async function satisfyGate(session, gate) {
 }
 
 async function takeTransition(session, dungeonId, level, transition) {
+  // A hidden transition (osrlib 2.18.0) is a wall until a search finds it. The referee reveals it, as the checker
+  // can't count on a search's roll.
+  if (transition.hidden) await revealHidden(session, dungeonId, level.number, { transition });
   await session.place(dungeonId, level.number, transition.position, transition.side ?? 'north');
   await satisfyGate(session, transition.requires);
   await session.place(dungeonId, level.number, transition.position, transition.side ?? 'north');
@@ -545,11 +552,44 @@ async function satisfyFlag(session, key, value) {
   await session.must({ command_type: 'set_flag', key, value }, `setting flag ${key}`);
 }
 
+// Make a counting flag hold at least a value. A count is the referee's to raise when no trigger raises it, so the
+// checker raises it with `increment_flag` and says so.
+async function satisfyCount(session, key, value) {
+  const current = (await session.referee()).flags[key];
+  const count = typeof current === 'number' ? current : 0;
+  if (count >= value) return;
+  report.note(`flag ${key} reaches ${value} by the referee's increment_flag`);
+  await session.must({ command_type: 'increment_flag', key, by: value - count }, `counting flag ${key}`);
+}
+
+// Mark a hidden cache or transition found (osrlib 2.18.0) with the referee's `set_hidden_state`, and say so.
+async function revealHidden(session, dungeonId, levelNumber, { feature, transition }) {
+  const target = feature
+    ? { feature_id: feature.id }
+    : { x: transition.position[0], y: transition.position[1], side: transition.side ?? null };
+  report.note(
+    `${feature ? `cache ${feature.id}` : `${transition.kind} at (${transition.position})`} is hidden, so the referee reveals it`,
+  );
+  await session.must(
+    {
+      command_type: 'set_hidden_state',
+      dungeon_id: dungeonId,
+      level_number: levelNumber,
+      ...target,
+      found: true,
+    },
+    'revealing a hidden thing',
+  );
+}
+
 // Make the event a pattern matches happen, after making its conditions hold.
 async function satisfy(session, pattern, conditions = []) {
   const adventure = session.adventure;
   for (const condition of conditions) {
-    if (condition.condition_type === 'has_item' && !session.carries(condition.item_id)) {
+    if (condition.negate) continue;
+    if (condition.condition_type === 'flag_at_least') {
+      await satisfyCount(session, condition.key, condition.value);
+    } else if (condition.condition_type === 'has_item' && !session.carries(condition.item_id)) {
       await satisfy(session, { pattern_type: 'item_acquired', item_id: condition.item_id });
     } else if (condition.condition_type === 'flag_equals') {
       await satisfyFlag(session, condition.key, condition.value);
@@ -592,6 +632,7 @@ async function satisfy(session, pattern, conditions = []) {
               // The engine keeps a cache from the party while the area's monsters remain.
               await session.calm({ resolveArea: true });
             }
+            if (feature.hidden) await revealHidden(session, dungeon.id, level.number, { feature });
             await session.place(dungeon.id, level.number, feature.cell ?? area.cells[0]);
             return session.must(
               { command_type: 'take_treasure', feature_id: feature.id, recipient_id: session.first.id },
@@ -701,6 +742,8 @@ async function playEncounters(session) {
         const label = `${dungeon.id} level ${level.number}: ${area.id}`;
         try {
           let started = false;
+          // A keyed encounter that `requires` a condition (osrlib 2.18.0) opens only once it holds.
+          if (area.encounter.requires) await satisfyGate(session, { condition: area.encounter.requires });
           for (let attempt = 0; attempt < 3 && !started; attempt += 1) {
             await enterArea(session, dungeon.id, level, area);
             if (session.mode === 'encounter' || session.mode === 'battle') {
