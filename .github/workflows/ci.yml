@@ -13,6 +13,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Decides whether the browser suite runs. A pull request that changes only documentation, the docs site, or the
+  # container deployment files skips it. Every push to main runs it.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.filter.outputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: filter
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A pull request's checkout is a merge commit, whose first parent is the base branch.
+          changed=$(git diff --name-only HEAD^1 HEAD)
+          printf 'Changed files:\n%s\n' "$changed"
+          skip='^(docs/|website/|deploy/|Dockerfile$|\.dockerignore$|README\.md$|\.github/workflows/(docs|release)\.yml$)'
+          if printf '%s\n' "$changed" | grep -Eqv "$skip"; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=false" >> "$GITHUB_OUTPUT"
+          fi
+
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -56,9 +83,17 @@ jobs:
       - run: node adventures/tools/check.mjs --no-maps
       - run: npm run build
 
+  # The suite runs in four shards on separate runners. Each shard starts its own bxapi and bxvtt server.
   e2e:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    name: e2e (${{ matrix.shard }}/4)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -96,13 +131,13 @@ jobs:
       # built client and its Content Security Policy.
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test
+      - run: npx playwright test --shard=${{ matrix.shard }}/4
         env:
           E2E_WORKERS: 2
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: e2e-report
+          name: e2e-report-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/
