@@ -55,11 +55,15 @@ export function drawDoor(ctx: Ctx2D, edge: MapEdge, s: GlyphStyle): void {
   ctx.lineJoin = 'miter';
   ctx.lineWidth = outline;
   ctx.strokeStyle = theme.door.stroke;
+  // A wizard lock draws as a lock in the magic colour.
+  const locked = door.locked === true || door.wizardLocked;
+  const lockColor = door.wizardLocked ? theme.door.magic : theme.door.locked;
 
   if (s.lod === 0) {
     if (!door.open) {
-      ctx.fillStyle = door.locked ? theme.door.locked : theme.door.stroke;
+      ctx.fillStyle = locked ? lockColor : theme.door.stroke;
       ctx.fillRect(OPEN_FROM, -thick / 2, length, thick);
+      if (door.held) drawHoldBand(ctx, thick, s, holdBandColor(door, theme));
     }
     ctx.restore();
     drawDoorTrap(ctx, edge, door, s);
@@ -101,10 +105,10 @@ export function drawDoor(ctx: Ctx2D, edge: MapEdge, s: GlyphStyle): void {
   } else {
     ctx.beginPath();
     ctx.rect(OPEN_FROM, -thick / 2, length, thick);
-    ctx.fillStyle = door.locked ? theme.door.locked : theme.door.fill;
+    ctx.fillStyle = locked ? lockColor : theme.door.fill;
     ctx.fill();
     ctx.stroke();
-    if (theme.name === 'torchlit' && !door.locked) {
+    if (theme.name === 'torchlit' && !locked) {
       // Planks and iron bands.
       ctx.beginPath();
       ctx.lineWidth = Math.max(px, outline * 0.55);
@@ -113,7 +117,7 @@ export function drawDoor(ctx: Ctx2D, edge: MapEdge, s: GlyphStyle): void {
       line(ctx, OPEN_FROM + length * 0.7, -thick / 2, OPEN_FROM + length * 0.7, thick / 2);
       ctx.stroke();
     }
-    if (door.locked || door.unlocked) {
+    if (locked || door.unlocked) {
       // A keyhole: solid on a locked door, outlined on an unlocked one.
       const cx = 0.5;
       const r = thick * 0.2;
@@ -124,7 +128,7 @@ export function drawDoor(ctx: Ctx2D, edge: MapEdge, s: GlyphStyle): void {
       ctx.lineTo(cx + r * 0.95, r * 1.7);
       ctx.lineTo(cx - r * 0.95, r * 1.7);
       ctx.closePath();
-      if (door.locked) {
+      if (locked) {
         ctx.fillStyle = theme.door.fill;
         ctx.fill();
       } else {
@@ -137,7 +141,7 @@ export function drawDoor(ctx: Ctx2D, edge: MapEdge, s: GlyphStyle): void {
       // Two strokes across the leaf: it has to be forced.
       ctx.beginPath();
       ctx.lineWidth = Math.max(px * 1.2, outline * 0.8);
-      ctx.strokeStyle = door.locked ? theme.door.fill : theme.door.stuck;
+      ctx.strokeStyle = locked ? theme.door.fill : theme.door.stuck;
       ctx.lineCap = 'round';
       const a = OPEN_FROM + length * 0.12;
       const b = OPEN_TO - length * 0.12;
@@ -145,6 +149,7 @@ export function drawDoor(ctx: Ctx2D, edge: MapEdge, s: GlyphStyle): void {
       line(ctx, b - length * 0.16, thick * 0.32, b, -thick * 0.32);
       ctx.stroke();
     }
+    if (door.held) drawHoldBand(ctx, thick, s, holdBandColor(door, theme));
   }
   if (door.secret && s.lod === 2) {
     // A found secret door: the referee's reminder that players didn't see it at first.
@@ -160,6 +165,32 @@ export function drawDoor(ctx: Ctx2D, edge: MapEdge, s: GlyphStyle): void {
   }
   ctx.restore();
   drawDoorTrap(ctx, edge, door, s);
+}
+
+/** Where along a door's edge the hold's band sits: between the jamb at `OPEN_FROM` and the keyhole at 0.5. */
+const HOLD_BAND_AT = 0.36;
+
+/**
+ * The colour of a *hold portal*'s band: the magic colour, or the theme's door outline on a leaf that a wizard lock
+ * already fills with the magic colour, so both marks show.
+ */
+export function holdBandColor(
+  door: Pick<NonNullable<MapEdge['door']>, 'wizardLocked'>,
+  theme: MapTheme,
+): string {
+  return door.wizardLocked ? theme.door.stroke : theme.door.magic;
+}
+
+/**
+ * A *hold portal* on a closed door: a band across the leaf, inside the leaf's own size. The context is in the door's
+ * edge frame.
+ */
+function drawHoldBand(ctx: Ctx2D, thick: number, s: GlyphStyle, color: string): void {
+  const width = Math.max(thick * 0.42, 3 * s.px);
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.fillRect(HOLD_BAND_AT - width / 2, -thick / 2, width, thick);
+  ctx.restore();
 }
 
 /** Where along a door's edge the trap mark sits: past the keyhole at 0.5 and before the jamb at `OPEN_TO`. */
@@ -178,6 +209,19 @@ function drawDoorTrap(ctx: Ctx2D, edge: MapEdge, door: NonNullable<MapEdge['door
   const cy = edge.side === 'north' ? edge.y : edge.y + DOOR_TRAP_AT;
   ctx.save();
   trapBadge(ctx, cx, cy, DOOR_TRAP_SIZE, door.trap, s);
+  ctx.restore();
+}
+
+/**
+ * A known room trap beyond an open side (`MapEdge.trap`): the door's trap mark, at the middle of the side, in its
+ * state's colour.
+ */
+export function drawOpeningTrap(ctx: Ctx2D, edge: MapEdge, s: GlyphStyle): void {
+  if (edge.kind !== 'open' || edge.trap == null) return;
+  const cx = edge.side === 'north' ? edge.x + 0.5 : edge.x;
+  const cy = edge.side === 'north' ? edge.y : edge.y + 0.5;
+  ctx.save();
+  trapBadge(ctx, cx, cy, DOOR_TRAP_SIZE, edge.trap, s);
   ctx.restore();
 }
 

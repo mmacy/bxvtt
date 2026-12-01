@@ -12,6 +12,7 @@ import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import styles from '../referee.module.css';
 import { useCommandReason } from '../useCommandReason';
 import { useRefereeData } from '../useReferee';
+import { integerLimits, rangeSentence } from './useFieldSpecs';
 import { FieldList, FormEnvContext, type FormEnv } from './fields';
 import {
   buildCommand,
@@ -64,6 +65,20 @@ function GrantCoinsWarning({ values }: { values: Record<string, unknown> }) {
       <span>{`${receiver.name} could carry too much to move with these coins.`}</span>
     </p>
   );
+}
+
+/**
+ * The one problem the schema can't state: `remove_coins` takes coins or a value, and a form that names neither has
+ * nothing to send. It is worked out from the values as they are, so a click right after typing sees it.
+ */
+function eitherOrErrors(
+  commandType: string,
+  fields: readonly FieldSpec[],
+  values: Record<string, FormValue>,
+): FormErrors {
+  if (commandType !== 'remove_coins' || values.coins !== undefined || values.value_cp !== undefined)
+    return {};
+  return { value_cp: rangeSentence(integerLimits(fields.find((field) => field.name === 'value_cp'))) };
 }
 
 /** Loads a command's schema and renders its form. */
@@ -134,8 +149,12 @@ export function SchemaForm({
 
   const merged = useMemo(() => ({ ...values, ...fixed }), [values, fixed]);
   const errors = useMemo(
-    () => ({ ...validateFields(fields, merged), ...extraErrors }),
-    [fields, merged, extraErrors],
+    () => ({
+      ...validateFields(fields, merged),
+      ...eitherOrErrors(commandType, fields, merged),
+      ...extraErrors,
+    }),
+    [commandType, fields, merged, extraErrors],
   );
   const setExtraError = useCallback((path: string, message: string | null) => {
     setExtraErrors((current) => {
@@ -150,9 +169,13 @@ export function SchemaForm({
 
   const hidden = useMemo(() => {
     const set = new Set<string>([...(hide ?? []), ...Object.keys(fixed ?? {})]);
-    if (!showSource) set.add('source');
+    // On most commands `source` is a note about who issued the command, a free text field. Where the schema makes it
+    // a choice among values, as it does for the kind of healing on `heal_member`, it is a field of the command.
+    const source = fields.find((field) => field.name === 'source');
+    const isNote = source === undefined || source.node.kind !== 'enum';
+    if (!showSource && isNote) set.add('source');
     return set;
-  }, [hide, fixed, showSource]);
+  }, [hide, fixed, showSource, fields]);
 
   const env: FormEnv = useMemo(
     () => ({ commandType, data, errors, showErrors, setExtraError, fixed: fixed ?? {} }),

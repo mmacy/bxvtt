@@ -566,6 +566,7 @@
 /* The composer. */
 .composer {
   display: grid;
+  min-width: 0;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-2) var(--space-1);
   border-top: var(--border-hair) solid var(--color-border);
@@ -578,6 +579,12 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+}
+
+/* A member with six or seven tabs, such as a thief, needs more room than a phone has, so the tabs wrap onto a second
+   row instead of pushing the page sideways. */
+.composerTabs {
+  flex-wrap: wrap;
 }
 
 .composerBody {

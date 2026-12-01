@@ -71,6 +71,15 @@ describe('check.mjs on a valid adventure', () => {
     expect(report).toContain('rat_catcher: fires');
   });
 
+  it('reveals a hidden cache to take its item, and counts a flag up for a trigger', async () => {
+    const { failures, report } = await check('hidden-and-counted', fixtures.hiddenAndCounted());
+    expect(failures).toBe(0);
+    expect(report).toContain('cache loose_stone is hidden, so the referee reveals it');
+    expect(report).toContain('find_the_water: all 1 objectives complete');
+    expect(report).toContain('flag rats reaches 3 by the referee');
+    expect(report).toContain('rat_tally: fires');
+  });
+
   it('reports the objective that completed a quest that completes on any objective', async () => {
     const { failures, report } = await check('any-objective', fixtures.anyObjective());
     expect(failures).toBe(0);

@@ -15,6 +15,7 @@ import {
   doorsHere,
   doorTrap,
   entryLabel,
+  openTrapsHere,
   lightEntries,
   lightUnavailableReason,
   searchEntries,
@@ -24,6 +25,9 @@ import {
   treasureMenuLabel,
   type ActionContext,
 } from './actions';
+
+/** An edge's empty rejection maps. */
+const NO_MAPS = { listen_rejections: {}, pick_lock_rejections: {} };
 
 /** The player Sam controls Brenna (a fighter) and Wren (a thief). Ruth, the referee, controls everyone. */
 function context(role: 'player' | 'referee', prepare?: (snapshot: Snapshot) => void) {
@@ -188,6 +192,20 @@ describe('cacheEntries', () => {
       'Give all to one member',
       'Check for traps: Wren',
     ]);
+  });
+
+  it('keeps Take for a guarded treasure, unavailable with the refusal, and offers nothing more', () => {
+    const { ctx, run } = context('player');
+    const guarded = { ...cache, guarded: true };
+    const take = cacheTakeEntry(ctx, guarded);
+    expect(take).toMatchObject({
+      label: 'Take',
+      disabled: true,
+      disabledReason: 'The monsters here guard that treasure.',
+    });
+    take?.onSelect?.();
+    expect(run).not.toHaveBeenCalled();
+    expect(cacheMoreEntries(ctx, guarded)).toEqual([]);
   });
 
   it('offers no trap action once the trap has sprung or been disarmed', () => {
@@ -478,12 +496,33 @@ describe('doorEntries, from the door’s rejection maps', () => {
 describe('a door with a trap the party knows', () => {
   it('reads the trap from the edge, and none from an edge without the field', () => {
     const { ctx } = context('player', withNorthDoor({ trap_state: 'found' }));
-    expect(doorsHere(ctx.view)).toEqual([{ direction: 'north', open: false, wedged: false, trap: 'found' }]);
+    expect(doorsHere(ctx.view)).toEqual([
+      { direction: 'north', open: false, wedged: false, trap: 'found', held: false, wizardLocked: false },
+    ]);
     expect(doorTrap({ trap_state: 'sprung' })).toBe('sprung');
     expect(doorTrap({ trap_state: 'removed' })).toBe('removed');
     expect(doorTrap({ trap_state: 'armed' as never })).toBeNull();
     expect(doorTrap({})).toBeNull();
     expect(doorTrap(null)).toBeNull();
+  });
+
+  it('reads a hold and a wizard lock the party knows of, and neither from a view without the fields', () => {
+    const held = context('player', withNorthDoor({ door_held: true, door_wizard_locked: true })).ctx;
+    expect(doorsHere(held.view)).toMatchObject([{ held: true, wizardLocked: true }]);
+    const stored = context('player', withNorthDoor({ door_held: null })).ctx;
+    expect(doorsHere(stored.view)).toMatchObject([{ held: false, wizardLocked: false }]);
+  });
+
+  it('lists a known trap beyond an open side, and no door, wall, or opening without one', () => {
+    const { ctx } = context('player', (snapshot) => {
+      const { level, position } = partyCell(snapshot);
+      const [x, y] = position;
+      level.edges[`${x},${y}:north`] = { kind: 'door', door_open: true, trap_state: 'found', ...NO_MAPS };
+      level.edges[`${x + 1},${y}:west`] = { kind: 'open', trap_state: 'sprung', ...NO_MAPS };
+      level.edges[`${x},${y + 1}:north`] = { kind: 'open', trap_state: null, ...NO_MAPS };
+      level.edges[`${x},${y}:west`] = { kind: 'wall', ...NO_MAPS };
+    });
+    expect(openTrapsHere(ctx.view)).toEqual([{ direction: 'east', trap: 'sprung' }]);
   });
 
   it('keeps the label "Open door" for every trap state, and sends open_door', () => {

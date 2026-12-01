@@ -17,7 +17,6 @@ import {
   getApi,
   loadCatalog,
   memberMissileCount,
-  spellUsages,
   targetPlan,
   useDeclarations,
   useMonsterCatalog,
@@ -53,16 +52,19 @@ import {
   attackManner,
   attackNote,
   attackOptions,
+  attackMenuVerb,
   attackVerb,
+  battleSpells,
+  battleUsages,
   carries,
   castBody,
   currentProjection,
   declaredItem,
+  indefiniteItem,
   liveGroups,
   memberDistance,
   turningRejections,
   memberGap,
-  memorizedSpells,
   spellRangeText,
   stealthLists,
   usableItems,
@@ -184,10 +186,12 @@ export function composerCandidates(
     seen.add(key);
     list.push(candidate(member.id, body, field, ids));
   };
-  // Each group's creatures, the fallen included, for an attack that names one of them. A group of one has no
-  // creature to choose (spec 217, C-1).
+  // Each group's creatures that haven't fled, the fallen included, for a blow that names one of them. A group of one
+  // has no creature to choose (spec 217, C-1, and spec 218, N-1).
   const creaturesOf = (groupId: string) =>
-    (encounter.groups.find((g) => g.id === groupId)?.members ?? []).map((m) => m.id);
+    (encounter.groups.find((g) => g.id === groupId)?.members ?? [])
+      .filter((m) => m.status !== 'fled')
+      .map((m) => m.id);
   const atCreatures = (body: DeclarationBody) => {
     for (const groupId of groups) {
       const ids = creaturesOf(groupId);
@@ -205,12 +209,16 @@ export function composerCandidates(
     }
   }
   if (groups.length > 0) add(CLOSE_BODY, 'target_group_id', groups);
-  for (const spell of memorizedSpells(member)) {
+  for (const spell of battleSpells(member, view)) {
     const forms = [spell.reversed];
-    if (!spell.reversed && member.reverses_at === 'cast' && spellUsages(view, spell.spellId, true).length > 0)
+    if (
+      !spell.reversed &&
+      member.reverses_at === 'cast' &&
+      battleUsages(view, spell.spellId, true).length > 0
+    )
       forms.push(true);
     for (const reversed of forms) {
-      for (const mode of spellUsages(view, spell.spellId, reversed)) {
+      for (const mode of battleUsages(view, spell.spellId, reversed)) {
         const body = castBody(spell.spellId, mode.key, reversed);
         if (mode.target_group !== 'none') add(body, 'target_group_id', groups);
         // An area usage can be centred on any member, the caster included, as bxapi judges each (spec 217, C-13).
@@ -226,7 +234,8 @@ export function composerCandidates(
   for (const item of usableItems(gear)) {
     if (item.kind === 'potion' || item.kind === 'scroll') continue;
     add(itemUseBody(item.id), 'target_group_id', groups);
-    if (item.kind === 'splash') atCreatures(itemUseBody(item.id));
+    // A thrown flask and a staff's charged strike can name one creature of the group (spec 218, N-1).
+    if (item.kind === 'splash' || item.kind === 'staff') atCreatures(itemUseBody(item.id));
     if (item.kind === 'staff') add(itemUseBody(item.id), 'targets', others);
   }
   for (const item of gear.items) add(giveBody(item.id), 'targets', others);
@@ -279,7 +288,9 @@ export function Composer({
   const turning = turningRejections(encounter, member.id);
   const lists = stealthLists(encounter, currentProjection(useDeclarations(), useRevision()));
   const gazers = useGazeGroups(encounter);
-  const spells = memorizedSpells(member);
+  const view = usePlayerView();
+  // A spell aimed only at a door has no place in a battle (spec 218, D-6).
+  const spells = battleSpells(member, view);
   const usable = usableItems(gear);
   const others = encounter.declarers.filter((id) => id !== member.id);
   const groups = liveGroups(encounter);
@@ -287,8 +298,9 @@ export function Composer({
   const tabs: ComposerTab[] = [];
   if (groups.length > 0) tabs.push('attack');
   const casting = useCasting(member);
-  // A caster with nothing memorized sees the Cast tab, disabled, with the reason under the tabs.
-  if (spells.length > 0 || casting.caster) tabs.push('cast');
+  // A caster with nothing memorized sees the Cast tab, disabled, with the reason under the tabs. A caster whose only
+  // memorized spells are aimed at doors has no Cast tab.
+  if (spells.length > 0 || (casting.caster && casting.reason !== null)) tabs.push('cast');
   tabs.push('move');
   if (usable.length > 0) tabs.push('item');
   if (gear.items.length > 0 && others.length > 0) tabs.push('give');
@@ -304,7 +316,6 @@ export function Composer({
   if (hideOffered) tabs.push('hide');
   tabs.push('hold');
 
-  const view = usePlayerView();
   const creatures = useEncounterCreatures();
   const declarations = useDeclarations();
   const revision = useRevision();
@@ -363,6 +374,7 @@ export function Composer({
       <div className={styles.composerHead}>
         <SegmentedControl
           size="sm"
+          className={styles.composerTabs}
           aria-label={`What ${member.name} does this round`}
           value={tab}
           onValueChange={(value) => setTab(value as ComposerTab)}
@@ -689,6 +701,101 @@ export function creatureMenuName(label: string, verb: string, chosen: string | n
   return chosen === null ? action : `${chosen}, chosen. ${action}`;
 }
 
+/** A creature the menu on a group's tile offers, with the section it sits in. */
+export interface CreatureChoice {
+  id: string;
+  name: string;
+  section: 'standing' | 'helpless' | 'fallen';
+}
+
+/**
+ * The creatures of a group that bxapi's judgement accepts as the target of a tile's blow, in the order of the group's
+ * `members` (spec 218, N-3 and N-6): a living creature stands, or is helpless when the view says so, and a defeated
+ * one has fallen. A refused creature, and one that has fled, isn't offered. A view from an older engine has no
+ * `helpless`, so every living creature stands (N-19).
+ *
+ * @param group - The group.
+ * @param names - The encounter's creatures, with the names the composer writes.
+ * @param accepted - Whether the judgement accepts a creature, `false` while there is no answer.
+ */
+export function creatureChoices(
+  group: EncounterGroupView,
+  names: readonly { id: string; name: string }[],
+  accepted: (id: string) => boolean,
+): CreatureChoice[] {
+  return (group.members ?? []).flatMap((member): CreatureChoice[] => {
+    if (member.status === 'fled' || !accepted(member.id)) return [];
+    const name = names.find((n) => n.id === member.id)?.name ?? member.id;
+    const section =
+      member.status === 'defeated' ? 'fallen' : member.helpless === true ? 'helpless' : 'standing';
+    return [{ id: member.id, name, section }];
+  });
+}
+
+/**
+ * Whether the menu offers a real choice (spec 218, N-4): two or more creatures, or one fallen creature. One standing
+ * creature is the blow the tile already makes.
+ */
+export function offersCreatureChoice(choices: readonly CreatureChoice[]): boolean {
+  return choices.length >= 2 || choices[0]?.section === 'fallen';
+}
+
+/**
+ * Whether a saved declaration is the blow of this tile, as the tile's `selected` reads it: the same action at the same
+ * group, with the same item for a use of an item, whichever creature it names.
+ */
+function isTileBlow(current: DeclarationBody, body: DeclarationBody): boolean {
+  return (
+    current.action === body.action &&
+    current.target_group_id === body.target_group_id &&
+    (body.item_id === undefined || current.item_id === body.item_id)
+  );
+}
+
+const SECTION_TITLES: Record<CreatureChoice['section'], string> = {
+  standing: 'Standing',
+  helpless: 'Helpless',
+  fallen: 'Fallen',
+};
+
+/**
+ * The menu's entries (spec 218, N-6, N-7, and N-10): "Any goblin", a separator, then Standing, Helpless, and Fallen,
+ * each only when it has creatures. Every creature and "Any goblin" is one radio entry, and the entry the saved
+ * declaration names is checked: its creature, or "Any goblin" when it names none. A helpless or fallen creature's
+ * name says so, because a screen reader doesn't read the section with each entry.
+ *
+ * @param label - The group's label, such as "goblin".
+ * @param choices - The creatures, from {@link creatureChoices}.
+ * @param checked - The creature the saved declaration names, `'any'` when it is this tile's blow at the group, or
+ *   `null` when it is another choice.
+ * @param choose - Declares the blow at a creature, or at the group with `null`.
+ */
+export function creatureMenuEntries(
+  label: string,
+  choices: readonly CreatureChoice[],
+  checked: string | null,
+  choose: (id: string | null) => void,
+): MenuEntry[] {
+  const entries: MenuEntry[] = [
+    { type: 'radio', label: `Any ${label}`, checked: checked === 'any', onSelect: () => choose(null) },
+    { type: 'separator' },
+  ];
+  for (const section of ['standing', 'helpless', 'fallen'] as const) {
+    const list = choices.filter((choice) => choice.section === section);
+    if (list.length === 0) continue;
+    entries.push({ type: 'label', label: SECTION_TITLES[section] });
+    for (const choice of list)
+      entries.push({
+        type: 'radio',
+        label: choice.name,
+        checked: checked === choice.id,
+        onSelect: () => choose(choice.id),
+        ...(section === 'standing' ? {} : { ariaLabel: `${choice.name}, ${section}` }),
+      });
+  }
+  return entries;
+}
+
 interface CreatureMenuProps {
   group: EncounterGroupView;
   /** The tile's declaration at the group, without `targets`. */
@@ -703,38 +810,24 @@ interface CreatureMenuProps {
 }
 
 /**
- * The menu on a group's tile that names one of its creatures as the target (spec 217, C-3 to C-6). It lists only
- * the creatures bxapi's judgement accepts, standing first and then fallen, and is absent when it accepts none.
+ * The menu on a group's tile that names one of its creatures as the target (spec 218, section 1). It lists only the
+ * creatures bxapi's judgement accepts, and is absent while the answer is out and when it offers no real choice.
  */
 function CreatureMenu({ group, body, verb, member, judged, current, pending, onSubmit }: CreatureMenuProps) {
   const creatures = useEncounterCreatures();
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
-  const accepted = creatures.filter(
-    (creature) =>
-      creature.group_id === group.id &&
-      judged.rejections(member.id, body, 'targets', creature.id)?.length === 0,
+  const choices = creatureChoices(
+    group,
+    creatures,
+    (id) => judged.rejections(member.id, body, 'targets', id)?.length === 0,
   );
-  if (accepted.length === 0) return null;
-  const named = current?.targets?.length === 1 ? current.targets[0] : undefined;
-  const chosen =
-    current !== null &&
-    current.target_group_id === group.id &&
-    current.action === body.action &&
-    (body.item_id === undefined || current.item_id === body.item_id) &&
-    named !== undefined
-      ? creatures.find((creature) => creature.id === named)
-      : undefined;
+  if (!offersCreatureChoice(choices)) return null;
+  const mine = current !== null && isTileBlow(current, body);
+  const targets = mine ? (current.targets ?? []) : [];
+  const named = targets.length === 1 ? targets[0] : undefined;
+  const checked = !mine ? null : targets.length === 0 ? 'any' : (named ?? null);
+  const chosen = named === undefined ? undefined : creatures.find((creature) => creature.id === named);
   const label = group.label;
-  const section = (title: string, list: typeof accepted): MenuEntry[] =>
-    list.length === 0
-      ? []
-      : [
-          { type: 'label', label: title },
-          ...list.map((creature) => ({
-            label: creature.name,
-            onSelect: () => void onSubmit({ ...body, target_group_id: group.id, targets: [creature.id] }),
-          })),
-        ];
   return (
     <DropdownMenu
       align="start"
@@ -750,16 +843,12 @@ function CreatureMenu({ group, body, verb, member, judged, current, pending, onS
           {chosen ? chosen.name : isProperLabel(group.label) ? group.label : `One ${group.label}`}
         </Button>
       }
-      items={[
-        ...section(
-          'Standing',
-          accepted.filter((creature) => creature.status === 'alive'),
-        ),
-        ...section(
-          'Fallen',
-          accepted.filter((creature) => creature.status === 'defeated'),
-        ),
-      ]}
+      items={creatureMenuEntries(
+        label,
+        choices,
+        checked,
+        (id) => void onSubmit(id === null ? body : { ...body, targets: [id] }),
+      )}
     />
   );
 }
@@ -909,7 +998,7 @@ function AttackChoices({
                 <CreatureMenu
                   group={group}
                   body={{ ...option.body, target_group_id: group.id }}
-                  verb={attackVerb(option, manner)}
+                  verb={attackMenuVerb(option, manner)}
                   member={member}
                   judged={judged}
                   current={current}
@@ -956,7 +1045,8 @@ function CastChoices({
   pending,
   onSubmit,
 }: ChoiceProps & { ctx: TextContext; judged: JudgementLookup }) {
-  const spells = memorizedSpells(member);
+  const view = usePlayerView();
+  const spells = battleSpells(member, view);
   // A saved cast opens on its spell, so its refusal shows under it.
   const saved = current?.action === 'cast' ? current : null;
   const [choice, setChoice] = useState(() =>
@@ -1025,7 +1115,7 @@ function SpellTargets({
   const [aimed, setAimed] = useState<Record<number, string>>({});
   // A reversed form has its own ways to cast it, with their own keys.
   const form = reversed && spell?.reversed_form ? spell.reversed_form : spell;
-  const modes = spellUsages(view, spellId, reversed);
+  const modes = battleUsages(view, spellId, reversed);
   const mode = chosenUsage(modes, modeKey);
   if (entry.loading) return <Skeleton lines={2} />;
   if (!spell || !mode)
@@ -1038,7 +1128,7 @@ function SpellTargets({
   // A divine caster chooses the form as they cast. An arcane caster chose it when memorizing the copy.
   const choosesForm =
     spell.reversed_form &&
-    spellUsages(view, spellId, true).length > 0 &&
+    battleUsages(view, spellId, true).length > 0 &&
     member.reverses_at === 'cast' &&
     !memorizedReversed;
   const base = castBody(spellId, mode.key, reversed);
@@ -1559,11 +1649,15 @@ function ItemChoices({
                   <Tile
                     key={group.id}
                     footer={
-                      thrown ? (
+                      thrown || item.kind === 'staff' ? (
                         <CreatureMenu
                           group={group}
                           body={{ ...itemUseBody(item.id), target_group_id: group.id }}
-                          verb={`Throw ${declaredItem(item.id, { wielded: [], items }, ctx)} at`}
+                          verb={
+                            thrown
+                              ? `Throw ${declaredItem(item.id, { wielded: [], items }, ctx)} at`
+                              : `Strike with ${indefiniteItem(item.name)}`
+                          }
                           member={member}
                           judged={judged}
                           current={used}

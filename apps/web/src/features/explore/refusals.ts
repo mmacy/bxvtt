@@ -36,12 +36,13 @@ const NOT_LOCKED = 'exploration.lock.not_locked';
 /**
  * The codes that leave a member out without naming them. A member who could never take the action, such as a
  * fighter at a lock, isn't a reason. Disarm trap shows only for a trap the party found, so a code that says the
- * party knows no trap there, or that the trap is gone, comes only from a view older than the menu.
+ * party knows no trap there, or that the trap is gone, comes only from a view older than the menu. A wizard lock
+ * the party knows of shows as the door's badge, so Pick lock leaves the menu without saying it again.
  */
 function silentCodes(action: MemberAction): readonly string[] {
   switch (action.kind) {
     case 'pick_lock':
-      return ['exploration.lock.not_a_thief'];
+      return ['exploration.lock.not_a_thief', 'exploration.lock.wizard_locked'];
     case 'inspect':
       return ['exploration.trap.not_a_thief'];
     case 'remove_trap':

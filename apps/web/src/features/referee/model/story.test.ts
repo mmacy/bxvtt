@@ -2,7 +2,9 @@ import { adventureGates, emptyContext, extendContextWithReferee } from '@bxvtt/s
 import { describe, expect, it } from 'vitest';
 import bell from '../../../../../../adventures/the-drowned-bell.json';
 import { asAdventure, type Adventure } from './adventure';
+import { adventureFlagKeys } from '../schema/fields';
 import {
+  countedFlagKeys,
   flagCatalog,
   matchesNoAuthoredValue,
   matchesQuery,
@@ -81,7 +83,7 @@ describe('flagCatalog', () => {
     ]);
     expect(entry(flags, 'keep.gate').values).toEqual([]);
     expect(entry(flags, 'keep.gate').anyUses.map(flagUseText)).toEqual(['Can fire the trigger Gate watch.']);
-    expect(entry(flags, 'made.up')).toEqual({ key: 'made.up', values: [], anyUses: [] });
+    expect(entry(flags, 'made.up')).toEqual({ key: 'made.up', counted: false, values: [], anyUses: [] });
   });
 });
 
@@ -165,5 +167,45 @@ describe('the text context for the referee log', () => {
   it('titles triggers as the Story tab does', () => {
     const ctx = extendContextWithReferee(emptyContext(), { adventure });
     expect(ctx.triggers?.gashnak_falls).toBe('Gashnak falls');
+  });
+});
+
+describe('counted flags', () => {
+  const counted = {
+    ...watched,
+    triggers: [
+      ...watched.triggers,
+      {
+        id: 'skeleton_falls',
+        when: { pattern_type: 'monster_defeated', template_id: 'skeleton', outcome: 'any' },
+        conditions: [],
+        repeatable: true,
+        consequences: [{ command_type: 'increment_flag', key: 'crypt.skeletons', by: 1 }],
+        narrative: null,
+      },
+      {
+        id: 'all_eight',
+        when: { pattern_type: 'flag_set', key: 'crypt.skeletons', value: null },
+        conditions: [{ condition_type: 'flag_at_least', key: 'crypt.skeletons', value: 8, negate: false }],
+        repeatable: false,
+        consequences: [],
+        narrative: null,
+      },
+    ],
+  } as unknown as Adventure;
+
+  it('finds each key a flag_at_least condition or an increment_flag consequence names', () => {
+    expect([...countedFlagKeys(counted)]).toEqual(['crypt.skeletons']);
+    expect(countedFlagKeys(adventure).size).toBe(0);
+  });
+
+  it('marks the flag entry as counted, and no other', () => {
+    const flags = flagCatalog(counted, gates, adventureFlagKeys(counted));
+    expect(entry(flags, 'crypt.skeletons').counted).toBe(true);
+    expect(entry(flags, 'keep.well').counted).toBe(false);
+  });
+
+  it('lists a flag that only a count names', () => {
+    expect(adventureFlagKeys(counted)).toContain('crypt.skeletons');
   });
 });

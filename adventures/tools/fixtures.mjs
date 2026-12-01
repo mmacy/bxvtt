@@ -56,7 +56,7 @@ function quest(id, objectives, completion = 'all') {
 }
 
 // An entry and a hall, side by side. The hall has the encounter, when the adventure keys one.
-function adventure(name, { encounter = null, triggers = [], quests = [] }) {
+function adventure(name, { encounter = null, triggers = [], quests = [], hallFeatures = [] }) {
   const level = new LevelBuilder({
     dungeonId: DUNGEON,
     number: 1,
@@ -69,7 +69,13 @@ function adventure(name, { encounter = null, triggers = [], quests = [] }) {
   });
   level
     .area('E', { id: 'entry', name: 'Entry', description: 'Damp steps lead down out of the wind.' })
-    .area('H', { id: 'hall', name: 'Hall', description: 'A bare hall of fitted stone.', encounter })
+    .area('H', {
+      id: 'hall',
+      name: 'Hall',
+      description: 'A bare hall of fitted stone.',
+      encounter,
+      features: hallFeatures,
+    })
     .join('E', 'H');
   return envelope({
     name,
@@ -203,5 +209,30 @@ export const flagWrittenEarly = () =>
           conditions: [flagEquals('returns', '1')],
         },
       ),
+    ],
+  });
+
+// A quest item in a cache that a search has to find, and a trigger that waits for a count (osrlib 2.18.0).
+export const hiddenAndCounted = () =>
+  adventure('Hidden and counted', {
+    hallFeatures: [
+      {
+        id: 'loose_stone',
+        kind: 'treasure_cache',
+        description: 'A loose stone in the wall.',
+        cell: [4, 1],
+        item_ids: ['holy_water'],
+        hidden: true,
+      },
+    ],
+    triggers: [
+      trigger('rat_tally', areaEntered('hall'), {
+        conditions: [{ condition_type: 'flag_at_least', key: 'rats', value: 3, negate: false }],
+      }),
+    ],
+    quests: [
+      quest('find_the_water', [
+        objective('take_water', { pattern_type: 'item_acquired', item_id: 'holy_water' }),
+      ]),
     ],
   });

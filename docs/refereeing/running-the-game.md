@@ -42,9 +42,9 @@ With the **Referee lens** on, select **Referee** (`Alt+4`) in the dock. A persis
 | Tab | Section title | What you can do |
 | --- | --- | --- |
 | **Now** | **Current location** | Answer what is here right now and act on it: inspect the current room's key, doors, traps, triggers, and wandering monster table, or manage active encounter monster HP and end the encounter with **End encounter**. |
-| **Act** | **Quick actions** | Open streamlined forms grouped under **Monsters** (moved first during encounters), **The party**, **Places and time**, and **Dice and records**. |
+| **Act** | **Quick actions** | Open streamlined forms grouped under **Monsters** (moved first during encounters), **Party**, **Places and time**, and **Dice and records**. |
 | **Story** | **Quests, flags, gates, and triggers** | Search the adventure's story, activate or complete quests, **Reveal** hidden objectives, **Mark complete** objectives, distribute quest rewards with **Give**, set flags to the values the adventure uses, read and test gates, and **Fire trigger** or **Mark fired** any trigger. See [Run the story](#run-the-story). |
-| **Key** | **Adventure key** | Search every dungeon level's rooms by name, text, or monster, see **Party**, **Monsters**/**Cleared**, **Treasure**, **Trap**, and **Unvisited** badges, center the map on any room, or **Place party here**. |
+| **Key** | **Adventure key** | Search every dungeon level's rooms by name, text, or monster, see **Party**, **Monsters**/**Cleared**, **Treasure**, **Trap**, and **Unvisited** badges, center the map on any room, **Place party here**, **Clear room**, **Reveal** a hidden treasure or way, and end a hold or wizard lock on a door. See [Clear a room, reveal a hidden thing, and free a door](#clear-a-room-reveal-a-hidden-thing-and-free-a-door). |
 | **Roll** | **Generators** | Roll stateless **Treasure** (types A-V), **Monsters** (hit points), **Room** stocking, and **NPCs** parties. Rolls stay out of the game until you click **Give coins**, **Give**, **Spawn these**, **Spawn these monsters**, or **Spawn a party like this**, and **Same roll** repeats any result from its seed. |
 | **Log** | **Referee log** | Inspect the referee events in the game's event log, filtered to **Referee only** or **All events**, by event category (**All categories** by default), or by search text. A flag line lists what sets and checks the flag under the line, naming at most three parts and counting the rest. |
 | **Notes** | **Private notes** | Write up to 50,000 characters of referee-only notes that save automatically 1.2 seconds after you stop typing (or immediately on `Ctrl+Enter` / `Cmd+Enter`) and persist with the table across games. |
@@ -69,14 +69,31 @@ A room trap in the room's key, and a treasure trap under its treasure, has a con
 - **Armed** makes the party forget a trap they found. Their scene panel and the doors of the room show no trap, and each member gets back the search that found it. The control says so while the party knows of the trap and the control isn't on **Armed**.
 - Only you see your own line in the feed, such as "The referee disarms the trap in the scriptorium." The game refuses a ruling on a room or cache that has no trap, and the refusal shows under the control.
 
+## Change a member's hit points and conditions
+
+Two forms in the **Party** group of **Act** carry out rulings that the rules don't cover. In both, pick the member first. Each member's entry shows the hit points the game records, or **dead**.
+
+- **Damage or heal a member:** With **Damage** chosen, enter the hit points to deal, choose an **Element** if the damage has one, and select **Destroys belongings** if a kill should destroy what the member carried. Select **Deal damage**. With **Heal** chosen, enter the hit points to restore, choose **Magical** or **Natural** for the **Kind of healing**, and select **Heal**. The amount clears after each ruling, and the member stays chosen.
+- **Set or clear a condition:** With **Set condition** chosen, pick a condition and choose **Until cleared** or **Rounds** for how long it lasts. With **Clear condition** chosen, the list shows the member's current conditions. **Clear condition** ends only a condition that you set. The game refuses a condition that a spell or a monster gave, and the refusal shows under the form.
+
+The players read these rulings as ordinary damage, healing, and condition lines, with no reason and no mention of you. The game refuses to heal a dead member, and the refusal shows under the form.
+
+## Clear a room, reveal a hidden thing, and free a door
+
+Each of these sits where you read the thing in **Key**, or in **Now** for the room the party is in.
+
+- **Clear room:** An unresolved room with keyed monsters has **Clear room** beside **Spawn**. It asks first, because the monsters leave for good and no command brings them back. After you confirm, the room's badge reads **Resolved**, and a line marked **Referee only.** says so. The game refuses to clear a room while an encounter from that room is open. Clearing also ends the monsters' guard over the room's treasure.
+- **Reveal and Hide:** A treasure or a way out that the author hid has a **Hidden** badge, which reads **Hidden, found** once the party has found it. **Reveal** marks it found, and the players' map and scene show it at once. **Hide** marks it not found, and the party can search for it again. The players get no feed line for either ruling.
+- **Held and Wizard locked:** A door shows **Held** while a *hold portal* keeps it shut, with the time the hold ends on the line below, and **Wizard locked** while a *wizard lock* is on it. A badge reads in the magic color when the party knows of the spell, and in the referee color when only you know. **End hold** and **Lift wizard lock** end them. To place a hold or a lock, use **Change a door** in **Act**.
+
 ## Run the story
 
 **Story** lists the adventure's quests, flags, gates, and triggers in four sections that you can collapse. The search field at the top stays in view while you scroll. Type a name, a flag key, or any words from the author's text, and each section shows its matches and how many of its parts match, such as **1 of 4**. A search opens each section that has a match, even one you collapsed. You can close it again until you change the search, and the search doesn't change the sections you saved as open or closed.
 
 - **Quests:** Each quest shows when it starts, the author's **Guidance** for you, what the players read (**Offer** and **Completion**), and its objectives, rewards, and controls. Each objective shows its own **Guidance** and the **Reveal** and **Progress** text the players read.
-- **Flags:** Each flag is listed by its key, exactly as the adventure writes it, such as `priory.sluice`, with its current value or **Not set**. Expand a flag to see every value the adventure uses, what sets or checks each one, and a **Set** button for each value. **Set** sends the value exactly as the adventure writes it, so a trigger or gate that checks it matches. **Set another value** opens a form for any other value, and the form offers the adventure's values as buttons. When a flag holds a value that the adventure never uses, its row shows **No match**.
+- **Flags:** Each flag is listed by its key, exactly as the adventure writes it, such as `priory.sluice`, with its current value or **Not set**. Expand a flag to see every value the adventure uses, what sets or checks each one, and a **Set** button for each value. **Set** sends the value exactly as the adventure writes it, so a trigger or gate that checks it matches. **Set another value** opens a form for any other value, and the form offers the adventure's values as buttons. When a flag holds a value that the adventure never uses, its row shows **No match**. When the adventure reads a flag as a count, the flag also has an amount field and **Add**, which adds that amount to the count. The game refuses to add to a flag that holds text or true or false.
 - **Gates:** Each door or way out that only opens on a condition is listed by where it is, such as "Stairs down in the flooded stair". Expand a gate to see what it needs, the flag's current value when it needs a flag, **Show on map**, a button that sets that flag, your **Guidance**, and the **Refusal** and **Success** text the players read.
-- **Triggers:** Each trigger is titled by its ID in words, such as **Gashnak falls** for `gashnak_falls`, with what fires it on the line below. Expand a trigger to fire it by hand with **Fire trigger**, record it as fired without running it with **Mark fired**, and read what it does, **When it fires** (your text), its **Guidance**, and the **Journal entry** the players read.
+- **Triggers:** Each trigger is titled by the name the author gave it, or by its ID in words when it has no name, such as **Gashnak falls** for `gashnak_falls`, with what fires it on the line below. The search finds a trigger by its name and by its ID. Expand a trigger to fire it by hand with **Fire trigger**, record it as fired without running it with **Mark fired**, and read what it does, **When it fires** (your text), its **Guidance**, and the **Journal entry** the players read.
 
 A name inside one part, such as a flag key in a trigger's consequences or a trigger in a flag's uses, is a link. Select it to open that part and move to it. Long author text shows its first lines with **Show more**. **Show IDs** adds each trigger's, quest's, and objective's ID and each gate's cell. Two triggers whose IDs read the same in words, such as `dup_x` and `dup.x`, always show their IDs after the title, and two gates with the same title show their cells. On a phone, **Show on map** closes the table panels so the map you moved is in view.
 
@@ -125,7 +142,8 @@ Select **Seats and caller** in the **Table menu** and set each absent player's c
 
 Pick the lightest tool that corrects the error:
 
-- **Coins or items:** Use **Give or take coins** or **Give or take an item** in **Act**.
+- **Coins or items:** Use **Give or take coins** or **Give or take an item** in **Act**. **Take coins** takes coins by kind or, with **Take by** set to **Value**, a price in copper pieces that the member pays from any coins they carry, with change.
+- **Hit points or conditions:** Use **Damage or heal a member** or **Set or clear a condition** in **Act**.
 - **Door state:** Toggle the door in **Now**, use **Change a door** in **Act**, or right-click the door on the referee map (**Set door state**).
 - **Wrong room or square:** Use **Place the party** in **Act**.
 - **Clock:** **Advance time** moves the clock forward (without rolling wandering checks or counting as rest), whereas moving time backward requires restoring a save.

@@ -45,7 +45,7 @@ Use the segmented bar at the top of the feed to view **All**, **Chat**, **Rolls*
 Open the **Journal** tab (`Alt+3`) to switch among three sub-tabs:
 
 - **Quests:** Lists **Active quests** and **Completed** quests with their patron or quest-giver text and objective checklists. Hidden objectives appear automatically once discovered in play or revealed by the referee.
-- **Journal:** Displays the adventure's opening narrative and dated entries added by game events and the referee, sorted **Oldest first** or **Newest first** on parchment.
+- **Journal:** Displays the adventure's opening narrative and dated entries added by game events and the referee, sorted **Oldest first** or **Newest first** on parchment. An entry that someone in the story speaks shows **From** and the speaker's name above its text.
 - **Notes:** Provides a shared **Party notes** scratchpad (up to 50,000 characters) editable by everyone at the table. Edits save automatically 1.2 seconds after you stop typing. If another member saves while you are typing, a conflict banner lets you choose **Keep mine**, **Take theirs**, or **See both** so neither edit is lost silently.
 
 ## Look up rules in the compendium

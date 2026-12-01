@@ -29,21 +29,25 @@ export interface Judgements {
   unavailable: boolean;
 }
 
+/** One piece of a candidate in a request: the candidate's place in the list, with some or all of its targets. */
+interface CandidatePiece {
+  source: number;
+  candidate: PreviewCandidate;
+}
+
 /**
- * Splits candidates into requests that keep within the server's limits. A menu almost always fits in one request.
+ * Splits candidates into requests that keep within the server's limits, in order, and drops nothing (spec 218, N-2):
+ * a candidate with more targets than a request takes goes out in pieces, one per request. A menu almost always fits
+ * in one request.
  *
  * @param candidates - The candidates, in order.
  */
-export function splitCandidates(candidates: readonly PreviewCandidate[]): PreviewCandidate[][] {
-  const batches: PreviewCandidate[][] = [];
-  let batch: PreviewCandidate[] = [];
+export function splitCandidates(candidates: readonly PreviewCandidate[]): CandidatePiece[][] {
+  const batches: CandidatePiece[][] = [];
+  let batch: CandidatePiece[] = [];
   let targets = 0;
-  for (const candidate of candidates) {
-    const size = Math.min(candidate.target_ids.length, MAX_PREVIEW_TARGETS);
-    const trimmed =
-      size === candidate.target_ids.length
-        ? candidate
-        : { ...candidate, target_ids: candidate.target_ids.slice(0, size) };
+  const push = (piece: CandidatePiece) => {
+    const size = piece.candidate.target_ids.length;
     if (
       batch.length > 0 &&
       (batch.length >= MAX_PREVIEW_CANDIDATES || targets + size > MAX_PREVIEW_TARGETS)
@@ -52,11 +56,34 @@ export function splitCandidates(candidates: readonly PreviewCandidate[]): Previe
       batch = [];
       targets = 0;
     }
-    batch.push(trimmed);
+    batch.push(piece);
     targets += size;
-  }
+  };
+  candidates.forEach((candidate, source) => {
+    const ids = candidate.target_ids;
+    if (ids.length <= MAX_PREVIEW_TARGETS) {
+      push({ source, candidate });
+      return;
+    }
+    for (let at = 0; at < ids.length; at += MAX_PREVIEW_TARGETS)
+      push({ source, candidate: { ...candidate, target_ids: ids.slice(at, at + MAX_PREVIEW_TARGETS) } });
+  });
   if (batch.length > 0) batches.push(batch);
   return batches;
+}
+
+/** One answer for a candidate sent in pieces: every piece's rejections and attack kinds together. */
+function mergeJudgements(
+  known: CandidateJudgement | null | undefined,
+  next: CandidateJudgement | null,
+): CandidateJudgement | null {
+  if (next === null) return known ?? null;
+  if (!known) return next;
+  return {
+    ...known,
+    rejections: { ...known.rejections, ...next.rejections },
+    attack_kinds: { ...known.attack_kinds, ...next.attack_kinds },
+  };
 }
 
 /**
@@ -75,16 +102,18 @@ export async function judgeCandidates(
     unavailable,
   });
   if (candidates.length === 0) return nothing(false);
-  const judgements: Array<CandidateJudgement | null> = [];
+  const judgements: Array<CandidateJudgement | null> = candidates.map(() => null);
   for (const batch of splitCandidates(candidates)) {
     let result: PreviewCandidatesResult;
     try {
-      result = await preview(batch);
+      result = await preview(batch.map((piece) => piece.candidate));
     } catch {
       return nothing(true);
     }
     if (result.unavailable) return nothing(true);
-    for (let index = 0; index < batch.length; index += 1) judgements.push(result.judgements[index] ?? null);
+    batch.forEach((piece, index) => {
+      judgements[piece.source] = mergeJudgements(judgements[piece.source], result.judgements[index] ?? null);
+    });
   }
   return { judgements, unavailable: false };
 }

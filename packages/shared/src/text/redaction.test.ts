@@ -645,18 +645,18 @@ describe('a player’s copy of a search', () => {
     const player = redactForPlayers([found], ['x'], memberTest([])).events;
     const text = (events: GameEvent[], ctx = context()) => describeEvents(events, ctx)[0]?.text;
     expect(text(player)).toBe(
-      'Flarg searches for room traps and finds a trap beyond the north door, a secret door to the east, and a construction trick.',
+      'Flarg searches for room traps and finds a trap beyond the north side, a secret door to the east, and a construction trick.',
     );
     const named = context();
     named.areas['area:7c1d'] = 'The sunken hall';
-    expect(text(player, named)).toContain('a trap in the sunken hall beyond the north door');
+    expect(text(player, named)).toContain('a trap in the sunken hall beyond the north side');
     // The referee's copy has both lists and reads the same, and an event stored before osrlib 2.16.0 has `found`.
     const old = search('exploration.search.found', {
       found: ['room_trap:pit_room:north', 'secret_door:east'],
     });
     named.areas.pit_room = 'The pit room';
     expect(text([old], named)).toBe(
-      'Flarg searches for room traps and finds a trap in the pit room beyond the north door and a secret door to the east.',
+      'Flarg searches for room traps and finds a trap in the pit room beyond the north side and a secret door to the east.',
     );
   });
 
@@ -665,5 +665,51 @@ describe('a player’s copy of a search', () => {
     expect(describeEvents([bare], context())[0]?.text).toBe(
       'Flarg searches for room traps and finds something.',
     );
+  });
+});
+
+describe('an event type from an engine newer than bxvtt', () => {
+  const newer = {
+    event_type: 'omen_revealed',
+    code: 'adventure.omen.revealed',
+    visibility: 'player',
+    omen_id: 'bleeding_altar',
+    monster_id: 'monster-0001',
+    hit_points: 31,
+  } as unknown as GameEvent;
+
+  it('keeps only its type, code, and visibility in a player’s copy, with no line from bxapi', () => {
+    const player = redactForPlayers(
+      [newer],
+      ['The bleeding_altar omen wakes monster-0001 (31 hp).'],
+      memberTest(['character-0001']),
+    );
+    expect(player.events).toEqual([
+      { event_type: 'omen_revealed', code: 'adventure.omen.revealed', visibility: 'player' },
+    ]);
+    expect(player.messages).toEqual(['']);
+    expect(newer).toHaveProperty('omen_id', 'bleeding_altar');
+  });
+
+  it('reads the player’s copy from its code', () => {
+    const player = redactForPlayers(
+      [newer],
+      ['The bleeding_altar omen wakes monster-0001 (31 hp).'],
+      memberTest([]),
+    );
+    const [line] = describeEvents(player.events, context(), { messages: player.messages });
+    expect(line?.text).toBe('Adventure omen revealed.');
+  });
+
+  it('leaves a known event type that needs nothing left out as it was', () => {
+    const known = {
+      event_type: 'parley_unanswered',
+      code: 'encounter.parley.unanswered',
+      visibility: 'player',
+      character_id: 'character-0001',
+    } as unknown as GameEvent;
+    const player = redactForPlayers([known], ['x'], memberTest(['character-0001']));
+    expect(player.events[0]).toBe(known);
+    expect(player.messages).toEqual(['x']);
   });
 });

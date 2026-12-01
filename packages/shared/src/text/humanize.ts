@@ -13,6 +13,7 @@ import {
   dungeonName,
   ENTITY_ID_PATTERN,
   entityName,
+  referenceName,
   isProperLabel,
   itemNoun,
   type TextContext,
@@ -31,6 +32,25 @@ import {
 const SNAKE_OR_KEBAB_TOKEN = /\b[a-z][a-z0-9]*(?:[_-][a-z0-9]+)+\b/g;
 const MONSTER_WITH_TEMPLATE = /\b(monster-\d{4,}) \(([a-z0-9_:]+)\)/g;
 const EFFECT_WITH_KIND = /\bEffect effect-\d{4,} \(([a-z0-9_]+)\)/g;
+/** A reference that osrlib builds, such as `door:crypt:1:1,0:west` or `cell:crypt:1:2,3:secret_doors`. */
+const PLACE_REF = /\b[a-z_]+:[a-z0-9_-]+:\d+:-?\d+,-?\d+(?::[a-z_]+)?/g;
+
+/** Stands where a reference that no words name stood, until {@link leaveOutUnnamed} removes it with its words. */
+const UNNAMED_MARK = '\uE000';
+const LEFT_OUT_PREPOSITIONS = 'at|on|to|in|into|of|from|for|with|by|near|toward|towards|across|through';
+
+/**
+ * Removes the marks that {@link humanizeMessage} left for references no words name, with the preposition before a
+ * mark and the comma or `and` that joins it to its neighbours, so what remains is still a sentence.
+ */
+function leaveOutUnnamed(text: string): string {
+  return text
+    .replace(new RegExp(`,\\s*(?:and\\s+)?${UNNAMED_MARK}`, 'g'), '')
+    .replace(new RegExp(`${UNNAMED_MARK}(?:,\\s*(?:and\\s+)?|\\s+and\\s+)`, 'g'), '')
+    .replace(new RegExp(`\\s+(?:${LEFT_OUT_PREPOSITIONS})\\s+${UNNAMED_MARK}`, 'gi'), '')
+    .replace(new RegExp(`\\s*${UNNAMED_MARK}`, 'g'), '');
+}
+
 const TRAP_REF = /\b([a-z][a-z0-9_-]*):(\d+):([a-z][a-z0-9_-]*)\b/g;
 const DUNGEON_OR_AREA = /\b(dungeon|area) ([a-z][a-z0-9_-]*)\b/g;
 const ENTERS_TOWN = /\bThe party enters town [a-z0-9_-]+(?: \(level \d+\))?\./g;
@@ -173,6 +193,8 @@ export function humanizeMessage(message: string, ctx: TextContext): string {
   });
   text = text.replace(EFFECT_WITH_KIND, (_match, kind: string) => `The ${prettifyId(kind)} effect`);
   text = text.replace(ENTITY_ID_PATTERN, (id) => entityName(id, ctx));
+  text = text.replace(PLACE_REF, (ref) => referenceName(ref) ?? UNNAMED_MARK);
+  text = leaveOutUnnamed(text);
   text = text.replace(
     TRAP_REF,
     (_match, dungeon: string, level: string, area: string) =>

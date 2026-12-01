@@ -34,7 +34,7 @@ import { spellRangeText } from '../combat/model';
 import { useMemberCommand } from './actions';
 import { spellDuration, spellRange } from './spellText';
 import { SpellProse, spellTexts } from './SpellProse';
-import { chosenTargets, SpellTargets, usageTargets } from './spellTargets';
+import { SpellTargets, targetsReason, usageChosenTargets, usageTargets } from './spellTargets';
 import { RuleLink } from './RuleLink';
 import type { SheetModel } from './model';
 import styles from './sheet.module.css';
@@ -644,18 +644,21 @@ function CastDialog({
     value: m.id,
     label: m.id === member.id ? `${m.name} (self)` : m.name,
   }));
-  const { plan, options } = mode
+  const offered = mode
     ? usageTargets(
         mode,
         targetPlan(mode, memberMissileCount(member, copy.spellId, reversed, mode)),
         creatures,
         cell,
+        view?.door_targets,
       )
-    : { plan: null, options: [] };
-  const targets = plan ? chosenTargets(plan, options, chosen) : [];
+    : { plan: null, options: [], doors: false };
+  const { plan, options } = offered;
+  const targets = usageChosenTargets(offered, chosen);
   // The title names the form being cast, so it follows the "instead" checkbox.
   const name = nameOf(copy.spellId, reversed, ctx);
   const missing = mode !== undefined && plan !== null && needsTarget(mode, plan, targets);
+  const missingReason = targetsReason(offered, missing);
 
   const submit = async () => {
     if (!mode) return;
@@ -695,7 +698,7 @@ function CastDialog({
             icon="spell"
             loading={pending}
             disabled={!mode || missing}
-            disabledReason={missing ? 'Choose a target first.' : undefined}
+            disabledReason={missingReason ?? undefined}
             onClick={() => void submit()}
           >
             Cast
@@ -729,6 +732,7 @@ function CastDialog({
             chosen={chosen}
             onChange={setChosen}
             affects={member.name}
+            doors={offered.doors}
           />
         )}
       </div>

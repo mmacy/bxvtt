@@ -8,6 +8,7 @@ import { expect, type Page } from '@playwright/test';
  * @param page - The caller's page.
  * @param kind - What to search for, such as "secret doors" or "room traps".
  * @param who - The member who searches.
+ * @returns Once the server has answered the search.
  */
 export async function searchFor(page: Page, kind = 'secret doors', who = 'Flarg'): Promise<void> {
   await page.getByRole('toolbar', { name: 'Party actions' }).getByRole('button', { name: 'Search' }).click();
@@ -16,7 +17,13 @@ export async function searchFor(page: Page, kind = 'secret doors', who = 'Flarg'
   await entry.click();
   const member = page.getByRole('menuitem', { name: who, exact: true });
   await expect(member).toBeVisible();
+  // Wait for the search to land, so a command the test sends next doesn't cross it and meet a revision conflict.
+  const landed = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' && /\/game\/commands$/.test(new URL(response.url()).pathname),
+  );
   await member.click();
+  await landed;
 }
 
 /**

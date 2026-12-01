@@ -1,6 +1,12 @@
 import type { EncounterView, MemberView } from '@bxvtt/shared/bxapi';
 import type { DeclarationBody, DeclarationsState, GameEntry } from '@bxvtt/shared/protocol';
-import { conditionLabel, joinList, memberName, type TextContext } from '@bxvtt/shared/text';
+import {
+  conditionLabel,
+  contextFromPlayerView,
+  joinList,
+  memberName,
+  type TextContext,
+} from '@bxvtt/shared/text';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   battleRound,
@@ -11,6 +17,7 @@ import {
   useDeclarations,
   useEncounter,
   useFeed,
+  useFullEquipmentCatalog,
   useIsYours,
   useParty,
   usePlayerView,
@@ -49,7 +56,9 @@ import { rememberDeclarations, useCombatMemory } from './memory';
 import {
   declarationBody,
   describeDeclaration,
+  catalogItemKinds,
   fallenCreatures,
+  repeatableDeclaration,
   memberGear,
   blockedNote,
   blockedReason,
@@ -58,6 +67,7 @@ import {
   refusalTexts,
   stealthLists,
   currentProjection,
+  type ItemKind,
   type MemberGear,
 } from './model';
 import { useCombatPeople, type CombatPeople } from './people';
@@ -95,6 +105,12 @@ function isRound(entry: GameEntry): boolean {
 
 export type { QuickAction } from './quick';
 
+/** The kind of each equipment catalog entry that a declaration words by its kind, once the catalog has loaded. */
+function useCatalogItemKinds(): ReadonlyMap<string, ItemKind> | undefined {
+  const catalog = useFullEquipmentCatalog().data;
+  return useMemo(() => (catalog ? catalogItemKinds(catalog.items) : undefined), [catalog]);
+}
+
 /**
  * Each offer for the members this user declares for and who haven't declared, and whether bxapi's answer for the
  * current state is still out: last round's action, or a suggestion when this browser's "Suggest actions" setting is
@@ -124,7 +140,8 @@ export function useBattleQuickActions(enabled: boolean): QuickAnswer {
         !people.isMine(member.id)
       )
         continue;
-      const previous = declarations?.previous?.[member.id] ?? null;
+      const last = declarations?.previous?.[member.id] ?? null;
+      const previous = last === null ? null : repeatableDeclaration(last, encounter);
       if (previous === null && !suggest) continue;
       const gear = memberGear(member, ctx);
       gearOf[member.id] = gear;
@@ -142,7 +159,11 @@ export function useBattleQuickActions(enabled: boolean): QuickAnswer {
   }, [encounter, party, declarations, projection, people, ctx, suggest]);
   const state = `${revision ?? ''}|${JSON.stringify(declarations?.declarations ?? {})}`;
   const view = usePlayerView();
-  const scene = useMemo(() => ({ fallen: fallenCreatures(encounter), view }), [encounter, view]);
+  const itemKinds = useCatalogItemKinds();
+  const scene = useMemo(
+    () => ({ fallen: fallenCreatures(encounter), view, itemKinds }),
+    [encounter, view, itemKinds],
+  );
   return useQuickActions(lists, gear, ctx, state, enabled && encounter !== null, scene);
 }
 
@@ -471,6 +492,20 @@ export function BattleBoard() {
       ?.focus({ preventScroll: true });
   }, [roundShown]);
 
+  // A played round's rows read the scene from the round's start: its group counts, its fallen, and each member's
+  // gear, so no row says that a monster fell or a flask is gone before the beat that shows it (spec 218, N-13).
+  // It's the same round the rows lock to below (`lockedRound`), worked out before the board's early return.
+  const roundStart =
+    playback.fresh && playback.playing && playback.current?.digest.round != null
+      ? (playback.current.before ?? null)
+      : null;
+  const playedScene = useMemo(() => {
+    if (roundStart === null) return null;
+    const startCtx = contextFromPlayerView({ encounter: roundStart.encounter, party: roundStart.party }, ctx);
+    const gear: Record<string, MemberGear> = {};
+    for (const member of roundStart.party) gear[member.id] = memberGear(member, startCtx);
+    return { ctx: startCtx, gear, fallen: fallenCreatures(roundStart.encounter) };
+  }, [roundStart, ctx]);
   if (encounter === null) return null;
   // The game ended in this round, and the shell keeps the board up while the round plays back.
   const holding = liveEncounter === null;
@@ -632,6 +667,13 @@ export function BattleBoard() {
                 playing={playback.track !== null}
                 playedRound={lockedRound !== null}
                 played={playedDeclaration(member.id)}
+                playedScene={
+                  playedScene && {
+                    ctx: playedScene.ctx,
+                    gear: playedScene.gear[member.id] ?? null,
+                    fallen: playedScene.fallen,
+                  }
+                }
                 ended={holding}
                 composing={composing === member.id}
                 onCompose={(open) => setComposing(open ? member.id : null)}
@@ -763,6 +805,11 @@ interface MemberRowProps {
   playedRound?: boolean;
   /** The member's declaration in the round playing back, or `null` for none. */
   played?: DeclarationBody | null;
+  /**
+   * The text context, the member's gear, and the fallen creatures from the start of the round playing back, which
+   * describe `played`, or `null` when the board has no view from before the round.
+   */
+  playedScene?: { ctx: TextContext; gear: MemberGear | null; fallen: ReadonlySet<string> } | null;
   encounter: EncounterView;
   declarations: DeclarationsState | null;
   gear: MemberGear;
@@ -787,6 +834,7 @@ function MemberRow({
   ended = false,
   playedRound = false,
   played = null,
+  playedScene = null,
   encounter,
   declarations,
   gear,
@@ -805,7 +853,8 @@ function MemberRow({
   const { declare, clear, pending } = useSendDeclaration();
   const declarer = encounter.declarers.includes(member.id);
   const view = usePlayerView();
-  const scene = { fallen: fallenCreatures(encounter), view, memberId: member.id };
+  const itemKinds = useCatalogItemKinds();
+  const scene = { fallen: fallenCreatures(encounter), view, memberId: member.id, itemKinds };
   // On a phone every control in the battle view is at least the medium size, for touch (F-9).
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const controlSize = phone ? 'md' : 'sm';
@@ -860,7 +909,12 @@ function MemberRow({
         <Icon name="check" size={14} />
         <span>
           <span className={styles.declaredLabel}>Declared: </span>
-          {describeDeclaration(played, ctx, gear, null, scene)}
+          {playedScene
+            ? describeDeclaration(played, playedScene.ctx, playedScene.gear ?? gear, null, {
+                ...scene,
+                fallen: playedScene.fallen,
+              })
+            : describeDeclaration(played, ctx, gear, null, scene)}
         </span>
       </span>
     ) : null;

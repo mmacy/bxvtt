@@ -23,6 +23,7 @@ import {
   search,
   showIds,
 } from './support/referee';
+import { openFeed } from './support/combat';
 import { dungeonTable, lightTorch, openScene, scenePanel } from './support/map';
 import {
   enterDungeon,
@@ -436,7 +437,7 @@ test.describe('referee tools', () => {
     await expect(door.getByRole('combobox', { name: 'Side of the cell' })).toContainText('North');
     // Then the referee types the stuck door's cell and side instead.
     await choose(ruth.page, door.getByRole('combobox', { name: 'Dungeon' }), /priory/);
-    await door.getByRole('spinbutton', { name: 'Level' }).fill('1');
+    await door.getByRole('spinbutton', { name: 'Level', exact: true }).fill('1');
     await door.getByRole('spinbutton', { name: 'Column' }).fill('12');
     await door.getByRole('spinbutton', { name: 'Row' }).fill('9');
     await choose(ruth.page, door.getByRole('combobox', { name: 'Side of the cell' }), 'South');
@@ -774,5 +775,391 @@ test.describe('the story', () => {
     await phoneGates.getByRole('button', { name: /^Stairs down in the flooded stair/ }).click();
     await phoneGates.getByRole('button', { name: 'Show on map' }).click();
     await expect(ruth.page.getByRole('dialog', { name: 'Table panels' })).toBeHidden();
+  });
+});
+
+/** The Drowned Bell with a hidden altar in the chapel, a hidden passage on level 2, and a trigger that counts. */
+function bellWithHiddenThings(): AdventureDocument {
+  const document = JSON.parse(
+    readFileSync(resolve(REPO_ROOT, 'adventures/the-drowned-bell.json'), 'utf8'),
+  ) as {
+    payload: {
+      name: string;
+      triggers: unknown[];
+      dungeons: Array<{
+        levels: Array<{
+          number: number;
+          areas: Array<{ id: string; features: Array<{ id: string; hidden?: boolean }> }>;
+          transitions: Array<{ kind: string; hidden?: boolean }>;
+        }>;
+      }>;
+    };
+  };
+  const priory = document.payload.dungeons[0];
+  const altar = priory?.levels[0]?.areas
+    .find((area) => area.id === 'chapel')
+    ?.features.find((feature) => feature.id === 'chapel_altar');
+  const passage = priory?.levels[1]?.transitions.find((t) => t.kind === 'passage');
+  if (!altar || !passage) throw new Error('The Drowned Bell lost its chapel altar or its passage.');
+  altar.hidden = true;
+  passage.hidden = true;
+  document.payload.name = 'The Drowned Bell, with hidden things';
+  document.payload.triggers.push({
+    id: 'last_skeleton',
+    name: 'The last skeleton falls',
+    when: { pattern_type: 'flag_set', key: 'crypt.skeletons', value: null },
+    conditions: [{ condition_type: 'flag_at_least', key: 'crypt.skeletons', value: 8, negate: false }],
+    repeatable: false,
+    consequences: [],
+    narrative: { fired: 'The crypt falls silent.' },
+  });
+  return document as unknown as AdventureDocument;
+}
+
+/** A table on `bellWithHiddenThings`, with the party in the priory. */
+async function hiddenThingsTable(crew: Crew): Promise<Table> {
+  const ruth = await crew.person('Ruth');
+  const sam = await crew.person('Sam');
+  const setup = await setupTable({
+    referee: ruth,
+    players: [sam],
+    party: [
+      { owner: sam, name: 'Flarg', classId: 'fighter' },
+      { owner: sam, name: 'Tinks', classId: 'thief' },
+    ],
+    start: false,
+  });
+  const tableId = setup.table.id;
+  const listing = await ruth.client.uploadAdventure(tableId, bellWithHiddenThings());
+  await ruth.client.startGame(tableId, { adventure_id: listing.id, seed: 1981 });
+  await enterDungeon(sam.client, tableId, 'priory');
+  await openTable(ruth.page, setup.path);
+  await openTable(sam.page, setup.path);
+  return { ...setup, ruth, sam, tableId };
+}
+
+/** The accordion section of the adventure key for one area, opened. */
+async function openKeyArea(page: Page, area: string): Promise<Locator> {
+  const key = await openRefereeSection(page, 'key');
+  const header = key.getByRole('button', { name: new RegExp(`^${area}`) }).first();
+  if ((await header.getAttribute('aria-expanded')) !== 'true') await header.click();
+  const region = page.locator(`[id="${(await header.getAttribute('aria-controls')) ?? ''}"]`);
+  await expect(region).toBeVisible();
+  return region;
+}
+
+test.describe('hit points, conditions, coins by value, rooms, hidden things, doors, and counts', () => {
+  test('the referee deals damage and heals, and the player’s feed reads the ordinary lines', async ({
+    crew,
+  }) => {
+    const { ruth, sam, tableId } = await bellTable(crew);
+    const hitPoints = async () =>
+      (await sam.client.getGame(tableId)).view.party.find((m) => m.name === 'Flarg')?.current_hp ?? 0;
+    const before = await hitPoints();
+    const action = await openQuickAction(ruth.page, 'Damage or heal a member');
+    await choose(ruth.page, action.getByRole('combobox', { name: 'Member' }), /^Flarg/);
+    await action.getByRole('spinbutton', { name: 'Damage' }).fill('1');
+    await choose(ruth.page, action.getByRole('combobox', { name: 'Element' }), 'Fire');
+    await action.getByRole('button', { name: 'Deal damage' }).click();
+    await expect(action.getByRole('status')).toContainText('Flarg takes 1');
+    await expect.poll(hitPoints).toBe(before - 1);
+    // The member's option follows the view, and the amount clears.
+    await expect(action.getByRole('combobox', { name: 'Member' })).toContainText(
+      `Flarg, ${before - 1} of ${before} hit points`,
+    );
+    await expect(action.getByRole('spinbutton', { name: 'Damage' })).toHaveValue('');
+    await screenshot(ruth.page, 'referee-damage');
+    // The player reads the same ordinary line, with no reason for the damage.
+    const feed = await openFeed(sam.page);
+    await expect(feed).toContainText('Flarg takes 1 damage.');
+
+    await action.getByRole('radio', { name: 'Heal' }).click();
+    await action.getByRole('radio', { name: 'Natural' }).click();
+    await action.getByRole('spinbutton', { name: 'Hit points' }).fill('1');
+    await action.getByRole('button', { name: 'Heal' }).click();
+    await expect(action.getByRole('status')).toContainText('Flarg regains 1');
+    await expect.poll(hitPoints).toBe(before);
+  });
+
+  test('the referee refuses to heal a member who is dead, and the form says why', async ({ crew }) => {
+    const { ruth, tableId } = await bellTable(crew);
+    await send(ruth.client, tableId, {
+      command_type: 'damage_member',
+      character_id: 'character-0002',
+      amount: 1000,
+    });
+    const action = await openQuickAction(ruth.page, 'Damage or heal a member');
+    await action.getByRole('combobox', { name: 'Member' }).click();
+    await expect(ruth.page.getByRole('option', { name: 'Tinks, dead' })).toBeVisible();
+    await ruth.page.getByRole('option', { name: 'Tinks, dead' }).click();
+    await action.getByRole('radio', { name: 'Heal' }).click();
+    await action.getByRole('spinbutton', { name: 'Hit points' }).fill('3');
+    await action.getByRole('button', { name: 'Heal' }).click();
+    await expect(action.getByText('Action not allowed')).toBeVisible();
+    await expect(action).toContainText('Tinks is dead.');
+  });
+
+  test('the referee sets a condition until cleared, and then clears it', async ({ crew }) => {
+    const { ruth, sam, tableId } = await bellTable(crew);
+    const conditions = async () =>
+      (await sam.client.getGame(tableId)).view.party.find((m) => m.name === 'Flarg')?.conditions ?? [];
+    const action = await openQuickAction(ruth.page, 'Set or clear a condition');
+    await choose(ruth.page, action.getByRole('combobox', { name: 'Member' }), /^Flarg/);
+    await choose(ruth.page, action.getByRole('combobox', { name: 'Condition' }), 'Paralysed');
+    await action.getByRole('button', { name: 'Set condition' }).click();
+    await expect(action.getByRole('status')).toBeVisible();
+    await expect.poll(conditions).toContain('paralysed');
+    await screenshot(ruth.page, 'referee-condition-set');
+
+    await action.getByRole('radio', { name: 'Clear condition' }).click();
+    await action.getByRole('combobox', { name: 'Condition' }).click();
+    await expect(ruth.page.getByRole('option')).toHaveText(['Paralysed']);
+    await ruth.page.getByRole('option', { name: 'Paralysed' }).click();
+    await screenshot(ruth.page, 'referee-condition-clear');
+    await action.getByRole('button', { name: 'Clear condition' }).click();
+    await expect.poll(conditions).not.toContain('paralysed');
+    // With nothing left to clear, the list says so.
+    await expect(action.getByRole('combobox', { name: 'Condition' })).toHaveAccessibleDescription(
+      'Flarg has no condition to clear.',
+    );
+  });
+
+  test('the referee takes coins by value, and both feeds read the change', async ({ crew }) => {
+    const { ruth, sam, tableId } = await bellTable(crew);
+    // Flarg carries exactly 10 gp, so a payment of 50 cp is 1 gp with 1 ep back.
+    const purse = (await sam.client.getGame(tableId)).view.party[0]?.inventory.purse as
+      Record<string, number> | undefined;
+    await send(ruth.client, tableId, {
+      command_type: 'remove_coins',
+      character_id: 'character-0001',
+      coins: {
+        pp: purse?.pp ?? 0,
+        gp: purse?.gp ?? 0,
+        ep: purse?.ep ?? 0,
+        sp: purse?.sp ?? 0,
+        cp: purse?.cp ?? 0,
+      },
+    });
+    await send(ruth.client, tableId, {
+      command_type: 'grant_coins',
+      character_id: 'character-0001',
+      coins: { pp: 0, gp: 10, ep: 0, sp: 0, cp: 0 },
+    });
+    const action = await openQuickAction(ruth.page, 'Give or take coins');
+    await action.getByRole('radio', { name: 'Take coins' }).click();
+    await choose(ruth.page, action.getByRole('combobox', { name: 'Payer' }), /^Flarg/);
+    // Coins by kind show the five fields with no Coins checkbox. Value shows one field.
+    await expect(action.getByRole('checkbox', { name: 'Coins' })).toHaveCount(0);
+    await expect(action.getByRole('spinbutton', { name: 'Gold pieces' })).toBeVisible();
+    await action.getByRole('radio', { name: 'Value' }).click();
+    await expect(action.getByRole('spinbutton', { name: 'Gold pieces' })).toHaveCount(0);
+    await action.getByRole('spinbutton', { name: 'Value in copper pieces' }).fill('50');
+    await screenshot(ruth.page, 'referee-take-coins-value');
+    await action.getByRole('button', { name: 'Take coins' }).click();
+    await expect(action.getByRole('status')).toContainText(
+      'Flarg pays 1 gold piece and gets 1 electrum piece in change.',
+    );
+    await expect
+      .poll(async () => (await sam.client.getGame(tableId)).view.party[0]?.inventory.purse)
+      .toMatchObject({ gp: 9, ep: 1 });
+    await expect(await openFeed(sam.page)).toContainText(
+      'Flarg pays 1 gold piece and gets 1 electrum piece in change.',
+    );
+  });
+
+  test('the referee clears a room after a confirmation, and the line is for the referee alone', async ({
+    crew,
+  }) => {
+    const { ruth, sam } = await bellTable(crew);
+    const guardroom = await openKeyArea(ruth.page, 'Guardroom');
+    await expect(guardroom.getByText('Unresolved', { exact: true })).toBeVisible();
+    await screenshot(ruth.page, 'referee-clear-room');
+    await guardroom.getByRole('button', { name: 'Clear room' }).click();
+    const dialog = ruth.page.getByRole('alertdialog', { name: 'Clear the guardroom of monsters?' });
+    await expect(dialog).toContainText("The monsters leave for good, and the party won't meet them here.");
+    await screenshot(ruth.page, 'referee-clear-room-confirm');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(guardroom.getByText('Unresolved', { exact: true })).toBeVisible();
+    await guardroom.getByRole('button', { name: 'Clear room' }).click();
+    await dialog.getByRole('button', { name: 'Clear room' }).click();
+    await expect(guardroom.getByText('Resolved', { exact: true })).toBeVisible();
+    await expect(guardroom.getByRole('status')).toContainText(
+      'The referee clears the guardroom of its monsters.',
+    );
+    await expect(guardroom.getByRole('status')).toContainText('Referee only.');
+    await expect(guardroom.getByRole('button', { name: 'Clear room' })).toHaveCount(0);
+    await screenshot(ruth.page, 'referee-clear-room-done');
+    await expect(await openFeed(sam.page)).not.toContainText(/clears the guardroom/);
+  });
+
+  test('the referee reveals a hidden cache and hides it again, and the player’s scene follows', async ({
+    crew,
+  }) => {
+    const { ruth, sam, tableId } = await hiddenThingsTable(crew);
+    const description = 'Two silver candlesticks stand on the altar beside two small stoppered flasks';
+    await placeParty(ruth.client, tableId, { dungeon: 'priory', level: 1, x: 17, y: 12 });
+    await openScene(sam.page);
+    const scene = scenePanel(sam.page);
+    await expect(scene.getByRole('heading', { name: 'Chapel of Saint Corvane' })).toBeVisible();
+    await expect(scene.getByText(new RegExp(description))).toHaveCount(0);
+
+    const chapel = await openKeyArea(ruth.page, 'Chapel');
+    const altar = chapel.getByRole('listitem').filter({ hasText: description });
+    await expect(altar.getByText('Hidden', { exact: true })).toBeVisible();
+    await screenshot(ruth.page, 'referee-hidden-cache');
+    await altar.getByRole('button', { name: 'Reveal' }).click();
+    await expect(altar.getByText('Hidden, found', { exact: true })).toBeVisible();
+    await expect(scene.getByText(new RegExp(description))).toBeVisible();
+    await screenshot(ruth.page, 'referee-hidden-cache-found');
+    await altar.getByRole('button', { name: 'Hide' }).click();
+    await expect(altar.getByText('Hidden', { exact: true })).toBeVisible();
+    await expect(scene.getByText(new RegExp(description))).toHaveCount(0);
+    // The ruling reaches the referee's log and no player line.
+    await expect(await openFeed(sam.page)).not.toContainText(/hidden treasure/i);
+    const log = await openRefereeSection(ruth.page, 'log');
+    await expect(
+      log.getByText('The referee reveals the hidden treasure in the chapel of Saint Corvane.'),
+    ).toBeVisible();
+    await expect(
+      log.getByText('The referee hides the hidden treasure in the chapel of Saint Corvane again.'),
+    ).toBeVisible();
+  });
+
+  test('a door the party held reads Held in the party’s tone, and End hold ends it', async ({ crew }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const setup = await setupTable({
+      referee: ruth,
+      players: [sam],
+      seed: 4,
+      party: [
+        { owner: sam, name: 'Flarg', classId: 'fighter' },
+        { owner: sam, name: 'Mazpar', classId: 'magic_user', spells: ['hold_portal'] },
+      ],
+    });
+    const tableId = setup.table.id;
+    const mazpar = (await sam.client.getGame(tableId)).view.party.find((m) => m.name === 'Mazpar')?.id ?? '';
+    await send(sam.client, tableId, { command_type: 'rest', kind: 'night' });
+    await send(sam.client, tableId, {
+      command_type: 'prepare_spells',
+      character_id: mazpar,
+      selections: [{ spell_id: 'hold_portal' }],
+    });
+    await enterDungeon(sam.client, tableId, 'priory');
+    // The party stands below the locked door between the kitchen and the cellarer's store.
+    const game = await placeParty(ruth.client, tableId, { dungeon: 'priory', level: 1, x: 2, y: 19 });
+    const target = game.view.door_targets?.find((door) => door.direction === 'north');
+    const mode = game.view.spell_modes?.hold_portal?.[0]?.key;
+    if (!target || !mode) throw new Error('The party has no door to hold, or hold portal has no mode.');
+    await send(sam.client, tableId, {
+      command_type: 'cast_spell',
+      character_id: mazpar,
+      spell_id: 'hold_portal',
+      mode,
+      targets: [target.ref],
+    });
+    await openTable(ruth.page, setup.path);
+
+    const store = await openKeyArea(ruth.page, "Cellarer's store");
+    const door = store.getByRole('listitem').filter({ hasText: 'North wall' }).first();
+    const held = door.getByText('Held', { exact: true });
+    await expect(held).toBeVisible();
+    await expect(door.getByText(/^Held until Day \d+, \d\d:\d\d\.$/)).toBeVisible();
+    // The party knows of its own spell, so the badge reads in the magic tone and not the referee's.
+    await expect(held).toHaveClass(/magic/);
+    await screenshot(ruth.page, 'referee-door-held');
+    await door.getByRole('button', { name: 'End hold' }).click();
+    await expect(door.getByText('Held', { exact: true })).toHaveCount(0);
+    await expect(door.getByRole('button', { name: 'End hold' })).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const state = (await ruth.client.getGame(tableId)).referee?.dungeon_state.doors ?? {};
+        return Object.values(state).some(
+          (d) => d.held_until_round !== null && d.held_until_round !== undefined,
+        );
+      })
+      .toBe(false);
+
+    // A wizard lock the referee sets, with the Change a door form's field, reads in the referee's tone.
+    await send(ruth.client, tableId, {
+      command_type: 'set_door_state',
+      dungeon_id: 'priory',
+      level_number: 1,
+      x: 2,
+      y: 19,
+      direction: 'north',
+      wizard_lock_level: 5,
+    });
+    const locked = door.getByText('Wizard locked', { exact: true });
+    await expect(locked).toBeVisible();
+    await expect(locked).toHaveClass(/referee/);
+    await screenshot(ruth.page, 'referee-door-wizard-locked');
+    await door.getByRole('button', { name: 'Lift wizard lock' }).click();
+    await expect(door.getByText('Wizard locked', { exact: true })).toHaveCount(0);
+  });
+
+  test('the referee adds to a counted flag, and a trigger reads by its name', async ({ crew }) => {
+    const { ruth, sam, tableId } = await hiddenThingsTable(crew);
+    const story = await openRefereeSection(ruth.page, 'story');
+    const flags = storySection(story, 'Flags');
+    await flags.getByRole('button', { name: /^crypt\.skeletons/ }).click();
+    const amount = flags.getByRole('spinbutton', { name: 'Amount to add to crypt.skeletons' });
+    await expect(amount).toHaveValue('1');
+    await screenshot(ruth.page, 'referee-add-to-count');
+    await amount.fill('3');
+    await flags.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect
+      .poll(async () => (await ruth.client.getGame(tableId)).referee?.flags['crypt.skeletons'])
+      .toBe(3);
+    await expect(flags.getByRole('button', { name: /^crypt\.skeletons/ })).toContainText('3');
+    await amount.fill('5');
+    await flags.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect
+      .poll(async () => (await ruth.client.getGame(tableId)).referee?.flags['crypt.skeletons'])
+      .toBe(8);
+
+    // The count reached 8, so the trigger that waits for it fires, and every list reads it by its name.
+    await waitForGame(
+      ruth.client,
+      tableId,
+      (game) => game.referee?.fired_triggers.includes('last_skeleton') ?? false,
+      'a count of 8 should fire the trigger that waits for it',
+    );
+    const triggers = storySection(story, 'Triggers');
+    await expect(triggers.getByRole('button', { name: /^The last skeleton falls/ })).toContainText('Fired');
+    const log = await openRefereeSection(ruth.page, 'log');
+    await expect(log.getByText(/^Trigger fired: The last skeleton falls\./)).toBeVisible();
+
+    // A flag the adventure never counts has no row, and nothing here reaches the player.
+    const again = await openRefereeSection(ruth.page, 'story');
+    await storySection(again, 'Flags')
+      .getByRole('button', { name: /^priory\.prior/ })
+      .click();
+    await expect(
+      storySection(again, 'Flags').getByRole('spinbutton', { name: /^Amount to add to priory/ }),
+    ).toHaveCount(0);
+    const html = await sam.page.content();
+    for (const secret of ['crypt.skeletons', 'The last skeleton falls', 'last_skeleton']) {
+      expect(html, `a player's page must not contain ${secret}`).not.toContain(secret);
+    }
+  });
+
+  test('the referee reveals a hidden way by its cell, and hides it again', async ({ crew }) => {
+    const { ruth, tableId } = await hiddenThingsTable(crew);
+    // The passage stands on level 2, which the party needn't have reached.
+    const crypt = await openKeyArea(ruth.page, 'Tilted crypt');
+    const way = crypt.getByRole('list', { name: 'Ways out' }).getByRole('listitem').first();
+    await expect(way.getByText('Hidden', { exact: true })).toBeVisible();
+    await way.getByRole('button', { name: 'Reveal' }).click();
+    await expect(way.getByText('Hidden, found', { exact: true })).toBeVisible();
+    await expect
+      .poll(async () => (await ruth.client.getGame(tableId)).referee?.dungeon_state.found_transitions ?? [])
+      .toEqual(['cell:priory:2:18,22:west']);
+    await screenshot(ruth.page, 'referee-hidden-way-found');
+    await way.getByRole('button', { name: 'Hide' }).click();
+    await expect(way.getByText('Hidden', { exact: true })).toBeVisible();
+    await expect
+      .poll(async () => (await ruth.client.getGame(tableId)).referee?.dungeon_state.found_transitions ?? [])
+      .toEqual([]);
   });
 });

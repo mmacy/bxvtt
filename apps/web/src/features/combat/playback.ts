@@ -12,6 +12,8 @@ import {
   describeEvents,
   extendContextWithEvents,
   idKind,
+  hasFixedPlace,
+  initiativeWinner,
   SILENT_EVENT_TYPES,
   type EventLine,
   type GroupCounts,
@@ -52,6 +54,11 @@ export interface TrackGroup {
   frontRank: string[];
   /** The IDs of the group's monsters, the dead included, from the view or the events, or `null` when none said. */
   memberIds: string[] | null;
+  /**
+   * Whether no member could see the group in the battle's view before the playback (`seen_by` empty). The view
+   * shows such a group no conditions, so the board counts none from the events either (osrlib 2.18.0).
+   */
+  unseen?: boolean;
 }
 
 export interface TrackState {
@@ -108,6 +115,7 @@ export function trackFromView(encounter: EncounterView | null, party: readonly M
       categories: [...group.categories],
       frontRank: [...group.front_rank],
       memberIds: (group.members ?? []).map((m) => m.id),
+      ...(inBattle && (group.seen_by ?? []).length === 0 ? { unseen: true } : {}),
     };
   }
   return {
@@ -244,6 +252,7 @@ function startBattle(state: TrackState, event: AnyEvent): TrackState {
       categories: before?.categories ?? [],
       frontRank: [],
       memberIds,
+      ...(before?.unseen ? { unseen: true } : {}),
     };
   });
   return {
@@ -427,9 +436,14 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
         const falls = gained && (condition === 'dead' || condition === 'petrified');
         return withMember(m.id, { conditions, down: m.down || falls });
       }
-      // A group's dead are counted off its size, not listed as a condition.
+      // A group's dead are counted off its size, not listed as a condition. A group nobody sees shows none.
+      // `unseen` comes from the view before the round, a known limit until mmacy/osrlib-python#618: when the party
+      // loses sight of a group during the round, such as when the torch bearer falls, the board still counts the
+      // group's conditions from the round's player events, although the view after the round hides them.
       if (condition === 'dead') return state;
-      return withGroup(groupOf(target), (g) => {
+      const groupId = groupOf(target);
+      if (groupId !== null && state.groups[groupId]?.unseen) return state;
+      return withGroup(groupId, (g) => {
         const count = Math.max(0, (g.conditions[condition] ?? 0) + (gained ? 1 : -1));
         const conditions = { ...g.conditions };
         if (count === 0) delete conditions[condition];
@@ -578,7 +592,7 @@ export function beatDuration(lines: readonly EventLine[], events: readonly AnyEv
   return Math.min(PACE.maxMs, Math.max(PACE.minMs, reading)) + holdFor(events);
 }
 
-function popsFor(events: AnyEvent[], lookup: MonsterGroupLookup): Pop[] {
+function popsFor(events: AnyEvent[], lookup: MonsterGroupLookup, unseen?: ReadonlySet<string>): Pop[] {
   const pops: Pop[] = [];
   for (const [index, event] of events.entries()) {
     switch (event.event_type) {
@@ -625,7 +639,7 @@ function popsFor(events: AnyEvent[], lookup: MonsterGroupLookup): Pop[] {
       case 'condition_gained': {
         const condition = str(event, 'condition');
         const token = tokenFor(str(event, 'target_id'), lookup);
-        if (token && condition && condition !== 'dead') {
+        if (token && condition && condition !== 'dead' && !unseen?.has(token)) {
           const text = conditionLabel(condition);
           if (!pops.some((p) => p.tokenId === token && p.text === text))
             pops.push({ tokenId: token, kind: 'condition', text });
@@ -663,6 +677,24 @@ function rollFor(events: AnyEvent[]): Beat['roll'] {
   };
 }
 
+/**
+ * Whether an event is the referee's `effect_expired` of a thrown flask's liquid that comes just before the second
+ * die of its damage on the same creature. The two read as one line for the referee (spec 218, Q-8), so the effect
+ * plays in the damage's beat. Any other `splash_douse` effect has no line and no beat.
+ *
+ * @param event - The event.
+ * @param next - The event after it in the round.
+ */
+function isFlaskDrip(event: AnyEvent, next: AnyEvent | undefined): boolean {
+  return (
+    event.event_type === 'effect_expired' &&
+    event.kind === 'splash_douse' &&
+    next?.event_type === 'damage_dealt' &&
+    (next.attacker_id ?? null) === null &&
+    next.target_id === event.target_ref
+  );
+}
+
 /** Splits events into the slices that make one beat each, by the rules above. */
 export function sliceBeats(events: readonly AnyEvent[]): AnyEvent[][] {
   const slices: AnyEvent[][] = [];
@@ -672,7 +704,11 @@ export function sliceBeats(events: readonly AnyEvent[]): AnyEvent[][] {
     if (event === undefined) break;
     const slice = [event];
     index += 1;
-    if (event.event_type === 'attack_rolled' || event.event_type === 'fallen_struck') {
+    if (isFlaskDrip(event, events[index])) {
+      const next = events[index];
+      if (next) slice.push(next);
+      index += 1;
+    } else if (event.event_type === 'attack_rolled' || event.event_type === 'fallen_struck') {
       const next = events[index];
       const target = event.event_type === 'attack_rolled' ? event.defender_id : event.target_id;
       if (
@@ -712,6 +748,8 @@ export interface BeatOptions {
    * stood then. Without it, every beat reads by the context's counts.
    */
   groupCounts?: GroupCounts | undefined;
+  /** The groups no member could see before the round, which show no condition (`unseenGroups`). */
+  unseenGroups?: ReadonlySet<string>;
 }
 
 /**
@@ -725,8 +763,9 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
   const learned = extendContextWithEvents(ctx, events as never);
   const kept: Array<{ event: AnyEvent; message: string | undefined }> = [];
   events.forEach((event, i) => {
-    if (QUIET_EVENTS.has(event.event_type) || SILENT_EVENT_TYPES.has(event.event_type)) return;
     if (!options.includeReferee && event.visibility === 'referee') return;
+    const quiet = QUIET_EVENTS.has(event.event_type) || SILENT_EVENT_TYPES.has(event.event_type);
+    if (quiet && !isFlaskDrip(event, events[i + 1])) return;
     kept.push({ event, message: options.messages?.[i] });
   });
   const messageOf = new Map(kept.map((k) => [k.event, k.message]));
@@ -753,7 +792,7 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
         ...previous,
         events,
         durationMs: beatDuration(previous.lines, events),
-        pops: popsFor(events, options.lookup),
+        pops: popsFor(events, options.lookup, options.unseenGroups),
         referee: previous.referee && slice.every((e) => e.visibility === 'referee'),
       };
       continue;
@@ -764,7 +803,7 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
       events: slice,
       lines,
       durationMs: beatDuration(lines, slice),
-      pops: popsFor(slice, options.lookup),
+      pops: popsFor(slice, options.lookup, options.unseenGroups),
       focus: focusFor(lines, options.lookup),
       roll: rollFor(slice),
       referee: slice.every((e) => e.visibility === 'referee'),
@@ -782,48 +821,6 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
 
 function sameText(a: readonly EventLine[], b: readonly EventLine[]): boolean {
   return a.length === b.length && a.every((line, i) => line.text === b[i]?.text);
-}
-
-/**
- * Whether a feed entry is a command sent between a battle's rounds, such as a referee's `spawn_monsters` or
- * `advance_time`. Its events state no ranks, so the board reads the view after it (the engine's guide, "Read the
- * view instead of applying events"). A player's entry has no command type for a referee's command, so this reads the
- * events: a round has `battle_round`, and the command that opens a battle has `battle_started`.
- *
- * @param events - The entry's events.
- * @param before - The encounter before the entry's command.
- */
-export function isBetweenRounds(
-  events: readonly AnyEvent[],
-  before: Pick<EncounterView, 'in_battle'> | null,
-): boolean {
-  return (
-    before?.in_battle === true &&
-    !events.some((e) => e.event_type === 'battle_round' || e.event_type === 'battle_started')
-  );
-}
-
-/**
- * The battlefield after each beat of a feed entry. A round and a battle's opening apply their events beat by beat
- * from `start`. A command between rounds (`isBetweenRounds`) shows the view after it at every beat, so nothing on
- * the board comes from its events, and shows `start` when that view isn't known yet.
- *
- * @param start - The battlefield before the entry.
- * @param beats - The entry's beats.
- * @param lookup - Finds a monster's group.
- * @param betweenRounds - Whether the entry is a command between rounds.
- * @param after - The battlefield of the view after the entry, or `null` when it isn't known.
- */
-export function entryStates(
-  start: TrackState,
-  beats: readonly Beat[],
-  lookup: MonsterGroupLookup,
-  betweenRounds: boolean,
-  after: TrackState | null,
-): TrackState[] {
-  if (!betweenRounds) return trackStates(start, beats, lookup);
-  const shown = after ?? start;
-  return beats.map(() => shown);
 }
 
 /** The battlefield after each beat: entry `i` is the state once beat `i` has played. */
@@ -845,8 +842,13 @@ export function trackStates(
 
 export interface RoundDigest {
   round: number | null;
-  /** `party` or `monsters`, whoever acted first, when initiative was rolled by side. */
+  /** `party` or `monsters`, whoever won the roll, when initiative was rolled by side. */
   first: 'party' | 'monsters' | null;
+  /**
+   * Whether a group had a fixed place in the order. Then the side that won the roll might not have acted first, so
+   * the digest says it won and leaves out that it acted first.
+   */
+  fixedPlace: boolean;
   damageDealt: number;
   damageTaken: number;
   healed: number;
@@ -867,11 +869,34 @@ export interface RoundDigest {
 /** Conditions that the round's other chips already cover, or that matter only to the referee. */
 const DIGEST_SKIPS = new Set(['dead', 'petrified', 'averted_eyes']);
 
-/** Sums up a round from its events. */
-export function digestRound(events: readonly AnyEvent[], lookup: MonsterGroupLookup): RoundDigest {
+/**
+ * The groups of a battle's view that no member can see (`seen_by` empty). osrlib 2.18.0 shows such a group no
+ * conditions, so the playback shows none from the round's events either. Outside a battle `seen_by` is always empty
+ * and says nothing.
+ *
+ * @param encounter - The encounter view before the round.
+ */
+export function unseenGroups(encounter: EncounterView | null): Set<string> {
+  if (!encounter?.in_battle) return new Set();
+  return new Set(encounter.groups.filter((g) => (g.seen_by ?? []).length === 0).map((g) => g.id));
+}
+
+/**
+ * Sums up a round from its events.
+ *
+ * @param events - The round's events.
+ * @param lookup - Finds a monster's group.
+ * @param unseen - The groups nobody could see, whose conditions the summary leaves out.
+ */
+export function digestRound(
+  events: readonly AnyEvent[],
+  lookup: MonsterGroupLookup,
+  unseen?: ReadonlySet<string>,
+): RoundDigest {
   const digest: RoundDigest = {
     round: null,
     first: null,
+    fixedPlace: false,
     damageDealt: 0,
     damageTaken: 0,
     healed: 0,
@@ -893,11 +918,13 @@ export function digestRound(events: readonly AnyEvent[], lookup: MonsterGroupLoo
         digest.round = num(event, 'round');
         break;
       case 'initiative_rolled': {
-        // Who acts first is the first entry of `order`. Under individual initiative no side goes first.
+        // The side that won the roll. Under individual initiative no side goes first.
         if (event.mode !== undefined && event.mode !== 'side') break;
-        const order = Array.isArray(event.order) ? event.order : [];
-        const first = order[0];
-        if (typeof first === 'string') digest.first = idKind(first) === 'character' ? 'party' : 'monsters';
+        const first = initiativeWinner(event);
+        if (first !== undefined) {
+          digest.first = idKind(first) === 'character' ? 'party' : 'monsters';
+          digest.fixedPlace = hasFixedPlace(event);
+        }
         break;
       }
       case 'damage_dealt': {
@@ -930,6 +957,7 @@ export function digestRound(events: readonly AnyEvent[], lookup: MonsterGroupLoo
           digest.fallen.push(target);
         if (DIGEST_SKIPS.has(condition) || condition === '') break;
         const tokenId = tokenFor(target, lookup);
+        if (tokenId !== null && unseen?.has(tokenId)) break;
         const entry = digest.conditions.find((c) => c.tokenId === tokenId && c.condition === condition);
         if (entry) entry.count += 1;
         else digest.conditions.push({ tokenId, condition, count: 1 });
@@ -999,4 +1027,25 @@ export function monsterGroupsFromRound(
     }
   }
   return pairs;
+}
+
+/**
+ * Each monster's group for a round's playback: where the view before the round lists it, and for a monster it doesn't
+ * list, what the round's events and declarations say (`monsterGroupsFromRound`). A blow lights the group that holds
+ * the monster it struck, never the group a declaration named, because a blow at a named monster can land on another
+ * (spec 218, Q-1).
+ *
+ * @param groups - The groups of the view before the round.
+ * @param events - The round's events.
+ * @param declarations - The group each member declared against.
+ */
+export function roundMonsterGroups(
+  groups: ReadonlyArray<{ id: string; members?: ReadonlyArray<{ id: string }> | null }>,
+  events: readonly AnyEvent[],
+  declarations: Record<string, { target_group_id?: string | null }>,
+): Map<string, string> {
+  return new Map([
+    ...monsterGroupsFromRound(events, declarations),
+    ...groups.flatMap((g) => (g.members ?? []).map((m): [string, string] => [m.id, g.id])),
+  ]);
 }

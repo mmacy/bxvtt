@@ -124,6 +124,9 @@ export function loadCatalog<T>(key: string, load: () => Promise<T>): Promise<T> 
 /** The cache key of the whole spell catalog, which `useFullCatalog('spells')` shares. */
 const FULL_SPELLS = 'full:spells';
 
+/** The cache key of the whole equipment catalog, which `useFullCatalog('equipment')` shares. */
+const FULL_EQUIPMENT = 'full:equipment';
+
 /** The cache key of one spell from a game's own catalog. The session ID starts a new cache for a new game. */
 function sessionSpellKey(tableId: string, sessionId: string, spellId: string): string {
   return `session-spell:${[tableId, sessionId, spellId].map(encodeURIComponent).join('/')}`;
@@ -137,6 +140,7 @@ function sessionSpellKey(tableId: string, sessionId: string, spellId: string): s
 function loaderFor(key: string): () => Promise<unknown> {
   if (key.startsWith('list:')) return () => fetchAll(key.slice('list:'.length));
   if (key === FULL_SPELLS) return () => getApi().fullCatalog('spells');
+  if (key === FULL_EQUIPMENT) return () => getApi().fullCatalog('equipment');
   if (key.startsWith('session-spell:')) {
     const [tableId = '', , spellId = ''] = key
       .slice('session-spell:'.length)
@@ -210,6 +214,8 @@ export const useRuleTable = (name: string | null) =>
 /** One command's entry with its JSON schema, which a form builds its fields from. */
 export const useCommandSchema = (commandType: string | null) =>
   useRulesEntry<CommandDetail>(commandType === null ? null : `commands/${commandType}`);
+/** Every equipment entry in full, with each item's combat qualities. */
+export const useFullEquipmentCatalog = () => useCatalog<FullCatalog<'equipment'>>(FULL_EQUIPMENT);
 /** The license of the rules content. */
 export const useRulesLicense = () => useRulesEntry<RulesLicense>('license');
 

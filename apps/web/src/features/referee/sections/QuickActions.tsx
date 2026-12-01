@@ -34,35 +34,14 @@ import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import { useCommandReason } from '../useCommandReason';
 import { CommandForm } from '../schema/CommandForm';
 import { CarryingTreasureAction, carriesTreasureRuleApplies } from './CarryingTreasure';
+import { ModeSwitch } from './formParts';
+import { ConditionsAction, HitPointsAction } from './MemberChanges';
 import type { RefereeData } from '../useReferee';
 import { EndEncounterForm } from './EncounterNow';
 import { ArrivalFollowUps } from './FollowUps';
 import { changesEndedStory, useGameEnded } from '../endedGuard';
 import { NameComma, UnavailableMark } from '../UnavailableMark';
 import styles from './sections.module.css';
-
-type Toggle<T extends string> = { value: T; label: string };
-
-function ModeSwitch<T extends string>({
-  options,
-  value,
-  onChange,
-  label,
-}: {
-  options: ReadonlyArray<Toggle<T>>;
-  value: T;
-  onChange: (value: T) => void;
-  label: string;
-}) {
-  return (
-    <SegmentedControl
-      aria-label={label}
-      value={value}
-      onValueChange={(next) => onChange(next as T)}
-      options={options.map((o) => ({ value: o.value, label: o.label }))}
-    />
-  );
-}
 
 function ItemsAction() {
   const [mode, setMode] = useState<'give' | 'take'>('give');
@@ -95,7 +74,11 @@ function CoinsAction() {
           { value: 'take', label: 'Take coins' },
         ]}
       />
-      <CommandForm key={mode} commandType={mode === 'give' ? 'grant_coins' : 'remove_coins'} />
+      <CommandForm
+        key={mode}
+        commandType={mode === 'give' ? 'grant_coins' : 'remove_coins'}
+        submitLabel={mode === 'take' ? 'Take coins' : undefined}
+      />
     </div>
   );
 }
@@ -722,6 +705,21 @@ export function QuickActions({ data }: { data: RefereeData }) {
           icon: 'coins',
           commands: ['grant_coins', 'remove_coins'],
           render: () => <CoinsAction />,
+        },
+        {
+          value: 'hitpoints',
+          label: 'Damage or heal a member',
+          // The kit has no wound icon, so the heart stands for hit points.
+          icon: 'heart',
+          commands: ['damage_member', 'heal_member'],
+          render: () => <HitPointsAction />,
+        },
+        {
+          value: 'conditions',
+          label: 'Set or clear a condition',
+          icon: 'spell',
+          commands: ['set_member_condition', 'clear_member_condition'],
+          render: () => <ConditionsAction />,
         },
         ...(carryingRuleApplies
           ? [

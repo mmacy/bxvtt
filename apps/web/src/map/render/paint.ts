@@ -13,6 +13,7 @@ import { EDGE_DOOR, EDGE_OPEN, EDGE_PASSAGE, FLOOR, KNOWN, type Scene, type Wall
 import type { MapTheme } from '../themes';
 import {
   drawDoor,
+  drawOpeningTrap,
   drawEntrance,
   drawFeature,
   drawPassage,
@@ -155,6 +156,11 @@ export function paintStatic(req: PaintRequest): void {
     for (let x = x0; x < x1; x++) {
       for (const side of ['north', 'west'] as const) {
         const code = scene.edgeCode(x, y, side);
+        if (code === EDGE_OPEN) {
+          const edge = scene.edgeAt(x, y, side);
+          if (edge?.trap != null) drawOpeningTrap(ctx, edge, style);
+          continue;
+        }
         if (code !== EDGE_DOOR && code !== EDGE_PASSAGE) continue;
         const edge = scene.edgeAt(x, y, side);
         if (!edge) continue;

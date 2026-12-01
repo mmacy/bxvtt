@@ -10,6 +10,7 @@ import { classCatalogName } from './catalog';
 import { commandInfo } from './commands';
 import {
   areaName,
+  knownAreaName,
   dungeonName,
   entityName,
   itemName,
@@ -17,6 +18,7 @@ import {
   memberName,
   monsterName,
   groupName,
+  namedTargets,
   spellName,
   type TextContext,
 } from './context';
@@ -99,6 +101,7 @@ export const TEMPLATE_FORMATS = [
   'service',
   'dungeon',
   'area',
+  'room',
   'rest',
   'number',
 ] as const;
@@ -193,7 +196,9 @@ function formatValue(value: ParamValue | null | undefined, format: string, ctx: 
     case 'save':
       return text ? saveVersus(text) : 'that saving throw';
     case 'members': {
-      const ids = (Array.isArray(value) ? value : value === undefined ? [] : [value]).map(String);
+      const ids = namedTargets(
+        (Array.isArray(value) ? value : value === undefined ? [] : [value]).map(String),
+      );
       return ids.length === 0 ? 'no one' : joinList(ids.map((id) => memberName(id, ctx)));
     }
     case 'inreverse':
@@ -210,6 +215,9 @@ function formatValue(value: ParamValue | null | undefined, format: string, ctx: 
       return text ? dungeonName(text, ctx) : 'that dungeon';
     case 'area':
       return text ? areaName(text, ctx) : 'that area';
+    case 'room':
+      // An authored area ID that only a referee's refusal names: the area's name when the context has it.
+      return (text ? knownAreaName(text, ctx) : undefined) ?? 'that room';
     case 'rest':
       return text ? restKindLabel(text).toLowerCase() : 'a rest';
     case 'number':

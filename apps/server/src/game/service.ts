@@ -677,7 +677,9 @@ export class GameService {
         'Submit declarations for each party member to resolve a battle round.',
       );
     }
-    if (role !== 'referee' && 'source' in command) {
+    // A referee command is refused below whatever it holds. `heal_member`'s `source` is the kind of healing in
+    // osrlib 2.18.0, not an issuer note, so a player's copy of it is refused as a referee command.
+    if (role !== 'referee' && info.class !== 'referee' && 'source' in command) {
       throw new ApiError('referee_required', "Only a referee can set a command's source.");
     }
     return this.locked(tableId, async () => {

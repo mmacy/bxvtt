@@ -164,7 +164,8 @@ export function WaitingToJoin({ party, mode }: WaitingToJoinProps) {
       withdraw(entry)
     ) : null;
 
-  const showWaiting = waiting.length > 0 || canOffer;
+  // After the game ends nobody can add a character, so the section shows only to list the characters already waiting.
+  const showWaiting = waiting.length > 0 || (canOffer && !ended);
   const showLeft = left.length > 0;
   const banner =
     refusal !== null ? (
@@ -196,7 +197,6 @@ export function WaitingToJoin({ party, mode }: WaitingToJoinProps) {
             Waiting to join
           </SectionLabel>
           {banner}
-          {/* After the game ends nobody can add a character, so the panel doesn't say the referee can (N-5). */}
           {canOffer && !hasOwnRow && !ended && (
             <p className={styles.empty}>
               You have no living character in this game. Offer one and the referee can add it.

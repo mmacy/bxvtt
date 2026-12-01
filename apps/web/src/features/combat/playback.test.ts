@@ -10,12 +10,12 @@ import {
   buildBeats,
   PACE,
   digestRound,
-  entryStates,
-  isBetweenRounds,
   monsterGroupsFromRound,
+  roundMonsterGroups,
   sliceBeats,
   trackFromView,
   trackStates,
+  unseenGroups,
   type AnyEvent,
 } from './playback';
 
@@ -875,7 +875,7 @@ describe('the ranks and places the events state (osrlib 2.16.0)', () => {
     expect(state.groups['group-0009']?.conditions).toEqual({});
   });
 
-  it('shows the view after a command between rounds at every beat, and applies none of its events', () => {
+  it('applies a command between rounds beat by beat, as a round does', () => {
     if (!encounter) throw new Error('The fixture needs an encounter.');
     const { view } = battle();
     const joined = p({
@@ -885,30 +885,18 @@ describe('the ranks and places the events state (osrlib 2.16.0)', () => {
       label: 'goblin',
       label_plural: 'goblins',
       count: 3,
+      monster_ids: ['monster-0091', 'monster-0092', 'monster-0093'],
       distance_feet: 5,
     });
-    expect(isBetweenRounds([joined], encounter)).toBe(encounter.in_battle);
-    expect(isBetweenRounds([joined], { in_battle: true })).toBe(true);
-    expect(isBetweenRounds([joined], null)).toBe(false);
-    expect(
-      isBetweenRounds([p({ event_type: 'battle_round', code: 'battle.round.started', round: 3 }), joined], {
-        in_battle: true,
-      }),
-    ).toBe(false);
-    expect(
-      isBetweenRounds([p({ event_type: 'battle_started', code: 'battle.started' }), joined], {
-        in_battle: true,
-      }),
-    ).toBe(false);
     const beats = buildBeats([joined], contextFromPlayerView(view), { includeReferee: false, lookup });
     expect(beats.length).toBeGreaterThan(0);
-    const start = trackFromView(encounter, party);
-    const after = { ...start, groupOrder: [...start.groupOrder, 'stated-by-the-view'] };
-    expect(entryStates(start, beats, lookup, true, after).every((s) => s === after)).toBe(true);
-    // Before the view after arrives, the board holds where everyone stood.
-    expect(entryStates(start, beats, lookup, true, null).every((s) => s === start)).toBe(true);
-    // A round applies its events.
-    expect(entryStates(start, beats, lookup, false, after).at(-1)?.groupOrder).toContain('group-0009');
+    const states = trackStates(trackFromView(encounter, party), beats, lookup);
+    expect(states.at(-1)?.groupOrder).toContain('group-0009');
+    expect(states.at(-1)?.groups['group-0009']?.memberIds).toEqual([
+      'monster-0091',
+      'monster-0092',
+      'monster-0093',
+    ]);
   });
 
   it('applies a ranks event at the beat of the event before it, and one that opens the round at its first beat', () => {
@@ -1040,5 +1028,295 @@ describe('event types from a newer engine', () => {
       beats.map((beat) => beat.lines.map((line) => line.text));
     expect(texts(mixed)).toEqual(texts(plain));
     expect(texts(mixed).flat()).toContain(said);
+  });
+});
+
+describe('the playback on osrlib 2.18.0 (spec 218, section 2)', () => {
+  const r = (event: Record<string, unknown>): AnyEvent => ({ visibility: 'referee', ...event }) as AnyEvent;
+  const drip = [
+    p({
+      event_type: 'attack_rolled',
+      code: 'combat.attack.missed',
+      attacker_id: 'monster-0002',
+      defender_id: 'character-0001',
+      attack_name: 'weapon',
+      missile: false,
+    }),
+    r({
+      event_type: 'effect_expired',
+      code: 'effects.effect.expired',
+      kind: 'splash_douse',
+      target_ref: 'monster-0001',
+    }),
+    p({
+      event_type: 'damage_dealt',
+      code: 'combat.damage.dealt',
+      target_id: 'monster-0001',
+      attacker_id: null,
+      amount: 4,
+      rolls: [4],
+      keys: ['fire'],
+      non_regenerable: false,
+    }),
+  ];
+
+  it('plays a flask’s second die where its event sits, with a pop on the group, no attacker, and no die (Q-9)', () => {
+    const { view, party } = battle();
+    const attacker = party[0]?.id ?? '';
+    for (const includeReferee of [false, true]) {
+      const beats = buildBeats(
+        drip.map((e) => (e.attacker_id === 'monster-0002' ? { ...e, defender_id: attacker } : e)),
+        contextFromPlayerView(view),
+        { includeReferee, lookup: () => 'group-0001' },
+      );
+      expect(beats).toHaveLength(2);
+      const last = beats[1];
+      // The referee's beat holds the liquid's effect with its damage, so the two read as one line.
+      expect(last?.events.map((e) => e.event_type)).toEqual(
+        includeReferee ? ['effect_expired', 'damage_dealt'] : ['damage_dealt'],
+      );
+      expect(last?.pops).toEqual([{ tokenId: 'group-0001', kind: 'damage', text: '−4' }]);
+      expect(last?.roll).toBeNull();
+      expect(last?.focus).not.toContain('monster-0002');
+    }
+  });
+
+  it('gives a splash effect with no damage after it no beat (Q-8)', () => {
+    const beats = buildBeats(
+      [
+        r({
+          event_type: 'effect_expired',
+          code: 'effects.effect.expired',
+          kind: 'splash_douse',
+          target_ref: 'monster-0001',
+        }),
+      ],
+      emptyContext(),
+      { includeReferee: true, lookup: () => 'group-0001' },
+    );
+    expect(beats).toHaveLength(0);
+  });
+
+  it('plays a mirror image as its own beat on both tokens, with no pop and no die (Q-11)', () => {
+    const { view, party } = battle();
+    const caster = party[0]?.id ?? '';
+    const beats = buildBeats(
+      [
+        p({
+          event_type: 'attack_rolled',
+          code: 'combat.attack.hit',
+          attacker_id: 'monster-0002',
+          defender_id: caster,
+          attack_name: 'weapon',
+          missile: false,
+        }),
+        p({
+          event_type: 'mirror_image_destroyed',
+          code: 'effects.mirror_image.destroyed',
+          target_id: caster,
+          attacker_id: 'monster-0002',
+        }),
+      ],
+      contextFromPlayerView(view),
+      { includeReferee: false, lookup: () => 'group-0001' },
+    );
+    expect(beats).toHaveLength(2);
+    const image = beats[1];
+    expect(image?.events.map((e) => e.event_type)).toEqual(['mirror_image_destroyed']);
+    expect(image?.focus).toEqual(expect.arrayContaining([caster, 'group-0001']));
+    expect(image?.pops).toEqual([]);
+    expect(image?.roll).toBeNull();
+  });
+
+  it('lights the group that holds the monster struck, not the group the blow was declared at (Q-1)', () => {
+    const groups = [
+      { id: 'group-0001', members: [{ id: 'monster-0001' }] },
+      { id: 'group-0002', members: [{ id: 'monster-0002' }] },
+    ];
+    const events = [
+      p({
+        event_type: 'attack_rolled',
+        code: 'combat.attack.hit',
+        attacker_id: 'character-0001',
+        defender_id: 'monster-0002',
+        missile: false,
+      }),
+    ];
+    const pairs = roundMonsterGroups(groups, events, { 'character-0001': { target_group_id: 'group-0001' } });
+    expect(pairs.get('monster-0002')).toBe('group-0002');
+    // A monster the view doesn't list still takes the declared group, which is all there is to go on.
+    expect(
+      roundMonsterGroups([], events, { 'character-0001': { target_group_id: 'group-0001' } }).get(
+        'monster-0002',
+      ),
+    ).toBe('group-0001');
+  });
+
+  it('reads initiative with a fixed place and changes nothing on the board (Q-12, Q-15, Q-16)', () => {
+    const { encounter, party } = battle();
+    const start = trackFromView(encounter, party);
+    const fixed = p({
+      event_type: 'initiative_rolled',
+      code: 'combat.initiative.rolled',
+      mode: 'side',
+      entries: [{ key: 'party', rolls: [4], modifier: 0, total: 4 }],
+      order: ['character-0001', 'group-0001'],
+      fixed: [{ key: 'group-0001', place: 'last' }],
+    });
+    const stored = { ...fixed, fixed: undefined };
+    for (const event of [fixed, stored]) {
+      const beats = buildBeats([event], emptyContext(), { includeReferee: false, lookup: () => null });
+      expect(beats).toHaveLength(1);
+      expect(beats[0]?.lines[0]?.text).toMatch(/^The party wins initiative and acts first\./);
+      expect(trackStates(start, beats, () => null)[0]).toEqual(start);
+      expect(digestRound([event], () => null).first).toBe('party');
+    }
+  });
+
+  it('gives the round to the side that won the roll when a group leads the order without one (F-2)', () => {
+    // The player's copy from bxapi 0.10.0, seeds 3 and 1: a pit viper, Brenna, and two goblins.
+    const viper = (order: string[]) =>
+      p({
+        event_type: 'initiative_rolled',
+        code: 'combat.initiative.rolled',
+        mode: 'side',
+        entries: [{ key: 'party', rolls: [5], modifier: 0, total: 5 }, { key: 'monsters' }],
+        order,
+        fixed: [{ key: 'group-0001', place: 'first' }],
+      });
+    expect(digestRound([viper(['group-0001', 'character-0001', 'group-0002'])], () => null).first).toBe(
+      'party',
+    );
+    expect(digestRound([viper(['group-0001', 'group-0002', 'character-0001'])], () => null).first).toBe(
+      'monsters',
+    );
+  });
+
+  it('marks a round with a fixed place, so the digest says who won the roll and not who acted first (D-11)', () => {
+    const initiative = (fixed: unknown) =>
+      p({
+        event_type: 'initiative_rolled',
+        code: 'combat.initiative.rolled',
+        mode: 'side',
+        entries: [{ key: 'party', rolls: [3], modifier: 0, total: 3 }, { key: 'monsters' }],
+        order: ['group-0001', 'character-0001', 'group-0002'],
+        fixed,
+      });
+    const withViper = digestRound([initiative([{ key: 'group-0001', place: 'first' }])], () => null);
+    expect(withViper).toMatchObject({ first: 'party', fixedPlace: true });
+    expect(digestRound([initiative(undefined)], () => null).fixedPlace).toBe(false);
+    // Zombies that act last leave the side that won the roll first, and the digest still names the roll only.
+    const zombies = p({
+      event_type: 'initiative_rolled',
+      code: 'combat.initiative.rolled',
+      mode: 'side',
+      entries: [],
+      order: ['character-0001', 'group-0002', 'group-0001'],
+      fixed: [{ key: 'group-0001', place: 'last' }],
+    });
+    expect(digestRound([zombies], () => null)).toMatchObject({ first: 'party', fixedPlace: true });
+  });
+});
+
+describe('a group no member sees (inventory 57)', () => {
+  const turned = p({
+    event_type: 'condition_gained',
+    code: 'effects.condition.gained',
+    target_id: 'monster-0001',
+    condition: 'turned',
+  });
+
+  function seen(by: string[]) {
+    const { encounter, party } = battle();
+    if (!encounter) throw new Error('No encounter.');
+    const groups = encounter.groups.map((g) => ({ ...g, seen_by: by, condition_counts: {} }));
+    return { encounter: { ...encounter, groups }, party };
+  }
+
+  it('counts no condition the events report for a group nobody sees, and counts it once someone does', () => {
+    const lookup = () => 'group-0001';
+    const dark = seen([]);
+    const unseenStart = trackFromView(dark.encounter, dark.party);
+    expect(applyEvent(unseenStart, turned, lookup).groups['group-0001']?.conditions).toEqual({});
+    const hidden = unseenGroups(dark.encounter);
+    expect(hidden).toEqual(new Set(['group-0001']));
+    const beats = buildBeats([turned], emptyContext(), {
+      includeReferee: false,
+      lookup,
+      unseenGroups: hidden,
+    });
+    expect(beats.flatMap((b) => b.pops)).toEqual([]);
+    expect(digestRound([turned], lookup, hidden).conditions).toEqual([]);
+
+    const lit = seen(['character-0001']);
+    const seenStart = trackFromView(lit.encounter, lit.party);
+    expect(applyEvent(seenStart, turned, lookup).groups['group-0001']?.conditions).toEqual({ turned: 1 });
+    expect(unseenGroups(lit.encounter).size).toBe(0);
+  });
+
+  it('reads nothing from seen_by outside a battle, where it is always empty', () => {
+    const dark = seen([]);
+    expect(unseenGroups({ ...dark.encounter, in_battle: false }).size).toBe(0);
+  });
+});
+
+describe('a whole-party retreat that ends the encounter at once (osrlib 2.18.0)', () => {
+  it('reads as the party escaping, as a retreat into a chase does', () => {
+    const events = [
+      p({ event_type: 'battle_round', code: 'battle.round.started', round: 2 }),
+      p({ event_type: 'group_moved', code: 'battle.group.moved', group_id: 'group-0001', distance_feet: 54 }),
+      p({ event_type: 'battle_ended', code: 'battle.ended.fled' }),
+      p({ event_type: 'evasion', code: 'encounter.evasion.succeeded' }),
+      p({ event_type: 'encounter_ended', code: 'encounter.ended', outcome: 'evaded' }),
+    ];
+    const summary = summarizeFight(events, emptyContext());
+    expect(summary.outcome).toBe('fled');
+    expect(summary.title).toBe('The party escaped');
+    expect(digestRound(events, () => null).outcome).toBe('fled');
+  });
+});
+
+describe('a party that falls between rounds (osrlib 2.18.0)', () => {
+  it('plays the referee’s damage beat by beat, with the monsters where they stood', () => {
+    const { view, encounter, party } = battle();
+    const start = trackFromView(encounter, party);
+    const [first, second] = party;
+    if (!first || !second) throw new Error('The fixture needs two members.');
+    const events = [
+      p({
+        event_type: 'damage_dealt',
+        code: 'combat.damage.dealt',
+        target_id: second.id,
+        attacker_id: null,
+        amount: 50,
+        rolls: [],
+        keys: [],
+        non_regenerable: false,
+      }),
+      p({ event_type: 'death', code: 'combat.death.died', target_id: second.id }),
+      p({
+        event_type: 'party_ranks_changed',
+        code: 'party.ranks.changed',
+        ranks: [[first.id]],
+        front_rank: [first.id],
+        group_front_ranks: { 'group-0001': [first.id] },
+      }),
+      p({ event_type: 'battle_ended', code: 'battle.ended.defeat' }),
+    ];
+    const beats = buildBeats(events, contextFromPlayerView(view), {
+      includeReferee: false,
+      lookup: () => null,
+    });
+    const states = trackStates(start, beats, () => null);
+    // Before the beat of the death, the member still stands.
+    const deathAt = beats.findIndex((b) => b.events.some((e) => e.event_type === 'death'));
+    expect(deathAt).toBeGreaterThanOrEqual(0);
+    if (deathAt > 0) expect(states[deathAt - 1]?.members[second.id]?.down).toBe(false);
+    const last = states.at(-1);
+    expect(last?.members[second.id]?.down).toBe(true);
+    expect(last?.members[second.id]?.advance).toBeNull();
+    expect(last?.groups['group-0001']?.distance).toBe(start.groups['group-0001']?.distance);
+    expect(last?.groups['group-0001']?.count).toBe(start.groups['group-0001']?.count);
+    expect(last?.groups['group-0001']?.frontRank).toEqual([first.id]);
   });
 });

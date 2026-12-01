@@ -4,12 +4,12 @@ import bell from '../../../../../../adventures/the-drowned-bell.json';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { RefereePanel } from '../RefereePanel';
-import { commandResult, refereeApi } from '../testing/helpers';
+import { commandResult, refereeApi, withCommands } from '../testing/helpers';
 
 const STORY = 'Quests, flags, gates, and triggers';
 
 function snapshotWith(flags: Record<string, unknown> = {}) {
-  const snapshot = fixtureSnapshot('exploring', 'referee');
+  const snapshot = withCommands(fixtureSnapshot('exploring', 'referee'), 'increment_flag');
   if (!snapshot.game?.referee) throw new Error('The fixture has no referee state.');
   snapshot.game.referee.flags = flags as never;
   return snapshot;
@@ -29,7 +29,7 @@ async function openStory(flags: Record<string, unknown> = {}, document?: Record<
   await rendered.user.click(screen.getByRole('tab', { name: STORY }));
   const panel = await screen.findByRole('tabpanel', { name: STORY });
   await within(panel).findByRole('heading', { name: 'Triggers' });
-  return { ...rendered, api, panel };
+  return { ...rendered, api, panel, snapshot };
 }
 
 function section(panel: HTMLElement, name: string): HTMLElement {
@@ -367,5 +367,111 @@ describe('the Story tab', () => {
     finish(commandResult(fired));
     await waitFor(() => expect(within(triggers).queryByRole('button', { name: 'Mark fired' })).toBeNull());
     await waitFor(() => expect(header).toHaveFocus());
+  });
+});
+
+describe('a trigger’s name and a counted flag', () => {
+  const counting = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    when: { pattern_type: 'flag_set', key: 'crypt.skeletons', value: null },
+    conditions: [{ condition_type: 'flag_at_least', key: 'crypt.skeletons', value: 8, negate: false }],
+    consequences: [{ command_type: 'increment_flag', key: 'crypt.skeletons', by: 1 }],
+    ...extra,
+  });
+
+  it('titles a trigger by its name, keeps its ID beside it, and finds it by either', async () => {
+    const document = withTriggers([
+      counting('all_eight', { name: 'The last skeleton falls' }),
+      watch('plain_one', 'rev.d', 'one'),
+    ]);
+    const { panel, user } = await openStory({}, document);
+    const triggers = section(panel, 'Triggers');
+    expect(within(triggers).getByRole('button', { name: /^The last skeleton falls/ })).toBeVisible();
+    // The ID reads as it does for any trigger, so a title from the ID needs no mark and a name keeps it.
+    expect(within(triggers).getByRole('button', { name: /^Plain one/ })).toBeVisible();
+    await user.type(within(panel).getByRole('searchbox'), 'skeleton falls');
+    expect(
+      headers(section(panel, 'Triggers')).map((text) => text.split(/(?=When|Each|The party)/)[0]),
+    ).toEqual(expect.arrayContaining([expect.stringContaining('The last skeleton falls')]));
+    expect(within(panel).queryByRole('button', { name: /^Plain one/ })).toBeNull();
+    await user.clear(within(panel).getByRole('searchbox'));
+    await user.type(within(panel).getByRole('searchbox'), 'all_eight');
+    expect(await within(panel).findByRole('button', { name: /^The last skeleton falls/ })).toBeVisible();
+  });
+
+  it('marks a trigger fired with its name', async () => {
+    const document = withTriggers([counting('all_eight', { name: 'The last skeleton falls' })]);
+    const { panel, user, api } = await openStory({}, document);
+    const triggers = section(panel, 'Triggers');
+    await user.click(within(triggers).getByRole('button', { name: /^The last skeleton falls/ }));
+    await user.click(within(triggers).getByRole('button', { name: 'Mark fired' }));
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        { command_type: 'mark_trigger_fired', trigger_id: 'all_eight', name: 'The last skeleton falls' },
+        expect.any(Number),
+      ),
+    );
+  });
+
+  it('adds to a flag the adventure counts, and gives a flag it doesn’t count no row', async () => {
+    const { panel, user, api } = await openStory(
+      { 'crypt.skeletons': 3 },
+      withTriggers([counting('all_eight')]),
+    );
+    const flags = section(panel, 'Flags');
+    await user.click(within(flags).getByRole('button', { name: /^crypt\.skeletons/ }));
+    const amount = within(flags).getByRole('spinbutton', { name: 'Amount to add to crypt.skeletons' });
+    expect(amount).toHaveDisplayValue('1');
+    expect(amount).toHaveAttribute('aria-valuemin', '1');
+    expect(amount).toHaveAttribute('aria-valuemax', '1000000');
+    await user.clear(amount);
+    await user.type(amount, '4');
+    await user.click(within(flags).getByRole('button', { name: 'Add' }));
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        { command_type: 'increment_flag', key: 'crypt.skeletons', by: 4 },
+        expect.any(Number),
+      ),
+    );
+    await user.click(within(flags).getByRole('button', { name: /^priory\.prior/ }));
+    expect(within(flags).getAllByRole('spinbutton')).toHaveLength(1);
+  });
+
+  it('shows bxapi’s refusal in the flag’s body when the flag holds a word', async () => {
+    const { panel, user, api, snapshot } = await openStory(
+      { 'crypt.skeletons': 'many' },
+      withTriggers([counting('all_eight')]),
+    );
+    api.sendCommand.mockResolvedValue(
+      commandResult(snapshot, {
+        accepted: false,
+        rejections: [{ code: 'session.command.flag_not_a_count', params: { key: 'crypt.skeletons' } }],
+      }),
+    );
+    const flags = section(panel, 'Flags');
+    await user.click(within(flags).getByRole('button', { name: /^crypt\.skeletons/ }));
+    await user.click(within(flags).getByRole('button', { name: 'Add' }));
+    expect(await within(flags).findByText('Action not allowed')).toBeVisible();
+    // The wording is the text layer's: the refusal names the flag.
+    expect(within(flags).getByRole('alert')).toHaveTextContent(/crypt\.skeletons/i);
+  });
+
+  it('counts a flag that an increment alone names', async () => {
+    const { panel, user } = await openStory(
+      {},
+      withTriggers([
+        {
+          id: 'tally',
+          when: { pattern_type: 'flag_set', key: 'rev.d', value: 'one' },
+          consequences: [{ command_type: 'increment_flag', key: 'crypt.tally', by: 1 }],
+        },
+      ]),
+    );
+    const flags = section(panel, 'Flags');
+    await user.click(within(flags).getByRole('button', { name: /^crypt\.tally/ }));
+    expect(within(flags).getByRole('spinbutton', { name: 'Amount to add to crypt.tally' })).toBeVisible();
+    expect(within(flags).queryByText('Nothing in this adventure sets or checks this flag.')).toBeNull();
   });
 });

@@ -56,6 +56,9 @@ const TRAP_STATES: Record<MapTrap['state'], string> = {
   removed: 'Trap disarmed',
 };
 
+/** The line for a known trap beyond an open side or an open door. */
+const TRAP_BEYOND = 'A known trap lies beyond this side.';
+
 /**
  * The lines for a trap. A player's map holds only the traps the party knows about, so a player reads the state
  * alone. A referee also reads what springs the trap and what it does.
@@ -106,13 +109,20 @@ export function describeTarget(target: MapTarget, map: LevelMap): TargetDescript
         const hidden = edge.door.secret && edge.door.discovered === false;
         title = edge.door.secret ? (hidden ? 'Secret door, not found' : 'Secret door, found') : 'Door';
         lines.push(hidden ? 'Appears as a wall to players.' : humanize(doorSummary(edge.door)) + '.');
-        // Only the state: a player's map never says what the trap does, and it doesn't say which side is trapped.
-        if (edge.door.trap !== null) lines.push(TRAP_STATES[edge.door.trap]);
+        if (edge.door.held) lines.push('Held shut by magic.');
+        if (edge.door.wizardLocked) lines.push('Wizard locked.');
+        // Only the state: a player's map never says what the trap does. A closed door doesn't say which side is
+        // trapped, and an open one leads to the trap on the floor beyond it.
+        if (edge.door.trap !== null) {
+          lines.push(TRAP_STATES[edge.door.trap]);
+          if (edge.door.open) lines.push(TRAP_BEYOND);
+        }
       } else if (edge.kind === 'passage') {
         title = 'Passage';
         lines.push('Leads through the wall.');
       } else if (edge.kind === 'open') {
         title = 'Opening';
+        if (edge.trap) lines.push(TRAP_STATES[edge.trap], TRAP_BEYOND);
       }
       if (target.direction) lines.push(`To the ${target.direction} of the party.`);
       return { title, lines };

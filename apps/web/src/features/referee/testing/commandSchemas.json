@@ -867,6 +867,59 @@
       "type": "object"
     }
   },
+  "clear_member_condition": {
+    "command_type": "clear_member_condition",
+    "kind": "referee",
+    "allowed_modes": ["battle", "encounter", "exploring", "game_over", "town", "victory"],
+    "summary": "Referee: end a condition that `SetMemberCondition` put on a member.",
+    "json_schema": {
+      "$defs": {
+        "Condition": {
+          "enum": [
+            "paralysed",
+            "asleep",
+            "blind",
+            "charmed",
+            "petrified",
+            "diseased",
+            "exhausted",
+            "lycanthropy_incubation",
+            "averted_eyes",
+            "poisoned",
+            "dead",
+            "silenced",
+            "entangled",
+            "afraid",
+            "feebleminded",
+            "invisible",
+            "turned",
+            "confused",
+            "weakened"
+          ],
+          "title": "Condition",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "command_type": {
+          "const": "clear_member_condition",
+          "default": "clear_member_condition",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }],
+          "default": null,
+          "title": "Source"
+        },
+        "character_id": { "title": "Character Id", "type": "string" },
+        "condition": { "$ref": "#/$defs/Condition" }
+      },
+      "required": ["character_id", "condition"],
+      "title": "ClearMemberCondition",
+      "type": "object"
+    }
+  },
   "complete_objective": {
     "command_type": "complete_objective",
     "kind": "referee",
@@ -915,6 +968,41 @@
       },
       "required": ["quest_id"],
       "title": "CompleteQuest",
+      "type": "object"
+    }
+  },
+  "damage_member": {
+    "command_type": "damage_member",
+    "kind": "referee",
+    "allowed_modes": ["battle", "encounter", "exploring", "game_over", "town", "victory"],
+    "summary": "Referee: deal damage to a party member, for a ruling that osrlib doesn't model.",
+    "json_schema": {
+      "$defs": {
+        "Element": {
+          "enum": ["fire", "cold", "lightning", "acid", "gas", "poison", "steam"],
+          "title": "Element",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "command_type": {
+          "const": "damage_member",
+          "default": "damage_member",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }],
+          "default": null,
+          "title": "Source"
+        },
+        "character_id": { "title": "Character Id", "type": "string" },
+        "amount": { "maximum": 1000, "minimum": 1, "title": "Amount", "type": "integer" },
+        "element": { "anyOf": [{ "$ref": "#/$defs/Element" }, { "type": "null" }], "default": null },
+        "destructive": { "default": false, "title": "Destructive", "type": "boolean" }
+      },
+      "required": ["character_id", "amount"],
+      "title": "DamageMember",
       "type": "object"
     }
   },
@@ -1010,6 +1098,33 @@
       "type": "object"
     }
   },
+  "heal_member": {
+    "command_type": "heal_member",
+    "kind": "referee",
+    "allowed_modes": ["battle", "encounter", "exploring", "game_over", "town", "victory"],
+    "summary": "Referee: restore a party member's hit points, for healing from a source outside the rules catalogue.",
+    "json_schema": {
+      "properties": {
+        "command_type": {
+          "const": "heal_member",
+          "default": "heal_member",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "default": "magical",
+          "enum": ["magical", "natural"],
+          "title": "Source",
+          "type": "string"
+        },
+        "character_id": { "title": "Character Id", "type": "string" },
+        "amount": { "maximum": 1000, "minimum": 1, "title": "Amount", "type": "integer" }
+      },
+      "required": ["character_id", "amount"],
+      "title": "HealMember",
+      "type": "object"
+    }
+  },
   "identify_item": {
     "command_type": "identify_item",
     "kind": "referee",
@@ -1033,6 +1148,32 @@
       },
       "required": ["character_id", "item_id"],
       "title": "IdentifyItem",
+      "type": "object"
+    }
+  },
+  "increment_flag": {
+    "command_type": "increment_flag",
+    "kind": "referee",
+    "allowed_modes": ["battle", "encounter", "exploring", "game_over", "town", "victory"],
+    "summary": "Referee: add to a session flag that holds a count, like the skeletons the party has destroyed.",
+    "json_schema": {
+      "properties": {
+        "command_type": {
+          "const": "increment_flag",
+          "default": "increment_flag",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }],
+          "default": null,
+          "title": "Source"
+        },
+        "key": { "minLength": 1, "title": "Key", "type": "string" },
+        "by": { "default": 1, "maximum": 1000000, "minimum": 1, "title": "By", "type": "integer" }
+      },
+      "required": ["key"],
+      "title": "IncrementFlag",
       "type": "object"
     }
   },
@@ -1183,9 +1324,14 @@
           "title": "Source"
         },
         "character_id": { "title": "Character Id", "type": "string" },
-        "coins": { "$ref": "#/$defs/Coins" }
+        "coins": { "anyOf": [{ "$ref": "#/$defs/Coins" }, { "type": "null" }], "default": null },
+        "value_cp": {
+          "anyOf": [{ "maximum": 100000000, "minimum": 1, "type": "integer" }, { "type": "null" }],
+          "default": null,
+          "title": "Value Cp"
+        }
       },
-      "required": ["character_id", "coins"],
+      "required": ["character_id"],
       "title": "RemoveCoins",
       "type": "object"
     }
@@ -1244,6 +1390,33 @@
       },
       "required": ["character_id"],
       "title": "RemoveMember",
+      "type": "object"
+    }
+  },
+  "resolve_area": {
+    "command_type": "resolve_area",
+    "kind": "referee",
+    "allowed_modes": ["battle", "encounter", "exploring", "game_over", "town", "victory"],
+    "summary": "Referee: clear a keyed area of its monsters, whether or not the party has met them.",
+    "json_schema": {
+      "properties": {
+        "command_type": {
+          "const": "resolve_area",
+          "default": "resolve_area",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }],
+          "default": null,
+          "title": "Source"
+        },
+        "dungeon_id": { "title": "Dungeon Id", "type": "string" },
+        "level_number": { "minimum": 1, "title": "Level Number", "type": "integer" },
+        "area_id": { "title": "Area Id", "type": "string" }
+      },
+      "required": ["dungeon_id", "level_number", "area_id"],
+      "title": "ResolveArea",
       "type": "object"
     }
   },
@@ -1339,6 +1512,21 @@
           "anyOf": [{ "type": "boolean" }, { "type": "null" }],
           "default": null,
           "title": "Unlocked"
+        },
+        "held_turns": {
+          "anyOf": [{ "maximum": 100000, "minimum": 0, "type": "integer" }, { "type": "null" }],
+          "default": null,
+          "title": "Held Turns"
+        },
+        "hold_caster_level": {
+          "anyOf": [{ "maximum": 36, "minimum": 1, "type": "integer" }, { "type": "null" }],
+          "default": null,
+          "title": "Hold Caster Level"
+        },
+        "wizard_lock_level": {
+          "anyOf": [{ "maximum": 36, "minimum": 0, "type": "integer" }, { "type": "null" }],
+          "default": null,
+          "title": "Wizard Lock Level"
         }
       },
       "required": ["dungeon_id", "level_number", "x", "y", "direction"],
@@ -1372,6 +1560,102 @@
       },
       "required": ["key", "value"],
       "title": "SetFlag",
+      "type": "object"
+    }
+  },
+  "set_hidden_state": {
+    "command_type": "set_hidden_state",
+    "kind": "referee",
+    "allowed_modes": ["battle", "encounter", "exploring", "game_over", "town", "victory"],
+    "summary": "Referee: set a hidden cache or a hidden transition found, or hidden again, on any level of any dungeon.",
+    "json_schema": {
+      "$defs": {
+        "Direction": { "enum": ["north", "east", "south", "west"], "title": "Direction", "type": "string" }
+      },
+      "properties": {
+        "command_type": {
+          "const": "set_hidden_state",
+          "default": "set_hidden_state",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }],
+          "default": null,
+          "title": "Source"
+        },
+        "dungeon_id": { "title": "Dungeon Id", "type": "string" },
+        "level_number": { "minimum": 1, "title": "Level Number", "type": "integer" },
+        "feature_id": {
+          "anyOf": [{ "type": "string" }, { "type": "null" }],
+          "default": null,
+          "title": "Feature Id"
+        },
+        "x": { "anyOf": [{ "type": "integer" }, { "type": "null" }], "default": null, "title": "X" },
+        "y": { "anyOf": [{ "type": "integer" }, { "type": "null" }], "default": null, "title": "Y" },
+        "side": { "anyOf": [{ "$ref": "#/$defs/Direction" }, { "type": "null" }], "default": null },
+        "found": { "title": "Found", "type": "boolean" }
+      },
+      "required": ["dungeon_id", "level_number", "found"],
+      "title": "SetHiddenState",
+      "type": "object"
+    }
+  },
+  "set_member_condition": {
+    "command_type": "set_member_condition",
+    "kind": "referee",
+    "allowed_modes": ["battle", "encounter", "exploring", "game_over", "town", "victory"],
+    "summary": "Referee: put a condition on a party member, for a ruling such as \"paralysed until I say otherwise\".",
+    "json_schema": {
+      "$defs": {
+        "Condition": {
+          "enum": [
+            "paralysed",
+            "asleep",
+            "blind",
+            "charmed",
+            "petrified",
+            "diseased",
+            "exhausted",
+            "lycanthropy_incubation",
+            "averted_eyes",
+            "poisoned",
+            "dead",
+            "silenced",
+            "entangled",
+            "afraid",
+            "feebleminded",
+            "invisible",
+            "turned",
+            "confused",
+            "weakened"
+          ],
+          "title": "Condition",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "command_type": {
+          "const": "set_member_condition",
+          "default": "set_member_condition",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }],
+          "default": null,
+          "title": "Source"
+        },
+        "character_id": { "title": "Character Id", "type": "string" },
+        "condition": { "$ref": "#/$defs/Condition" },
+        "rounds": {
+          "anyOf": [{ "maximum": 241920, "minimum": 1, "type": "integer" }, { "type": "null" }],
+          "default": null,
+          "title": "Rounds"
+        }
+      },
+      "required": ["character_id", "condition"],
+      "title": "SetMemberCondition",
       "type": "object"
     }
   },

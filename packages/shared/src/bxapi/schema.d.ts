@@ -1154,8 +1154,11 @@ export interface paths {
          *       entry in the player view's `spell_modes[spell_id]` (such as `"heal"` on `cure_light_wounds`, not the session's
          *       `SessionMode`), plus target IDs in `targets` (such as `["character-0001"]`). A usage whose `accepts_cells` is
          *       `true` also takes a cell of the level the party stands on, in the form `"cell:barrow:1:0,0"`. A usage whose
-         *       `one_target_per_missile` is `true` takes exactly the caster's `mode_missile_counts[spell_id][mode]` targets
-         *       (`reversed_mode_missile_counts` for a reversed cast).
+         *       `accepts_doors` is `true`, such as *knock*'s, *hold portal*'s, or *wizard lock*'s, takes one door reference,
+         *       the `ref` of an entry in the player view's `door_targets`, such as `"door:barrow:1:1,0:west"`, and osrlib
+         *       refuses a cast with no target with `magic.cast.target_count`. A usage whose `one_target_per_missile` is `true`
+         *       takes exactly the caster's `mode_missile_counts[spell_id][mode]` targets (`reversed_mode_missile_counts` for
+         *       a reversed cast).
          *     - **Scrolls (`use_item`):** An identified spell scroll's entry in a member's `inventory` lists the spells left on
          *       it in `spells`. Pass one of them as `spell_id`, or leave `spell_id` out to read the first. A scroll whose
          *       spell the session's catalog doesn't have, such as a scroll carried in from another adventure, stays in the
@@ -1168,19 +1171,27 @@ export interface paths {
          *       member ID in `encounter.declarers`. Pass `target_group_id` from `encounter.groups[i].id` (such as
          *       `"group-0001"`) for `attack`, `close`, thrown splash items, and spells whose usage has a `target_group` of
          *       `"required"` or `"optional"` in `spell_modes` (such as `fire_ball`, or `sleep` with `spell_mode: "hd_budget"`).
-         *       Every `area` usage is `"optional"`: leave `target_group_id` out to centre the area on the one member in
-         *       `targets`, or on the caster when `targets` is empty. In battle, spell casts set `spell_mode` rather than
-         *       `mode`. Spells and scrolls with `single` or `up_to_n` targeting (such as `magic_missile` with
-         *       `spell_mode: "missiles"`) take individual `"monster-NNNN"` or `"npc-NNNN"` IDs from
-         *       `encounter.groups[i].members` in `targets`. Use an entry whose `status` is `"alive"`. To strike a fallen
-         *       creature, name it as the one ID in `targets` of an `attack`, a thrown flask, or a `damage` spell. osrlib
-         *       refuses an `attack` or a flask whose `targets` names anything else with `battle.declaration.unknown_target`,
-         *       whose `reason` param is `"count"`, `"not_in_group"`, `"not_fallen"`, or `"back_stab"`. Under the
-         *       `individual_initiative` ruleset option, read the order of play from the `initiative_rolled` event's `order`,
-         *       because two entries can have the same `total` and a roll-off settles the tie.
+         *       Every `area` usage is `"optional"`, except *bless* and both *protection from evil 10' radius* spells, which
+         *       are `"none"` and refuse a group with `battle.declaration.area_for_allies`. Leave `target_group_id` out to
+         *       centre the area on the one member in `targets`, or on the caster when `targets` is empty. In battle, spell
+         *       casts set `spell_mode` rather than `mode`. Spells and scrolls with `single` or `up_to_n` targeting (such as
+         *       `magic_missile` with `spell_mode: "missiles"`) take individual `"monster-NNNN"` or `"npc-NNNN"` IDs from
+         *       `encounter.groups[i].members` in `targets`. Use an entry whose `status` is `"alive"`. An `attack`, a shot, or
+         *       a thrown flask can name one monster of its group in `targets`. A melee blow can name a monster of the group's
+         *       front rank, the first `encounter.formation_width` living members, and a shot or a flask can name any monster
+         *       of the group.
+         *       When the named monster is gone by the time the blow comes up, the blow goes to the first living, visible
+         *       monster of the front rank, and the `attack_rolled` event's `defender_id` names the monster struck. osrlib
+         *       refuses an invisible monster with `battle.declaration.invisible_target`, and other names with
+         *       `battle.declaration.unknown_target`, whose `reason` param is `"count"`, `"not_in_group"`, `"out_of_reach"`
+         *       (a melee blow behind the front rank), or `"back_stab"`. To strike a fallen creature, name it the same way, or
+         *       as the one ID in `targets` of a `damage` spell. Under the `individual_initiative` ruleset option, read the
+         *       order of play from the `initiative_rolled` event's `order`, because two entries can have the same `total` and
+         *       a roll-off settles the tie. A participant with a fixed place is in the event's `fixed` instead of `entries`.
          *     - **Treasure caches (`inspect_treasure`, `remove_treasure_trap`, `take_treasure`):** Pass a handle from the
          *       player view's `features_here` as `feature_id`. The list has the `explored[i].features[j].id` of each treasure
-         *       cache the party can reach from where it stands. The handle starts with `feature:`. Don't parse it. A referee
+         *       cache the party can reach from where it stands. osrlib refuses a cache whose `guarded` is `true` with
+         *       `exploration.feature.guarded`. The handle starts with `feature:`. Don't parse it. A referee
          *       tool reads the same handle from `feature_handles` in the referee view. osrlib also accepts the feature's
          *       authored ID from the adventure document, a legacy form, and resolves either form only among the features at
          *       the party's location.
@@ -1375,12 +1386,18 @@ export interface paths {
          *       known `transitions` without destinations or gates, and `entrance` when that cell is known. A feature's
          *       `emptied` is `true` once the party has emptied that authored cache, and `trap_state` on a feature or an area
          *       is the trap's state as the party knows it, including `"removed"` for a trap that a thief or a referee's
-         *       `set_trap_state` disarmed. An edge's `trap_state` marks a door where the party knows of a room trap that
-         *       opening the door springs. Feature cache contents, hidden discoveries, and destinations that the party hasn't
-         *       learned stay omitted.
+         *       `set_trap_state` disarmed. An edge's `trap_state` marks a known room trap beyond that edge, which can be a
+         *       door or an open side, and shows `"sprung"` over `"found"` over `"removed"` when the edge has two. A door's
+         *       `door_held` and `door_wizard_locked` are `true` while a *hold portal* or a *wizard lock* that the party knows
+         *       of is on it. A cache's `guarded` is `true` while monsters that the party has met in its area guard it.
+         *       Feature cache contents, hidden caches and transitions that the party hasn't found, and destinations that the
+         *       party hasn't learned stay omitted.
          *     - `features_here`: the feature IDs that `inspect_treasure`, `remove_treasure_trap`, and `take_treasure` accept as
-         *       `feature_id` from where the party stands. It's empty outside `exploring` mode, and it leaves out a cache in a
-         *       keyed area whose monsters remain.
+         *       `feature_id` from where the party stands. It's empty outside `exploring` mode. It lists a guarded cache, which
+         *       the three commands refuse with `exploration.feature.guarded`. A cache in a room whose monsters the party
+         *       hasn't met looks and answers as a cache in an empty room does.
+         *     - `door_targets`: the doors on the sides of the party's cell that a door spell can name, each with the `ref` to
+         *       send in `targets`, its `direction`, and `door_open`. It's filled in `exploring` and `encounter` mode.
          *     - Exploration rejection maps: in `exploring` mode, the rejections the session would give five commands from each
          *       member now, keyed by member ID, with an empty list where it would accept the command. Read them to disable a
          *       member's control and show the reason instead of sending the command to find out. On each door of the party's
@@ -1393,7 +1410,9 @@ export interface paths {
          *       `exploration.feature.unknown` until the party finds a trap on the cache, whether or not it has one, and a
          *       pick-lock entry answers for a door as for a locked one until the party unlocks it, opens it, or learns that
          *       it has no lock. A `pick_lock` at a door with no lock is accepted with a `door` event at
-         *       `exploration.door.not_locked`, and from then on the entry has `exploration.lock.not_locked`.
+         *       `exploration.door.not_locked`, and from then on the entry has `exploration.lock.not_locked`. A failed pick
+         *       has a `door` event at `exploration.door.pick_failed`, and a pick at a wizard lock the party knows of gets
+         *       `exploration.lock.wizard_locked`.
          *     - `take_items_rejections`: the rejections a `take_items` would get now, keyed by the member whose goods are
          *       taken and then by the member who takes them. Offer a member's goods to another member when the list is
          *       empty. The taker has to be able to act, and the source has to be dead, paralysed, or asleep.
@@ -1410,8 +1429,9 @@ export interface paths {
          *       normal form and its reverse. Each entry is osrlib's `SpellModeView` of one usage: its `key`, which you send as
          *       `cast_spell`'s `mode`, a battle `cast` declaration's `spell_mode`, or a scroll's `mode`, its `display_name`,
          *       whether it's `manual`, what a manual usage is aimed at in `manual_target`, and the checks the session makes
-         *       of its targets (`targeting`, `min_targets`, `max_targets`, `accepts_cells`, `target_group`,
-         *       `one_target_per_missile`, and `scroll_missile_count`).
+         *       of its targets (`targeting`, `min_targets`, `max_targets`, `accepts_cells`, `accepts_doors`, `target_group`,
+         *       `one_target_per_missile`, and `scroll_missile_count`). A usage whose `accepts_doors` is `true` takes one ref
+         *       from `door_targets`.
          *       `spell_ranges` and `reversed_spell_ranges` give each form's range as osrlib's `RangeSpec`, and
          *       `spell_range_texts` and `reversed_spell_range_texts` give it as the spell's page prints it, to show the player.
          *       Each member's `mode_missile_counts` and `reversed_mode_missile_counts` give how many targets that member's
@@ -1434,9 +1454,12 @@ export interface paths {
          *     - `encounter`: active encounter state, or `null`. Pass `declarers` to build `resolve_battle_round`, and pass a
          *       group's `id` as `target_group_id` for attacks, `close`, thrown splash items, and spells whose usage names a
          *       group (such as `fire_ball` and `sleep`). Each group also has `members` with individual `"monster-NNNN"` or
-         *       `"npc-NNNN"` IDs and coarse `status` values. Use an `"alive"` member's `id` in `targets` for a `single` or
-         *       `up_to_n` spell or scroll. `turn_undead_rejections` gives, for each member, the rejections a turning by that
-         *       member would get now. `ranks` lists every row of living members toward the nearest group, nearest row
+         *       `"npc-NNNN"` IDs, coarse `status` values, and `helpless`, which is `true` in a battle when the players can see
+         *       that the creature is asleep, paralysed, or turned to stone. A group that no member can see has empty
+         *       `visible_conditions` and `condition_counts`. Use an `"alive"` member's `id` in `targets` for a `single` or
+         *       `up_to_n` spell or scroll, or for an `attack`. `turn_undead_rejections` gives, for each member, the
+         *       rejections a turning by that member would get now. `ranks` lists every row of living members toward the
+         *       nearest group, nearest row
          *       first, each row in marching order, and its first row is `front_rank`. To find catalog templates matching a
          *       group's `family_id`, search `GET /v1/rules/monsters` with `q` and check `family_id` on
          *       `GET /v1/rules/monsters/{monster_id}`. In
@@ -1454,7 +1477,8 @@ export interface paths {
          *       encounter opens when the party walks into the area, not on a step inside it, and a return visit meets the
          *       survivors. A party that evades or escapes a keyed area's monsters goes back to the cell it entered the area
          *       from, and a `party_moved` event is the last event of that command.
-         *     - `journal` and `quests`: discovered journal entries and active or completed quests.
+         *     - `journal` and `quests`: discovered journal entries and active or completed quests. Each journal entry and
+         *       quest has a `speaker`, the attribution the author wrote, or `null`.
          *     - `supplies`: how long the party's light and food last, in rounds and days, so a client can show "light left"
          *       and "food left" without counting items. `light_reserve_usable` says whether the party has what a
          *       `light_source` for a carried torch or lantern needs, and `food_days` is the fewest rations any living member
@@ -2412,6 +2436,16 @@ export interface components {
              *     so write the line you want kept.
              */
             text: string;
+            /**
+             * Speaker
+             * @description Who speaks the line, such as `"Sister Halda"`, or `null` for no one. The players read it: the
+             *     `JournalEntryAddedEvent` and the stored
+             *     `JournalEntry` include it. The
+             *     `Interpreter` copies a trigger's
+             *     `NarrativeBlock.speaker` here with its `journal`
+             *     line. An empty string fails validation.
+             */
+            speaker?: string | null;
         };
         /**
          * AddMember
@@ -2826,6 +2860,15 @@ export interface components {
              *     `QuestCompletedEvent`, or `null`.
              */
             narrative?: string | null;
+            /**
+             * Speaker
+             * @description Who speaks the quest's text, such as `"Sister Halda"`, the same value
+             *     `QuestView.speaker` shows. The players read it beside the text. The engine
+             *     fills it from the speaker of the quest's `NarrativeBlock`, and it's `null`
+             *     when that block has no speaker, where the view shows the empty string. It's also `null` on an event loaded from a
+             *     save written before the field existed.
+             */
+            speaker?: string | null;
         };
         /**
          * AdventureInfo
@@ -3098,6 +3141,48 @@ export interface components {
              *     level.
              */
             area_id: string;
+        };
+        /**
+         * AreaResolvedEvent
+         * @description A referee resolved a keyed area.
+         *
+         *     Emitted by the referee's `ResolveArea` when the area wasn't
+         *     resolved. It has referee visibility, because the players didn't see the monsters go. The player view
+         *     shows the change only once the party is in the area: no encounter opens, and the area's caches are no
+         *     longer guarded.
+         */
+        AreaResolvedEvent: {
+            /**
+             * Code
+             * @description The message code, always `session.area.resolved`.
+             * @default session.area.resolved
+             */
+            code: string;
+            /**
+             * @description Referee visibility: the event records a referee's ruling.
+             * @default referee
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `area_resolved`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "area_resolved";
+            /**
+             * Area Ref
+             * @description Which area this is, as `"<dungeon id>:<level number>:<area id>"`, the reference that
+             *     `DungeonState.resolved_encounters` lists.
+             */
+            area_ref: string;
+            /**
+             * Forgotten Monster Ids
+             * @description The ids of the monsters the area had recorded, in
+             *     `DungeonState.keyed_groups`, which the area no
+             *     longer has. They stay in `session.monsters`. It's empty for an area whose monsters the party never
+             *     met.
+             * @default []
+             */
+            forgotten_monster_ids: string[];
         };
         /**
          * AreaSpec
@@ -3509,6 +3594,22 @@ export interface components {
              */
             back_stab: boolean;
             /**
+             * Missile
+             * @description True when the attack was a shot, a thrown weapon, a thrown flask, or a monster's missile attack, and False for
+             *     a blow in melee.
+             *
+             *     `attack_roll` sets it from the same decision that gives the attack its range
+             *     modifier and spares a helpless defender the automatic hit, so it never disagrees with how the attack was
+             *     resolved. A party member's or an NPC adventurer's attack with a missile weapon, and a melee-and-missile weapon
+             *     thrown past 5', are missiles. A monster's attack is a missile when it has a
+             *     `range_feet`, such as a giant's boulder or a manticore's tail
+             *     spike, and is made past 5', or when its
+             *     `AttackContext.monster_missile` is set.
+             *     Read it to word the attack as a throw or a shot rather than a swing.
+             * @default false
+             */
+            missile: boolean;
+            /**
              * Defender Retreating
              * @description True when the defender was retreating, so your game can word the attack as a blow at a combatant who turned to
              *     run.
@@ -3626,9 +3727,9 @@ export interface components {
          *
          *     Build one candidate for each choice on the menu:
          *
-         *     - A melee attack is an `attack` with `weapon_id`, at group ids in `target_group_id`. A blow at a
-         *       fallen creature is the same `attack` with its group in `target_group_id`, at the creature ids
-         *       in `targets`.
+         *     - A melee attack is an `attack` with `weapon_id`, at group ids in `target_group_id`. A blow at one
+         *       creature of a group, living or fallen, is the same `attack` with its group in `target_group_id`,
+         *       at the creature ids in `targets`, so the judgements say which creatures the member can strike.
          *     - A close and attack is the same `attack` with `move="close"`.
          *     - Each missile weapon the member wields is an `attack` of its own with that `weapon_id`.
          *     - A spell is a `cast` with `spell_id`, `spell_mode`, and `reversed`. Use `target_group_id` for a
@@ -3813,7 +3914,8 @@ export interface components {
          *       or with bare hands when they wield none. Set `move="close"` to close on the group first
          *       and attack it in the same round. Set `back_stab` for a thief's melee attack in the free
          *       round the party gets when it surprises the monsters, or from hiding after a `hide`. Name
-         *       a fallen creature of the group in `targets` to strike its body instead.
+         *       one creature of the group in `targets` to choose which one the blow lands on, a fallen one
+         *       included, as `targets` describes.
          *     - `cast` uses `spell_id`, `spell_mode`, `reversed`, and `targets`. `spell_id` is a spell
          *       id, like `"sleep"`. `spell_mode` is the key of one of the spell's modes, and `reversed`
          *       picks the spell's reversed form. A caster can't move in the round they cast, so leave
@@ -3829,7 +3931,10 @@ export interface components {
          *       staves of power, striking, and wizardry strike the group in `target_group_id` for a
          *       charge, and a strike is a melee attack, so only a member in the group's `front_rank` can
          *       strike with one. A staff is slow, so the strike comes after both sides' blocks, as an
-         *       `attack` with the staff does, and it spends the charge then. A use of the staff of power
+         *       `attack` with the staff does, and it spends the charge then. A strike can name a living monster
+         *       of the group's front rank in `targets`, on the terms of an `attack` that names one, and a
+         *       strike that names a fallen creature is refused with `battle.declaration.unknown_target` and the
+         *       reason `"fallen"`. A use of the staff of power
          *       or wizardry with no `target_group_id` is one of their other powers instead, like the cone
          *       of cold: it spends a charge, and its `ItemUsedEvent` has the staff's text in `manual` for
          *       the referee to rule on. The staff of
@@ -3959,8 +4064,11 @@ export interface components {
              *       beyond that member. So a *fire ball* centred on the party burns the members it covers.
              *     - `"enemies"`, such as *blight*'s "enemies within a 20’ square area": only those monsters.
              *
-             *     An area aimed at a group takes the group as it always has, whatever its `area_scope`. The
-             *     session refuses more than one id in `targets` with `magic.cast.target_count`, and an id that
+             *     An area aimed at a group reads the same scope. An `"allies"` usage has nobody to help there,
+             *     so the session refuses it at a group with `battle.declaration.area_for_allies`, and you centre
+             *     it on the party instead. An `"enemies"` usage takes the group's monsters and no member, and an
+             *     `"all"` usage takes the group's monsters and, under `aoe_friendly_fire`, the members in melee
+             *     with it, as above. The session refuses more than one id in `targets` with `magic.cast.target_count`, and an id that
              *     isn't a living party member with `magic.cast.unknown_target`. To learn which centres the session
              *     accepts, judge the cast in `preview_battle_round`
              *     with a `BattleCandidate` whose `target_field` is
@@ -4085,28 +4193,47 @@ export interface components {
              *     session refuses the cast with `combat.attack.out_of_reach`, whose `target` param is the
              *     monster's id.
              *
-             *     An `attack` or a thrown flask can name one fallen creature of the group in `target_group_id`
-             *     here: a `"defeated"` entry of the group's
-             *     `members`. In a battle that is still running,
-             *     the blow or the flask then strikes that body, whether or not the creature can get back up, so a
-             *     party can burn a fallen troll with oil or a torch before it rises. A battle ends when no group
-             *     that hasn't fled has a living monster, and then a fallen troll stays dead. The blow makes no
-             *     attack roll, and a `FallenStruckEvent` reports it in
-             *     place of an `AttackRolledEvent`, followed by the damage. It takes the weapon's reach and range
-             *     checks, and a melee blow needs the member in the party's front rank toward the group. It
-             *     identifies no magic weapon, and an unidentified one strikes as the mundane weapon underneath. A
-             *     flask burns the body twice, as it burns a living creature. A `damage` spell, such as *magic
-             *     missile* or the reversed *cure light wounds*, can name a fallen creature too, with no attack
-             *     roll and no saving throw, and any other spell is refused one with
-             *     `magic.cast.unknown_target`, as before. The session refuses an `attack` or a flask with
-             *     `battle.declaration.unknown_target`, whose `reason` param is `"count"` for more than one id,
-             *     `"not_in_group"` for an id that isn't a creature of the group, `"not_fallen"` for a living
-             *     creature, and `"back_stab"` when the declaration sets `back_stab`. A weapon attack on a living
-             *     creature leaves this field empty and strikes the group's first living monster the member can
-             *     see, because choosing which living monster to strike isn't supported yet. To learn which
+             *     An `attack` or a thrown flask can name one creature of the group in `target_group_id` here,
+             *     from the group's `members`, to choose what the
+             *     blow lands on. Leave the field empty and the blow strikes the group's first living monster the
+             *     member can see in its reachable rank, as it always has.
+             *
+             *     - An `"alive"` entry is the target when the member can see it and reach it. A melee blow reaches
+             *       the group's front rank, its first living members as many as
+             *       `EncounterView.formation_width`, and a
+             *       shot or a thrown flask reaches any member of the group at the group's range. The entry's
+             *       `helpless` says when the players can see
+             *       that it's asleep, paralysed, or turned to stone, and a melee blow at such a creature hits
+             *       without a roll. A thief's back-stab, in the free round or from hiding, can name one too. When
+             *       the blow comes up and the creature has died, left the group, turned invisible, or, for a
+             *       melee blow, left the front rank, the blow goes to the first living, visible monster of the
+             *       front rank, as a blow that names nobody does, because the SRD's Combat page says "Other
+             *       actions need not be declared". The `AttackRolledEvent` names the monster actually struck.
+             *       The blow fizzles only when the group has no such monster either. A second blow under *haste*
+             *       chooses the same way.
+             *     - A `"defeated"` entry is a fallen creature. In a battle that is still running, the blow or
+             *       the flask strikes that body, whether or not the creature can get back up, so a party can burn
+             *       a fallen troll with oil or a torch before it rises. A battle ends when no group that hasn't
+             *       fled has a living monster, and then a fallen troll stays dead. The blow makes no attack roll,
+             *       and a `FallenStruckEvent` reports it in place of an
+             *       `AttackRolledEvent`, followed by the damage. It takes the weapon's reach and range checks, and
+             *       a melee blow needs the member in the party's front rank toward the group. It identifies no
+             *       magic weapon, and an unidentified one strikes as the mundane weapon underneath. A flask burns
+             *       the body on the throw, and again at the end of the next round when the creature regenerates and the
+             *       flask's element is one its regeneration can't heal, as fire is for a troll. A `damage` spell, such as
+             *       *magic missile* or the reversed *cure light wounds*, can name a fallen creature too, with no
+             *       attack roll and no saving throw, and any other spell is refused one with
+             *       `magic.cast.unknown_target`, as before.
+             *
+             *     The session refuses an `attack` or a flask with `battle.declaration.unknown_target`, whose
+             *     `reason` param is `"count"` for more than one id, `"not_in_group"` for an id that isn't a
+             *     creature of the group, `"back_stab"` for a back-stab at a fallen creature, and `"out_of_reach"`
+             *     for a melee blow at a living creature behind its group's front rank. An invisible living
+             *     creature gets `battle.declaration.invisible_target`, as a spell aimed at it does. To learn which
              *     creatures a member can strike, judge the attack in
              *     `preview_battle_round` with a
-             *     `BattleCandidate` whose `target_field` is `"targets"`.
+             *     `BattleCandidate` whose `target_field` is `"targets"`, at
+             *     the ids of the group's members.
              *
              *     Three other declarations read one id from this field. The session refuses a declaration of
              *     one of them with any other number of ids with `battle.declaration.target_count`, whose
@@ -4197,11 +4324,15 @@ export interface components {
              *       party moves as one body. That includes a round with only one declarer. The party moves at the
              *       slowest living member's encounter rate, halved for a `fighting_withdrawal`. Every group's
              *       distance grows by that much, and no member's advance changes, so members who stand apart
-             *       stay apart. A formation `retreat` ends the battle. If no monster can pursue the party, the
-             *       party gets away and the encounter closes. Otherwise the session goes back to `encounter` mode
+             *       stay apart. A formation `retreat` ends the battle and is an evasion, judged as an
+             *       `Evade` is. If no group can and will pursue the party and
+             *       runs at least as fast as it, the party gets away at once: an
+             *       `EvasionEvent` at `encounter.evasion.succeeded` follows
+             *       the `battle.ended.fled`, and the encounter closes with the outcome `"evaded"`. Otherwise the
+             *       session goes back to `encounter` mode
              *       with a pursuit, which `PursuitState` describes. The
-             *       pursuit's starting gap is the smallest distance from any living member to any group that can
-             *       follow, after the move. So a member who stood forward of the others starts the chase nearest
+             *       pursuit's starting gap is the smallest distance from any living member to any group that
+             *       pursues, after the move. So a member who stood forward of the others starts the chase nearest
              *       the pursuers. Send
              *       `Wait` to run each round of it, or
              *       `EngageBattle` to turn and fight.
@@ -4818,13 +4949,39 @@ export interface components {
             morale: components["schemas"]["MoraleTracker"];
             /**
              * Morale Acted
-             * @description The morale triggers each group has already checked for, keyed by group id. A group checks morale
-             *     once per trigger per battle, so a group that has checked on losing its leader doesn't check again
-             *     for the same reason.
+             * @description The morale triggers each group has already checked for, keyed by group id. The triggers are the
+             *     monster side's, counted over every group in the encounter, and a group checks once per trigger per
+             *     battle, so a group that checked when the side's first monster died doesn't check again for the same
+             *     reason. A group that splits off another starts with that group's list, and a group that a spawn adds
+             *     to the battle starts with the triggers that already held on the side.
              * @default {}
              */
             morale_acted: {
                 [key: string]: string[];
+            };
+            /**
+             * Fought In Melee
+             * @description The ids of the monsters and NPC adventurers whose melee action has come up in this battle, in that order.
+             *
+             *     A morale alternate whose condition is `"in melee"`, the driver ant's, reads it with
+             *     `melee_engagements`: a group is engaged in melee once one of its own members has made a melee attack, or a party
+             *     member has made one on it. A save from osrlib 2.17.0 or earlier loads with it empty.
+             * @default []
+             */
+            fought_in_melee: string[];
+            /**
+             * Attack Rounds
+             * @description The number of rounds in which each group attacked, keyed by group id. A group with no entry hasn't attacked.
+             *
+             *     A round counts when a melee attack, a monster's shot, a breath, or an NPC adventurer's shot of the group comes up
+             *     in the group's turn, the monsters' free round after a surprise included. A shot isn't a melee attack, so it
+             *     doesn't count for `fought_in_melee`. The giant shrew's initiative reads it: "Always win
+             *     initiative in the round of their first attack. +1 to initiative in the round of their second attack." A save
+             *     from osrlib 2.17.0 or earlier loads with it empty.
+             * @default {}
+             */
+            attack_rounds: {
+                [key: string]: number;
             };
             /**
              * Fired Last Round
@@ -5642,7 +5799,8 @@ export interface components {
              *
              *     Constructing the ability raises `pydantic.ValidationError` when a param that play reads as a whole number isn't
              *     one, so `model_validate` refuses a character, a party, or a save whose custom class has such a param. The check
-             *     reads the number with `int()`, as play does, so `"2"` passes. The whole-number params, by tag:
+             *     reads the number with `int()`, as play does, so `"2"` passes, and a boolean is refused. The whole-number params,
+             *     by tag:
              *
              *     - `listening_at_doors`, `detect_secret_doors`, `detect_room_traps`, and `detect_construction_tricks`:
              *       `chance_in_six`.
@@ -5837,6 +5995,61 @@ export interface components {
              * @description Highest level a character of this class can reach, such as `14` or `12`.
              */
             max_level: number;
+        };
+        /**
+         * ClearMemberCondition
+         * @description Referee: end a condition that `SetMemberCondition` put on a member.
+         *
+         *     The session releases the referee's effect that gives the member the condition. It releases nothing else: a
+         *     condition that a spell, a monster, a trap, or the engine gave the member stays, because a referee's ruling
+         *     shouldn't end a rule's effect. So the member can still have the condition afterwards. To end those, use the
+         *     rules' cures. The command draws nothing and takes no time, and it's legal in every mode, `game_over` and
+         *     `victory` included.
+         *
+         *     The players see the condition end as they see it end from any other cause: a player-visible
+         *     `ConditionRemovedEvent` with the referee's effect's `effect_id`. The
+         *     event is per effect, as every condition event is, so it comes even when another effect still gives the member
+         *     the condition, and the member still has it. Read the member's `conditions` in the view after the command to
+         *     know whether the condition is gone.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.unknown_member` - `character_id` matches no party member.
+         *     - `party.condition.not_set` - the member doesn't have this condition from an effect the referee set, because
+         *       the referee set none, or it expired, or a cure ended it. The `reason` param is `not_held` when the member
+         *       doesn't have the condition at all, and `other_cause` when another effect gives it, which this command
+         *       doesn't end.
+         *
+         *     **Events:**
+         *
+         *     A referee-visible `EffectReleasedEvent`, then a
+         *     `ConditionRemovedEvent` with the referee's effect's `effect_id`.
+         */
+        ClearMemberCondition: {
+            /**
+             * @description Always `"clear_member_condition"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "clear_member_condition";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Character Id
+             * @description The member whose condition ends, by `MemberView.id`.
+             */
+            character_id: string;
+            /**
+             * @description The condition to end. It's one that `SetMemberCondition` can set, and constructing the command with any other
+             *     fails validation.
+             */
+            condition: components["schemas"]["Condition"];
         };
         /**
          * Clock
@@ -6231,7 +6444,7 @@ export interface components {
              *     `monster_defeated` event's `template_id` and `xp`. For `referee`, each is the event as osrlib
              *     emitted it.
              */
-            events: (components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"])[];
+            events: (components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["MirrorImageDestroyedEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"] | components["schemas"]["HitEffectDueEvent"] | components["schemas"]["HiddenStateSetEvent"] | components["schemas"]["AreaResolvedEvent"] | components["schemas"]["ParleyUnansweredEvent"])[];
             /**
              * Messages
              * @description Human-readable English summary line for each entry in `events`, in matching order, formatted
@@ -6356,11 +6569,33 @@ export interface components {
          *     `ActivateQuest` describes, and the `ActivateQuest`
          *     example shows a quest from start to finish.
          *
-         *     This command grants no rewards. Whoever completes the quest issues the quest's rewards
-         *     afterwards as separate commands, so a completion you send yourself grants nothing
-         *     unless you send the rewards too, and every reward granted is in the log. When the
-         *     quest's author wrote a `completion` text in its narrative, the completion adds that text
-         *     to the journal, and the events include it. No
+         *     By default this command grants no rewards. When the
+         *     `Interpreter` completes a quest, it issues the
+         *     quest's rewards afterwards as separate commands. When you rule a quest done yourself,
+         *     because the party earned it in a way no objective watches, set `grant_rewards=True` and
+         *     the session pays the quest's authored rewards as part of this command. It pays them in
+         *     the order the interpreter does, with the party selectors replaced by the living members
+         *     they select, each reward accepted or dropped on its own, and the interpreter's
+         *     `NoteRecordedEvent` for each reward it drops,
+         *     such as `quest the-idol: reward 0 (spawn_monsters) dropped (session.command.wrong_mode)`.
+         *     The rewards' events follow the completion's events in the result, and a bag of holding
+         *     that a reward fills is identified right after that reward. The rewards aren't separate
+         *     commands in the log, because this command in the log stands for them, and a replay of it
+         *     pays them again with the same draws.
+         *
+         *     One thing differs from the interpreter's completion. The listeners, the interpreter
+         *     included, see the rewards' events only after the last reward is paid, so a trigger that
+         *     reacts to a reward fires after all the rewards. After the interpreter's completion, such
+         *     a trigger fires right after that reward, before the next one, and when it draws dice it
+         *     can draw different results.
+         *
+         *     A quest's rewards are paid only by the command that completes it, so they're never paid
+         *     twice. A quest that's already completed, by the interpreter or by you, refuses this
+         *     command with `session.command.quest_state`, `grant_rewards` or not. To pay a reward for
+         *     a quest you completed without them, send the reward's command yourself.
+         *
+         *     When the quest's author wrote a `completion` text in its narrative, the completion adds
+         *     that text to the journal, and the events include it. No
          *     `JournalEntryAddedEvent` follows.
          *
          *     Completing a quest whose spec sets `concludes_adventure` ends the adventure. The session
@@ -6387,7 +6622,8 @@ export interface components {
          *     quest id, the quest's name, and the completion text. An
          *     `AdventureCompletedEvent`
          *     with the same text follows when the quest concludes the adventure and the
-         *     session hadn't already ended.
+         *     session hadn't already ended. With `grant_rewards=True`, the events of the
+         *     rewards follow, with a `NoteRecordedEvent` for each reward the session drops.
          */
         CompleteQuest: {
             /**
@@ -6407,6 +6643,15 @@ export interface components {
              *     check: whoever issues the command decides whether the objectives are done.
              */
             quest_id: string;
+            /**
+             * Grant Rewards
+             * @description Whether the session also pays the quest's authored
+             *     `QuestSpec.rewards`, as the interpreter does after
+             *     a completion it decides. `false`, the default, completes the quest with no rewards. The
+             *     interpreter never sets it, because it issues the rewards as commands of their own.
+             * @default false
+             */
+            grant_rewards: boolean;
         };
         /**
          * Condition
@@ -6825,6 +7070,92 @@ export interface components {
          */
         DamageKey: "silver" | "magic" | "fire" | "cold" | "holy";
         /**
+         * DamageMember
+         * @description Referee: deal damage to a party member, for a ruling that osrlib doesn't model.
+         *
+         *     Use it for a fall into a pit that isn't an authored trap, a trap you roll by hand, a blow from something the game
+         *     doesn't simulate, or a penalty that the OSE SRD leaves "at the referee's discretion". Roll the damage first, with
+         *     `RollDice`, and send the total in `amount`.
+         *
+         *     The damage goes through `deal_damage`, as a trap's or a spell's damage does, so
+         *     everything that follows damage follows from it: a member at 0 hit points dies, the session records the death
+         *     with the cause `damage`, a destructive source destroys what the dead member carried, and the session ends in
+         *     `game_over` when nobody is left standing. The member's damage reductions that count each die don't apply,
+         *     because the command has no dice, so apply a *resist fire* in your ruling. The command checks no immunity.
+         *
+         *     The players see the damage as they see any damage with no attacker, such as a trap's: a player-visible
+         *     `DamageDealtEvent` with `attacker_id` set to `null`. The events
+         *     don't identify the referee as the cause, and the command has no field for a reason. Read the command's `source`
+         *     from `GameSession.command_log` when you need to know.
+         *
+         *     In a battle, damage above 0 ends the member's attempt to hide, as it does in a round. A death can change the
+         *     party's ranks, and then a `PartyRanksChangedEvent` states the new
+         *     ranks after the damage's events, as it does after any command sent between rounds that changes them. When the
+         *     damage leaves nobody standing, a `BattleEndedEvent` with the code
+         *     `battle.ended.defeat` comes before the `GameOverEvent`.
+         *
+         *     The command takes no time. It draws nothing, except that when a destructive source kills a member who carries
+         *     magic items and the ruleset's
+         *     `magic_item_death_save` is on, each item's saving throw
+         *     draws from `ADJUDICATION_STREAM`, the stream `RollDice` uses, so
+         *     the rules' streams draw as they would without the command. The items save versus death. The command is legal
+         *     in every mode, `game_over` and `victory` included.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.unknown_member` - `character_id` matches no party member.
+         *     - `party.member.dead` - the member is already dead.
+         *
+         *     **Events:**
+         *
+         *     The events of `deal_damage`: a
+         *     `DamageDealtEvent` and a referee-visible
+         *     `HitPointsReportedEvent`, then the events of the death when the
+         *     damage kills, and an `EquipmentDestroyedEvent` when a
+         *     destructive source killed a member who carried something. In a battle, a
+         *     `PartyRanksChangedEvent` follows when the ranks changed.
+         */
+        DamageMember: {
+            /**
+             * @description Always `"damage_member"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "damage_member";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Character Id
+             * @description The member who takes the damage, by `MemberView.id`.
+             */
+            character_id: string;
+            /**
+             * Amount
+             * @description The damage, from 1 to 1,000 hit points. A member whose hit points it takes to 0 dies.
+             */
+            amount: number;
+            /**
+             * @description The damage's element, such as `fire` or `acid`, or `null` for physical damage. Fire and acid count against the
+             *     regeneration of a member who wears a ring of regeneration, so that ring can't heal the damage. The element is in
+             *     the `DamageDealtEvent`'s `keys`.
+             */
+            element?: components["schemas"]["Element"] | null;
+            /**
+             * Destructive
+             * @description True when a kill destroys what the member carried, as a dragon's breath does. The member's mundane items and
+             *     coins are destroyed, and each magic item saves versus death when the ruleset's `magic_item_death_save` is on. An
+             *     item that saves goes to the drop pile on the party's cell in a dungeon.
+             * @default false
+             */
+            destructive: boolean;
+        };
+        /**
          * DamageReduction
          * @description A reduction of the damage a monster takes, applied after the dice are rolled.
          *
@@ -7032,8 +7363,9 @@ export interface components {
             /**
              * Target Id
              * @description On a `magic.potion.fizzled` or a `battle.give.fizzled` event, the id of the member the potion or the item
-             *     was for, the one id in the declaration's `targets`. It's `null` on the other codes, and on an event from a log
-             *     written before the field existed.
+             *     was for, the one id in the declaration's `targets`. On a `battle.melee.fizzled` or a `battle.missile.fizzled`
+             *     event for an attack or a thrown flask that named a creature in `targets`, that creature's id. It's `null` on the
+             *     other codes and events, and on an event from a log written before the field existed.
              */
             target_id?: string | null;
             /**
@@ -7551,13 +7883,15 @@ export interface components {
          *     `CloseDoor`,
          *     `ForceDoor`,
          *     `PickLock`, and
-         *     `WedgeDoor`. A door the party opened swings shut
+         *     `WedgeDoor`, and by a `CastSpell` or a
+         *     scroll read of *knock*, *hold portal*, or *wizard lock* at a door. A door the party opened swings shut
          *     once the party walks away from it, unless it's wedged, so a command that moves the
          *     party, like `MoveParty`,
          *     `UseStairs`, or
          *     `TravelToTown`, can emit it too. A referee's
          *     `SetDoorState` emits it at referee visibility
-         *     when it opens or closes a door, because the party didn't see that happen.
+         *     when it opens or closes a door, or places or removes a hold or a wizard lock, because the party didn't see that
+         *     happen.
          *
          *     A door belongs to the edge between two cells, so you can refer to the same door from
          *     either side. Redraw the door from `x`, `y`, and `direction` rather than keeping your
@@ -7603,13 +7937,27 @@ export interface components {
             direction: string;
             /**
              * Character Id
-             * @description The member who forced the door, failed to force it, picked its lock, or found it had none. `null` for the other
-             *     codes, where the party acts as one or nobody acts.
+             * @description The member who forced the door, failed to force it, picked its lock, failed to pick it, or found it had none,
+             *     who unlocked it with its key, who cast the spell at it, who passed its wizard lock, or who broke its hold. `null`
+             *     for the other codes, where the party acts as one or nobody acts.
              */
             character_id?: string | null;
             /**
+             * Dungeon Id
+             * @description The id of the dungeon the door is in, on an event that can happen where the party isn't: a `.hold_ended` for a
+             *     hold that ran out. `null` on every other event, whose door is on the party's level, and on an event from a save
+             *     written before the field existed.
+             */
+            dungeon_id?: string | null;
+            /**
+             * Level Number
+             * @description The number of the level the door is on, set and `null` as `dungeon_id` is.
+             */
+            level_number?: number | null;
+            /**
              * Narrative
-             * @description The success text the author wrote on the door's gate, when opening the door passed one, or
+             * @description The success text the author wrote on the door's gate, when opening the door passed one, on an `.opened`,
+             *     `.forced`, `.knocked`, or `.hold_broken` event, or
              *     `null`. The author wrote this text, not the engine, and
              *     `format_message` adds it after the line it builds from the
              *     code.
@@ -7649,7 +7997,7 @@ export interface components {
              * Locked
              * @description Whether the door is locked. The session refuses both `OpenDoor`
              *     and `ForceDoor` on a locked door until it is unlocked, by a
-             *     thief's `PickLock` or by a referee's
+             *     thief's `PickLock`, by the key that `key_item_id` names, or by a referee's
              *     `SetDoorState`. A door that is both locked and stuck has to
              *     be unlocked and then forced.
              * @default false
@@ -7672,9 +8020,51 @@ export interface components {
              *     with the lock, and `SetDoorState` changes the door without
              *     checking the gate. The gate guards opening the door, not passing through it, so the party walks
              *     through a door that stands open without a check. Once the door is closed again, the gate applies
-             *     to the next opening.
+             *     to the next opening. A `has_item` gate on a locked door isn't a key, so the party still has to unlock the door.
+             *     To write a key that opens the lock, set `key_item_id`.
              */
             requires?: components["schemas"]["GateSpec"] | null;
+            /**
+             * Key Item Id
+             * @description The catalog id of the item that opens the door's lock, or `null` for a lock that has no key. Set it only on a
+             *     door whose `locked` is true. `validate_adventure` checks it against
+             *     the equipment catalog (built-in items plus the adventure's bundled ones) and the magic-item catalog, as it checks
+             *     a `HasItemCondition`, and matches carried items the same way.
+             *
+             *     While any member carries the key, `OpenDoor` and
+             *     `ForceDoor` pass the lock check. The key counts in a dead member's pack too,
+             *     as a gate's item does, so a key that rides a corpse still opens its door. When the command is accepted, the
+             *     door's `DoorState.unlocked` becomes true, and a
+             *     `DoorEvent` with code `exploration.door.unlocked` comes before the door's other
+             *     event. Its `character_id` is the member who turns the key: the first member in marching order who carries it,
+             *     when that member can act, or else the first member in marching order who can. A dead, paralysed, petrified, or
+             *     sleeping member can't. While no member can act, the lock holds.
+             *     Unlocking takes no extra time, and the party keeps the key. A `ForceDoor` that fails still unlocks the door,
+             *     because the key turned before the member put a shoulder to it. A thief's
+             *     `PickLock` opens the lock whether or not the party has the key, and the gate in
+             *     `requires` still applies after the key has turned.
+             *
+             *     The player view and the player events never name the key. Until the party tries the door, the view of a locked
+             *     door is the same whether or not the party carries its key, and a `PickLock` there rolls as at any locked door. A
+             *     member who leaves the party with `RemoveMember` can't take the key, as
+             *     with an item a gate names.
+             */
+            key_item_id?: string | null;
+            /**
+             * Wizard Lock Level
+             * @description The level of the caster of a *wizard lock* on the door at the start of the game, from 1 to 36, or `null` for a
+             *     door with no wizard lock. Any door can have one, with or without `locked`.
+             *
+             *     The OSE SRD's *wizard lock* "magically locks a door" for good. `OpenDoor` and
+             *     `ForceDoor` refuse the door with `exploration.door.locked`, as they refuse a
+             *     locked door, unless a living member is a magic-using character, one whose class casts arcane spells, at least 3
+             *     levels above this level. A thief can't pick a wizard lock, and a *knock* opens the door without ending the lock.
+             *     The session copies the level into the door's
+             *     `DoorState.wizard_lock_level` the first time play touches the
+             *     door, so a referee's `SetDoorState` can lift it. The player view never
+             *     shows it until the party learns of the lock, as `DoorState.known_wizard_locked` describes.
+             */
+            wizard_lock_level?: number | null;
         };
         /**
          * DoorState
@@ -7711,7 +8101,8 @@ export interface components {
             /**
              * Unlocked
              * @description Whether a locked door has been unlocked, by a thief's
-             *     `PickLock` or by a referee's
+             *     `PickLock`, by a member's key (see
+             *     `DoorSpec.key_item_id`), or by a referee's
              *     `SetDoorState`. Closing the door doesn't lock it again. Only a
              *     `SetDoorState` can.
              * @default false
@@ -7742,6 +8133,112 @@ export interface components {
              * @default false
              */
             known_not_locked: boolean;
+            /**
+             * Held Until Round
+             * @description The game round, on the session clock's `rounds` count, at which a *hold portal* on the door ends, or `null` for
+             *     a door that isn't held. The door is held while the clock reads less than this. A cast of *hold portal* sets it
+             *     ahead by the spell's duration, rolled on the effects stream when the spell is cast, and a referee's
+             *     `SetDoorState` sets it with `held_turns`. A *knock*, a member who breaks the
+             *     hold with `ForceDoor`, a *dispel magic* at a cell beside the door, and a
+             *     `SetDoorState` with `held_turns=0` end the hold and set it back to `null`, and so does the clock reaching it,
+             *     which emits a `DoorEvent` at `exploration.door.hold_ended`: a player event when
+             *     the party knew of the hold, and a referee event otherwise.
+             *
+             *     A hold the party knows of refuses `OpenDoor` and `ForceDoor` with
+             *     `exploration.door.held`. A hold the party doesn't know of plays as a stuck door: `OpenDoor` is refused with
+             *     `exploration.door.stuck`, and a `ForceDoor` is accepted and fails, with the noise and the
+             *     `exploration.door.stuck` event of a failed attempt, after the roll a stuck door gets, whose result is ignored, so
+             *     the hold never moves a draw. A member at least 3 levels above
+             *     `hold_caster_level` breaks either hold with `ForceDoor`. A save from osrlib 2.17.0 or earlier loads with it
+             *     `null`.
+             */
+            held_until_round?: number | null;
+            /**
+             * Hold Caster Level
+             * @description The level of the caster of the *hold portal*, or `null` when the door isn't held. The OSE SRD's page says
+             *     "Creatures with at least 3 Hit Dice more than the caster can open the held portal with one round of effort", and
+             *     the session reads that as a member at least 3 levels above this level, who opens the door with `ForceDoor`.
+             */
+            hold_caster_level?: number | null;
+            /**
+             * Known Held
+             * @description Whether the party knows of the *hold portal* on the door. A party member's cast sets it. The end of the hold
+             *     clears it, and a referee's `SetDoorState` that holds a door that isn't held already leaves it false, because the
+             *     party doesn't know of that hold. A `SetDoorState` that replaces a hold the party knows of keeps it true. While the
+             *     door is held and this is true, `EdgeView.door_held` is true.
+             * @default false
+             */
+            known_held: boolean;
+            /**
+             * Wizard Lock Level
+             * @description The level of the caster of a *wizard lock* on the door, or `null` for a door with no wizard lock. The lock is
+             *     permanent. A party member's cast of *wizard lock* sets it, a door whose
+             *     `DoorSpec.wizard_lock_level` is set starts with it, a
+             *     referee's `SetDoorState` sets or lifts it, and a *dispel magic* at a cell
+             *     beside the door can end it. A *knock* opens the door and
+             *     leaves the lock, which applies again once the door is shut. A save from osrlib 2.17.0 or earlier loads with it
+             *     `null`.
+             */
+            wizard_lock_level?: number | null;
+            /**
+             * Wizard Lock Caster Id
+             * @description The id of the party member who cast the *wizard lock*, or `null` for a lock that the author wrote or the referee
+             *     set. That member passes the lock freely, as the OSE SRD's page says: "Can freely pass through any portals locked
+             *     by their own spell".
+             */
+            wizard_lock_caster_id?: string | null;
+            /**
+             * Known Wizard Locked
+             * @description Whether the party knows of the *wizard lock* on the door. A party member's cast sets it, and so does an
+             *     `OpenDoor` or `ForceDoor` in which a member passes the lock. Lifting the lock clears it. While the door is
+             *     wizard-locked and this is true, `EdgeView.door_wizard_locked`
+             *     is true and `EdgeView.pick_lock_rejections` contains
+             *     `exploration.lock.wizard_locked` for every thief.
+             * @default false
+             */
+            known_wizard_locked: boolean;
+            /**
+             * Wizard Lock Pick Failures
+             * @description The thieves whose `PickLock` failed at the *wizard lock* while the party didn't
+             *     know of it, each with the thief's level at the time, keyed by member id. Such a pick is recorded as a failed pick
+             *     in `DungeonState.lock_failures`. When the lock is lifted while
+             *     the party knows of it, the session gives those attempts back, so the thieves can pick the ordinary lock that
+             *     remains. Lifting the lock clears it. A save from osrlib 2.17.0 or earlier loads with it empty.
+             * @default {}
+             */
+            wizard_lock_pick_failures: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * DoorTargetView
+         * @description One door that a spell usage whose `accepts_doors` is true can name from where the party stands.
+         *
+         *     You get these from `PlayerView.door_targets`. Send `ref` as the one
+         *     entry of `CastSpell.targets` or
+         *     `UseItem.targets`, and label the choice with `direction`.
+         */
+        DoorTargetView: {
+            /**
+             * Ref
+             * @description The door reference to send, such as `"door:vault:1:2,1:west"`. A door reference is `door:` followed by a
+             *     dungeon id, a level number, a cell's `x,y`, and the side of that cell the door is on, and either cell beside the
+             *     door can name it. This is the form that `door_ref` builds, which names the door
+             *     from the cell on its east or south side, so it can differ from the party's own cell and `direction`.
+             */
+            ref: string;
+            /**
+             * Direction
+             * @description Which side of the party's cell the door is on, as a lowercase
+             *     `Direction` value, such as `"east"`. Show it to the player.
+             */
+            direction: string;
+            /**
+             * Door Open
+             * @description Whether the door stands open now. Each of *knock*, *hold portal*, and *wizard lock* refuses an open door with
+             *     `exploration.door.already_open`, so offer only the closed doors.
+             */
+            door_open: boolean;
         };
         /**
          * DropItems
@@ -8068,7 +8565,9 @@ export interface components {
             /**
              * Sprung Traps
              * @description The traps that have sprung, as area or feature references. A sprung trap never springs
-             *     again, until a referee's `SetTrapState` arms it.
+             *     again, until a referee's `SetTrapState` arms it. A room trap
+             *     with `TrapSpec.resets` set goes in `reset_traps` instead when
+             *     it springs in play.
              * @default []
              */
             sprung_traps: string[];
@@ -8093,11 +8592,14 @@ export interface components {
             found_traps: string[];
             /**
              * Trap Doors
-             * @description The doors at which the party learned of an open-trigger room trap, as lists of
-             *     `edge_ref` values keyed by the trap's area reference. A
-             *     `Search` that finds the trap through a door adds that door, and
-             *     opening a door that springs the trap adds that door. The player view reads it for
-             *     `EdgeView.trap_state`. A save from osrlib 2.11.0 has
+             * @description The edges at which the party learned of a room trap from outside its area, as lists of
+             *     `edge_ref` values keyed by the trap's area reference. For a trap
+             *     whose `TrapSpec.trigger` is `"open"`, each edge is a door: a
+             *     `Search` that finds the trap through a door adds that door, and opening
+             *     a door that springs the trap adds that door. For a trap whose trigger is `"enter"`, each edge is the
+             *     open side or the open door a `Search` found the trap across, and the cell beyond it is the cell of the
+             *     trapped area that the party knows holds the trap. The area's trigger tells the two apart. The player
+             *     view reads it for `EdgeView.trap_state`. A save from osrlib 2.11.0 has
              *     none, so a trap that such a save found or sprung at a door shows on that door only once the party
              *     walks the trapped area's cell beside it.
              * @default {}
@@ -8116,12 +8618,50 @@ export interface components {
              */
             unnoticed_traps: string[];
             /**
+             * Reset Traps
+             * @description The room traps with `TrapSpec.resets` set that have sprung in
+             *     play, as area references. A trap here armed itself again when it sprang, so springing it in play doesn't put
+             *     it in `sprung_traps`. This list records only that the party saw the trap go off. Whether the trap rolls comes
+             *     from the other records, which can hold it at the same time: `found_traps` once a
+             *     `Search` finds it, and `sprung_traps` or `removed_traps` once a referee's
+             *     `SetTrapState` springs or disarms it. A trap here and in none of those
+             *     still rolls when the party triggers it, and the player view shows it as `"sprung"`. A `SetTrapState` that
+             *     arms a trap the party knows of takes it off this list. A save from osrlib 2.16.0 or earlier has none.
+             * @default []
+             */
+            reset_traps: string[];
+            /**
              * Found Tricks
              * @description The construction tricks the party has found with a
              *     `Search` for construction, as feature references.
              * @default []
              */
             found_tricks: string[];
+            /**
+             * Found Caches
+             * @description The hidden caches the party has found, as feature references, such as `"crypt:1:flagstone"`.
+             *
+             *     A cache whose `FeatureSpec.hidden` is set gets an entry when a
+             *     `Search` for `secret_doors` finds it, or when the referee's
+             *     `SetHiddenState` sets it found. `SetHiddenState` with `found=False`
+             *     removes the entry. A save from osrlib 2.17.0 or earlier has none, and it has no hidden caches either.
+             * @default []
+             */
+            found_caches: string[];
+            /**
+             * Found Transitions
+             * @description The hidden transitions the party has found, each as the `cell_ref` of the cell
+             *     it stands on, such as `"cell:crypt:1:2,3"`, with `":"` and the side added for a passage, such as
+             *     `"cell:crypt:1:2,3:east"`.
+             *
+             *     A transition whose `TransitionSpec.hidden` is set gets an entry when
+             *     a `Search` for `secret_doors` finds it, when the party arrives on its cell by a
+             *     transition it leads back to, or when the referee's `SetHiddenState` sets
+             *     it found. `SetHiddenState` with `found=False` removes the entry. A save from osrlib 2.17.0 or earlier has none, and
+             *     it has no hidden transitions either.
+             * @default []
+             */
+            found_transitions: string[];
             /**
              * Emptied Caches
              * @description The caches you wrote that the party has emptied, as feature references. The party gets nothing
@@ -8215,6 +8755,21 @@ export interface components {
              */
             entry_checked_area?: string | null;
             /**
+             * Entry Found Away
+             * @description The area whose entry check found its monsters away, because its
+             *     `KeyedEncounter.requires` didn't hold, as an area
+             *     reference, or `null`.
+             *
+             *     Whether the monsters are home is decided when the party enters the area and holds for the party's stay
+             *     there, so a flag or an item that changes while the party stands in the room neither brings the monsters
+             *     home nor sends away the ones the party can see. Every change of `entry_checked_area` decides this field
+             *     in one place: the session sets it when the party enters an area whose condition doesn't hold, the move
+             *     back after an evasion included, and clears it otherwise. While it names the area the party is
+             *     in, no encounter opens and the area's caches aren't guarded. A save from osrlib 2.17.0 or earlier has
+             *     `null`, and it can't stand in a conditional room, because `requires` is newer than that release.
+             */
+            entry_found_away?: string | null;
+            /**
              * Listen Attempts
              * @description Which characters have listened at each door, as lists of character ids keyed by
              *     `edge_ref`. Each character gets one try at each door, so a bad
@@ -8230,9 +8785,14 @@ export interface components {
              *     keyed `"{cell_ref}:{kind}"`. The kind is the `kind` of the
              *     `Search`, like `"cell:crypt:1:2,3:secret_doors"`. Each character
              *     gets one try for each kind on each cell. Discovering a secret door gives back the `room_traps` tries on both
-             *     cells it joins, and arming a room trap the party knew of with
-             *     `SetTrapState` gives back the `room_traps` tries on the cells where a search
-             *     can find that trap.
+             *     cells it joins, hiding a discovered secret door again with
+             *     `SetDoorState` gives back the `secret_doors` tries on both, hiding a found
+             *     cache or transition again with
+             *     `SetHiddenState` gives back the `secret_doors` tries on the cells where a
+             *     search finds it, and arming a room trap the party knew of with
+             *     `SetTrapState` gives back the `room_traps` tries on the cells the party
+             *     knows lie at that trap: the area's walked cells, the cells of the edges where the party met it from outside, and
+             *     their neighbours across an open side or a known door.
              * @default {}
              */
             search_attempts: {
@@ -8408,15 +8968,42 @@ export interface components {
              */
             door_wedged?: boolean | null;
             /**
+             * Door Held
+             * @description Whether a *hold portal* that the party knows of holds the door shut now. `null` on an edge that is not a door.
+             *
+             *     It's true while the hold lasts on a door that a party member cast *hold portal* at. A hold that a referee set with
+             *     `SetDoorState` stays `false`, because the party doesn't know of it, and
+             *     the door plays as a stuck door. A known hold refuses `OpenDoor` and
+             *     `ForceDoor` with `exploration.door.held`, except a `ForceDoor` by a member at
+             *     least 3 levels above the hold's caster, which breaks the hold. A *knock* ends the hold and opens the door. When
+             *     the hold runs out, a player `DoorEvent` at `exploration.door.hold_ended` reports
+             *     it and this turns false. A `PlayerView` that osrlib 2.17.0 or earlier built
+             *     validates with it `null`.
+             */
+            door_held?: boolean | null;
+            /**
+             * Door Wizard Locked
+             * @description Whether a *wizard lock* that the party knows of locks the door. `null` on an edge that is not a door.
+             *
+             *     The party knows of the lock when a party member cast it, or when a member passed it while opening the door. A
+             *     wizard lock that the adventure wrote, or that a referee set, stays `false` until then, so the view of such a door
+             *     is the view of a locked door. A *knock* opens the door and leaves the lock, so it's still true once the door is
+             *     shut. A `PlayerView` that osrlib 2.17.0 or earlier built validates with it `null`.
+             */
+            door_wizard_locked?: boolean | null;
+            /**
              * Trap State
-             * @description The state of a room trap the party knows is on this door, with the values and meaning of
+             * @description The state of a room trap the party knows of beyond this edge, with the values and meaning of
              *     `MapFeatureView.trap_state`: `"found"` once a
              *     `Search` has found it, `"sprung"` once it has gone off, and `"removed"` once a
              *     referee's `SetTrapState` has disarmed it.
              *
-             *     Only a room trap that springs when someone opens a door of its area
-             *     (`TrapSpec.trigger` `"open"`) shows on a door, and only
-             *     on a door of the trapped area where the party has learned of the trap:
+             *     Two kinds of room trap show on an edge: a door's own trap, and a trap on the floor of the threshold the
+             *     edge leads into.
+             *
+             *     A room trap that springs when someone opens a door of its area
+             *     (`TrapSpec.trigger` `"open"`) shows on a door of the trapped area
+             *     where the party has learned of the trap:
              *
              *     - the door a `Search` found the trap through, which is the door in the
              *       `TrapEvent.direction` of the find. The edge is the
@@ -8429,10 +9016,31 @@ export interface components {
              *       area whose trap the party also knows of, where the rule below for two known traps decides.
              *
              *     A trapped area's other doors stay `null` until the party walks the area's cell beside them,
-             *     because the party can't yet know that they lead into the same area. When a door has known traps
-             *     of the areas on both of its sides, `"removed"` wins over `"sprung"`, and `"sprung"` wins over
-             *     `"found"`. The field never names or describes the area. It's `null` on every edge that isn't a
-             *     door, including an undiscovered secret door, which the view shows as a wall.
+             *     because the party can't yet know that they lead into the same area.
+             *
+             *     A room trap that springs when the party walks into its area (`trigger` `"enter"`) shows on an edge the
+             *     party can see across, which is an open side or a door that stands open, when both of these hold:
+             *
+             *     - The cell on one side is a cell of the trapped area that the party knows holds the trap: a cell where a
+             *       `Search` found the trap from the cell beside it, as the
+             *       `TrapEvent.direction` of the find states, or a cell of the area
+             *       that the party has walked.
+             *     - The cell on the other side is a cell the party has walked, outside the trapped area, such as the cell the
+             *       search was made from or a corridor the party walked.
+             *
+             *     So the edge shows the trap from each walked cell beside the trapped cell, and after a save is loaded. A shut
+             *     door shows nothing of a trap on the floor beyond it, and shows it again once it stands open. A side whose other
+             *     cell the party has only seen shows nothing, so whether a side is marked never tells the players whether that
+             *     cell belongs to the room. A side between two cells of the trapped area shows nothing either, because it's
+             *     inside the room.
+             *
+             *     When an edge has more than one known trap, it shows the one that can still hurt: `"sprung"` wins over
+             *     `"found"`, and `"found"` wins over `"removed"`. A trap that resets shows `"sprung"` and can roll again, and a
+             *     found or removed trap can't. osrlib 2.16.0 and earlier ranked `"removed"` over `"sprung"` over `"found"`.
+             *
+             *     The field never names or describes the area. It's `null` on an edge with no trap the party knows of, on a
+             *     wall, and on an undiscovered secret door, which the view shows as a wall. A `PlayerView` that osrlib 2.16.0
+             *     or earlier built validates unchanged.
              */
             trap_state?: ("found" | "sprung" | "removed") | null;
             /**
@@ -8539,6 +9147,13 @@ export interface components {
              *     catalog. A misspelled kind never matches.
              */
             kind: string;
+            /**
+             * Negate
+             * @description Whether the condition holds when no member has an active effect of `kind`, instead of when
+             *     one does.
+             * @default false
+             */
+            negate: boolean;
         };
         /**
          * EffectAttachedEvent
@@ -8743,7 +9358,8 @@ export interface components {
              *
              *     The crawl reads more params, by the effect's kind or condition, and constructing a definition raises
              *     `pydantic.ValidationError` for a value it can't use, so `load_game` refuses a
-             *     save whose ledger holds one. A whole number is checked with `int()`, as play reads it, so `"60"` and `true` pass.
+             *     save whose ledger holds one. A whole number is checked with `int()`, as play reads it, so `"60"` passes, and a
+             *     boolean is refused.
              *     A flag is read by its meaning: `true`, `1`, and `"true"` in any letter case are true, and `false`, `0`, and
              *     `"false"` in any letter case are false, and any other value is refused. The checked params:
              *
@@ -8760,6 +9376,10 @@ export interface components {
              *       a flag, and `bars_template_ids` and `bars_categories` are lists or one name as a string.
              *     - `web`: `escape_unit` is a `TimeUnit` value and `escape_dice` a dice expression.
              *     - `burning_oil_pool`: `dice` is a dice expression that can't roll below 0.
+             *
+             *     *Remove fear* reads one more flag: on an effect whose `condition` is `afraid`, `nonmagical_fear` true means the
+             *     fear isn't magical, so the cure ends it with no saving throw. A referee's
+             *     `SetMemberCondition` sets it.
              *
              *     osrlib ignores any other key, and any key of a kind the list leaves out, so you can store your own values
              *     there.
@@ -9166,6 +9786,16 @@ export interface components {
              * @description How far away the group is, in feet, when it joins.
              */
             distance_feet: number;
+            /**
+             * Monster Ids
+             * @description The ids of the group's members, the same ids as the group's
+             *     `EncounterGroupView.members` in the player view and as
+             *     `BattleStartedEvent.group_member_ids` lists for the
+             *     first groups. A client that builds a battle board from the events adds the group with these members at
+             *     `distance_feet`. It's empty on an event that osrlib 2.16.0 or earlier wrote.
+             * @default []
+             */
+            monster_ids: string[];
         };
         /**
          * EncounterGroupView
@@ -9256,6 +9886,11 @@ export interface components {
              *     `Condition` serialized values, sorted and deduplicated so
              *     the same condition on six goblins appears once. `condition_counts` says how many members have
              *     each one.
+             *
+             *     In a battle it's empty while no living member can see the group, as
+             *     `seen_by` reports, for example a group in the dark beyond
+             *     every member's infravision, because the players can't see what such a group is doing. Outside a battle the view
+             *     has no sight model, and the field lists the conditions of every living member.
              */
             visible_conditions: string[];
             /**
@@ -9264,7 +9899,8 @@ export interface components {
              *     serialized value. Its keys are the values in `visible_conditions`, in the same order.
              *
              *     When *sleep* takes 4 of 11 orcs, `count` is 11 and this is `{"asleep": 4}`, so you can show "4 of 11
-             *     orcs asleep" and tell whether a second *sleep* is worth casting.
+             *     orcs asleep" and tell whether a second *sleep* is worth casting. Like `visible_conditions`, it's empty in a
+             *     battle while no living member can see the group.
              * @default {}
              */
             condition_counts: {
@@ -9311,7 +9947,8 @@ export interface components {
              *     that hasn't fled can still be out of the chase. Its living members are held by a condition that
              *     stops it pursuing, such as sleep, paralysis, fear, turning, or a web, or all of its members are
              *     dead, or it's running after a failed morale check, with `fleeing` true. A group also stays out
-             *     when it dropped out and fell more than 120' behind before it could follow again.
+             *     when it dropped out and fell more than 120' behind before it could follow again, and while the
+             *     party runs faster than it, as it does from zombies that run at 60'.
              *
              *     The view asks the check that the next chase round runs to pick its pursuers, so after a command
              *     that ran a chase round, the flag is true for the groups that moved as pursuers in that round. A
@@ -9427,8 +10064,9 @@ export interface components {
              *     Each entry exposes only its session id and coarse status. Use an `"alive"` entry's id in
              *     `BattleDeclaration.targets` for a spell or
              *     scroll aimed at individual creatures. The spell's range, target count, and touch checks still
-             *     apply. Use a `"defeated"` entry's id there for an attack, a thrown flask, or a damage spell that
-             *     strikes a fallen creature's body. Every fallen creature can be struck, so its entry says nothing
+             *     apply. Use an `"alive"` entry's id there for an attack or a thrown flask to choose which creature it lands on,
+             *     and a `"defeated"` entry's id for an attack, a thrown flask, or a damage spell that strikes a fallen creature's
+             *     body. Every fallen creature can be struck, so its entry says nothing
              *     about whether it will get back up. The tuple defaults to empty when you parse a view written before rosters
              *     were available.
              * @default []
@@ -9461,6 +10099,21 @@ export interface components {
              * @enum {string}
              */
             status: "alive" | "defeated" | "fled";
+            /**
+             * Helpless
+             * @description True when the players can see that the creature is helpless: asleep, paralysed, or turned to stone.
+             *
+             *     These are the states in which a party member's melee blow hits without an attack roll, so a battle screen can
+             *     offer a sleeping goblin as a sure hit and an awake one as the threat. Name the creature in
+             *     `BattleDeclaration.targets` to strike it. The field is True
+             *     only in a battle, only for a living creature that isn't invisible, and only while a living member can see the
+             *     group, as `EncounterGroupView.seen_by` says. It's False for
+             *     every other creature, so it never tells the players about a creature they can't see. A creature held in a web is
+             *     entangled, not helpless, because a blow at it still rolls to hit. A view that 2.16.0 built validates with the
+             *     field False.
+             * @default false
+             */
+            helpless: boolean;
         };
         /**
          * EncounterStartedEvent
@@ -9660,6 +10313,16 @@ export interface components {
             evading: boolean;
             /** @description The `PursuitState` while a chase is on, or None. */
             pursuit?: components["schemas"]["PursuitState"] | null;
+            /**
+             * Stance Fixed
+             * @description True when the stance holds for the whole encounter, so a `Parley`
+             *     rolls no reaction and changes nothing. The session sets it from
+             *     `KeyedEncounter.stance_fixed` or
+             *     `SpawnMonsters.stance_fixed`. The player view
+             *     doesn't show it. An encounter saved by osrlib 2.17.0 or earlier has it False.
+             * @default false
+             */
+            stance_fixed: boolean;
             /**
              * Entered From
              * @description The cell the party stepped in from when a keyed encounter opened, or None.
@@ -10305,8 +10968,8 @@ export interface components {
          *     the encounter opens with them again the next time the party walks in, until every one of them
          *     is slain or driven off. The party stays where it is. To clear the area, set `resolve_area` to
          *     `true`, which marks the area resolved and forgets its monsters. The command is legal only while
-         *     an encounter is open, so you can't use it to resolve an area after its encounter has
-         *     closed.
+         *     an encounter is open. To resolve an area at any other time, send
+         *     `ResolveArea`.
          *
          *     Set `outcome` to `"parley"` when the two sides came to terms, or `"departed"` when one side
          *     left the other. It has no default.
@@ -10565,7 +11228,13 @@ export interface components {
              *     the players know nothing about looks the same whether or not it's trapped. The view lists an area
              *     only once the party has entered it, so a trap found or sprung through a door of a room the party
              *     hasn't entered shows here once the party walks in. Before then, the door shows it in
+             *     `EdgeView.trap_state`. A trap that springs on entry and
+             *     that a `Search` found on the threshold, from the cell beside the
+             *     area, shows here once the party walks in. Before then, the edge the party found it across shows it in
              *     `EdgeView.trap_state`.
+             *
+             *     A trap with `TrapSpec.resets` set shows `"sprung"` once it has gone
+             *     off, though it armed itself again and still rolls, because the party saw it spring and hasn't found it.
              */
             trap_state?: ("found" | "sprung" | "removed") | null;
         };
@@ -10760,10 +11429,14 @@ export interface components {
          *     An encounter must be open. Monsters whose stance is `attacks` or `hostile` pursue the
          *     party, if any of them can move. A group that is running itself, after a failed morale
          *     check or because its living members are all turned or afraid, doesn't pursue. A group
-         *     that stops pursuing during the chase drops out of it, and when no group is left, the
-         *     party gets away at once. The party gets away at once when no monster pursues it,
-         *     or when it runs faster than the slowest monster that pursues it. Otherwise a pursuit
-         *     starts, and each `Wait` or
+         *     that stops pursuing during the chase drops out of it. The party gets away at once when
+         *     no monster pursues it, or when it runs faster than every monster that would pursue it.
+         *     Otherwise a pursuit starts against the groups that run at least as fast as the party,
+         *     each group running at its own rate. A group whose running rate is 0, and a group the
+         *     party outruns, don't pursue. When no pursuer is left, or the party runs faster than
+         *     every pursuer left, the party gets away at the start of that round. A monster runs at
+         *     the fastest of its movement modes that works in a dungeon, so a bat runs at its flying
+         *     rate, and a swimming mode never counts. Each `Wait` or
          *     `DropItems` runs one round of it. `drop` scatters
          *     bait as the party runs: coins tempt intelligent monsters, and food tempts unintelligent
          *     ones. Once battle has started, the party can't evade. The OSE SRD allows evasion only
@@ -10865,6 +11538,14 @@ export interface components {
          *     once, the encounter ends in the same result. Otherwise a chase begins, and its
          *     rounds arrive as `PursuitEvent`s, the first in
          *     this same result.
+         *
+         *     A `ResolveBattleRound` whose formation
+         *     retreat ends the battle emits `encounter.evasion.succeeded` too, right after the
+         *     `battle.ended.fled` `BattleEndedEvent`, when
+         *     the party gets clear at once because no group pursues it or the party outruns every
+         *     group that would pursue it. A retreat that starts a chase emits no `EvasionEvent`: the session
+         *     is in `encounter` mode with a `PursuitState`,
+         *     and the chase's first round runs on the next `Wait`.
          */
         EvasionEvent: {
             /**
@@ -10931,7 +11612,7 @@ export interface components {
              *     `referee`, each is the event as logged, and an event without a local model class is the raw JSON
              *     object.
              */
-            events: ((components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"]) | components["schemas"]["JsonObject"])[];
+            events: ((components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["MirrorImageDestroyedEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"] | components["schemas"]["HitEffectDueEvent"] | components["schemas"]["HiddenStateSetEvent"] | components["schemas"]["AreaResolvedEvent"] | components["schemas"]["ParleyUnansweredEvent"]) | components["schemas"]["JsonObject"])[];
             /**
              * Messages
              * @description Human-readable English line for each entry in `events` (or the event's `code` for unrecognized
@@ -11170,13 +11851,17 @@ export interface components {
             areas: components["schemas"]["EnteredAreaView"][];
             /**
              * Features
-             * @description The features the party can currently see or has discovered.
+             * @description The features the party can currently see or has discovered. A construction trick, and a cache that the author
+             *     hid with `FeatureSpec.hidden`, are listed only once the party has found
+             *     them.
              * @default []
              */
             features: components["schemas"]["MapFeatureView"][];
             /**
              * Transitions
-             * @description The transitions on known cells, without destinations or gates.
+             * @description The transitions on known cells, without destinations or gates. A transition that the author hid with
+             *     `TransitionSpec.hidden` is listed only once the party has found it,
+             *     and until then a hidden passage's side is a wall in `edges`.
              * @default []
              */
             transitions: components["schemas"]["TransitionView"][];
@@ -11407,7 +12092,7 @@ export interface components {
              *     only handles. A referee tool can send this id. Both forms resolve against the same features,
              *     the ones the party can reach where it stands, so this id reaches and reveals nothing that a
              *     handle doesn't. A command that names a feature on another cell or level, or a construction
-             *     trick the party hasn't found, gets the same `exploration.feature.unknown` rejection as an id
+             *     trick or a hidden cache the party hasn't found, gets the same `exploration.feature.unknown` rejection as an id
              *     that no feature has. A handle always names one feature. This id names two when a cache the
              *     session generated on the same cell has the same id, like `"cache-0001"`, and the session
              *     refuses it with that rejection too.
@@ -11432,7 +12117,7 @@ export interface components {
              *     The players read a cache's description before anyone opens it, and they still read it after
              *     the party empties it. So write what the party sees from outside, like "A banded chest under
              *     the altar", and never what's inside or a trap the party hasn't found. Put the contents in the
-             *     cache's `item_ids`, `magic_item_ids`, `coins`, and `valuables`, the trap in `trap`, and
+             *     cache's `item_ids`, `magic_item_ids`, `magic_items`, `coins`, and `valuables`, the trap in `trap`, and
              *     anything else meant for the referee alone in `referee_notes`.
              *
              *     Events contain the feature's id, not its text, so look the text up here.
@@ -11477,10 +12162,20 @@ export interface components {
              * @description Magic items in the cache, by template id. Use an id from
              *     `load_magic_items()`, listed in
              *     [the magic item id index](https://mmacy.github.io/osrlib-python/reference/content-ids/magic-items/).
-             *     You can't bundle magic items in an adventure, so only built-in ids work here.
+             *     You can't bundle magic items in an adventure, so only built-in ids work here. Each item's details,
+             *     a scroll's spells included, roll when the party takes the cache. To state a scroll's spells, list the
+             *     scroll in `magic_items` instead.
              * @default []
              */
             magic_item_ids: string[];
+            /**
+             * Magic Items
+             * @description Magic items in the cache with details the author states, like the spells on a scroll. See
+             *     `MagicItemSpec`. The party takes them after the items in
+             *     `magic_item_ids`, in the order you list them. The player view never shows a cache's contents.
+             * @default []
+             */
+            magic_items: components["schemas"]["MagicItemSpec"][];
             /**
              * @description Coins in the cache, by denomination.
              * @default {
@@ -11509,6 +12204,45 @@ export interface components {
              *     `Ruleset.failed_trap_removal_springs` is off.
              */
             trap?: components["schemas"]["TrapSpec"] | null;
+            /**
+             * Hidden
+             * @description Whether the party has to find the cache before it can see or open it, such as coins under a loose flagstone or a
+             *     secret compartment in a desk. `false`, the default, is a cache the party sees as soon as it comes into view. Only a
+             *     `treasure_cache` can be hidden, and the model raises `ValueError` for any other kind.
+             *
+             *     Until the party finds a hidden cache, the player view leaves it out of
+             *     `ExploredLevelView.features` and
+             *     `PlayerView.features_here`, and
+             *     `TakeTreasure`,
+             *     `InspectTreasure`, and
+             *     `RemoveTreasureTrap` refuse it with the
+             *     `exploration.feature.unknown` rejection that a cache that doesn't exist gets. The party finds it with a
+             *     `Search` for `secret_doors` on a cell where the cache is, the search that finds a
+             *     secret door. The referee's `SetHiddenState` sets it found, or hidden
+             *     again, and a trigger can do the same, so a gnome can show the party the loose flagstone. Once found, it is an
+             *     ordinary cache. In a keyed area whose monsters remain, the cache stays hidden until it is found, and then the
+             *     monsters guard it as they guard every cache there.
+             *
+             *     The player view never shows this field. Write the cache's `description` as what the party sees once it has found
+             *     the cache.
+             * @default false
+             */
+            hidden: boolean;
+            /**
+             * Guarded
+             * @description Whether the monsters of the keyed area the cache is in guard it. With the default, `true`, once the
+             *     party has met the area's monsters, and while any of them stand, the session refuses
+             *     `RemoveTreasureTrap` on it with
+             *     `exploration.feature.guarded`. Set it `false` for treasure that isn't the monsters' to guard, such as a
+             *     cache under a flagstone the creatures never found, or an offering a friendly hermit invites the party to
+             *     take. Only a `treasure_cache` takes it, and
+             *     `validate_adventure` reports `false` on a cache that no keyed
+             *     encounter's area covers. The players see whether a cache is guarded in
+             *     `MapFeatureView.guarded`, and only while they stand by it
+             *     with the monsters they met.
+             * @default true
+             */
+            guarded: boolean;
         };
         /**
          * FieldError
@@ -11534,6 +12268,70 @@ export interface components {
             type: string;
         };
         /**
+         * FixedInitiative
+         * @description A combatant on an `InitiativeRolledEvent` whose place needs no roll.
+         *
+         *     The SRD gives some monsters a fixed place in the order. The zombie's entry says "Initiative: Always lose (no
+         *     roll).", and the pit viper's says "Always gains initiative (no roll), due to special senses." Read these from the
+         *     event's `fixed` to show who acts first or last without a die.
+         */
+        FixedInitiative: {
+            /**
+             * Key
+             * @description The combatant's key, the same key that appears in the event's `order`. In a session's battle it's a group
+             *     id.
+             */
+            key: string;
+            /**
+             * Place
+             * @description `"first"` when the combatant acts before every combatant that rolled, and `"last"` when it acts after them.
+             *     A slow combatant still acts after every combatant that isn't slow.
+             * @enum {string}
+             */
+            place: "first" | "last";
+        };
+        /**
+         * FlagAtLeastCondition
+         * @description A condition that holds when a session flag holds a whole number of at least `value`.
+         *
+         *     Use it with `IncrementFlag` to count things, like the
+         *     skeletons the party has destroyed: a trigger on each defeat adds one to a flag, and another
+         *     trigger, a gate, or a quest objective tests the count with this condition. Only a stored `int`
+         *     counts. A flag that was never written, a string, and a `bool` never satisfy it, because the
+         *     engine never treats `true` as `1`, as `flag_values_equal`
+         *     describes. `value` is at least 1, so an unwritten flag fails the condition whether you read it as
+         *     no count or as a count of 0.
+         *
+         *     With `negate=True`, the condition holds when the flag holds fewer than `value`, or holds no whole
+         *     number at all.
+         */
+        FlagAtLeastCondition: {
+            /**
+             * @description The discriminator value, `flag_at_least`. It appears in every document that
+             *     includes this condition, and you never set it yourself. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            condition_type: "flag_at_least";
+            /**
+             * Key
+             * @description The name of the flag to read, as it appears in `session.flags`.
+             */
+            key: string;
+            /**
+             * Value
+             * @description The smallest count that satisfies the condition, from 1 to 1,000,000. It has to be an
+             *     `int`: a `bool` or a string fails validation.
+             */
+            value: number;
+            /**
+             * Negate
+             * @description Whether the condition holds when the flag holds fewer than `value`, or no whole number at
+             *     all, instead of when it holds at least `value`.
+             * @default false
+             */
+            negate: boolean;
+        };
+        /**
          * FlagEqualsCondition
          * @description A condition that holds when a session flag equals `value`.
          *
@@ -11543,6 +12341,11 @@ export interface components {
          *     `flag_values_equal`, which is strict. A flag
          *     that was never written equals nothing, not even `false`, and a stored `true` doesn't
          *     match an authored `1`.
+         *
+         *     With `negate=True`, the condition holds when the flag doesn't equal `value`, and that includes
+         *     a flag that was never written. So a negated condition on `crypt.portcullis` with the value
+         *     `"raised"` holds from the start of the session until a `SetFlag`
+         *     writes `"raised"`.
          */
         FlagEqualsCondition: {
             /**
@@ -11562,6 +12365,13 @@ export interface components {
              *     the same type that the `SetFlag` for this flag writes.
              */
             value: string | number | boolean;
+            /**
+             * Negate
+             * @description Whether the condition holds when the flag doesn't equal `value`, an unwritten flag included,
+             *     instead of when it does.
+             * @default false
+             */
+            negate: boolean;
         };
         /**
          * FlagSetEvent
@@ -11648,8 +12458,9 @@ export interface components {
          *     check follows and the session records no noise. A failed attempt also alerts the
          *     area beyond the door, so its monsters can't be surprised when the party meets them
          *     there. A door that gives way counts as opened: each room trap that triggers on `open`
-         *     in the area on either side gets its 2-in-6 chance to spring, unless the party has found
-         *     it. The trap springs on the member who forced the door, or on the next member standing
+         *     in the area on either side gets its chance to spring, 2 in 6 unless the trap's
+         *     `TrapSpec.chance_in_six` says otherwise, unless the
+         *     party has found it. The trap springs on the member who forced the door, or on the next member standing
          *     if an earlier spring killed them.
          *
          *     Modes:
@@ -11663,8 +12474,13 @@ export interface components {
          *     - `session.command.member_incapacitated` - the member cannot act.
          *     - `exploration.door.no_door` - no known door on that side of the cell.
          *     - `exploration.door.already_open` - the door already stands open.
-         *     - `exploration.door.locked` - the door is locked, and forcing doesn't open a
-         *       lock. Pick it with `PickLock` first.
+         *     - `exploration.door.locked` - the door is locked, no member carries its key, and forcing doesn't open
+         *       a lock. Pick it with `PickLock` first. A *wizard lock* that no member
+         *       passes gets this code too.
+         *     - `exploration.door.held` - a *hold portal* that the party knows of holds the door, and the member isn't at
+         *       least 3 levels above its caster. A member who is breaks the hold in one round, with no roll. At a hold the
+         *       party doesn't know of, the attempt is accepted and fails as at a stuck door, after the roll a stuck door
+         *       gets, whose result it ignores.
          *     - `exploration.door.not_stuck` - the door isn't stuck. Open it with
          *       `OpenDoor`.
          *     - `exploration.door.gate_refused` - the door has an authored
@@ -11674,13 +12490,19 @@ export interface components {
          *
          *     **Events:**
          *
-         *     `ItemConsumedEvent` first when
+         *     A `DoorEvent` with code `exploration.door.unlocked` and the id of the member
+         *     who turns the key first when a member's key opens the lock (see
+         *     `DoorSpec.key_item_id`). The key turns before the attempt, so the
+         *     door stays unlocked whether or not it gives. Then
+         *     `ItemConsumedEvent` on success when
          *     the gate takes an item as a toll, then
          *     `DoorEvent` with code
          *     `exploration.door.forced` on success, which includes the gate's success text
          *     when its author wrote one, or `exploration.door.stuck` on failure. A door that
          *     gives way is followed by the trap events of each door trap's spring check, as
-         *     for `OpenDoor`.
+         *     for `OpenDoor`. A member who breaks a *hold portal* gets a `DoorEvent` with
+         *     code `exploration.door.hold_broken` instead of `exploration.door.forced`, then the trap events and the
+         *     events of the round the effort takes.
          */
         ForceDoor: {
             /**
@@ -11775,7 +12597,7 @@ export interface components {
              *     second condition on a trigger that sets a flag, and test that flag here with a
              *     `FlagEqualsCondition`.
              */
-            condition: components["schemas"]["HasItemCondition"] | components["schemas"]["FlagEqualsCondition"] | components["schemas"]["EffectActiveCondition"];
+            condition: components["schemas"]["HasItemCondition"] | components["schemas"]["FlagEqualsCondition"] | components["schemas"]["EffectActiveCondition"] | components["schemas"]["FlagAtLeastCondition"];
             /**
              * @description The authored text for both outcomes. osrlib reads two fields of a gate's block,
              *     `refusal` and `success`, and ignores the rest. With `null`, the gate has no text, and
@@ -12318,6 +13140,8 @@ export interface components {
          *     `instantiate_magic_item` rolls whatever the
          *     item's page leaves to chance, like a wand's charges, on
          *     `TREASURE_STREAM`. A mundane grant makes no draws.
+         *     To grant a spell scroll with the spells you choose, list them in `spell_ids`, and the scroll
+         *     draws none for its spells.
          *
          *     Modes:
          *
@@ -12329,6 +13153,13 @@ export interface components {
          *     - `session.command.unknown_item` - `item_id` matches no item in the session's
          *       `effective_equipment`
          *       catalog or the magic item catalog.
+         *     - `session.command.scroll_spells` - `spell_ids` can't go on the item. The `item` param
+         *       names the item and the `reason` param says why: `not_a_scroll` when the item isn't a
+         *       spell scroll, `spell_count` when the number of spells isn't the number the scroll
+         *       holds, `unknown_spell` when a spell isn't in the session's
+         *       `effective_spells` catalog,
+         *       `spell_list` when a spell is on neither the magic-user nor the cleric list, and
+         *       `mixed_lists` when the spells come from both. The session checks them in that order.
          *
          *     **Events:**
          *
@@ -12380,6 +13211,22 @@ export interface components {
              * @default 1
              */
             quantity: number;
+            /**
+             * Spell Ids
+             * @description The spells on a granted spell scroll, in the order the scroll lists them, or empty, the
+             *     default, to roll them. The OSE SRD's page on scrolls says "The referee may choose the spells or
+             *     may roll for them randomly." A spell can appear more than once. The item has to be a spell
+             *     scroll, the number of spells has to be the number it holds, and the spells have to be in the
+             *     session's spell catalog and all on the magic-user list or all on the cleric list, which makes
+             *     the scroll arcane or divine. The session refuses anything else with
+             *     `session.command.scroll_spells`, and `validate_adventure`
+             *     refuses it in a consequence or a reward. With `quantity` above 1, every scroll gets these spells.
+             *
+             *     The scroll arrives unidentified, and the player view hides its spells until it's identified,
+             *     exactly as it hides rolled ones.
+             * @default []
+             */
+            spell_ids: string[];
         };
         /**
          * GroupMovedEvent
@@ -12515,6 +13362,74 @@ export interface components {
              * @default false
              */
             consumes: boolean;
+            /**
+             * Negate
+             * @description Whether the condition holds when no member carries the item, instead of when one does.
+             *     `true` together with `consumes=True` fails validation with a pydantic `ValidationError`,
+             *     because the party can't pay a toll with an item it doesn't carry.
+             * @default false
+             */
+            negate: boolean;
+        };
+        /**
+         * HealMember
+         * @description Referee: restore a party member's hit points, for healing from a source outside the rules catalogue.
+         *
+         *     Use it for a healing spring, a blessing, or another ruling that gives back hit points. The healing goes through
+         *     `apply_healing`, as a potion's or a cure spell's does, up to the member's
+         *     maximum. A member at full hit points heals 0, and the command is still accepted.
+         *
+         *     The conditions that block healing still apply, and the session refuses the command when one would block it, so
+         *     nothing changes. A dead member can't be healed this way. Bring the member back with *raise dead* or remove the
+         *     member. A `weakened` member, such as one just raised from the dead, heals nothing from any source, and a
+         *     `diseased` member heals nothing from a `magical` source.
+         *
+         *     The players see the healing as they see any healing: a player-visible
+         *     `HealingAppliedEvent`. The events don't identify the referee as
+         *     the cause. The command draws nothing and takes no time, and it's legal in every mode, `game_over` and `victory`
+         *     included.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.unknown_member` - `character_id` matches no party member.
+         *     - `party.member.dead` - the member is dead.
+         *     - `party.heal.blocked` - a condition blocks the healing. The `reason` param is `weakened`, or `diseased` for
+         *       `magical` healing.
+         *
+         *     **Events:**
+         *
+         *     A `HealingAppliedEvent` with the hit points restored, then a
+         *     referee-visible `HitPointsReportedEvent`.
+         */
+        HealMember: {
+            /**
+             * @description Always `"heal_member"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "heal_member";
+            /**
+             * Source
+             * @description The kind of healing: `"magical"`, the default, for anything instant, or `"natural"` for rest. A `diseased`
+             *     member heals nothing from `"magical"` healing, and a cursed scroll's slow healing halves it. The value is in the
+             *     `HealingAppliedEvent`.
+             * @default magical
+             * @enum {string}
+             */
+            source: "magical" | "natural";
+            /**
+             * Character Id
+             * @description The member who heals, by `MemberView.id`.
+             */
+            character_id: string;
+            /**
+             * Amount
+             * @description The hit points to restore, from 1 to 1,000. Healing past the member's maximum stops at the maximum.
+             */
+            amount: number;
         };
         /**
          * HealingAppliedEvent
@@ -12641,6 +13556,53 @@ export interface components {
             status: string;
         };
         /**
+         * HiddenStateSetEvent
+         * @description A referee set a hidden cache or a hidden transition found, or hidden again.
+         *
+         *     Emitted by the referee's `SetHiddenState` when the state changes. It has
+         *     referee visibility, because the players didn't see the ruling happen in the game. The player view shows a thing set
+         *     found, and stops showing a thing hidden again, at once.
+         */
+        HiddenStateSetEvent: {
+            /**
+             * Code
+             * @description The message code, always `session.hidden.state_set`.
+             * @default session.hidden.state_set
+             */
+            code: string;
+            /**
+             * @description Referee visibility: the event records a referee's ruling.
+             * @default referee
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `hidden_state_set`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "hidden_state_set";
+            /**
+             * Ref
+             * @description Which hidden thing this is, as the entry it has in
+             *     `DungeonState.found_caches` or
+             *     `DungeonState.found_transitions` once found: a feature
+             *     reference such as `"crypt:1:flagstone"` for a cache, or a cell reference such as `"cell:crypt:1:2,3"` for a
+             *     transition, with the side added for a passage.
+             */
+            ref: string;
+            /**
+             * Kind
+             * @description `"treasure_cache"` for a hidden cache, or `"transition"` for a hidden transition.
+             * @enum {string}
+             */
+            kind: "treasure_cache" | "transition";
+            /**
+             * Found
+             * @description Whether the thing is found now, as the command's
+             *     `SetHiddenState.found` set it.
+             */
+            found: boolean;
+        };
+        /**
          * HideAttemptedEvent
          * @description A party member tried to hide in shadows during a battle.
          *
@@ -12724,6 +13686,66 @@ export interface components {
              * @default true
              */
             con_applies: boolean;
+        };
+        /**
+         * HitEffectDueEvent
+         * @description A monster's hit has an effect that the session doesn't apply, so the referee rules on it.
+         *
+         *     Emitted by `ResolveBattleRound` right after the
+         *     hit's `AttackRolledEvent` and its damage, once for
+         *     each such effect the attack lists, and once for each hit. A sprite's spell lists `curse`,
+         *     a rust monster's touch lists `rusting`, and a giant rat's bite lists `disease`, whose
+         *     ability is `manual`. The session applies the six kinds in the adaptations register and nothing
+         *     else, so this event tells you that a ruling is due and on whom. It draws nothing and changes
+         *     nothing.
+         *
+         *     The session emits no event for damage to a ship's hull, such as the giant squid's `1d10_hull_damage`, because a
+         *     creature has no hull. It emits no event for an effect it applies, because the save, the condition, or the
+         *     drain that follows says what happened. It emits none after a hit that killed the target or
+         *     turned it to stone.
+         */
+        HitEffectDueEvent: {
+            /**
+             * Code
+             * @description The message code, always `battle.hit_effect.due`.
+             * @default battle.hit_effect.due
+             */
+            code: string;
+            /**
+             * @description Referee visibility: the effect's tag, such as `charm`, would tell the players what the hit
+             *     does before the referee rules on it.
+             * @default referee
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `hit_effect_due`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "hit_effect_due";
+            /**
+             * Monster Id
+             * @description The entity id of the monster that hit.
+             */
+            monster_id: string;
+            /**
+             * Target Id
+             * @description The entity id of the creature the monster hit: a party member, or another monster that a
+             *     confused monster attacked.
+             */
+            target_id: string;
+            /**
+             * Attack Name
+             * @description The name of the monster's attack that hit, as the hit's `AttackRolledEvent.attack_name`
+             *     gives it, such as `"spell"`.
+             */
+            attack_name: string;
+            /**
+             * Effect
+             * @description The effect's tag from the attack's
+             *     `MonsterAttack.effects`, such as `"curse"`. The
+             *     monster's ability with the same tag, when it has one, holds the description to rule from.
+             */
+            effect: string;
         };
         /**
          * HitPointRoll
@@ -12968,6 +13990,63 @@ export interface components {
             item_id: string;
         };
         /**
+         * IncrementFlag
+         * @description Referee: add to a session flag that holds a count, like the skeletons the party has destroyed.
+         *
+         *     The session adds `by` to the flag's value and stores the sum. A flag that was never written
+         *     counts as 0, so the first increment stores `by`. Use it as a trigger's consequence to count
+         *     events one at a time, and test the count with a
+         *     `FlagAtLeastCondition`. The guide
+         *     [Gates, triggers, and quests](https://mmacy.github.io/osrlib-python/guides/gates-triggers-quests/)
+         *     shows two triggers that count the skeletons the party destroys in a crypt and react when the
+         *     count reaches eight.
+         *
+         *     The command is legal in every mode, `game_over` and `victory` included, as
+         *     `SetFlag` is.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.flag_not_a_count` - the flag holds a string or a `bool`, not a whole
+         *       number. The rejection includes the flag's key.
+         *     - `session.command.flag_count_limit` - the new count would be more than 1,000,000, the
+         *       largest count a `FlagAtLeastCondition` can test. The rejection includes the flag's
+         *       key and the limit, and the flag keeps its count.
+         *
+         *     **Events:**
+         *
+         *     `FlagSetEvent` with the key and the new count, so a
+         *     `FlagSetPattern` reacts to an increment as it does to a
+         *     `SetFlag`.
+         */
+        IncrementFlag: {
+            /**
+             * @description Always `"increment_flag"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "increment_flag";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Key
+             * @description The flag's name. The flag has to be unset or hold an `int`.
+             */
+            key: string;
+            /**
+             * By
+             * @description How much to add, from 1 to 1,000,000. It has to be an `int`: a `bool` or a string fails
+             *     validation. The default is 1.
+             * @default 1
+             */
+            by: number;
+        };
+        /**
          * InitiativeRoll
          * @description One initiative roll on an `InitiativeRolledEvent`.
          *
@@ -13052,6 +14131,15 @@ export interface components {
              * @description Every combatant's key, usually its entity id, in the order they act this round, first to last.
              */
             order: string[];
+            /**
+             * Fixed
+             * @description One `FixedInitiative` for each combatant whose place needed no roll, in
+             *     the order `roll_initiative` received them. Such a combatant has no entry in `entries`, and its side's roll, if
+             *     the side rolled, doesn't move it. Empty when everyone rolled, and in an event recorded by osrlib 2.17.0 or
+             *     earlier.
+             * @default []
+             */
+            fixed: components["schemas"]["FixedInitiative"][];
         };
         /**
          * InspectTreasure
@@ -13080,8 +14168,11 @@ export interface components {
          *       member can act.
          *     - `session.command.member_incapacitated` - the member cannot act.
          *     - `exploration.feature.unknown` - `feature_id` is malformed, stale, ambiguous,
-         *       or matches no available treasure cache on this cell. A cache in a keyed area
-         *       whose monsters remain isn't available: they guard it until the area is resolved.
+         *       or matches no available treasure cache on this cell.
+         *     - `exploration.feature.guarded` - the monsters the party has met in the cache's keyed area
+         *       are standing there, and they guard the cache, whatever their stance. A cache in a room whose
+         *       monsters the party hasn't met isn't guarded, and an author can free one with
+         *       `FeatureSpec.guarded`.
          *     - `exploration.action.requires_light` - the party has no light. Infravision
          *       isn't enough to inspect a cache.
          *     - `exploration.search.already_tried` - this member already inspected
@@ -14066,7 +15157,9 @@ export interface components {
             coins_gp_value: number;
             /**
              * @description The same coins by denomination, so a client can show the exact amount, and every
-             *     coin of a small amount that `coins_gp_value` rounds down to zero.
+             *     coin of a small amount that `coins_gp_value` rounds down to zero. For a
+             *     `RemoveCoins` by `value_cp`, these are the coins that left the purse,
+             *     before the change in `change` came back.
              * @default {
              *       "pp": 0,
              *       "gp": 0,
@@ -14076,6 +15169,21 @@ export interface components {
              *     }
              */
             coins: components["schemas"]["Coins"];
+            /**
+             * @description The change that came back into the purse, by denomination, for a
+             *     `RemoveCoins` by `value_cp`. The member paid the value of `coins` less the
+             *     value of `change`, so a payment of 5 sp from a purse of gold has 1 gp in `coins` and 1 ep here. It's empty for a
+             *     removal of items, for a removal of named coins, for a payment that needed no change, and on an event that
+             *     osrlib 2.16.0 or earlier wrote.
+             * @default {
+             *       "pp": 0,
+             *       "gp": 0,
+             *       "ep": 0,
+             *       "sp": 0,
+             *       "cp": 0
+             *     }
+             */
+            change: components["schemas"]["Coins"];
             /**
              * Item Names
              * @description What to call one of each item in `item_ids`, keyed by the same id, such as
@@ -14260,6 +15368,13 @@ export interface components {
              * @description Where the clock stood when the entry was appended, in rounds since the session began.
              */
             rounds: number;
+            /**
+             * Speaker
+             * @description Who speaks the line, such as `"Sister Halda"`, or `null`. A quest's line has the speaker of the quest's or the
+             *     objective's narrative block, and a trigger's line has the trigger's. The players read it beside the text. It's also
+             *     `null` on an entry loaded from a save written before the field existed.
+             */
+            speaker?: string | null;
         };
         /**
          * JournalEntryAddedEvent
@@ -14304,6 +15419,15 @@ export interface components {
              *     journal entry has the same number.
              */
             rounds: number;
+            /**
+             * Speaker
+             * @description Who speaks the line, such as `"Sister Halda"`, or `null`. It's the command's `speaker`, which the
+             *     `Interpreter` fills from the speaker of the trigger's
+             *     `NarrativeBlock`, and the stored journal entry has the same value. The
+             *     players read it beside the line. It's also `null` on an event loaded from a save written before the field
+             *     existed.
+             */
+            speaker?: string | null;
         };
         /** @description A JSON object with string keys. */
         JsonObject: {
@@ -14325,11 +15449,12 @@ export interface components {
          *     the party walks in, the encounter opens with them: the same monsters, wounded as the party left them
          *     but healed 1d3 hit points for each full day since, with the treasure they carry. The count, the hit
          *     points, and the carried treasure are rolled once. A party that evades or escapes a chase goes back to
-         *     the cell it stepped in from, outside the area. While any of the area's monsters remain, they guard
-         *     every treasure cache in the area, and the session refuses
+         *     the cell it stepped in from, outside the area. Once the party has met the area's monsters, and while
+         *     any of them stand there, they guard every treasure cache in the area, and the session refuses
          *     `TakeTreasure`,
          *     `InspectTreasure`, and
-         *     `RemoveTreasureTrap` on them, whatever the monsters' stance.
+         *     `RemoveTreasureTrap` on them with
+         *     `exploration.feature.guarded`, whatever the monsters' stance.
          *     When every one of the area's monsters is slain or routed, the area is clear, and no monsters spawn when
          *     the party enters it again. A referee's `EndEncounter` with
          *     `resolve_area=True` clears it too.
@@ -14365,16 +15490,84 @@ export interface components {
             stance?: components["schemas"]["ReactionResult"] | null;
             /**
              * Hoard
-             * @description Whether the monsters have their lair treasure. With the default, `true`, the session rolls the
-             *     treasure types in each monster's `treasure` the first time the monsters spawn. It puts the result
-             *     on the first cell of the area as a `GeneratedCache`. If the
-             *     party leaves and comes back before the area is clear, it meets the same monsters, and the session
-             *     doesn't roll the hoard again. Set it `false` for a monster room with no treasure. Stocking a
-             *     dungeon by the B/X rules often produces such a room, because only some monster rooms get treasure
-             *     on the stocking roll.
+             * @description Whether the monsters have their lair treasure. With the default, `true`, the session rolls the lair treasure
+             *     types in each monster's `treasure` (A to O) the first time the monsters spawn. It puts the result on the first
+             *     cell of the area as a `GeneratedCache`. If the party leaves and comes
+             *     back before the area is clear, it meets the same monsters, and the session doesn't roll the hoard again. Set it
+             *     `false` for a lair with no hoard. Stocking a dungeon by the B/X rules often produces such a room, because only
+             *     some monster rooms get treasure on the stocking roll. It covers the lair hoard only: the treasure each monster
+             *     carries is `carried_treasure`'s. The hoard is rolled only when the monsters first spawn, so an area that a
+             *     `ResolveArea` clears before the party meets them has no lair hoard. Put a
+             *     `treasure_cache` feature in the area for treasure that stays behind. The players see the hoard only as a cache,
+             *     once the area is resolved.
              * @default true
              */
             hoard: boolean;
+            /**
+             * Carried Treasure
+             * @description Whether the monsters carry the treasure their treasure types give individuals (P to T) and
+             *     groups (U and V). With the default, `true`, the session rolls it when the monsters spawn, and slain
+             *     monsters drop it. Set it `false` when you list the room's treasure yourself, such as in a
+             *     `treasure_cache` feature, so the bodies carry nothing and the spawn draws nothing for it on the
+             *     treasure stream. The players never see this field. They see only what the slain drop.
+             * @default true
+             */
+            carried_treasure: boolean;
+            /**
+             * Requires
+             * @description A condition that has to hold for the monsters to be in the area, or `null`, the default, for
+             *     monsters that are always there. The session reads it each time the party enters the area, with
+             *     `condition_holds`, as a gate reads its condition, and the answer
+             *     holds until the party leaves the area, so a condition that changes while the party stands there
+             *     changes nothing it can see. The read comes before the area's entry triggers fire, so a flag that a
+             *     trigger on the area's own entry sets counts from the next entry. A party that a referee's
+             *     `PlaceParty` puts in the area, or that an evasion moves back into it,
+             *     hasn't entered it by a step: the monsters it has met there count as home until its first step inside
+             *     reads the condition. A listen at the door of a room the party isn't in reads it as it stands. When it
+             *     holds, the monsters are home: the first time they spawn, and after that the survivors come back. When
+             *     it doesn't, nobody is home: nothing spawns, no encounter opens, no dice are rolled, and the area's
+             *     treasure caches aren't guarded, though the lair hoard stays out of reach until the area is resolved.
+             *     A condition that fails doesn't resolve the area, so the party meets the monsters if it holds on a
+             *     later entry. Use it for monsters that leave once the party has done a deed elsewhere, or that are
+             *     there only while a flag says so. To send the monsters away for good, resolve the area with a
+             *     `ResolveArea` from a trigger. A `has_item` condition can't
+             *     consume its item, because nothing is attempted, so `consumes=True` fails validation. The players
+             *     never see this field: they see the monsters, or an empty room.
+             */
+            requires?: (components["schemas"]["HasItemCondition"] | components["schemas"]["FlagEqualsCondition"] | components["schemas"]["EffectActiveCondition"] | components["schemas"]["FlagAtLeastCondition"]) | null;
+            /**
+             * Party Aware
+             * @description Whether the party already knows the monsters are there when it walks in, so the party can't be
+             *     surprised. With it `true`, the session rolls no surprise for the party, so an encounter that sets it
+             *     makes one fewer draw. Set it when the key says the creature is in plain sight, asleep, chained, or
+             *     expecting visitors, and the players should get their decision before a fight. A successful listen at
+             *     the room's door has the same effect for one meeting. The players see that the party wasn't surprised,
+             *     as they see any surprise result.
+             * @default false
+             */
+            party_aware: boolean;
+            /**
+             * Stance Fixed
+             * @description Whether `stance` holds for the whole encounter. It requires `stance`. With it `true`, a
+             *     `Parley` is accepted and takes its round, but the session rolls no
+             *     reaction, the stance doesn't change, and a
+             *     `ParleyUnansweredEvent` says the monsters don't respond.
+             *     Set it for mindless guardians, or for monsters that can't be talked round. The stance holds on every
+             *     visit, because each meeting takes it from this encounter. The players learn it only by parleying: no
+             *     rejection and no view field shows it beforehand.
+             * @default false
+             */
+            stance_fixed: boolean;
+            /**
+             * Distance Feet
+             * @description How far away the monsters are when the encounter opens, in feet, or `null`, the default, to roll
+             *     it. A rolled distance is 2d6 × 10 feet, capped at the area's extent from the party's cell: the farthest
+             *     cell of the area, at least 10 feet. Set it when the key says where the monsters stand, such as a
+             *     guard at the door (`10`) or a shaman at the far end of a hall. Then the session rolls nothing for the
+             *     distance and doesn't cap it. It's from 0 to 120, the longest distance the SRD's 2d6 × 10 feet can
+             *     roll. The players see the distance, as they see any encounter's.
+             */
+            distance_feet?: number | null;
         };
         /**
          * KeyedGroupState
@@ -14457,6 +15650,17 @@ export interface components {
              *     `stock_area` when it rolls a room for you.
              */
             count_fixed?: number | null;
+            /**
+             * Hit Points
+             * @description Each monster's hit points, one value for each monster in spawn order, like `(3, 5, 5, 7)` for
+             *     "4 goblins: 3, 5, 5, 7 hp", or `null`, the default, to roll them from the template's Hit Dice. Set
+             *     `count_fixed` to the number of values. A value is from 1 to 999. It can be more than the Hit Dice
+             *     could roll, because a printed adventure sometimes gives a monster more, such as a chieftain among
+             *     common goblins, and the session takes the printed number. Each value is the monster's maximum hit
+             *     points too. The session draws nothing for a line's hit points. The players never see this field:
+             *     they see the monsters' wounds as the other views show them.
+             */
+            hit_points?: number[] | null;
         };
         /**
          * Language
@@ -14641,8 +15845,10 @@ export interface components {
          * LevelEnteredPattern
          * @description A pattern that matches the party arriving on a dungeon level.
          *
-         *     It matches however the party got there, by a stair from another level or by entering
-         *     the dungeon from town. When one move enters both a dungeon and a level, the engine
+         *     It matches however the party got there, by a stair from another level, by entering
+         *     the dungeon from town, or by a referee's placement from another level or from outside the
+         *     dungeon. A placement on the level the party is already on doesn't match. When one move
+         *     enters both a dungeon and a level, the engine
          *     reports only the dungeon entry, and this pattern matches that report too.
          */
         LevelEnteredPattern: {
@@ -15133,7 +16339,10 @@ export interface components {
          *       an area, and so does a `MoveParty` step into a different area.
          *     - `TravelToTown` reports a town entry.
          *     - `PlaceParty`, when a referee puts the party
-         *       somewhere, reports a dungeon entry or a town entry.
+         *       somewhere, reports a dungeon entry when the party comes from town or another dungeon, a
+         *       level entry when it comes from another level of the same dungeon, and a town entry when it
+         *       comes from a dungeon. It also reports an area entry when it puts the party in an area the
+         *       party wasn't in.
          *
          *     Which fields are filled depends on the scale, because an area id is unique only
          *     within its level. An area entry has the area, its level number, and its dungeon. A
@@ -15175,7 +16384,7 @@ export interface components {
             /**
              * Display Name
              * @description The authored name of the town or the dungeon, to show the player: the town's
-             *     `TownSpec.name` on a town entry, like `"Threshold"`, and
+             *     `TownSpec.name` on a town entry, like `"Startingdale"`, and
              *     the dungeon's `DungeonSpec.name` on a level or dungeon
              *     entry, like `"The Old Crypt"`, without the spaces at either end. The player view shows the same names, in
              *     `PlayerView.town_name` and
@@ -15399,6 +16608,10 @@ export interface components {
          *     higher-level caster gets a roll to survive, with a better chance the
          *     wider the gap in levels, so one dispel can end some effects and leave others. Each effect that ended also has
          *     an `EffectReleasedEvent`, before this event.
+         *
+         *     The ids are those of effects in the `EffectsLedger`. A crawl session keeps a
+         *     *hold portal* and a *wizard lock* in a door's state, not in the ledger, so they have no id here, and a dispel that
+         *     ends one reports it in a door event after this one.
          */
         MagicDispelledEvent: {
             /**
@@ -15581,7 +16794,8 @@ export interface components {
          *     Constructing an instance raises `pydantic.ValidationError` when play couldn't use it, so `model_validate` refuses
          *     a character, a party, or a save that contains one. It refuses an instance whose `template_id` isn't in
          *     `load_magic_items`, whose `base_item_id` isn't empty and isn't in
-         *     `load_equipment`, or whose `state` has a `drains_remaining` that `int()` can't read,
+         *     `load_equipment`, or whose `state` has a `drains_remaining` that's a boolean or
+         *     that `int()` can't read,
          *     as a hit with an energy-drain sword reads it.
          */
         MagicItemInstance: {
@@ -15655,6 +16869,41 @@ export interface components {
             state: {
                 [key: string]: number | string | boolean | (number | string)[];
             };
+        };
+        /**
+         * MagicItemSpec
+         * @description One magic item placed in a treasure cache, with the details the author states for it.
+         *
+         *     Put these in a cache's `FeatureSpec.magic_items` when
+         *     the adventure says what an item holds, like a printed module's "a scroll of *sleep* and *light*". The OSE
+         *     SRD's page on scrolls says "The referee may choose the spells or may roll for them randomly." A scroll
+         *     with `spell_ids` takes those spells and draws none of its own. Every other detail of the item, and the
+         *     spells of a scroll without `spell_ids`, rolls when the party takes the cache, as for an id in
+         *     `FeatureSpec.magic_item_ids`.
+         *
+         *     The item arrives unidentified, and the player view hides a stated scroll's spells until the scroll is
+         *     identified, exactly as it hides rolled ones.
+         */
+        MagicItemSpec: {
+            /**
+             * Template Id
+             * @description The magic item, by an id from `load_magic_items()`, listed in
+             *     [the magic item id index](https://mmacy.github.io/osrlib-python/reference/content-ids/magic-items/).
+             */
+            template_id: string;
+            /**
+             * Spell Ids
+             * @description The spells on a spell scroll, in the order the scroll lists them, or empty to roll them. A spell can
+             *     appear more than once. `validate_adventure` and
+             *     `GameSession.new` refuse the document with
+             *     `ContentValidationError` unless the item is a spell scroll, the
+             *     number of spells is the number the scroll holds, every id is in the session's spell catalog (the built-in
+             *     spells and the adventure's bundled ones), and all the spells are on one spell list, the magic-user or the
+             *     cleric list. That list makes the scroll an arcane or a divine scroll. The player view shows the spells only
+             *     after the scroll is identified.
+             * @default []
+             */
+            spell_ids: string[];
         };
         /**
          * MagicItemSummary
@@ -15955,10 +17204,10 @@ export interface components {
          *     - `caster`: the caster alone, as *read magic* and *commune* do. Send no targets.
          *     - `creature`: a creature, as *remove curse* and *know alignment* do. Offer the creatures the party can act on,
          *       the caster included, and send the chosen ids in `targets` so the referee sees who the caster named.
-         *     - `object_or_place`: a thing or a place, such as a door for *knock* or a patch of ground for *wall of stone*.
-         *       The session can name a place by a cell reference in the form that
-         *       `cell_ref` builds, and nothing smaller, so offer cells, or no target and a
-         *       note for the referee.
+         *     - `object_or_place`: a thing or a place, such as a patch of ground for *wall of stone*. The session can name a
+         *       place by a cell reference in the form that `cell_ref` builds, or a door by a
+         *       door reference in the form that `door_ref` builds, so offer those, or no
+         *       target and a note for the referee.
          *
          *     The values stay fixed within a `schema_version`, the version stamp of the saved format.
          * @enum {string}
@@ -16035,6 +17284,24 @@ export interface components {
              * @default false
              */
             emptied: boolean;
+            /**
+             * Guarded
+             * @description True for a cache on the party's cell that the monsters the party has met in the area are guarding.
+             *
+             *     `TakeTreasure`,
+             *     `InspectTreasure`, and
+             *     `RemoveTreasureTrap` refuse it with
+             *     `exploration.feature.guarded`, and its rejection maps give that code to every thief who could otherwise try.
+             *     Show it as out of reach while the monsters stand there, such as "the kobolds are in the way". It's set only
+             *     on a cache whose `id` is in `PlayerView.features_here`, while
+             *     the session is exploring. It's false in a room whose monsters the party hasn't met, so it never tells the
+             *     players that an unmet room holds monsters. A cache becomes free when the area's last monster is slain or
+             *     routed or a referee resolves the area, and an author can free a cache with
+             *     `FeatureSpec.guarded`. A `PlayerView` that osrlib 2.17.0 or earlier
+             *     built validates with it false.
+             * @default false
+             */
+            guarded: boolean;
             /**
              * Inspect Rejections
              * @description Why the session would refuse an `InspectTreasure` of this cache now,
@@ -16162,6 +17429,24 @@ export interface components {
              *     nothing to say. An empty string fails validation.
              */
             narrative?: string | null;
+            /**
+             * Speaker
+             * @description Who the firing's text is attributed to, such as `"the bronze sentinel"`, or `null` for no
+             *     one. The `Interpreter` copies the trigger's
+             *     `NarrativeBlock.speaker` here, and the
+             *     `TriggerFiredEvent` includes it. An empty string fails
+             *     validation.
+             */
+            speaker?: string | null;
+            /**
+             * Name
+             * @description The referee's label for the trigger, or `null`. The
+             *     `Interpreter` copies the trigger's
+             *     `TriggerSpec.name` here, and the referee-only
+             *     `TriggerFiredEvent` includes it. An empty string fails
+             *     validation.
+             */
+            name?: string | null;
         };
         /**
          * Material
@@ -17174,6 +18459,48 @@ export interface components {
             storage: components["schemas"]["Storage"];
         };
         /**
+         * MirrorImageDestroyedEvent
+         * @description An attack struck one of a creature's mirror images, and the image vanished.
+         *
+         *     `pop_mirror_image` reports this for each attack on a creature under
+         *     *mirror image*, in place of the attack's roll, and the referee's
+         *     `EffectTickedEvent` follows it. The OSE SRD's Mirror Image page says
+         *     "Attacks on the caster: Destroy one of the mirror images (even if the attack misses)", so the attack does nothing
+         *     else. The page says the images "look and behave exactly as the caster" and doesn't say that anyone can count them,
+         *     so the event doesn't say how many images remain.
+         *
+         *     In a battle, every attack that meets an image reports it: a member's weapon blow, shot, thrown flask, staff's
+         *     strike, or touch spell, a confused combatant's blow, and a monster's or an NPC adventurer's attack on a member.
+         */
+        MirrorImageDestroyedEvent: {
+            /**
+             * Code
+             * @description Fixed at `effects.mirror_image.destroyed`.
+             * @default effects.mirror_image.destroyed
+             */
+            code: string;
+            /**
+             * @description Player visibility: the attackers see the image they struck vanish.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The fixed string that identifies this event class in a serialized event. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "mirror_image_destroyed";
+            /**
+             * Target Id
+             * @description The entity id of the creature whose image the attack destroyed.
+             */
+            target_id: string;
+            /**
+             * Attacker Id
+             * @description The entity id of the attacker, or `null` when the caller of `pop_mirror_image` named none.
+             */
+            attacker_id?: string | null;
+        };
+        /**
          * MissileRanges
          * @description A missile weapon's three range bands, near to far.
          *
@@ -17193,6 +18520,31 @@ export interface components {
             medium: components["schemas"]["RangeBand"];
             /** @description The farthest band, worth −1 to hit, and the limit of the weapon's range. */
             long: components["schemas"]["RangeBand"];
+        };
+        /**
+         * MissileSupply
+         * @description How many missiles a monster carries for an attack, and how many it regains each day.
+         *
+         *     Read it from `MonsterAttack.supply`. The manticore's entry in the
+         *     OSE SRD says "24 in total; 2 regrow each day", so its tail spike has a total of 24 and regrows 2 a day. Each
+         *     missile the monster throws or shoots in battle spends one, as
+         *     `MonsterInstance.missiles_spent` counts. Frozen.
+         */
+        MissileSupply: {
+            /**
+             * Total
+             * @description How many missiles the monster has when it's spawned, and the most it can have, from 1 to 1,000.
+             */
+            total: number;
+            /**
+             * Regrows Per Day
+             * @description How many spent missiles the monster regains each time the session's clock starts a new day, from 0 to 1,000.
+             *
+             *     The day turns over when `GameClock.days` goes up, every 8,640 rounds, the
+             *     same moment at which the party eats a day's rations.
+             * @default 0
+             */
+            regrows_per_day: number;
         };
         /**
          * ModifierSpec
@@ -17294,10 +18646,19 @@ export interface components {
              *     - `"paralysis"`, `"poison"`, `"disease"`, `"petrification"`, and `"blindness"`, when a
              *       monster's attack hits.
              *     - `"averting_eyes"`, for the bonus a gazer gets against a creature that averts its eyes.
+             *     - `"attack_penalty"`, whose `attack_bonus` param is added to every attack roll the monster makes, melee and
+             *       thrown, such as the cyclops's -2 for "limited depth perception".
              *     - `"hate_the_sun"`, for the −1 to an orc's or a goblin's attack rolls on a level lit by daylight, or in the
              *       light of the cleric's *continual light*.
              *     - `"surprise"`, when its `params` have `meets_gaze`. Every character the monster surprises
              *       is then affected by its gaze, as with a basilisk.
+             *     - `"initiative"`, at the start of each round. `place` gives the group a place in the order that
+             *       needs no roll, `"first"` before the party or `"last"` after it, as the zombie's "Always lose
+             *       (no roll)." does, and `first_attack_place` gives it one in every round until the group has
+             *       attacked, as the giant shrew's does. `modifier`, and `second_attack_modifier` in the round
+             *       after the first round in which the group attacked, change the group's roll only under the
+             *       `individual_initiative` ruleset flag, because the SRD's Combat page gives monsters an
+             *       initiative modifier only under that optional rule.
              *     - `attacks_others` in the `params` of a `"paralysis"` ability, as the ghoul's and the thoul's
              *       have. The default action policy then has the monster pass over every paralysed member,
              *       whoever paralysed them, while a target that's neither paralysed nor turned to stone is in
@@ -17331,7 +18692,8 @@ export interface components {
              *
              *     Constructing the ability raises `pydantic.ValidationError` when a param that play reads has a value play can't
              *     use, so `model_validate` refuses an adventure, a content pack, or a save that contains such a monster. A whole
-             *     number is checked with `int()`, as play reads it, so `"90"` and `true` pass. A flag is read by its meaning:
+             *     number is checked with `int()`, as play reads it, so `"90"` passes, and a boolean is refused. A flag is read by
+             *     its meaning:
              *     `true`, `1`, and `"true"` in any letter case are true, `false`, `0`, and `"false"` in any letter case are false,
              *     and any other value is refused. The checked params, by tag:
              *
@@ -17356,6 +18718,10 @@ export interface components {
              *       again in the Nth round after the round it died in. It gets back up with 1 hit point at the end of the round
              *       before, so a roll of 1 has it up at the end of the round it died in.
              *     - `surprise`: `meets_gaze` is a flag, unless the ability is `manual`, which a battle never reads.
+             *     - `attack_penalty`: `attack_bonus` is a whole number from -20 to 20, unless the ability is `manual`, which a
+             *       battle never reads.
+             *     - `initiative`, unless the ability is `manual`: `place` and `first_attack_place` are `"first"` or `"last"`, and
+             *       `modifier` and `second_attack_modifier` are whole numbers.
              *
              *     A hit with a `paralysis`, `poison`, `disease`, or `energy_drain` effect uses the first ability with that tag that
              *     isn't `manual` and whose `vector` is `"touch"` or absent, and a battle reads no other ability with those tags.
@@ -17434,6 +18800,50 @@ export interface components {
              * @default []
              */
             effects: string[];
+            /**
+             * Range Feet
+             * @description How far the attack reaches, in feet, for an attack the monster throws, shoots, or spits, or `null` for one
+             *     that strikes only in melee.
+             *
+             *     The OSE SRD gives a monster's missile attack one limit, not the short, medium, and long bands of a missile weapon,
+             *     so the attack is possible up to this distance and takes no range bonus or penalty. Beyond it, the attack isn't
+             *     possible. In the built-in catalog it's set from the monster's entry: 200 for the cloud, fire, and frost giants'
+             *     boulders ("Boulder throwing: Up to 200'"), 300 for the stone giant's, 200 for the cyclops's rock, 180 for the
+             *     manticore's tail spikes, 6 for the spitting cobra's spit, and 10 for the cave locust's spit. The white ape's
+             *     thrown rock has none, because its entry gives no range. The player view never shows it.
+             */
+            range_feet?: number | null;
+            /**
+             * Small Missile
+             * @description True when the attack is a small missile, which *protection from normal missiles* blocks.
+             *
+             *     The OSE SRD's spell protects against "small, non-magical missiles (e.g. no protection is granted against hurled
+             *     boulders or enchanted missiles)". In the built-in catalog only the manticore's tail spikes are small missiles. A
+             *     boulder or a rock isn't, and neither is a spit. It needs a `range_feet`.
+             * @default false
+             */
+            small_missile: boolean;
+            /**
+             * Target Ac
+             * @description The descending armour class the attack is rolled against whatever the target wears, from -10 to 9, or `null`
+             *     to roll against the target's own. The ascending value is 19 less this, as for every armour class in osrlib.
+             *
+             *     The OSE SRD's cave locust page says of its spit "Target treated as AC 9 [10]", so the spit has 9. The value
+             *     takes the place of everything that sets or improves the target's armour class: armour, a shield, a *shield*
+             *     spell, a ring of protection's aura, and the like. What changes the attack roll itself still applies, such as
+             *     cover the referee passes as a situational modifier, the +2 against a retreating target, or *bless*, because the
+             *     page sets the armour class and says nothing of the roll. The player view never shows it.
+             */
+            target_ac?: number | null;
+            /**
+             * @description How many of these missiles the monster carries, or `null` when the supply has no limit, as for a boulder.
+             *
+             *     In the built-in catalog only the manticore's tail spikes have one (see
+             *     `MissileSupply`). A battle spends one for each spike the monster throws,
+             *     and a monster with none left doesn't use the routine. It needs a `range_feet`, and a template can give a supply
+             *     to one attack at most. The player view never shows it.
+             */
+            supply?: components["schemas"]["MissileSupply"] | null;
         };
         /**
          * MonsterDefeatedEvent
@@ -17522,7 +18932,10 @@ export interface components {
          * MonsterDefeatedPattern
          * @description A pattern that matches a monster of `template_id` being slain or routed.
          *
-         *     Slain and routed both count as defeated, and the pattern matches either one. The engine
+         *     Slain and routed both count as defeated, and with `outcome=None`, the default, the pattern
+         *     matches either one. A monster that fled the battle, and an undead monster a cleric turned,
+         *     counts as routed. Set `outcome="slain"` for a reward that the party earns only by killing the
+         *     monster. The engine
          *     reports each defeat with a
          *     `MonsterDefeatedEvent` when the encounter
          *     closes, not when the monster falls. A trigger on a boss therefore fires after the
@@ -17543,6 +18956,13 @@ export interface components {
              *     so every monster of that kind matches.
              */
             template_id: string;
+            /**
+             * Outcome
+             * @description The defeat to match, as the `outcome` of the
+             *     `MonsterDefeatedEvent`: `"slain"`, `"routed"`, or
+             *     `null` for either.
+             */
+            outcome?: ("slain" | "routed") | null;
         };
         /**
          * MonsterEncounterEntry
@@ -17867,10 +19287,41 @@ export interface components {
              *
              *     `resolve_breath` adds 1 each time when the breath has a
              *     daily limit. The limit is the `uses_per_day` param of the template's `breath_weapon` ability,
-             *     which is 3 for a dragon. A breath weapon with no `uses_per_day` has no daily limit.
+             *     which is 3 for a dragon. A breath weapon with no `uses_per_day` has no daily limit. A battle sets it back to 0
+             *     when the monster's group acts on a day after `breath_day`.
              * @default 0
              */
             breath_uses_today: number;
+            /**
+             * Breath Day
+             * @description The day of the session's clock, as `GameClock.days` counts it, on which
+             *     `breath_uses_today` was counted, or `null` when it hasn't breathed since osrlib had the field.
+             *
+             *     A battle sets it each time the monster uses a breath weapon with a daily limit. When the monster's group comes
+             *     to act on a later day, the battle sets `breath_uses_today` back to 0, so a dragon breathes three times a day
+             *     rather than three times in all. A monster from a save made before osrlib had the field, with breaths spent,
+             *     counts them as spent on the day the battle first sees it, so it keeps them until the next day starts.
+             */
+            breath_day?: number | null;
+            /**
+             * Missiles Spent
+             * @description How many missiles of its template's supply it had spent on `missiles_day`, for a monster whose attack has a
+             *     `MonsterAttack.supply`, such as the manticore's tail spikes. 0 for
+             *     every other monster.
+             *
+             *     A battle adds 1 for each missile the monster throws or shoots. Each day the session's clock starts after
+             *     `missiles_day` gives back the supply's `regrows_per_day`, so the monster has `total` less what it spent and hasn't
+             *     regrown. A save from before osrlib had the field loads with nothing spent.
+             * @default 0
+             */
+            missiles_spent: number;
+            /**
+             * Missiles Day
+             * @description The day of the session's clock, as `GameClock.days` counts it, on which
+             *     `missiles_spent` was last counted. A battle sets it when the monster throws or shoots.
+             * @default 0
+             */
+            missiles_day: number;
             /**
              * Drained Hd
              * @description How many Hit Dice have been drained from it, which `drain_monster_hd`
@@ -18247,6 +19698,22 @@ export interface components {
              */
             intelligent?: boolean | null;
             /**
+             * Always Attacks
+             * @description Whether the creature attacks whenever it meets the party, as its SRD page states.
+             *
+             *     The session reads it where it would otherwise roll a reaction. An encounter whose monsters all always attack
+             *     rolls no reaction and takes the stance `attacks`, so the battle opens at once, with the usual free round for a
+             *     side that surprised the other. A keyed encounter's own `stance` wins over it. The built-in templates set it
+             *     where the SRD page says the creature attacks on sight with no condition a party can change: the zombie's
+             *     "Guardians: Always attack on sight." and the minotaur's "Attack same size or smaller creatures on sight.",
+             *     since every party member is a minotaur's size or smaller, which is osrlib's reading. A page that says
+             *     "normally", "usually", or "almost always", that names one foe, or whose condition the party controls, such as
+             *     the giant crab's "Attack any moving creature", leaves it `false`. Set it on a template you write for a creature
+             *     that can't be reasoned with. The players see the stance and the battle, and nothing else.
+             * @default false
+             */
+            always_attacks: boolean;
+            /**
              * Overrides Applied
              * @description The field paths, like `"categories"`, that a correction changed when this template was compiled from the SRD.
              *
@@ -18427,7 +19894,13 @@ export interface components {
          *
          *     The functions in `osrlib.core` never apply these, because deciding whether the situation holds
          *     is the referee's call. In a game session's battle, the `osrlib.crawl` package
-         *     uses an alternate whose `condition` mentions fire once the group has taken fire damage. Frozen.
+         *     applies three kinds, from state the battle holds. It uses an alternate whose `condition` mentions fire
+         *     once the group has taken fire damage. It uses one whose `condition` is `"in melee"`, the driver
+         *     ant's, once one of the group's monsters has made a melee attack in the battle, once a party member
+         *     has made a melee attack on one of them, or while the group stands within 5' of a living member. It
+         *     uses one whose `condition` is `"in larger packs"`, the wolf's, while the monster side's members with
+         *     the template numbered 4 or more at the start and at least half of them are neither dead nor fled.
+         *     It applies no other alternate. Frozen.
          */
         MoraleAlternate: {
             /**
@@ -18557,7 +20030,8 @@ export interface components {
          *     - `exploration.move.cannot_move` - the party cannot move: it is overloaded,
          *       or a living member is unable to walk.
          *     - `exploration.move.blocked` - a wall, a closed door, an undiscovered secret
-         *       door, or the edge of the map is on that side, and no passage stands there.
+         *       door, or the edge of the map is on that side, and no passage stands there, or only a hidden
+         *       passage that the party hasn't found.
          *     - `exploration.transition.gate_refused` - the move would cross a passage
          *       whose authored condition (`GateSpec`) the
          *       party doesn't meet. The rejection includes the gate's authored refusal text.
@@ -18625,7 +20099,7 @@ export interface components {
              *     To change facing without moving, use `TurnParty`. A
              *     direction with a wall, a closed door, an undiscovered secret door, or the edge of the map
              *     on that side of the party's cell gets the refusal `exploration.move.blocked`, unless a
-             *     passage stands on that side. Read
+             *     passage stands on that side that isn't a hidden one the party hasn't found. Read
              *     `ExploredLevelView.edges` to find which sides
              *     of the cell the party can leave by.
              */
@@ -18638,6 +20112,12 @@ export interface components {
          *     Read them from `MonsterTemplate.movement`. The
          *     first is the rate the stat block prints first, which is the creature's main way of moving.
          *     Later ones are its other ways of moving, and you pick the one the situation calls for. Frozen.
+         *
+         *     In an encounter, a battle, and a chase, the session moves a monster in the fastest of its modes
+         *     that works in a dungeon: the mode with no descriptor, and a mode whose descriptor is `"flying"`
+         *     or `"gliding"`, ignoring letter case. A monster with none of those moves in its first mode, and so
+         *     do the built-in insect swarms, whose page says a swarm may be made of creepers or of flyers. So a
+         *     normal bat, at 9' (3') and 120' (40') flying, closes on the party at 40' a round.
          */
         MovementMode: {
             /**
@@ -18653,6 +20133,8 @@ export interface components {
             /**
              * Descriptor
              * @description How the creature is moving, in the SRD's word: `"flying"`, `"swimming"`, `"in webs"`. `null` for walking.
+             *
+             *     The session uses a mode in a dungeon only when this is `null`, `"flying"`, or `"gliding"`.
              */
             descriptor?: string | null;
         };
@@ -18754,8 +20236,22 @@ export interface components {
             /**
              * Speaker
              * @description An attribution, like "the bronze sentinel", that you can show in front of a beat.
-             *     osrlib reads it only on a quest, and passes it to the player view as
-             *     `QuestView.speaker`.
+             *     The players read it. osrlib reads it on a quest, an objective, and a trigger. A quest's
+             *     speaker is `QuestView.speaker` in the player view, and
+             *     each event that includes a quest's, an objective's, or a trigger's beat has the same block's
+             *     speaker in its `speaker` field: `QuestActivatedEvent`,
+             *     `ObjectiveRevealedEvent`,
+             *     `ObjectiveCompletedEvent`,
+             *     `QuestCompletedEvent`,
+             *     `AdventureCompletedEvent`,
+             *     `TriggerFiredEvent`, and
+             *     `JournalEntryAddedEvent`. The journal entry the
+             *     beat adds has it too. osrlib doesn't read it on a gate.
+             *
+             *     A trigger's speaker is shown to the players with the trigger's `journal` line, as well as on the
+             *     referee-only `TriggerFiredEvent`, so don't put a name there that only the referee may know. Write
+             *     the referee's label for a trigger in `TriggerSpec.name`
+             *     instead.
              * @default
              */
             speaker: string;
@@ -19139,6 +20635,13 @@ export interface components {
              * @description The progress text the author wrote, or `null`. The journal has the same line.
              */
             narrative?: string | null;
+            /**
+             * Speaker
+             * @description Who speaks the objective's text, such as `"Sister Halda"`. The players read it beside the text. The engine fills
+             *     it from the speaker of the objective's `NarrativeBlock`, and it's `null`
+             *     when that block has no speaker. It's also `null` on an event loaded from a save written before the field existed.
+             */
+            speaker?: string | null;
         };
         /**
          * ObjectiveRevealedEvent
@@ -19197,6 +20700,13 @@ export interface components {
              *     line.
              */
             narrative?: string | null;
+            /**
+             * Speaker
+             * @description Who speaks the objective's text, such as `"Sister Halda"`. The players read it beside the text. The engine fills
+             *     it from the speaker of the objective's `NarrativeBlock`, and it's `null`
+             *     when that block has no speaker. It's also `null` on an event loaded from a save written before the field existed.
+             */
+            speaker?: string | null;
         };
         /**
          * ObjectiveSpec
@@ -19326,8 +20836,9 @@ export interface components {
          *     `PickLock` first.
          *
          *     A room trap that triggers on `open` belongs to the area on either side of the door.
-         *     Opening the door gives each such trap a 2-in-6 chance to spring on the first living
-         *     member in marching order, unless the party has already found the trap.
+         *     Opening the door gives each such trap its chance to spring, 2 in 6 unless the trap's
+         *     `TrapSpec.chance_in_six` says otherwise, on the
+         *     first living member in marching order, unless the party has already found the trap.
          *
          *     Modes:
          *
@@ -19339,8 +20850,11 @@ export interface components {
          *     - `exploration.door.no_door` - no known door on that side of the cell
          *       (undiscovered secret doors included).
          *     - `exploration.door.already_open` - the door already stands open.
-         *     - `exploration.door.locked` - the door is still locked. Pick the lock with
-         *       `PickLock` first.
+         *     - `exploration.door.locked` - the door is still locked, and no member carries its key. Pick the lock
+         *       with `PickLock` first. A *wizard lock* that no member passes gets this
+         *       code too.
+         *     - `exploration.door.held` - a *hold portal* that the party knows of holds the door. A hold the party doesn't
+         *       know of gets `exploration.door.stuck` instead.
          *     - `exploration.door.stuck` - the door is stuck. Force it with
          *       `ForceDoor`.
          *     - `exploration.door.gate_refused` - the door has an authored
@@ -19350,7 +20864,10 @@ export interface components {
          *
          *     **Events:**
          *
-         *     `ItemConsumedEvent` first when
+         *     A `DoorEvent` with code `exploration.door.unlocked` and the id of the member
+         *     who turns the key first when a member's key opens the lock (see
+         *     `DoorSpec.key_item_id`), then
+         *     `ItemConsumedEvent` when
          *     the gate takes an item as a toll, then
          *     `DoorEvent` with code
          *     `exploration.door.opened`, which includes the gate's success text when its author
@@ -19752,6 +21269,40 @@ export interface components {
             character_id: string;
         };
         /**
+         * ParleyUnansweredEvent
+         * @description The party tried to parley, and the monsters didn't respond.
+         *
+         *     Emitted by `Parley` in an encounter whose stance is fixed, from
+         *     `KeyedEncounter.stance_fixed` or
+         *     `SpawnMonsters.stance_fixed`. The session rolls
+         *     no reaction and the stance stays as it was. The attempt takes its encounter round, so the events of
+         *     the round's end follow it. The players see it, because the party saw its words go unanswered.
+         */
+        ParleyUnansweredEvent: {
+            /**
+             * Code
+             * @description The message code, always `encounter.parley.unanswered`.
+             * @default encounter.parley.unanswered
+             */
+            code: string;
+            /**
+             * @description Player visibility: the party saw the monsters ignore it.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `parley_unanswered`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "parley_unanswered";
+            /**
+             * Character Id
+             * @description The member who spoke, as `Parley.character_id` named
+             *     them.
+             */
+            character_id: string;
+        };
+        /**
          * Party
          * @description The adventuring party, in marching order.
          *
@@ -19972,6 +21523,11 @@ export interface components {
          *     - A `UseStairs` to another cell of the same level
          *       emits it only when the gate on the stairs has success text. The event is for the
          *       landing cell, and its `narrative` contains the text.
+         *     - A `PlaceParty` to a cell of the level the party is on
+         *       emits it with the code `exploration.party.placed`, that cell, and the placement's facing. The
+         *       cell needn't be next to the one the party left, so don't animate it as a step. An authored
+         *       teleport is a `PlaceParty` in a trigger's consequences, so this event can follow a step's
+         *       `exploration.party.moved` in one `MoveParty` result.
          *
          *     A step that a wall, a closed door, or the edge of the map blocks emits no event. The
          *     session refuses the command with the rejection code `exploration.move.blocked`, and
@@ -20199,8 +21755,9 @@ export interface components {
          *     **Events:**
          *
          *     `DetectionRolledEvent` with the
-         *     skill roll and, on success, a `DoorEvent`
-         *     with code `exploration.door.unlocked`. The attempt costs one turn, and the events of
+         *     skill roll, then a player-visible `DoorEvent` with the thief's id: code
+         *     `exploration.door.unlocked` on a success, or `exploration.door.pick_failed` when the lock holds. The roll is
+         *     the referee's, but the thief knows whether the lock opened. The attempt costs one turn, and the events of
          *     that turn follow: light burning down, the fatigue rule, and the wandering-monster
          *     check, each with its usual events.
          *
@@ -20322,8 +21879,19 @@ export interface components {
          *     with `EndEncounter`. Placing the party in a dungeon
          *     marks the cell explored and switches the session to `exploring`. Placing it in town
          *     switches the session to `town`. The party arrives without the entry checks of a step, so
-         *     no treasure roll, room trap, or encounter happens on the destination cell, and no game
-         *     time passes.
+         *     no location effect, treasure roll, room trap, or encounter happens on the destination cell,
+         *     and no game time passes. The doors the party opened and left open swing shut behind it, as
+         *     they do after a step or when the party leaves a level. A room whose monsters the party
+         *     hasn't met guards nothing, so a party placed on a cache in a keyed room can take it before
+         *     its next step inside opens the encounter. To keep the cache guarded, place the party outside
+         *     the room.
+         *
+         *     The events say what changed, as they do for a walk. Triggers on
+         *     `DungeonEnteredPattern`,
+         *     `LevelEnteredPattern`,
+         *     `AreaEnteredPattern`, and
+         *     `TownEnteredPattern` fire on a placement only when
+         *     it crosses into the dungeon, level, area, or town they name.
          *
          *     Because the switch restarts play, the command isn't legal in `victory`. It's legal in
          *     `game_over`, where it's the only way out: placing the dead party in town lets you buy
@@ -20343,9 +21911,19 @@ export interface components {
          *
          *     **Events:**
          *
-         *     `LocationEnteredEvent` for the
-         *     destination. A dungeon destination has `via` set to `"placed"`, so the log
-         *     shows that the referee moved the party rather than that it took the stairs.
+         *     - `DoorEvent`s with code `exploration.door.swung_shut` for the doors
+         *       that close behind the party.
+         *     - `LocationEnteredEvent` with `location_kind` `"dungeon"`
+         *       when the party comes from town or from another dungeon, or `"level"` when it comes from another level
+         *       of the same dungeon. Either one has `via` set to `"placed"`, so the log shows that the referee moved the
+         *       party rather than that it took the stairs.
+         *     - `PartyMovedEvent` with the code `exploration.party.placed`, the
+         *       destination cell, and the facing, when the party stays on the level it was on.
+         *     - `LocationEnteredEvent` with `location_kind` `"area"` when
+         *       the destination cell is in an area the party wasn't in.
+         *     - `LocationEnteredEvent` with `location_kind` `"town"` for a
+         *       placement in town from a dungeon. A placement in town while the party is in town emits no event, and when
+         *       it comes out of `game_over`, it switches the session to `town` with no event.
          */
         PlaceParty: {
             /**
@@ -20655,6 +22233,19 @@ export interface components {
              */
             can_travel_to_town: boolean;
             /**
+             * Door Targets
+             * @description The doors that a spell can name from where the party stands, one for each door on a side of the party's cell
+             *     that the party knows of, in the order north, east, south, west. Offer them for a usage whose
+             *     `SpellModeView.accepts_doors` is true, such as *knock*'s, and
+             *     send the chosen door's `ref`. An undiscovered secret door isn't listed, because the view shows it as a wall. It's
+             *     filled while the session is exploring, when `CastSpell` casts the spell from
+             *     memory and `UseItem` reads it from a scroll, and in an encounter, when only a
+             *     scroll read is legal. It's empty in a battle, whose declarations can't name a door, and in town. A `PlayerView`
+             *     that osrlib 2.17.0 or earlier built validates with it empty.
+             * @default []
+             */
+            door_targets: components["schemas"]["DoorTargetView"][];
+            /**
              * Features Here
              * @description The handles that the feature commands accept in `feature_id` from where the party stands, in
              *     the order the current level's `features` lists
@@ -20668,8 +22259,9 @@ export interface components {
              *     `feature_id` against the same caches, so a cache that isn't listed here is refused with
              *     `exploration.feature.unknown`. It's empty unless the session is exploring, because the commands
              *     are legal only then. A custom feature or a construction trick is never listed, because no
-             *     command acts on one. A cache in a keyed area whose monsters remain isn't listed,
-             *     because they guard it until the area is resolved. The map still shows it.
+             *     command acts on one. A cache that the monsters the party met in the area are guarding is listed,
+             *     with `MapFeatureView.guarded` true, and the commands
+             *     refuse it with `exploration.feature.guarded`. A lair hoard isn't listed until the area is resolved.
              *
              *     A command can still refuse a listed cache for another reason. `TakeTreasure` refuses an emptied
              *     cache with `exploration.feature.emptied`, which
@@ -21728,7 +23320,9 @@ export interface components {
          *     Read it from `session.encounter.pursuit`. It's None until a chase starts. A chase starts when the
          *     party evades with `Evade` and an attacking or hostile group runs
          *     at least as fast as the party. It also starts when the whole party retreats from a battle and a
-         *     monster group is still able and willing to follow. During a chase, the session
+         *     group that is still able and willing to follow runs at least as fast as the party. When the party
+         *     runs faster than every such group, the party gets away at once and no chase starts. A group whose
+         *     running rate is 0 never pursues. During a chase, the session
          *     rejects `Parley` and
          *     `TurnUndead`, and `Wait` runs
          *     one round of the chase. `EngageBattle` turns the party to
@@ -21752,8 +23346,11 @@ export interface components {
              *     the nearest standing member, because the party runs as one body from then on.
              *
              *     Each round, every pursuing group's `distance_feet` grows by the party's running rate and shrinks by
-             *     the running rate of the slowest pursuing group, and this field becomes the smallest of them. A group
-             *     that stops pursuing stays where it is, and the gap is measured to the pursuers that remain. At 5 feet
+             *     the group's own running rate, and this field becomes the smallest of them. Every pursuer runs at
+             *     least as fast as the party, so no pursuer's distance grows. A group that stops pursuing, or that the
+             *     party now outruns, stays where it is, and the gap is measured to the pursuers that remain. When the
+             *     party runs faster than every group left in the chase, it gets away at the start of that round with
+             *     `encounter.pursuit.escaped`. At 5 feet
              *     or less, the pursuers catch the party, and a battle starts. The groups that reached the party stand
              *     at 5 feet, and every other group stays as far behind as the chase left it. When the nearest pursuer
              *     stops pursuing and the next one is farther back, the gap grows to that group's distance.
@@ -21824,6 +23421,15 @@ export interface components {
              *     to the journal with no separate journal event, so the players see it once.
              */
             narrative?: string | null;
+            /**
+             * Speaker
+             * @description Who speaks the quest's text, such as `"Sister Halda"`, the same value
+             *     `QuestView.speaker` shows. The players read it beside the text. The engine
+             *     fills it from the speaker of the quest's `NarrativeBlock`, and it's `null`
+             *     when that block has no speaker, where the view shows the empty string. It's also `null` on an event loaded from a
+             *     save written before the field existed.
+             */
+            speaker?: string | null;
         };
         /**
          * QuestCompletedEvent
@@ -21834,7 +23440,8 @@ export interface components {
          *     active, not that every objective was completed.
          *
          *     A quest's rewards arrive after this event, as the events of the commands that pay
-         *     them. When the quest concludes the adventure, an
+         *     them, or, for a referee's `CompleteQuest` with `grant_rewards`, in the same result. When the
+         *     quest concludes the adventure, an
          *     `AdventureCompletedEvent` follows
          *     in the same result.
          */
@@ -21870,6 +23477,15 @@ export interface components {
              * @description The completion text the author wrote, or `null`. The journal has the same line.
              */
             narrative?: string | null;
+            /**
+             * Speaker
+             * @description Who speaks the quest's text, such as `"Sister Halda"`, the same value
+             *     `QuestView.speaker` shows. The players read it beside the text. The engine
+             *     fills it from the speaker of the quest's `NarrativeBlock`, and it's `null`
+             *     when that block has no speaker, where the view shows the empty string. It's also `null` on an event loaded from a
+             *     save written before the field existed.
+             */
+            speaker?: string | null;
         };
         /**
          * QuestSpec
@@ -21883,9 +23499,11 @@ export interface components {
          *     `QuestState` in `session.quests`, and you get each
          *     active quest as a `QuestView`.
          *
-         *     The interpreter runs the rewards after the quest completes, in the order you write
-         *     them, and only when the interpreter completed the quest. A quest you complete
-         *     with `CompleteQuest` pays no rewards.
+         *     The interpreter runs the rewards after a completion it decides, in the order you write
+         *     them. A quest you complete with `CompleteQuest`
+         *     pays the rewards the same way when you set its `grant_rewards`, and pays none
+         *     otherwise. Either way, only the command that completes the quest pays them, so they're
+         *     never paid twice.
          */
         QuestSpec: {
             /**
@@ -21927,7 +23545,7 @@ export interface components {
              *     the interpreter sets `source` itself.
              * @default []
              */
-            rewards: (components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["SetTrapState"])[];
+            rewards: (components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["SetTrapState"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"])[];
             /**
              * Completion
              * @description The rule for completing the quest. With `"all"`, the quest completes when every
@@ -22545,11 +24163,22 @@ export interface components {
          * RemoveCoins
          * @description Referee: take coins out of a member's purse, the inverse of `GrantCoins`.
          *
-         *     Use it to charge a price or a toll. The session takes exactly the coins you name. It
-         *     doesn't make change between denominations, so a member who has gold but no silver can't
-         *     pay a toll in silver. Convert the price to coins the member has before you send the
-         *     command. This command is legal in every mode, `game_over` and `victory` included. It makes no draws
-         *     and takes no time.
+         *     Use it to charge a price, a toll, or a bribe. Set exactly one of two fields:
+         *
+         *     - `coins` takes exactly the coins you name. It doesn't make change between denominations, so a member who has gold
+         *       but no silver can't pay 5 sp this way.
+         *     - `value_cp` takes a value in copper pieces from whatever coins the member carries, and makes change. The purse
+         *       pays with its smallest coins first and takes the change back as the fewest coins, as
+         *       `CoinPurse.spend` does for a purchase. A member with 10 gp who pays
+         *       `value_cp=50`, the value of 5 sp, pays 1 gp and gets 1 ep back. Write a toll in an adventure document this
+         *       way, because you can't know which coins the party will carry.
+         *
+         *     Change can leave the member carrying more coins than before, because the fewest coins worth the change can
+         *     outnumber the coins paid. Each coin weighs 1, so a payment can add weight, and it can make a bag of holding take
+         *     treasure and identify it, as any command can that leaves more than 600 coins of treasure outside the member's
+         *     identified bags.
+         *
+         *     This command is legal in every mode, `game_over` and `victory` included. It makes no draws and takes no time.
          *
          *     Modes:
          *
@@ -22560,10 +24189,12 @@ export interface components {
          *     - `session.command.unknown_member` - `character_id` matches no party member.
          *     - `items.coins.insufficient` - the purse has fewer coins of some denomination than
          *       `coins` asks for.
+         *     - `items.coins.insufficient_value` - the purse is worth less than `value_cp`.
          *
          *     **Events:**
          *
-         *     `ItemsRemovedEvent` with the coins' value.
+         *     `ItemsRemovedEvent` with the coins that left the purse, and, for a
+         *     payment by `value_cp`, the change that came back.
          */
         RemoveCoins: {
             /**
@@ -22588,10 +24219,17 @@ export interface components {
              */
             character_id: string;
             /**
-             * @description The coins to take, by denomination. The purse must have at least this many coins of each
-             *     denomination.
+             * @description The coins to take, by denomination, or `null` when `value_cp` sets the price. The purse must have at least
+             *     this many coins of each denomination.
              */
-            coins: components["schemas"]["Coins"];
+            coins?: components["schemas"]["Coins"] | null;
+            /**
+             * Value Cp
+             * @description The price in copper pieces, from 1 to 100,000,000 (1,000,000 gp), or `null` when `coins` names the coins. A gold
+             *     piece is 100 cp, a silver piece 10 cp, and an electrum piece 50 cp. The purse must be worth at least this much,
+             *     and it makes change.
+             */
+            value_cp?: number | null;
         };
         /**
          * RemoveItem
@@ -22691,7 +24329,8 @@ export interface components {
          *     depends on an item when its catalog id appears in a
          *     `HasItemCondition` or an
          *     `ItemAcquiredPattern` anywhere in the adventure.
-         *     That means the gate of a door, a stair, or a passage, a trigger, or any clause of a quest. The
+         *     That means the gate of a door, a stair, or a passage, a trigger, or any clause of a quest. A door's
+         *     `DoorSpec.key_item_id` counts too. The
          *     session matches ids the way a `HasItemCondition` does. Mundane items, magic items, and the
          *     adventure's own items all count, equipped or not. An item counts even when another member
          *     carries the same item too. When the session refuses, send the command again and name a
@@ -22701,8 +24340,12 @@ export interface components {
          *     that `GameSession.quests` shows as `completed`
          *     protects nothing. A trigger protects nothing once it has fired, which means its id is in
          *     `GameSession.fired_triggers`, unless it's `repeatable`. A quest that is still open protects
-         *     the items in all its clauses, even an objective that is already complete. A gate always
-         *     protects its item, because the party can come back to it.
+         *     the items in all its clauses, even an objective that is already complete. A gate and a door's
+         *     key always protect their item, because the party can come back to the door. An item named only
+         *     in a keyed encounter's `requires` protects
+         *     nothing, because it decides only whether the room's monsters are home. A quest that needs those
+         *     monsters can still become unfinishable when the member who carries the item leaves, so name the
+         *     item in the quest's own clauses if the quest depends on it.
          *
          *     The session also drops what it tracks about the member. The effects on them end without
          *     events, and their death record, their food and water counts, and the record of when they
@@ -22814,8 +24457,11 @@ export interface components {
          *     - `session.command.member_incapacitated` - the member cannot act.
          *     - `exploration.feature.unknown` - `feature_id` is malformed, stale, or
          *       ambiguous, matches no available trapped cache on this cell, names a cache
-         *       with no trap, or names a trap the party hasn't found. A cache you wrote in a keyed
-         *       area whose monsters remain isn't available: they guard it until the area is resolved.
+         *       with no trap, or names a trap the party hasn't found.
+         *     - `exploration.feature.guarded` - the monsters the party has met in the cache's keyed area
+         *       are standing there, and they guard the cache, whatever their stance. A cache in a room whose
+         *       monsters the party hasn't met isn't guarded, and an author can free one with
+         *       `FeatureSpec.guarded`.
          *     - `exploration.trap.already_resolved` - the trap was already removed or has
          *       already sprung.
          *     - `exploration.action.requires_light` - the party has no light. Infravision
@@ -22937,6 +24583,84 @@ export interface components {
              *     fight starts. The session refuses any other list with `exploration.party.bad_order`.
              */
             order: string[];
+        };
+        /**
+         * ResolveArea
+         * @description Referee: clear a keyed area of its monsters, whether or not the party has met them.
+         *
+         *     Use it when something elsewhere in the adventure sends the monsters away: the party bargained with
+         *     their master, the monsters left to hunt, or you rule that they gave up their treasure. Name the area
+         *     by its level and id. It doesn't have to be near the party, and the party doesn't have to have entered
+         *     it. The command marks the area resolved, as an `EndEncounter`
+         *     with `resolve_area=True` does, and forgets the monsters the area had recorded in
+         *     `DungeonState.keyed_groups`. From then on no
+         *     monsters spawn when the party enters the area, and its treasure caches and its lair hoard, if the
+         *     session has rolled it, are no longer guarded. The session rolls a lair hoard only when the monsters
+         *     first spawn, so resolving a lair whose monsters the party never met leaves no lair hoard at all. To
+         *     leave treasure behind in a room you clear this way, put a `treasure_cache` feature in it. The
+         *     recorded monsters stay in `session.monsters`, as slain monsters do, and nothing else refers to
+         *     them. The command rolls nothing and spends no time. It's legal in every mode, `game_over` and
+         *     `victory` included.
+         *
+         *     A trigger on the area's own entry that sends it for that area is refused with
+         *     `session.area.encounter_open` when the party finds the monsters home, because their encounter
+         *     opened in the same command. When the area's
+         *     `KeyedEncounter.requires` finds them away, no
+         *     encounter opens, and the trigger resolves the area. For monsters that are there only while
+         *     something holds, use `requires`.
+         *
+         *     Resolving an area that is already resolved is accepted, changes nothing, and emits no event, so a
+         *     repeatable trigger can send it.
+         *
+         *     An adventure document can contain this command as an authored consequence, so a trigger can clear a
+         *     room before the party reaches it, such as when a flag records that the party freed the prisoners.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.unknown_location` - `dungeon_id` matches no dungeon, or `level_number`
+         *       matches no level in it.
+         *     - `session.command.unknown_area` - `area_id` matches no area on that level.
+         *     - `session.area.no_encounter` - the area has no keyed encounter to resolve.
+         *     - `session.area.encounter_open` - the encounter open now came from this area. Close it with
+         *       `EndEncounter`, whose `resolve_area` resolves the area as it closes.
+         *
+         *     **Events:**
+         *
+         *     An `AreaResolvedEvent` at referee visibility when
+         *     the area wasn't resolved, and otherwise none.
+         */
+        ResolveArea: {
+            /**
+             * @description Always `"resolve_area"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "resolve_area";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Dungeon Id
+             * @description Which dungeon the area is in, by `DungeonSpec.id`. It doesn't
+             *     have to be the dungeon the party is in.
+             */
+            dungeon_id: string;
+            /**
+             * Level Number
+             * @description Which level of that dungeon, counting from 1.
+             */
+            level_number: number;
+            /**
+             * Area Id
+             * @description The `AreaSpec.id` of the area to resolve, as the adventure
+             *     document writes it.
+             */
+            area_id: string;
         };
         /**
          * ResolveBattleRound
@@ -23631,7 +25355,8 @@ export interface components {
          *     chooses what each monster does in a round. It reads this value to decide whether it may pick
          *     the routine for a round of melee. The default policy,
          *     `ScriptedPolicy`, picks with equal chance among a
-         *     monster's `PRIMARY` and `ALTERNATIVE` routines. A policy of your own can pick any routine by
+         *     monster's `PRIMARY` and `ALTERNATIVE` routines for a melee, and shoots with a routine whose attacks have a
+         *     range, whatever its label. A policy of your own can pick any routine by
          *     its index in `MonsterAction.routine`.
          * @enum {string}
          */
@@ -23841,7 +25566,7 @@ export interface components {
              *     a failure does. Turn the flag off and a failed
              *     `RemoveTreasureTrap` leaves the trap armed.
              *     The party still knows where it is. That thief can't try again, another thief in the
-             *     party can, and the trap still gets its 2-in-6 chance to spring when someone takes the
+             *     party can, and the trap still gets its chance to spring when someone takes the
              *     treasure.
              * @default true
              */
@@ -24103,8 +25828,22 @@ export interface components {
          *     infravision. Each member gets one attempt for each kind on each cell, for the rest of
          *     the game. A trap the party has found never springs.
          *
+         *     A `secret_doors` search also finds the caches and transitions that the author hid with
+         *     `FeatureSpec.hidden` and
+         *     `TransitionSpec.hidden`, and one roll finds
+         *     every hidden thing on the cell. The player view shows a hidden thing only once it is found.
+         *
          *     A `room_traps` search also covers the cell's known doors. A room trap that triggers on
          *     `open`, in the area beyond a known door, can be found from this side of the door.
+         *
+         *     A `room_traps` search also covers the threshold: each cell next to the party's cell that the
+         *     party can see into, across an open side or through a door that stands open when the member
+         *     searches. A room trap that triggers on `enter`, in another area, can be found on that cell
+         *     before the party steps onto it. A shut door hides the floor beyond it, so open the door before
+         *     you search. A member who searched the cell while the door was shut has used that cell's
+         *     `room_traps` attempt, and opening the door doesn't give it back, because a second search of the
+         *     cell would also be a second chance at the trap of the cell's own area. Another member can
+         *     search, or the same member can search from another cell beside the threshold.
          *
          *     An undiscovered secret door hides any trap behind it from the cells on both sides. So
          *     when a member discovers a secret door, every member gets their `room_traps` attempt back
@@ -24133,10 +25872,10 @@ export interface components {
          *     roll, a `TrapEvent` for each room trap
          *     found, with the searcher's id in its `character_id`, then
          *     `SearchCompletedEvent` listing
-         *     what turned up. For a trap found through a door, the events record that door
-         *     twice: in the trap event's `direction`, and as a third part of the token in
-         *     `found`, `"room_trap:<area id>:<direction>"`. For a trap found inside the
-         *     party's area, they record no door. One turn passes, with the turn's usual events.
+         *     what turned up. For a trap found through a door or on the threshold, the events
+         *     record that side of the party's cell twice: in the trap event's `direction`, and as
+         *     a third part of the token in `found`, `"room_trap:<area id>:<direction>"`. For a
+         *     trap found inside the party's area, they record no side. One turn passes, with the turn's usual events.
          */
         Search: {
             /**
@@ -24160,8 +25899,10 @@ export interface components {
             /**
              * Kind
              * @description Which kind of hidden feature to look for. `secret_doors` checks the four sides of the
-             *     party's cell. `room_traps` checks the cell's area and the areas behind its known doors,
-             *     so a trap that springs when a door opens can be found from the corridor first.
+             *     party's cell, and the cell for hidden caches and hidden transitions. `room_traps` checks the
+             *     cell's area, the areas behind its known doors, and the cells next to it that the party can see
+             *     into, so a trap that springs when a door opens, or one that springs when the party walks in, can
+             *     be found from the corridor first.
              *     `construction` checks the cell for authored construction tricks, like a sliding wall or a
              *     false floor. Each member gets one attempt for each kind on each cell, so a party covers a
              *     cell by sending different members, or by sending one member once for each kind.
@@ -24216,9 +25957,11 @@ export interface components {
             kind: string;
             /**
              * Found
-             * @description What turned up, as references like `"secret_door:north"`, `"room_trap:<area id>"`, or
-             *     `"construction:<feature id>"`, and empty when nothing did. A room trap found through a door
-             *     from the searched cell has the door's direction in a third segment,
+             * @description What turned up, as references like `"secret_door:north"`, `"room_trap:<area id>"`,
+             *     `"construction:<feature id>"`, `"treasure_cache:<feature id>"` for a hidden cache, or `"transition:<kind>"` for a
+             *     hidden transition, with the side added for a passage, such as `"transition:passage:east"`, and empty when nothing
+             *     did. A room trap found through a door or on the threshold from the searched cell has that side's direction in a
+             *     third segment,
              *     `"room_trap:<area id>:<direction>"`, and one found inside the searched area has none. A found
              *     secret door becomes an ordinary door the party can see and use, and a found room trap no longer
              *     springs on the party.
@@ -24257,14 +26000,16 @@ export interface components {
         SearchFind: {
             /**
              * Kind
-             * @description What was found: `"secret_door"`, `"room_trap"`, or `"construction"`.
+             * @description What was found: `"secret_door"`, `"room_trap"`, `"construction"`, `"treasure_cache"` for a hidden cache, or
+             *     `"transition"` for a hidden transition.
              */
             kind: string;
             /**
              * Direction
              * @description The side of the searched cell the find is on, as a `Direction` value: the
-             *     secret door's side for a secret door, and the door's side for a room trap found through a door. `null` for a
-             *     room trap in the searched area and for a construction trick.
+             *     secret door's side for a secret door, the door's side for a room trap found through a door or the side the party
+             *     looked across for one found on the threshold, and the passage's side for a hidden passage. `null` for a room trap
+             *     in the searched area, a construction trick, a cache, and a hidden stairs, trapdoor, or chute.
              */
             direction?: string | null;
             /**
@@ -24280,10 +26025,19 @@ export interface components {
              * @description The `feature:` handle of a construction trick, the
              *     `MapFeatureView.id` under which the player view lists the trick, and the
              *     same value as the matching entry of
-             *     `SearchCompletedEvent.feature_ids`. `null` for every
-             *     other kind.
+             *     `SearchCompletedEvent.feature_ids`, or of a hidden cache,
+             *     the `MapFeatureView.id` under which the player view lists the cache from
+             *     then on. `null` for every other kind.
              */
             feature_id?: string | null;
+            /**
+             * Transition Kind
+             * @description The kind of a hidden transition the search found, as its
+             *     `TransitionView.kind` in the player view: `"stairs_up"`,
+             *     `"stairs_down"`, `"trapdoor"`, `"chute"`, or `"passage"`. `null` for every other kind of find. An event recorded
+             *     by osrlib 2.17.0 or earlier has it `null`.
+             */
+            transition_kind?: string | null;
         };
         /**
          * SellTreasure
@@ -24520,10 +26274,10 @@ export interface components {
          * @description Referee: change the state of a door on any level of any dungeon.
          *
          *     Use it when your game logic opens, closes, reveals, or unlocks a door, like a
-         *     lever that opens a portcullis. The door in the adventure document never changes. What
-         *     changes is its state in play: whether it stands open, is wedged, has been found, and has
-         *     been unlocked. A field you leave `null` leaves the current value unchanged. The door doesn't have
-         *     to be next to the party. This command is legal in every mode, `game_over` and
+         *     lever that opens a portcullis, or holds it or locks it by magic. The door in the adventure document never changes.
+         *     What changes is its state in play: whether it stands open, is wedged, has been found, has
+         *     been unlocked, and is held or wizard-locked. A field you leave `null` leaves the current value unchanged. The door
+         *     doesn't have to be next to the party. This command is legal in every mode, `game_over` and
          *     `victory` included.
          *
          *     Modes:
@@ -24540,7 +26294,7 @@ export interface components {
          *     **Events:**
          *
          *     A `DoorEvent` at referee visibility when the
-         *     door opens or closes, and otherwise none.
+         *     door opens or closes, and one for each hold or wizard lock it places or removes, and otherwise none.
          */
         SetDoorState: {
             /**
@@ -24599,7 +26353,9 @@ export interface components {
              * @description Whether the party has found the door. `null` leaves it as it is. Setting it to `true`
              *     makes a secret door visible without a search, and `false` hides it again. Revealing a
              *     secret door gives every member their `room_traps` search back on both cells the door
-             *     joins, as finding it with `Search` does.
+             *     joins, as finding it with `Search` does. Hiding a discovered
+             *     secret door again gives every member their `secret_doors` search back on both cells, so the
+             *     party can look for it again.
              */
             discovered?: boolean | null;
             /**
@@ -24609,6 +26365,33 @@ export interface components {
              *     lock.
              */
             unlocked?: boolean | null;
+            /**
+             * Held Turns
+             * @description Hold the door shut for this many turns from now, as *hold portal* does, or `0` to end a hold. `null` leaves it
+             *     as it is. The party doesn't know of a hold you set on a door that isn't held already, so the door plays as a
+             *     stuck door, as `DoorState.held_until_round` describes, and the
+             *     player view doesn't show the hold. A hold you set over one the party knows of stays known. A member at least 3
+             *     levels above `hold_caster_level` breaks the hold with `ForceDoor`. A new hold
+             *     emits a `DoorEvent` at `exploration.door.held`, and ending
+             *     one emits `exploration.door.hold_ended`, both at referee visibility.
+             */
+            held_turns?: number | null;
+            /**
+             * Hold Caster Level
+             * @description The caster level of the hold that `held_turns` sets, from 1 to 36. `null` with a positive `held_turns` reads as
+             *     level 1. The session refuses it without a positive `held_turns`.
+             */
+            hold_caster_level?: number | null;
+            /**
+             * Wizard Lock Level
+             * @description Lock the door by magic, as *wizard lock* does, with a caster of this level, or `0` to lift a wizard lock. `null`
+             *     leaves it as it is. A lock you set has no caster in the party, so only a magic-using member at least 3 levels
+             *     above this level passes it, and the party doesn't know of it until a member passes it. Setting a lock emits a
+             *     `DoorEvent` at `exploration.door.wizard_locked`, and lifting one emits
+             *     `exploration.door.wizard_lock_lifted`, both at referee visibility. You can lift the lock an adventure wrote in
+             *     `DoorSpec.wizard_lock_level`.
+             */
+            wizard_lock_level?: number | null;
         };
         /**
          * SetFlag
@@ -24657,6 +26440,188 @@ export interface components {
              *     once a lever has been pulled is a flag set here, and a gate on the door that tests it.
              */
             value: string | number | boolean;
+        };
+        /**
+         * SetHiddenState
+         * @description Referee: set a hidden cache or a hidden transition found, or hidden again, on any level of any dungeon.
+         *
+         *     Use it when the party learns of a hidden thing without searching for it, such as from a gnome who shows the party
+         *     the loose flagstone, or stairs that appear when the party turns a statue. Name a cache whose
+         *     `FeatureSpec.hidden` is set by its `feature_id`, or a transition whose
+         *     `TransitionSpec.hidden` is set by its cell, with `side` for a
+         *     passage. The thing doesn't have to be near the party. The command rolls nothing and spends no time. This command
+         *     is legal in every mode, `game_over` and `victory` included.
+         *
+         *     With `found=True`, the thing is found, as a `Search` for `secret_doors` that finds
+         *     it leaves it: the player view shows it from then on, and the commands that use it accept it. With `found=False`, a
+         *     thing the party has found is hidden again, and the player view stops showing it. Each member then gets back their
+         *     `secret_doors` search on every cell where a search finds it, so the party can look for it again. Setting the state
+         *     the thing already has changes nothing and emits no event, so hiding a thing the party never found changes nothing
+         *     the players can see, and no search comes back.
+         *
+         *     An adventure document can contain this command as an authored consequence, so a trigger can reveal a hidden thing
+         *     when a flag is set.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.unknown_location` - `dungeon_id` matches no dungeon, or
+         *       `level_number` matches no level in it.
+         *     - `session.command.unknown_feature` - `feature_id` matches no feature on that level.
+         *     - `session.command.no_transition` - no transition stands on the cell, or no passage on its `side`.
+         *     - `session.command.not_hidden` - the feature or the transition isn't hidden.
+         *
+         *     **Events:**
+         *
+         *     A `HiddenStateSetEvent` at referee visibility when the state
+         *     changes, and otherwise none.
+         */
+        SetHiddenState: {
+            /**
+             * @description Always `"set_hidden_state"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "set_hidden_state";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Dungeon Id
+             * @description Which dungeon the hidden thing is in, by `DungeonSpec.id`. It doesn't have
+             *     to be the dungeon the party is in.
+             */
+            dungeon_id: string;
+            /**
+             * Level Number
+             * @description Which level of that dungeon, counting from 1.
+             */
+            level_number: number;
+            /**
+             * Feature Id
+             * @description The `FeatureSpec.id` of the hidden cache, as the adventure document writes
+             *     it, or `null` to name a transition with `x` and `y` instead. It's the authored id, not a `feature:` handle. Set
+             *     either this or `x` and `y`.
+             */
+            feature_id?: string | null;
+            /**
+             * X
+             * @description The x coordinate of the cell a hidden transition stands on, or `null` when `feature_id` refers to a cache.
+             */
+            x?: number | null;
+            /**
+             * Y
+             * @description The y coordinate of the cell a hidden transition stands on, or `null` when `feature_id` refers to a cache.
+             */
+            y?: number | null;
+            /**
+             * @description The side of the cell a hidden passage stands on, or `null` for stairs, a trapdoor, or a chute on the cell, which
+             *     the party takes with `UseStairs`.
+             */
+            side?: components["schemas"]["Direction"] | null;
+            /**
+             * Found
+             * @description `true` to set the thing found, or `false` to hide it again. It has no default.
+             */
+            found: boolean;
+        };
+        /**
+         * SetMemberCondition
+         * @description Referee: put a condition on a party member, for a ruling such as "paralysed until I say otherwise".
+         *
+         *     The session attaches an effect to the member in the
+         *     `EffectsLedger` that grants the condition, so the condition works as it
+         *     does from any other cause, and every rule that reads it reads it. Set `rounds` for a duration, after which the
+         *     effect expires and the condition goes, or leave it `null` and the condition lasts until
+         *     `ClearMemberCondition` or a cure ends it. A cure that ends the
+         *     condition, such as *cure disease* on a `diseased` member, ends the referee's effect too. *Dispel magic* doesn't.
+         *
+         *     These are the conditions a referee can set, and what each one does to a member:
+         *
+         *     - `paralysed` and `asleep`: the member can't attack, cast, or move, and a melee attack on them hits
+         *       automatically. A bladed hit kills a sleeper.
+         *     - `petrified`: the member is a statue, can't act, and their other effects stop running. A party with nobody
+         *       standing but statues has fallen, and the session ends in `game_over`.
+         *     - `blind`: the member can't attack, and a gaze doesn't affect them.
+         *     - `silenced` and `feebleminded`: the member can't cast.
+         *     - `weakened`: the member can't attack or cast, and no healing restores their hit points.
+         *     - `entangled`: the member can't move, and can still attack and cast.
+         *     - `invisible`: in a battle, the monsters can't pick the member as a target. The effect has the kind of the
+         *       *invisibility* spell, `invisibility`, so it ends when the member attacks or casts, as the spell's does.
+         *     - `diseased`: magical healing doesn't heal the member.
+         *     - `afraid`: no rule reads it for a party member, so it records your ruling for the players to see. The fear
+         *       isn't magical, so *remove fear* ends it with no saving throw.
+         *     - `charmed`, `poisoned`, and `lycanthropy_incubation`: no rule reads these for a party member, so they record
+         *       your ruling for the players to see, and a cure that lifts the condition, such as *neutralize poison*, ends it.
+         *
+         *     A referee can't set `dead`, because a death comes from damage: send
+         *     `DamageMember`. Nor `confused`, whose behaviour in a battle comes from an
+         *     effect's table that a referee's effect doesn't have, `exhausted`, whose penalties come from the pursuit's effect
+         *     rather than from the condition, `turned`, which a cleric's turning puts on an undead monster, or
+         *     `averted_eyes`, which a member chooses in a battle declaration. Constructing the command with one of those fails
+         *     validation.
+         *
+         *     The players see the condition as they see it from any other cause: a player-visible
+         *     `ConditionGainedEvent`, and the effect in
+         *     `PlayerView.effects` with the condition's name as its
+         *     kind. The events and the views don't identify the referee as the cause. The command draws nothing and takes no
+         *     time, and it's legal in every mode, `game_over` and `victory` included.
+         *
+         *     Condition events are per effect. Each `ConditionGainedEvent` and
+         *     `ConditionRemovedEvent` has the `effect_id` of the effect that gave or
+         *     took back the condition, and a member has the condition while any effect gives it. So setting `paralysed` on a
+         *     member whom a ghoul already paralysed emits a `ConditionGainedEvent` for the referee's effect, and the member
+         *     stays paralysed when either effect ends. The events don't say whether the member still has the condition, so
+         *     read that from the member's `conditions` in the view after the command.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.unknown_member` - `character_id` matches no party member.
+         *     - `party.member.dead` - the member is dead.
+         *     - `party.condition.already_set` - a referee's effect already gives the member this condition. Clear it first
+         *       to set a new duration.
+         *
+         *     **Events:**
+         *
+         *     A referee-visible `EffectAttachedEvent`, then a
+         *     `ConditionGainedEvent` with the referee's effect's `effect_id`,
+         *     whether or not the member already had the condition from another effect.
+         */
+        SetMemberCondition: {
+            /**
+             * @description Always `"set_member_condition"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "set_member_condition";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Character Id
+             * @description The member who gains the condition, by `MemberView.id`.
+             */
+            character_id: string;
+            /**
+             * @description The condition to set. The command's summary lists the conditions a referee can set, and constructing the
+             *     command with any other fails validation.
+             */
+            condition: components["schemas"]["Condition"];
+            /**
+             * Rounds
+             * @description How long the condition lasts, in rounds, from 1 to 241,920 (28 days), or `null`, the default, for as long as
+             *     the referee's effect runs. A turn is 60 rounds and a day 8,640.
+             */
+            rounds?: number | null;
         };
         /**
          * SetPartyColumns
@@ -24740,8 +26705,10 @@ export interface components {
          *       area or opens one of its doors, and a treasure trap no longer rolls when the party opens its
          *       cache. A disarmed treasure trap is in the state a thief's
          *       `RemoveTreasureTrap` leaves it in.
-         *     - `"sprung"`: the trap has gone off and never springs again. It's in the state the trap is in
-         *       after its spring roll succeeds, but no effect resolves and no one is hit.
+         *     - `"sprung"`: the trap has gone off and never springs again. It's in the state a trap that doesn't
+         *       reset is in after its spring roll succeeds, but no effect resolves and no one is hit. A room trap
+         *       with `TrapSpec.resets` set stays sprung too, until this
+         *       command arms it, so a referee can rule that a resetting trap has jammed.
          *     - `"armed"`: the trap is ready to spring again, and it rolls on the next entry, door opening, or
          *       `TakeTreasure`.
          *
@@ -24753,7 +26720,9 @@ export interface components {
          *     - Disarming or springing it shows `"removed"` or `"sprung"` in its `trap_state`.
          *     - Arming it makes the party forget it, so its `trap_state` shows nothing and a found room trap
          *       rolls again. The attempts the members spent on it come back: each member's `room_traps`
-         *       `Search` on the cells where a search can find the room trap,
+         *       `Search` on the cells the party knows lie at the room trap,
+         *       which are the area's walked cells, the cells of each edge where the party found the trap from
+         *       outside or a door sprang it, and their neighbours across an open side or a known door,
          *       and each thief's `InspectTreasure` and
          *       `RemoveTreasureTrap` on the treasure trap. A thief whose removal failed gets another roll.
          *
@@ -24763,8 +26732,9 @@ export interface components {
          *     secret, because the players see the reset.
          *
          *     Setting the state the trap already has changes nothing and emits no event. The exception is
-         *     `"armed"` on an armed trap that the party has found: the party forgets it, the attempts come
-         *     back, and the command emits its event.
+         *     `"armed"` on an armed trap that the party knows of: one it has found, or one that resets and has
+         *     sprung in play, which armed itself again. The party forgets it, the attempts come back, and the
+         *     command emits its event.
          *
          *     An adventure document can contain this command as an authored consequence, so a trigger can
          *     set a trap's state when a flag is set.
@@ -24847,8 +26817,9 @@ export interface components {
          *       monsters already there, and they can't act for a round, the new group can't act either.
          *     - The command takes no time and runs no round. The group first acts in the next round,
          *       when the monster side acts.
-         *     - The session refuses the command during a pursuit, because a pursuit runs at the pace of
-         *       its slowest group, and a new group could change that pace.
+         *     - The session refuses the command during a pursuit. The SRD's pursuit rules give no way
+         *       for a new group to join a chase, so a chase keeps the groups the encounter had when it
+         *       started.
          *
          *     Modes:
          *
@@ -24933,6 +26904,39 @@ export interface components {
              *     typical. `0` puts them right next to the party.
              */
             distance_feet: number;
+            /**
+             * @description The monsters' reaction, used instead of a reaction roll, as
+             *     `KeyedEncounter.stance` sets it for a keyed room. Set
+             *     it for a guard beast sent to attack, or for a messenger who comes in peace. `null`, the default,
+             *     rolls the reaction. It applies when the command opens an encounter. A group that joins an open
+             *     encounter shares that encounter's stance, so the session doesn't read it then. The players see the
+             *     stance as they see any stance, once the encounter opens.
+             */
+            stance?: components["schemas"]["ReactionResult"] | null;
+            /**
+             * Aware
+             * @description Whether the monsters expect the party, so they can't be surprised, as
+             *     `KeyedEncounter.aware` sets it. It applies when the
+             *     command opens an encounter. The players see only the surprise rolls the session makes.
+             * @default false
+             */
+            aware: boolean;
+            /**
+             * Party Aware
+             * @description Whether the party already knows the monsters are there, so the party can't be surprised, as
+             *     `KeyedEncounter.party_aware` sets it. It applies
+             *     when the command opens an encounter, and then the session rolls no surprise for the party.
+             * @default false
+             */
+            party_aware: boolean;
+            /**
+             * Stance Fixed
+             * @description Whether `stance` holds for the whole encounter, as
+             *     `KeyedEncounter.stance_fixed` sets it. It
+             *     requires `stance`, and it applies when the command opens an encounter.
+             * @default false
+             */
+            stance_fixed: boolean;
         };
         /**
          * SpawnNpcParty
@@ -25304,7 +27308,8 @@ export interface components {
              *
              *     Constructing the `SpellTemplate` raises `pydantic.ValidationError` when a
              *     param that play reads has a value play can't use, so `model_validate` refuses an adventure or a save whose
-             *     spell has one. A whole number is checked with `int()`, as play reads it, so `"3"` and `true` pass. A flag is
+             *     spell has one. A whole number is checked with `int()`, as play reads it, so `"3"` passes, and a boolean is
+             *     refused. A flag is
              *     read by its meaning: `true`, `1`, and `"true"` in any letter case are true, and `false`, `0`, and `"false"` in
              *     any letter case are false, and any other value is refused. A dice expression is checked with
              *     `parse`. The checked params of an automated mode, by kind:
@@ -25335,6 +27340,9 @@ export interface components {
              *     - `kill`: `permanent` and `destroy_equipment` are flags.
              *     - `dispel`: `survival_pct_per_level` is a whole number.
              *     - `restore_life`: `days_per_level_above` and `weakness_days` are whole numbers.
+             *     - `door`: `door_effect` is required and is one of `DOOR_EFFECTS`. The mode's
+             *       targeting must be `single`, because the effect acts on the one door the cast names. For `hold_portal`, the
+             *       spell's duration must be a fixed length, such as *hold portal*'s 2d6 turns, because the hold lasts that long.
              *     - A missile mode, whose targeting is `up_to_n` and whose params have `missiles_base`: `missiles_base`,
              *       `missiles_step`, and `missiles_per_levels` are whole numbers, and `missiles_per_levels` isn't 0, because
              *       the missile count divides by it. The count can't fall below 1 at any caster level, so `missiles_base` is at
@@ -25573,8 +27581,8 @@ export interface components {
              *       `caster`.
              *     - `creature`: offer the creatures the party can act on, the caster included, as for *remove curse* or
              *       *know alignment*.
-             *     - `object_or_place`: the usage is aimed at a thing or a place, such as a door for *knock*. A target can be a cell
-             *       reference, as `accepts_cells` says, and nothing smaller, so offer cells or let the player send no target.
+             *     - `object_or_place`: the usage is aimed at a thing or a place, such as a patch of ground for *wall of stone*. A
+             *       target can be a cell reference, as `accepts_cells` says, so offer cells or let the player send no target.
              *     - `null`: for every usage that osrlib resolves, whose `targeting` says who it affects, and for a manual usage of a
              *       spell an adventure bundles whose author didn't say. Offer a target list for such a manual usage.
              *
@@ -25646,23 +27654,48 @@ export interface components {
              * @description Whether a target may be a cell reference in the `cell:{dungeon}:{level}:{x},{y}` form that
              *     `cell_ref` builds, for a usage that affects a place, such as *light*'s
              *     `illuminate` or *web*. A usage that works only on creatures, such as one that allows a saving throw or deals
-             *     damage, has `false`, and the session refuses a cell reference for it with `magic.cast.target_must_be_creature`.
+             *     damage, has `false`, and the session refuses a cell reference for it with `magic.cast.target_must_be_creature`. A
+             *     usage whose `accepts_doors` is true has `false` too.
              * @default false
              */
             accepts_cells: boolean;
+            /**
+             * Accepts Doors
+             * @description Whether the usage's one target is a door reference, in the `door:{dungeon}:{level}:{x},{y}:{side}` form that
+             *     `door_ref` builds. It's true for *knock*, *hold portal*, and *wizard lock*, which
+             *     act on the door's state, and false for every other usage.
+             *
+             *     Offer the doors in `PlayerView.door_targets` that stand closed, and
+             *     send the chosen door's `ref` as the only target. A door reference is `door:` followed by a dungeon id, a level
+             *     number, a cell's `x,y`, and the side of that cell the door is on, and either cell beside the door can name it.
+             *     The session refuses a cast with no target with `magic.cast.target_count`, one at a creature or a cell with
+             *     `magic.cast.target_must_be_door`, one at a door that isn't on a side of the party's cell, or that the party
+             *     doesn't know of, with `magic.cast.unknown_target`, and one at an open door with `exploration.door.already_open`. A
+             *     *knock* at a door whose gate the party doesn't meet gets `exploration.door.gate_refused`. A battle declaration
+             *     can't name a door. Cast these usages from memory with `CastSpell` while
+             *     exploring, or read them from a scroll with `UseItem` while exploring or in an
+             *     encounter. Every refusal comes before the copy or the
+             *     scroll is spent. An automated usage whose `accepts_doors` is false refuses a door reference with
+             *     `magic.cast.unknown_target`.
+             * @default false
+             */
+            accepts_doors: boolean;
             /**
              * Target Group
              * @description Whether a battle `cast` declaration of the usage names a group in
              *     `target_group_id`.
              *
-             *     - `optional`: an `area` usage, such as *fire ball*'s or *protection from evil 10' radius*'s, or an `hd_budget`
-             *       usage, such as *sleep*'s. An `area` declaration with a group takes the group's living members that the area
-             *       covers and ignores `targets`. One with no group is centred on the party: on the one member in `targets`, or
-             *       on the caster when `targets` is empty, as
+             *     - `optional`: an `area` usage whose page doesn't name allies only, such as *fire ball*'s or *blight*'s, or an
+             *       `hd_budget` usage, such as *sleep*'s. An `area` declaration with a group takes the group's living members that
+             *       the area covers and ignores `targets`. One with no group is centred on the party: on the one member in
+             *       `targets`, or on the caster when `targets` is empty, as
              *       `BattleDeclaration.target_group_id` describes. An
              *       `hd_budget` declaration with a group and no `targets` takes the group's living members, and one with
              *       `targets` takes those.
-             *     - `none`: every other usage, whose declaration names its targets in `targets`.
+             *     - `none`: every other usage, whose declaration names its targets in `targets`. That includes an `area` usage
+             *       whose page names allies only, such as *bless*'s or *protection from evil 10' radius*'s, which the session
+             *       refuses at a group with `battle.declaration.area_for_allies` and centres on the party, on the member in
+             *       `targets` or on the caster.
              *     - `required`: no usage has it. In 2.16.0 an `area` usage had it, because a declaration of one with no group was
              *       refused, and a view that 2.16.0 built still validates with it.
              *
@@ -26578,9 +28611,12 @@ export interface components {
          *     - `session.command.member_incapacitated` - the recipient can't act.
          *     - `exploration.feature.unknown` - `feature_id` is malformed, stale, or
          *       ambiguous, no available cache by that id is on this cell, or there's no
-         *       pile on it. A cache in a keyed area whose monsters remain isn't available:
-         *       they guard it until the area is resolved, whatever their stance.
+         *       pile on it.
          *     - `exploration.feature.emptied` - the cache has already been emptied.
+         *     - `exploration.feature.guarded` - the monsters the party has met in the cache's keyed area
+         *       are standing there, and they guard the cache, whatever their stance. A cache in a room whose
+         *       monsters the party hasn't met isn't guarded, and an author can free one with
+         *       `FeatureSpec.guarded`.
          *
          *     **Events:**
          *
@@ -26916,7 +28952,8 @@ export interface components {
          * @description A pattern that matches the party arriving in the adventure's town, however it got there.
          *
          *     An adventure has one town, so the pattern has no fields. It matches when the party
-         *     travels back to town and when a referee command places the party there. Pair it with a
+         *     travels back to town and when a referee command places the party there from a dungeon. A
+         *     placement in town while the party is already there doesn't match. Pair it with a
          *     `HasItemCondition` for an errand that is done only
          *     when the party comes home carrying an item.
          */
@@ -26956,7 +28993,7 @@ export interface components {
         TownSpec: {
             /**
              * Name
-             * @description The town's name, to show the player, like `"Threshold"`.
+             * @description The town's name, to show the player, like `"Startingdale"`.
              */
             name: string;
             /**
@@ -27106,6 +29143,35 @@ export interface components {
              *     for one that does.
              */
             requires?: components["schemas"]["GateSpec"] | null;
+            /**
+             * Hidden
+             * @description Whether the party has to find the transition before it can see or use it, such as a trapdoor under a rug or a
+             *     shaft behind a panel. `false`, the default, is a transition the party sees as soon as it knows the cell.
+             *
+             *     Until the party finds a hidden transition, the player view leaves it out of
+             *     `ExploredLevelView.transitions` and shows a hidden passage's
+             *     side as a wall. `UseStairs` on its cell, and a
+             *     `MoveParty` across a hidden passage's side, get the rejection that the same cell
+             *     with no transition gets. The party finds it with a `Search` for `secret_doors` on
+             *     its cell, the search that finds a secret door. The referee's
+             *     `SetHiddenState` sets it found, or hidden again, and a trigger can do the
+             *     same, so stairs can appear when the party turns a statue. Once found, it is an ordinary transition, and its
+             *     `requires` gate applies as before. A gate and this field are separate: a portcullis the party can see is gated
+             *     and not hidden.
+             *
+             *     Each transition is one end of a way between two cells, so set this field on each end you want hidden. A party that
+             *     arrives on this transition's cell by a transition that this one leads back to has used it, so it is found then.
+             *     A party that a trap's slide or a referee's `PlaceParty` puts on the cell
+             *     hasn't, and it stays hidden.
+             *
+             *     The player view never shows this field. A hidden transition can't share its cell with another stairs, trapdoor,
+             *     or chute, because the party couldn't tell which one a search found, and
+             *     `validate_adventure` reports one that does. A transition in a
+             *     `TrapEffect` can't be hidden, and `TrapEffect` raises `ValueError` for one that
+             *     is.
+             * @default false
+             */
+            hidden: boolean;
         };
         /**
          * TransitionView
@@ -27277,7 +29343,7 @@ export interface components {
          *     What finding a trap does depends on the kind of trap. A found room trap never springs,
          *     whether the party enters its area or opens one of its doors: the party walks around
          *     the known pit and stands clear of the known blade, so the engine rolls no die for it
-         *     and emits nothing more. A found treasure trap still gets its 2-in-6 roll when the
+         *     and emits nothing more. A found treasure trap still gets its spring roll when the
          *     party takes the treasure with `TakeTreasure`,
          *     unless a thief has removed it with
          *     `RemoveTreasureTrap`, because finding a
@@ -27337,11 +29403,12 @@ export interface components {
             character_id?: string | null;
             /**
              * Direction
-             * @description The direction of the door that ties a room trap to this event, from the party's cell, as a
+             * @description The side of the party's cell that ties a room trap to this event, a door or an open side, as a
              *     `Direction` value.
              *
-             *     It's set on `exploration.trap.found` for a room trap found through a door, and on
-             *     `exploration.trap.sprung` for a room trap that sprang when a member opened or forced a door with
+             *     It's set on `exploration.trap.found` for a room trap found through a door, and for one that springs
+             *     on entry found on the cell across an open side or an open door, before the party steps onto it. It's
+             *     also set on `exploration.trap.sprung` for a room trap that sprang when a member opened or forced a door with
              *     `OpenDoor` or `ForceDoor`. It is
              *     `null` on a room trap found inside the searched area, on one that sprang when the party entered its
              *     area, and on every treasure trap. osrlib 2.14.1 and earlier left it `null` on a trap sprung at a
@@ -27363,10 +29430,10 @@ export interface components {
              * @description The `area:` handle of the area whose room trap this is, and `null` for a treasure trap.
              *
              *     It's the `EnteredAreaView.handle` under which the
-             *     player view lists the area once the party has entered it. A trap found or sprung through a door
-             *     identifies an area the party may not have entered yet, so the view may not list the handle until the
-             *     party walks in. Until then, `direction` says which door the trap is behind. An event recorded by
-             *     osrlib 2.14.1 or earlier has this field `null`.
+             *     player view lists the area once the party has entered it. A trap found or sprung through a door,
+             *     or found on the threshold, identifies an area the party may not have entered yet, so the view may not
+             *     list the handle until the party walks in. Until then, `direction` states which side of the searched
+             *     cell the trap is beyond. An event recorded by osrlib 2.14.1 or earlier has this field `null`.
              */
             area_handle?: string | null;
         };
@@ -27380,9 +29447,10 @@ export interface components {
          *     models accepts only one kind of trap.
          *
          *     A trap doesn't always spring. Each time the party does the thing that springs it, the session
-         *     rolls a d6, and the trap springs on a 1 or 2, the OSE SRD's 2-in-6 rule. A trap that has sprung
-         *     never springs again, unless a referee arms it again with
-         *     `SetTrapState`. The party can find a trap before it springs:
+         *     rolls a d6, and the trap springs on a roll equal to or under its `chance_in_six`. The default, 2, is
+         *     the OSE SRD's 2-in-6 rule. A trap that has sprung never springs again, unless it `resets` or a
+         *     referee arms it again with `SetTrapState`. The party can find a
+         *     trap before it springs:
          *     a room trap with a `Search` for room traps, and a treasure trap with a thief's
          *     `InspectTreasure`. A room trap that the party has found
          *     no longer springs, so the party walks around it. For a treasure trap that the party has found,
@@ -27430,6 +29498,35 @@ export interface components {
              * @enum {string}
              */
             affects: "triggerer" | "party";
+            /**
+             * Chance In Six
+             * @description The chance, in six, that the trap springs each time the party does the thing that triggers it. The
+             *     session rolls a d6, and the trap springs on a roll equal to or under this number. The default, 2, is the
+             *     OSE SRD's rule: "there is a 2-in-6 chance of the trap being sprung". Write the adventure's own odds
+             *     here, like 1 for a trap that springs on a 1 in 6, or 6 for one that always springs. The session
+             *     throws the die at every chance, 6 included. The referee's
+             *     `DetectionRolledEvent` for the spring roll carries this
+             *     number as its `chance`. The player view and the player events never show it.
+             * @default 2
+             */
+            chance_in_six: number;
+            /**
+             * Resets
+             * @description Whether a room trap arms itself again after it springs, like a pit whose lid swings shut or a
+             *     blade that swings back into its slot. A trap that resets rolls again the next time the party
+             *     triggers it, and every time after, until the party finds it with a
+             *     `Search` or a referee's `SetTrapState`
+             *     disarms or springs it. Once it has gone off, the party knows it is there, so the player view shows its
+             *     `trap_state` as `"sprung"`, as it does for a trap that doesn't reset. The party can still search for it,
+             *     and a found room trap never springs, whether or not it resets. The default, `false`, is a trap that
+             *     springs once.
+             *
+             *     Only a room trap can reset. The party empties a cache the first time it opens it, so a treasure trap
+             *     has no next opening to spring on, and a treasure trap with `resets` set is refused. The player view
+             *     and the player events never show this field.
+             * @default false
+             */
+            resets: boolean;
         };
         /**
          * TrapStateSetEvent
@@ -27907,7 +30004,7 @@ export interface components {
              *     with `consumes=True` fails validation with a pydantic `ValidationError`.
              * @default []
              */
-            conditions: (components["schemas"]["HasItemCondition"] | components["schemas"]["FlagEqualsCondition"] | components["schemas"]["EffectActiveCondition"])[];
+            conditions: (components["schemas"]["HasItemCondition"] | components["schemas"]["FlagEqualsCondition"] | components["schemas"]["EffectActiveCondition"] | components["schemas"]["FlagAtLeastCondition"])[];
         };
         /**
          * TriggerFiredEvent
@@ -27954,6 +30051,21 @@ export interface components {
              *     them belongs in the journal.
              */
             narrative?: string | null;
+            /**
+             * Speaker
+             * @description Who the firing's text is attributed to, such as `"the bronze sentinel"`. This event has referee visibility, so
+             *     the players don't see it. The engine fills it from the speaker of the trigger's
+             *     `NarrativeBlock`, and it's `null` when that block has no speaker. It's also
+             *     `null` on an event loaded from a save written before the field existed.
+             */
+            speaker?: string | null;
+            /**
+             * Name
+             * @description The referee's label for the trigger, its `TriggerSpec.name`, or
+             *     `null` when the trigger has none. This event has referee visibility, so the players never see it. It's also `null`
+             *     on an event loaded from a save written before the field existed.
+             */
+            name?: string | null;
         };
         /**
          * TriggerSpec
@@ -27982,6 +30094,19 @@ export interface components {
              */
             id: string;
             /**
+             * Name
+             * @description The referee's label for the trigger, like `"The portcullis rises when the east lever is
+             *     pulled"`, at most 200 characters, or the empty string for none. A referee tool can title the
+             *     trigger with it instead of its `id`. The engine never reads it. It appears in the referee view's
+             *     copy of the adventure and on the referee-only
+             *     `TriggerFiredEvent`, and never in the player view or a
+             *     player event. It differs from the narrative's
+             *     `speaker`, which the players see with the
+             *     trigger's journal line.
+             * @default
+             */
+            name: string;
+            /**
              * When
              * @description The pattern of the event that fires the trigger, as one member of
              *     `TriggerPattern`.
@@ -27995,7 +30120,7 @@ export interface components {
              *     with `consumes=True` fails validation with a pydantic `ValidationError`.
              * @default []
              */
-            conditions: (components["schemas"]["HasItemCondition"] | components["schemas"]["FlagEqualsCondition"] | components["schemas"]["EffectActiveCondition"])[];
+            conditions: (components["schemas"]["HasItemCondition"] | components["schemas"]["FlagEqualsCondition"] | components["schemas"]["EffectActiveCondition"] | components["schemas"]["FlagAtLeastCondition"])[];
             /**
              * Repeatable
              * @description Whether the trigger fires every time its pattern matches. With `false`, the default,
@@ -28015,11 +30140,12 @@ export interface components {
              *     `source` itself.
              * @default []
              */
-            consequences: (components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["SetTrapState"])[];
+            consequences: (components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["SetTrapState"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"])[];
             /**
              * @description The trigger's authored text. osrlib reads two fields of the block. `fired` goes on the
              *     `TriggerFiredEvent`, which only the referee
-             *     sees. `journal` becomes a journal entry that the players see.
+             *     sees. `journal` becomes a journal entry that the players see. `speaker` goes on both, so the
+             *     players see it beside the `journal` line.
              */
             narrative?: components["schemas"]["NarrativeBlock"] | null;
         };
@@ -28641,7 +30767,7 @@ export interface components {
          *
          *     - `session.command.wrong_mode` - the session is not exploring a dungeon.
          *     - `exploration.stairs.none` - the party's cell has no transition other than a
-         *       passage.
+         *       passage, or only a hidden one that the party hasn't found.
          *     - `exploration.transition.gate_refused` - the transition has an
          *       authored condition (`GateSpec`) the party
          *       doesn't meet. The rejection includes the gate's authored refusal text. Like every
@@ -29468,6 +31594,7 @@ export type Alignment = components['schemas']['Alignment'];
 export type AlignmentSpec = components['schemas']['AlignmentSpec'];
 export type AmmunitionTemplate = components['schemas']['AmmunitionTemplate'];
 export type AreaEnteredPattern = components['schemas']['AreaEnteredPattern'];
+export type AreaResolvedEvent = components['schemas']['AreaResolvedEvent'];
 export type AreaSpec = components['schemas']['AreaSpec'];
 export type AreaTreasureSpec = components['schemas']['AreaTreasureSpec'];
 export type ArmourCategory = components['schemas']['ArmourCategory'];
@@ -29500,6 +31627,7 @@ export type CharismaRow = components['schemas']['CharismaRow'];
 export type ClassAbility = components['schemas']['ClassAbility'];
 export type ClassDefinition = components['schemas']['ClassDefinition'];
 export type ClassSummary = components['schemas']['ClassSummary'];
+export type ClearMemberCondition = components['schemas']['ClearMemberCondition'];
 export type Clock = components['schemas']['Clock'];
 export type CloseDoor = components['schemas']['CloseDoor'];
 export type CoinDenomination = components['schemas']['CoinDenomination'];
@@ -29528,6 +31656,7 @@ export type CurseRevealedEvent = components['schemas']['CurseRevealedEvent'];
 export type DamageAbsorbedEvent = components['schemas']['DamageAbsorbedEvent'];
 export type DamageDealtEvent = components['schemas']['DamageDealtEvent'];
 export type DamageKey = components['schemas']['DamageKey'];
+export type DamageMember = components['schemas']['DamageMember'];
 export type DamageReduction = components['schemas']['DamageReduction'];
 export type DeathEvent = components['schemas']['DeathEvent'];
 export type DeathRecord = components['schemas']['DeathRecord'];
@@ -29545,6 +31674,7 @@ export type Direction = components['schemas']['Direction'];
 export type DoorEvent = components['schemas']['DoorEvent'];
 export type DoorSpec = components['schemas']['DoorSpec'];
 export type DoorState = components['schemas']['DoorState'];
+export type DoorTargetView = components['schemas']['DoorTargetView'];
 export type DropItems = components['schemas']['DropItems'];
 export type DropPile = components['schemas']['DropPile'];
 export type DroppedItem = components['schemas']['DroppedItem'];
@@ -29601,6 +31731,8 @@ export type FallenStruckEvent = components['schemas']['FallenStruckEvent'];
 export type FatigueEvent = components['schemas']['FatigueEvent'];
 export type FeatureSpec = components['schemas']['FeatureSpec'];
 export type FieldError = components['schemas']['FieldError'];
+export type FixedInitiative = components['schemas']['FixedInitiative'];
+export type FlagAtLeastCondition = components['schemas']['FlagAtLeastCondition'];
 export type FlagEqualsCondition = components['schemas']['FlagEqualsCondition'];
 export type FlagSetEvent = components['schemas']['FlagSetEvent'];
 export type FlagSetPattern = components['schemas']['FlagSetPattern'];
@@ -29619,16 +31751,20 @@ export type GrantCoins = components['schemas']['GrantCoins'];
 export type GrantItem = components['schemas']['GrantItem'];
 export type GroupMovedEvent = components['schemas']['GroupMovedEvent'];
 export type HasItemCondition = components['schemas']['HasItemCondition'];
+export type HealMember = components['schemas']['HealMember'];
 export type HealingAppliedEvent = components['schemas']['HealingAppliedEvent'];
 export type HealingPurchasedEvent = components['schemas']['HealingPurchasedEvent'];
 export type Health = components['schemas']['Health'];
+export type HiddenStateSetEvent = components['schemas']['HiddenStateSetEvent'];
 export type HideAttemptedEvent = components['schemas']['HideAttemptedEvent'];
 export type HitDice = components['schemas']['HitDice'];
+export type HitEffectDueEvent = components['schemas']['HitEffectDueEvent'];
 export type HitPointRoll = components['schemas']['HitPointRoll'];
 export type HitPointsReportedEvent = components['schemas']['HitPointsReportedEvent'];
 export type HoardGeneratedEvent = components['schemas']['HoardGeneratedEvent'];
 export type IdAllocator = components['schemas']['IdAllocator'];
 export type IdentifyItem = components['schemas']['IdentifyItem'];
+export type IncrementFlag = components['schemas']['IncrementFlag'];
 export type InitiativeRoll = components['schemas']['InitiativeRoll'];
 export type InitiativeRolledEvent = components['schemas']['InitiativeRolledEvent'];
 export type InspectTreasure = components['schemas']['InspectTreasure'];
@@ -29670,6 +31806,7 @@ export type MagicDispelledEvent = components['schemas']['MagicDispelledEvent'];
 export type MagicItemCategory = components['schemas']['MagicItemCategory'];
 export type MagicItemEffect = components['schemas']['MagicItemEffect'];
 export type MagicItemInstance = components['schemas']['MagicItemInstance'];
+export type MagicItemSpec = components['schemas']['MagicItemSpec'];
 export type MagicItemSummary = components['schemas']['MagicItemSummary'];
 export type MagicItemTemplate = components['schemas']['MagicItemTemplate'];
 export type MagicItemType = components['schemas']['MagicItemType'];
@@ -29687,7 +31824,9 @@ export type MemberView = components['schemas']['MemberView'];
 export type MemberWithdrewEvent = components['schemas']['MemberWithdrewEvent'];
 export type MemorizedSpell = components['schemas']['MemorizedSpell'];
 export type Meta = components['schemas']['Meta'];
+export type MirrorImageDestroyedEvent = components['schemas']['MirrorImageDestroyedEvent'];
 export type MissileRanges = components['schemas']['MissileRanges'];
+export type MissileSupply = components['schemas']['MissileSupply'];
 export type ModifierSpec = components['schemas']['ModifierSpec'];
 export type MonsterAbility = components['schemas']['MonsterAbility'];
 export type MonsterAttack = components['schemas']['MonsterAttack'];
@@ -29743,6 +31882,7 @@ export type PageSessionInfo = components['schemas']['Page_SessionInfo_'];
 export type PageSpellSummary = components['schemas']['Page_SpellSummary_'];
 export type PageStr = components['schemas']['Page_str_'];
 export type Parley = components['schemas']['Parley'];
+export type ParleyUnansweredEvent = components['schemas']['ParleyUnansweredEvent'];
 export type Party = components['schemas']['Party'];
 export type PartyColumnsSetEvent = components['schemas']['PartyColumnsSetEvent'];
 export type PartyLineMovedEvent = components['schemas']['PartyLineMovedEvent'];
@@ -29788,6 +31928,7 @@ export type RemoveMember = components['schemas']['RemoveMember'];
 export type RemoveTreasureTrap = components['schemas']['RemoveTreasureTrap'];
 export type RenameSessionRequest = components['schemas']['RenameSessionRequest'];
 export type ReorderParty = components['schemas']['ReorderParty'];
+export type ResolveArea = components['schemas']['ResolveArea'];
 export type ResolveBattleRound = components['schemas']['ResolveBattleRound'];
 export type Rest = components['schemas']['Rest'];
 export type RestedEvent = components['schemas']['RestedEvent'];
@@ -29817,6 +31958,8 @@ export type SessionMode = components['schemas']['SessionMode'];
 export type SetCarryingTreasure = components['schemas']['SetCarryingTreasure'];
 export type SetDoorState = components['schemas']['SetDoorState'];
 export type SetFlag = components['schemas']['SetFlag'];
+export type SetHiddenState = components['schemas']['SetHiddenState'];
+export type SetMemberCondition = components['schemas']['SetMemberCondition'];
 export type SetPartyColumns = components['schemas']['SetPartyColumns'];
 export type SetTrapState = components['schemas']['SetTrapState'];
 export type SpawnMonsters = components['schemas']['SpawnMonsters'];
@@ -35596,7 +37739,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"] | components["schemas"]["ExchangeCoins"] | components["schemas"]["SetCarryingTreasure"] | components["schemas"]["SetTrapState"] | components["schemas"]["TakeItems"] | components["schemas"]["SetPartyColumns"];
+                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"] | components["schemas"]["ExchangeCoins"] | components["schemas"]["SetCarryingTreasure"] | components["schemas"]["SetTrapState"] | components["schemas"]["TakeItems"] | components["schemas"]["SetPartyColumns"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["SetMemberCondition"] | components["schemas"]["ClearMemberCondition"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"];
             };
         };
         responses: {

@@ -3,6 +3,7 @@ import { describeTarget } from './describe';
 import { fixture, fixtureLevel } from './fixtures/fixtures';
 import {
   currentLevelKey,
+  doorNow,
   fromPlayerView,
   fromReferee,
   fromRefereeView,
@@ -47,6 +48,8 @@ describe('fromPlayerView', () => {
       discovered: null,
       gated: null,
       trap: null,
+      held: false,
+      wizardLocked: false,
     });
     expect(edge(map, '14,4:west')?.door?.open).toBe(true);
     expect(edge(map, '26,8:north')?.door?.open).toBe(false);
@@ -194,6 +197,34 @@ describe('fromRefereeView', () => {
       discovered: null,
       gated: false,
     });
+  });
+
+  it('shows a wizard lock the adventure writes on a door that play hasn’t touched, as the referee panel does', () => {
+    const level = structuredClone(fixtureLevel(explored, 'vault', 1));
+    const spec = level.edges['10,4:west']?.door;
+    if (!spec) throw new Error('No door at 10,4:west.');
+    spec.wizard_lock_level = 5;
+    const state = structuredClone(explored.referee.dungeon_state);
+    delete state.doors['vault:1:10,4:west'];
+    const map = fromRefereeView(level, state, { dungeonId: 'vault' });
+    expect(edge(map, '10,4:west')?.door).toMatchObject({ wizardLocked: true, held: false });
+    expect(doorNow({ spec, state: null }).wizardLocked).toBe(true);
+    // Once play records the door, its state says whether the lock is still there.
+    state.doors['vault:1:10,4:west'] = {
+      open: false,
+      wedged: false,
+      discovered: false,
+      unlocked: false,
+      opened_by_party: false,
+      known_not_locked: false,
+      known_held: false,
+      known_wizard_locked: false,
+      wizard_lock_level: null,
+      wizard_lock_pick_failures: {},
+    };
+    expect(edge(fromRefereeView(level, state, { dungeonId: 'vault' }), '10,4:west')?.door?.wizardLocked).toBe(
+      false,
+    );
   });
 
   it('marks a passage edge and lists every transition', () => {

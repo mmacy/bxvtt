@@ -1,10 +1,10 @@
-import { contextFromPlayerView, type EventLine } from '@bxvtt/shared/text';
+import { contextFromPlayerView, emptyContext, type EventLine } from '@bxvtt/shared/text';
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { digestRound, type Beat, type RoundDigest } from './playback';
-import { foldLines, PlaybackStrip, resultIcon } from './PlaybackStrip';
+import { digestChips, foldLines, PlaybackStrip, resultIcon } from './PlaybackStrip';
 import type { PlaybackView } from './usePlayback';
 
 const line = (text: string, detail?: string): EventLine => ({
@@ -36,6 +36,7 @@ function playingBeat(beat: Beat): PlaybackView {
       beats: [beat],
       states: [],
       start: null,
+      before: null,
       digest: digestRound([], () => null),
       clockBefore: null,
     },
@@ -293,6 +294,15 @@ describe('the last round’s summary', () => {
     expect(chips).toHaveLength(5);
     expect(chips.filter((c) => c.classList.contains('visually-hidden'))).toHaveLength(3);
     expect(chips[0]).not.toHaveClass('visually-hidden');
+  });
+
+  it('says a side won initiative, not that it acted first, when a group has a fixed place', () => {
+    const chip = (first: 'party' | 'monsters', fixedPlace: boolean) =>
+      digestChips({ ...digest, first, fixedPlace }, emptyContext())[0]?.text;
+    expect(chip('party', true)).toBe('The party won initiative');
+    expect(chip('monsters', true)).toBe('The monsters won initiative');
+    expect(chip('party', false)).toBe('The party acted first');
+    expect(chip('monsters', false)).toBe('The monsters acted first');
   });
 
   it('keeps every chip in the live region for a screen reader', () => {

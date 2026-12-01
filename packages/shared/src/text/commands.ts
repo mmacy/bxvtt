@@ -9,6 +9,7 @@
 import {
   battleActionLabel,
   battleMoveLabel,
+  conditionLabel,
   directionLabel,
   encounterOutcomeLabel,
   healingServiceLabel,
@@ -17,6 +18,7 @@ import {
   SESSION_MODE_ORDER,
   sessionModeNow,
   sessionModeWhen,
+  stanceLabel,
   timeUnitLabel,
 } from './labels';
 import { capitalizeFirst, joinList, prettifyId } from './format';
@@ -392,6 +394,48 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'remove a party member',
     'Remove a character from the party permanently.',
   ),
+  damage_member: referee(
+    'Damage a party member',
+    'Deal damage',
+    'damage a party member',
+    "Deal damage to a party member for a ruling the rules don't cover, such as a fall.",
+  ),
+  heal_member: referee(
+    'Heal a party member',
+    'Heal',
+    'heal a party member',
+    "Restore a party member's hit points, up to their maximum.",
+  ),
+  set_member_condition: referee(
+    'Set a condition',
+    'Set condition',
+    'set a condition',
+    'Put a condition on a party member, for a number of rounds or until you clear it.',
+  ),
+  clear_member_condition: referee(
+    'Clear a condition',
+    'Clear condition',
+    'clear a condition',
+    'End a condition that you set on a party member.',
+  ),
+  resolve_area: referee(
+    'Clear a room of monsters',
+    'Clear room',
+    'clear a room of monsters',
+    "Send a room's monsters away for good, whether or not the party has met them.",
+  ),
+  set_hidden_state: referee(
+    'Reveal or hide a treasure or way',
+    'Reveal or hide',
+    'reveal or hide a treasure or way',
+    'Mark a hidden treasure or a hidden way as found, or hide it again.',
+  ),
+  increment_flag: referee(
+    'Add to a count',
+    'Add to count',
+    'add to a count',
+    'Add to an adventure flag that holds a count, such as the skeletons the party has destroyed.',
+  ),
 };
 
 export const COMMAND_TYPES: readonly string[] = Object.keys(COMMAND_INFO);
@@ -743,6 +787,7 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     character_id: field('Receiver', 'The member who receives the item.'),
     item_id: field('Item', 'Which item to create, from the equipment or magic item catalog.'),
     quantity: field('Quantity', 'How many to place, counted as single items.'),
+    spell_ids: field('Spells on the scroll', 'Leave it empty to roll the spells.'),
   },
   grant_coins: {
     character_id: field('Receiver', 'The member whose purse receives the coins.'),
@@ -767,6 +812,13 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
       'Distance in feet',
       'How far away the monsters appear. A new encounter opens at this distance.',
     ),
+    stance: field('Reaction', 'How the monsters react to the party. Leave it empty to roll their reaction.'),
+    aware: field('Monsters expect the party', "The monsters can't be surprised."),
+    party_aware: field('Party expects the monsters', "The party can't be surprised."),
+    stance_fixed: field(
+      'Keep the reaction',
+      'The reaction holds for the whole encounter, and talking changes nothing. Choose a reaction too.',
+    ),
   },
   spawn_npc_party: {
     party_kind: field(
@@ -789,6 +841,15 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     x: field('Column', "The cell's column on the level's grid."),
     y: field('Row', "The cell's row on the level's grid."),
     direction: field('Side of the cell', "Which of the cell's four sides the door is on."),
+    held_turns: field(
+      'Hold shut for turns',
+      'Hold the door shut by magic for this many turns, or 0 to end a hold. Leave it empty to keep the current state.',
+    ),
+    hold_caster_level: field('Hold caster level', 'The caster level of the hold. Set it only with a hold.'),
+    wizard_lock_level: field(
+      'Wizard lock level',
+      'Lock the door by magic at this caster level, or 0 to lift a wizard lock. Leave it empty to keep the current state.',
+    ),
   },
   set_trap_state: {
     dungeon_id: field('Dungeon', 'The dungeon the trap is in. It need not be the one the party is in.'),
@@ -813,8 +874,16 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
   mark_trigger_fired: {
     trigger_id: field('Trigger', 'Which adventure trigger fired.'),
     narrative: field('Note', 'What to record about this firing. Players do not see it.'),
+    speaker: field(
+      'Speaker',
+      'Who the text is attributed to, such as the bronze sentinel. Leave it empty for no one.',
+    ),
+    name: field('Trigger name', "Your label for the trigger. Players don't see it."),
   },
-  add_journal_entry: { text: field('Entry', 'The line to add, as the players will read it.') },
+  add_journal_entry: {
+    text: field('Entry', 'The line to add, as the players will read it.'),
+    speaker: field('Speaker', 'Who speaks the line, as the players will read it. Leave it empty for no one.'),
+  },
   record_note: {
     text: field('Note', 'The note to record. Players do not see it, and it changes nothing in the game.'),
   },
@@ -832,6 +901,7 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
   },
   complete_quest: {
     quest_id: field('Quest', 'Which active quest to complete. You decide whether the objectives are done.'),
+    grant_rewards: field('Pay the rewards', "Also give the party the quest's rewards from the adventure."),
   },
   end_encounter: {
     outcome: field(
@@ -846,7 +916,14 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
   },
   remove_coins: {
     character_id: field('Payer', 'The member whose purse pays.'),
-    coins: field('Coins', 'The coins to take. The purse needs at least this many of each kind.'),
+    coins: field(
+      'Coins',
+      'The coins to take, by kind. The purse needs at least this many of each. Set this or a value, not both.',
+    ),
+    value_cp: field(
+      'Value in copper pieces',
+      'A price the member pays from any coins they carry, with change. Set this or coins, not both.',
+    ),
   },
   set_carrying_treasure: {
     character_id: field('Member', 'The member the judgment is about.'),
@@ -870,6 +947,59 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
       'Give belongings to',
       'Choose a party member to receive their gear and coins, or leave blank to discard them.',
     ),
+  },
+  damage_member: {
+    character_id: field('Member', 'The member who takes the damage.'),
+    amount: field('Damage', 'The hit points of damage to deal.'),
+    element: field(
+      'Element',
+      'The kind of damage, such as fire or acid. Leave it empty for a blow or a fall.',
+    ),
+    destructive: field(
+      'Destroys belongings',
+      "A kill destroys what the member carried, as a dragon's breath does.",
+    ),
+  },
+  heal_member: {
+    character_id: field('Member', 'The member who heals.'),
+    amount: field('Hit points', 'The hit points to restore.'),
+    source: field(
+      'Kind of healing',
+      'Magical healing, such as a potion or a spell, or natural healing from rest.',
+    ),
+  },
+  set_member_condition: {
+    character_id: field('Member', 'The member who gains the condition.'),
+    condition: field('Condition', 'The condition to put on the member.'),
+    rounds: field(
+      'Rounds',
+      'How many rounds the condition lasts. Leave it empty to keep it until you clear it.',
+    ),
+  },
+  clear_member_condition: {
+    character_id: field('Member', 'The member whose condition ends.'),
+    condition: field('Condition', 'The condition you set, which ends now.'),
+  },
+  resolve_area: {
+    dungeon_id: field('Dungeon', 'The dungeon the room is in. It need not be the one the party is in.'),
+    level_number: field('Level', 'The level of the dungeon, counting from 1.'),
+    area_id: field('Room', 'The room whose monsters leave.'),
+  },
+  set_hidden_state: {
+    dungeon_id: field(
+      'Dungeon',
+      'The dungeon the hidden thing is in. It need not be the one the party is in.',
+    ),
+    level_number: field('Level', 'The level of the dungeon, counting from 1.'),
+    feature_id: field('Treasure', 'The hidden treasure. Leave it empty to choose a way by its cell.'),
+    x: field('Column', "The column of the hidden way's cell."),
+    y: field('Row', "The row of the hidden way's cell."),
+    side: field('Side of the cell', 'For a hidden passage, which side of the cell it is on.'),
+    found: field('Found', 'Found shows it to the party. Not found hides it again.'),
+  },
+  increment_flag: {
+    key: field('Flag name', 'The flag that holds the count. A flag that was never set counts from 0.'),
+    by: field('Add', 'How much to add to the count.'),
   },
 };
 
@@ -970,7 +1100,12 @@ export function commandFieldOptionLabel(command: string, fieldName: string, valu
   switch (fieldName) {
     case 'direction':
     case 'facing':
+    case 'side':
       return directionLabel(value);
+    case 'condition':
+      return conditionLabel(value);
+    case 'stance':
+      return stanceLabel(value);
     case 'kind':
       if (command === 'rest') return restKindLabel(value);
       if (command === 'search') return searchKindLabel(value);

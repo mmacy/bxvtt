@@ -11,6 +11,7 @@ import {
   edgeRef,
   findArea,
   findLevel,
+  transitionRef,
   trapState,
   trapStatus,
   type Adventure,
@@ -43,6 +44,8 @@ function record(partial: Partial<PlayRecord> = {}): PlayRecord {
     removedTraps: none,
     unnoticedTraps: none,
     emptiedCaches: none,
+    foundCaches: none,
+    foundTransitions: none,
     resolvedEncounters: none,
     generatedTreasureAreas: none,
     generatedLairHoards: none,
@@ -91,6 +94,9 @@ describe('areas and doors', () => {
           discovered: false,
           opened_by_party: true,
           known_not_locked: false,
+          known_held: false,
+          known_wizard_locked: false,
+          wizard_lock_pick_failures: {},
         },
       }),
     ).toMatchObject({ open: true, locked: false });
@@ -153,9 +159,12 @@ describe('descriptions', () => {
       { value: 'dead' },
       '.',
     ]);
-    expect(conditionText({ condition_type: 'has_item', item_id: 'holy_water', consumes: true }, ctx)).toBe(
-      'a member carries a vial of holy water, which is used up',
-    );
+    expect(
+      conditionText(
+        { condition_type: 'has_item', item_id: 'holy_water', consumes: true, negate: false },
+        ctx,
+      ),
+    ).toBe('a member carries a vial of holy water, which is used up');
   });
 
   it('describes consequences and rewards, with party selectors in words', () => {
@@ -255,5 +264,49 @@ describe('wording in sentences', () => {
     expect(portcullis && clauseText(portcullis.when, tollCtx, tollAdventure)).toBe(
       'bridge.portcullis is set to "raised".',
     );
+  });
+});
+
+describe('a door held or wizard locked', () => {
+  const spec = { kind: 'normal' as const, stuck: false, locked: false, starts_open: false, requires: null };
+  const base = {
+    open: false,
+    wedged: false,
+    discovered: false,
+    unlocked: false,
+    opened_by_party: false,
+    known_not_locked: false,
+    known_held: false,
+    known_wizard_locked: false,
+    wizard_lock_pick_failures: {},
+  };
+
+  it('reads no hold and no lock on a door play never touched', () => {
+    expect(doorNow({ spec, state: null })).toMatchObject({ heldUntilRound: null, wizardLocked: false });
+  });
+
+  it('reads a hold with the time it ends and whether the party knows of it', () => {
+    const state = { ...base, held_until_round: 600, hold_caster_level: 3, known_held: true };
+    expect(doorNow({ spec, state })).toMatchObject({ heldUntilRound: 600, knownHeld: true });
+    expect(doorNow({ spec, state: { ...state, known_held: false } })).toMatchObject({ knownHeld: false });
+  });
+
+  it('reads a wizard lock the document starts the door with, and one that play lifted', () => {
+    const written = { ...spec, wizard_lock_level: 5 };
+    expect(doorNow({ spec: written, state: null }).wizardLocked).toBe(true);
+    expect(doorNow({ spec: written, state: { ...base, wizard_lock_level: null } }).wizardLocked).toBe(false);
+    expect(
+      doorNow({ spec, state: { ...base, wizard_lock_level: 5, known_wizard_locked: true } }),
+    ).toMatchObject({
+      wizardLocked: true,
+      knownWizardLocked: true,
+    });
+  });
+
+  it('writes the reference of a hidden way as osrlib records it, with the side for a passage', () => {
+    const stairs = { kind: 'stairs_down', position: [3, 3] } as never;
+    const passage = { kind: 'passage', position: [18, 22], side: 'west' } as never;
+    expect(transitionRef('priory', 2, stairs)).toBe('cell:priory:2:3,3');
+    expect(transitionRef('priory', 2, passage)).toBe('cell:priory:2:18,22:west');
   });
 });

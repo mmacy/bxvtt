@@ -494,6 +494,7 @@ describe('BattleBoard', () => {
           one_target_per_missile: true,
           scroll_missile_count: 1,
           accepts_cells: false,
+          accepts_doors: false,
           target_group: 'none',
         },
       ],

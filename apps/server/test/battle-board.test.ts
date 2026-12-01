@@ -5,9 +5,9 @@ import type { DeclarationBody, FeedEntry, GameEntry, GameState } from '@bxvtt/sh
 import { contextFromPlayerView, extendContextWithEntryNames } from '@bxvtt/shared/text';
 import {
   buildBeats,
-  entryStates,
-  isBetweenRounds,
   trackFromView,
+  trackStates,
+  unseenGroups,
   type AnyEvent,
   type TrackState,
 } from '../../web/src/features/combat/playback';
@@ -77,17 +77,17 @@ async function adventures(): Promise<Record<string, string>> {
         quests: [],
       },
     });
+  const hall = level(2, 2, { '1,0:west': open, '1,1:west': open, '0,1:north': open, '1,1:north': open }, [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [1, 1],
+  ]);
   return {
     'corridor.json': document('Corridor', level(2, 1, { '1,0:west': open }, null)),
-    'hall.json': document(
-      'Hall',
-      level(2, 2, { '1,0:west': open, '1,1:west': open, '0,1:north': open, '1,1:north': open }, [
-        [0, 0],
-        [1, 0],
-        [0, 1],
-        [1, 1],
-      ]),
-    ),
+    'hall.json': document('Hall', hall),
+    // The same hall in daylight, so the party sees every group in it.
+    'lit-hall.json': document('Lit hall', { ...hall, light: 'daylight' }),
   };
 }
 
@@ -135,8 +135,9 @@ function asBoard(track: TrackState) {
 
 /**
  * The board after a feed entry plays, as the battle board builds it: the player's copy of the entry's events, cut into
- * beats, applied beat by beat from the view before the command. A command between rounds, such as a referee's spawn,
- * shows the view after it, as the engine's guide says.
+ * beats, applied beat by beat from the view before the command. A command between rounds, such as a referee's spawn
+ * or blow, states what it changes in its own events (osrlib 2.18.0), so it plays the same way as a round. A group that
+ * no member could see before the command counts no conditions, as the client's `unseenGroups` has it.
  */
 function played(
   entry: GameEntry,
@@ -151,11 +152,10 @@ function played(
     includeReferee: false,
     messages: entry.messages,
     lookup,
+    unseenGroups: unseenGroups(before.encounter),
   });
   const start = trackFromView(before.encounter, before.party);
-  const after = trackFromView(game.view.encounter ?? null, game.view.party);
-  const between = isBetweenRounds(entry.events as AnyEvent[], before.encounter);
-  return entryStates(start, beats, lookup, between, after).at(-1) ?? start;
+  return trackStates(start, beats, lookup).at(-1) ?? start;
 }
 
 /** JSON with every object's keys sorted, so two boards compare by content and not by key order. */
@@ -339,7 +339,7 @@ describe('the battle board plays a round back to the view after it (mmacy/bxvtt#
     return { game: after, entry };
   };
 
-  it('reads the view after a referee spawn between rounds, and plays the next round from it', async () => {
+  it('applies a referee spawn between rounds from its events, and plays the next round from it', async () => {
     const mismatches: string[] = [];
     let spawns = 0;
     let roundsAfter = 0;
@@ -362,7 +362,7 @@ describe('the battle board plays a round back to the view after it (mmacy/bxvtt#
       expect(game.mode, `seed ${seed}`).toBe('battle');
       if (!game.view.encounter) continue;
       const before = { encounter: game.view.encounter, party: game.view.party };
-      // The referee adds a group in melee between rounds. Its one event states no ranks.
+      // The referee adds a group in melee between rounds. Its events state the new group and the ranks after it.
       const spawn = await referee.client.sendCommand(tableId, {
         command_type: 'spawn_monsters',
         template_id: 'goblin',
@@ -399,46 +399,56 @@ describe('the battle board plays a round back to the view after it (mmacy/bxvtt#
     expect(roundsAfter).toBe(3);
   }, 600_000);
 
-  it('moves the creatures a turning splits off into a new group, as the view after the round has them', async () => {
-    // A cleric turns skeletons. A turning that reaches only some of a group splits them off (`monster_fled` with
-    // `source_group_id`), and the board must list each group's monsters as the view does.
-    const turnTable = (await createTable(referee, [alice], 'Turning')).id;
-    await referee.client.updateTable(turnTable, { settings: { auto_resolve: false } });
-    for (const [name, classId, seed] of [
+  /** A table with a cleric first in marching order and a fighter, for the turning tests. */
+  const turningTable = async (name: string): Promise<string> => {
+    const id = (await createTable(referee, [alice], name)).id;
+    await referee.client.updateTable(id, { settings: { auto_resolve: false } });
+    for (const [character, classId, seed] of [
       ['Brother Anselm', 'cleric', 21],
       ['Hild', 'fighter', 11],
     ] as const) {
-      const character = await createFromRoll(
+      const created = await createFromRoll(
         alice,
-        { name, class_id: classId, alignment: 'lawful' },
+        { name: character, class_id: classId, alignment: 'lawful' },
         seed,
-        turnTable,
+        id,
       );
-      await alice.client.addToRoster(turnTable, character.id);
+      await alice.client.addToRoster(id, created.id);
     }
+    return id;
+  };
+
+  /** The cleric turns six skeletons for up to two rounds on each seed, and the board is compared after each round. */
+  const turnSkeletons = async (
+    table: string,
+    adventure: string,
+    seeds: readonly number[],
+    enough: number,
+  ) => {
     const mismatches: string[] = [];
     let splits = 0;
     let rounds = 0;
-    for (let seed = 1; seed <= 12 && splits < 2; seed += 1) {
-      await referee.client.startGame(turnTable, { adventure_id: 'sample:hall', seed });
-      await alice.client.sendCommand(turnTable, { command_type: 'enter_dungeon', dungeon_id: 'crypt' });
-      await referee.client.sendCommand(turnTable, {
+    for (const seed of seeds) {
+      if (splits >= enough) break;
+      await referee.client.startGame(table, { adventure_id: `sample:${adventure}`, seed });
+      await alice.client.sendCommand(table, { command_type: 'enter_dungeon', dungeon_id: 'crypt' });
+      await referee.client.sendCommand(table, {
         command_type: 'spawn_monsters',
         template_id: 'skeleton',
         count_fixed: 6,
         distance_feet: 25,
       });
-      let game = await alice.client.getGame(turnTable);
+      let game = await alice.client.getGame(table);
       if (game.mode === 'encounter')
-        game = (await alice.client.sendCommand(turnTable, { command_type: 'engage_battle' })).game;
+        game = (await alice.client.sendCommand(table, { command_type: 'engage_battle' })).game;
       for (let round = 0; round < 2 && game.mode === 'battle'; round += 1) {
         const cleric = game.view.party[0]?.id;
         const next = await playRound(
           game,
-          `seed ${seed}, round ${round}`,
+          `${adventure}, seed ${seed}, round ${round}`,
           (id) => (id === cleric ? { action: 'turn_undead' } : { action: 'hold' }),
           mismatches,
-          turnTable,
+          table,
         );
         game = next.game;
         if (next.entry && game.mode === 'battle') {
@@ -448,11 +458,88 @@ describe('the battle board plays a round back to the view after it (mmacy/bxvtt#
           ).length;
         }
       }
-      await referee.client.endGame(turnTable);
+      await referee.client.endGame(table);
     }
+    return { mismatches, splits, rounds };
+  };
+
+  it('moves the creatures a turning splits off into a new group, as the view after the round has them', async () => {
+    // A cleric turns skeletons. A turning that reaches only some of a group splits them off (`monster_fled` with
+    // `source_group_id`), and the board must list each group's monsters as the view does. The hall is lit, so the
+    // party sees the groups whose conditions it compares.
+    const table = await turningTable('Turning');
+    const seeds = Array.from({ length: 12 }, (_, i) => i + 1);
+    const { mismatches, splits, rounds } = await turnSkeletons(table, 'lit-hall', seeds, 2);
     expect(mismatches).toEqual([]);
     expect(rounds).toBeGreaterThan(0);
-    // The seeds produced a split for the property to cover.
-    expect(splits).toBeGreaterThan(0);
+    // The seeds produced splits for the property to cover.
+    expect(splits).toBeGreaterThanOrEqual(2);
   }, 600_000);
+
+  it("counts no condition on a group the party can't see when a turning reaches it in the dark", async () => {
+    // In the dark hall the party has no light, so the skeletons' group has an empty `seen_by` and the view shows none
+    // of its conditions. osrlib 2.18.0 still sends the players `condition_gained` for that group's monsters, so the
+    // reducer counts no condition for a group whose `seen_by` was empty before the round. Seed 6 turns the whole
+    // group, and seed 10 splits five skeletons off. The filter becomes redundant when osrlib sends such events only
+    // to the referee (mmacy/osrlib-python#618).
+    const table = await turningTable('Dark turning');
+    const { mismatches, splits, rounds } = await turnSkeletons(table, 'hall', [6, 10], Infinity);
+    expect(mismatches).toEqual([]);
+    expect(rounds).toBeGreaterThanOrEqual(3);
+    expect(splits).toBeGreaterThanOrEqual(1);
+  }, 600_000);
+
+  it('follows a referee’s blow between rounds with the ranks, and ends the battle before the game when the party falls', async () => {
+    // osrlib 2.18.0 follows a command between rounds that changes the ranks with `party_ranks_changed`, so the board
+    // applies the command's events as it applies a round's.
+    const mismatches: string[] = [];
+    await referee.client.startGame(tableId, { adventure_id: 'sample:hall', seed: 4 });
+    await alice.client.sendCommand(tableId, { command_type: 'enter_dungeon', dungeon_id: 'crypt' });
+    await referee.client.sendCommand(tableId, {
+      command_type: 'spawn_monsters',
+      template_id: 'goblin',
+      count_fixed: 2,
+      distance_feet: 45,
+    });
+    let game = await alice.client.getGame(tableId);
+    if (game.mode === 'encounter')
+      game = (await alice.client.sendCommand(tableId, { command_type: 'engage_battle' })).game;
+    expect(game.mode).toBe('battle');
+    const front = game.view.encounter?.ranks[0]?.[0] ?? 'character-0001';
+    const before = { encounter: game.view.encounter ?? null, party: game.view.party };
+    const blow = await referee.client.sendCommand(tableId, {
+      command_type: 'damage_member',
+      character_id: front,
+      amount: 1000,
+    });
+    expect(blow.accepted).toBe(true);
+    expect(blow.events.map((e) => e.event_type)).toContain('party_ranks_changed');
+    game = await alice.client.getGame(tableId);
+    const entry = await latest();
+    const encounter = game.view.encounter;
+    if (!encounter) throw new Error('The battle ended after one blow.');
+    // The entry's events, applied beat by beat from the view before the blow, reach the view after it.
+    const view = asView(encounter);
+    const board = asBoard(played(entry, before, game));
+    if (canonical(board) !== canonical(view)) mismatches.push(JSON.stringify({ board, view }));
+    expect(mismatches).toEqual([]);
+    // The rest of the party falls between rounds: the battle ends in defeat before the game is over.
+    let last = blow;
+    for (const member of game.view.party.filter((m) => m.id !== front)) {
+      last = await referee.client.sendCommand(tableId, {
+        command_type: 'damage_member',
+        character_id: member.id,
+        amount: 1000,
+      });
+    }
+    const codes = last.events.map((e) => e.code);
+    expect(codes).toContain('battle.ended.defeat');
+    expect(codes.indexOf('battle.ended.defeat')).toBeLessThan(codes.indexOf('session.game_over'));
+    // A player's feed reads the defeat before the game's end.
+    const final = await latest();
+    const order = final.events.map((e) => e.code);
+    expect(order.indexOf('battle.ended.defeat')).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('battle.ended.defeat')).toBeLessThan(order.indexOf('session.game_over'));
+    await referee.client.endGame(tableId);
+  }, 120_000);
 });

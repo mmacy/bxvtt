@@ -12,6 +12,7 @@ import type {
   EncounterView,
   MemberView,
   PlayerView,
+  SpellModeView,
 } from '@bxvtt/shared/bxapi';
 import type {
   DeclarationBody,
@@ -181,6 +182,13 @@ export function memberGear(member: MemberView, ctx: TextContext): MemberGear {
     const template = asRecord(record.template);
     const id = asString(template?.id);
     if (template === null || id === null) continue;
+    // Two stacks of one catalog item, such as flasks of oil bought twice, are one choice: a declaration names the
+    // item by its catalog ID.
+    const stack = items.find((item) => !item.magic && item.id === id);
+    if (stack) {
+      stack.quantity += quantity;
+      continue;
+    }
     const splash = qualitiesOf(asRecord(template.combat)).includes('splash');
     items.push({
       id,
@@ -276,7 +284,8 @@ export function attackBody(
 /**
  * The attacks a member could make on any group, in the order a row takes the first one the preview accepts: from
  * where the member stands with the chosen weapon (or the wielded melee weapon), from where they stand with each
- * other wielded missile weapon, then closing in with the melee weapon. A member bxapi lists as `immobile` gets no
+ * other wielded missile weapon, then closing in with the melee weapon. A member with no melee weapon tries each
+ * missile weapon before the attack without a weapon. A member bxapi lists as `immobile` gets no
  * close.
  *
  * @param member - The attacking member.
@@ -293,13 +302,15 @@ export function attackOptions(
   backStab = false,
 ): AttackOption[] {
   const melee = meleeWeapon(gear, weaponId);
-  const options: AttackOption[] = [{ close: false, weapon: melee, body: attackBody(melee, { backStab }) }];
-  if (weaponId === null) {
-    for (const weapon of gear.wielded) {
-      if (!weapon.missile || weapon.id === melee?.id) continue;
-      options.push({ close: false, weapon, body: attackBody(weapon, { backStab }) });
-    }
-  }
+  const standing: AttackOption = { close: false, weapon: melee, body: attackBody(melee, { backStab }) };
+  const missiles: AttackOption[] =
+    weaponId === null
+      ? gear.wielded
+          .filter((weapon) => weapon.missile && weapon.id !== melee?.id)
+          .map((weapon) => ({ close: false, weapon, body: attackBody(weapon, { backStab }) }))
+      : [];
+  // A member with no melee weapon tries each wielded missile weapon before striking unarmed (spec 218, N-5).
+  const options: AttackOption[] = melee === null ? [...missiles, standing] : [standing, ...missiles];
   if (!encounter.immobile.includes(member.id)) {
     options.push({ close: true, weapon: melee, body: attackBody(melee, { close: true, backStab }) });
   }
@@ -343,6 +354,18 @@ export function attackNote(option: AttackOption, manner: AttackManner): string {
 export function attackVerb(option: AttackOption, manner: AttackManner): string {
   const verb = manner === 'throw' ? 'throw' : manner === 'shoot' ? 'shoot' : 'attack';
   return option.close ? `Close in and ${verb}` : capitalize(verb);
+}
+
+/**
+ * The verb of an attack tile's creature menu, which names the weapon a shot or a throw uses (spec 218, N-5): "shoot
+ * at with a sling", "throw a dagger at", "close in and attack", or "attack".
+ */
+export function attackMenuVerb(option: AttackOption, manner: AttackManner): string {
+  const weapon = option.weapon?.name;
+  const close = option.close ? 'Close in and ' : '';
+  if (manner === 'shoot' && weapon) return `${close ? 'Close in and shoot' : 'Shoot'} at with ${weapon}`;
+  if (manner === 'throw' && weapon) return `${close ? 'Close in and throw' : 'Throw'} ${weapon} at`;
+  return attackVerb(option, manner);
 }
 
 export interface SuggestionFacts {
@@ -427,6 +450,16 @@ export function declaredItem(
   return itemPhrase(resolveItemNoun(itemId, ctx, carried ? { name: carried.name } : {}));
 }
 
+/** An item's name without its article, in lower case, such as "staff of striking" for "Staff of Striking". */
+function bareItem(name: string): string {
+  return name.replace(/^(a|an|the) /i, '').toLowerCase();
+}
+
+/** An item's name with "a" or "an", such as "a staff of striking", for a staff's charged strike. */
+export function indefiniteItem(name: string): string {
+  return withArticle(bareItem(name));
+}
+
 /**
  * Describes an attack in the board's words, such as "Close in and throw a dagger at the goblins". A label that starts
  * "Close in and" moves and attacks, and "Close in on" (a move) only moves.
@@ -474,6 +507,31 @@ export function fallenCreatures(encounter: EncounterView | null): Set<string> {
   );
 }
 
+/**
+ * Last round's declaration as the board offers it again (spec 218, N-14). A blow that named one creature of a group
+ * names it again while the view lists it in that group as `alive`. Once it is defeated, has fled, or is no longer in
+ * the group, the offer is the same blow at the group, so a repeat never turns an attack on a living creature into a
+ * strike at its body.
+ *
+ * @param previous - Last round's declaration.
+ * @param encounter - The encounter view now.
+ */
+export function repeatableDeclaration<T extends DeclarationBody>(
+  previous: T,
+  encounter: EncounterView | null,
+): T {
+  const groupId = previous.target_group_id;
+  const targets = previous.targets ?? [];
+  const [named] = targets;
+  if (!groupId || targets.length !== 1 || named === undefined || named.startsWith('character-'))
+    return previous;
+  const group = encounter?.groups.find((g) => g.id === groupId);
+  const status = group?.members?.find((m) => m.id === named)?.status;
+  if (status === 'alive') return previous;
+  const { targets: _targets, ...atGroup } = previous;
+  return atGroup as T;
+}
+
 /** What a declaration's words depend on besides the declaration itself. */
 export interface DeclarationScene {
   /** The creatures that are down, from {@link fallenCreatures}, so a blow at one reads as a blow at the fallen. */
@@ -482,6 +540,27 @@ export interface DeclarationScene {
   view?: Pick<PlayerView, 'spell_modes' | 'reversed_spell_modes'> | null;
   /** The declaring member, the centre of an area cast that names no one. */
   memberId?: string;
+  /**
+   * What kind of item a catalog ID is, from the equipment catalog, for an item the member no longer carries, such
+   * as the flask they threw last round. See {@link catalogItemKinds}.
+   */
+  itemKinds?: ReadonlyMap<string, ItemKind>;
+}
+
+/**
+ * The kind of each equipment catalog entry that a declaration words by its kind: `splash` for an item whose combat
+ * qualities include `splash`, such as a flask of oil. Other entries are left out.
+ *
+ * @param entries - The full equipment catalog's entries.
+ */
+export function catalogItemKinds(entries: readonly unknown[]): Map<string, ItemKind> {
+  const kinds = new Map<string, ItemKind>();
+  for (const entry of entries) {
+    const record = asRecord(entry);
+    const id = asString(record?.id);
+    if (id !== null && qualitiesOf(asRecord(record?.combat)).includes('splash')) kinds.set(id, 'splash');
+  }
+  return kinds;
 }
 
 /** Describes an attack at one creature (spec 217, C-7), such as "Strike the fallen Goblin 1 with a sword". */
@@ -570,9 +649,10 @@ export function describeDeclaration(
     case 'use_item': {
       const carried = d.item_id ? gear?.items.find((item) => item.id === d.item_id) : undefined;
       const item = declaredItem(d.item_id, gear, ctx);
+      const kind = carried?.kind ?? (d.item_id ? scene.itemKinds?.get(d.item_id) : undefined);
       if (carried?.kind === 'potion') {
         text = targets[0] ? `Give ${memberName(targets[0], ctx)} ${item} to drink` : `Drink ${item}`;
-      } else if (carried?.kind === 'splash') {
+      } else if (kind === 'splash') {
         const at =
           creature !== undefined && targets.length === 1
             ? `${fallen ? 'the fallen ' : ''}${monsterName(creature, ctx)}`
@@ -580,6 +660,9 @@ export function describeDeclaration(
         text = `Throw ${item} at ${at}`;
       } else if (carried?.kind === 'scroll') {
         text = `Read ${item}`;
+      } else if (carried?.kind === 'staff' && group && creature !== undefined && targets.length === 1) {
+        // A staff's charged strike at one creature of the group (spec 218, N-12).
+        text = `Strike ${monsterName(creature, ctx)} with the ${bareItem(carried.name)}`;
       } else if (group) {
         text = `Use ${item} on ${group}`;
       } else if (targets[0]) {
@@ -706,6 +789,33 @@ export function memorizedSpells(
     else list.push({ spellId, reversed, copies: 1 });
   }
   return list;
+}
+
+/**
+ * The usages of a spell form that a battle declaration can take: every usage but one aimed at a door, such as
+ * *hold portal*'s, because a declaration can't name a door (spec 218, D-6).
+ */
+export function battleUsages(
+  view: Pick<PlayerView, 'spell_modes' | 'reversed_spell_modes'> | null | undefined,
+  spellId: string,
+  reversed: boolean,
+): SpellModeView[] {
+  return spellUsages(view, spellId, reversed).filter((usage) => usage.accepts_doors !== true);
+}
+
+/**
+ * The member's memorized spells that a battle declaration can cast: each one with a usage that isn't aimed at a door,
+ * or that the view lists no usages for, which bxapi then judges.
+ */
+export function battleSpells(
+  member: MemberView,
+  view: Pick<PlayerView, 'spell_modes' | 'reversed_spell_modes'> | null | undefined,
+): Array<{ spellId: string; reversed: boolean; copies: number }> {
+  return memorizedSpells(member).filter(
+    (spell) =>
+      spellUsages(view, spell.spellId, spell.reversed).length === 0 ||
+      battleUsages(view, spell.spellId, spell.reversed).length > 0,
+  );
 }
 
 /** The declaration of a cast in one usage, without its target. */

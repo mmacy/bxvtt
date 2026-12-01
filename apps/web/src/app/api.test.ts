@@ -170,4 +170,18 @@ describe('describeProblem', () => {
     const network = new TypeError('Failed to fetch');
     expect(describeProblem(network, { retryControl: true }).detail).toBe(describeProblem(network).detail);
   });
+
+  it('says once that a value isn’t accepted, with no second instruction to check', () => {
+    const message = describeProblem(
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: 'Bad Request',
+        status: 400,
+        code: 'validation_error',
+        detail: 'The server says why.',
+      }),
+    );
+    expect(message.title).toBe('Check what you entered');
+    expect(message.detail).toBe("One of these values isn't accepted.");
+  });
 });

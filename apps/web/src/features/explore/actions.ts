@@ -10,6 +10,7 @@
 import type { EdgeView, MapFeatureView, MemberView, Rejection, TransitionView } from '@bxvtt/shared/bxapi';
 import type { PlayerView } from '@bxvtt/shared/protocol';
 import {
+  describeRejection,
   directionLabel,
   itemPhrase,
   joinList,
@@ -142,13 +143,40 @@ export function doorsHere(view: PlayerView): Array<{
   wedged: boolean;
   /** The trap the party knows the door belongs to, from `EdgeView.trap_state`. */
   trap: 'found' | 'sprung' | 'removed' | null;
+  /** Whether a hold the party knows of holds the door shut (`EdgeView.door_held`). */
+  held: boolean;
+  /** Whether a wizard lock the party knows of seals the door (`EdgeView.door_wizard_locked`). */
+  wizardLocked: boolean;
 }> {
   return DIRECTIONS.flatMap((direction) => {
     const edge = partyEdge(view, direction);
     if (edge?.kind !== 'door') return [];
     return [
-      { direction, open: edge.door_open === true, wedged: edge.door_wedged === true, trap: doorTrap(edge) },
+      {
+        direction,
+        open: edge.door_open === true,
+        wedged: edge.door_wedged === true,
+        trap: doorTrap(edge),
+        // A view from an older engine has `null` for both.
+        held: edge.door_held === true,
+        wizardLocked: edge.door_wizard_locked === true,
+      },
     ];
+  });
+}
+
+/**
+ * The open sides of the party's cell with a known trap beyond them (`EdgeView.trap_state` on an edge whose kind is
+ * `open`), in the order north, east, south, west.
+ */
+export function openTrapsHere(
+  view: PlayerView,
+): Array<{ direction: Direction; trap: 'found' | 'sprung' | 'removed' }> {
+  return DIRECTIONS.flatMap((direction) => {
+    const edge = partyEdge(view, direction);
+    if (edge?.kind !== 'open') return [];
+    const trap = doorTrap(edge);
+    return trap === null ? [] : [{ direction, trap }];
   });
 }
 
@@ -433,12 +461,27 @@ function actionable(cache: HereFeature): boolean {
   return cache.inReach && !cache.emptied;
 }
 
-/** The take action for one treasure, or `null` when the party can't reach it or the viewer can't send it. */
+/**
+ * Why the treasure commands refuse a cache the monsters guard, in bxapi's words for the refusal they would get
+ * (`exploration.feature.guarded`), or `null` when `MapFeatureView.guarded` says nothing guards it.
+ */
+export function guardedReason(ctx: Pick<ActionContext, 'text'>, cache: HereFeature): string | null {
+  if (!cache.guarded) return null;
+  return describeRejection({ code: 'exploration.feature.guarded', params: { feature: cache.id } }, ctx.text);
+}
+
+/**
+ * The take action for one treasure, or `null` when the party can't reach it or the viewer can't send it. A cache
+ * the monsters guard keeps the action, disabled, with the reason.
+ */
 export function cacheTakeEntry(
   ctx: ActionContext,
   cache: HereFeature,
 ): Extract<MenuEntry, { type?: 'item' }> | null {
   if (!actionable(cache) || !ctx.can('take_treasure')) return null;
+  const guarded = guardedReason(ctx, cache);
+  if (guarded !== null)
+    return { label: takeLabel(cache), icon: 'coins', disabled: true, disabledReason: guarded };
   return {
     label: takeLabel(cache),
     icon: 'coins',
@@ -446,11 +489,14 @@ export function cacheTakeEntry(
   };
 }
 
-/** The actions for one treasure other than taking it: giving it all to one member, and checking or disarming. */
+/**
+ * The actions for one treasure other than taking it: giving it all to one member, and checking or disarming. A
+ * cache the monsters guard has none, because bxapi refuses each one with the reason the take action gives.
+ */
 export function cacheMoreEntries(ctx: ActionContext, cache: HereFeature): MenuEntry[] {
   const entries: MenuEntry[] = [];
   // bxapi accepts every treasure command only for a cache in reach, so nothing is offered for any other.
-  if (!actionable(cache)) return entries;
+  if (!actionable(cache) || cache.guarded) return entries;
   const living = livingMembers(ctx.view.party);
   if (ctx.can('take_treasure') && living.length > 1) {
     entries.push({

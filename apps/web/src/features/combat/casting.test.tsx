@@ -31,6 +31,7 @@ export function modeView(
     one_target_per_missile: false,
     scroll_missile_count: null,
     accepts_cells: false,
+    accepts_doors: false,
     target_group: targeting === 'hd_budget' || targeting === 'area' ? 'optional' : 'none',
     ...extra,
   };

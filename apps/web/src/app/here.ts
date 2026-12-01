@@ -28,6 +28,11 @@ export interface HereFeature {
   inReach: boolean;
   /** Whether the party has emptied this cache (`MapFeatureView.emptied`). */
   emptied: boolean;
+  /**
+   * Whether the monsters the party met in the cache's area guard it (`MapFeatureView.guarded`), so the treasure
+   * commands refuse it. A view from an older engine lacks the field, and reads as not guarded.
+   */
+  guarded: boolean;
 }
 
 /** What the party perceives on its current cell. */
@@ -92,6 +97,7 @@ export function partyHere(view: PlayerView): Here | null {
       trapState: feature.trap_state ?? null,
       inReach,
       emptied: feature.emptied,
+      guarded: feature.guarded === true,
     });
   }
   const pileRef = `cell:${dungeonId}:${levelNumber}:${position[0]},${position[1]}`;

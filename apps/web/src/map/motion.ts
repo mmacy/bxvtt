@@ -9,6 +9,8 @@ export interface PartyTarget {
   x: number;
   y: number;
   facing: Direction;
+  /** Whether the party got here without walking, such as a referee placing it, so even the next cell is a jump. */
+  jump?: boolean;
 }
 
 export interface PartyPose {
@@ -155,7 +157,7 @@ function classify(from: PartyPose, to: PartyTarget): SegmentKind {
   const dx = Math.abs(to.x + 0.5 - from.x);
   const dy = Math.abs(to.y + 0.5 - from.y);
   if (dx < 1e-6 && dy < 1e-6) return 'turn';
-  if (dx + dy <= 1 + 1e-6) return 'step';
+  if (dx + dy <= 1 + 1e-6 && to.jump !== true) return 'step';
   return 'jump';
 }
 

@@ -105,7 +105,8 @@ describe('text from the QA pass', () => {
     );
     if (meeting === undefined) throw new Error('no meeting entry');
     const opening = narrate(meeting);
-    expect(opening).toContain('The party meets 2 goblins, 30 feet away.');
+    // osrlib 2.18.0 caps a keyed encounter's distance at the room's extent, so the goblins open at 20 feet, not 30.
+    expect(opening).toContain('The party meets 2 goblins, 20 feet away.');
     expect(opening.filter((line) => line.startsWith('The monsters '))).toHaveLength(1);
   });
 

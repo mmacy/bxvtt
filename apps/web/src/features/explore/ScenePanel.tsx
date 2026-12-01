@@ -36,7 +36,9 @@ import {
   cacheSnippet,
   doorEntries,
   doorsHere,
+  guardedReason,
   joinGroups,
+  openTrapsHere,
   stairsHere,
   takeLabel,
   transitionAction,
@@ -251,6 +253,7 @@ function TreasureRow({
     );
   }
   const badge = cache.trapState ? treasureTrapBadge(cache.trapState) : null;
+  const guarded = guardedReason(ctx, cache);
   const more = cache.inReach ? cacheMoreEntries(ctx, cache) : [];
   const showTake = cache.inReach && take.legal;
   const action =
@@ -261,8 +264,8 @@ function TreasureRow({
             size="sm"
             variant="secondary"
             aria-describedby={descriptionId}
-            disabled={!take.permission.allowed}
-            disabledReason={take.permission.reason}
+            disabled={guarded !== null || !take.permission.allowed}
+            disabledReason={guarded ?? take.permission.reason}
             onClick={() => ctx.run({ command_type: 'take_treasure', feature_id: cache.id })}
           >
             {takeLabel(cache)}
@@ -288,6 +291,7 @@ function TreasureRow({
     <Row icon="chest" action={action}>
       <span className={styles.sceneLine}>
         <span id={descriptionId}>{text}</span>
+        {cache.guarded && <Badge tone="danger">Guarded</Badge>}
         {badge && (
           <Badge tone={badge.tone} icon={badge.icon}>
             {badge.label}
@@ -396,6 +400,7 @@ export function ScenePanel() {
         transition.side === 'west'),
   );
   const doors = doorsHere(view);
+  const openTraps = openTrapsHere(view);
   const roomTrap = here.roomTrap ? treasureTrapBadge(here.roomTrap) : null;
   const title = area?.name ?? UNNAMED_PLACE;
   // An emptied treasure and the room's trap don't count: the count is the cue that something here wants attention.
@@ -593,6 +598,8 @@ export function ScenePanel() {
                           : 'closed'}
                       .
                     </span>
+                    {door.held && <Badge tone="magic">Held</Badge>}
+                    {door.wizardLocked && <Badge tone="magic">Wizard locked</Badge>}
                     {trap && (
                       <Badge tone={trap.tone} icon={trap.icon}>
                         {trap.label}
@@ -600,6 +607,22 @@ export function ScenePanel() {
                     )}
                   </span>
                   {known && <span className={styles.sceneSub}>{known}</span>}
+                </Row>
+              );
+            })}
+            {openTraps.map((side) => {
+              // The header's badge shows the room's trap, so the row shows the same state only once.
+              const trap = side.trap !== here.roomTrap ? treasureTrapBadge(side.trap) : null;
+              return (
+                <Row key={`trap-${side.direction}`} icon="trap">
+                  <span className={styles.sceneLine}>
+                    <span>A trap lies beyond the {directionLabel(side.direction).toLowerCase()} side.</span>
+                    {trap && (
+                      <Badge tone={trap.tone} icon={trap.icon}>
+                        {trap.label}
+                      </Badge>
+                    )}
+                  </span>
                 </Row>
               );
             })}

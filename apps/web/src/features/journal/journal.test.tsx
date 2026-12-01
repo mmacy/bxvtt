@@ -144,6 +144,26 @@ describe('JournalPanel', () => {
     expect(screen.getByText(/a bell tolls once/)).toBeInTheDocument();
   });
 
+  it('names the speaker of a journal entry, and reads an entry without the field as before', async () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const game = snapshot.game;
+    if (game === null) throw new Error('The fixture has no game.');
+    game.view.journal = [
+      { text: 'Meet me at the ferry.', rounds: 10, speaker: 'Sister Halda' },
+      { text: 'The bell rang twice.', rounds: 20 },
+      { text: 'The door is shut.', rounds: 30, speaker: null },
+    ];
+    const api = createFakeApi();
+    api.listEvents.mockResolvedValue({ events: [], messages: [], next_after: 0, total: 0 });
+    const { user } = renderWithTable(<JournalPanel />, { api, snapshot });
+    await user.click(screen.getByRole('radio', { name: 'Journal' }));
+    expect(screen.getByText('Meet me at the ferry.')).toBeInTheDocument();
+    expect(screen.getByText('The bell rang twice.')).toBeInTheDocument();
+    expect(screen.getAllByText(/^From /).map((element) => element.textContent)).toEqual([
+      'From Sister Halda',
+    ]);
+  });
+
   it('autosaves the notes and offers a choice when someone saved first', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

@@ -130,8 +130,11 @@ export function stressLevel(
         cell: [r.x + int(0, r.w - 1), r.y + int(0, r.h - 1)],
         item_ids: [],
         magic_item_ids: [],
+        magic_items: [],
         coins: { ...NO_COINS, gp: int(10, 300) },
         valuables: [],
+        hidden: false,
+        guarded: true,
         trap:
           random() < 0.3
             ? {
@@ -139,6 +142,8 @@ export function stressLevel(
                 trigger: 'open',
                 effect: { damage_dice: '1d6', kills: false, poison: false },
                 affects: 'triggerer',
+                chance_in_six: 2,
+                resets: false,
               }
             : null,
       });
@@ -152,8 +157,11 @@ export function stressLevel(
         cell: [r.x, r.y + r.h - 1],
         item_ids: [],
         magic_item_ids: [],
+        magic_items: [],
         coins: NO_COINS,
         valuables: [],
+        hidden: false,
+        guarded: true,
       });
     }
     return {
@@ -169,6 +177,9 @@ export function stressLevel(
               ],
               aware: false,
               hoard: random() < 0.5,
+              carried_treasure: true,
+              party_aware: false,
+              stance_fixed: false,
             }
           : null,
       features,
@@ -179,6 +190,8 @@ export function stressLevel(
               trigger: 'enter',
               effect: { fall_feet: 10, kills: false, poison: false },
               affects: 'triggerer',
+              chance_in_six: 2,
+              resets: false,
             }
           : null,
       treasure: random() < 0.1 ? { letters: [], unguarded: true } : null,
@@ -203,6 +216,7 @@ export function stressLevel(
       to_level_number: 2,
       to_position: [0, 0],
       to_facing: 'north',
+      hidden: false,
     });
   });
 

@@ -54,3 +54,17 @@ export function commandResult(
     game: { ...game, revision: game.revision + 1 },
   };
 }
+
+/**
+ * Offers a referee commands that the captured snapshots predate. bxapi offers every referee command in every mode,
+ * so the test adds the ones its form sends, as the snapshot's own list would have them.
+ */
+export function withCommands(snapshot: Snapshot, ...types: string[]): Snapshot {
+  const offered = snapshot.game?.commands;
+  if (!offered) throw new Error('The snapshot has no game.');
+  for (const type of types) {
+    if (!offered.some((c) => c.command_type === type))
+      offered.push({ command_type: type, kind: 'referee', class: 'referee', member_field: null });
+  }
+  return snapshot;
+}

@@ -62,6 +62,8 @@ export interface MapTheme {
     locked: string;
     stuck: string;
     secret: string;
+    /** A hold or a wizard lock: the kit's magic colour (`--color-magic`) for the theme's tone. */
+    magic: string;
   };
   /** Stairs, trapdoors, and feature icons. */
   glyph: {
@@ -161,6 +163,7 @@ export const blueprint: MapTheme = {
     locked: '#2d64ad',
     stuck: '#2d64ad',
     secret: '#1d4f94',
+    magic: '#6448c0',
   },
   glyph: { color: '#2d64ad', fill: '#fbfcfe', accent: '#1d4f94', muted: '#8fb0dc' },
   fog: { color: '#5b8fd0', frontier: 0.85, veil: '#6f9bd6', veilAlpha: 0.5 },
@@ -204,6 +207,7 @@ export const torchlit: MapTheme = {
     locked: '#e3b552',
     stuck: '#c9643b',
     secret: '#c9b37e',
+    magic: '#b39cf4',
   },
   glyph: { color: '#e3d3b4', fill: '#2a241f', accent: '#f0c674', muted: '#7d705f' },
   fog: { color: '#060508', frontier: 1.1, veil: '#050407', veilAlpha: 0.62 },
@@ -247,6 +251,7 @@ export const parchment: MapTheme = {
     locked: '#2f2216',
     stuck: '#2f2216',
     secret: '#7a1f14',
+    magic: '#6448c0',
   },
   glyph: { color: '#2f2216', fill: '#f4ebd3', accent: '#7a1f14', muted: '#a8916a' },
   fog: { color: '#e8d9b5', frontier: 0.9, veil: '#bfa77a', veilAlpha: 0.42 },

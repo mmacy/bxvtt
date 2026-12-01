@@ -4,8 +4,11 @@
  * `place_party` through the SDK, and the player drives the thing under test through the interface. Each test fixes
  * the session seed, because a door, a search, a trap, and a torch each roll dice.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { AdventureDocument } from '@bxvtt/shared/protocol';
 import type { Page } from '@playwright/test';
-import { SCREENS_DIR } from './support/env';
+import { REPO_ROOT, SCREENS_DIR } from './support/env';
 import { stepParty } from './support/combat';
 import { expect, expectNoRawText, readFeedLines, test } from './support/fixtures';
 import {
@@ -18,6 +21,7 @@ import {
   lightTorch,
   mapOptions,
   menuEntries,
+  notifications,
   openScene,
   partyActions,
   pickFromMenu,
@@ -26,6 +30,7 @@ import {
   type DungeonTable,
 } from './support/map';
 import type { GameState } from '@bxvtt/shared/protocol';
+import { searchFor } from './support/party-actions';
 import { enterDungeon, openTable, placeParty, send, setupTable } from './support/table';
 
 const PRIORY = 'priory';
@@ -37,44 +42,92 @@ function placer({ ruth, table }: DungeonTable) {
 }
 
 /**
- * Settles a guarded area for good, so its treasure is offered. osrlib 2.17.0 keeps a keyed group guarding its area's
- * caches until the group is gone, and a party placed inside doesn't open the encounter. So the party steps in from
- * outside, and the referee ends the encounter and resolves the area.
+ * Settles a guarded area for good, so its treasure is offered. The referee clears the area of its monsters with
+ * `resolve_area` (osrlib 2.18.0) before the party meets them, so the party walks in or is placed inside to an empty
+ * room, and the area's caches are no longer guarded.
  *
  * @param setup - The table.
- * @param from - The cell outside the area, the side the party faces, and the level.
- * @param door - A closed door to open first, as the door between the party and the area.
+ * @param area - The area's ID in the priory, and its level.
  */
-async function settleGuardedArea(
-  setup: DungeonTable,
-  from: { x: number; y: number; facing: 'north' | 'south' | 'east' | 'west'; level?: number },
-  door?: { x: number; y: number; direction: 'north' | 'south' | 'east' | 'west' },
-): Promise<void> {
-  const { ruth, sam, table } = setup;
-  const level = from.level ?? 1;
-  await placeParty(ruth.client, table.id, {
-    dungeon: PRIORY,
-    level,
-    x: from.x,
-    y: from.y,
-    facing: from.facing,
-  });
-  if (door)
-    await send(ruth.client, table.id, {
-      command_type: 'set_door_state',
-      dungeon_id: PRIORY,
-      level_number: level,
-      x: door.x,
-      y: door.y,
-      direction: door.direction,
-      open: true,
-    });
-  await send(sam.client, table.id, { command_type: 'move_party', direction: from.facing });
+async function settleGuardedArea(setup: DungeonTable, area: { id: string; level?: number }): Promise<void> {
+  const { ruth, table } = setup;
   await send(ruth.client, table.id, {
-    command_type: 'end_encounter',
-    outcome: 'departed',
-    resolve_area: true,
+    command_type: 'resolve_area',
+    dungeon_id: PRIORY,
+    level_number: area.level ?? 1,
+    area_id: area.id,
   });
+}
+
+/**
+ * The Drowned Bell with a hidden purse and a hidden trapdoor on one square of the gatehouse stair (13, 21), and an
+ * open side in place of the scriptorium's west door (9, 3), so a search from 8, 3 can find the room's trap across it.
+ */
+function bellWithSecrets(): AdventureDocument {
+  const document = JSON.parse(
+    readFileSync(resolve(REPO_ROOT, 'adventures/the-drowned-bell.json'), 'utf8'),
+  ) as {
+    payload: {
+      name: string;
+      dungeons: Array<{
+        levels: Array<{
+          edges: Record<string, unknown>;
+          areas: Array<{ id: string; features: Array<Record<string, unknown>> }>;
+          transitions: Array<Record<string, unknown>>;
+        }>;
+      }>;
+    };
+  };
+  document.payload.name = 'The Drowned Bell, with secrets';
+  const level = document.payload.dungeons[0]?.levels[0];
+  const gate = level?.areas.find((area) => area.id === 'gatehouse_stair');
+  const template = level?.areas.flatMap((area) => area.features).find((f) => f.kind === 'treasure_cache');
+  const trapdoor = level?.transitions.find((transition) => transition.kind === 'trapdoor');
+  if (!level || !gate || !template || !trapdoor) throw new Error('The Drowned Bell changed.');
+  level.edges['9,3:west'] = { kind: 'open', door: null };
+  gate.features.push({
+    ...template,
+    id: 'hidden_purse',
+    description: 'A loose stone hides a purse.',
+    referee_notes: '',
+    cell: [13, 21],
+    item_ids: [],
+    magic_item_ids: [],
+    magic_items: [],
+    valuables: [],
+    coins: { pp: 0, gp: 12, ep: 0, sp: 0, cp: 0 },
+    trap: null,
+    hidden: true,
+    guarded: true,
+  });
+  trapdoor.hidden = true;
+  trapdoor.position = [13, 21];
+  return document as unknown as AdventureDocument;
+}
+
+/** Ruth referees The Drowned Bell with secrets, and Sam plays the exploration party in the priory. */
+async function secretsTable(crew: Parameters<typeof dungeonTable>[0], seed: number): Promise<DungeonTable> {
+  const ruth = await crew.person('Ruth');
+  const sam = await crew.person('Sam');
+  const setup = await setupTable({
+    name: 'Secrets',
+    referee: ruth,
+    players: [sam],
+    party: explorationParty(sam, ruth),
+    start: false,
+  });
+  const listing = await ruth.client.uploadAdventure(setup.table.id, bellWithSecrets());
+  await ruth.client.startGame(setup.table.id, { adventure_id: listing.id, seed });
+  await enterDungeon(sam.client, setup.table.id, PRIORY);
+  await send(sam.client, setup.table.id, {
+    command_type: 'light_source',
+    character_id: 'character-0001',
+    item_id: 'torch',
+    until_lit: true,
+  });
+  await openTable(sam.page, setup.path);
+  await expect(dungeonMap(sam.page)).toBeVisible();
+  return { ...setup, ruth, sam };
 }
 
 /** Opens the feed tab and returns its lines. */
@@ -340,7 +393,7 @@ test.describe('exploration', () => {
     await openScene(sam.page);
 
     // The warden's iron chest is trapped, but the party hasn't found the trap, so the row doesn't say so.
-    await settleGuardedArea(setup, { x: 26, y: 15, facing: 'south' }, { x: 26, y: 16, direction: 'north' });
+    await settleGuardedArea(setup, { id: 'wardens_cell' });
     await place(26, 17, 'east');
     await openScene(sam.page);
     const take = scene.getByRole('button', { name: 'Take', exact: true });
@@ -440,7 +493,7 @@ test.describe('exploration', () => {
     await openScene(sam.page);
 
     // The sealed coffin in the founders' tomb, on level 2, holds the abbot's gold ring, whose default phrase would be "an abbot's".
-    await settleGuardedArea(setup, { x: 25, y: 3, facing: 'west', level: 2 });
+    await settleGuardedArea(setup, { id: 'founders_tomb', level: 2 });
     await placer(setup)(22, 3, 'east', 2);
     await openScene(sam.page);
     await scene.getByRole('button', { name: 'Take', exact: true }).click();
@@ -828,5 +881,197 @@ test.describe('exploration', () => {
     await expect(scene.getByRole('button', { name: 'Take', exact: true })).toHaveCount(0);
     await expect(partyActions(sam.page).getByRole('button', { name: /^Treasure/ })).toHaveCount(0);
     await sam.page.screenshot({ path: `${SCREENS_DIR}/explore-evaded-keyed.png` });
+  });
+
+  test('a treasure the monsters guard shows Guarded, and Take works once the referee clears the room', async ({
+    crew,
+  }) => {
+    const setup = await dungeonTable(crew, { seed: 4 });
+    const { ruth, sam, table } = setup;
+    const scene = scenePanel(sam.page);
+    // The party meets the warden's cell's monsters, and the referee ends the encounter with them still there.
+    await placer(setup)(26, 15, 'south');
+    await send(ruth.client, table.id, {
+      command_type: 'set_door_state',
+      dungeon_id: PRIORY,
+      level_number: 1,
+      x: 26,
+      y: 16,
+      direction: 'north',
+      open: true,
+    });
+    await send(sam.client, table.id, { command_type: 'move_party', direction: 'south' });
+    await send(ruth.client, table.id, { command_type: 'end_encounter', outcome: 'departed' });
+    await openScene(sam.page);
+    const chest = scene.getByRole('listitem').filter({ hasText: 'A heavy hasp holds the lid shut' });
+    await expect(chest.getByText('Guarded', { exact: true })).toBeVisible();
+    const take = chest.getByRole('button', { name: 'Take', exact: true });
+    await expect(take).toHaveAttribute('aria-disabled', 'true');
+    await expect(take).toHaveAccessibleDescription(/The monsters here guard that treasure\./);
+    await expect(chest.getByRole('button', { name: /^More for/ })).toHaveCount(0);
+    await sam.page.screenshot({ path: `${SCREENS_DIR}/explore-guarded.png` });
+
+    await send(ruth.client, table.id, {
+      command_type: 'resolve_area',
+      dungeon_id: PRIORY,
+      level_number: 1,
+      area_id: 'wardens_cell',
+    });
+    await expect(chest.getByText('Guarded', { exact: true })).toHaveCount(0);
+    await expect(take).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(chest.getByRole('button', { name: 'More for this treasure' })).toBeVisible();
+  });
+
+  test('hold portal and a wizard lock scroll each take the door beside the party and mark it', async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const party = explorationParty(sam, ruth).map((member) =>
+      member.name === 'Mazpar' ? { ...member, owner: sam, spells: ['hold_portal'] } : member,
+    );
+    const setup = await setupTable({ name: 'Doors', referee: ruth, players: [sam], party, seed: 4 });
+    const tableId = setup.table.id;
+    const mazpar = 'character-0004';
+    await send(sam.client, tableId, { command_type: 'rest', kind: 'night' });
+    await send(sam.client, tableId, {
+      command_type: 'prepare_spells',
+      character_id: mazpar,
+      selections: [{ spell_id: 'hold_portal' }],
+    });
+    await enterDungeon(sam.client, tableId, PRIORY);
+    await placeParty(ruth.client, tableId, { dungeon: PRIORY, level: 1, x: 2, y: 19, facing: 'north' });
+    await send(sam.client, tableId, {
+      command_type: 'light_source',
+      character_id: 'character-0001',
+      item_id: 'torch',
+      until_lit: true,
+    });
+    // The cellar door is locked. Unlocked, a held door refuses Open door with the hold's reason.
+    await send(ruth.client, tableId, {
+      command_type: 'set_door_state',
+      dungeon_id: PRIORY,
+      level_number: 1,
+      x: 2,
+      y: 19,
+      direction: 'north',
+      unlocked: true,
+    });
+    await openTable(sam.page, setup.path);
+    const page = sam.page;
+    const scene = scenePanel(page);
+
+    await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+    await page
+      .getByRole('list', { name: 'Marching order' })
+      .getByRole('button', { name: 'Mazpar', exact: true })
+      .click();
+    const sheet = page.getByRole('dialog', { name: /Mazpar/ });
+    await sheet.getByRole('tab', { name: 'Spells' }).click();
+    await sheet.getByRole('button', { name: 'Cast' }).click();
+    const cast = page.getByRole('dialog', { name: 'Cast Hold Portal' });
+    // The only closed door beside the party is chosen.
+    await expect(cast.getByRole('combobox', { name: 'Door' })).toHaveText('The door to the north');
+    await expect(cast.getByRole('combobox', { name: 'Target' })).toHaveCount(0);
+    await page.screenshot({ path: `${SCREENS_DIR}/explore-cast-door.png` });
+    await cast.getByRole('button', { name: 'Cast' }).click();
+    await expect(cast).toBeHidden();
+    await sheet.getByRole('button', { name: 'Close' }).first().click();
+
+    await openScene(page);
+    const door = scene.getByRole('listitem').filter({ hasText: 'A door to the north is closed.' });
+    await expect(door.getByText('Held', { exact: true })).toBeVisible();
+    await pickFromMenu(door.getByRole('button', { name: 'Door' }), 'Open door');
+    await expect(notifications(page).getByRole('paragraph')).toHaveText('Magic holds the door shut.');
+
+    // A scroll of wizard lock, read at the same door, seals it, and Pick lock leaves the door's menu.
+    await send(ruth.client, tableId, {
+      command_type: 'grant_item',
+      character_id: mazpar,
+      item_id: 'spell_scroll_1',
+      spell_ids: ['wizard_lock'],
+    });
+    const game = await sam.client.getGame(tableId);
+    const items = (game.view.party[3]?.inventory as { items: Array<{ instance_id?: string }> }).items;
+    const scroll = items.flatMap((item) => (item.instance_id ? [item.instance_id] : [])).at(-1);
+    if (scroll === undefined) throw new Error('Mazpar has no scroll.');
+    await send(ruth.client, tableId, {
+      command_type: 'identify_item',
+      character_id: mazpar,
+      item_id: scroll,
+    });
+    await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+    await page
+      .getByRole('list', { name: 'Marching order' })
+      .getByRole('button', { name: 'Mazpar', exact: true })
+      .click();
+    await sheet.getByRole('tab', { name: 'Inventory' }).click();
+    await sheet.getByRole('button', { name: /^Actions for Spell Scroll/ }).click();
+    await page.getByRole('menuitem', { name: 'Use' }).click();
+    const read = page.getByRole('dialog', { name: 'Read Wizard Lock' });
+    await expect(read.getByRole('combobox', { name: 'Door' })).toHaveText('The door to the north');
+    await read.getByRole('button', { name: 'Read scroll' }).click();
+    await expect(read).toBeHidden();
+    await sheet.getByRole('button', { name: 'Close' }).first().click();
+    await expect(door.getByText('Wizard locked', { exact: true })).toBeVisible();
+    const entries = await menuEntries(door.getByRole('button', { name: 'Door' }));
+    expect(entries).toContain('Open door');
+    expect(entries.some((entry) => entry.startsWith('Pick lock'))).toBe(false);
+    await page.screenshot({ path: `${SCREENS_DIR}/explore-wizard-locked.png` });
+  });
+
+  test('a search finds a hidden purse and trapdoor, and the map and the scene show them at once', async ({
+    crew,
+  }) => {
+    const setup = await secretsTable(crew, 4);
+    const { sam } = setup;
+    const scene = scenePanel(sam.page);
+    await placer(setup)(13, 21, 'north');
+    await openScene(sam.page);
+    await expect(scene.getByText('A loose stone hides a purse.')).toHaveCount(0);
+    await expect(scene.getByText("There's a trapdoor here.")).toHaveCount(0);
+    await searchFor(sam.page, 'secret doors', 'Flarg');
+    await expect(scene.getByText('A loose stone hides a purse.')).toBeVisible();
+    await expect(scene.getByText("There's a trapdoor here.")).toBeVisible();
+    await expect(scene.getByRole('button', { name: 'Climb through the trapdoor' })).toBeVisible();
+    await sam.page.screenshot({ path: `${SCREENS_DIR}/explore-hidden-finds.png` });
+    // The feed names each find in the game's words (spec 218 T-6, T-7).
+    expect(await feedLines(sam.page)).toContain(
+      'Flarg searches for secret doors and finds hidden treasure and a hidden trapdoor.',
+    );
+  });
+
+  test('a trap found beyond an open side shows on that side of the map and in the scene', async ({
+    crew,
+  }) => {
+    const setup = await secretsTable(crew, 1);
+    const { sam, table } = setup;
+    const scene = scenePanel(sam.page);
+    await placer(setup)(8, 3, 'east');
+    // With seed 1, Mazpar is the one who finds the scriptorium's trap across the open side.
+    for (const member of ['character-0002', 'character-0001', 'character-0003', 'character-0004']) {
+      const game = await sam.client.getGame(table.id);
+      const result = await sam.client.sendCommand(
+        table.id,
+        { command_type: 'search', kind: 'room_traps', character_id: member },
+        game.revision,
+      );
+      if (result.events.some((event) => event.code === 'exploration.trap.found')) break;
+      await sam.client.sendCommand(
+        table.id,
+        { command_type: 'light_source', character_id: 'character-0001', item_id: 'torch', until_lit: true },
+        result.game.revision,
+      );
+    }
+    await openScene(sam.page);
+    const row = scene.getByRole('listitem').filter({ hasText: 'A trap lies beyond the east side.' });
+    await expect(row.getByText('Trapped', { exact: true })).toBeVisible();
+    const point = await squarePoint(sam.page, 0.5, 0);
+    await sam.page.mouse.move(point.x, point.y);
+    await expect(sam.page.getByText('A known trap lies beyond this side.')).toBeVisible();
+    await sam.page.screenshot({ path: `${SCREENS_DIR}/explore-trap-open-side.png` });
+    // The side is an opening with no door, so the feed names the side (spec 218 T-12).
+    const found = (await feedLines(sam.page)).filter((line) => line.includes('finds a trap'));
+    expect(found).toEqual(['Mazpar searches for room traps and finds a trap beyond the east side.']);
   });
 });

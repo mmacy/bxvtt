@@ -4,8 +4,9 @@
  * places the party gets these as one-click follow-ups. Each one sends the commands the adventure wrote.
  */
 import type { TextContext } from '@bxvtt/shared/text';
+import { useState } from 'react';
 import { useParty, type GameCommand } from '@/app';
-import { Button } from '@/ui';
+import { Button, ConfirmDialog } from '@/ui';
 import {
   findLevel,
   areaRef,
@@ -81,40 +82,112 @@ export function triggerCommands(
       ctx,
     ),
   );
+  // The speaker and the name travel as they do when the game fires the trigger: the players read the speaker with
+  // the journal line, and the referee's record titles the firing by the name.
+  const speaker = trigger.narrative?.speaker;
   const journal = trigger.narrative?.journal;
-  if (journal) commands.push({ command_type: 'add_journal_entry', text: journal, source });
+  if (journal) {
+    const entry: GameCommand = { command_type: 'add_journal_entry', text: journal, source };
+    if (speaker) entry.speaker = speaker;
+    commands.push(entry);
+  }
   const fired: GameCommand = { command_type: 'mark_trigger_fired', trigger_id: trigger.id };
   if (trigger.narrative?.fired) fired.narrative = trigger.narrative.fired;
+  if (speaker) fired.speaker = speaker;
+  if (trigger.name) fired.name = trigger.name;
   commands.push(fired);
   return commands;
 }
 
-/** A button that spawns an area's keyed monsters. */
+/** The area whose monsters **Clear room** sends away. */
+export interface ClearRoomTarget {
+  dungeonId: string;
+  levelNumber: number;
+  area: AreaSpec;
+}
+
+/**
+ * The buttons for an area's keyed monsters: **Spawn**, which brings them in, and **Clear room**, which sends them
+ * away for good and marks the area resolved. Clearing asks first, because no command brings the monsters back.
+ */
 export function SpawnKeyedButton({
   encounter,
   adventure,
+  spawn = true,
+  clearRoom,
+  resolved = false,
 }: {
   encounter: KeyedEncounter;
   adventure: Adventure;
+  /** Whether to offer **Spawn**. It is off while an encounter is open, which a spawn would join. */
+  spawn?: boolean;
+  /** Offers **Clear room** for this area. */
+  clearRoom?: ClearRoomTarget;
+  /**
+   * Whether the area is resolved. The buttons go, and what the last command said stays, so the referee reads the
+   * line for the clearing that resolved the area.
+   */
+  resolved?: boolean;
 }) {
   const { available, reason } = useCommandReason('spawn_monsters');
-  const { runAll, busy, outcome, clear } = useRefereeCommand();
+  const clearing = useCommandReason('resolve_area');
+  const spawned = useRefereeCommand();
+  const cleared = useRefereeCommand();
+  const [asking, setAsking] = useState(false);
+  if (resolved && spawned.outcome === null && cleared.outcome === null) return null;
   return (
     <div className={styles.followUp}>
-      <Button
-        size="sm"
-        variant="secondary"
-        icon="skull"
-        disabled={busy || !available}
-        disabledReason={reason}
-        onClick={() => void runAll(keyedSpawns(encounter))}
-      >
-        Spawn {encounterText(encounter, adventure)}
-      </Button>
-      <span className={styles.secondary}>
-        {available ? `${SPAWN_FEET} feet away. Ending their encounter won't mark the area resolved.` : reason}
-      </span>
-      <CommandOutcome outcome={outcome} onDismiss={clear} />
+      {spawn && !resolved && (
+        <Button
+          size="sm"
+          variant="secondary"
+          icon="skull"
+          disabled={spawned.busy || !available}
+          disabledReason={reason}
+          onClick={() => void spawned.runAll(keyedSpawns(encounter))}
+        >
+          Spawn {encounterText(encounter, adventure)}
+        </Button>
+      )}
+      {clearRoom && !resolved && (
+        <>
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={cleared.busy}
+            disabled={!clearing.available}
+            disabledReason={clearing.reason}
+            onClick={() => setAsking(true)}
+          >
+            Clear room
+          </Button>
+          <ConfirmDialog
+            open={asking}
+            onOpenChange={setAsking}
+            title={`Clear ${areaInSentence(clearRoom.area.name)} of monsters?`}
+            description="The monsters leave for good, and the party won't meet them here."
+            confirmLabel="Clear room"
+            tone="danger"
+            onConfirm={async () => {
+              await cleared.run({
+                command_type: 'resolve_area',
+                dungeon_id: clearRoom.dungeonId,
+                level_number: clearRoom.levelNumber,
+                area_id: clearRoom.area.id,
+              });
+            }}
+          />
+        </>
+      )}
+      {spawn && !resolved && (
+        <span className={styles.secondary}>
+          {available
+            ? `${SPAWN_FEET} feet away. Ending their encounter won't mark the area resolved.`
+            : reason}
+        </span>
+      )}
+      <CommandOutcome outcome={spawned.outcome} onDismiss={spawned.clear} />
+      <CommandOutcome outcome={cleared.outcome} onDismiss={cleared.clear} />
     </div>
   );
 }

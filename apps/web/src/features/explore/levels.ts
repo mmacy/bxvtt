@@ -9,7 +9,7 @@
  * Every function here translates data. None decides what the party could see or do.
  */
 import type { ExploredLevelView } from '@bxvtt/shared/bxapi';
-import type { PlayerView, RefereeState } from '@bxvtt/shared/protocol';
+import type { FeedEntry, PlayerView, RefereeState } from '@bxvtt/shared/protocol';
 import type { TextContext } from '@bxvtt/shared/text';
 import { itemStackPhrase, pileContents } from '@/app';
 import {
@@ -269,4 +269,42 @@ export function wanderingTableName(
   if (!table) return null;
   const label = (table as { label?: unknown }).label;
   return typeof label === 'string' && label.trim() !== '' ? label : null;
+}
+
+/** Where a referee last placed the party, from the newest `party_moved` event in the feed. */
+export interface Placement {
+  x: number;
+  y: number;
+}
+
+/**
+ * The cell of the party's newest move when a referee's placement made it (`exploration.party.placed`), or `null`
+ * when the newest move was a walk, a turn, or anything else.
+ *
+ * @param feed - The feed, oldest first.
+ */
+export function lastPlacement(feed: readonly FeedEntry[]): Placement | null {
+  for (let i = feed.length - 1; i >= 0; i--) {
+    const entry = feed[i];
+    if (entry?.kind !== 'game') continue;
+    for (let j = entry.events.length - 1; j >= 0; j--) {
+      const event = entry.events[j];
+      if (event?.event_type !== 'party_moved') continue;
+      const { x, y } = event as { x?: unknown; y?: unknown };
+      if (event.code !== 'exploration.party.placed' || typeof x !== 'number' || typeof y !== 'number')
+        return null;
+      return { x, y };
+    }
+  }
+  return null;
+}
+
+/**
+ * The map with the party marked as placed when it stands where the referee last placed it, so the token jumps
+ * there instead of walking.
+ */
+export function withPlacement(map: LevelMap | null, placement: Placement | null): LevelMap | null {
+  const party = map?.party;
+  if (!map || !party || placement === null || party.x !== placement.x || party.y !== placement.y) return map;
+  return { ...map, party: { ...party, jump: true } };
 }

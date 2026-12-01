@@ -258,7 +258,7 @@ function signatureOf(map: LevelMap): string {
   for (const e of map.edges) {
     const d = e.door;
     mix(
-      `e${e.key}${e.kind}${d ? `${+d.open}${+d.wedged}${d.locked}${d.unlocked}${d.stuck}${d.secret}${d.discovered}${d.gated}${d.trap}` : ''}`,
+      `e${e.key}${e.kind}${d ? `${+d.open}${+d.wedged}${d.locked}${d.unlocked}${d.stuck}${d.secret}${d.discovered}${d.gated}${d.trap}${+d.held}${+d.wizardLocked}` : ''}${e.trap ?? ''}`,
     );
   }
   for (const f of map.features)
@@ -281,7 +281,7 @@ export function changedCells(before: Scene, after: Scene, limit = 400): { x: num
     if (!old || old.known !== c.known || old.walked !== c.walked || old.areaId !== c.areaId) mark(c.x, c.y);
   }
   for (const [k, c] of cellsA) if (!cellsB.has(k)) mark(c.x, c.y);
-  const edgeSig = (e: MapEdge) => `${e.kind}${JSON.stringify(e.door)}`;
+  const edgeSig = (e: MapEdge) => `${e.kind}${JSON.stringify(e.door)}${e.trap ?? ''}`;
   for (const [k, e] of after.edges) {
     const old = before.edges.get(k);
     if (!old || edgeSig(old) !== edgeSig(e)) {

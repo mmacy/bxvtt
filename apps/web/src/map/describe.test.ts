@@ -149,6 +149,8 @@ describe('gated ways', () => {
       discovered: null,
       gated: true,
       trap: null,
+      held: false,
+      wizardLocked: false,
     };
     const target = (map: LevelMap) =>
       describeTarget(
@@ -176,6 +178,8 @@ describe('a trapped door', () => {
     discovered: null,
     gated: null,
     trap,
+    held: false,
+    wizardLocked: false,
   });
   const describeDoor = (trap: 'found' | 'sprung' | 'removed' | null) =>
     describeTarget(
@@ -211,5 +215,99 @@ describe('a trapped door', () => {
 
   it('adds no line for a door with no known trap', () => {
     expect(describeDoor(null)?.lines).toEqual(['Closed, locked.', 'To the north of the party.']);
+  });
+});
+
+describe('a door held or wizard locked, and a trap beyond an open side', () => {
+  const edgeTarget = (edge: Parameters<typeof describeTarget>[0] & { kind: 'edge' }) =>
+    describeTarget(edge, playerMap);
+  const door = (fields: {
+    open?: boolean;
+    held?: boolean;
+    wizardLocked?: boolean;
+    trap?: 'found' | null;
+  }) => ({
+    open: fields.open ?? false,
+    wedged: false,
+    locked: null,
+    unlocked: null,
+    stuck: null,
+    secret: null,
+    discovered: null,
+    gated: null,
+    trap: fields.trap ?? null,
+    held: fields.held ?? false,
+    wizardLocked: fields.wizardLocked ?? false,
+  });
+  const at = { cell: { x: 0, y: 0 }, side: 'north' as const, direction: null };
+
+  it('says a door is held shut by magic and wizard locked, after its summary', () => {
+    const target = edgeTarget({
+      kind: 'edge',
+      edge: {
+        key: '0,0:north',
+        x: 0,
+        y: 0,
+        side: 'north',
+        kind: 'door',
+        door: door({ held: true, wizardLocked: true }),
+      },
+      ...at,
+    });
+    expect(target?.lines).toEqual(['Closed.', 'Held shut by magic.', 'Wizard locked.']);
+  });
+
+  it('names a trap beyond an open side, and beyond an open door', () => {
+    const opening = edgeTarget({
+      kind: 'edge',
+      edge: { key: '0,0:north', x: 0, y: 0, side: 'north', kind: 'open', door: null, trap: 'found' },
+      ...at,
+    });
+    expect(opening).toEqual({ title: 'Opening', lines: ['Trapped', 'A known trap lies beyond this side.'] });
+    const openDoor = edgeTarget({
+      kind: 'edge',
+      edge: {
+        key: '0,0:north',
+        x: 0,
+        y: 0,
+        side: 'north',
+        kind: 'door',
+        door: door({ open: true, trap: 'found' }),
+      },
+      ...at,
+    });
+    expect(openDoor).toEqual({
+      title: 'Door',
+      lines: ['Open.', 'Trapped', 'A known trap lies beyond this side.'],
+    });
+  });
+});
+
+describe('the player map from a view', () => {
+  it('reads a held door, a wizard lock, and a trap on an open side, and shows none on a view without the fields', () => {
+    const view = structuredClone(explored.view);
+    const level = view.explored[0];
+    if (!level) throw new Error('No level.');
+    const doorKey = Object.keys(level.edges).find((key) => level.edges[key]?.kind === 'door');
+    const openKey = Object.keys(level.edges).find((key) => level.edges[key]?.kind === 'open');
+    if (doorKey === undefined || openKey === undefined) throw new Error('No door or opening.');
+    const doorEdge = level.edges[doorKey];
+    const openEdge = level.edges[openKey];
+    if (!doorEdge || !openEdge) throw new Error('No edge.');
+    const before = fromPlayerView(view, `${level.dungeon_id}:${level.level_number}`);
+    expect(before?.edges.find((e) => e.key === doorKey)?.door).toMatchObject({
+      held: false,
+      wizardLocked: false,
+    });
+    expect(before?.edges.find((e) => e.key === openKey)?.trap ?? null).toBeNull();
+    doorEdge.door_held = true;
+    doorEdge.door_wizard_locked = true;
+    openEdge.trap_state = 'sprung';
+    const after = fromPlayerView(view, `${level.dungeon_id}:${level.level_number}`);
+    expect(after?.edges.find((e) => e.key === doorKey)?.door).toMatchObject({
+      held: true,
+      wizardLocked: true,
+    });
+    expect(after?.edges.find((e) => e.key === openKey)?.trap).toBe('sprung');
   });
 });

@@ -26,6 +26,13 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { when: ['character'], text: '{character|member} can centre this spell only on themself.' },
     { text: 'This spell can be centred only on its caster.' },
   ],
+  'battle.declaration.area_for_allies': [
+    {
+      when: ['character', 'group'],
+      text: "That spell helps only allies, so {character|member} can't aim it at {group|group}.",
+    },
+    { text: "That spell helps only allies, so it can't be aimed at the monsters." },
+  ],
   'battle.declaration.back_stab_no_ability': "{character|member} can't back-stab.",
   'battle.declaration.back_stab_not_attack': "{character|member} isn't attacking, so they can't back-stab.",
   'battle.declaration.back_stab_not_melee': "{character|member} can't back-stab with a missile weapon.",
@@ -105,7 +112,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   ],
   'battle.declaration.unknown_group': 'The group {character|member} targeted is no longer in the fight.',
   'battle.declaration.unknown_target': [
-    // An attack or a thrown flask can name one fallen creature of the declared group, and no one else.
+    // An attack, a shot, or a thrown flask can name one creature of the declared group, and no one else.
     {
       when: ['character'],
       is: { reason: 'count' },
@@ -116,10 +123,21 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
       is: { reason: 'back_stab' },
       text: "{character|member} can't back-stab a fallen creature.",
     },
+    // osrlib 2.18.0: a melee blow at a monster behind the front rank, and a staff's strike at a fallen creature.
     {
       when: ['character', 'target'],
-      is: { reason: 'not_fallen' },
-      text: "{target|entity} is still standing, so {character|member} can't single it out.",
+      is: { reason: 'out_of_reach' },
+      text: "{target|entity} isn't in the front rank, so {character|member} can't reach it in melee.",
+    },
+    {
+      when: ['character'],
+      is: { reason: 'out_of_reach' },
+      text: "That creature isn't in the front rank, so {character|member} can't reach it in melee.",
+    },
+    {
+      when: ['character'],
+      is: { reason: 'fallen' },
+      text: "{character|member} can't use the staff's strike on a fallen creature.",
     },
     {
       when: ['character'],
@@ -285,6 +303,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { text: "The door won't open. The party doesn't have what it needs to pass yet." },
   ],
   'exploration.door.locked': 'The door is locked. Have a thief pick the lock, or find another way.',
+  'exploration.door.held': 'Magic holds the door shut.',
   'exploration.door.no_door': [
     {
       when: ['direction'],
@@ -298,6 +317,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'exploration.door.wedged':
     "The door is already wedged with an iron spike, so you can't close or wedge it again.",
   'exploration.feature.emptied': 'The party has already taken that treasure.',
+  'exploration.feature.guarded': 'The monsters here guard that treasure.',
   // Taking, inspecting, and disarming treasure all get this code, so it never says whether a trap exists.
   'exploration.feature.unknown': "The party can't do that here.",
   'exploration.give.same_member': "{character|member} can't give items to themselves.",
@@ -317,6 +337,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'exploration.lock.no_tools': "{character|member} needs thieves' tools to pick a lock.",
   'exploration.lock.not_a_thief': "{character|member} isn't a thief, so they can't pick locks.",
   'exploration.lock.not_locked': "That door isn't locked.",
+  'exploration.lock.wizard_locked': 'That door is wizard locked, so no thief can pick it.',
   'exploration.move.blocked': [
     {
       when: ['direction'],
@@ -367,6 +388,8 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
 
   // Items ------------------------------------------------------------------------------------------------------
   'items.coins.insufficient': "{character|member} doesn't have enough {coin|coin}.",
+  'items.coins.insufficient_value':
+    '{character|possessive} coins are worth less than {value_cp|count:copper piece}.',
   'items.curse.stuck':
     "{item|itemcap} is cursed, so you can't put it away or drop it until the curse is removed.",
   'items.device.inert': '{item|itemcap} has no charges left.',
@@ -477,6 +500,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { text: 'This spell mode takes {expected|count:target}, but you chose {supplied|number}.' },
   ],
   'magic.cast.target_must_be_creature': 'Choose a creature to target with {spell|spell}, not a location.',
+  'magic.cast.target_must_be_door': '{spell|spellcap} can be cast only at a door.',
   'magic.cast.unknown_mode': [
     {
       when: ['spell', 'mode'],
@@ -515,6 +539,23 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     "That character is already in another game. Add a fresh character who hasn't joined a game yet.",
   'party.add.under_effects':
     "{name|raw} is under an active spell or condition and can't join the party until it ends.",
+  'party.condition.already_set':
+    '{character|member} is already {condition|condition} by your ruling. Clear it first to change how long it lasts.',
+  'party.condition.not_set': [
+    {
+      is: { reason: 'other_cause' },
+      text: "{character|member} is {condition|condition} from another cause, which your ruling can't end.",
+    },
+    { text: "{character|member} isn't {condition|condition}." },
+  ],
+  'party.heal.blocked': [
+    {
+      is: { reason: 'diseased' },
+      text: '{character|member} is diseased, so magical healing has no effect.',
+    },
+    { text: "{character|member} is weakened, so healing can't restore their hit points." },
+  ],
+  'party.member.dead': '{character|member} is dead.',
   'party.remove.carries_quest_item':
     '{character|member} is carrying {item|item}, which is needed for a quest. Give it to another party member first.',
   'party.remove.last_standing':
@@ -522,6 +563,11 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'party.remove.same_member': "{character|member} can't leave their belongings to themselves.",
 
   // Session ----------------------------------------------------------------------------------------------------
+  'session.area.encounter_open': "The party is facing {area|room}'s monsters now. End the encounter first.",
+  'session.area.no_encounter': '{area|room} has no monsters to clear.',
+  // A flag's key reads exactly as the adventure writes it, so it never starts the sentence, where it would be capitalized.
+  'session.command.flag_count_limit': "The flag {key|raw} can't count higher than {limit|number}.",
+  'session.command.flag_not_a_count': "The flag {key|raw} holds a value that isn't a count.",
   'session.command.member_incapacitated': [
     // A hand-over in battle names the giver as `character` and the recipient as `target`.
     {
@@ -535,12 +581,30 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { text: 'That cell has no door on that side.' },
   ],
   'session.command.no_living_members': 'No living party members remain to do that.',
+  'session.command.no_transition': [
+    {
+      when: ['x', 'y'],
+      text: "There's no stair, trapdoor, chute, or passage at cell {x|number}, {y|number}.",
+    },
+    { text: "There's no stair, trapdoor, chute, or passage there." },
+  ],
   'session.command.no_trap': 'That has no trap to change.',
+  'session.command.not_hidden': [
+    { when: ['feature'], text: "That treasure isn't hidden." },
+    { text: "That way isn't hidden." },
+  ],
   'session.command.out_of_bounds': 'That square is outside the level map.',
   'session.command.quest_state': [
     { when: ['objective', 'state'], text: 'That objective is already {state|raw}.' },
     { when: ['state'], text: 'That quest is {state|questStatus}.' },
     { text: "The quest isn't in the right state for that." },
+  ],
+  'session.command.scroll_spells': [
+    { is: { reason: 'not_a_scroll' }, text: "{item|itemcap} isn't a spell scroll, so it can't hold spells." },
+    { is: { reason: 'spell_count' }, text: 'Choose as many spells as {item|item} holds.' },
+    { is: { reason: 'unknown_spell' }, text: "One of those spells isn't available in this adventure." },
+    { is: { reason: 'spell_list' }, text: 'A scroll holds only magic-user spells or cleric spells.' },
+    { text: 'The spells on a scroll must all be magic-user spells or all cleric spells.' },
   ],
   'session.command.unknown_area': 'That level has no such room.',
   'session.command.unknown_feature': 'That level has no such treasure.',

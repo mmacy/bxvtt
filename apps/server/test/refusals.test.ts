@@ -19,7 +19,8 @@ import {
 
 /**
  * The battle round preview at a shared table. Tess the thief, Brenna the fighter, and Mira the magic-user meet the
- * two goblins of The Drowned Bell's guardroom, 30 feet away. All three stand in the party's front rank, so Tess
+ * two goblins of The Drowned Bell's guardroom, 20 feet away (30 feet before osrlib 2.18.0 capped a keyed encounter's
+ * distance at the room's extent). All three stand in the party's front rank, so Tess
  * can't hide until Brenna closes in ahead of her.
  */
 describe('previewing the declarations of a battle round', () => {
@@ -138,7 +139,7 @@ describe('previewing the declarations of a battle round', () => {
       target_group_id: group(),
     });
     expect(state.refusals).toEqual([]);
-    expect(state.projection?.advance_feet['character-0002']).toBe(25);
+    expect(state.projection?.advance_feet['character-0002']).toBe(15);
     expect(state.projection?.front_rank[group()]).toEqual(['character-0002']);
     // The preview's ranks pass through, so the board can stand each planned portrait in its rank (spec 217, K-12).
     expect(state.projection?.ranks?.[0]).toContain('character-0002');
@@ -166,7 +167,7 @@ describe('previewing the declarations of a battle round', () => {
     const goblins = (game.view.encounter?.groups[0]?.members ?? []).map((m) => m.id);
     expect(goblins.length).toBeGreaterThan(0);
     const result = await alice.client.previewCandidates(tableId, [
-      // Mira stands 30 feet from the goblins. The session says how she would attack from there.
+      // Mira stands 20 feet from the goblins. The session says how she would attack from there.
       {
         member_id: 'character-0003',
         declaration: { action: 'attack' },

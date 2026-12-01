@@ -121,9 +121,12 @@ Each part of an adventure document has a reader: the players, only the referee, 
 | Feature `description` | Players | Once the party has entered the feature's area, and again after the party empties a cache. The area details label it "Players read". |
 | Feature `referee_notes` | Referee only | The area details show them under "Referee notes". The player view never contains them. |
 | A cache's `coins`, `item_ids`, `magic_item_ids`, and `valuables` | Referee only until taken | The area details list them. Players learn what a cache held when the party takes it, and a valuable's `name` and `phrase` then show in lists and feed lines. |
-| Trap `kind`, `trigger`, `effect`, and `manual` | Referee only | The area details. Players learn that a trap exists when the party finds or springs it, and then read its effects as ordinary damage, save, and condition events. |
+| Trap `kind`, `trigger`, `effect`, `manual`, `chance_in_six`, and `resets` | Referee only | The area details. Players learn that a trap exists when the party finds or springs it, and then read its effects as ordinary damage, save, and condition events. |
+| A feature with `hidden: true` | Referee only until found | The player view leaves the cache out until a member's `secret_doors` search on its cell finds it or the referee reveals it. The feed then reads "finds hidden treasure". |
+| A transition with `hidden: true` | Referee only until found | The player view draws a hidden passage as a wall and leaves hidden stairs out until a `secret_doors` search on its cell finds them or the referee reveals them. |
+| Door `key_item_id` and `wizard_lock_level` | Referee only | The area details. The player view marks a wizard lock only once the party knows of it, and the feed says when a carried key unlocks the door. |
 
-A treasure cache is in sight and takeable as soon as the party stands where it is and its area is entered. The party doesn't have to search first, so a cache that must stay hidden belongs behind a secret door ([osrlib-python#486](https://github.com/mmacy/osrlib-python/issues/486) asks for a hidden cache).
+A treasure cache without `hidden` is in sight as soon as the party stands where it is and its area is entered. A cache in an area with a keyed encounter is guarded (`guarded`, true by default): once the party has met the area's monsters, players see the cache but can't take it, inspect it, or remove its trap until the monsters are slain or routed or the referee clears the room.
 
 ### Gates, triggers, and flags
 
@@ -136,6 +139,8 @@ A treasure cache is in sight and takeable as soon as the party stands where it i
 | Trigger `narrative.fired` ("For you") | Referee only | The Story tab, the area details, and the referee's feed line for the trigger when it fires. |
 | Trigger `narrative.journal` | Players | The moment the trigger fires: it joins the party's journal and shows in the feed as "Journal entry". |
 | Trigger and flag IDs, flag values | Referee only | The Story tab and the referee's feed. The Story tab shows an underscore in a flag value as a space ([#97](https://github.com/mmacy/bxvtt/issues/97)), so give a flag value no underscore. |
+| Trigger `name` | Referee only | The trigger's title in the Story tab and in the referee's feed line when it fires. |
+| Trigger `narrative.speaker` | Players | The `journal` entry and its feed line attribute the text to the speaker, such as "Journal entry: Sister Halda says, “…”". The referee's feed line for the trigger attributes the "For you" text the same way. |
 | `narrative.guidance` on a gate, trigger, quest, or objective | Nobody | `osrlib` never reads it and bxvtt doesn't show it anywhere ([#98](https://github.com/mmacy/bxvtt/issues/98)). |
 
 A trigger that fires on `area_entered` runs after the engine has opened the area's keyed encounter. In a test run, the feed showed the encounter and the monsters' attack before the trigger line. A trigger can end the encounter afterward with an `end_encounter` consequence, as `gate_surrenders` does in `adventures/src/the-toll-bridge.mjs`, but it can't stop the encounter from opening. A keyed encounter also opens again each time the party walks into its area until the party slays or drives off every monster, or a trigger resolves the area ([osrlib-python#476](https://github.com/mmacy/osrlib-python/issues/476) and [osrlib-python#483](https://github.com/mmacy/osrlib-python/issues/483)). Don't rely on a trigger to clear a room before its monsters act.
@@ -145,7 +150,7 @@ A trigger that fires on `area_entered` runs after the engine has opened the area
 | Part | Who reads it | When |
 | --- | --- | --- |
 | Quest `name`, and `narrative.offer` | Players | When the quest activates. The offer joins the journal and shows on the quest's card. The referee reads the offer on the Story tab. |
-| Quest `narrative.speaker` | Players | The quest's card in the Journal reads "From" and the speaker. The feed's line for a new quest doesn't name the speaker. |
+| Quest and objective `narrative.speaker` | Players | The feed attributes each quest and objective line's text to the speaker, such as "New quest: Silence the bell. Sister Halda says, “…”". The quest's card in the Journal reads "From" and the speaker. |
 | Quest `narrative.completion` | Players | When the quest completes. |
 | Objective `name` | Players once revealed | A hidden objective is referee only until `reveal_when` is met or the referee reveals it. |
 | Objective `narrative.offer` | Players | When the objective is revealed. |
@@ -157,6 +162,7 @@ A trigger that fires on `area_entered` runs after the engine has opened the area
 
 | Part | Who reads it | When |
 | --- | --- | --- |
+| Keyed encounter `requires`, `party_aware`, `stance`, `stance_fixed`, `distance_feet`, and `carried_treasure`, and a keyed monster's `hit_points` | Referee only | The area details. Players see only what follows: whether the monsters appear, where they stand, how they react, and what they drop. |
 | A custom monster's `display_name` and `display_name_plural` | Players | When the party meets it, in the encounter panel and the feed. |
 | A custom monster's `name`, `intro`, statistics, and template `id` | Referee only | The monster's statistics are in the referee's view of the encounter. The compendium reads bxapi's built-in catalog, which doesn't include an adventure's custom monsters. |
 | A custom item's `name` | Players | In an inventory or a feed line once a character carries it. A name that starts with a capital and holds a capitalized possessive, such as "Prior's iron key", reads as written with no article in the feed. To get an article, write the name as "the prior's iron key". A name that starts with "The" reads with a lower-case "the" in the middle of a sentence. |

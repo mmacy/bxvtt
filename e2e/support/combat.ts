@@ -120,6 +120,28 @@ export async function walkIntoGuardroom(caller: BxvttClient, tableId: string): P
 }
 
 /**
+ * Meets two goblins 30 feet up the priory's corridor at 8, 12, which is two members wide: the referee places the party
+ * there facing north and brings the goblins in. The guardroom's goblins open at 20 feet, because osrlib 2.18.0 opens
+ * a keyed encounter no farther away than its room, so a spec that needs a member who can't reach the goblins in one
+ * round meets them here. With the session seed 5, the goblins open at 30 feet and the encounter waits for the party.
+ *
+ * @returns The game state with the encounter open.
+ */
+export async function meetGoblinsUpTheCorridor(table: { ruth: Actor; tableId: string }): Promise<GameState> {
+  const { ruth, tableId } = table;
+  await placeParty(ruth.client, tableId, { dungeon: 'priory', level: 1, x: 8, y: 12, facing: 'north' });
+  const game = await send(ruth.client, tableId, {
+    command_type: 'spawn_monsters',
+    template_id: 'goblin',
+    count_fixed: 2,
+    distance_feet: 30,
+  });
+  expect(game.mode).toBe('encounter');
+  expect(game.view.encounter?.groups[0]?.distance_feet).toBe(30);
+  return game;
+}
+
+/**
  * Brings the party to Gashnak One-Ear in the warden's cell: the referee places it in the dorter, north of the
  * cell's stuck door, Flarg forces the door until it gives way, and the party steps south into the cell, where
  * Gashnak and two goblins wait.

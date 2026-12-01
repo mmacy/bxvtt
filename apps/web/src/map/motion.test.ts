@@ -23,6 +23,17 @@ describe('PartyMotion', () => {
     expect(m.sample(1100)).toMatchObject({ x: 1.5, y: 0.5, moving: false });
   });
 
+  it('fades a placement to the next cell out and in, as any jump, instead of walking it', () => {
+    const m = new PartyMotion({ stepMs: 100, jumpMs: 100 });
+    m.reset(at(0, 0));
+    m.push({ ...at(1, 0), jump: true }, 1000);
+    // Halfway out, the token is still on its old cell and half faded.
+    expect(m.sample(1025)).toMatchObject({ x: 0.5, y: 0.5, moving: true });
+    expect(m.sample(1025)?.alpha).toBeCloseTo(0.5);
+    expect(m.sample(1075)).toMatchObject({ x: 1.5, y: 0.5 });
+    expect(m.sample(1100)).toMatchObject({ x: 1.5, alpha: 1, moving: false });
+  });
+
   it('plays a fast series of steps in order and faster when it backs up', () => {
     const m = new PartyMotion({ stepMs: 100, maxSpeedup: 4 });
     m.reset(at(0, 0));

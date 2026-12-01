@@ -120,6 +120,23 @@ export interface TextContext {
    * from the adventure's triggers, quests, and gates. Referee clients only.
    */
   flags?: Record<string, FlagInfo>;
+  /**
+   * Each hidden treasure cache and hidden transition of the adventure (osrlib 2.18.0), by the reference a
+   * `hidden_state_set` event names it by: `dungeon:level:feature` for a cache, and `cell:dungeon:level:x,y` with
+   * `:side` for a passage, for a transition. `extendContextWithReferee` fills it from the adventure. Referee clients
+   * only.
+   */
+  hidden?: Record<string, HiddenPlace>;
+}
+
+/** A hidden cache or transition of the adventure, for the referee's text. */
+export interface HiddenPlace {
+  /** `treasure_cache`, or the transition's kind, such as `stairs_down` or `passage`. */
+  kind: string;
+  /** The name of the area it is in, when it is in one. */
+  area?: string;
+  /** Its cell, when the adventure states one. */
+  cell?: [number, number];
 }
 
 /** What sets and reads an adventure flag, for text. */
@@ -517,6 +534,7 @@ function readAdventure(ctx: TextContext, adventure: unknown): void {
         if (levelNumber !== undefined) ctx.areas[`${dungeonId}:${levelNumber}:${areaId}`] = areaName;
         if (!(areaId in ctx.areas)) ctx.areas[areaId] = areaName;
       }
+      if (levelNumber !== undefined) readHiddenPlaces(ctx, dungeonId, levelNumber, level);
     }
   }
   for (const item of asArray(adventure.items)) {
@@ -539,6 +557,74 @@ function readAdventure(ctx: TextContext, adventure: unknown): void {
       setBy: [...(known?.setBy ?? []), ...uses.setBy],
       readBy: [...(known?.readBy ?? []), ...uses.readBy],
     };
+  }
+}
+
+/** A cell as an adventure document states it, `[x, y]`. */
+function asCell(value: unknown): [number, number] | undefined {
+  const [x, y] = asArray(value);
+  return typeof x === 'number' && typeof y === 'number' ? [x, y] : undefined;
+}
+
+/**
+ * The reference `DungeonState.found_transitions` and `hidden_state_set` record a way out by: its cell as osrlib's
+ * `cell_ref` writes it, with `:` and the side added for a passage, such as `cell:crypt:1:2,3:east`.
+ *
+ * @param dungeonId - The dungeon's ID.
+ * @param levelNumber - The level's number.
+ * @param cell - The transition's `position`.
+ * @param side - The passage's side, or nothing for a transition with no side.
+ */
+export function hiddenWayRef(
+  dungeonId: string,
+  levelNumber: number,
+  cell: readonly [number, number],
+  side?: string | null,
+): string {
+  const at = `cell:${dungeonId}:${levelNumber}:${cell[0]},${cell[1]}`;
+  return side ? `${at}:${side}` : at;
+}
+
+/** Records each hidden cache and transition of one level in `ctx.hidden`, with the area it is in. */
+function readHiddenPlaces(
+  ctx: TextContext,
+  dungeonId: string,
+  levelNumber: number,
+  level: Record<string, unknown>,
+): void {
+  const areaAt = new Map<string, string>();
+  const features: Array<{ feature: Record<string, unknown>; area?: string }> = [];
+  for (const area of asArray(level.areas)) {
+    if (!isRecord(area)) continue;
+    const name = asString(area.name);
+    for (const cell of asArray(area.cells)) {
+      const at = asCell(cell);
+      if (at && name) areaAt.set(`${at[0]},${at[1]}`, name);
+    }
+    for (const feature of asArray(area.features))
+      if (isRecord(feature)) features.push({ feature, ...(name ? { area: name } : {}) });
+  }
+  for (const feature of asArray(level.features)) if (isRecord(feature)) features.push({ feature });
+  const place = (cell: [number, number] | undefined, area: string | undefined, kind: string): HiddenPlace => {
+    const named = area ?? (cell ? areaAt.get(`${cell[0]},${cell[1]}`) : undefined);
+    return { kind, ...(named ? { area: named } : {}), ...(cell ? { cell } : {}) };
+  };
+  for (const { feature, area } of features) {
+    const id = asString(feature.id);
+    if (!id || feature.hidden !== true) continue;
+    (ctx.hidden ??= {})[`${dungeonId}:${levelNumber}:${id}`] = place(
+      asCell(feature.cell),
+      area,
+      'treasure_cache',
+    );
+  }
+  for (const transition of asArray(level.transitions)) {
+    if (!isRecord(transition) || transition.hidden !== true) continue;
+    const cell = asCell(transition.position);
+    const kind = asString(transition.kind);
+    if (!cell || !kind) continue;
+    const ref = hiddenWayRef(dungeonId, levelNumber, cell, asString(transition.side));
+    (ctx.hidden ??= {})[ref] = place(cell, undefined, kind);
   }
 }
 
@@ -919,6 +1005,7 @@ export function cloneContext(ctx: TextContext): TextContext {
   if (ctx.townName !== undefined) copy.townName = ctx.townName;
   if (ctx.triggers !== undefined) copy.triggers = { ...ctx.triggers };
   if (ctx.flags !== undefined) copy.flags = { ...ctx.flags };
+  if (ctx.hidden !== undefined) copy.hidden = { ...ctx.hidden };
   return copy;
 }
 
@@ -942,6 +1029,7 @@ export function mergeContexts(...contexts: readonly TextContext[]): TextContext 
     if (ctx.townName !== undefined) merged.townName = ctx.townName;
     if (ctx.triggers !== undefined) merged.triggers = { ...merged.triggers, ...ctx.triggers };
     if (ctx.flags !== undefined) merged.flags = { ...merged.flags, ...ctx.flags };
+    if (ctx.hidden !== undefined) merged.hidden = { ...merged.hidden, ...ctx.hidden };
   }
   return merged;
 }
@@ -974,10 +1062,55 @@ export function idKind(id: string): IdKind {
   return 'other';
 }
 
+/**
+ * The key of the combatant that won an `initiative_rolled` event's roll: the first key of `order` that isn't in
+ * `fixed`. A group with a fixed place, such as a pit viper's, leads or trails `order` without rolling, so `order[0]`
+ * can name it although the other side won the roll. Under side initiative, this key's side acts first. Returns
+ * `undefined` when `order` is missing or lists only fixed keys.
+ */
+export function initiativeWinner(event: object): string | undefined {
+  const listed = 'fixed' in event && Array.isArray(event.fixed) ? event.fixed : [];
+  const fixed = new Set(
+    listed.flatMap((entry: unknown) =>
+      typeof entry === 'object' && entry !== null && 'key' in entry && typeof entry.key === 'string'
+        ? [entry.key]
+        : [],
+    ),
+  );
+  const order: unknown[] = 'order' in event && Array.isArray(event.order) ? event.order : [];
+  return order.find((key): key is string => typeof key === 'string' && !fixed.has(key));
+}
+
+/**
+ * Whether the side that won an `initiative_rolled` event's roll holds the first place in `order`. A group with a
+ * fixed first place, such as a pit viper's, holds it ahead of the roll, so when the party wins the roll the monsters'
+ * group still acts before it. When the monsters win, the viper is on their side and the side still acts first.
+ * Returns `false` when the event names no winner.
+ */
+export function winnerActsFirst(event: object): boolean {
+  const winner = initiativeWinner(event);
+  const order: unknown[] = 'order' in event && Array.isArray(event.order) ? event.order : [];
+  const lead = order[0];
+  if (winner === undefined || typeof lead !== 'string') return false;
+  const partySide = (key: string) => key === 'party' || idKind(key) === 'character';
+  return partySide(lead) === partySide(winner);
+}
+
+/** Whether an `initiative_rolled` event lists a group with a fixed place, which leads or trails the order unrolled. */
+export function hasFixedPlace(event: object): boolean {
+  return 'fixed' in event && Array.isArray(event.fixed) && event.fixed.length > 0;
+}
+
 /** True when a string has the form of an ID that osrlib allocates, such as `character-0003`. */
 export function isEntityId(value: string): boolean {
   return idKind(value) !== 'other' && idKind(value) !== 'side';
 }
+
+/**
+ * What a name function returns for a reference that no words name, when its caller has no way to leave the target
+ * out. Lists and sentences that can drop a target use {@link namedTargets} or {@link isUnnamedReference} first.
+ */
+const UNNAMED_TARGET = 'a target';
 
 // Name resolution -------------------------------------------------------------------------------------------
 
@@ -990,7 +1123,31 @@ export function memberName(id: string | null | undefined, ctx: TextContext): str
   if (kind === 'character') return 'a party member';
   if (kind === 'npc') return npcName(id, ctx);
   if (kind === 'monster' || kind === 'group') return entityName(id, ctx);
-  return isEntityId(id) ? entityName(id, ctx) : prettifyId(id);
+  if (isUnnamedReference(id)) return UNNAMED_TARGET;
+  return isEntityId(id) ? entityName(id, ctx) : (referenceName(id) ?? prettifyId(id));
+}
+
+/**
+ * What a line calls a reference that osrlib builds from authored IDs. Only a door's `door:priory:1:2,19:north` has a
+ * name in words: `the door`. The prefix of a cell reference or of a kind this layer doesn't know says nothing a
+ * reader can use, so those have no name, and a line leaves the target out (see {@link isUnnamedReference}).
+ * Returns `undefined` for a string that isn't a reference and for a reference with no name.
+ */
+export function referenceName(id: string): string | undefined {
+  return id.startsWith('door:') ? 'the door' : undefined;
+}
+
+/**
+ * True for a reference that no words name: a cell reference, or a reference of a kind this layer doesn't know. A
+ * line that lists targets drops such an entry with {@link namedTargets}, and a line with one target leaves it out.
+ */
+export function isUnnamedReference(id: string): boolean {
+  return id.includes(':') && referenceName(id) === undefined;
+}
+
+/** The ids that words can name, in order: the list without its cell references and references of unknown kinds. */
+export function namedTargets(ids: readonly string[]): string[] {
+  return ids.filter((id) => !isUnnamedReference(id));
 }
 
 /**
@@ -1308,6 +1465,7 @@ export function entityName(id: string | null | undefined, ctx: TextContext): str
       return id === 'party' ? 'the party' : 'the monsters';
     default:
       if (ctx.members[id]) return memberName(id, ctx);
-      return lowerFirst(prettifyId(id));
+      if (isUnnamedReference(id)) return UNNAMED_TARGET;
+      return referenceName(id) ?? lowerFirst(prettifyId(id));
   }
 }

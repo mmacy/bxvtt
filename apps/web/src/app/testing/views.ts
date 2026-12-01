@@ -60,6 +60,7 @@ export function playerView(fields: Partial<PlayerView> = {}): PlayerView {
     encounter: null,
     search_rejections: {},
     take_items_rejections: {},
+    door_targets: [],
     party_columns: null,
     party_columns_rejections: {},
     rank_width: null,
@@ -97,6 +98,7 @@ export function mapFeature(fields: Partial<MapFeatureView> & Pick<MapFeatureView
     area_id: null,
     trap_state: null,
     emptied: false,
+    guarded: false,
     inspect_rejections: {},
     remove_trap_rejections: {},
     ...fields,
@@ -124,6 +126,7 @@ export function hereFeature(fields: Partial<HereFeature> & Pick<HereFeature, 'id
     trapState: null,
     inReach: true,
     emptied: false,
+    guarded: false,
     ...fields,
   };
 }
