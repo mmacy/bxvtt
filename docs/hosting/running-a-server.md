@@ -14,6 +14,8 @@ A hosted bxvtt deployment runs two processes on the same machine:
 
 Players install nothing and connect solely to bxvtt in a desktop browser.
 
+This page covers running both from source checkouts. To run them as containers that update themselves from each release, see [Run bxvtt in containers](containers.md).
+
 ## Start and stop the servers
 
 1. Start `bxapi` first from its checkout directory:

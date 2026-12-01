@@ -1,0 +1,120 @@
+name: Release images
+
+# Publishes the container images that docs/hosting/containers.md runs, when a release is published or when triggered
+# manually from the Actions tab:
+#
+# - ghcr.io/mmacy/bxvtt:<version>, the server and web client, where <version> is the root package.json version.
+# - ghcr.io/mmacy/bxvtt-bxapi:<bxapi version>, bxapi at the release in .bxapi-version. The workflow rebuilds it for
+#   every release, so security updates to its base image and fixes to deploy/bxvtt-backup.py reach hosts.
+#
+# Then it points both images' stable tag at those builds, bxapi first. Hosts pull the stable tags, so this step is
+# what deploys a release. A prerelease, or a manual run with "Move the stable tags" cleared, skips it.
+#
+# Hosts run whatever the stable tags point at, so the workflow builds only commits on main, a release's tag must
+# match the package.json version, and a release never replaces an existing version's image. The builds use no
+# cache, so no other workflow can change what goes into an image.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      stable:
+        description: Move the stable tags to these builds
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-images
+  cancel-in-progress: false
+
+env:
+  BXVTT_IMAGE: ghcr.io/${{ github.repository_owner }}/bxvtt
+  BXAPI_IMAGE: ghcr.io/${{ github.repository_owner }}/bxvtt-bxapi
+  PLATFORMS: linux/amd64,linux/arm64
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Refuse commits outside main
+        run: |
+          git merge-base --is-ancestor HEAD origin/main || {
+            echo "::error::Images are built only from commits on main."
+            exit 1
+          }
+
+      - name: Read the versions
+        id: versions
+        run: |
+          echo "bxvtt=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+          ref=$(tr -d '[:space:]' < .bxapi-version)
+          echo "bxapi_ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "bxapi=${ref#v}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Check the release tag
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          VERSION: ${{ steps.versions.outputs.bxvtt }}
+        run: |
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::The release tag $TAG doesn't match the package.json version $VERSION."
+            exit 1
+          fi
+
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Refuse to replace a released image
+        if: github.event_name == 'release'
+        run: |
+          if docker buildx imagetools inspect "$BXVTT_IMAGE:${{ steps.versions.outputs.bxvtt }}" > /dev/null 2>&1; then
+            echo "::error::$BXVTT_IMAGE:${{ steps.versions.outputs.bxvtt }} exists already."
+            exit 1
+          fi
+
+      - name: Build and push the bxapi image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: deploy/bxapi.Dockerfile
+          build-args: BXAPI_REF=${{ steps.versions.outputs.bxapi_ref }}
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          tags: ${{ env.BXAPI_IMAGE }}:${{ steps.versions.outputs.bxapi }}
+          no-cache: true
+          pull: true
+
+      - name: Build and push the bxvtt image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          tags: |
+            ${{ env.BXVTT_IMAGE }}:${{ steps.versions.outputs.bxvtt }}
+            ${{ env.BXVTT_IMAGE }}:sha-${{ steps.versions.outputs.sha }}
+          no-cache: true
+          pull: true
+
+      - name: Move the stable tags
+        if: (github.event_name == 'release' && !github.event.release.prerelease) || (github.event_name == 'workflow_dispatch' && inputs.stable)
+        run: |
+          docker buildx imagetools create -t "$BXAPI_IMAGE:stable" "$BXAPI_IMAGE:${{ steps.versions.outputs.bxapi }}"
+          docker buildx imagetools create -t "$BXVTT_IMAGE:stable" "$BXVTT_IMAGE:${{ steps.versions.outputs.bxvtt }}"

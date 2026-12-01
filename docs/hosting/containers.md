@@ -1,0 +1,158 @@
+---
+title: Run bxvtt in containers
+sidebar_label: Containers
+description: Run bxvtt and bxapi as rootless Podman containers that update themselves from each release, roll back a failed update, and back up both databases.
+sidebar_position: 2
+---
+
+# Run bxvtt in containers
+
+On a Linux server, you can run bxvtt and its bxapi as two rootless Podman containers that systemd starts at boot. Each bxvtt release publishes new images, and the server pulls them within an hour, restarts the containers, and returns to the previous image if a new container fails its health check. Before a container starts, a backup step copies both databases. After you install, you don't edit files or run commands on the server to update it.
+
+## Requirements
+
+- A Linux server with systemd and Podman 5 or later. Fedora Server 40 or later has both.
+- A user account to run the servers. The containers run as that user, not as root.
+- Port 8660 open to your players. bxapi listens on port 8641 on the server's loopback address, so that port must be free.
+
+## Install
+
+1. Sign in to the server as the user who will run bxvtt, and get the `deploy` directory from the latest bxvtt release. Replace `v0.11.0` with the [latest release tag](https://github.com/mmacy/bxvtt/releases/latest):
+
+   ```sh
+   git clone --depth 1 --branch v0.11.0 https://github.com/mmacy/bxvtt.git
+   ```
+
+2. Run the install script with the address your players will open. Replace the address with your server's:
+
+   ```sh
+   bxvtt/deploy/install.sh http://192.168.0.200:8660
+   ```
+
+   The script creates the data directories, generates the bxapi key and the host key as Podman secrets, pulls the images, starts both containers, and turns on hourly updates. Leave out the address to use `http://<the server's first IP address>:8660`. The script prints the address when bxvtt answers its health check.
+
+3. If the server runs a firewall, open port 8660 to your local network only. On Fedora, replace `192.168.0.0/24` with your network's range:
+
+   ```sh
+   sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="192.168.0.0/24" port port="8660" protocol="tcp" accept'
+   sudo firewall-cmd --reload
+   ```
+
+   Don't forward port 8660 on your router. Anyone on the path can read the host key and every browser token, because bxvtt serves plain HTTP on this port. To let players join over the internet, see [Play over the internet](#play-over-the-internet).
+
+4. Show the host key, which you enter in the browser to create a table:
+
+   ```sh
+   podman secret inspect --showsecret --format '{{.SecretData}}' bxvtt-host-key
+   ```
+
+You can run the script again at any time. It replaces the unit files with the versions from your checkout, keeps your settings, keys, and data, and restarts both containers.
+
+## How updates work
+
+When a bxvtt release is published, the [release workflow](https://github.com/mmacy/bxvtt/blob/main/.github/workflows/release.yml) builds two images and points each image's `stable` tag at the new build:
+
+| Image | Contents | Version tag |
+| --- | --- | --- |
+| `ghcr.io/mmacy/bxvtt` | The bxvtt server and the built web client. | The bxvtt version, such as `0.10.0`. |
+| `ghcr.io/mmacy/bxvtt-bxapi` | bxapi at the release that this version of bxvtt was built and tested on. | The bxapi version, such as `0.10.0`. |
+
+The file `.bxapi-version` in the repository names that bxapi release, and CI tests against the same release. bxapi's version changes only when a bxvtt release raises `.bxapi-version`. The workflow rebuilds the bxapi image for every release anyway, so it picks up security updates to its base image, and both containers restart for each release.
+
+The workflow builds only commits on `main`, and a release's tag must match the version in `package.json`.
+
+On the server, `podman-auto-update.timer` checks the `stable` tags every hour. For each image that changed, it pulls the image and restarts that container. A container counts as started when its health check passes. If the new container exits or doesn't pass its health check within 2 minutes, Podman restarts the container on the previous image.
+
+To update now instead of waiting for the timer, run:
+
+```sh
+podman auto-update
+```
+
+To see what the next check would update without changing anything, run `podman auto-update --dry-run`.
+
+## Change settings and keys
+
+`~/.config/bxvtt/bxvtt.env` contains the settings for this server, such as `BXVTT_PUBLIC_ORIGINS`. You can add any variable from [Environment variables and limits](../reference/environment-variables.md). Restart bxvtt after a change:
+
+```sh
+systemctl --user restart bxvtt
+```
+
+The keys are Podman secrets. Podman stores them in a file that only your user can read, passes them to the containers as environment variables, and masks them in `podman inspect` output. Don't put a key in `bxvtt.env`, because `podman inspect` shows the values from that file.
+
+| Secret | Contents |
+| --- | --- |
+| `bxvtt-host-key` | The host key that a user enters to create a table. |
+| `bxvtt-bxapi-key` | The key bxvtt sends to bxapi. |
+| `bxvtt-bxapi-keys` | bxapi's list of keys, which contains the same key for the client `bxvtt` with the referee role. |
+
+To replace the host key, remove the secret and run the install script again, which creates a new one:
+
+```sh
+podman secret rm bxvtt-host-key
+bxvtt/deploy/install.sh
+```
+
+## Data and backups
+
+| Path | Contents |
+| --- | --- |
+| `~/.local/share/bxvtt/data/bxvtt.db` | bxvtt's database: users, tables, the feed, notes, and map annotations. |
+| `~/.local/share/bxvtt/bxapi/bxapi.db` | bxapi's database: characters, adventures, games, and saves. |
+| `~/.local/share/bxvtt/backups/` | Copies of both databases, one directory for each copy, named by its UTC time. |
+
+Each container's unit copies both databases into `backups/` before the container starts, so you have a copy from before every update and every restart. It skips the copy when the newest one is less than 10 minutes old. It keeps the 20 newest copies and the newest copy from each of the last 30 days. The copy uses SQLite's online backup, so each file is consistent while the other server is running, but the two files can be a few seconds apart.
+
+The copies are on the same disk as the databases. To survive a disk failure, copy `backups/` to another machine on a schedule.
+
+To restore a copy:
+
+1. Stop both servers:
+
+   ```sh
+   systemctl --user stop bxvtt bxvtt-bxapi
+   ```
+
+2. Copy both files from one backup directory over the databases, and remove any `-wal` and `-shm` files beside them:
+
+   ```sh
+   cd ~/.local/share/bxvtt
+   cp backups/20261201T031608Z/bxvtt.db data/bxvtt.db
+   cp backups/20261201T031608Z/bxapi.db bxapi/bxapi.db
+   rm -f data/bxvtt.db-wal data/bxvtt.db-shm bxapi/bxapi.db-wal bxapi/bxapi.db-shm
+   ```
+
+3. Start bxvtt, which starts bxapi first:
+
+   ```sh
+   systemctl --user start bxvtt
+   ```
+
+Starting runs the backup step again, unless the newest copy is less than 10 minutes old.
+
+### Move an existing install into containers
+
+1. Stop your existing bxvtt and bxapi.
+2. Copy `bxvtt.db` to `~/.local/share/bxvtt/data/` and `bxapi.db` to `~/.local/share/bxvtt/bxapi/`.
+3. Run the install script. bxapi stores each client's data under the client's name, and the script names bxvtt's client `bxvtt`. If your bxapi ran in anonymous mode (`BXAPI_ALLOW_ANONYMOUS=true`), its client is `local`, so run `BXVTT_BXAPI_CLIENT=local bxvtt/deploy/install.sh` instead.
+
+## Check status and logs
+
+```sh
+systemctl --user status bxvtt bxvtt-bxapi
+journalctl --user -u bxvtt -u bxvtt-bxapi -f
+curl -s http://127.0.0.1:8660/api/health
+```
+
+`podman ps` shows each container's health. To see which updates Podman applied or rolled back, run `journalctl --user -u podman-auto-update`.
+
+## Use the images without Podman
+
+The images run under Docker or any other OCI runtime. The bxvtt image listens on port 8660 and stores its database in `/data`. The bxapi image listens on port 8640 and stores its database in `/data`. Put both containers on one network, set `BXAPI_URL` on bxvtt to bxapi's address on that network, and pass the keys as described in [Run and maintain a server](running-a-server.md). Publish bxvtt's port only, never bxapi's. Without Podman's auto-update, you pull new images and restart the containers yourself.
+
+## Play over the internet
+
+The container setup serves bxvtt over plain HTTP on your local network. To let players join from the internet, put an HTTPS tunnel such as a [named Cloudflare Tunnel](running-a-server.md#use-a-permanent-address-with-a-named-tunnel) in front of port 8660, and set `BXVTT_PUBLIC_ORIGINS` in `~/.config/bxvtt/bxvtt.env` to the tunnel's `https://` address.
+
+bxvtt trusts the visitor address that a tunnel forwards only when the tunnel connects from the loopback address of bxvtt's own network. A tunnel that runs on the server outside the container reaches bxvtt from the server's address instead. bxvtt then counts every tunnel visitor as one address for its rate limits, so one visitor who mistypes the host key 10 times blocks table creation for everyone for 10 minutes.

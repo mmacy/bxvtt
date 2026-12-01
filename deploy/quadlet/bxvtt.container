@@ -1,0 +1,44 @@
+# bxvtt, from the image that the bxvtt release workflow publishes. podman-auto-update.timer pulls a new image when a
+# release moves the stable tag, and rolls back to the old one when the new container doesn't become healthy.
+# Before every start, bxvtt-backup copies both databases. Host settings, such as BXVTT_PUBLIC_ORIGINS, are in
+# ~/.config/bxvtt/bxvtt.env, and the keys are Podman secrets.
+
+[Unit]
+Description=bxvtt, a virtual tabletop for the B/X rules
+Requires=bxvtt-bxapi.service
+After=bxvtt-bxapi.service
+
+[Container]
+ContainerName=bxvtt
+Image=ghcr.io/mmacy/bxvtt:stable
+# pasta passes each visitor's IP address to bxvtt, which its per-address rate limits need. -T forwards the
+# container's 127.0.0.1:8641 to bxapi on the host's 127.0.0.1:8641.
+Network=pasta:-T,8641:8641
+PublishPort=8660:8660
+AutoUpdate=registry
+# Root in a rootless container is the host user, who owns the data directories. A non-root user would need a user
+# namespace mapping, and Podman copies every image layer to apply one, which adds a minute to each update.
+User=0
+DropCapability=ALL
+NoNewPrivileges=true
+ReadOnly=true
+Environment=BXAPI_URL=http://127.0.0.1:8641
+EnvironmentFile=%h/.config/bxvtt/bxvtt.env
+Secret=bxvtt-bxapi-key,type=env,target=BXAPI_KEY
+Secret=bxvtt-host-key,type=env,target=BXVTT_HOST_KEY
+Volume=%h/.local/share/bxvtt/data:/data:z
+HealthCmd=node -e "fetch('http://127.0.0.1:8660/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+HealthInterval=60s
+# Until the first check passes, check every 2 seconds, so the unit counts as started as soon as the server answers.
+HealthStartupCmd=node -e "fetch('http://127.0.0.1:8660/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+HealthStartupInterval=2s
+HealthStartupTimeout=4s
+Notify=healthy
+
+[Service]
+ExecStartPre=/usr/bin/podman run --rm --pull=never --network=none --user=0 --cap-drop=all --security-opt=no-new-privileges --read-only --volume=%h/.local/share/bxvtt:/state:z ghcr.io/mmacy/bxvtt-bxapi:stable bxvtt-backup --dest /state/backups /state/data/bxvtt.db /state/bxapi/bxapi.db
+Restart=on-failure
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target
