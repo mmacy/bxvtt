@@ -19,7 +19,7 @@ Edit source scripts rather than editing `adventures/*.json` by hand, then regene
 node adventures/tools/build.mjs                                  # writes adventures/*.json
 node adventures/tools/build.mjs --maps                           # writes JSON and prints ASCII maps of every level
 node adventures/tools/build.mjs --url http://127.0.0.1:8655      # reads the version from a bxapi on another port (or set BXAPI_URL)
-node adventures/tools/build.mjs --engine-version 2.15.0          # stamps a version and asks no server
+node adventures/tools/build.mjs --engine-version 2.18.0          # stamps a version and asks no server
 ```
 
 `osrlib` doesn't read a document's `engine_version` when it loads an adventure, so a stale value changes nothing in play. The stamp records which engine you built and checked the adventure against, and `check.mjs` notes a document whose stamp differs from the engine it runs on. Rebuild after you upgrade `bxapi`. A document you haven't edited changes only that line.

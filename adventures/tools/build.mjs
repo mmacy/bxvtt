@@ -1,5 +1,5 @@
 // Write each adventure in adventures/src to adventures/<name>.json.
-// Usage: node adventures/tools/build.mjs [--maps] [--url http://127.0.0.1:8651] [--engine-version 2.15.0]
+// Usage: node adventures/tools/build.mjs [--maps] [--url http://127.0.0.1:8651] [--engine-version 2.18.0]
 //   --maps            also prints each level as text.
 //   --url             the bxapi to read the osrlib version from (default: BXAPI_URL, then http://127.0.0.1:8651).
 //   --engine-version  stamp this version and don't ask bxapi, for a build with no server.
