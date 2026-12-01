@@ -135,7 +135,7 @@ export async function meetGoblinsUpTheCorridor(table: { ruth: Actor; tableId: st
     template_id: 'goblin',
     count_fixed: 2,
     distance_feet: 30,
-  } as never);
+  });
   expect(game.mode).toBe('encounter');
   expect(game.view.encounter?.groups[0]?.distance_feet).toBe(30);
   return game;

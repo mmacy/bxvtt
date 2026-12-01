@@ -63,7 +63,7 @@ export function drawDoor(ctx: Ctx2D, edge: MapEdge, s: GlyphStyle): void {
     if (!door.open) {
       ctx.fillStyle = locked ? lockColor : theme.door.stroke;
       ctx.fillRect(OPEN_FROM, -thick / 2, length, thick);
-      if (door.held) drawHoldBand(ctx, thick, s);
+      if (door.held) drawHoldBand(ctx, thick, s, holdBandColor(door, theme));
     }
     ctx.restore();
     drawDoorTrap(ctx, edge, door, s);
@@ -149,7 +149,7 @@ export function drawDoor(ctx: Ctx2D, edge: MapEdge, s: GlyphStyle): void {
       line(ctx, b - length * 0.16, thick * 0.32, b, -thick * 0.32);
       ctx.stroke();
     }
-    if (door.held) drawHoldBand(ctx, thick, s);
+    if (door.held) drawHoldBand(ctx, thick, s, holdBandColor(door, theme));
   }
   if (door.secret && s.lod === 2) {
     // A found secret door: the referee's reminder that players didn't see it at first.
@@ -171,13 +171,24 @@ export function drawDoor(ctx: Ctx2D, edge: MapEdge, s: GlyphStyle): void {
 const HOLD_BAND_AT = 0.36;
 
 /**
- * A *hold portal* on a closed door: a band in the magic colour across the leaf, inside the leaf's own size. The
- * context is in the door's edge frame.
+ * The colour of a *hold portal*'s band: the magic colour, or the theme's door outline on a leaf that a wizard lock
+ * already fills with the magic colour, so both marks show.
  */
-function drawHoldBand(ctx: Ctx2D, thick: number, s: GlyphStyle): void {
+export function holdBandColor(
+  door: Pick<NonNullable<MapEdge['door']>, 'wizardLocked'>,
+  theme: MapTheme,
+): string {
+  return door.wizardLocked ? theme.door.stroke : theme.door.magic;
+}
+
+/**
+ * A *hold portal* on a closed door: a band across the leaf, inside the leaf's own size. The context is in the door's
+ * edge frame.
+ */
+function drawHoldBand(ctx: Ctx2D, thick: number, s: GlyphStyle, color: string): void {
   const width = Math.max(thick * 0.42, 3 * s.px);
   ctx.save();
-  ctx.fillStyle = s.theme.door.magic;
+  ctx.fillStyle = color;
   ctx.fillRect(HOLD_BAND_AT - width / 2, -thick / 2, width, thick);
   ctx.restore();
 }

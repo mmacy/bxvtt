@@ -646,13 +646,13 @@ test.describe('battle', () => {
     await send(sam.client, tableId, { command_type: 'engage_battle' });
     for (const actor of [sam, ann]) await openTable(actor.page, table.path);
 
-    // With this seed, the goblins kill one of the two, each of whom has 1 hit point (Flarg on osrlib 2.18.0).
+    // With this seed on osrlib 2.18.0, the goblins kill Flarg, one of the two, each of whom has 1 hit point.
     const game = await fightThroughSdk(table, (next) =>
       next.view.party.some((member) => member.current_hp <= 0),
     );
     expect(game.mode).toBe('battle');
     const dead = game.view.party.find((member) => member.current_hp <= 0)?.name ?? '';
-    expect(['Flarg', 'Mazpar']).toContain(dead);
+    expect(dead).toBe('Flarg');
 
     for (const actor of [sam, ann]) {
       // The board and the party panel use the same word for a dead member (D-306).
@@ -1913,6 +1913,9 @@ test.describe('the summary after a reload (R-4, E-31)', () => {
     await ann.page.waitForTimeout(1000);
     const height = await size(watched);
     const ended = (await watched.getByRole('figure', { name: /^Battlefield/ }).textContent()) ?? '';
+    // Seed 1981 on osrlib 2.18.0 ends with every member standing and the last goblin escaped.
+    expect(ended).toContain('The goblin, escaped');
+    expect(ended).toContain('Flarg, front rank, 10 of 10 hit points');
 
     // Sam reloads, and his second tab opens the table after the battle ended.
     await sam.page.reload();
@@ -1938,9 +1941,19 @@ test.describe('the summary after a reload (R-4, E-31)', () => {
  * A battle with `count` goblins `distance` feet from the party in the priory corridor at 8, 12, which is two members
  * wide. Sam plays Flarg (a fighter with a sword and a lit torch) and Tinks (a thief with a sling and flasks of oil).
  */
-async function corridorGoblins(crew: Crew, count: number, distance: number, seed = 5) {
-  const ruth = await crew.person('Ruth');
-  const sam = await crew.person('Sam');
+async function corridorGoblins(
+  crew: Crew,
+  count: number,
+  distance: number,
+  seed = 5,
+  options: { flasks?: number; startPaused?: boolean; suggestActions?: boolean } = {},
+) {
+  const browser = {
+    ...(options.startPaused === undefined ? {} : { startPaused: options.startPaused }),
+    ...(options.suggestActions === undefined ? {} : { suggestActions: options.suggestActions }),
+  };
+  const ruth = await crew.person('Ruth', browser);
+  const sam = await crew.person('Sam', browser);
   const setup = await setupTable({
     name: 'Goblins in the corridor',
     referee: ruth,
@@ -1958,7 +1971,7 @@ async function corridorGoblins(crew: Crew, count: number, distance: number, seed
         owner: sam,
         name: 'Tinks',
         classId: 'thief',
-        buy: ['leather', 'sling', 'oil_flask', 'oil_flask', 'torch'],
+        buy: ['leather', 'sling', ...Array.from({ length: options.flasks ?? 2 }, () => 'oil_flask'), 'torch'],
         equip: ['leather', 'sling'],
       },
     ],
@@ -2093,6 +2106,42 @@ test.describe('choosing which monster a blow lands on (spec 218, section 1)', ()
 });
 
 test.describe('the playback on osrlib 2.18.0 (spec 218, section 2)', () => {
+  test('a row keeps its declaration as the round began until the playback rests (N-13, Q-17)', async ({
+    crew,
+  }) => {
+    // Seed 5: Tinks's last flask kills Goblin 2 before Flarg's blow at it, which lands on Goblin 1.
+    const { ruth, sam, tableId, path, memberId } = await corridorGoblins(crew, 4, 5, 5, {
+      flasks: 1,
+      startPaused: true,
+      suggestActions: false,
+    });
+    const game = await sam.client.getGame(tableId);
+    const group = game.view.encounter?.groups[0];
+    const goblin2 = group?.members[1]?.id ?? '';
+    const at = { target_group_id: group?.id ?? '', targets: [goblin2] };
+    await sam.client.declare(tableId, memberId('Flarg'), { action: 'attack', weapon_id: 'sword', ...at });
+    await sam.client.declare(tableId, memberId('Tinks'), { action: 'use_item', item_id: 'oil_flask', ...at });
+    await openTable(sam.page, path);
+    const flarg = declarationRow(sam.page, 'Flarg');
+    const tinks = declarationRow(sam.page, 'Tinks');
+    await expect(flarg).toContainText('Declared: Attack Goblin 2 with a sword');
+    expect((await ruth.client.resolveRound(tableId)).accepted).toBe(true);
+    // The round opens paused on its first beat. Step through it: no row says Goblin 2 fell or the flask is gone.
+    const board = battleBoard(sam.page);
+    const forward = board.getByRole('button', { name: 'Step forward' });
+    await expect(forward).toBeVisible({ timeout: 30_000 });
+    while (await forward.isVisible()) {
+      await expect(flarg).toContainText('Declared: Attack Goblin 2 with a sword');
+      await expect(tinks).toContainText('Declared: Throw a flask of oil at Goblin 2');
+      if (!(await forward.isEnabled())) break;
+      await forward.click();
+    }
+    // The last step forward ends the playback.
+    await expect(board.getByRole('heading', { name: 'Round 2' })).toBeVisible();
+    // Tinks has no flask left, but last round's offer at the goblins still reads as a throw.
+    await expect(tinks.getByRole('button', { name: /^Throw a flask of oil at the goblins/ })).toBeVisible();
+  });
+
   test('a flask’s second die lands at the end of the next round, after that round’s attacks', async ({
     crew,
   }) => {

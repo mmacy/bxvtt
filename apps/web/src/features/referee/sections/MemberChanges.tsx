@@ -241,6 +241,11 @@ function ConditionsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>>
   const noneToClear =
     chosen !== undefined && held.length === 0 ? `${chosen.name} has no condition to clear.` : null;
   const label = (command: string, value: string) => commandFieldOptionLabel(command, 'condition', value);
+  // A new choice clears the last outcome, such as a condition the engine won't set by a ruling.
+  const chooseCondition = (next: string) => {
+    setCondition(next);
+    clear();
+  };
 
   const send = () => {
     const next: Record<string, string> = {};
@@ -274,6 +279,7 @@ function ConditionsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>>
           setMember(next);
           setCondition(null);
           setErrors({});
+          clear();
         }}
         error={errors.member}
       />
@@ -298,7 +304,7 @@ function ConditionsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>>
               options={settable.map((value) => ({ value, label: label('set_member_condition', value) }))}
               value={condition ?? ''}
               placeholder="Choose a condition"
-              onValueChange={setCondition}
+              onValueChange={chooseCondition}
             />
           </Field>
           <LabelledChoice
@@ -343,7 +349,7 @@ function ConditionsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>>
               placeholder="Choose a condition"
               disabled={chosen === undefined || noneToClear !== null}
               disabledReason={noneToClear ?? 'Choose a member first.'}
-              onValueChange={setCondition}
+              onValueChange={chooseCondition}
             />
           </Field>
           <div className={styles.rowActions}>

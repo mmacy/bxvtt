@@ -207,7 +207,7 @@ const FIXED: Record<string, ProblemText> = {
   },
   validation_error: {
     title: 'Check what you entered',
-    detail: "Names and labels can't contain control characters or text direction marks.",
+    detail: "One of these values isn't accepted. Check each field and try again.",
   },
   unknown_command: {
     title: "That action isn't recognized",

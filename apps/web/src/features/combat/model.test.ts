@@ -13,12 +13,14 @@ import {
   describeDeclaration,
   attackManner,
   attackNote,
+  attackMenuVerb,
   attackOptions,
   attackVerb,
   memberGear,
   nearestGroup,
   refusalTexts,
   usableItems,
+  indefiniteItem,
 } from './model';
 
 function battle() {
@@ -94,6 +96,22 @@ describe('attackOptions', () => {
     expect(attackVerb(close, attackManner(close, 'melee'))).toBe('Close in and attack');
     const unarmed = attackOptions(wren, encounter, { wielded: [], items: [] });
     expect(unarmed[0] && attackNote(unarmed[0], 'strike')).toBe('Strikes unarmed.');
+  });
+
+  it('tries a member’s sling before an unarmed blow when they wield no melee weapon, and names it (N-5)', () => {
+    const { encounter, party } = battle();
+    const wren = member(party, 'Wren');
+    const slinger = { ...wren, inventory: { ...wren.inventory, wielded: [sling] } };
+    const options = attackOptions(slinger, encounter, memberGear(slinger, emptyContext()));
+    expect(options.map((o) => o.body)).toEqual([
+      { action: 'attack', weapon_id: 'sling' },
+      { action: 'attack' },
+      { action: 'attack', move: 'close' },
+    ]);
+    const [shot] = options;
+    if (!shot) throw new Error('Missing option.');
+    expect(attackNote(shot, attackManner(shot, 'missile'))).toBe('Shoots with a sling.');
+    expect(attackMenuVerb(shot, attackManner(shot, 'missile'))).toBe('Shoot at with a sling');
   });
 });
 
@@ -355,6 +373,14 @@ describe('spells and items in the battle composer (spec 218, D-6 and N-1)', () =
       expect.arrayContaining(['oil_flask', 'staff-1']),
     );
     for (const c of atCreatures) expect(c.target_ids).toEqual(members.slice(1).map((m) => m.id));
+  });
+});
+
+describe('indefiniteItem', () => {
+  it('picks the article by how the name sounds, without its own article', () => {
+    expect(indefiniteItem('Staff of Striking')).toBe('a staff of striking');
+    expect(indefiniteItem('an Ivory Staff')).toBe('an ivory staff');
+    expect(indefiniteItem('Unicorn-Horn Staff')).toBe('a unicorn-horn staff');
   });
 });
 

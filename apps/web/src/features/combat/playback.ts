@@ -12,6 +12,7 @@ import {
   describeEvents,
   extendContextWithEvents,
   idKind,
+  initiativeWinner,
   SILENT_EVENT_TYPES,
   type EventLine,
   type GroupCounts,
@@ -435,6 +436,9 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
         return withMember(m.id, { conditions, down: m.down || falls });
       }
       // A group's dead are counted off its size, not listed as a condition. A group nobody sees shows none.
+      // `unseen` comes from the view before the round, a known limit until mmacy/osrlib-python#618: when the party
+      // loses sight of a group during the round, such as when the torch bearer falls, the board still counts the
+      // group's conditions from the round's player events, although the view after the round hides them.
       if (condition === 'dead') return state;
       const groupId = groupOf(target);
       if (groupId !== null && state.groups[groupId]?.unseen) return state;
@@ -907,11 +911,10 @@ export function digestRound(
         digest.round = num(event, 'round');
         break;
       case 'initiative_rolled': {
-        // Who acts first is the first entry of `order`. Under individual initiative no side goes first.
+        // The side that won the roll acts first. Under individual initiative no side goes first.
         if (event.mode !== undefined && event.mode !== 'side') break;
-        const order = Array.isArray(event.order) ? event.order : [];
-        const first = order[0];
-        if (typeof first === 'string') digest.first = idKind(first) === 'character' ? 'party' : 'monsters';
+        const first = initiativeWinner(event);
+        if (first !== undefined) digest.first = idKind(first) === 'character' ? 'party' : 'monsters';
         break;
       }
       case 'damage_dealt': {

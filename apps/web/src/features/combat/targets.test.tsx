@@ -18,7 +18,7 @@ import {
 import { judgeWith } from './judge.fixtures';
 import { resetJudgements } from './judge';
 import { resetCombatMemory } from './memory';
-import { describeDeclaration, repeatableDeclaration } from './model';
+import { catalogItemKinds, describeDeclaration, repeatableDeclaration } from './model';
 import { resetQuickActions } from './quick';
 import { resetCombatUi } from './state';
 
@@ -594,5 +594,21 @@ describe('choosing a monster in the composer (spec 218, section 1)', () => {
     expect(describeDeclaration({ action: 'use_item', item_id: 'staff-1', ...at }, ctx, gear)).toBe(
       'Strike Goblin 3 with the staff of striking',
     );
+  });
+
+  it('words a flask the member no longer carries as a throw, from the equipment catalog', () => {
+    const ctx = emptyContext();
+    ctx.groups['group-0001'] = { label: 'goblin', labelPlural: 'goblins', count: 2, size: 2 };
+    const itemKinds = catalogItemKinds([
+      { id: 'oil_flask', item_type: 'gear', combat: { qualities: ['missile', 'splash'] } },
+      { id: 'torch', item_type: 'gear', combat: { qualities: ['melee'] } },
+    ]);
+    expect([...itemKinds]).toEqual([['oil_flask', 'splash']]);
+    const empty = { wielded: [], items: [] };
+    const throwAt = { action: 'use_item' as const, item_id: 'oil_flask', target_group_id: 'group-0001' };
+    expect(describeDeclaration(throwAt, ctx, empty, null, { itemKinds })).toBe(
+      'Throw a flask of oil at the goblins',
+    );
+    expect(describeDeclaration(throwAt, ctx, empty)).toBe('Use a flask of oil on the goblins');
   });
 });

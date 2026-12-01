@@ -5,7 +5,15 @@
  */
 
 import { capitalizeFirst, possessive } from './format';
-import { entityName, groupName, idKind, isPluralGroup, memberName, type TextContext } from './context';
+import {
+  entityName,
+  groupName,
+  idKind,
+  initiativeWinner,
+  isPluralGroup,
+  memberName,
+  type TextContext,
+} from './context';
 import { describeEvent } from './events';
 import { saveVersus } from './labels';
 import type { GameEvent, LooseEvent } from './types';
@@ -112,8 +120,7 @@ export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): R
       });
     }
     case 'initiative_rolled': {
-      const order = (event as { order?: unknown }).order;
-      const first = Array.isArray(order) && typeof order[0] === 'string' ? order[0] : undefined;
+      const first = initiativeWinner(event);
       const partyFirst =
         first !== undefined && (first === 'party' || first in ctx.members || idKind(first) === 'character');
       const side = str(event, 'mode') === 'side' && first !== undefined;

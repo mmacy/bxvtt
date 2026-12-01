@@ -7,6 +7,8 @@ import type { components } from '@bxvtt/shared/bxapi';
 import type { RefereeState } from '@bxvtt/shared/protocol';
 import { hiddenWayRef } from '@bxvtt/shared/text';
 
+export { doorNow } from '@/map/model';
+
 type Schemas = components['schemas'];
 export type Adventure = Schemas['Adventure'];
 export type DungeonSpec = Schemas['DungeonSpec'];
@@ -290,41 +292,6 @@ export function trapState(record: PlayRecord, ref: string): TrapState {
   if (record.removedTraps.has(ref)) return 'disarmed';
   if (record.sprungTraps.has(ref)) return 'sprung';
   return 'armed';
-}
-
-/** A door's state now: the recorded state, or the state its `DoorSpec` starts in, as osrlib's `door()` reads it. */
-export function doorNow(facts: Pick<DoorFacts, 'spec' | 'state'>): {
-  open: boolean;
-  locked: boolean;
-  secret: boolean;
-  found: boolean;
-  wedged: boolean;
-  stuck: boolean;
-  gated: boolean;
-  /** The clock reading at which a hold ends, or `null` for a door that isn't held. */
-  heldUntilRound: number | null;
-  /** Whether the party knows of the hold. */
-  knownHeld: boolean;
-  /** Whether a wizard lock is on the door. A door whose spec writes one starts with it. */
-  wizardLocked: boolean;
-  /** Whether the party knows of the wizard lock. */
-  knownWizardLocked: boolean;
-} {
-  const state = facts.state;
-  const lockLevel = state ? state.wizard_lock_level : facts.spec.wizard_lock_level;
-  return {
-    open: state ? state.open : facts.spec.starts_open,
-    locked: facts.spec.locked && !(state?.unlocked ?? false),
-    secret: facts.spec.kind === 'secret',
-    found: state?.discovered ?? false,
-    wedged: state?.wedged ?? false,
-    stuck: facts.spec.stuck,
-    gated: facts.spec.requires !== null && facts.spec.requires !== undefined,
-    heldUntilRound: state?.held_until_round ?? null,
-    knownHeld: state?.known_held ?? false,
-    wizardLocked: lockLevel !== null && lockLevel !== undefined,
-    knownWizardLocked: state?.known_wizard_locked ?? false,
-  };
 }
 
 /** Where the party is, read from the referee state. */

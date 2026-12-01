@@ -211,7 +211,9 @@ test.describe('feed', () => {
       expect(lines.length).toBeGreaterThan(15);
       expectNoRawText(lines, `${person.name}'s feed`);
       // The player reads the dungeon's name, as the referee does (D-210).
-      expect(lines).toContain("The party is placed in the priory on Corvane's Holm, level 1.");
+      expect(lines).toContain("The party enters the priory on Corvane's Holm, level 1.");
+      // A referee's placement on the level the party is on reads as the referee's (spec 218, R-26).
+      expect(lines).toContain('The referee places the party, facing east.');
       // Each filter shows only its kind of entry and still reads as sentences.
       for (const filter of ['Game', 'Chat', 'Rolls', 'All']) {
         await person.page

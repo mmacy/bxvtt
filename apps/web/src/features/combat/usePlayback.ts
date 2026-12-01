@@ -12,7 +12,7 @@ import {
   type EventLine,
 } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MemberView } from '@bxvtt/shared/bxapi';
+import type { EncounterView, MemberView } from '@bxvtt/shared/bxapi';
 import {
   useCombatStage,
   useEncounter,
@@ -129,6 +129,8 @@ export interface PlaybackItem {
   states: TrackState[];
   /** The battlefield before the first beat. */
   start: TrackState | null;
+  /** The encounter and the party as the viewer last saw them before the entry's command, or `null` when unknown. */
+  before: { encounter: EncounterView | null; party: readonly MemberView[] } | null;
   digest: RoundDigest;
   /** The game clock, in rounds, before the entry's command ran, when the feed recorded it. */
   clockBefore: number | null;
@@ -274,6 +276,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
           events,
           beats,
           start,
+          before: before ? { encounter: before.encounter, party: before.party } : null,
           // A command between rounds states what it changes in its events, as a round does (osrlib 2.18.0): a
           // referee's damage, a death, or a spawn with `party_ranks_changed` after it. So every entry plays its
           // events beat by beat, and nothing on the board runs ahead of the beat that changes it.

@@ -1172,6 +1172,25 @@ describe('the playback on osrlib 2.18.0 (spec 218, section 2)', () => {
       expect(digestRound([event], () => null).first).toBe('party');
     }
   });
+
+  it('gives the round to the side that won the roll when a group leads the order without one (F-2)', () => {
+    // The player's copy from bxapi 0.10.0, seeds 3 and 1: a pit viper, Brenna, and two goblins.
+    const viper = (order: string[]) =>
+      p({
+        event_type: 'initiative_rolled',
+        code: 'combat.initiative.rolled',
+        mode: 'side',
+        entries: [{ key: 'party', rolls: [5], modifier: 0, total: 5 }, { key: 'monsters' }],
+        order,
+        fixed: [{ key: 'group-0001', place: 'first' }],
+      });
+    expect(digestRound([viper(['group-0001', 'character-0001', 'group-0002'])], () => null).first).toBe(
+      'party',
+    );
+    expect(digestRound([viper(['group-0001', 'group-0002', 'character-0001'])], () => null).first).toBe(
+      'monsters',
+    );
+  });
 });
 
 describe('a group no member sees (inventory 57)', () => {

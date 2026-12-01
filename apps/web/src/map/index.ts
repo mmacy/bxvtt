@@ -12,6 +12,7 @@ export {
   LIGHT_EFFECT_KINDS,
   currentLevelKey,
   describeTrap,
+  doorNow,
   doorTrapState,
   fromPlayerView,
   fromReferee,

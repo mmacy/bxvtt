@@ -546,7 +546,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
       is: { reason: 'other_cause' },
       text: "{character|member} is {condition|condition} from another cause, which your ruling can't end.",
     },
-    { text: "{character|member} isn't {condition|condition} by your ruling." },
+    { text: "{character|member} isn't {condition|condition}." },
   ],
   'party.heal.blocked': [
     {

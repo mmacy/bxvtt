@@ -52,6 +52,7 @@ import {
   attackManner,
   attackNote,
   attackOptions,
+  attackMenuVerb,
   attackVerb,
   battleSpells,
   battleUsages,
@@ -997,7 +998,7 @@ function AttackChoices({
                 <CreatureMenu
                   group={group}
                   body={{ ...option.body, target_group_id: group.id }}
-                  verb={attackVerb(option, manner)}
+                  verb={attackMenuVerb(option, manner)}
                   member={member}
                   judged={judged}
                   current={current}

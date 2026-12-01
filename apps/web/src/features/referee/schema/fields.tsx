@@ -23,7 +23,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useMyCharacters, useStoredCharacter } from '@/app';
+import { useMagicItemCatalog, useMyCharacters, useStoredCharacter } from '@/app';
 import {
   Button,
   Checkbox,
@@ -222,6 +222,21 @@ function Labelled({
   );
 }
 
+/**
+ * The spells on a granted scroll, shown only while the chosen item is a spell scroll by its category in the magic item
+ * catalog. Choosing another item clears them, so the command never sends spells for an item that holds none.
+ */
+function ScrollSpellsEditor(props: FieldEditorProps) {
+  const catalog = useMagicItemCatalog().data;
+  const itemId = str(props.parent.item_id);
+  const scroll = catalog?.some((entry) => entry.id === itemId && entry.category === 'scroll') ?? false;
+  const { value, onChange } = props;
+  useEffect(() => {
+    if (!scroll && value !== undefined) onChange(undefined);
+  }, [scroll, value, onChange]);
+  return scroll ? <GenericEditor {...props} /> : null;
+}
+
 /** Picks the editor for one field. */
 export function FieldEditor(props: FieldEditorProps) {
   const smart = useSmartEditor(props);
@@ -243,6 +258,7 @@ function useSmartEditor(props: FieldEditorProps): ReactNode | undefined {
   const inner = field.node.kind === 'nullable' ? field.node.inner : field.node;
   const isText = inner.kind === 'string';
 
+  if (commandType === 'grant_item' && name === 'spell_ids') return <ScrollSpellsEditor {...props} />;
   if (isText && (name === 'character_id' || name === 'recipient_id')) {
     return (
       <Labelled props={props}>
@@ -586,13 +602,17 @@ function Group({
   props,
   children,
   actions,
+  help,
 }: {
   props: FieldEditorProps;
   children: ReactNode;
   actions?: ReactNode;
+  /** Help that replaces the catalog's, for an editor that already enforces part of it. */
+  help?: string;
 }) {
   const env = useEnv();
-  const text = textFor(env.commandType, props.parentName, props.field.name);
+  const catalog = textFor(env.commandType, props.parentName, props.field.name);
+  const text = help === undefined ? catalog : { ...catalog, help };
   const error = env.showErrors ? env.errors[props.path] : undefined;
   return (
     <fieldset className={styles.fieldset}>
@@ -878,12 +898,12 @@ function JsonEditor(props: FieldEditorProps) {
 
 const COIN_KEYS = ['pp', 'gp', 'ep', 'sp', 'cp'] as const;
 
-/** Five coin counts in a row. */
-export function CoinsEditor(props: FieldEditorProps) {
+/** Five coin counts in a row. `help` replaces the catalog's help for the group. */
+export function CoinsEditor({ help, ...props }: FieldEditorProps & { help?: string }) {
   const env = useEnv();
   const values = isRecord(props.value) ? props.value : {};
   return (
-    <Group props={props}>
+    <Group props={props} help={help}>
       <div className={styles.coinRow}>
         {COIN_KEYS.map((key) => {
           const text = COIN_FIELD_TEXT[key] ?? { label: key, help: '' };
@@ -941,6 +961,8 @@ function TakeCoinsEditor(props: FieldEditorProps) {
       {by === 'coins' ? (
         <CoinsEditor
           {...props}
+          // The switch already keeps coins and a value apart, and the purse's limit is bxapi's refusal to state.
+          help="The coins to take, by kind."
           field={{ ...props.field, required: true }}
           onChange={(next) => onParentChange({ coins: next, value_cp: undefined })}
         />

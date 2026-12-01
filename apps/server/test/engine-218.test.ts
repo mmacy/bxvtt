@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isProblem } from '@bxvtt/shared/client';
 import type { Command, GameEvent } from '@bxvtt/shared/protocol';
-import { contextFromPlayerView, describeGameEntry } from '@bxvtt/shared/text';
+import { contextFromPlayerView, describeGameEntry, describeRoll } from '@bxvtt/shared/text';
 import type { TestServer, TestUser } from './helpers';
 import {
   comparePlayerCopies,
@@ -458,6 +458,71 @@ describe('osrlib 2.18.0 events and what a player receives', () => {
       'A wizard lock seals the door to the east.',
     ]);
     expect(knocked.slice(1)).toEqual(['Mazpar casts Knock.', 'The door to the east swings open.']);
+  }, 120_000);
+
+  it('names the side that won the roll when a pit viper takes the first place without one', async () => {
+    /** Brenna meets a pit viper and two goblins, holds for a round, and returns the round's player feed. */
+    const meet = async (seed: number) => {
+      const tableId = (await createTable(referee, [alice])).id;
+      await referee.client.updateTable(tableId, { settings: { auto_resolve: false } });
+      const character = await createFromRoll(
+        alice,
+        { name: 'Brenna', class_id: 'fighter', alignment: 'lawful' },
+        51,
+        tableId,
+      );
+      await alice.client.addToRoster(tableId, character.id);
+      await referee.client.startGame(tableId, { adventure_id: 'sample:vault', seed });
+      const send = async (command: Record<string, unknown>) => {
+        const result = await referee.client.sendCommand(tableId, command as unknown as Command);
+        expect(result.accepted, JSON.stringify({ command, rejections: result.rejections })).toBe(true);
+      };
+      await send({ command_type: 'enter_dungeon', dungeon_id: 'vault' });
+      await send({
+        command_type: 'place_party',
+        location: { kind: 'dungeon', dungeon_id: 'vault', level_number: 1, position: [0, 0], facing: 'east' },
+      });
+      await send({
+        command_type: 'spawn_monsters',
+        template_id: 'pit_viper',
+        count_fixed: 1,
+        distance_feet: 20,
+      });
+      await send({
+        command_type: 'spawn_monsters',
+        template_id: 'goblin',
+        count_fixed: 2,
+        distance_feet: 20,
+      });
+      // The goblins can start the battle themselves, depending on their reaction.
+      if ((await alice.client.getGame(tableId)).mode === 'encounter')
+        await send({ command_type: 'engage_battle' });
+      const before = await alice.client.getGame(tableId);
+      for (const id of before.view.encounter?.declarers ?? [])
+        await alice.client.declare(tableId, id, { action: 'hold' });
+      await referee.client.resolveRound(tableId);
+      const entry = (await alice.client.getFeed(tableId)).entries.filter((e) => e.kind === 'game').at(-1);
+      if (entry?.kind !== 'game') throw new Error('The feed has no game entry.');
+      const ctx = contextFromPlayerView(before.view);
+      const initiative = entry.events.find((e) => e.event_type === 'initiative_rolled');
+      if (initiative === undefined) throw new Error('The round has no initiative roll.');
+      return {
+        order: (initiative as { order?: unknown }).order,
+        line: describeGameEntry(entry, ctx, { only: 'player' }).find((l) => l.text.includes('initiative'))
+          ?.text,
+        badge: describeRoll(initiative, ctx)?.badge,
+      };
+    };
+    // The viper (group-0001) leads the order without a roll. Brenna beats the goblins' roll under seed 3, so her
+    // block comes before theirs, and the goblins win it under seed 1.
+    const won = await meet(3);
+    expect(won.order).toEqual(['group-0001', 'character-0001', 'group-0002']);
+    expect(won.line).toBe('The party wins initiative and acts first. The pit viper always acts first.');
+    expect(won.badge).toBe('Party first');
+    const lost = await meet(1);
+    expect(lost.order).toEqual(['group-0001', 'group-0002', 'character-0001']);
+    expect(lost.line).toBe('The monsters win initiative and act first. The pit viper always acts first.');
+    expect(lost.badge).toBe('Monsters first');
   }, 120_000);
 
   it('refuses each new referee command from a player with referee_command', async () => {

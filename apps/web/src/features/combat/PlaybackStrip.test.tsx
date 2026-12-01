@@ -36,6 +36,7 @@ function playingBeat(beat: Beat): PlaybackView {
       beats: [beat],
       states: [],
       start: null,
+      before: null,
       digest: digestRound([], () => null),
       clockBefore: null,
     },

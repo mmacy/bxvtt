@@ -27,6 +27,7 @@ import {
   groupName,
   isProperLabel,
   idKind,
+  initiativeWinner,
   isPluralGroup,
   itemList,
   itemName,
@@ -241,7 +242,7 @@ function nameList(ids: readonly string[], ctx: TextContext): string {
   const order: string[] = [];
   const counts = new Map<string, number>();
   for (const id of ids) {
-    const name = id.startsWith('cell:') ? 'the area' : entityName(id, ctx);
+    const name = entityName(id, ctx);
     if (!counts.has(name)) order.push(name);
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
@@ -654,9 +655,10 @@ function withNarrative(text: string, narrative: string | null | undefined): stri
 }
 
 /**
- * A line with an authored narrative attributed to its speaker (osrlib 2.18.0, mmacy/bxvtt#108): `New quest: Silence
- * the bell. Sister Halda says, “The bell has rung for three nights.”` A narrative that already opens with a quotation
- * mark isn't wrapped again. With no speaker, or no narrative to attribute, the line reads as `withNarrative` has it.
+ * A line with an authored narrative attributed to its speaker (osrlib 2.18.0, mmacy/bxvtt#108), as the Chronicle
+ * attributes a journal entry: `New quest: Silence the bell. From Sister Halda: The bell has rung for three nights.`
+ * The narrative reads as the adventure wrote it, with no quotation marks added, and the speaker keeps the adventure's
+ * capitalization. With no speaker, or no narrative to attribute, the line reads as `withNarrative` has it.
  */
 function spoken(
   text: string,
@@ -665,8 +667,7 @@ function spoken(
 ): string {
   const who = speaker?.trim();
   if (!who || !narrative) return withNarrative(text, narrative);
-  const quoted = /^["“'‘]/.test(narrative) ? narrative : `“${narrative}”`;
-  return `${text} ${capitalizeFirst(who)} says, ${quoted}`;
+  return `${text} From ${who}: ${narrative}`;
 }
 
 /**
@@ -689,7 +690,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
   switch (event.event_type) {
     // Combat ----------------------------------------------------------------------------------------------------
     case 'initiative_rolled': {
-      const first = event.order[0];
+      const first = initiativeWinner(event);
       const partyFirst = first !== undefined && isParty(first, ctx);
       const text =
         event.mode === 'side'
@@ -2889,12 +2890,17 @@ export function describeEvents(
       }
     }
     if (event.event_type === 'spell_cast' && Array.isArray(event.target_ids) && event.target_ids.length > 0) {
-      // A door spell (osrlib 2.18.0) targets the door by a reference, which is an authored ID, and its `door` event
-      // follows at once. That line says which door and what happened to it, so the cast line names only the caster
-      // (spec 218 D-18).
-      const next = list[index + 1];
-      if (next?.event_type === 'door' && next.character_id === event.caster_id) {
-        lines.push(describeEvent({ ...event, target_ids: [] }, learned, messageOption(index)));
+      // A door spell (osrlib 2.18.0) targets the door by a reference, and its `door` event follows, sometimes after
+      // other events such as a gate's toll. That line says which door and what happened to it, so the cast line
+      // names only the caster (spec 218 D-18). Without that line, the cast line reads the target as "the door".
+      const rest = list.slice(index + 1);
+      const nextCast = rest.findIndex((later) => later.event_type === 'spell_cast');
+      const doorFollows = (nextCast === -1 ? rest : rest.slice(0, nextCast)).some(
+        (later) => later.event_type === 'door' && later.character_id === event.caster_id,
+      );
+      if (doorFollows) {
+        const targets = event.target_ids.filter((id) => !id.startsWith('door:'));
+        lines.push(describeEvent({ ...event, target_ids: targets }, learned, messageOption(index)));
         continue;
       }
     }
@@ -3257,6 +3263,8 @@ export function describeGameEntry(
   const audience =
     groups.length === 0 ? 'the monsters' : joinList(groups.map((groupId) => groupName(groupId, context)));
   const lead = `${capitalizeFirst(speaker)} talks to ${audience}.`;
+  // An unanswered parley's own line already says who called out, so it needs no lead.
+  if (lines.some((line) => line.eventType === 'parley_unanswered')) return lines;
   const stance = lines.findIndex((line) => line.category === 'encounter' && /^The monsters /.test(line.text));
   if (stance < 0) {
     const line: EventLine = {

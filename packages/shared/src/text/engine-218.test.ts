@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   describeEvent,
   describeEvents,
+  describeGameEntry,
   describeRejection,
   emptyContext,
   extendContextWithReferee,
+  humanizeMessage,
   type LooseEvent,
   type TextContext,
 } from './index';
@@ -159,6 +161,17 @@ describe('osrlib 2.18.0 feed lines', () => {
       ...fields,
     });
 
+    const knock = {
+      event_type: 'spell_cast',
+      code: 'magic.cast.cast',
+      caster_id: 'character-0002',
+      spell_id: 'knock',
+      mode: 'cast',
+      reversed: false,
+      target_ids: ['door:priory:1:2,19:north'],
+      manual: false,
+    };
+
     it('words each new door code', () => {
       expect(line(door('exploration.door.pick_failed'))).toBe(
         'Tinks fails to pick the lock on the door to the north.',
@@ -196,6 +209,48 @@ describe('osrlib 2.18.0 feed lines', () => {
       expect(lines([cast, door('exploration.door.held')], ctx)).toEqual([
         'Tinks casts Hold Portal.',
         'Magic holds the door to the north shut.',
+      ]);
+    });
+
+    it('names only the caster when a gate’s toll comes between the cast and the door line', () => {
+      const ctx = context();
+      ctx.spells.knock = 'Knock';
+      const toll = {
+        event_type: 'item_consumed',
+        code: 'exploration.item.consumed',
+        character_id: 'character-0002',
+        item_id: 'iron_key',
+        item_names: { iron_key: 'iron key' },
+      };
+      const text = lines([knock, toll, door('exploration.door.knocked')], ctx);
+      expect(text[0]).toBe('Tinks casts Knock.');
+      expect(text.at(-1)).toBe('The door to the north swings open.');
+      for (const one of text) expect(one).not.toContain('door:');
+    });
+
+    it('calls a door target the door when no door line follows the cast', () => {
+      const ctx = context();
+      ctx.spells.knock = 'Knock';
+      expect(lines([knock], ctx)).toEqual(['Tinks casts Knock at the door.']);
+      expect(
+        lines([{ ...knock, target_ids: ['door:priory:1:2,19:north', 'door:priory:1:2,19:east'] }], ctx),
+      ).toEqual(['Tinks casts Knock at 2 doors.']);
+    });
+
+    it('words a door or cell reference in an engine message that a line falls back to', () => {
+      expect(humanizeMessage('Tinks targets door:priory:1:2,19:north.', context())).toBe(
+        'Tinks targets the door.',
+      );
+      expect(humanizeMessage('Tinks searches cell:priory:1:2,3:secret_doors.', context())).toBe(
+        'Tinks searches the area.',
+      );
+    });
+
+    it('never shows a reference of a kind the text doesn’t know', () => {
+      const ctx = context();
+      ctx.spells.knock = 'Knock';
+      expect(lines([{ ...knock, target_ids: ['portal:priory:1:2,19'] }], ctx)).toEqual([
+        'Tinks casts Knock at something.',
       ]);
     });
 
@@ -261,7 +316,7 @@ describe('osrlib 2.18.0 feed lines', () => {
   });
 
   describe('speakers (mmacy/bxvtt#108)', () => {
-    it('attributes a quest’s narrative to its speaker', () => {
+    it('attributes a quest’s narrative to its speaker with the speaker as written and no added quotation marks', () => {
       expect(
         line({
           event_type: 'quest_activated',
@@ -271,7 +326,7 @@ describe('osrlib 2.18.0 feed lines', () => {
           narrative: 'The bell has rung for three nights.',
           speaker: 'Sister Halda',
         }),
-      ).toBe('New quest: Silence the bell. Sister Halda says, “The bell has rung for three nights.”');
+      ).toBe('New quest: Silence the bell. From Sister Halda: The bell has rung for three nights.');
       expect(
         line({
           event_type: 'quest_completed',
@@ -281,7 +336,7 @@ describe('osrlib 2.18.0 feed lines', () => {
           narrative: '“It is quiet at last.”',
           speaker: 'the abbot',
         }),
-      ).toBe('Quest complete: Silence the bell. The abbot says, “It is quiet at last.”');
+      ).toBe('Quest complete: Silence the bell. From the abbot: “It is quiet at last.”');
     });
 
     it('leaves the line as it was with no speaker or no narrative', () => {
@@ -302,7 +357,7 @@ describe('osrlib 2.18.0 feed lines', () => {
     it('attributes a journal entry and a trigger’s text', () => {
       const journal = { event_type: 'journal_entry_added', code: 'session.journal.entry_added', rounds: 0 };
       expect(line({ ...journal, text: 'Meet me at the ferry.', speaker: 'Sister Halda' })).toBe(
-        'Journal entry: Sister Halda says, “Meet me at the ferry.”',
+        'Journal entry: From Sister Halda: Meet me at the ferry.',
       );
       expect(line({ ...journal, text: 'Meet me at the ferry.', speaker: null })).toBe(
         'Journal entry: Meet me at the ferry.',
@@ -317,8 +372,25 @@ describe('osrlib 2.18.0 feed lines', () => {
           speaker: 'the bronze sentinel',
           narrative: 'Who walks here?',
         }),
-      ).toBe('Trigger fired: The sentinel wakes. The bronze sentinel says, “Who walks here?”');
+      ).toBe('Trigger fired: The sentinel wakes. From the bronze sentinel: Who walks here?');
     });
+  });
+
+  it('tells an unanswered parley in one line, with no lead before it (S-1)', () => {
+    const entry = {
+      command_type: 'parley',
+      actor_id: 'character-0001',
+      events: [
+        event({
+          event_type: 'parley_unanswered',
+          code: 'encounter.parley.unanswered',
+          character_id: 'character-0001',
+        }),
+      ],
+    };
+    expect(describeGameEntry(entry, context()).map((l) => l.text)).toEqual([
+      "Brenna calls out to parley, but the monsters don't answer.",
+    ]);
   });
 
   it('words a parley that the monsters don’t answer, a referee’s placement, and a payment with change', () => {

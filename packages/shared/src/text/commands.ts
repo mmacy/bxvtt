@@ -787,10 +787,7 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     character_id: field('Receiver', 'The member who receives the item.'),
     item_id: field('Item', 'Which item to create, from the equipment or magic item catalog.'),
     quantity: field('Quantity', 'How many to place, counted as single items.'),
-    spell_ids: field(
-      'Spells on the scroll',
-      'For a spell scroll, the spells it holds, all magic-user or all cleric. Leave it empty to roll them.',
-    ),
+    spell_ids: field('Spells on the scroll', 'Leave it empty to roll the spells.'),
   },
   grant_coins: {
     character_id: field('Receiver', 'The member whose purse receives the coins.'),

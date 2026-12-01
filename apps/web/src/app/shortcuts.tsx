@@ -144,9 +144,14 @@ export function formatShortcut(spec: string, mac: boolean = isMac()): string[] {
   return keys;
 }
 
+/**
+ * Whether a key pressed on `target` is typing, so a single-letter shortcut must not run: a text field, or anything
+ * inside a menu, listbox, or combobox, where letters move to the item they start (type-ahead).
+ */
 function isTextTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
+  if (target.closest('[role="menu"], [role="listbox"], [role="combobox"]')) return true;
   const tag = target.tagName;
   if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
   if (tag !== 'INPUT') return false;

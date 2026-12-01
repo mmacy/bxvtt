@@ -1,3 +1,5 @@
+import { BxvttProblemError } from '@bxvtt/shared/client';
+import type { Problem } from '@bxvtt/shared/protocol';
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
@@ -216,6 +218,30 @@ describe('Set or clear a condition', () => {
     );
   });
 
+  it('says a condition the engine refuses can’t be set by a ruling, until the referee changes the choice (R-8)', async () => {
+    const { user, api } = await openAction(/Set or clear a condition/);
+    api.sendCommand.mockRejectedValueOnce(
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: 'Unprocessable Entity',
+        status: 422,
+        code: 'validation_error',
+        detail: 'condition',
+      } as Problem),
+    );
+    await chooseMember(user, /^Brenna/);
+    await user.click(screen.getByRole('combobox', { name: 'Condition' }));
+    await user.click(await screen.findByRole('option', { name: 'Confused' }));
+    await user.click(screen.getByRole('button', { name: 'Set condition' }));
+    const banner = await screen.findByText("You can't set that condition with a ruling.");
+    expect(banner).toBeVisible();
+    expect(screen.getByText('Action not allowed')).toBeVisible();
+    expect(screen.queryByText(/control characters/)).toBeNull();
+    await user.click(screen.getByRole('combobox', { name: 'Condition' }));
+    await user.click(await screen.findByRole('option', { name: 'Blind' }));
+    expect(screen.queryByText("You can't set that condition with a ruling.")).toBeNull();
+  });
+
   it('lists only the chosen member’s conditions to clear, and says when there are none', async () => {
     const api = refereeApi();
     const snapshot = withCommands(fixtureSnapshot('exploring', 'referee'), ...NEW_COMMANDS);
@@ -270,6 +296,8 @@ describe('Take coins by value', () => {
     expect(within(by).getByRole('radio', { name: 'Coins' })).toBeChecked();
     expect(screen.queryByRole('checkbox', { name: 'Coins' })).toBeNull();
     expect(screen.queryByRole('spinbutton', { name: 'Value in copper pieces' })).toBeNull();
+    // The switch keeps coins and a value apart, so the help says only what the coins are.
+    expect(screen.getByText('The coins to take, by kind.')).toBeVisible();
     const gold = screen.getByRole('spinbutton', { name: 'Gold pieces' });
     await user.clear(gold);
     await user.type(gold, '5');

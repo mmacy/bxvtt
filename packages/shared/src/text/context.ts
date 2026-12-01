@@ -1062,6 +1062,25 @@ export function idKind(id: string): IdKind {
   return 'other';
 }
 
+/**
+ * The key of the combatant that won an `initiative_rolled` event's roll: the first key of `order` that isn't in
+ * `fixed`. A group with a fixed place, such as a pit viper's, leads or trails `order` without rolling, so `order[0]`
+ * can name it although the other side won the roll. Under side initiative, this key's side acts first. Returns
+ * `undefined` when `order` is missing or lists only fixed keys.
+ */
+export function initiativeWinner(event: object): string | undefined {
+  const listed = 'fixed' in event && Array.isArray(event.fixed) ? event.fixed : [];
+  const fixed = new Set(
+    listed.flatMap((entry: unknown) =>
+      typeof entry === 'object' && entry !== null && 'key' in entry && typeof entry.key === 'string'
+        ? [entry.key]
+        : [],
+    ),
+  );
+  const order: unknown[] = 'order' in event && Array.isArray(event.order) ? event.order : [];
+  return order.find((key): key is string => typeof key === 'string' && !fixed.has(key));
+}
+
 /** True when a string has the form of an ID that osrlib allocates, such as `character-0003`. */
 export function isEntityId(value: string): boolean {
   return idKind(value) !== 'other' && idKind(value) !== 'side';
@@ -1078,7 +1097,19 @@ export function memberName(id: string | null | undefined, ctx: TextContext): str
   if (kind === 'character') return 'a party member';
   if (kind === 'npc') return npcName(id, ctx);
   if (kind === 'monster' || kind === 'group') return entityName(id, ctx);
-  return isEntityId(id) ? entityName(id, ctx) : prettifyId(id);
+  return isEntityId(id) ? entityName(id, ctx) : (referenceName(id) ?? prettifyId(id));
+}
+
+/**
+ * What a line calls a reference that osrlib builds from authored IDs, such as a door's `door:priory:1:2,19:north` or
+ * a cell's `cell:priory:1:2,3`. The prefix says only what kind of place the reference names, so the client never
+ * parses the rest. A reference of a kind this layer doesn't know reads as `something`, so no line shows the ID.
+ * Returns `undefined` for a string that isn't a reference.
+ */
+export function referenceName(id: string): string | undefined {
+  if (id.startsWith('door:')) return 'the door';
+  if (id.startsWith('cell:')) return 'the area';
+  return id.includes(':') ? 'something' : undefined;
 }
 
 /**
@@ -1396,6 +1427,6 @@ export function entityName(id: string | null | undefined, ctx: TextContext): str
       return id === 'party' ? 'the party' : 'the monsters';
     default:
       if (ctx.members[id]) return memberName(id, ctx);
-      return lowerFirst(prettifyId(id));
+      return referenceName(id) ?? lowerFirst(prettifyId(id));
   }
 }

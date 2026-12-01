@@ -284,7 +284,8 @@ export function attackBody(
 /**
  * The attacks a member could make on any group, in the order a row takes the first one the preview accepts: from
  * where the member stands with the chosen weapon (or the wielded melee weapon), from where they stand with each
- * other wielded missile weapon, then closing in with the melee weapon. A member bxapi lists as `immobile` gets no
+ * other wielded missile weapon, then closing in with the melee weapon. A member with no melee weapon tries each
+ * missile weapon before the attack without a weapon. A member bxapi lists as `immobile` gets no
  * close.
  *
  * @param member - The attacking member.
@@ -301,13 +302,15 @@ export function attackOptions(
   backStab = false,
 ): AttackOption[] {
   const melee = meleeWeapon(gear, weaponId);
-  const options: AttackOption[] = [{ close: false, weapon: melee, body: attackBody(melee, { backStab }) }];
-  if (weaponId === null) {
-    for (const weapon of gear.wielded) {
-      if (!weapon.missile || weapon.id === melee?.id) continue;
-      options.push({ close: false, weapon, body: attackBody(weapon, { backStab }) });
-    }
-  }
+  const standing: AttackOption = { close: false, weapon: melee, body: attackBody(melee, { backStab }) };
+  const missiles: AttackOption[] =
+    weaponId === null
+      ? gear.wielded
+          .filter((weapon) => weapon.missile && weapon.id !== melee?.id)
+          .map((weapon) => ({ close: false, weapon, body: attackBody(weapon, { backStab }) }))
+      : [];
+  // A member with no melee weapon tries each wielded missile weapon before striking unarmed (spec 218, N-5).
+  const options: AttackOption[] = melee === null ? [...missiles, standing] : [standing, ...missiles];
   if (!encounter.immobile.includes(member.id)) {
     options.push({ close: true, weapon: melee, body: attackBody(melee, { close: true, backStab }) });
   }
@@ -351,6 +354,18 @@ export function attackNote(option: AttackOption, manner: AttackManner): string {
 export function attackVerb(option: AttackOption, manner: AttackManner): string {
   const verb = manner === 'throw' ? 'throw' : manner === 'shoot' ? 'shoot' : 'attack';
   return option.close ? `Close in and ${verb}` : capitalize(verb);
+}
+
+/**
+ * The verb of an attack tile's creature menu, which names the weapon a shot or a throw uses (spec 218, N-5): "shoot
+ * at with a sling", "throw a dagger at", "close in and attack", or "attack".
+ */
+export function attackMenuVerb(option: AttackOption, manner: AttackManner): string {
+  const weapon = option.weapon?.name;
+  const close = option.close ? 'Close in and ' : '';
+  if (manner === 'shoot' && weapon) return `${close ? 'Close in and shoot' : 'Shoot'} at with ${weapon}`;
+  if (manner === 'throw' && weapon) return `${close ? 'Close in and throw' : 'Throw'} ${weapon} at`;
+  return attackVerb(option, manner);
 }
 
 export interface SuggestionFacts {
@@ -442,8 +457,7 @@ function bareItem(name: string): string {
 
 /** An item's name with "a" or "an", such as "a staff of striking", for a staff's charged strike. */
 export function indefiniteItem(name: string): string {
-  const bare = bareItem(name);
-  return `${/^[aeiou]/.test(bare) ? 'an' : 'a'} ${bare}`;
+  return withArticle(bareItem(name));
 }
 
 /**
@@ -526,6 +540,27 @@ export interface DeclarationScene {
   view?: Pick<PlayerView, 'spell_modes' | 'reversed_spell_modes'> | null;
   /** The declaring member, the centre of an area cast that names no one. */
   memberId?: string;
+  /**
+   * What kind of item a catalog ID is, from the equipment catalog, for an item the member no longer carries, such
+   * as the flask they threw last round. See {@link catalogItemKinds}.
+   */
+  itemKinds?: ReadonlyMap<string, ItemKind>;
+}
+
+/**
+ * The kind of each equipment catalog entry that a declaration words by its kind: `splash` for an item whose combat
+ * qualities include `splash`, such as a flask of oil. Other entries are left out.
+ *
+ * @param entries - The full equipment catalog's entries.
+ */
+export function catalogItemKinds(entries: readonly unknown[]): Map<string, ItemKind> {
+  const kinds = new Map<string, ItemKind>();
+  for (const entry of entries) {
+    const record = asRecord(entry);
+    const id = asString(record?.id);
+    if (id !== null && qualitiesOf(asRecord(record?.combat)).includes('splash')) kinds.set(id, 'splash');
+  }
+  return kinds;
 }
 
 /** Describes an attack at one creature (spec 217, C-7), such as "Strike the fallen Goblin 1 with a sword". */
@@ -614,9 +649,10 @@ export function describeDeclaration(
     case 'use_item': {
       const carried = d.item_id ? gear?.items.find((item) => item.id === d.item_id) : undefined;
       const item = declaredItem(d.item_id, gear, ctx);
+      const kind = carried?.kind ?? (d.item_id ? scene.itemKinds?.get(d.item_id) : undefined);
       if (carried?.kind === 'potion') {
         text = targets[0] ? `Give ${memberName(targets[0], ctx)} ${item} to drink` : `Drink ${item}`;
-      } else if (carried?.kind === 'splash') {
+      } else if (kind === 'splash') {
         const at =
           creature !== undefined && targets.length === 1
             ? `${fallen ? 'the fallen ' : ''}${monsterName(creature, ctx)}`

@@ -467,6 +467,44 @@ export interface RefereeMapOptions {
 }
 
 /**
+ * A door's state now: the recorded state, or the state its `DoorSpec` starts in, as osrlib's `door()` reads it. The
+ * referee's map and the referee's panel both read a door through this, so they agree.
+ */
+export function doorNow(facts: { spec: Schemas['DoorSpec']; state: Schemas['DoorState'] | null }): {
+  open: boolean;
+  locked: boolean;
+  secret: boolean;
+  found: boolean;
+  wedged: boolean;
+  stuck: boolean;
+  gated: boolean;
+  /** The clock reading at which a hold ends, or `null` for a door that isn't held. */
+  heldUntilRound: number | null;
+  /** Whether the party knows of the hold. */
+  knownHeld: boolean;
+  /** Whether a wizard lock is on the door. A door whose spec writes one starts with it. */
+  wizardLocked: boolean;
+  /** Whether the party knows of the wizard lock. */
+  knownWizardLocked: boolean;
+} {
+  const state = facts.state;
+  const lockLevel = state ? state.wizard_lock_level : facts.spec.wizard_lock_level;
+  return {
+    open: state ? state.open : facts.spec.starts_open,
+    locked: facts.spec.locked && !(state?.unlocked ?? false),
+    secret: facts.spec.kind === 'secret',
+    found: state?.discovered ?? false,
+    wedged: state?.wedged ?? false,
+    stuck: facts.spec.stuck,
+    gated: facts.spec.requires !== null && facts.spec.requires !== undefined,
+    heldUntilRound: state?.held_until_round ?? null,
+    knownHeld: state?.known_held ?? false,
+    wizardLocked: lockLevel !== null && lockLevel !== undefined,
+    knownWizardLocked: state?.known_wizard_locked ?? false,
+  };
+}
+
+/**
  * Builds the referee's map of one level from its `LevelSpec` (in `RefereeView.adventure`) and the
  * session's `DungeonState` (`RefereeView.dungeon_state`). Every cell, door, trap, and feature is
  * on it, each marked with what the party knows.
@@ -543,27 +581,25 @@ export function fromRefereeView(level: LevelSpec, state: DungeonState, options: 
       } else if (spec.kind === 'open') {
         edges.push({ ...parsed, kind: 'open', door: null });
       } else {
-        const door = spec.door;
-        const doorState = state.doors[`${dungeonId}:${levelNumber}:${k}`];
-        const secret = door?.kind === 'secret';
-        const lockedInSpec = door?.locked ?? false;
-        const unlocked = doorState?.unlocked ?? false;
+        // A door edge without a spec reads as a plain shut door.
+        const door = spec.door ?? { kind: 'normal', stuck: false, locked: false, starts_open: false };
+        const now = doorNow({ spec: door, state: state.doors[`${dungeonId}:${levelNumber}:${k}`] ?? null });
         edges.push({
           ...parsed,
           kind: 'door',
           door: {
-            open: doorState ? doorState.open : (door?.starts_open ?? false),
-            wedged: doorState?.wedged ?? false,
-            locked: lockedInSpec && !unlocked,
-            unlocked: lockedInSpec && unlocked,
-            stuck: door?.stuck ?? false,
-            secret,
-            discovered: secret ? (doorState?.discovered ?? false) : null,
-            gated: door?.requires != null,
+            open: now.open,
+            wedged: now.wedged,
+            locked: now.locked,
+            unlocked: door.locked && !now.locked,
+            stuck: now.stuck,
+            secret: now.secret,
+            discovered: now.secret ? now.found : null,
+            gated: now.gated,
             trap: null,
             // A referee's map shows every hold and wizard lock, known to the party or not.
-            held: doorState?.held_until_round != null,
-            wizardLocked: (doorState?.wizard_lock_level ?? 0) > 0,
+            held: now.heldUntilRound !== null,
+            wizardLocked: now.wizardLocked,
           },
         });
       }
