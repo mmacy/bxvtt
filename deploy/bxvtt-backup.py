@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Copy SQLite databases into a new timestamped directory, and keep only the newest copies.
+
+The bxvtt and bxvtt-bxapi container units run this before their containers start, so a database has a copy from
+before every image update. It uses SQLite's online backup, so it is safe while the other server is running.
+
+Usage:
+    bxvtt-backup --dest DIR [--keep N] [--keep-days N] [--min-interval SECONDS] DATABASE...
+
+It skips a database file that doesn't exist yet, such as on the first start. When the newest copy in DIR is younger
+than --min-interval, it copies nothing. It keeps the --keep newest copies and the newest copy of each of the last
+--keep-days days, so a unit that restarts again and again can't push out every copy from before the trouble started.
+"""
+
+import argparse
+import contextlib
+import shutil
+import sqlite3
+import sys
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+_STAMP = "%Y%m%dT%H%M%SZ"
+
+
+def _copies(dest: Path) -> list[Path]:
+    """Return the copy directories in `dest`, oldest first."""
+    found = []
+    for path in dest.iterdir():
+        try:
+            datetime.strptime(path.name, _STAMP)
+        except ValueError:
+            continue
+        if path.is_dir():
+            found.append(path)
+    return sorted(found, key=lambda path: path.name)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="bxvtt-backup", description=__doc__.splitlines()[0])
+    parser.add_argument("--dest", type=Path, required=True, help="directory that holds the copies")
+    parser.add_argument("--keep", type=int, default=20, help="how many copies to keep (default 20)")
+    parser.add_argument(
+        "--keep-days", type=int, default=30, help="days to keep each day's newest copy (default 30)"
+    )
+    parser.add_argument(
+        "--min-interval", type=int, default=600, help="seconds since the newest copy before another (default 600)"
+    )
+    parser.add_argument("databases", type=Path, nargs="+", help="SQLite database files to copy")
+    args = parser.parse_args()
+
+    args.dest.mkdir(mode=0o700, parents=True, exist_ok=True)
+    existing = _copies(args.dest)
+    if existing:
+        newest = datetime.strptime(existing[-1].name, _STAMP).replace(tzinfo=UTC).timestamp()
+        if time.time() - newest < args.min_interval:
+            print(f"bxvtt-backup: the newest copy, {existing[-1].name}, is recent, so nothing was copied.")
+            return 0
+
+    sources = [path for path in args.databases if path.is_file()]
+    if not sources:
+        print("bxvtt-backup: no database exists yet, so nothing was copied.")
+        return 0
+
+    target = args.dest / datetime.now(UTC).strftime(_STAMP)
+    try:
+        target.mkdir(mode=0o700)
+    except FileExistsError:
+        print(f"bxvtt-backup: another run made {target.name} this second, so nothing was copied.")
+        return 0
+    for source in sources:
+        copy = target / source.name
+        with (
+            contextlib.closing(sqlite3.connect(f"file:{source}?mode=ro", uri=True)) as src,
+            contextlib.closing(sqlite3.connect(copy)) as dst,
+        ):
+            src.backup(dst)
+        copy.chmod(0o600)
+        print(f"bxvtt-backup: copied {source} to {copy}.")
+
+    copies = _copies(args.dest)
+    keep = set(copies[-args.keep :]) if args.keep > 0 else set()
+    newest_of_day: dict[str, Path] = {}
+    for copy_dir in copies:
+        newest_of_day[copy_dir.name[:8]] = copy_dir
+    for day in sorted(newest_of_day)[-args.keep_days :] if args.keep_days > 0 else []:
+        keep.add(newest_of_day[day])
+    for old in copies:
+        if old not in keep:
+            # Another run might have removed it already.
+            shutil.rmtree(old, ignore_errors=True)
+            print(f"bxvtt-backup: removed the old copy {old.name}.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

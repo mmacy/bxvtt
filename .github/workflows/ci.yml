@@ -28,11 +28,14 @@ jobs:
       - run: npm run format:check
 
       # The server tests call a real bxapi, so start one from its repository.
+      # .bxapi-version names the bxapi release this version of bxvtt is built and tested on. The release workflow
+      # builds the bxapi container image from the same release. Raise it when bxvtt adopts a newer one.
+      - id: bxapi
+        run: echo "ref=$(tr -d '[:space:]' < .bxapi-version)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           repository: mmacy/bxapi
-          # The bxapi release this version of bxvtt is built and tested on. Raise it when bxvtt adopts a newer one.
-          ref: v0.10.0
+          ref: ${{ steps.bxapi.outputs.ref }}
           path: .bxapi
       - uses: astral-sh/setup-uv@v5
         with:
@@ -65,11 +68,14 @@ jobs:
       - run: npm ci
 
       # The suite plays against a real bxapi, so start one from its repository.
+      # .bxapi-version names the bxapi release this version of bxvtt is built and tested on. The release workflow
+      # builds the bxapi container image from the same release. Raise it when bxvtt adopts a newer one.
+      - id: bxapi
+        run: echo "ref=$(tr -d '[:space:]' < .bxapi-version)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           repository: mmacy/bxapi
-          # The bxapi release this version of bxvtt is built and tested on. Raise it when bxvtt adopts a newer one.
-          ref: v0.10.0
+          ref: ${{ steps.bxapi.outputs.ref }}
           path: .bxapi
       - uses: astral-sh/setup-uv@v5
         with:

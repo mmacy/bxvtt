@@ -12,6 +12,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Container images for hosting. Each published release builds `ghcr.io/mmacy/bxvtt` and `ghcr.io/mmacy/bxvtt-bxapi`, which contains bxapi at the release in the new `.bxapi-version` file, and moves both images' `stable` tags. `deploy/install.sh` runs them as rootless Podman containers with no capabilities and a read-only root file system. The containers update within an hour of a release, roll back an update that fails its health check, and back up both databases before every start. See [Run bxvtt in containers](hosting/containers.md).
+
+### Changed
+
+- CI reads the bxapi release it tests against from `.bxapi-version`.
+
 ## [0.10.0] - 2026-11-30
 
 This release needs `bxapi` 0.10.0 or later, which is built on `osrlib` 2.18.0. Release 0.9.0 needed `bxapi` 0.7.0 on `osrlib` 2.15.0. This release adopts `osrlib` 2.16.0, 2.17.0, and 2.18.0 together, so no bxvtt release needs `bxapi` 0.8.0 or 0.9.0. It was built and tested against `bxapi` 0.10.0 (tag `v0.10.0`, commit `59a3c71`). It has not been tested against a `bxapi` release built on `osrlib` 2.19.0 or later. Update and restart `bxapi` before you start this version. With an older engine, the server refuses every game request, ability roll, and WebSocket snapshot with `503 bxapi_outdated`, and `GET /api/health` reports `bxapi.outdated`. `SCHEMA_VERSION` stays at `10`. This release adds no migration, so the server opens a 0.9.0 database as it is. Six changes can break a client of the HTTP or WebSocket protocol or the `@bxvtt/shared/client` SDK, and the list after this paragraph names each one.

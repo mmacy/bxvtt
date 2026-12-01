@@ -1,0 +1,38 @@
+# bxapi for bxvtt, from the image that the bxvtt release workflow builds at the bxapi release in .bxapi-version.
+# podman-auto-update.timer pulls a new image when a bxvtt release moves the stable tag, and rolls back to the old
+# one when the new container doesn't become healthy. Before every start, bxvtt-backup copies both databases.
+
+[Unit]
+Description=bxapi for bxvtt, the rules service behind the virtual tabletop
+
+[Container]
+ContainerName=bxvtt-bxapi
+Image=ghcr.io/mmacy/bxvtt-bxapi:stable
+# bxapi listens on the host's loopback address only. bxvtt reaches it through pasta's forward in bxvtt.container.
+Network=pasta
+PublishPort=127.0.0.1:8641:8641
+AutoUpdate=registry
+# Root in a rootless container is the host user, who owns the data directories. A non-root user would need a user
+# namespace mapping, and Podman copies every image layer to apply one, which adds a minute to each update.
+User=0
+DropCapability=ALL
+NoNewPrivileges=true
+ReadOnly=true
+Environment=BXAPI_PORT=8641
+Secret=bxvtt-bxapi-keys,type=env,target=BXAPI_API_KEYS
+Volume=%h/.local/share/bxvtt/bxapi:/data:z
+HealthCmd=python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8641/health', timeout=4)"
+HealthInterval=60s
+# Until the first check passes, check every 2 seconds, so the unit counts as started as soon as the server answers.
+HealthStartupCmd=python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8641/health', timeout=4)"
+HealthStartupInterval=2s
+HealthStartupTimeout=4s
+Notify=healthy
+
+[Service]
+ExecStartPre=/usr/bin/podman run --rm --pull=never --network=none --user=0 --cap-drop=all --security-opt=no-new-privileges --read-only --volume=%h/.local/share/bxvtt:/state:z ghcr.io/mmacy/bxvtt-bxapi:stable bxvtt-backup --dest /state/backups /state/data/bxvtt.db /state/bxapi/bxapi.db
+Restart=on-failure
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

@@ -2,7 +2,7 @@
 title: Security and trust model
 sidebar_label: Security
 description: Understand who bxvtt trusts, what the server enforces and tests, rate limits and quotas, non-goals, and host hardening steps.
-sidebar_position: 2
+sidebar_position: 3
 ---
 
 # Security and trust model
@@ -98,3 +98,5 @@ The server groups IPv6 addresses by `/64` prefix and trusts forwarding headers (
 8. Back up `.data/bxvtt.db` and `bxapi.db` together into a `0700`-restricted directory.
 9. Run `npm audit` and update dependencies regularly before hosting public sessions.
 10. Monitor JSON server logs for unexpected `401`, `403`, or `429` spikes (request logs record method, query-stripped path, status, user ID, and client IP, never tokens, invite codes, or bodies).
+
+The [container setup](containers.md) differs in two ways. bxvtt listens on every address of the server, so the firewall rule in its install steps limits port 8660 to your local network. bxapi listens on the server's loopback address and requires a key, which the install script generates.
