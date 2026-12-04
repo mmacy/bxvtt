@@ -134,8 +134,11 @@ export type TrapState = 'hidden' | 'found' | 'sprung' | 'removed';
 
 export interface MapTrap {
   state: TrapState;
-  /** What springs it: walking in (`enter`) or opening (`open`). `null` on a player's map, which doesn't know. */
-  trigger: 'enter' | 'open' | null;
+  /**
+   * What springs it: walking in (`enter`), walking out (`leave`), or opening (`open`). `null` on a player's map,
+   * which doesn't know.
+   */
+  trigger: 'enter' | 'open' | 'leave' | null;
   /** A short summary for the referee, like `"10' fall"` or `"1d6 damage"`. */
   summary: string;
 }

@@ -64,6 +64,9 @@ export function playerView(fields: Partial<PlayerView> = {}): PlayerView {
     party_columns: null,
     party_columns_rejections: {},
     rank_width: null,
+    hour: 8,
+    daytime: true,
+    wake_member_rejections: {},
     ...fields,
   };
 }

@@ -547,7 +547,15 @@ describe('party light', () => {
     const game = snapshot.game;
     const brenna = game?.view.party[0];
     if (!game || !brenna) throw new Error('no game');
-    game.view.effects = [{ character_id: brenna.id, kind: 'light', remaining_rounds: 359 }];
+    game.view.effects = [
+      {
+        character_id: brenna.id,
+        kind: 'light',
+        remaining_rounds: 359,
+        light_source: 'torch',
+        in_hand: false,
+      },
+    ];
     renderWithTable(<PartyPanel />, { snapshot });
     expect(screen.queryByText('The party has no light.')).toBeNull();
     expect(screen.getByText('Torch, about 6 turns left')).toBeInTheDocument();

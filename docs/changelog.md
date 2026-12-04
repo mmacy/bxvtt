@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - CI reads the bxapi release it tests against from `.bxapi-version`.
+- bxvtt needs `bxapi` 0.11.0 or later, built on `osrlib` 2.21.0. With an older engine, the server refuses every game request with `503 bxapi_outdated`.
 
 ## [0.10.0] - 2026-11-30
 

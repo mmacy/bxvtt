@@ -42,9 +42,13 @@ export const SERVER_VERSION = (
  * (`AttackRolledEvent.defender_id`) and whether it was a shot or a throw (`missile`), a group that joins a battle
  * names its monsters (`EncounterGroupJoinedEvent.monster_ids`), a command between battle rounds states the ranks it
  * changes, the referee has commands for a member's hit points and conditions, and the player view states the doors a
- * door spell can take (`door_targets`) and a guarded cache (`MapFeatureView.guarded`).
+ * door spell can take (`door_targets`) and a guarded cache (`MapFeatureView.guarded`). Since osrlib 2.21, an event
+ * about a monster group states the group's label and count, a condition event says whether its creature is dead, a
+ * player's copy of an event names an effect by the id the players know it by, a battle's players receive no condition
+ * event about a group nobody sees, an item states whether a curse holds its bearer (`stuck`), each light states what
+ * gives it (`light_source`), and the kind of healing in `heal_member` is `healing_source`.
  */
-export const MIN_ENGINE_VERSION = '2.18.0';
+export const MIN_ENGINE_VERSION = '2.21.0';
 
 /**
  * Whether a dotted numeric version, such as `2.10.0`, is at least another. Missing parts count as zero, so `2.8`

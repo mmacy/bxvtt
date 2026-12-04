@@ -198,6 +198,13 @@ const KNOWN_EVENT_TYPES = new Set([
   'hit_effect_due',
   'mirror_image_destroyed',
   'parley_unanswered',
+  // osrlib 2.19.0 to 2.21.0
+  'dawn_dusk',
+  'group_morale_set',
+  'joint_spell',
+  'monster_disintegrated',
+  'monster_revealed',
+  'sleeper_woken',
 ]);
 
 /**
@@ -2588,6 +2595,71 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         ids: [event.character_id, event.given_to],
       };
     }
+    // New in osrlib 2.19.0 to 2.21.0: a waking, a disguise ending, sunlight, a joint spell, and two referee events.
+    case 'sleeper_woken':
+      return {
+        text: `${capitalizeFirst(entityName(event.waker_id, ctx))} shakes ${entityName(event.sleeper_id, ctx)} awake.`,
+        category: 'battle',
+        tone: 'good',
+        icon: 'party',
+        ids: [event.waker_id, event.sleeper_id],
+      };
+    case 'monster_revealed': {
+      // The events before this one name the creature as it appeared, so the line names it that way first.
+      const seen = capitalizeFirst(entityName(event.monster_id, ctx));
+      const truly = event.display_name.trim();
+      return {
+        text:
+          truly === ''
+            ? `${seen} falls and shows its true form.`
+            : `${seen} falls and shows its true form: ${isProperLabel(truly) ? truly : withArticle(truly)}.`,
+        category: 'battle',
+        tone: 'info',
+        icon: 'monsters',
+        ids: [event.monster_id, event.group_id],
+      };
+    }
+    case 'monster_disintegrated':
+      return {
+        text: `The sunlight burns ${entityName(event.monster_id, ctx)} to dust.`,
+        category: 'battle',
+        tone: 'good',
+        icon: 'monsters',
+        ids: [event.monster_id, event.group_id],
+      };
+    case 'joint_spell': {
+      const casters =
+        event.label !== ''
+          ? countedLabel(event.label, event.label_plural, event.caster_ids.length)
+          : groupName(event.group_id, ctx, { count: event.caster_ids.length });
+      return {
+        text: `${capitalizeFirst(casters)} curse ${entityName(event.target_id, ctx)} together.`,
+        category: 'battle',
+        tone: 'bad',
+        icon: 'spell',
+        ids: [event.target_id, event.group_id, ...event.caster_ids],
+      };
+    }
+    case 'group_morale_set': {
+      const group = groupName(event.group_id, ctx);
+      return {
+        text:
+          event.score === null
+            ? `The referee clears the morale ruling for ${group}.`
+            : `The referee sets the morale of ${group} to ${event.score}.`,
+        category: 'referee',
+        tone: 'info',
+        icon: 'monsters',
+        ids: [event.group_id],
+      };
+    }
+    case 'dawn_dusk':
+      return {
+        text: event.moment === 'dawn' ? 'Dawn breaks.' : 'Dusk falls.',
+        category: 'referee',
+        tone: 'info',
+        icon: 'info',
+      };
     default: {
       const unreachable: never = event;
       return { text: fallbackEventText(unreachable), category: 'system', tone: 'neutral', icon: 'info' };
