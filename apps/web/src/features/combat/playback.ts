@@ -838,8 +838,8 @@ export function trackStates(
   let state = start;
   beats.forEach((beat, index) => {
     for (const event of beat.applies ?? beat.events) state = applyEvent(state, event, lookup);
-    // No event says a group came into sight or left it (mmacy/osrlib-python#637), so such a group's conditions come
-    // from the view after the command, at the command's last beat.
+    // No event says a group came into sight or left it, so such a group's conditions come from the view after the
+    // command, at the command's last beat.
     if (index === beats.length - 1) state = withConditions(state, sighted);
     states.push(state);
   });
