@@ -295,6 +295,15 @@ function split(state: TrackState, event: AnyEvent, fleeing: boolean): TrackState
 }
 
 /**
+ * How many of a group are alive after an event that states it (osrlib 2.19.0, mmacy/bxvtt#135), so the token shows
+ * the engine's count rather than one counted off deaths.
+ */
+function statedCount(event: AnyEvent): { count?: number } {
+  const count = num(event, 'count');
+  return count === null ? {} : { count };
+}
+
+/**
  * Applies one event to the battlefield. Returns a new state when anything changed.
  *
  * The battlefield changes only as an event states it (osrlib 2.16.0, mmacy/bxvtt#119): a battle's start sets every
@@ -370,7 +379,11 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
       return ranked(state);
     case 'group_moved': {
       const distance = num(event, 'distance_feet');
-      return ranked(distance !== null ? withGroup(str(event, 'group_id'), () => ({ distance })) : state);
+      return ranked(
+        distance !== null
+          ? withGroup(str(event, 'group_id'), () => ({ distance, ...statedCount(event) }))
+          : state,
+      );
     }
     case 'party_line_moved': {
       const advances = record(event, 'advance_feet');
@@ -444,11 +457,14 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
     case 'monster_fled':
       // Some of a group turned or took fright and split off. Otherwise the whole group breaks and runs, and stays in
       // the battle until a `monster_escaped` takes it off the track.
-      return split(state, event, true) ?? withGroup(str(event, 'group_id'), () => ({ fleeing: true }));
+      return (
+        split(state, event, true) ??
+        withGroup(str(event, 'group_id'), () => ({ fleeing: true, ...statedCount(event) }))
+      );
     case 'monsters_left_behind':
       return split(state, event, false) ?? state;
     case 'monster_escaped':
-      return withGroup(str(event, 'group_id'), () => ({ fleeing: true, fled: true }));
+      return withGroup(str(event, 'group_id'), () => ({ fleeing: true, fled: true, ...statedCount(event) }));
     default:
       return state;
   }

@@ -41,6 +41,7 @@ import {
   spellFormName,
   spellName,
   type LearnableEvent,
+  type GroupInfo,
   type TextContext,
 } from './context';
 import {
@@ -77,6 +78,7 @@ import {
   battleMoveVerb,
   classLabel,
   conditionGained,
+  conditionLabel,
   conditionRemoved,
   encounterOutcomeSentence,
   healingServiceLabel,
@@ -636,7 +638,7 @@ export function describeEvent(
       visibility,
     };
   }
-  const parts = describeKnown(event as GameEvent, ctx);
+  const parts = describeKnown(event as GameEvent, withEventGroup(event, ctx));
   const line: EventLine = {
     text: removeDashes(capitalizeFirst(parts.text)),
     category: parts.category,
@@ -696,6 +698,40 @@ function hiddenThing(ref: string, kind: string, ctx: TextContext): string {
   if (known?.area) return `${what} in ${refereeAreaInSentence(known.area)}`;
   if (known?.cell) return `${what} at cell ${known.cell[0]}, ${known.cell[1]}`;
   return what;
+}
+
+function text(value: unknown): string | null {
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
+/**
+ * The context with the group an event names as the event states it. Since osrlib 2.19.0 an event about a group
+ * carries the group's label and how many of it are alive after the event (`label`, `label_plural`, and `count`, or
+ * `group_label`, `group_label_plural`, and `group_count`), so its line reads as the view did at that moment and
+ * counts nothing itself (mmacy/bxvtt#135). An older event keeps the context's labels.
+ */
+function withEventGroup(typed: GameEvent | LooseEvent, ctx: TextContext): TextContext {
+  const event: Readonly<Record<string, unknown>> = typed;
+  const groupId = text(event.group_id);
+  if (groupId === null) return ctx;
+  const own = text(event.label);
+  const label = own ?? text(event.group_label);
+  if (label === null) return ctx;
+  const plural = own !== null ? text(event.label_plural) : text(event.group_label_plural);
+  const counted = own !== null ? event.count : event.group_count;
+  const known = ctx.groups[groupId];
+  const group: GroupInfo = {
+    label,
+    labelPlural: plural ?? pluralize(label),
+    ...(typeof counted === 'number'
+      ? { count: counted }
+      : known?.count !== undefined
+        ? { count: known.count }
+        : {}),
+    ...(known?.size !== undefined ? { size: known.size } : {}),
+  };
+  if (typeof counted === 'number' && counted > (group.size ?? 0)) group.size = counted;
+  return { ...ctx, groups: { ...ctx.groups, [groupId]: group } };
 }
 
 function describeKnown(event: GameEvent, ctx: TextContext): Parts {
@@ -929,8 +965,16 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     case 'condition_removed': {
       const target = entityName(event.target_id, ctx);
       const party = isParty(event.target_id, ctx);
+      // A condition from an effect ends on a creature that has died or turned to stone too, so the line words it
+      // as the body's, never as the creature acting (osrlib 2.19.0, mmacy/bxvtt#107).
+      const state = lowerFirst(conditionLabel(event.condition));
+      const still = event.target_dead
+        ? `${possessive(target)} body is no longer ${state}.`
+        : event.target_petrified
+          ? `${target}, turned to stone, is no longer ${state}.`
+          : null;
       return {
-        text: `${target} ${conditionRemoved(event.condition)}.`,
+        text: still ?? `${target} ${conditionRemoved(event.condition)}.`,
         category: event.condition === 'dead' ? 'death' : 'battle',
         tone: party ? 'good' : 'neutral',
         icon: 'heart',

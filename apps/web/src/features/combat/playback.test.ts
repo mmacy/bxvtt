@@ -1263,6 +1263,26 @@ describe('a group that comes into sight or goes out of it (osrlib 2.19.0)', () =
   });
 });
 
+describe('a group count the events state (#135)', () => {
+  it("shows the count a group's move states", () => {
+    const { encounter, party } = battle();
+    const start = trackFromView(encounter, party);
+    const moved = p({
+      event_type: 'group_moved',
+      code: 'battle.group.moved',
+      group_id: 'group-0001',
+      distance_feet: 40,
+      label: 'goblin',
+      label_plural: 'goblins',
+      count: 1,
+    });
+    expect(applyEvent(start, moved, () => 'group-0001').groups['group-0001']).toMatchObject({
+      distance: 40,
+      count: 1,
+    });
+  });
+});
+
 describe('a whole-party retreat that ends the encounter at once (osrlib 2.18.0)', () => {
   it('reads as the party escaping, as a retreat into a chase does', () => {
     const events = [
