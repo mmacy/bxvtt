@@ -1,5 +1,3 @@
-import { BxvttProblemError } from '@bxvtt/shared/client';
-import type { Problem } from '@bxvtt/shared/protocol';
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
