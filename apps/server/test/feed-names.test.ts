@@ -196,9 +196,9 @@ describe('names on feed entries', () => {
     const lines = (await battleEntries(alice, tableId)).flatMap((entry) =>
       describeGameEntry(entry, emptyContext(), { only: 'player' }).map((line) => line.text),
     );
-    // One goblin dies, and the other runs away alone until it escapes.
+    // One goblin dies, and the other runs away alone until it gets away (strings F-18).
     expect(lines).toContain('The goblin breaks and runs.');
-    expect(lines).toContain('The goblin escapes.');
+    expect(lines).toContain('A goblin gets away.');
     expect(lines.filter((line) => /^The goblins /.test(line))).toEqual([]);
   });
 

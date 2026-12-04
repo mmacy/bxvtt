@@ -415,10 +415,10 @@ test.describe('town', () => {
     const id = table.table.id;
     const tinks =
       (await ruth.client.getGame(id)).view.party.find((member) => member.name === 'Tinks')?.id ?? '';
+    // Since osrlib 2.20.0 a party that can't walk can't leave town, so the referee loads Tinks in the dungeon.
+    await send(sam.client, id, { command_type: 'enter_dungeon', dungeon_id: 'priory' });
     await send(ruth.client, id, { command_type: 'remove_coins', character_id: tinks, coins: { gp: 74 } });
     await send(ruth.client, id, { command_type: 'grant_coins', character_id: tinks, coins: { pp: 2014 } });
-    // The engine lets the party leave town with a member who can't move.
-    await send(sam.client, id, { command_type: 'enter_dungeon', dungeon_id: 'priory' });
     await openTable(sam.page, table.path);
 
     const party = sam.page.getByRole('tabpanel', { name: 'Party' });
