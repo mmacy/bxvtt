@@ -90,24 +90,6 @@ export function useRefereeCommand(): {
             failure: { status: 'skipped', commandType, message: result.message, id },
           };
         case 'error':
-          // bxapi 0.10.0's schema offers conditions that the condition commands refuse with a validation error.
-          // The engine's next release lists only the conditions a ruling can set (request E-4).
-          if (
-            result.problem.code === 'validation_error' &&
-            (commandType === 'set_member_condition' || commandType === 'clear_member_condition')
-          ) {
-            return {
-              ok: false,
-              lines: [],
-              events: [],
-              failure: {
-                status: 'refused',
-                commandType,
-                message: "You can't set that condition with a ruling.",
-                id,
-              },
-            };
-          }
           return {
             ok: false,
             lines: [],

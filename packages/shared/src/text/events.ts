@@ -1242,6 +1242,28 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           ids: [event.actor_id, event.target_id],
         };
       }
+      if (event.code === 'items.scroll.fizzled') {
+        const scroll = event.item_id ? itemName(event.item_id, ctx) : 'the scroll';
+        return {
+          text: `${actor} can't read ${scroll} and keeps it.`,
+          detail,
+          category: 'item',
+          tone: party ? 'bad' : 'good',
+          icon: 'scroll',
+          ids: [event.actor_id],
+        };
+      }
+      if (event.code === 'battle.wake.fizzled') {
+        const sleeper = event.target_id ? entityName(event.target_id, ctx) : 'the sleeper';
+        return {
+          text: `${actor} can't shake ${sleeper} awake.`,
+          detail,
+          category: 'battle',
+          tone: party ? 'bad' : 'good',
+          icon: 'party',
+          ids: [event.actor_id, event.target_id],
+        };
+      }
       if (event.code === 'battle.give.fizzled') {
         const item = event.item_id ? itemName(event.item_id, ctx) : 'the item';
         const recipient = event.target_id ? memberName(event.target_id, ctx) : 'another party member';
@@ -1802,6 +1824,30 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
             icon: 'torch',
             ids: [event.character_id],
           };
+        case 'exploration.light.left_party':
+          return {
+            text: holder
+              ? `The ${noun} that ${holder} carries goes dark as they leave the party.`
+              : `The ${noun} goes dark.`,
+            category: 'light',
+            tone: 'neutral',
+            icon: 'torch',
+            ids: [event.character_id],
+          };
+        case 'exploration.light.dawn':
+          return {
+            text: 'Dawn breaks, and daylight lights the way.',
+            category: 'light',
+            tone: 'good',
+            icon: 'torch',
+          };
+        case 'exploration.light.dusk':
+          return {
+            text: 'Dusk falls, and the daylight fades.',
+            category: 'light',
+            tone: 'bad',
+            icon: 'torch',
+          };
         default:
           return unknownCode(event);
       }
@@ -1936,6 +1982,15 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         case 'encounter.pursuit.escaped':
           return {
             text: 'The party escapes the chase.',
+            detail: `Chase round ${event.round}.`,
+            category: 'encounter',
+            tone: 'good',
+            icon: 'run',
+            amount: event.round,
+          };
+        case 'encounter.pursuit.blocked':
+          return {
+            text: 'The door holds, and the party gets away.',
             detail: `Chase round ${event.round}.`,
             category: 'encounter',
             tone: 'good',
@@ -2233,6 +2288,40 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           };
         case 'items.device.activated':
           return { text: `${who} uses ${item}.${manual}`, category: 'item', tone: 'info', icon: 'wand', ids };
+        // An unidentified scroll or device that the member can't use takes the round and tells the players nothing about
+        // what it is (osrlib 2.19.0 and 2.20.0).
+        case 'items.scroll.unusable':
+          return {
+            text: `${who} looks over ${item}, but can't make sense of its script.${manual}`,
+            category: 'item',
+            tone: 'neutral',
+            icon: 'scroll',
+            ids,
+          };
+        case 'items.scroll.misread':
+          return {
+            text: `${who} reads ${item} and learns what it holds, but casts nothing from it.${manual}`,
+            category: 'item',
+            tone: 'neutral',
+            icon: 'scroll',
+            ids,
+          };
+        case 'items.device.unusable':
+          return {
+            text: `${who} tries ${item}, but it does nothing.${manual}`,
+            category: 'item',
+            tone: 'neutral',
+            icon: 'wand',
+            ids,
+          };
+        case 'items.item.no_effect':
+          return {
+            text: `${who} tries ${item}, and nothing happens.${manual}`,
+            category: 'item',
+            tone: 'neutral',
+            icon: 'star',
+            ids,
+          };
         default:
           return unknownCode(event);
       }
@@ -2655,10 +2744,10 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     }
     case 'dawn_dusk':
       return {
-        text: event.moment === 'dawn' ? 'Dawn breaks.' : 'Dusk falls.',
+        text: event.code === 'session.time.dawn' ? 'It is dawn.' : 'It is dusk.',
         category: 'referee',
         tone: 'info',
-        icon: 'info',
+        icon: 'clock',
       };
     default: {
       const unreachable: never = event;

@@ -17,6 +17,7 @@ import { FieldList, FormEnvContext, type FormEnv } from './fields';
 import {
   buildCommand,
   commandFields,
+  emptyValue,
   initialValue,
   validateFields,
   type FieldSpec,
@@ -33,6 +34,11 @@ export interface CommandFormProps {
   initial?: Record<string, unknown>;
   /** Fields not to show. They keep their defaults. */
   hide?: readonly string[];
+  /**
+   * Fields that the schema lets stay empty, because the command takes one of two forms, but that the form starts
+   * filled in, such as the coins of `grant_coins` when the form hides the dice.
+   */
+  startSet?: readonly string[];
   /** Shows `source`, which records who issued the command, and hides nothing else. */
   showSource?: boolean;
   submitLabel?: string;
@@ -115,10 +121,17 @@ export function CommandForm(props: CommandFormProps) {
   );
 }
 
-function startValues(fields: readonly FieldSpec[], initial: Record<string, unknown> | undefined) {
+function startValues(
+  fields: readonly FieldSpec[],
+  initial: Record<string, unknown> | undefined,
+  startSet: readonly string[] | undefined,
+) {
   const values: Record<string, FormValue> = {};
   for (const field of fields) {
-    const value = initialValue(field);
+    const value =
+      startSet?.includes(field.name) && field.node.kind === 'nullable'
+        ? emptyValue(field.node.inner)
+        : initialValue(field);
     if (value !== undefined) values[field.name] = value;
   }
   return { ...values, ...initial };
@@ -131,6 +144,7 @@ export function SchemaForm({
   fixed,
   initial,
   hide,
+  startSet,
   showSource = false,
   submitLabel,
   resetOnAccept = false,
@@ -141,7 +155,7 @@ export function SchemaForm({
   const data = useRefereeData();
   const { available, reason } = useCommandReason(commandType);
   const fields = useMemo(() => commandFields(schema), [schema]);
-  const [values, setValues] = useState(() => startValues(fields, initial));
+  const [values, setValues] = useState(() => startValues(fields, initial, startSet));
   const [showErrors, setShowErrors] = useState(false);
   const [extraErrors, setExtraErrors] = useState<FormErrors>({});
   const own = useRefereeCommand();
@@ -169,13 +183,10 @@ export function SchemaForm({
 
   const hidden = useMemo(() => {
     const set = new Set<string>([...(hide ?? []), ...Object.keys(fixed ?? {})]);
-    // On most commands `source` is a note about who issued the command, a free text field. Where the schema makes it
-    // a choice among values, as it does for the kind of healing on `heal_member`, it is a field of the command.
-    const source = fields.find((field) => field.name === 'source');
-    const isNote = source === undefined || source.node.kind !== 'enum';
-    if (!showSource && isNote) set.add('source');
+    // `source` is a note about who issued the command, which the referee's forms don't ask for.
+    if (!showSource) set.add('source');
     return set;
-  }, [hide, fixed, showSource, fields]);
+  }, [hide, fixed, showSource]);
 
   const env: FormEnv = useMemo(
     () => ({ commandType, data, errors, showErrors, setExtraError, fixed: fixed ?? {} }),
@@ -195,7 +206,7 @@ export function SchemaForm({
     const accepted = await run(buildCommand(commandType, merged));
     if (accepted) {
       setShowErrors(false);
-      if (resetOnAccept) setValues(startValues(fields, initial));
+      if (resetOnAccept) setValues(startValues(fields, initial, startSet));
       onAccepted?.();
     }
   };

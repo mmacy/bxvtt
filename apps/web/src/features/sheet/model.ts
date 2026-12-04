@@ -49,8 +49,10 @@ export interface InventoryEntry {
   /** The mundane item's template as the view serializes it, for damage, armour class, and weight. */
   template: Record<string, unknown> | null;
   identified: boolean;
-  /** Whether the view reports a revealed curse. */
+  /** Whether the view reports a cursed item, which stays true after *remove curse* frees its bearer. */
   cursed: boolean;
+  /** Whether the curse holds the bearer now, so the member can't put the item down or away (`stuck`). */
+  stuck: boolean;
   /** Weapon qualities, such as `melee` or `missile`, when the view gives them. */
   qualities: string[];
   /** A gem's or jewel's value in gold pieces. */
@@ -192,6 +194,7 @@ export function readEntry(
       template: null,
       identified,
       cursed: value.cursed === true || value.cursed_revealed === true,
+      stuck: value.stuck === true,
       qualities: qualitiesOf(value, null),
       valueGp: null,
       spells: Array.isArray(value.spells)
@@ -217,6 +220,7 @@ export function readEntry(
       template: null,
       identified: true,
       cursed: false,
+      stuck: false,
       qualities: [],
       valueGp: typeof value.value_gp === 'number' ? value.value_gp : null,
       spells: null,
@@ -239,6 +243,7 @@ export function readEntry(
     template,
     identified: true,
     cursed: false,
+    stuck: false,
     qualities: qualitiesOf(value, template),
     valueGp: null,
     spells: null,

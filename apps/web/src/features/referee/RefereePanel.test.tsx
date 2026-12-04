@@ -101,6 +101,8 @@ describe('RefereePanel', () => {
           command_type: 'grant_coins',
           character_id: 'character-0002',
           coins: { pp: 0, gp: 25, ep: 0, sp: 0, cp: 0 },
+          // The hidden roll's coin keeps its default, which bxapi doesn't read beside `coins`.
+          denomination: 'gp',
         },
         expect.any(Number),
       ),

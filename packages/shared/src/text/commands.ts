@@ -242,6 +242,12 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Enter combat against the monsters in the encounter.',
   ),
   wait: play('Wait', 'Wait', 'wait', 'Wait one round and see how the monsters act.'),
+  wake_member: play(
+    'Wake a sleeper',
+    'Wake',
+    'wake a sleeping party member',
+    'Shake awake a party member whom a sleep spell put to sleep. This takes one round.',
+  ),
   turn_undead: play(
     'Turn undead',
     'Turn undead',
@@ -435,6 +441,18 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Add to count',
     'add to a count',
     'Add to an adventure flag that holds a count, such as the skeletons the party has destroyed.',
+  ),
+  grant_valuable: referee(
+    'Give a gem or jewellery',
+    'Give valuable',
+    'give a gem or jewellery',
+    "Put a gem or a piece of jewellery in a party member's pack, such as a reward from someone the party helped.",
+  ),
+  set_group_morale: referee(
+    "Set a group's morale",
+    'Set morale',
+    "set a group's morale",
+    'Set the morale score a monster group checks against, or clear your ruling.',
   ),
 };
 
@@ -739,6 +757,7 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
       'Spell targets',
       'Who or what the scroll spell is aimed at. Leave it empty to use the target above.',
     ),
+    reversed: field('Reversed', "Read the scroll's spell in its reversed form."),
   },
   enter_dungeon: { dungeon_id: field('Dungeon', 'Which dungeon to set out for.') },
   purchase_equipment: {
@@ -778,6 +797,14 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
       'Drop behind the party',
       'Treasure tempts intelligent monsters, while food tempts animals. Dropped coins are lost.',
     ),
+    through: field('Through the door', 'The side with the open door the party runs through.'),
+    spike: field('Spike the door', 'Wedge the door shut behind the party with an iron spike.'),
+    door_spell: field('Spell on the door', 'A spell that holds or locks the door behind the party.'),
+    caster_id: field('Caster', 'The member who casts the spell on the door.'),
+  },
+  wake_member: {
+    character_id: field('Who wakes them', 'The member who shakes the sleeper awake.'),
+    target_id: field('Sleeper', 'The member to wake.'),
   },
   turn_undead: { character_id: field('Who presents the symbol', 'Usually a cleric.') },
   resolve_battle_round: {
@@ -792,6 +819,11 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
   grant_coins: {
     character_id: field('Receiver', 'The member whose purse receives the coins.'),
     coins: field('Coins', 'The coins to add.'),
+    coins_dice: field(
+      'Coins to roll',
+      'How many coins to roll, such as 1d6x100. Leave it empty to give set coins.',
+    ),
+    denomination: field('Coin', 'The kind of coin the roll counts.'),
   },
   award_xp: {
     character_id: field('Receiver', 'The character who receives the experience.'),
@@ -857,10 +889,18 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     area_id: field('Room', 'The room whose trap to change. Leave it empty to choose a treasure trap.'),
     feature_id: field('Treasure', 'The treasure whose trap to change. Leave it empty to choose a room trap.'),
     state: field('State', 'Armed, disarmed, or sprung.'),
+    witnessed: field(
+      'The party sees it',
+      "Turn it off to change the trap out of the party's sight, so the players still see what they last learned.",
+    ),
   },
   place_party: { location: field('Where to', 'Town, or a dungeon cell with a level and a facing.') },
   advance_time: {
     n: field('How many', 'How many units to advance. Zero is allowed.'),
+    n_dice: field(
+      'How many to roll',
+      'How many units to roll, such as 1d4. Leave it empty to advance a set number.',
+    ),
     unit: field('Unit', 'Rounds are 10 seconds, turns are 10 minutes, and days are 24 hours.'),
   },
   identify_item: {
@@ -951,6 +991,10 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
   damage_member: {
     character_id: field('Member', 'The member who takes the damage.'),
     amount: field('Damage', 'The hit points of damage to deal.'),
+    amount_dice: field(
+      'Damage to roll',
+      'The damage to roll, such as 2d6. Leave it empty to deal a set amount.',
+    ),
     element: field(
       'Element',
       'The kind of damage, such as fire or acid. Leave it empty for a blow or a fall.',
@@ -963,10 +1007,26 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
   heal_member: {
     character_id: field('Member', 'The member who heals.'),
     amount: field('Hit points', 'The hit points to restore.'),
-    source: field(
+    amount_dice: field(
+      'Hit points to roll',
+      'The hit points to roll, such as 1d6+1. Leave it empty to restore a set amount.',
+    ),
+    healing_source: field(
       'Kind of healing',
       'Magical healing, such as a potion or a spell, or natural healing from rest.',
     ),
+  },
+  grant_valuable: {
+    character_id: field('Receiver', 'The member who receives the valuable.'),
+    kind: field('Kind', 'A gem or a piece of jewellery.'),
+    name: field('Name', 'What the players call it, such as pearl.'),
+    phrase: field('Description', 'How the players read it in a sentence, such as a pearl.'),
+    value_gp: field('Value in gold pieces', 'Leave it empty to roll the value.'),
+    weight_coins: field('Weight in coins', 'Leave it empty for the usual weight.'),
+  },
+  set_group_morale: {
+    group_id: field('Group', 'The monster group to rule on.'),
+    score: field('Morale', 'The score the group checks morale against. Leave it empty to clear your ruling.'),
   },
   set_member_condition: {
     character_id: field('Member', 'The member who gains the condition.'),
@@ -1025,6 +1085,10 @@ export const DECLARATION_FIELD_TEXT: Record<string, FieldText> = {
   gaze_defense: field(
     'Guard against a gaze',
     "Avert your eyes or use a mirror to avoid a monster's gaze, with an attack penalty.",
+  ),
+  ammunition_id: field(
+    'Ammunition',
+    'The arrows, bolts, or stones to shoot. Leave it empty to shoot plain ammunition.',
   ),
   back_stab: field(
     'Back-stab',
@@ -1111,6 +1175,7 @@ export function commandFieldOptionLabel(command: string, fieldName: string, valu
       if (command === 'search') return searchKindLabel(value);
       return capitalizeFirst(prettifyId(value));
     case 'into':
+    case 'denomination':
       return EXCHANGE_TARGETS[value] ?? capitalizeFirst(prettifyId(value));
     case 'drop':
       return DROP_OPTIONS[value] ?? capitalizeFirst(prettifyId(value));

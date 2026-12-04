@@ -22,6 +22,9 @@ export type Rejection = components['schemas']['Rejection'];
 
 export const REJECTION_TEMPLATES: Record<string, Template> = {
   // Battle declarations ----------------------------------------------------------------------------------------
+  'battle.declaration.ammunition_not_attack':
+    "{character|member} isn't shooting, so they can't choose ammunition.",
+  'battle.declaration.ammunition_not_carried': "{character|member} isn't carrying {item|item}.",
   'battle.declaration.area_around_caster': [
     { when: ['character'], text: '{character|member} can centre this spell only on themself.' },
     { text: 'This spell can be centred only on its caster.' },
@@ -65,12 +68,15 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
       text: "{item|itemcap} can't be used that way in battle.",
     },
   ],
+  'battle.declaration.item_needs_group': '{character|member} has to aim {item|item} at a group of monsters.',
+  'battle.declaration.member_afraid': '{character|member} is afraid and can only retreat.',
   'battle.declaration.member_out_of_reach':
     '{character|member} is too far from {target|entity} to reach them.',
   'battle.declaration.missing_move':
     'Choose how {character|member} moves: close in, fighting withdrawal, or retreat.',
   'battle.declaration.missing_spell': 'Choose a spell and a spell mode for {character|member}.',
   'battle.declaration.move_not_combinable': "{character|member} can't combine movement with that action.",
+  'battle.declaration.no_ammunition': '{character|member} has nothing to shoot from {weapon|item}.',
   'battle.declaration.no_mirror': "{character|member} isn't carrying a mirror.",
   'battle.declaration.no_target': [
     // An attack or a staff's strike names the group and the declaring member. A turning names the member alone.
@@ -85,6 +91,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     },
     { text: 'No monsters remain to target.' },
   ],
+  'battle.declaration.not_ammunition': "{item|itemcap} isn't ammunition.",
   'battle.declaration.not_in_front_rank':
     "{character|member} isn't in the front rank, so they can't reach the monsters.",
   'battle.declaration.replacement_unavailable':
@@ -156,8 +163,10 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'battle.none_active': "The party isn't in a battle.",
 
   // Attacks ----------------------------------------------------------------------------------------------------
+  'combat.attack.ammunition_spent': '{attacker|entity} has no {item|item} left to shoot.',
   'combat.attack.attacker_blind': "{attacker|entity} is blind and can't attack.",
   'combat.attack.attacker_incapacitated': "{attacker|entity} can't attack while {condition|condition}.",
+  'combat.attack.no_launcher': "{attacker|entity} isn't wielding anything that shoots {item|item}.",
   'combat.attack.out_of_range': [
     {
       when: ['attacker', 'distance_feet'],
@@ -194,6 +203,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
       text: 'The target is too far away to attack in melee.',
     },
   ],
+  'combat.attack.wrong_ammunition': "{weapon|itemcap} can't shoot that ammunition.",
   'combat.attack.reload': '{attacker|entity} fired last round and must reload this round.',
   'combat.breath.exhausted': '{monster|entity} has used its breath weapon as often as it can today.',
   'combat.breath.no_breath_weapon': '{monster|entity} has no breath weapon.',
@@ -265,6 +275,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     'This character can learn {allowed|count:extra language}, but you chose {chosen|number}.',
 
   // Encounters and chases --------------------------------------------------------------------------------------
+  'encounter.engage.nobody_able_to_act': 'No one in the party can fight.',
   'encounter.evade.already_evading': 'The party is already fleeing.',
   'encounter.evade.cannot_move': [
     // osrlib names the overloaded member from mmacy/osrlib-python#411 on. Before that, only the reason comes.
@@ -277,13 +288,16 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { is: { reason: 'overloaded' }, text: 'A party member is carrying too much to run.' },
     { text: "The party can't flee right now." },
   ],
+  'encounter.evade.door_shut': "The door {direction|direction} is shut, so the party can't flee through it.",
   'encounter.evade.nobody_able_to_act': 'No one in the party can act.',
   // Only the living members' coins and rations count, so the text says "living".
+  'encounter.evade.not_a_door_spell': "{spell|spellcap} can't hold a door shut.",
   'encounter.evade.nothing_to_drop': [
     { is: { drop: 'treasure' }, text: 'No living party member has any coins.' },
     { is: { drop: 'food' }, text: 'No living party member carries food.' },
     { text: 'The party has nothing to drop.' },
   ],
+  'encounter.group.unknown': "That group isn't in the encounter.",
   'encounter.none_active': "The party isn't in an encounter.",
   'encounter.parley.mid_pursuit': "The monsters are chasing the party, so there's no time to talk.",
   'encounter.spawn.mid_pursuit': "You can't spawn monsters during a chase. Wait until the chase ends.",
@@ -321,11 +335,13 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   // Taking, inspecting, and disarming treasure all get this code, so it never says whether a trap exists.
   'exploration.feature.unknown': "The party can't do that here.",
   'exploration.give.same_member': "{character|member} can't give items to themselves.",
+  'exploration.item.nothing_named': 'Choose something for {character|member} to hand over.',
   'exploration.item.not_carried': [
     { when: ['character'], text: "{character|member} doesn't have {item|carried}." },
     { text: "That character doesn't have {item|carried}." },
   ],
   'exploration.item.not_equipped': "{item|itemcap} isn't equipped right now.",
+  'exploration.light.already_burning': '{character|possessive} lanterns are all lit already.',
   'exploration.light.no_flame':
     '{character|member} has no tinder box, and no one in the party has an open flame to light from.',
   'exploration.light.not_a_source': "You can't light {item|item}.",
@@ -358,6 +374,8 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
       is: { reason: 'overloaded' },
       text: "The party can't move because {overloaded|members} carries too much, so give coins or gear to a member who can carry more, or drop some.",
     },
+    { is: { reason: 'confused' }, text: "Everyone in the party is confused, so the party can't move." },
+    { is: { reason: 'no_living_member' }, text: 'No one in the party is alive to move.' },
     {
       when: ['reason'],
       text: "The party can't move because {reason|moveReason}. Drop some gear or treasure, or give it to someone who can carry more.",
@@ -386,7 +404,12 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'exploration.travel.not_at_entrance':
     "The party isn't at the dungeon entrance, so it can't return to town.",
 
+  'exploration.wake.not_asleep': "{character|member} isn't asleep.",
+  'exploration.wake.not_enchanted':
+    "{character|member} isn't under a sleep spell, so shaking won't wake them.",
+  'exploration.wake.target_petrified': '{character|member} is turned to stone.',
   // Items ------------------------------------------------------------------------------------------------------
+  'items.coins.nothing_named': 'Choose some coins for {character|member}.',
   'items.coins.insufficient': "{character|member} doesn't have enough {coin|coin}.",
   'items.coins.insufficient_value':
     '{character|possessive} coins are worth less than {value_cp|count:copper piece}.',
@@ -413,6 +436,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'items.ring.hands_full':
     'This character already wears a ring on each hand. Take one off before putting on {item|item}.',
   'items.scroll.no_such_spell': "That scroll doesn't contain {spell|spell}.",
+  'items.scroll.reader_blind': "{character|member} is blind and can't read a scroll.",
   'items.scroll.spent': '{item|itemcap} has no spells left.',
   // The scroll's spell is one the game doesn't have, or one no class can cast, such as a spell for a custom class.
   'items.scroll.unknown_spell': [
@@ -568,6 +592,8 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   // A flag's key reads exactly as the adventure writes it, so it never starts the sentence, where it would be capitalized.
   'session.command.flag_count_limit': "The flag {key|raw} can't count higher than {limit|number}.",
   'session.command.flag_not_a_count': "The flag {key|raw} holds a value that isn't a count.",
+  'session.command.member_afraid': '{character|member} is too afraid to do that.',
+  'session.command.member_confused': "{character|member} is confused and can't do that.",
   'session.command.member_incapacitated': [
     // A hand-over in battle names the giver as `character` and the recipient as `target`.
     {
@@ -576,6 +602,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     },
     { text: "{character|member} can't act right now." },
   ],
+  'session.command.member_weakened': '{character|member} is too weak to do that.',
   'session.command.no_door': [
     { when: ['x', 'y'], text: 'The cell at ({x|number}, {y|number}) has no door on that side.' },
     { text: 'That cell has no door on that side.' },

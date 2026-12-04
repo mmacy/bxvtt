@@ -78,6 +78,8 @@ function CoinsAction() {
         key={mode}
         commandType={mode === 'give' ? 'grant_coins' : 'remove_coins'}
         submitLabel={mode === 'take' ? 'Take coins' : undefined}
+        hide={mode === 'give' ? ['coins_dice', 'denomination'] : undefined}
+        startSet={mode === 'give' ? ['coins'] : undefined}
       />
     </div>
   );

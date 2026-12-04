@@ -62,9 +62,9 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
   const [element, setElement] = useState(NONE);
   const [destructive, setDestructive] = useState(false);
   const [healed, setHealed] = useState<number | null>(null);
-  const kinds = enumValues(healFields?.get('source'));
+  const kinds = enumValues(healFields?.get('healing_source'));
   const [kind, setKind] = useState<string>(() =>
-    String(healFields?.get('source')?.default ?? kinds[0] ?? 'magical'),
+    String(healFields?.get('healing_source')?.default ?? kinds[0] ?? 'magical'),
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { run, busy, outcome, clear } = useRefereeCommand();
@@ -100,7 +100,7 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
       command_type: 'heal_member',
       character_id: member,
       amount: healed,
-      source: kind,
+      healing_source: kind,
     }).then((ok) => {
       if (ok) setHealed(null);
     });
@@ -189,7 +189,7 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
             onChange={setKind}
             options={kinds.map((value) => ({
               value,
-              label: commandFieldOptionLabel('heal_member', 'source', value),
+              label: commandFieldOptionLabel('heal_member', 'healing_source', value),
             }))}
           />
           <div className={styles.rowActions}>

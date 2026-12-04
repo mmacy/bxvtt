@@ -13,9 +13,12 @@ const NEW_COMMANDS = ['damage_member', 'heal_member', 'set_member_condition', 'c
 /** The values a command's field lists in its schema, in the schema's order. */
 function schemaConditions(command: string): string[] {
   const entry = (
-    schemas as unknown as Record<string, { json_schema: { $defs: Record<string, { enum: string[] }> } }>
+    schemas as unknown as Record<
+      string,
+      { json_schema: { properties: Record<string, { enum?: string[] } | undefined> } }
+    >
   )[command];
-  return entry?.json_schema.$defs.Condition?.enum ?? [];
+  return entry?.json_schema.properties.condition?.enum ?? [];
 }
 
 async function openAction(name: RegExp, options: { stage?: 'exploring' | 'battle' } = {}) {
@@ -122,7 +125,7 @@ describe('Damage or heal a member', () => {
     await waitFor(() =>
       expect(api.sendCommand).toHaveBeenLastCalledWith(
         expect.any(String),
-        { command_type: 'heal_member', character_id: 'character-0003', amount: 3, source: 'magical' },
+        { command_type: 'heal_member', character_id: 'character-0003', amount: 3, healing_source: 'magical' },
         expect.any(Number),
       ),
     );
@@ -132,7 +135,7 @@ describe('Damage or heal a member', () => {
     await waitFor(() =>
       expect(api.sendCommand).toHaveBeenLastCalledWith(
         expect.any(String),
-        { command_type: 'heal_member', character_id: 'character-0003', amount: 2, source: 'natural' },
+        { command_type: 'heal_member', character_id: 'character-0003', amount: 2, healing_source: 'natural' },
         expect.any(Number),
       ),
     );
@@ -218,28 +221,12 @@ describe('Set or clear a condition', () => {
     );
   });
 
-  it('says a condition the engine refuses can’t be set by a ruling, until the referee changes the choice (R-8)', async () => {
-    const { user, api } = await openAction(/Set or clear a condition/);
-    api.sendCommand.mockRejectedValueOnce(
-      new BxvttProblemError({
-        type: 'about:blank',
-        title: 'Unprocessable Entity',
-        status: 422,
-        code: 'validation_error',
-        detail: 'condition',
-      } as Problem),
-    );
+  it('offers only the conditions a ruling can set', async () => {
+    const { user } = await openAction(/Set or clear a condition/);
     await chooseMember(user, /^Brenna/);
     await user.click(screen.getByRole('combobox', { name: 'Condition' }));
-    await user.click(await screen.findByRole('option', { name: 'Confused' }));
-    await user.click(screen.getByRole('button', { name: 'Set condition' }));
-    const banner = await screen.findByText("You can't set that condition with a ruling.");
-    expect(banner).toBeVisible();
-    expect(screen.getByText('Action not allowed')).toBeVisible();
-    expect(screen.queryByText(/control characters/)).toBeNull();
-    await user.click(screen.getByRole('combobox', { name: 'Condition' }));
-    await user.click(await screen.findByRole('option', { name: 'Blind' }));
-    expect(screen.queryByText("You can't set that condition with a ruling.")).toBeNull();
+    expect(await screen.findByRole('option', { name: 'Blind' })).toBeVisible();
+    expect(screen.queryByRole('option', { name: 'Confused' })).toBeNull();
   });
 
   it('lists only the chosen member’s conditions to clear, and says when there are none', async () => {
