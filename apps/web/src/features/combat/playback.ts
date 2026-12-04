@@ -54,11 +54,6 @@ export interface TrackGroup {
   frontRank: string[];
   /** The IDs of the group's monsters, the dead included, from the view or the events, or `null` when none said. */
   memberIds: string[] | null;
-  /**
-   * Whether no member could see the group in the battle's view before the playback (`seen_by` empty). The view
-   * shows such a group no conditions, so the board counts none from the events either (osrlib 2.18.0).
-   */
-  unseen?: boolean;
 }
 
 export interface TrackState {
@@ -115,7 +110,6 @@ export function trackFromView(encounter: EncounterView | null, party: readonly M
       categories: [...group.categories],
       frontRank: [...group.front_rank],
       memberIds: (group.members ?? []).map((m) => m.id),
-      ...(inBattle && (group.seen_by ?? []).length === 0 ? { unseen: true } : {}),
     };
   }
   return {
@@ -252,7 +246,6 @@ function startBattle(state: TrackState, event: AnyEvent): TrackState {
       categories: before?.categories ?? [],
       frontRank: [],
       memberIds,
-      ...(before?.unseen ? { unseen: true } : {}),
     };
   });
   return {
@@ -436,13 +429,10 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
         const falls = gained && (condition === 'dead' || condition === 'petrified');
         return withMember(m.id, { conditions, down: m.down || falls });
       }
-      // A group's dead are counted off its size, not listed as a condition. A group nobody sees shows none.
-      // `unseen` comes from the view before the round, a known limit until mmacy/osrlib-python#618: when the party
-      // loses sight of a group during the round, such as when the torch bearer falls, the board still counts the
-      // group's conditions from the round's player events, although the view after the round hides them.
+      // A group's dead are counted off its size, not listed as a condition. Since osrlib 2.19.0 a player receives
+      // no condition event about a group that no member sees after the command (mmacy/osrlib-python#618).
       if (condition === 'dead') return state;
       const groupId = groupOf(target);
-      if (groupId !== null && state.groups[groupId]?.unseen) return state;
       return withGroup(groupId, (g) => {
         const count = Math.max(0, (g.conditions[condition] ?? 0) + (gained ? 1 : -1));
         const conditions = { ...g.conditions };
@@ -592,7 +582,7 @@ export function beatDuration(lines: readonly EventLine[], events: readonly AnyEv
   return Math.min(PACE.maxMs, Math.max(PACE.minMs, reading)) + holdFor(events);
 }
 
-function popsFor(events: AnyEvent[], lookup: MonsterGroupLookup, unseen?: ReadonlySet<string>): Pop[] {
+function popsFor(events: AnyEvent[], lookup: MonsterGroupLookup): Pop[] {
   const pops: Pop[] = [];
   for (const [index, event] of events.entries()) {
     switch (event.event_type) {
@@ -639,7 +629,7 @@ function popsFor(events: AnyEvent[], lookup: MonsterGroupLookup, unseen?: Readon
       case 'condition_gained': {
         const condition = str(event, 'condition');
         const token = tokenFor(str(event, 'target_id'), lookup);
-        if (token && condition && condition !== 'dead' && !unseen?.has(token)) {
+        if (token && condition && condition !== 'dead') {
           const text = conditionLabel(condition);
           if (!pops.some((p) => p.tokenId === token && p.text === text))
             pops.push({ tokenId: token, kind: 'condition', text });
@@ -748,8 +738,6 @@ export interface BeatOptions {
    * stood then. Without it, every beat reads by the context's counts.
    */
   groupCounts?: GroupCounts | undefined;
-  /** The groups no member could see before the round, which show no condition (`unseenGroups`). */
-  unseenGroups?: ReadonlySet<string>;
 }
 
 /**
@@ -792,7 +780,7 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
         ...previous,
         events,
         durationMs: beatDuration(previous.lines, events),
-        pops: popsFor(events, options.lookup, options.unseenGroups),
+        pops: popsFor(events, options.lookup),
         referee: previous.referee && slice.every((e) => e.visibility === 'referee'),
       };
       continue;
@@ -803,7 +791,7 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
       events: slice,
       lines,
       durationMs: beatDuration(lines, slice),
-      pops: popsFor(slice, options.lookup, options.unseenGroups),
+      pops: popsFor(slice, options.lookup),
       focus: focusFor(lines, options.lookup),
       roll: rollFor(slice),
       referee: slice.every((e) => e.visibility === 'referee'),
@@ -828,14 +816,56 @@ export function trackStates(
   start: TrackState,
   beats: readonly Beat[],
   lookup: MonsterGroupLookup,
+  sighted: Readonly<Record<string, Record<string, number>>> = {},
 ): TrackState[] {
   const states: TrackState[] = [];
   let state = start;
-  for (const beat of beats) {
+  beats.forEach((beat, index) => {
     for (const event of beat.applies ?? beat.events) state = applyEvent(state, event, lookup);
+    // No event says a group came into sight or left it (mmacy/osrlib-python#637), so such a group's conditions come
+    // from the view after the command, at the command's last beat.
+    if (index === beats.length - 1) state = withConditions(state, sighted);
     states.push(state);
-  }
+  });
   return states;
+}
+
+function withConditions(
+  state: TrackState,
+  counts: Readonly<Record<string, Record<string, number>>>,
+): TrackState {
+  const ids = Object.keys(counts).filter((id) => state.groups[id] !== undefined);
+  if (ids.length === 0) return state;
+  const groups = { ...state.groups };
+  for (const id of ids) {
+    const group = groups[id];
+    if (group !== undefined) groups[id] = { ...group, conditions: { ...counts[id] } };
+  }
+  return { ...state, groups };
+}
+
+/**
+ * The groups that came into the party's sight or went out of it during a command, with their `condition_counts`
+ * from the view after it. A group's `seen_by` changing between empty and not empty marks it. Outside a battle
+ * `seen_by` is always empty and says nothing.
+ *
+ * @param before - The encounter view before the command.
+ * @param after - The encounter view after the command.
+ */
+export function sightChanges(
+  before: EncounterView | null,
+  after: EncounterView | null,
+): Record<string, Record<string, number>> {
+  if (!before?.in_battle || !after?.in_battle) return {};
+  const changes: Record<string, Record<string, number>> = {};
+  for (const group of after.groups) {
+    const earlier = before.groups.find((g) => g.id === group.id);
+    if (earlier === undefined) continue;
+    const seenBefore = (earlier.seen_by ?? []).length > 0;
+    const seenAfter = (group.seen_by ?? []).length > 0;
+    if (seenBefore !== seenAfter) changes[group.id] = { ...group.condition_counts };
+  }
+  return changes;
 }
 
 // The round in a few words -------------------------------------------------------------------------------------
@@ -870,29 +900,12 @@ export interface RoundDigest {
 const DIGEST_SKIPS = new Set(['dead', 'petrified', 'averted_eyes']);
 
 /**
- * The groups of a battle's view that no member can see (`seen_by` empty). osrlib 2.18.0 shows such a group no
- * conditions, so the playback shows none from the round's events either. Outside a battle `seen_by` is always empty
- * and says nothing.
- *
- * @param encounter - The encounter view before the round.
- */
-export function unseenGroups(encounter: EncounterView | null): Set<string> {
-  if (!encounter?.in_battle) return new Set();
-  return new Set(encounter.groups.filter((g) => (g.seen_by ?? []).length === 0).map((g) => g.id));
-}
-
-/**
  * Sums up a round from its events.
  *
  * @param events - The round's events.
  * @param lookup - Finds a monster's group.
- * @param unseen - The groups nobody could see, whose conditions the summary leaves out.
  */
-export function digestRound(
-  events: readonly AnyEvent[],
-  lookup: MonsterGroupLookup,
-  unseen?: ReadonlySet<string>,
-): RoundDigest {
+export function digestRound(events: readonly AnyEvent[], lookup: MonsterGroupLookup): RoundDigest {
   const digest: RoundDigest = {
     round: null,
     first: null,
@@ -957,7 +970,6 @@ export function digestRound(
           digest.fallen.push(target);
         if (DIGEST_SKIPS.has(condition) || condition === '') break;
         const tokenId = tokenFor(target, lookup);
-        if (tokenId !== null && unseen?.has(tokenId)) break;
         const entry = digest.conditions.find((c) => c.tokenId === tokenId && c.condition === condition);
         if (entry) entry.count += 1;
         else digest.conditions.push({ tokenId, condition, count: 1 });

@@ -26,7 +26,7 @@ import {
   type PlaybackMemberState,
   type PlaybackSpeed,
 } from '@/app';
-import { learnMonsterGroups, snapshotBefore, useCombatMemory } from './memory';
+import { learnMonsterGroups, snapshotAt, snapshotBefore, useCombatMemory } from './memory';
 import {
   beatDuration,
   buildBeats,
@@ -35,7 +35,7 @@ import {
   roundMonsterGroups,
   trackFromView,
   trackStates,
-  unseenGroups,
+  sightChanges,
   type AnyEvent,
   type Beat,
   type MonsterGroupLookup,
@@ -245,7 +245,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
         const before = snapshotBefore(tableId, entry.revision);
         const groups = before?.encounter?.groups ?? [];
         const pairs = roundMonsterGroups(groups, events, declaredGroups(tableId));
-        const unseen = unseenGroups(before?.encounter ?? null);
+        const after = snapshotAt(tableId, entry.revision);
         const local = (id: string) => {
           const known = pairs.get(id) ?? lookup(id);
           if (known) return known;
@@ -265,7 +265,6 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
                 messages: entry.messages,
                 lookup: local,
                 groupCounts: entryGroupCounts(entry.names),
-                unseenGroups: unseen,
               });
         const beats = built.length > 0 ? built : whole();
         const start = before ? trackFromView(before.encounter, before.party) : null;
@@ -280,8 +279,15 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
           // A command between rounds states what it changes in its events, as a round does (osrlib 2.18.0): a
           // referee's damage, a death, or a spawn with `party_ranks_changed` after it. So every entry plays its
           // events beat by beat, and nothing on the board runs ahead of the beat that changes it.
-          states: start ? trackStates(start, beats, local) : [],
-          digest: digestRound(events, local, unseen),
+          states: start
+            ? trackStates(
+                start,
+                beats,
+                local,
+                sightChanges(before?.encounter ?? null, after?.encounter ?? null),
+              )
+            : [],
+          digest: digestRound(events, local),
           clockBefore:
             feed
               .filter((e): e is GameEntry => e.kind === 'game' && e.seq < entry.seq)

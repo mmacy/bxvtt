@@ -98,6 +98,13 @@ export function snapshotBefore(tableId: string, revision: number): CombatSnapsho
   return best;
 }
 
+/** The snapshot of the table at `revision` exactly, or `null`. */
+export function snapshotAt(tableId: string, revision: number): CombatSnapshot | null {
+  return (
+    useCombatMemory.getState().snapshots.find((s) => s.tableId === tableId && s.revision === revision) ?? null
+  );
+}
+
 /** Forgets everything. Tests call it between cases. */
 export function resetCombatMemory(): void {
   useCombatMemory.setState({ declarations: {}, monsterGroups: {}, snapshots: [] });
