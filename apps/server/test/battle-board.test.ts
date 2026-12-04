@@ -7,7 +7,7 @@ import {
   buildBeats,
   trackFromView,
   trackStates,
-  unseenGroups,
+  sightChanges,
   type AnyEvent,
   type TrackState,
 } from '../../web/src/features/combat/playback';
@@ -137,7 +137,8 @@ function asBoard(track: TrackState) {
  * The board after a feed entry plays, as the battle board builds it: the player's copy of the entry's events, cut into
  * beats, applied beat by beat from the view before the command. A command between rounds, such as a referee's spawn
  * or blow, states what it changes in its own events (osrlib 2.18.0), so it plays the same way as a round. A group that
- * no member could see before the command counts no conditions, as the client's `unseenGroups` has it.
+ * comes into sight or goes out of it takes its conditions from the view after the command, as the client's
+ * `sightChanges` has it.
  */
 function played(
   entry: GameEntry,
@@ -152,10 +153,10 @@ function played(
     includeReferee: false,
     messages: entry.messages,
     lookup,
-    unseenGroups: unseenGroups(before.encounter),
   });
   const start = trackFromView(before.encounter, before.party);
-  return trackStates(start, beats, lookup).at(-1) ?? start;
+  const sighted = sightChanges(before.encounter, game.view.encounter ?? null);
+  return trackStates(start, beats, lookup, sighted).at(-1) ?? start;
 }
 
 /** JSON with every object's keys sorted, so two boards compare by content and not by key order. */
@@ -478,10 +479,9 @@ describe('the battle board plays a round back to the view after it (mmacy/bxvtt#
 
   it("counts no condition on a group the party can't see when a turning reaches it in the dark", async () => {
     // In the dark hall the party has no light, so the skeletons' group has an empty `seen_by` and the view shows none
-    // of its conditions. osrlib 2.18.0 still sends the players `condition_gained` for that group's monsters, so the
-    // reducer counts no condition for a group whose `seen_by` was empty before the round. Seed 6 turns the whole
-    // group, and seed 10 splits five skeletons off. The filter becomes redundant when osrlib sends such events only
-    // to the referee (mmacy/osrlib-python#618).
+    // of its conditions. Since osrlib 2.19.0 the players receive no `condition_gained` for that group's monsters
+    // (mmacy/osrlib-python#618), so the board counts none without a filter of its own. Seed 6 turns the whole group,
+    // and seed 10 splits five skeletons off.
     const table = await turningTable('Dark turning');
     const { mismatches, splits, rounds } = await turnSkeletons(table, 'hall', [6, 10], Infinity);
     expect(mismatches).toEqual([]);
