@@ -227,7 +227,7 @@ export function patternRich(pattern: TriggerPattern, ctx: TextContext, adventure
         ? [{ flag: pattern.key }, ' is set to ', valuePart(pattern.key, pattern.value, adventure)]
         : [{ flag: pattern.key }, ' is set to any value'];
     case 'dawn_dusk':
-      return [pattern.moment === 'dawn' ? 'Dawn breaks' : 'Dusk falls'];
+      return [pattern.moment === 'dawn' ? 'At dawn' : 'At dusk'];
     default:
       return ['Something happens in play'];
   }
@@ -256,7 +256,7 @@ export function conditionRich(condition: Condition, ctx: TextContext, adventure?
       return [`a member is under the effect ${prettifyId(condition.kind)}`];
     case 'time_of_day': {
       const day = (condition.period === 'day') !== (condition.negate ?? false);
-      return [day ? 'it is day' : 'it is night'];
+      return [day ? 'by day' : 'by night'];
     }
     default:
       return ['a condition holds'];

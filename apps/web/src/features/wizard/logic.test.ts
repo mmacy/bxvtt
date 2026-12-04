@@ -23,7 +23,7 @@ import {
   type WizardDraft,
 } from './draft';
 import { abilityDice, offersNewScores, rerollOffer } from './RollStep';
-import { applyKit } from './kits';
+import { applyKit, describeKit } from './kits';
 import { lotSentence, rowSummary } from './shop';
 import { suggestName } from './names';
 import { checkChoices, explainCreationError, explainInvalid, oneReasonPerAbility } from './server';
@@ -331,7 +331,8 @@ describe('applyKit', () => {
     const short = applyKit('elf', equipment, cost(armed) + 27);
     expect(short.cart.map((line) => line.itemId)).not.toContain('short_bow');
     expect(short.cart.map((line) => line.itemId)).not.toContain('arrows');
-    expect(short.skipped).toEqual(expect.arrayContaining(['short_bow', 'arrows']));
+    expect(short.skipped).toContainEqual(['short_bow', 'arrows']);
+    expect(describeKit('Wayfarer', short, equipment)).toMatch(/skipping .*a short bow and .*arrows/);
     const full = applyKit('elf', equipment, null);
     const ids = full.cart.map((line) => line.itemId);
     expect(ids.indexOf('arrows')).toBe(ids.indexOf('short_bow') + 1);

@@ -65,7 +65,7 @@ const TRAP_BEYOND = 'A known trap lies beyond this side.';
  */
 const TRAP_TRIGGERS: Record<NonNullable<MapTrap['trigger']>, string> = {
   enter: 'Springs on entry',
-  leave: 'Springs on the way out',
+  leave: 'Springs on leaving',
   open: 'Springs when opened',
 };
 

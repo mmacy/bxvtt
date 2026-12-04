@@ -433,11 +433,7 @@ test.describe('town', () => {
     const map = sam.page.getByRole('application', { name: /^Dungeon map/ });
     await map.focus();
     await sam.page.keyboard.press('ArrowUp');
-    const refusal = sam.page
-      .getByText(
-        "The party can't move because Tinks carries too much, so give coins or gear to a member who can carry more, or drop some.",
-      )
-      .first();
+    const refusal = sam.page.getByText('Tinks is carrying too much to move.').first();
     await expect(refusal).toBeVisible();
     // The note sits clear of the card, so nothing covers it.
     const note = await refusal.boundingBox();

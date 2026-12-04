@@ -7,12 +7,10 @@ describe('the adventure parts osrlib 2.19.0 to 2.21.0 add', () => {
   const ctx = emptyContext();
 
   it('reads the clock reaching dawn or dusk, and the time of day', () => {
-    expect(patternText({ pattern_type: 'dawn_dusk', moment: 'dusk' } as TriggerPattern, ctx)).toBe(
-      'Dusk falls',
-    );
+    expect(patternText({ pattern_type: 'dawn_dusk', moment: 'dusk' } as TriggerPattern, ctx)).toBe('At dusk');
     const night = { condition_type: 'time_of_day', period: 'night', negate: false } as Condition;
-    expect(conditionText(night, ctx)).toBe('it is night');
-    expect(conditionText({ ...night, negate: true } as Condition, ctx)).toBe('it is day');
+    expect(conditionText(night, ctx)).toBe('by night');
+    expect(conditionText({ ...night, negate: true } as Condition, ctx)).toBe('by day');
   });
 
   it('reads a rolled grant of coins and a rolled span of time', () => {

@@ -123,8 +123,8 @@ export interface CartLine {
 export interface KitResult {
   cart: CartLine[];
   equip: string[];
-  /** Items the kit lists but the purse couldn't cover. */
-  skipped: string[];
+  /** The kit's lines the purse couldn't cover, each as its items: a launcher and its ammunition are one line. */
+  skipped: string[][];
 }
 
 /** The name of a class's kit, or `null` when the class has none. */
@@ -162,8 +162,8 @@ export function applyKit(
           });
     if (choice === undefined || extra === undefined) {
       const first = line.options[0];
-      if (first !== undefined && price.has(first)) result.skipped.push(first);
-      if (line.with !== undefined && price.has(line.with)) result.skipped.push(line.with);
+      const missed = [first, line.with].filter((id): id is string => id !== undefined && price.has(id));
+      if (missed.length > 0) result.skipped.push(missed);
       continue;
     }
     left -= (price.get(choice) ?? 0) * quantity + extra;
@@ -186,9 +186,14 @@ export function describeKit(
   result: KitResult,
   equipment: readonly EquipmentSummary[],
 ): string {
+  // A launcher and its ammunition skipped together read as one line: `a sling and 20 sling stones`.
   return result.skipped.length > 0
     ? `Added what your gold covers, skipping ${result.skipped
-        .map((id) => cartPhrase(id, 1, equipment.find((e) => e.id === id)?.name).toLowerCase())
+        .map((line) =>
+          line
+            .map((id) => cartPhrase(id, 1, equipment.find((e) => e.id === id)?.name).toLowerCase())
+            .join(' and '),
+        )
         .join(', ')}.`
     : `Added the ${label.toLowerCase()} kit.`;
 }

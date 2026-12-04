@@ -200,9 +200,7 @@ test.describe('exploration', () => {
     await expect(scene.getByText('A door to the south is closed.')).toBeVisible();
     await pickFromMenu(door, 'Open door');
     // The refusal shows beside the party, and the map's live region speaks the same words.
-    await expect(
-      sam.page.getByText('The door is stuck. Choose a party member to force it open.').first(),
-    ).toBeVisible();
+    await expect(sam.page.getByText('The door is stuck.').first()).toBeVisible();
     await expect(scene.getByText('The door is stuck.')).toBeVisible();
     for (let attempt = 0; attempt < 6; attempt += 1) {
       if (await scene.getByText('A door to the south is open.').isVisible()) break;

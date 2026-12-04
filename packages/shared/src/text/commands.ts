@@ -246,7 +246,7 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Wake a sleeper',
     'Wake',
     'wake a sleeping party member',
-    'Shake awake a party member whom a sleep spell put to sleep. This takes one round.',
+    'Shake a party member awake from a magical sleep.',
   ),
   turn_undead: play(
     'Turn undead',
@@ -444,9 +444,9 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
   ),
   grant_valuable: referee(
     'Give a gem or jewellery',
-    'Give valuable',
+    'Give',
     'give a gem or jewellery',
-    "Put a gem or a piece of jewellery in a party member's pack, such as a reward from someone the party helped.",
+    "Put a gem or a piece of jewellery in a party member's pack.",
   ),
   set_group_morale: referee(
     "Set a group's morale",
@@ -797,8 +797,8 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
       'Drop behind the party',
       'Treasure tempts intelligent monsters, while food tempts animals. Dropped coins are lost.',
     ),
-    through: field('Through the door', 'The side with the open door the party runs through.'),
-    spike: field('Spike the door', 'Wedge the door shut behind the party with an iron spike.'),
+    through: field('Through the door', 'The open door the party flees through.'),
+    spike: field('Wedge it shut', 'Wedge the door shut behind the party with an iron spike.'),
     door_spell: field('Spell on the door', 'A spell that holds or locks the door behind the party.'),
     caster_id: field('Caster', 'The member who casts the spell on the door.'),
   },
@@ -819,11 +819,8 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
   grant_coins: {
     character_id: field('Receiver', 'The member whose purse receives the coins.'),
     coins: field('Coins', 'The coins to add.'),
-    coins_dice: field(
-      'Coins to roll',
-      'How many coins to roll, such as 1d6x100. Leave it empty to give set coins.',
-    ),
-    denomination: field('Coin', 'The kind of coin the roll counts.'),
+    coins_dice: field('Dice', 'The coins to roll, such as 1d6x100.'),
+    denomination: field('Coin', 'The kind of coin rolled.'),
   },
   award_xp: {
     character_id: field('Receiver', 'The character who receives the experience.'),
@@ -889,18 +886,12 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     area_id: field('Room', 'The room whose trap to change. Leave it empty to choose a treasure trap.'),
     feature_id: field('Treasure', 'The treasure whose trap to change. Leave it empty to choose a room trap.'),
     state: field('State', 'Armed, disarmed, or sprung.'),
-    witnessed: field(
-      'The party sees it',
-      "Turn it off to change the trap out of the party's sight, so the players still see what they last learned.",
-    ),
+    witnessed: field('The party sees it', 'Clear it to change the trap without the party knowing.'),
   },
   place_party: { location: field('Where to', 'Town, or a dungeon cell with a level and a facing.') },
   advance_time: {
     n: field('How many', 'How many units to advance. Zero is allowed.'),
-    n_dice: field(
-      'How many to roll',
-      'How many units to roll, such as 1d4. Leave it empty to advance a set number.',
-    ),
+    n_dice: field('Dice', 'The span to roll, such as 1d4.'),
     unit: field('Unit', 'Rounds are 10 seconds, turns are 10 minutes, and days are 24 hours.'),
   },
   identify_item: {
@@ -991,10 +982,7 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
   damage_member: {
     character_id: field('Member', 'The member who takes the damage.'),
     amount: field('Damage', 'The hit points of damage to deal.'),
-    amount_dice: field(
-      'Damage to roll',
-      'The damage to roll, such as 2d6. Leave it empty to deal a set amount.',
-    ),
+    amount_dice: field('Dice', 'The damage to roll, such as 2d6.'),
     element: field(
       'Element',
       'The kind of damage, such as fire or acid. Leave it empty for a blow or a fall.',
@@ -1007,20 +995,17 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
   heal_member: {
     character_id: field('Member', 'The member who heals.'),
     amount: field('Hit points', 'The hit points to restore.'),
-    amount_dice: field(
-      'Hit points to roll',
-      'The hit points to roll, such as 1d6+1. Leave it empty to restore a set amount.',
-    ),
+    amount_dice: field('Dice', 'The hit points to roll, such as 1d6+1.'),
     healing_source: field(
       'Kind of healing',
       'Magical healing, such as a potion or a spell, or natural healing from rest.',
     ),
   },
   grant_valuable: {
-    character_id: field('Receiver', 'The member who receives the valuable.'),
+    character_id: field('Member', 'The member who receives the valuable.'),
     kind: field('Kind', 'A gem or a piece of jewellery.'),
-    name: field('Name', 'What the players call it, such as pearl.'),
-    phrase: field('Description', 'How the players read it in a sentence, such as a pearl.'),
+    name: field('Name', 'Leave it empty to name it by its kind.'),
+    phrase: field('Phrase', 'How it reads in a sentence, such as a black pearl.'),
     value_gp: field('Value in gold pieces', 'Leave it empty to roll the value.'),
     weight_coins: field('Weight in coins', 'Leave it empty for the usual weight.'),
   },

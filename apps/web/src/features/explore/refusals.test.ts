@@ -209,9 +209,7 @@ describe('offerFor, from the rejection maps', () => {
 
   it("uses bxapi's own words for a code it does not word, such as one bxapi adds later", () => {
     const map = mapOf({ [wren.id]: ['exploration.door.locked'] });
-    expect(reason(LISTEN, map, [wren])).toBe(
-      'The door is locked. Have a thief pick the lock, or find another way.',
-    );
+    expect(reason(LISTEN, map, [wren])).toBe('The door is locked.');
   });
 });
 

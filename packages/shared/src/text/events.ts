@@ -301,9 +301,26 @@ function goodsText(
   coins: Coins | null | undefined,
   gp: number,
   ctx: TextContext,
-  options: { lots?: boolean; worth?: boolean } = {},
+  options: { lots?: boolean; worth?: boolean; lit?: readonly string[] | null } = {},
 ): string {
-  const parts = itemList(itemIds, ctx, options);
+  // A torch or a lantern that moves burning reads as one (osrlib 2.19.0): `a burning torch`, `a lit lantern`.
+  const rest = [...itemIds];
+  const burning: string[] = [];
+  for (const id of options.lit ?? []) {
+    const at = rest.indexOf(id);
+    if (at < 0) continue;
+    rest.splice(at, 1);
+    burning.push(id);
+  }
+  const lit = (id: string, one: string, many: string) => {
+    const n = burning.filter((b) => b === id).length;
+    return n === 0 ? [] : [n === 1 ? one : `${n} ${many}`];
+  };
+  const parts = [
+    ...lit('torch', 'a burning torch', 'burning torches'),
+    ...lit('lantern', 'a lit lantern', 'lit lanterns'),
+    ...itemList([...burning.filter((id) => id !== 'torch' && id !== 'lantern'), ...rest], ctx, options),
+  ];
   const exact = exactCoins(coins);
   if (exact !== undefined) parts.push(...exact);
   else if (gp > 0) parts.push(options.worth === true ? `coins worth ${formatGold(gp)}` : coinsText(gp));
@@ -396,6 +413,15 @@ function doorSide(direction: string): string {
   return DOOR_WORDS[direction] ?? prettifyId(direction);
 }
 
+/** What the party loses when a member leaves with a light: the light's own source, or the spell's. */
+const LEFT_PARTY_NOUNS: Record<string, string> = {
+  torch: 'torch',
+  lantern: 'lantern',
+  sword: 'sword',
+  continual_light: 'continual light',
+  light: 'spell',
+};
+
 function sourceNoun(source: string): string {
   switch (source) {
     case 'torch':
@@ -408,6 +434,10 @@ function sourceNoun(source: string): string {
       return "sword's glow";
     case 'light':
       return 'magical light';
+    case 'continual_light':
+      return 'continual light';
+    case 'daylight':
+      return 'daylight';
     default:
       return prettifyId(source);
   }
@@ -1255,7 +1285,9 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           text:
             event.reason === 'combat.attack.out_of_range'
               ? `${capitalizeFirst(group)} ${plural ? 'are' : 'is'} out of range, so ${actor} holds fire.`
-              : `${actor} has nothing left to shoot at and holds fire.`,
+              : event.reason === 'battle.declaration.no_ammunition'
+                ? `${actor} has nothing left to shoot and holds fire.`
+                : `${actor} has nothing left to shoot at and holds fire.`,
           detail,
           category: 'battle',
           tone: party ? 'bad' : 'good',
@@ -1545,7 +1577,8 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           };
         case 'exploration.door.hold_broken':
           return {
-            text: `${who ?? 'A party member'} breaks the hold and forces the door to the ${side} open.`,
+            // A monster can break a hold too (osrlib 2.19.0), in the referee's copy.
+            text: `${event.character_id && idKind(event.character_id) !== 'character' ? capitalizeFirst(entityName(event.character_id, ctx)) : (who ?? 'A party member')} breaks the hold and forces the door to the ${side} open.`,
             refereeDetail: place,
             category: 'door',
             tone: 'good',
@@ -1807,7 +1840,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       };
     case 'items_taken':
       return {
-        text: `${memberName(event.character_id, ctx)} takes ${event.item_ids.length === 0 && event.coins_gp_value === 0 && exactCoins(event.coins) === undefined ? 'nothing' : goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx)} from ${memberName(event.from_id, ctx)}.`,
+        text: `${memberName(event.character_id, ctx)} takes ${event.item_ids.length === 0 && event.coins_gp_value === 0 && exactCoins(event.coins) === undefined ? 'nothing' : goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx, { lit: event.lit_item_ids })} from ${memberName(event.from_id, ctx)}.`,
         category: 'item',
         tone: 'neutral',
         icon: 'chest',
@@ -1816,7 +1849,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       };
     case 'items_given':
       return {
-        text: `${memberName(event.character_id, ctx)} gives ${goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx)} to ${memberName(event.recipient_id, ctx)}.`,
+        text: `${memberName(event.character_id, ctx)} gives ${goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx, { lit: event.lit_item_ids })} to ${memberName(event.recipient_id, ctx)}.`,
         category: 'item',
         tone: 'neutral',
         icon: 'chest',
@@ -1871,7 +1904,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         case 'exploration.light.left_party':
           return {
             text: holder
-              ? `The ${noun} that ${holder} carries goes dark as they leave the party.`
+              ? `The party loses the light of ${possessive(holder)} ${LEFT_PARTY_NOUNS[event.source] ?? noun}.`
               : `The ${noun} goes dark.`,
             category: 'light',
             tone: 'neutral',
@@ -2187,18 +2220,31 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         ids: [event.character_id],
       };
     }
-    case 'monster_fled':
-      // The group breaks and runs, but it is still in the battle until it gets far enough away.
+    case 'monster_fled': {
+      // The group breaks and runs, but it is still in the battle until it gets far enough away. A split names how
+      // many of the group's kind run (osrlib 2.19.0 states the count and the label).
+      const split =
+        event.source_group_id && event.label && typeof event.count === 'number' && event.count > 0
+          ? event.count === 1
+            ? `One of the ${event.label_plural || pluralize(event.label)} breaks and runs.`
+            : `${event.count} of the ${event.label_plural || pluralize(event.label)} break and run.`
+          : null;
       return {
-        text: `${capitalizeFirst(groupName(event.group_id, ctx))} ${groupIsPlural(event.group_id, ctx) ? 'break and run' : 'breaks and runs'}.`,
+        text:
+          split ??
+          `${capitalizeFirst(groupName(event.group_id, ctx))} ${groupIsPlural(event.group_id, ctx) ? 'break and run' : 'breaks and runs'}.`,
         category: 'battle',
         tone: 'good',
         icon: 'run',
         ids: [event.group_id],
       };
+    }
     case 'monster_escaped':
       return {
-        text: `${capitalizeFirst(groupName(event.group_id, ctx))} ${groupIsPlural(event.group_id, ctx) ? 'escape' : 'escapes'}.`,
+        text:
+          event.label && typeof event.count === 'number' && event.count > 0
+            ? `${capitalizeFirst(countedLabel(event.label, event.label_plural ?? undefined, event.count))} ${event.count === 1 ? 'gets' : 'get'} away.`
+            : `${capitalizeFirst(groupName(event.group_id, ctx))} ${groupIsPlural(event.group_id, ctx) ? 'escape' : 'escapes'}.`,
         category: 'battle',
         tone: 'info',
         icon: 'run',
@@ -2336,7 +2382,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         // what it is (osrlib 2.19.0 and 2.20.0).
         case 'items.scroll.unusable':
           return {
-            text: `${who} looks over ${item}, but can't make sense of its script.${manual}`,
+            text: `${who} pores over ${item} but can't use it.${manual}`,
             category: 'item',
             tone: 'neutral',
             icon: 'scroll',
@@ -2344,7 +2390,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           };
         case 'items.scroll.misread':
           return {
-            text: `${who} reads ${item} and learns what it holds, but casts nothing from it.${manual}`,
+            text: `${who} reads ${item} but casts nothing from it.${manual}`,
             category: 'item',
             tone: 'neutral',
             icon: 'scroll',
@@ -2352,7 +2398,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           };
         case 'items.device.unusable':
           return {
-            text: `${who} tries ${item}, but it does nothing.${manual}`,
+            text: `${who} tries ${item}, and nothing happens.${manual}`,
             category: 'item',
             tone: 'neutral',
             icon: 'wand',
@@ -2667,6 +2713,17 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     case 'hit_effect_due': {
       const attack = event.attack_name.trim().toLowerCase();
       const blow = attack === '' || attack === 'weapon' ? 'hit' : attack;
+      // The event names no group, so a curse names the monster's kind as a group: "the sprites'" (spec F-38).
+      const kind = ctx.monsters[event.monster_id];
+      if (attack === 'curse' && kind !== undefined) {
+        return {
+          text: `Ruling due: ${entityName(event.target_id, ctx)} fails to resist the ${possessive(kind.labelPlural ?? pluralize(kind.label), true)} curse.`,
+          category: 'referee',
+          tone: 'danger',
+          icon: 'dice',
+          ids: [event.target_id],
+        };
+      }
       return {
         text: `Ruling due: ${possessive(entityName(event.monster_id, ctx))} ${blow} on ${entityName(event.target_id, ctx)} carries ${prettifyId(event.effect).toLowerCase()}.`,
         category: 'referee',
@@ -2739,13 +2796,13 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       };
     case 'monster_revealed': {
       // The events before this one name the creature as it appeared, so the line names it that way first.
-      const seen = capitalizeFirst(entityName(event.monster_id, ctx));
+      const seen = entityName(event.monster_id, ctx);
       const truly = event.display_name.trim();
       return {
         text:
           truly === ''
-            ? `${seen} falls and shows its true form.`
-            : `${seen} falls and shows its true form: ${isProperLabel(truly) ? truly : withArticle(truly)}.`,
+            ? `In death, ${seen} reverts to its true form.`
+            : `In death, ${seen} reverts to its true form: ${isProperLabel(truly) ? truly : withArticle(truly)}.`,
         category: 'battle',
         tone: 'info',
         icon: 'monsters',
@@ -2754,19 +2811,25 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     }
     case 'monster_disintegrated':
       return {
-        text: `The sunlight burns ${entityName(event.monster_id, ctx)} to dust.`,
+        text: `${capitalizeFirst(entityName(event.monster_id, ctx))} crumbles to dust in the sunlight.`,
         category: 'battle',
         tone: 'good',
         icon: 'monsters',
         ids: [event.monster_id, event.group_id],
       };
     case 'joint_spell': {
-      const casters =
-        event.label !== ''
-          ? countedLabel(event.label, event.label_plural, event.caster_ids.length)
-          : groupName(event.group_id, ctx, { count: event.caster_ids.length });
+      const n = event.caster_ids.length;
+      const of = event.count ?? n;
+      const target = entityName(event.target_id, ctx);
+      const plural = event.label_plural || pluralize(event.label);
+      const text =
+        event.label === ''
+          ? `${n} monsters curse ${target} together.`
+          : n >= of
+            ? `The ${of} ${plural} curse ${target} together.`
+            : `${n} of the ${of} ${plural} curse ${target} together.`;
       return {
-        text: `${capitalizeFirst(casters)} curse ${entityName(event.target_id, ctx)} together.`,
+        text,
         category: 'battle',
         tone: 'bad',
         icon: 'spell',
@@ -2774,12 +2837,12 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       };
     }
     case 'group_morale_set': {
-      const group = groupName(event.group_id, ctx);
+      const group = possessive(groupName(event.group_id, ctx), isPluralGroup(event.group_id, ctx));
       return {
         text:
           event.score === null
-            ? `The referee clears the morale ruling for ${group}.`
-            : `The referee sets the morale of ${group} to ${event.score}.`,
+            ? `The referee clears the ruling on ${group} morale.`
+            : `The referee sets ${group} morale to ${event.score}.`,
         category: 'referee',
         tone: 'info',
         icon: 'monsters',
@@ -2788,7 +2851,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     }
     case 'dawn_dusk':
       return {
-        text: event.code === 'session.time.dawn' ? 'It is dawn.' : 'It is dusk.',
+        text: event.code === 'session.time.dawn' ? 'Dawn breaks.' : 'Dusk falls.',
         category: 'referee',
         tone: 'info',
         icon: 'clock',
@@ -3070,6 +3133,71 @@ export function describeEvents(
     const event = list[index];
     if (event === undefined || SILENT_EVENT_TYPES.has(event.event_type)) continue;
     const learned = contextAt(index);
+    // A condition that ends on a dead creature has no line: the death already said what happened (spec F-25,
+    // mmacy/bxvtt#107).
+    if (event.event_type === 'condition_removed' && event.target_dead === true) continue;
+    if (dropRedundant && event.event_type === 'condition_removed' && event.condition === 'asleep') {
+      // A member shaken awake (osrlib 2.19.0): the waking line already says the sleeper is awake (spec F-2).
+      const target = event.target_id;
+      if (list.some((other) => other.event_type === 'sleeper_woken' && other.sleeper_id === target)) continue;
+    }
+    if (
+      dropRedundant &&
+      (event.event_type === 'death' ||
+        (event.event_type === 'condition_gained' && event.condition === 'dead'))
+    ) {
+      // A monster the sunlight turns to dust dies in the same outcome; the dust line says it (spec F-6).
+      const target = event.target_id;
+      if (list.some((other) => other.event_type === 'monster_disintegrated' && other.monster_id === target))
+        continue;
+    }
+    if (dropRedundant && event.event_type === 'dawn_dusk') {
+      // The referee's dawn or dusk reads only when the players' light line for it isn't there (spec F-33, F-34).
+      const lightCode =
+        event.code === 'session.time.dawn' ? 'exploration.light.dawn' : 'exploration.light.dusk';
+      if (list.some((other) => other.event_type === 'light' && other.code === lightCode)) continue;
+    }
+    if (event.event_type === 'door') {
+      const side = doorSide(String(event.direction));
+      const later = list.slice(index + 1);
+      if (
+        dropRedundant &&
+        event.code === 'exploration.door.closed' &&
+        later.some((o) => o.event_type === 'evasion')
+      ) {
+        // The party shuts a door behind it as it flees (spec F-20).
+        lines.push({
+          ...describeEvent(event, learned, messageOption(index)),
+          text: `The party slams the door to the ${side} behind it.`,
+        });
+        continue;
+      }
+      if (
+        dropRedundant &&
+        event.code === 'exploration.door.opened' &&
+        !event.character_id &&
+        list.some((o) => o.event_type === 'pursuit')
+      ) {
+        // The monsters chasing the party open a door it shut (spec F-22).
+        lines.push({
+          ...describeEvent(event, learned, messageOption(index)),
+          text: `The monsters open the door to the ${side}.`,
+        });
+        continue;
+      }
+    }
+    if (dropRedundant && event.event_type === 'item_consumed' && event.item_id === 'iron_spikes') {
+      // An iron spike used to wedge a door reads as one line with the door (spec F-21).
+      const next = list[index + 1];
+      if (next?.event_type === 'door' && next.code === 'exploration.door.wedged') {
+        lines.push({
+          ...describeEvent(next, contextAt(index + 1), messageOption(index + 1)),
+          text: `${memberName(String(event.character_id), learned)} wedges the door to the ${doorSide(String(next.direction))} shut with an iron spike.`,
+        });
+        index += 1;
+        continue;
+      }
+    }
     if (dropRedundant && event.event_type === 'hit_points_reported') {
       const target = String(event.target_id);
       const numbers = `${String(event.current_hp)}/${String(event.max_hp)}`;

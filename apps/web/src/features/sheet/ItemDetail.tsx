@@ -106,11 +106,6 @@ export function ItemDetailBody({ entry }: { entry: InventoryEntry }) {
             This item hasn&apos;t been identified yet. Use it or consult a sage to learn what it does.
           </p>
         )}
-        {entry.stuck && (
-          <p className={styles.detailProse}>
-            This item is cursed and cannot be discarded until a remove curse spell lifts the curse.
-          </p>
-        )}
       </div>
     );
   }
