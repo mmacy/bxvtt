@@ -1,6 +1,12 @@
 /** Rest, spell preparation through the character sheet, and a generic form for any other town command. */
 import type { MemberView, PlayerView } from '@bxvtt/shared/bxapi';
-import { describeEvents, formatGameClock, restKindDescription, restKindLabel } from '@bxvtt/shared/text';
+import {
+  clockStartHour,
+  describeEvents,
+  formatGameClock,
+  restKindDescription,
+  restKindLabel,
+} from '@bxvtt/shared/text';
 import { useCallback, useMemo } from 'react';
 import {
   useCommandSchema,
@@ -36,8 +42,9 @@ const REST_PURPOSE: Record<string, string> = {
 export function describeChanges(before: PlayerView | null, after: PlayerView): string[] {
   const changes: string[] = [];
   if (before !== null && after.clock_rounds > before.clock_rounds) {
+    const startHour = clockStartHour(after.hour, after.clock_rounds);
     changes.push(
-      `Game time moved from ${formatGameClock(before.clock_rounds)} to ${formatGameClock(after.clock_rounds)}.`,
+      `Game time moved from ${formatGameClock(before.clock_rounds, { startHour })} to ${formatGameClock(after.clock_rounds, { startHour })}.`,
     );
   }
   for (const member of after.party) {

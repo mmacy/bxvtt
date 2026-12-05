@@ -143,12 +143,18 @@ export const GameEntry = FeedEntryBase.extend({
   messages: z.array(z.string()),
   /**
    * The game clock after the command, in rounds since the session began (the player view's `clock_rounds`
-   * at `revision`). Format it with `formatGameClock` from `@bxvtt/shared/text`. The server records it for
+   * at `revision`). Format it with `formatGameClock` from `@bxvtt/shared/text` and `start_hour`. The server records it for
    * every new entry. An entry written before the server recorded clocks has it only when its `revision` is
    * the game's current revision, and `null` otherwise. Optional in the type so that older fixtures still
    * compile. This server always sends it.
    */
   clock_rounds: z.number().int().nullable().optional(),
+  /**
+   * The game's start hour when the server wrote the entry (see `GameState.start_hour`), or `null` for a game from
+   * before osrlib 2.19.0. Pass it to `formatGameClock` with `clock_rounds`. An entry written before the server
+   * recorded it has none, and its clock reads the elapsed time, as it always did.
+   */
+  start_hour: z.number().int().min(0).max(23).nullable().optional(),
   /**
    * The names for the IDs in `events`, as the reader could see them when the command ran. See
    * {@link EntryNames}. The server records them for every new entry. For an entry written before it recorded

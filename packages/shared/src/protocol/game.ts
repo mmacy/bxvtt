@@ -138,6 +138,14 @@ export const GameState = z.object({
   caller_user_id: UserId.nullable(),
   referee: z.custom<RefereeState>().nullable(),
   /**
+   * The hour of the day at which the game clock read zero, worked back from the view's `hour` and `clock_rounds`
+   * with `clockStartHour` from `@bxvtt/shared/text`, or `null` when the view has no `hour` (a game from before
+   * osrlib 2.19.0). Pass it to `formatGameClock` so the clock reads the time of day. The same value goes on each
+   * feed entry and save of the game, so every clock reads the same moment the same way. Optional in the type so that
+   * older fixtures still compile. This server always sends it.
+   */
+  start_hour: z.number().int().min(0).max(23).nullable().optional(),
+  /**
    * In a referee's copy only: whether the game started on a rolled dungeon that no referee had read. A referee's
    * browser starts its referee lens off once for such a game. A player's copy never has the field.
    */

@@ -32,7 +32,7 @@ function Time({ iso }: { iso: string }) {
 function GameClock({ entry }: { entry: GameEntry }) {
   const rounds = entry.clock_rounds;
   if (rounds === null || rounds === undefined) return null;
-  const text = formatGameClock(rounds);
+  const text = formatGameClock(rounds, { startHour: entry.start_hour });
   return (
     <span className={styles.clock} title={`Game time: ${text}`}>
       <Icon name="hourglass" size={12} />

@@ -1,6 +1,6 @@
 import { formatGameClock } from '@bxvtt/shared/text';
 import { useMemo } from 'react';
-import { usePlayerView } from '@/app';
+import { useGame, usePlayerView } from '@/app';
 import { EmptyState, Parchment, SegmentedControl } from '@/ui';
 import type { ChronicleOrder } from './model/storage';
 import styles from './journal.module.css';
@@ -10,8 +10,8 @@ interface Day {
   entries: Array<{ key: string; time: string; text: string; speaker: string | null }>;
 }
 
-function splitClock(rounds: number): { day: string; time: string } {
-  const text = formatGameClock(rounds);
+function splitClock(rounds: number, startHour: number | null): { day: string; time: string } {
+  const text = formatGameClock(rounds, { startHour });
   const comma = text.indexOf(', ');
   return comma === -1 ? { day: text, time: '' } : { day: text.slice(0, comma), time: text.slice(comma + 2) };
 }
@@ -25,12 +25,13 @@ export function Chronicle({
   onOrderChange: (order: ChronicleOrder) => void;
 }) {
   const view = usePlayerView();
+  const startHour = useGame()?.start_hour ?? null;
   const days = useMemo(() => {
     const result: Day[] = [];
     const entries = (view?.journal ?? []).map((entry, index) => ({ ...entry, index }));
     if (order === 'newest') entries.reverse();
     for (const entry of entries) {
-      const { day, time } = splitClock(entry.rounds);
+      const { day, time } = splitClock(entry.rounds, startHour);
       let current = result.at(-1);
       if (current?.label !== day) {
         current = { label: day, entries: [] };
@@ -46,7 +47,7 @@ export function Chronicle({
       });
     }
     return result;
-  }, [view?.journal, order]);
+  }, [view?.journal, order, startHour]);
 
   if (view === null) {
     return (

@@ -3,6 +3,7 @@ import { directionLabel } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   canSendCommand,
+  isDaylit,
   scopedStorage,
   useAdventureDocument,
   useCombatStage,
@@ -21,10 +22,12 @@ import {
   useSendPing,
   useSendRefereeCommand,
   useShortcut,
+  usePartyDaylit,
   usePartyLight,
   useShownMode,
   useTableUser,
   useTextContext,
+  viewLevelLight,
   type FocusRequest,
   type GameCommand,
 } from '@/app';
@@ -59,10 +62,12 @@ import {
 import {
   CameraControls,
   LayerBadge,
+  LevelLightIcon,
   LevelSwitcher,
   LightIndicator,
   MinimapCard,
   ThemeSwitcher,
+  levelLightMark,
 } from './MapChrome';
 import { partyLight, shortTimeLeft } from './party';
 import { NewPinDialog, PinDetailDialog } from './PinDialogs';
@@ -194,6 +199,14 @@ export function MapStage() {
     [mapDungeon, mapLevel],
   );
   const partyShown = map?.party != null;
+  // Daylight on the level shown: no darkness outside the party's light and no light ring (the engine states the
+  // level's light and the hour, not whether the party is lit). A referee's keyed map draws as it always does.
+  const daylit =
+    view !== null &&
+    map !== null &&
+    map.layer === 'player' &&
+    isDaylit(viewLevelLight(view, map.dungeonId, map.levelNumber), view.daytime, view.effects);
+  const partyDaylit = usePartyDaylit();
   const offLevel = partyLevel !== null && viewedKey !== null && viewedKey !== partyLevel.key;
   const annotations = useMapAnnotations(levelRef);
   const pinLabels = useMemo(
@@ -483,6 +496,10 @@ export function MapStage() {
   const pinLabel = annotations.pins.find((pin) => pin.id === pinShown)?.label ?? '';
   const themeData = resolveTheme(theme);
   const levelName = (option: LevelOption) => levelLabel(option, levels, names);
+  const lightMark = (option: LevelOption) =>
+    view === null
+      ? null
+      : levelLightMark(viewLevelLight(view, option.dungeonId, option.levelNumber), view.daytime);
   const lightMenu = actions ? lightEntries(actions) : [];
   // The words come from the app layer, so the map's chip and the party panel say the same thing.
   const partyLightNow = usePartyLight();
@@ -526,6 +543,7 @@ export function MapStage() {
         followParty={follow && partyShown}
         onFollowPartyChange={setFollow}
         reducedMotion={reduceMotion}
+        daylit={daylit}
         initialView="party"
         showWandering={false}
         arrowKeys={canMove ? 'move' : 'pan'}
@@ -648,6 +666,7 @@ export function MapStage() {
               levels={levels}
               viewedKey={viewedKey}
               levelName={levelName}
+              lightMark={lightMark}
               onSelect={(option) =>
                 setViewedLevel(
                   option.partyHere
@@ -658,7 +677,10 @@ export function MapStage() {
             />
           )}
           {levels.length === 1 && levels[0] && (
-            <span className={styles.levelName}>{levelName(levels[0])}</span>
+            <span className={styles.levelChip}>
+              <span className={styles.levelName}>{levelName(levels[0])}</span>
+              <LevelLightIcon mark={lightMark(levels[0])} />
+            </span>
           )}
           <span className={styles.groupDivider} aria-hidden="true" />
           <ThemeSwitcher theme={theme} onChange={(next) => setPreference('mapTheme', next)} />
@@ -682,7 +704,8 @@ export function MapStage() {
               if (party) setNewPin({ x: party.x + 0.5, y: party.y + 0.5 });
             }}
           />
-          {partyShown && (
+          {/* On a daylit level the chip shows only a light that burns. */}
+          {partyShown && !(partyDaylit && partyLightNow.lights.length === 0) && (
             <>
               <span className={styles.groupDivider} aria-hidden="true" />
               <LightIndicator

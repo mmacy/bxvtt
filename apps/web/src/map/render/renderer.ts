@@ -61,6 +61,7 @@ import {
   type Measurement,
   type RulerMetric,
 } from '../overlays';
+import { nextNightFade, nightFadeValue, type NightFade } from '../daylight';
 import { Scene, changedCells } from '../scene';
 import { blueprint, casingColor, type MapTheme } from '../themes';
 import {
@@ -137,6 +138,12 @@ export interface RendererOptions {
   followParty: boolean;
   arrowKeys: 'pan' | 'move';
   reducedMotion: boolean;
+  /**
+   * Whether the level is lit by daylight, on a player map: no darkness outside the party's light and no light ring,
+   * so every explored cell shows at full brightness. A change on the same level crossfades over
+   * `DAYLIGHT_FADE_MS`, or at once with reduced motion. A referee map ignores it.
+   */
+  daylit: boolean;
   /** Draws area labels and the referee's markers on a referee map. */
   refereeMarkers: boolean;
   /** Draws the names of a player map's areas, which the caller passes as extras. */
@@ -177,6 +184,7 @@ const DEFAULT_OPTIONS: RendererOptions = {
   followParty: false,
   arrowKeys: 'pan',
   reducedMotion: false,
+  daylit: false,
   refereeMarkers: true,
   areaLabels: true,
   letterKeys: false,
@@ -226,6 +234,7 @@ export class MapRenderer {
   private overview: { canvas: AnyCanvas; scale: number; bounds: Bounds } | null = null;
   private grain: CanvasPattern | null = null;
   private grainTheme: MapTheme | null = null;
+  private night: NightFade | null = null;
 
   private camera: Camera = { x: 0, y: 0, zoom: 32 };
   private viewport: Viewport = { width: 0, height: 0 };
@@ -739,6 +748,19 @@ export class MapRenderer {
     return busy;
   }
 
+  /** How strongly the night drawing shows now, and whether a crossfade runs (see `nextNightFade`). */
+  private nightStrength(scene: Scene, now: number): { value: number; fading: boolean } {
+    const fade = nextNightFade(this.night, {
+      key: `${scene.map.layer}:${scene.map.key}`,
+      daylit: this.opts.daylit && scene.map.layer === 'player',
+      reducedMotion: this.opts.reducedMotion,
+      now,
+    });
+    this.night = fade;
+    const value = nightFadeValue(fade, now);
+    return { value, fading: value !== fade.to };
+  }
+
   private drawRockGrid(ctx: CanvasRenderingContext2D, view: FrameView): void {
     const grid = this.opts.theme.rock.grid;
     if (!grid || lodFor(view.zoom) === 0) return;
@@ -890,7 +912,9 @@ export class MapRenderer {
       theme.light.flicker && !this.opts.reducedMotion && pose !== null && scene.map.light !== null;
     if (flickers && !busy) busy = 'slow';
 
-    drawLight(ctx, view, theme, pose, scene.map.light, referee, now, !this.opts.reducedMotion);
+    const night = this.nightStrength(scene, now);
+    if (night.fading) busy = 'fast';
+    drawLight(ctx, view, theme, pose, scene.map.light, referee, now, !this.opts.reducedMotion, night.value);
     if (this.hover && !this.gestures.dragging) {
       drawHover(ctx, view, this.hover, scene, theme, pose, this.opts.tool === 'select');
     }

@@ -39,6 +39,7 @@ export function TownStage() {
         townDescription={view.town_description}
         adventureName={view.adventure_name}
         compact={section !== 'square'}
+        daytime={view.daytime ?? null}
       />
       <Tabs
         value={section}

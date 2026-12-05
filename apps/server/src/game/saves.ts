@@ -1,4 +1,4 @@
-import { countedGroups, joinList, nameInSentence } from '@bxvtt/shared/text';
+import { clockStartHour, countedGroups, joinList, nameInSentence } from '@bxvtt/shared/text';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { SaveInfo, SessionInfo } from '@bxvtt/shared/bxapi';
@@ -9,6 +9,7 @@ import type { Context } from '../context';
 import type { Row } from '../db';
 import { json, num, str, strOrNull } from '../db';
 import { ApiError, notFound, parseBody } from '../errors';
+import type { GameRecord } from '../tables';
 import { copySeats, snapshotSeats } from './seats';
 import type { GameService, LiveGame } from './service';
 
@@ -26,6 +27,7 @@ function toEntry(row: Row): SaveEntry {
     autosave: num(row, 'autosave') === 1,
     mode: str(row, 'mode'),
     clock: json<SaveEntry['clock']>(row, 'clock_json'),
+    start_hour: row.start_hour === null || row.start_hour === undefined ? null : num(row, 'start_hour'),
     adventure_name: str(row, 'adventure_name'),
     created_by: strOrNull(row, 'created_by'),
     created_at: str(row, 'created_at'),
@@ -109,7 +111,12 @@ export class SaveService {
    * @param tableId - The table ID.
    */
   list(tableId: string): SaveEntry[] {
-    return this.ctx.db.all('SELECT * FROM saves WHERE table_id = ? ORDER BY seq DESC', tableId).map(toEntry);
+    return this.ctx.db.all('SELECT * FROM saves WHERE table_id = ? ORDER BY seq DESC', tableId).map((row) => {
+      const entry = toEntry(row);
+      // A save from before the server recorded start hours takes the start hour of the game it belongs to.
+      if (entry.start_hour !== null) return entry;
+      return { ...entry, start_hour: this.game.startHourFor(tableId, entry.session_id) };
+    });
   }
 
   /**
@@ -156,7 +163,8 @@ export class SaveService {
     const record = current?.sessionId === live.sessionId ? current.record : null;
     this.ctx.db.run(
       `INSERT INTO saves (id, table_id, session_id, label, autosave, mode, clock_json, adventure_name, created_by,
-       created_at, seq, seats_json, started_on, started_unread) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       created_at, seq, seats_json, start_hour, started_on, started_unread)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       info.id,
       live.tableId,
       live.sessionId,
@@ -169,6 +177,7 @@ export class SaveService {
       info.created_at,
       seq,
       snapshotSeats(this.ctx.db, live.tableId, live.sessionId),
+      clockStartHour(live.view.hour, live.view.clock_rounds),
       record?.started_on ?? null,
       record?.started_unread === true ? 1 : 0,
     );
@@ -307,6 +316,11 @@ export class SaveService {
           adventure_name: session.adventure_name,
           dungeon_names: {},
         };
+      // A save of the game the table last played continues that game, so the restored session joins its sessions.
+      // For a save of another game, the server lists the sessions from the restores it has stored when it reads the
+      // restored game.
+      const savedFrom = str(save, 'session_id');
+      const earlier = previous?.record.sessions ?? this.lastRecordFor(tableId)?.sessions;
       // The save records the adventure its game started on. A save from before the server recorded it has none, and
       // the restored game then shows no stocking.
       const startedOn = strOrNull(save, 'started_on');
@@ -314,6 +328,7 @@ export class SaveService {
         adventure_id: lastRecord.adventure_id,
         adventure_name: session.adventure_name,
         dungeon_names: lastRecord.dungeon_names,
+        ...(earlier?.includes(savedFrom) === true ? { sessions: [...earlier, session.id] } : {}),
         ...(startedOn === null ? {} : { started_on: startedOn }),
         ...(num(save, 'started_unread') === 1 ? { started_unread: true } : {}),
       });
@@ -330,7 +345,7 @@ export class SaveService {
   /** The adventure facts the table last recorded, from any session, for a restore from the lobby. */
   private lastRecordFor(
     tableId: string,
-  ): { adventure_id: string | null; adventure_name: string; dungeon_names: Record<string, string> } | null {
+  ): Pick<GameRecord, 'adventure_id' | 'adventure_name' | 'dungeon_names' | 'sessions'> | null {
     const row = this.ctx.db.get(
       'SELECT game_json FROM tables WHERE id = ? AND game_json IS NOT NULL',
       tableId,

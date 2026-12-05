@@ -407,7 +407,9 @@ export function DoorRow({
         </div>
       </div>
       {now.heldUntilRound !== null && (
-        <p className={styles.secondaryLine}>Held until {formatGameClock(now.heldUntilRound)}.</p>
+        <p className={styles.secondaryLine}>
+          Held until {formatGameClock(now.heldUntilRound, { startHour: ctx.startHour })}.
+        </p>
       )}
       {gate && (
         <div className={styles.gate}>

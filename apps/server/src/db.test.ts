@@ -7,13 +7,18 @@ import { USER_COLORS } from '@bxvtt/shared/protocol';
 import { Database, SCHEMA_VERSION } from './db';
 import { standardRuleset } from './rulesets';
 
-/** Takes a new database back to layout version 10, before rolled dungeons. */
-const UNDO_VERSION_11 = `
+/** Takes a new database back to layout version 11, before rolled dungeons. */
+const UNDO_VERSION_12 = `
   ALTER TABLE adventures DROP COLUMN source;
   ALTER TABLE adventures DROP COLUMN unread;
   ALTER TABLE adventures DROP COLUMN stocking_json;
   ALTER TABLE saves DROP COLUMN started_on;
   ALTER TABLE saves DROP COLUMN started_unread;
+`;
+
+/** Takes a new database back to layout version 10, before the start hour of each save. */
+const UNDO_VERSION_11 = `${UNDO_VERSION_12}
+  ALTER TABLE saves DROP COLUMN start_hour;
 `;
 
 /** Takes a new database back to layout version 9, before the stored character of each seat. */
@@ -246,16 +251,34 @@ describe('the database layout', () => {
     db.close();
   });
 
-  it('marks the adventures of a version 10 database as uploaded and read, with no stocking', () => {
+  it('keeps the saves of a version 10 database, with no start hour', () => {
     new Database(dir).close();
     const raw = new DatabaseSync(join(dir, 'bxvtt.db'));
     raw.exec(`${UNDO_VERSION_11}
       INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
       INSERT INTO tables (id, name, invite_code, party_control, auto_resolve, autosave, created_by, created_at)
         VALUES ('tbl_1', 'T', 'code', 'caller', 1, 1, 'usr_1', 'now');
+      INSERT INTO saves (id, table_id, session_id, label, autosave, mode, clock_json, adventure_name, created_by,
+        created_at, seq) VALUES ('sav_1', 'tbl_1', 'ses_1', NULL, 0, 'town', '{"rounds":60,"turns":1,"days":0}',
+        'The Drowned Bell', 'usr_1', 'now', 1);
+      PRAGMA user_version = 10;`);
+    raw.close();
+    const db = new Database(dir);
+    expect(db.get('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION });
+    expect(db.get('SELECT id, start_hour FROM saves')).toEqual({ id: 'sav_1', start_hour: null });
+    db.close();
+  });
+
+  it('marks the adventures of a version 11 database as uploaded and read, with no stocking', () => {
+    new Database(dir).close();
+    const raw = new DatabaseSync(join(dir, 'bxvtt.db'));
+    raw.exec(`${UNDO_VERSION_12}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
+      INSERT INTO tables (id, name, invite_code, party_control, auto_resolve, autosave, created_by, created_at)
+        VALUES ('tbl_1', 'T', 'code', 'caller', 1, 1, 'usr_1', 'now');
       INSERT INTO adventures (id, table_id, info_json, uploaded_by, uploaded_at)
         VALUES ('adv_1', 'tbl_1', '{}', 'usr_1', 'now');
-      PRAGMA user_version = 10;`);
+      PRAGMA user_version = 11;`);
     raw.close();
     const db = new Database(dir);
     expect(db.get('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION });

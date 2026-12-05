@@ -5,7 +5,7 @@
 import { count, describeEvents, formatGameClock } from '@bxvtt/shared/text';
 import type { FeedEntry } from '@bxvtt/shared/protocol';
 import { useMemo, useState } from 'react';
-import { useFeed, useMember, useParty, usePlayerView, useTextContext } from '@/app';
+import { useFeed, useGame, useMember, useParty, usePlayerView, useTextContext } from '@/app';
 import { Badge, Button, EmptyState, Icon, Panel, type IconName } from '@/ui';
 import { gaps, readinessChecklist, type Suggestion } from './checklist';
 import { ExchangeButton } from './ExchangeDialog';
@@ -194,6 +194,7 @@ export function ChecklistPanel({
 /** Quests in brief and the latest journal lines. */
 export function BusinessPanel() {
   const view = usePlayerView();
+  const startHour = useGame()?.start_hour ?? null;
   const quests = view?.quests ?? [];
   const journal = view?.journal ?? [];
   const recent = journal.slice(-3).reverse();
@@ -230,7 +231,7 @@ export function BusinessPanel() {
             <ul className={styles.journal} aria-label="Recent journal entries">
               {recent.map((entry, index) => (
                 <li key={`${entry.rounds}-${index}`} className={styles.journalLine}>
-                  <span className={styles.journalTime}>{formatGameClock(entry.rounds)}</span>
+                  <span className={styles.journalTime}>{formatGameClock(entry.rounds, { startHour })}</span>
                   <span>{entry.text}</span>
                 </li>
               ))}

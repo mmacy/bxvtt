@@ -9,7 +9,7 @@ import { standardRuleset } from './rulesets';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -157,7 +157,16 @@ WHERE seats.session_id = (SELECT t.session_id FROM tables t WHERE t.id = seats.t
 `;
 
 /**
- * What layout version 11 added for a dungeon a referee rolls with bxapi's generator:
+ * What layout version 11 added: `saves.start_hour`, the hour of the day at which the game's clock read zero when the
+ * save was made, so the save's time reads as the clock did. A save made before version 11 has `NULL`, and its time
+ * reads as the elapsed time, as it always did.
+ */
+const SAVE_START_HOUR = `
+ALTER TABLE saves ADD COLUMN start_hour INTEGER;
+`;
+
+/**
+ * What layout version 12 added for a dungeon a referee rolls with bxapi's generator:
  *
  * - `adventures.source` is `uploaded` for a document a referee uploaded and `rolled` for a rolled dungeon.
  * - `adventures.unread` is 1 for a rolled dungeon that no referee has read, until a referee reads its stocking or a
@@ -166,7 +175,7 @@ WHERE seats.session_id = (SELECT t.session_id FROM tables t WHERE t.id = seats.t
  *   It goes with the adventure's row, so deleting the adventure or the table deletes it.
  * - `saves.started_on` is the ID from the table's adventure list that the saved game started on, and
  *   `saves.started_unread` is 1 when that game started on an unread dungeon, so a restore shows that adventure's
- *   stocking and starts the referees' lens off. A save made before version 11 has neither, and its restored game shows
+ *   stocking and starts the referees' lens off. A save made before version 12 has neither, and its restored game shows
  *   no stocking.
  */
 const ROLLED_DUNGEONS = `
@@ -193,7 +202,8 @@ const MIGRATIONS: Record<number, string> = {
   8: VERSION_8,
   9: PREVIOUS_DECLARATIONS,
   10: SEAT_CHARACTERS,
-  11: ROLLED_DUNGEONS,
+  11: SAVE_START_HOUR,
+  12: ROLLED_DUNGEONS,
 };
 
 const SCHEMA = `
@@ -338,7 +348,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${ROLLED_DUNGEONS}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

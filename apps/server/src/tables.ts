@@ -44,6 +44,17 @@ export interface GameRecord {
   /** Whether bxapi answered that it no longer has the session. Absent in records from before the server noted it. */
   missing?: boolean;
   /**
+   * The hour of the day at which the game's clock read zero, which the server records when it reads the game. Absent
+   * when the view states no hour, and in records from before the server recorded it.
+   */
+  start_hour?: number;
+  /**
+   * The bxapi sessions of this game: the current one and those it was restored from, linked by the saves that
+   * restored them. They share one adventure, so they share its start hour. Absent in records from before the server
+   * recorded it, and the server then fills it from the restores it has stored.
+   */
+  sessions?: string[];
+  /**
    * The ID from the table's adventure list that the game was started on, carried through a save and a restore. It
    * picks the stocking the game shows. Absent for a restored game whose save didn't record it, which then shows no
    * stocking, and in records from before the server recorded it.

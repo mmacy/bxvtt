@@ -179,14 +179,29 @@ export interface GameClockProps {
   turn?: number;
   /** Rounds of 10 seconds in the current battle. */
   round?: number;
+  /**
+   * Whether it is day: `true` shows a sun named Day, `false` a moon named Night, and `null` or absent the
+   * hourglass, for a game whose engine states no time of day. The sun and the moon stay on a phone, where they are
+   * the one signal of day and night; the hourglass doesn't.
+   */
+  daytime?: boolean | null;
   className?: string;
 }
 
 /** Game time as a clock reading, in turns, and, during battle, in rounds. */
-export function GameClock({ time, turn, round, className }: GameClockProps) {
+export function GameClock({ time, turn, round, daytime = null, className }: GameClockProps) {
   return (
     <span className={cx(styles.clock, className)}>
-      <Icon name="hourglass" size={14} className={styles.clockIcon} />
+      {daytime === null ? (
+        <Icon name="hourglass" size={14} className={styles.clockIcon} />
+      ) : (
+        <Icon
+          name={daytime ? 'sun' : 'moon'}
+          size={14}
+          label={daytime ? 'Day' : 'Night'}
+          className={styles.clockDayIcon}
+        />
+      )}
       {time !== undefined && (
         <span className={styles.clockPart}>
           <span className={styles.clockValue}>{time}</span>

@@ -29,6 +29,8 @@ export type MenuEntry =
       label: string;
       checked: boolean;
       onCheckedChange: (checked: boolean) => void;
+      /** An icon after the label that states something about the choice, with its accessible name. */
+      after?: { icon: IconName; label: string };
       disabled?: boolean;
       /** Why the item can't be changed, shown under its label while `disabled` is true. Its check mark stays. */
       disabledReason?: string | null;
@@ -222,6 +224,7 @@ function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
               </parts.ItemIndicator>
             </span>
             <span className={styles.itemLabel}>{entry.label}</span>
+            {entry.after && <Icon name={entry.after.icon} size={14} label={entry.after.label} />}
           </parts.CheckboxItem>
         );
       case 'submenu':
