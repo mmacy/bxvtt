@@ -56,10 +56,13 @@ export function Popover({
   className,
 }: PopoverProps) {
   const titleId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const named = title ? { 'aria-labelledby': titleId } : label ? { 'aria-label': label } : {};
   return (
     <PopoverPrimitive.Root open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange}>
-      <PopoverPrimitive.Trigger asChild>{trigger}</PopoverPrimitive.Trigger>
+      <PopoverPrimitive.Trigger ref={triggerRef} asChild>
+        {trigger}
+      </PopoverPrimitive.Trigger>
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Content
           side={side}
@@ -68,6 +71,9 @@ export function Popover({
           collisionPadding={8}
           className={cx(styles.popover, className)}
           style={width ? { width } : undefined}
+          // Escape puts focus on the trigger before the content unmounts, so focus never falls to the page between
+          // the two, as it could while a busy page delays the unmount.
+          onEscapeKeyDown={() => triggerRef.current?.focus()}
           {...named}
         >
           {title && (

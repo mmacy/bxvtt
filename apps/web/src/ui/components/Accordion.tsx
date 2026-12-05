@@ -15,6 +15,8 @@ export interface AccordionItem {
 
 interface AccordionBaseProps {
   items: AccordionItem[];
+  /** `compact` sets each header in the interface font at body size, for an accordion inside a banner or a form. */
+  size?: 'md' | 'compact';
   className?: string;
 }
 
@@ -31,7 +33,8 @@ export type AccordionProps = AccordionBaseProps &
 
 /** Stacked sections that expand in place, such as spell levels or equipment categories. */
 export function Accordion(props: AccordionProps) {
-  const { items, className } = props;
+  const { items, size = 'md', className } = props;
+  const rootClass = cx(styles.root, size === 'compact' && styles.compact, className);
   const children = items.map((item) => (
     <AccordionPrimitive.Item
       key={item.value}
@@ -58,7 +61,7 @@ export function Accordion(props: AccordionProps) {
         value={props.value}
         defaultValue={props.defaultValue}
         onValueChange={props.onValueChange}
-        className={cx(styles.root, className)}
+        className={rootClass}
       >
         {children}
       </AccordionPrimitive.Root>
@@ -71,7 +74,7 @@ export function Accordion(props: AccordionProps) {
       value={props.value}
       defaultValue={props.defaultValue}
       onValueChange={props.onValueChange}
-      className={cx(styles.root, className)}
+      className={rootClass}
     >
       {children}
     </AccordionPrimitive.Root>

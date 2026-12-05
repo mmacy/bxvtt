@@ -980,6 +980,7 @@ export function RangeTrack({
                   size={TOKEN}
                   selected={selected === member.id}
                   decorative
+                  className={styles.memberToken}
                 />
                 <span className={styles.memberHp} aria-hidden="true">
                   <span

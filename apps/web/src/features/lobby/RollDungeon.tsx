@@ -246,7 +246,7 @@ function scrollerOf(element: HTMLElement | null): HTMLElement | null {
 /** Which tab shows below the phone width. */
 type StockingTab = 'map' | 'rooms';
 
-/** The chosen room, the room under the pointer, and the tab, which last for one roll and one level. */
+/** The chosen room and the room under the pointer, which last for one roll and one level. */
 interface LinkState {
   rolled: RolledDungeon;
   level: number;
@@ -254,14 +254,13 @@ interface LinkState {
   /** Raised on each choice, so choosing the same room again centres on it again. */
   count: number;
   hovered: string | null;
-  tab: StockingTab;
 }
 
 /**
  * The stocking of a rolled dungeon: its setting, a level switcher, the counts of the shown level's rooms, a map of
  * the level, and a table of its rooms. Choosing a room in the table centres the map on it, and pointing at a room on
  * the map marks its row. The map sits beside the table on a wide screen and above it on a narrow one, and on a phone
- * the map and the rooms are two tabs, which open on the rooms.
+ * the map and the rooms are two tabs, which open on the rooms and keep the referee's tab from level to level.
  */
 export function StockingView({ rolled, levelIndex, onLevelChange }: StockingViewProps) {
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
@@ -275,6 +274,11 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
     [rolled, levelNumber],
   );
   const [state, setState] = useState<LinkState | null>(null);
+  const [tabState, setTabState] = useState<{ rolled: RolledDungeon; tab: StockingTab } | null>(null);
+  const tab: StockingTab = tabState !== null && tabState.rolled === rolled ? tabState.tab : 'rooms';
+  const setTab = (next: StockingTab) => setTabState({ rolled, tab: next });
+  // Set when the referee chooses a room on a phone, so the map takes focus once it shows.
+  const focusMap = useRef(false);
   const roomsRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<LevelViewHandle>(null);
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
@@ -291,9 +295,8 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
   const current: LinkState =
     state !== null && state.rolled === rolled && state.level === levelNumber
       ? state
-      : { rolled, level: levelNumber ?? 0, chosen: null, count: 0, hovered: null, tab: 'rooms' };
+      : { rolled, level: levelNumber ?? 0, chosen: null, count: 0, hovered: null };
   const hovered = current.hovered;
-  const tab = current.tab;
 
   // Back on the rooms tab, the rooms are where the referee left them. The tab takes focus as it opens, which can
   // scroll the dialog's body to it, so the position is set again on the next frame.
@@ -308,6 +311,13 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
     return () => cancelAnimationFrame(frame);
   }, [phone, tab]);
 
+  // A room chosen on a phone opens the map tab, and the map takes focus, so its arrow keys pan around the room.
+  useEffect(() => {
+    if (!focusMap.current || tab !== 'map' || namesHeight === null) return;
+    focusMap.current = false;
+    viewRef.current?.focus();
+  }, [tab, namesHeight, current.count]);
+
   // Pointing at a room on the map brings its row into view. On a phone the rooms are on the other tab.
   useEffect(() => {
     if (hovered === null || phone) return;
@@ -318,7 +328,7 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
   if (level === undefined) return null;
   /** Keeps the rooms' scroll position before the phone's map tab replaces them. */
   const leaveRooms = () => {
-    if (phone && current.tab === 'rooms') roomsScroll.current = scrollerOf(roomsRef.current)?.scrollTop ?? 0;
+    if (phone && tab === 'rooms') roomsScroll.current = scrollerOf(roomsRef.current)?.scrollTop ?? 0;
   };
   const link: RoomLink | null =
     map === null
@@ -328,7 +338,9 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
           hovered: current.hovered,
           choose: (areaId) => {
             leaveRooms();
-            setState({ ...current, chosen: areaId, count: current.count + 1, tab: 'map' });
+            focusMap.current = phone;
+            setState({ ...current, chosen: areaId, count: current.count + 1 });
+            setTab('map');
           },
         };
 
@@ -410,10 +422,10 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
         rooms
       ) : phone ? (
         <Tabs
-          value={current.tab}
+          value={tab}
           onValueChange={(next) => {
             if (next === 'map') leaveRooms();
-            setState({ ...current, tab: next === 'map' ? 'map' : 'rooms' });
+            setTab(next === 'map' ? 'map' : 'rooms');
           }}
         >
           <TabsList stretch>
@@ -466,6 +478,9 @@ type Busy = 'roll' | 'unread' | 'again' | 'add' | null;
  */
 export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: RollDungeonDialogProps) {
   const [values, setValues] = useState<RollValues>(START);
+  // The values as the last change left them, before React renders it. Enter in the level field commits the typed
+  // level and rolls in one keystroke, so the roll reads them from here.
+  const latest = useRef<RollValues>(START);
   const [rolled, setRolled] = useState<RolledDungeon | null>(null);
   const [levelIndex, setLevelIndex] = useState(0);
   const [busy, setBusy] = useState<Busy>(null);
@@ -474,6 +489,9 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
   const townRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLSpanElement>(null);
   const stepRef = useRef<HTMLDivElement>(null);
+  const sizeRef = useRef<HTMLFieldSetElement>(null);
+  // The button whose request bxapi refused, which takes focus back once the request settles.
+  const refocus = useRef<HTMLElement | null>(null);
   const design = useRulesEntry<DungeonDesignTables>(open ? 'tables/dungeon-design' : null);
 
   // The stocking step takes focus on its title, and each new roll starts at the top.
@@ -483,10 +501,28 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
     stepRef.current?.parentElement?.scrollTo({ top: 0 });
   }, [rolled]);
 
+  // Show more unmounts its own link, so focus moves to the first field it shows.
+  const more = values.more;
+  useEffect(() => {
+    if (more) sizeRef.current?.querySelector<HTMLElement>('[data-state="on"]')?.focus();
+  }, [more]);
+
+  // After a refusal, focus goes back to the button that was pressed, which the request had disabled, when it fell
+  // to the page or the dialog. Focus the referee moved elsewhere meanwhile stays where they put it.
+  useEffect(() => {
+    const target = refocus.current;
+    if (busy !== null || target === null) return;
+    refocus.current = null;
+    const active = document.activeElement;
+    if (active === null || active === document.body || active.getAttribute('role') === 'dialog')
+      target.focus();
+  }, [busy]);
+
   /** Closes or opens the dialog. Closing forgets the form and drops any request still on its way. */
   const changeOpen = (next: boolean) => {
     if (!next) {
       attempt.current += 1;
+      latest.current = START;
       setValues(START);
       setRolled(null);
       setLevelIndex(0);
@@ -496,16 +532,21 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
     onOpenChange(next);
   };
 
-  const set = <K extends keyof RollValues>(key: K, value: RollValues[K]) =>
-    setValues((current) => ({ ...current, [key]: value }));
+  const set = <K extends keyof RollValues>(key: K, value: RollValues[K]) => {
+    latest.current = { ...latest.current, [key]: value };
+    setValues(latest.current);
+  };
   const townMissing = values.town.trim() === '';
-  const body = () => ({
-    name: values.name.trim(),
-    town: values.town.trim(),
-    size: values.size,
-    top_level: values.level,
-    setting: values.setting === ROLL_SETTING ? null : values.setting,
-  });
+  const body = () => {
+    const current = latest.current;
+    return {
+      name: current.name.trim(),
+      town: current.town.trim(),
+      size: current.size,
+      top_level: current.level,
+      setting: current.setting === ROLL_SETTING ? null : current.setting,
+    };
+  };
 
   /** Runs one request, unless the dialog closed or another request started meanwhile. */
   const attemptRequest = async <T,>(
@@ -514,13 +555,17 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
   ): Promise<T | null> => {
     attempt.current += 1;
     const mine = attempt.current;
+    const pressed = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setBusy(kind);
     setProblem(null);
     try {
       const value = await request();
       return attempt.current === mine ? value : null;
     } catch (error) {
-      if (attempt.current === mine) setProblem(describeProblem(error));
+      if (attempt.current === mine) {
+        setProblem(describeProblem(error));
+        if (pressed?.tagName === 'BUTTON') refocus.current = pressed;
+      }
       return null;
     } finally {
       if (attempt.current === mine) setBusy(null);
@@ -556,7 +601,7 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
   const onEnter = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
     event.preventDefault();
-    if (!townMissing && busy === null) void roll('roll');
+    if (latest.current.town.trim() !== '' && busy === null) void roll('roll');
   };
 
   const working = busy !== null;
@@ -650,7 +695,7 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
       </Field>
       {values.more ? (
         <>
-          <fieldset className={styles.fieldset}>
+          <fieldset ref={sizeRef} className={styles.fieldset}>
             <legend className={styles.legend}>Size</legend>
             <SegmentedControl
               aria-label="Size"
@@ -664,12 +709,20 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
             <SizeDescription text={SIZE_DESCRIPTIONS[values.size]} />
           </fieldset>
           <Field label="Dungeon level" hint="The level the party enters first.">
-            <NumberInput
-              value={values.level}
-              min={1}
-              max={100}
-              onChange={(value) => set('level', value === null ? 1 : Math.min(100, Math.max(1, value)))}
-            />
+            {/* Enter in the field rolls, as Enter in Town does. The field commits the typed level first. */}
+            <div
+              onKeyDown={(event) => {
+                // Only Enter in the field itself, not on its step buttons.
+                if (event.target instanceof HTMLInputElement) onEnter(event);
+              }}
+            >
+              <NumberInput
+                value={values.level}
+                min={1}
+                max={100}
+                onChange={(value) => set('level', value === null ? 1 : Math.min(100, Math.max(1, value)))}
+              />
+            </div>
           </Field>
           <Field label="Setting">
             <Select

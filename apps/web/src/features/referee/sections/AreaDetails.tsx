@@ -22,6 +22,7 @@ import {
   breakpoints,
   Button,
   Checkbox,
+  cx,
   Icon,
   Parchment,
   SectionLabel,
@@ -499,12 +500,14 @@ export function AreaDetails({
       {stocked &&
         stockingBadges &&
         (stocked.contents === 'special' || stocked.contents === 'lair' || stocked.hidden) && (
-          <div className={styles.metaRow}>
+          <div className={cx(styles.metaRow, styles.metaRowStart)}>
             <StockingBadges room={stocked} />
           </div>
         )}
       {stocked?.contents === 'special' && <p className={styles.secondaryLine}>You describe this room.</p>}
-      {!hideDescription && <p className={styles.description}>{area.description}</p>}
+      {!hideDescription && area.description.trim() !== '' && (
+        <p className={styles.description}>{area.description}</p>
+      )}
 
       {encounter && (
         <section className={styles.block} aria-label="Monsters">

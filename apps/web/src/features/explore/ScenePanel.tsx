@@ -506,10 +506,13 @@ export function ScenePanel() {
       </div>
       {open && (
         <div id={bodyId} className={styles.sceneBody}>
+          {/* A rolled room can have no description, and then no block shows. */}
           {area ? (
-            <Parchment variant="note" className={styles.sceneParchment}>
-              <p className={styles.sceneDescription}>{area.description}</p>
-            </Parchment>
+            area.description.trim() !== '' && (
+              <Parchment variant="note" className={styles.sceneParchment}>
+                <p className={styles.sceneDescription}>{area.description}</p>
+              </Parchment>
+            )
           ) : (
             <p className={styles.sceneCorridor}>You are in an unnamed passage between rooms.</p>
           )}

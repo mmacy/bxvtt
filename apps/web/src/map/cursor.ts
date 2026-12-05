@@ -3,7 +3,7 @@
  * place, so the keyboard can do what a click does. This module holds the pure parts: moving the cursor, finding
  * its target, and the sentence a screen reader hears, which names what lies on the cell in the hover tooltip's words.
  */
-import { describeTarget, doorSummary, type TargetDescription } from './describe';
+import { describeTarget, doorSummary, type DescribeOptions, type TargetDescription } from './describe';
 import { DIRECTIONS, cellKey, directionBetween, step, type Direction } from './geometry';
 import type { CellTarget, EdgeTarget } from './hit';
 import type { MapParty, MapEdge } from './model';
@@ -140,15 +140,15 @@ function spoken(description: TargetDescription): string {
  * What lies on a cell, in the words of the hover tooltip for each thing: the treasure, dropped goods, and other
  * features, then the stairs, trapdoor, or chute. An empty string when the cell holds none of them.
  */
-export function cellContents(scene: Scene, x: number, y: number): string {
+export function cellContents(scene: Scene, x: number, y: number, options: DescribeOptions = {}): string {
   const key = cellKey(x, y);
   const descriptions = [
     ...(scene.featuresByCell.get(key) ?? []).map((feature) =>
-      describeTarget({ kind: 'feature', feature }, scene.map),
+      describeTarget({ kind: 'feature', feature }, scene.map, options),
     ),
     ...(scene.transitionsByCell.get(key) ?? [])
       .filter((transition) => transition.kind !== 'passage')
-      .map((transition) => describeTarget({ kind: 'transition', transition }, scene.map)),
+      .map((transition) => describeTarget({ kind: 'transition', transition }, scene.map, options)),
   ];
   return descriptions.flatMap((description) => (description ? [spoken(description)] : [])).join(' ');
 }
@@ -164,9 +164,10 @@ export function describeCursor(
   cursor: KeyboardCursor,
   tool: CursorTool,
   measurement: Measurement | null = null,
+  options: DescribeOptions = {},
 ): string {
   const party = scene.map.party;
-  const contents = cellContents(scene, cursor.x, cursor.y);
+  const contents = cellContents(scene, cursor.x, cursor.y, options);
   const where = `${placePhrase(scene, cursor.x, cursor.y)}, ${positionPhrase(cursor.x, cursor.y, party)}.${contents ? ` ${contents}` : ''}`;
   switch (tool) {
     case 'pick-cell':

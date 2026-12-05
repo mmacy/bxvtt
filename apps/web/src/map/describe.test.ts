@@ -55,6 +55,29 @@ describe('the feature tooltip', () => {
     });
   });
 
+  it("calls a hidden trap a trap before play, and keeps its trigger and effect, while play says it isn't found", () => {
+    const area = refereeMap.areas[0];
+    if (!area) throw new Error('The fixture has no area.');
+    const trap = { state: 'hidden' as const, trigger: 'enter' as const, summary: '1d6 damage' };
+    const map = { ...refereeMap, areas: [{ ...area, trap }, ...refereeMap.areas.slice(1)] };
+    const cell = area.cells[0];
+    if (!cell) throw new Error('The area has no cell.');
+    const [x, y] = cell;
+    const target = {
+      kind: 'cell' as const,
+      x,
+      y,
+      known: true,
+      floor: true,
+      areaId: area.id,
+      direction: null,
+    };
+    const lines = (beforePlay: boolean) => describeTarget(target, map, { beforePlay })?.lines ?? [];
+    expect(lines(true)).toEqual(expect.arrayContaining(['Trap', 'Springs on entry', '1d6 damage']));
+    expect(lines(true)).not.toContain('Trap, not yet found');
+    expect(lines(false)).toContain('Trap, not yet found');
+  });
+
   it('leaves out an empty referee notes line', () => {
     expect(refereeNotesLine('')).toBeNull();
     expect(refereeNotesLine('  ')).toBeNull();

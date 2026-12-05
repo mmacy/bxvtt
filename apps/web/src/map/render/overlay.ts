@@ -219,8 +219,9 @@ function layoutLabels(
     const spots = scene.labelSpots.get(area.id) ?? [];
     const best = spots[0] ?? { x: area.anchor.x, y: area.anchor.y, width: 1, inside: 1, twoLines: false };
     const weight = numbered ? 600 : 650;
+    // A rolled room's name is its key number, so a numbered label that already shows it draws no name.
     const name =
-      area.name && (!numbered || showNames)
+      area.name && (!numbered || showNames) && !(numbered && area.name === area.label)
         ? fitAreaName(ctx, view, theme, area, best, namePx, weight)
         : null;
     let width = numbered ? numberPx : 0;

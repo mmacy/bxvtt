@@ -54,7 +54,7 @@ export const CONTENTS_LABEL: Record<StockingContents, string> = {
 export const CONTENTS_TONE: Record<StockingContents, BadgeTone> = {
   empty: 'neutral',
   monster: 'danger',
-  special: 'referee',
+  special: 'info',
   trap: 'warning',
   lair: 'danger',
 };

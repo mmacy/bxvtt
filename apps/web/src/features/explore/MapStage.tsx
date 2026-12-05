@@ -45,6 +45,8 @@ import {
 } from '@/map';
 import { Button, Icon, IconButton, cx, useMediaQuery, type MenuEntry } from '@/ui';
 import { lightEntries } from './actions';
+import { useShownClock } from '../table/clock';
+import { Darkness } from './Darkness';
 import { mapMenuEntries } from './contextMenu';
 import { messageDuration, useMapFeedback } from './feedback';
 import { levelLabel, useActionContext, useDungeonNames, useLoreTracker, useSessionDoors } from './hooks';
@@ -201,12 +203,19 @@ export function MapStage() {
   const partyShown = map?.party != null;
   // Daylight on the level shown: no darkness outside the party's light and no light ring (the engine states the
   // level's light and the hour, not whether the party is lit). A referee's keyed map draws as it always does.
+  // During a battle's playback, day or night is the moment the board shows, so the map never runs ahead of it.
+  const shownDaytime = useShownClock()?.daytime;
   const daylit =
     view !== null &&
     map !== null &&
     map.layer === 'player' &&
-    isDaylit(viewLevelLight(view, map.dungeonId, map.levelNumber), view.daytime, view.effects);
-  const partyDaylit = usePartyDaylit();
+    isDaylit(
+      viewLevelLight(view, map.dungeonId, map.levelNumber),
+      shownDaytime ?? view.daytime,
+      view.effects,
+    );
+  // The light chip follows the moment a battle's playback shows, as the darkness and the top bar do.
+  const partyDaylit = usePartyDaylit(shownDaytime);
   const offLevel = partyLevel !== null && viewedKey !== null && viewedKey !== partyLevel.key;
   const annotations = useMapAnnotations(levelRef);
   const pinLabels = useMemo(
@@ -479,7 +488,8 @@ export function MapStage() {
   };
   // Light and darkness on the party's level.
   const light = useMemo(() => (view ? partyLight(view) : { lights: [], darkness: false }), [view]);
-  const dark = partyShown && map?.layer === 'player' && (light.lights.length === 0 || light.darkness);
+  // The dark closes in around the party on the player's map unless daylight lights the level.
+  const dark = !daylit && (light.lights.length === 0 || light.darkness);
 
   // Feedback beside the party.
   const message = useMapFeedback((s) => s.message);
@@ -499,7 +509,10 @@ export function MapStage() {
   const lightMark = (option: LevelOption) =>
     view === null
       ? null
-      : levelLightMark(viewLevelLight(view, option.dungeonId, option.levelNumber), view.daytime);
+      : levelLightMark(
+          viewLevelLight(view, option.dungeonId, option.levelNumber),
+          shownDaytime ?? view.daytime,
+        );
   const lightMenu = actions ? lightEntries(actions) : [];
   // The words come from the app layer, so the map's chip and the party panel say the same thing.
   const partyLightNow = usePartyLight();
@@ -619,7 +632,7 @@ export function MapStage() {
       />
 
       <Projected map={mapRef}>
-        {dark && party && <div className={styles.darkness} data-wx={party.x + 0.5} data-wy={party.y + 0.5} />}
+        {partyShown && map?.layer === 'player' && party && <Darkness dark={dark} x={party.x} y={party.y} />}
         {party && bump && (
           <div key={bump.id} className={styles.bumpAnchor} data-wx={party.x + 0.5} data-wy={party.y + 0.5}>
             <span className={cx(styles.bumpRing, styles[`bumpRing-${bump.direction}`])} />

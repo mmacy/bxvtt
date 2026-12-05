@@ -12,6 +12,15 @@
   bottom: calc(var(--actionbar-height) + var(--space-3));
 }
 
+/* On a phone a centred dialog fills the height of the screen, so toasts move to the top, clear of its footer and its
+   buttons. */
+@media (max-width: 639px) {
+  :global(:root:has([data-centred-dialog])) .viewport {
+    top: var(--space-4);
+    bottom: auto;
+  }
+}
+
 .list {
   display: flex;
   flex-direction: column;
