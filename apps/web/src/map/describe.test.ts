@@ -62,7 +62,16 @@ describe('the feature tooltip', () => {
     const map = { ...refereeMap, areas: [{ ...area, trap }, ...refereeMap.areas.slice(1)] };
     const cell = area.cells[0];
     if (!cell) throw new Error('The area has no cell.');
-    const target = { kind: 'cell' as const, x: cell.x, y: cell.y, areaId: area.id };
+    const [x, y] = cell;
+    const target = {
+      kind: 'cell' as const,
+      x,
+      y,
+      known: true,
+      floor: true,
+      areaId: area.id,
+      direction: null,
+    };
     const lines = (beforePlay: boolean) => describeTarget(target, map, { beforePlay })?.lines ?? [];
     expect(lines(true)).toEqual(expect.arrayContaining(['Trap', 'Springs on entry', '1d6 damage']));
     expect(lines(true)).not.toContain('Trap, not yet found');
