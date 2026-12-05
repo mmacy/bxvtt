@@ -301,10 +301,11 @@ const BASE = {
   },
 };
 
-// `changes` overrides statistics of the copy, such as a lighter armour class.
+// `changes` overrides statistics of the copy, such as a lighter armour class. `appears_as` is the id of the template
+// that the players see the monster as until it dies.
 export function named(
   baseId,
-  { id, name, display_name, display_name_plural, family_id, intro, changes = {} },
+  { id, name, display_name, display_name_plural, family_id, appears_as, intro, changes = {} },
 ) {
   const base = structuredClone(BASE[baseId]);
   return {
@@ -315,6 +316,7 @@ export function named(
     display_name,
     display_name_plural,
     family_id,
+    ...(appears_as === undefined ? {} : { appears_as }),
     intro: intro ?? base.intro,
     page: '',
   };

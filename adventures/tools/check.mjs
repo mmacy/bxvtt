@@ -6,7 +6,8 @@
 //   --minutes   stop the run, after it deletes what it created, when it takes longer (default none, or CHECK_MINUTES).
 //
 // For each document, the tool:
-//   1. validates it with POST /v1/adventures/validate,
+//   1. validates it with POST /v1/adventures/validate, and fails on each field that the adventure model doesn't
+//      define, which bxapi ignores in play,
 //   2. draws each level as text,
 //   3. walks the map from the entrance through open edges, doors, stairs, trapdoors, passages, and
 //      trap chutes, and reports any area it can't reach or any transition that lands on rock,
@@ -823,6 +824,19 @@ async function playQuest(session, quest) {
 
 const created = { sessions: [], adventures: [] };
 
+// bxapi loads a field that its models don't define without an error and ignores it in play, so a misspelling does
+// nothing. Print where each one is, and fail, so the author fixes the document before anyone uploads it. The list
+// holds at most 100 entries, and the count is the total.
+function reportUnknownFields({ unknown_fields: fields = [], unknown_field_count: count = 0 }) {
+  if (count === 0) {
+    report.pass('no unknown fields');
+    return;
+  }
+  report.fail(`${count} unknown ${count === 1 ? 'field' : 'fields'}, which bxapi ignores in play:`);
+  for (const { location, model } of fields) output(`          ${location} (${model})`);
+  if (count > fields.length) output(`          and ${count - fields.length} more`);
+}
+
 async function checkFile(name, document) {
   seenNotes.clear();
   output(`\n#### ${name}`);
@@ -830,6 +844,7 @@ async function checkFile(name, document) {
 
   report.section('Validation');
   const validation = await mustRequest('POST', '/v1/adventures/validate', document, 200);
+  reportUnknownFields(validation);
   if (!validation.valid) {
     report.fail(`bxapi refused the document: ${validation.code}: ${validation.detail}`);
     return;
