@@ -884,9 +884,10 @@
   border-radius: var(--radius-md);
 }
 
-/* On a phone the box takes its content's height and scrolls with the panel, so no row is clipped (R-5, R-6). */
+/* On a phone the encounter panel's box (a details element) takes its content's height and scrolls with the panel,
+   so no row is clipped (R-5, R-6). The battle board's box keeps its own layout. */
 @media (max-width: 639px) {
-  .refereeBlock {
+  details.refereeBlock {
     flex: none;
     overflow-y: visible;
   }
