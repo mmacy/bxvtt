@@ -246,7 +246,7 @@ function scrollerOf(element: HTMLElement | null): HTMLElement | null {
 /** Which tab shows below the phone width. */
 type StockingTab = 'map' | 'rooms';
 
-/** The chosen room, the room under the pointer, and the tab, which last for one roll and one level. */
+/** The chosen room and the room under the pointer, which last for one roll and one level. */
 interface LinkState {
   rolled: RolledDungeon;
   level: number;
@@ -254,14 +254,13 @@ interface LinkState {
   /** Raised on each choice, so choosing the same room again centres on it again. */
   count: number;
   hovered: string | null;
-  tab: StockingTab;
 }
 
 /**
  * The stocking of a rolled dungeon: its setting, a level switcher, the counts of the shown level's rooms, a map of
  * the level, and a table of its rooms. Choosing a room in the table centres the map on it, and pointing at a room on
  * the map marks its row. The map sits beside the table on a wide screen and above it on a narrow one, and on a phone
- * the map and the rooms are two tabs, which open on the rooms.
+ * the map and the rooms are two tabs, which open on the rooms and keep the referee's tab from level to level.
  */
 export function StockingView({ rolled, levelIndex, onLevelChange }: StockingViewProps) {
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
@@ -275,6 +274,11 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
     [rolled, levelNumber],
   );
   const [state, setState] = useState<LinkState | null>(null);
+  const [tabState, setTabState] = useState<{ rolled: RolledDungeon; tab: StockingTab } | null>(null);
+  const tab: StockingTab = tabState !== null && tabState.rolled === rolled ? tabState.tab : 'rooms';
+  const setTab = (next: StockingTab) => setTabState({ rolled, tab: next });
+  // Set when the referee chooses a room on a phone, so the map takes focus once it shows.
+  const focusMap = useRef(false);
   const roomsRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<LevelViewHandle>(null);
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
@@ -291,9 +295,8 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
   const current: LinkState =
     state !== null && state.rolled === rolled && state.level === levelNumber
       ? state
-      : { rolled, level: levelNumber ?? 0, chosen: null, count: 0, hovered: null, tab: 'rooms' };
+      : { rolled, level: levelNumber ?? 0, chosen: null, count: 0, hovered: null };
   const hovered = current.hovered;
-  const tab = current.tab;
 
   // Back on the rooms tab, the rooms are where the referee left them. The tab takes focus as it opens, which can
   // scroll the dialog's body to it, so the position is set again on the next frame.
@@ -308,6 +311,13 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
     return () => cancelAnimationFrame(frame);
   }, [phone, tab]);
 
+  // A room chosen on a phone opens the map tab, and the map takes focus, so its arrow keys pan around the room.
+  useEffect(() => {
+    if (!focusMap.current || tab !== 'map' || namesHeight === null) return;
+    focusMap.current = false;
+    viewRef.current?.focus();
+  }, [tab, namesHeight, current.count]);
+
   // Pointing at a room on the map brings its row into view. On a phone the rooms are on the other tab.
   useEffect(() => {
     if (hovered === null || phone) return;
@@ -318,7 +328,7 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
   if (level === undefined) return null;
   /** Keeps the rooms' scroll position before the phone's map tab replaces them. */
   const leaveRooms = () => {
-    if (phone && current.tab === 'rooms') roomsScroll.current = scrollerOf(roomsRef.current)?.scrollTop ?? 0;
+    if (phone && tab === 'rooms') roomsScroll.current = scrollerOf(roomsRef.current)?.scrollTop ?? 0;
   };
   const link: RoomLink | null =
     map === null
@@ -328,7 +338,9 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
           hovered: current.hovered,
           choose: (areaId) => {
             leaveRooms();
-            setState({ ...current, chosen: areaId, count: current.count + 1, tab: 'map' });
+            focusMap.current = phone;
+            setState({ ...current, chosen: areaId, count: current.count + 1 });
+            setTab('map');
           },
         };
 
@@ -410,10 +422,10 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
         rooms
       ) : phone ? (
         <Tabs
-          value={current.tab}
+          value={tab}
           onValueChange={(next) => {
             if (next === 'map') leaveRooms();
-            setState({ ...current, tab: next === 'map' ? 'map' : 'rooms' });
+            setTab(next === 'map' ? 'map' : 'rooms');
           }}
         >
           <TabsList stretch>

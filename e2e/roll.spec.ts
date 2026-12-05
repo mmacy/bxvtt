@@ -525,8 +525,17 @@ test.describe('the map in the stocking step', () => {
     await expect(room).toHaveAttribute('data-hovered', 'true');
     // The tooltip leaves the room's monsters to the row.
     await expect(step.getByRole('tooltip')).not.toContainText('Encounter');
+    // The row marks the room under the pointer, so the map draws no cell marker of its own.
+    const pixels = () =>
+      map.evaluate((element) => {
+        const canvas = element instanceof HTMLCanvasElement ? element : element.querySelector('canvas');
+        return canvas?.toDataURL() ?? '';
+      });
+    const pointedAt = await pixels();
 
     await ruth.page.mouse.move(0, 0);
+    await expect(room).not.toHaveAttribute('data-hovered', 'true');
+    expect(await pixels()).toBe(pointedAt);
     const level1 = await map.screenshot();
     await step.getByRole('radiogroup', { name: 'Level' }).getByRole('radio', { name: 'Level 2' }).click();
     const map2 = step.getByRole('application', { name: 'Map of level 2' });
@@ -553,13 +562,18 @@ test.describe('the map in the stocking step', () => {
       .getByRole('button', { name: '1-4', exact: true })
       .click();
     await expect(step.getByRole('tab', { name: 'Map' })).toHaveAttribute('aria-selected', 'true');
-    await expect(step.getByRole('application', { name: 'Map of level 1' })).toBeVisible();
+    // The map takes focus, so its arrow keys pan around the chosen room.
+    await expect(step.getByRole('application', { name: 'Map of level 1' })).toBeFocused();
     await expect(step.locator('svg[data-outlined-area]')).toHaveAttribute(
       'data-outlined-area',
       areaIdOf(dungeon, '1-4'),
     );
     await expectCentredOn(ruth.page, step, '1-4');
     expect(await ruth.page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    // Another level keeps the map tab.
+    await step.getByRole('radiogroup', { name: 'Level' }).getByRole('radio', { name: 'Level 2' }).click();
+    await expect(step.getByRole('application', { name: 'Map of level 2' })).toBeVisible();
+    await expect(step.getByRole('tab', { name: 'Map' })).toHaveAttribute('aria-selected', 'true');
   });
 
   test('Tab reaches the map, and the arrow keys pan it', async ({ crew }) => {
