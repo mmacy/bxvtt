@@ -430,6 +430,22 @@ describe('tooltips around other triggers', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('puts focus on its trigger the moment Escape closes it, before the content unmounts', async () => {
+    const user = userEvent.setup();
+    render(
+      <Popover label="Morale" trigger={<Button>Morale</Button>}>
+        <input aria-label="Score" />
+      </Popover>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Morale' });
+    await user.click(trigger);
+    const score = await screen.findByRole('textbox', { name: 'Score' });
+    score.focus();
+    fireEvent.keyDown(score, { key: 'Escape' });
+    // Read at once: the content's own return of focus waits for its unmount.
+    expect(trigger).toHaveFocus();
+  });
+
   it('stays closed when a menu chosen with the mouse returns focus to its trigger', async () => {
     const user = userEvent.setup();
     render(
