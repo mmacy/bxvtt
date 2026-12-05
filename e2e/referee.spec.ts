@@ -205,7 +205,7 @@ test.describe('referee tools', () => {
 
     // The referee's key shows the room trap as found, and the control reads Armed.
     const now = await openRefereeSection(ruth.page, 'now');
-    const control = now.getByRole('radiogroup', { name: 'Room trap state' });
+    const control = now.getByRole('radiogroup', { name: 'Trap state: Room trap' });
     await expect(control.getByRole('radio', { name: 'Armed', exact: true })).toBeChecked();
     await expect(now.getByText('Found', { exact: true })).toBeVisible();
 
@@ -219,7 +219,7 @@ test.describe('referee tools', () => {
     // The player's scene reads Trap disarmed, and the player has no control for it.
     await expect(header.getByText('Trap disarmed', { exact: true })).toBeVisible();
     await expect(header.getByText('Trapped', { exact: true })).toHaveCount(0);
-    await expect(sam.page.getByRole('radiogroup', { name: 'Room trap state' })).toHaveCount(0);
+    await expect(sam.page.getByRole('radiogroup', { name: 'Trap state: Room trap' })).toHaveCount(0);
 
     await control.getByRole('radio', { name: 'Armed', exact: true }).click();
     await expect(control.getByRole('radio', { name: 'Armed', exact: true })).toBeChecked();
@@ -1185,10 +1185,13 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
     const dice = form.getByRole('textbox', { name: 'Dice' });
     await expect(dice).toHaveAttribute('placeholder', '2d6');
 
-    // bxapi refuses an expression it can't read, and the form says so without sending a hit.
+    // bxapi refuses an expression it can't read, and the dice field says so without sending a hit.
     await dice.fill('abc');
     await form.getByRole('button', { name: 'Deal damage' }).click();
-    await expect(form.getByText('Check what you entered.')).toBeVisible();
+    await expect(dice).toHaveAccessibleDescription(
+      "The game can't read these dice, or they roll too high. Write them as 2d6, 1d6+1, or 1d6x100.",
+    );
+    await expect(form.getByText('Check what you entered.')).toHaveCount(0);
 
     await dice.fill('1d2');
     await form.getByRole('button', { name: 'Deal damage' }).click();
@@ -1291,8 +1294,8 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
     const panel = encounterPanel(ruth.page);
     await panel.getByText('Monsters and referee tools').click();
     const roster = panel.getByLabel('Referee monster roster');
-    await roster.getByRole('button', { name: 'Morale', exact: true }).click();
-    const popover = ruth.page.getByRole('dialog', { name: 'Morale' });
+    await roster.getByRole('button', { name: /^Morale: Goblins?$/ }).click();
+    const popover = ruth.page.getByRole('dialog', { name: /^Morale: Goblins?$/ });
     await expect(popover.getByRole('button', { name: 'Clear ruling' })).toHaveCount(0);
     await popover.getByRole('spinbutton', { name: 'Morale' }).fill('2');
     await popover.getByRole('button', { name: 'Set morale' }).click();
@@ -1314,9 +1317,9 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
     await expect(sam.page.getByText('Morale 2', { exact: true })).toHaveCount(0);
 
     // Clear removes the badge.
-    await roster.getByRole('button', { name: 'Morale', exact: true }).click();
+    await roster.getByRole('button', { name: /^Morale: Goblins?$/ }).click();
     await ruth.page
-      .getByRole('dialog', { name: 'Morale' })
+      .getByRole('dialog', { name: /^Morale: Goblins?$/ })
       .getByRole('button', { name: 'Clear ruling' })
       .click();
     await expect(roster.getByText('Morale 2', { exact: true })).toHaveCount(0);
@@ -1340,8 +1343,8 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
     await expect(header.getByText('Trapped', { exact: true })).toBeVisible();
 
     const now = await openRefereeSection(ruth.page, 'now');
-    const control = now.getByRole('radiogroup', { name: 'Room trap state' });
-    const sees = now.getByRole('checkbox', { name: 'The party sees it' });
+    const control = now.getByRole('radiogroup', { name: 'Trap state: Room trap' });
+    const sees = now.getByRole('checkbox', { name: 'The party sees it: Room trap' });
     await expect(sees).toBeChecked();
     await expect(now.getByText(/The party last saw it/)).toHaveCount(0);
     await sees.click();

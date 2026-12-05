@@ -387,6 +387,122 @@
   font-weight: var(--weight-semibold);
 }
 
+/*
+ * The map of the shown level, beside or above the rooms, and as its own tab on a phone. Above the rooms and on a
+ * phone it is 280 px tall, and it grows toward the height at which every room's name shows at open
+ * (`--level-map-names`, set by the view), up to half the window's height.
+ */
+.stocking {
+  --level-map-height: clamp(280px, var(--level-map-names, 280px), 50vh);
+}
+
+.levelMap {
+  position: relative;
+  height: var(--level-map-height);
+  overflow: hidden;
+  border: var(--border-hair) solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.levelMapView {
+  position: absolute;
+  inset: 0;
+}
+
+.mapZoom {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: grid;
+  gap: var(--space-0-5);
+  padding: var(--space-1);
+  border: var(--border-hair) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-surface-2) 88%, transparent);
+  box-shadow: var(--shadow-2);
+}
+
+/*
+ * Above the rooms, the map stays at the top of the dialog body while the rooms scroll under it, so a row that the
+ * pointer marks on the map comes into view without moving the map. The table's header sticks below the map, and a
+ * row brought into view stops below both.
+ */
+.stockingSplit {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.stockingSplit > .levelMap {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: 0 0 0 var(--space-3) var(--color-surface-1);
+}
+
+.stockingSplit .roomTableLinked th {
+  top: calc(var(--level-map-height) + var(--space-3));
+}
+
+.stockingSplit .roomTableLinked .roomButton {
+  scroll-margin-top: calc(var(--level-map-height) + var(--space-3) + var(--space-8));
+}
+
+/* Side by side: the map on the left, about 60%, and the rooms on the right. */
+@media (min-width: 1100px) {
+  .stockingSplit {
+    grid-template-columns: 3fr 2fr;
+    align-items: start;
+  }
+
+  .stockingSplit > .levelMap {
+    height: max(280px, 50vh);
+    box-shadow: none;
+  }
+
+  .stockingSplit .roomTableLinked th {
+    top: 0;
+  }
+
+  .stockingSplit .roomTableLinked .roomButton {
+    scroll-margin-top: var(--space-8);
+  }
+}
+
+/* A room's name as a button that centres the map on the room. */
+.roomButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  text-align: start;
+  cursor: pointer;
+}
+
+.roomItemLinked {
+  position: relative;
+}
+
+/* The whole list item chooses the room. */
+.roomItemLinked .roomButton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+/* The row of the room under the pointer on the map. The table marks the chosen row itself (`selectedKey`). */
+.roomTableLinked tr:not([aria-selected='true']):has([data-hovered]) td,
+.roomItemLinked:has([data-hovered]) {
+  background: var(--color-surface-hover);
+}
+
+/* The chosen room in the phone's list, marked as the table marks its selected row. */
+.roomItemLinked:has([aria-pressed='true']) {
+  background: var(--color-surface-selected);
+  box-shadow: inset var(--border-thick) 0 0 var(--color-accent);
+}
+
 .stockingFooter {
   display: flex;
   flex-wrap: wrap;

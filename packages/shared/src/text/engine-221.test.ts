@@ -146,7 +146,7 @@ describe('osrlib 2.19.0 to 2.21.0 feed lines', () => {
         },
         { event_type: 'light', code: 'exploration.light.dawn', source: 'daylight' },
       ]),
-    ).toEqual(['Dawn breaks, and daylight lights the way.']);
+    ).toEqual(['Dawn breaks, and the party can see by daylight.']);
   });
 
   it('reads a door slammed in a flight and a door wedged with a spike as one line each (F-20, F-21)', () => {
@@ -156,7 +156,7 @@ describe('osrlib 2.19.0 to 2.21.0 feed lines', () => {
         { ...door, code: 'exploration.door.closed' },
         { event_type: 'evasion', code: 'encounter.evade.succeeded' },
       ])[0],
-    ).toBe('The party slams the door to the north behind it.');
+    ).toBe('The party closes the door to the north behind it.');
     expect(
       lines([
         {
@@ -197,7 +197,7 @@ describe('osrlib 2.19.0 to 2.21.0 feed lines', () => {
       context(),
     );
     expect(dispel.text).toBe('Brenna dispels magic.');
-    expect(dispel.refereeDetail).toBe('Ends 3 effects. 0 effects survive.');
+    expect(dispel.refereeDetail).toBe('Ends 3 effects.');
   });
 
   it('names the sleeper in a wake refusal, from target in a battle and from character while exploring', () => {
@@ -208,7 +208,7 @@ describe('osrlib 2.19.0 to 2.21.0 feed lines', () => {
     const exploring = { character: 'character-0001' };
     const cases = [
       ['exploration.wake.not_asleep', "Brenna isn't asleep."],
-      ['exploration.wake.not_enchanted', 'Nothing wakes Brenna from this sleep.'],
+      ['exploration.wake.not_enchanted', "Shaking won't wake Brenna."],
       ['exploration.wake.target_petrified', 'Brenna is turned to stone.'],
       ['party.member.dead', 'Brenna is dead.'],
     ] as const;

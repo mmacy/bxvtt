@@ -10,7 +10,7 @@ import {
 } from 'react';
 import type { Camera, Viewport, ZoomLimits } from './camera';
 import { measurementText } from './cursor';
-import { describeTarget } from './describe';
+import { describeTarget, type TargetDescription } from './describe';
 import type { Direction, Point } from './geometry';
 import type {
   CellTarget,
@@ -73,6 +73,22 @@ export interface DungeonMapProps {
    * Pass false when you draw your own labels and pass the areas only for the hover tooltip.
    */
   areaLabels?: boolean;
+  /**
+   * A size in CSS pixels. When set, an area without a number from the key (a player's, or one on a map from
+   * `fromLevelSpec`) shows its name at any zoom where the name fits whole inside its own cells at that size or
+   * larger, and no name elsewhere, and the canvas carries `data-area-names` with the number of names drawn. Leave
+   * it out for the usual zoom threshold.
+   */
+  areaNamesInside?: number | null;
+  /** Describes a target for the hover tooltip. Defaults to `describeTarget`. */
+  describe?: (target: MapTarget, map: LevelMap) => TargetDescription | null;
+  /** Whether the help text calls the map explored, as on the play map. Defaults to true. */
+  explored?: boolean;
+  /**
+   * Announces where the party stands, or that it isn't on the level, in a polite live region. Defaults to true. Pass
+   * false for a level nobody plays yet, such as one from `fromLevelSpec`, where the party has no place.
+   */
+  partyStatus?: boolean;
   /**
    * Hides a stroke as soon as the eraser touches it, until the next `strokes` list arrives. Defaults to true. Call
    * `restoreErasedStrokes` on the handle to show strokes again, such as after the server refused an erase. Pass
@@ -286,7 +302,8 @@ export function DungeonMap(props: DungeonMapProps) {
       const tip = tooltipRef.current;
       const map = propsRef.current.map;
       if (!tip) return;
-      const description = target && map && screen ? describeTarget(target, map) : null;
+      const describe = propsRef.current.describe ?? describeTarget;
+      const description = target && map && screen ? describe(target, map) : null;
       if (!description || !screen) {
         // Hidden, so assistive technology never meets an empty tooltip.
         tip.hidden = true;
@@ -351,6 +368,7 @@ export function DungeonMap(props: DungeonMapProps) {
     daylit = false,
     refereeMarkers = true,
     areaLabels = true,
+    areaNamesInside = null,
     hideErasedStrokes = true,
     zoomLimits,
     initialView = 'fit',
@@ -371,6 +389,7 @@ export function DungeonMap(props: DungeonMapProps) {
       daylit,
       refereeMarkers,
       areaLabels,
+      areaNamesInside,
       hideErasedStrokes,
       initialView,
     });
@@ -387,6 +406,7 @@ export function DungeonMap(props: DungeonMapProps) {
     daylit,
     refereeMarkers,
     areaLabels,
+    areaNamesInside,
     hideErasedStrokes,
     initialView,
   ]);
@@ -469,12 +489,14 @@ export function DungeonMap(props: DungeonMapProps) {
         {arrowKeys === 'move'
           ? `Arrow keys move the party. Shift and the arrow keys${letterKeys ? ' or W, A, S, and D' : ''} pan the map.`
           : `Arrow keys${letterKeys ? ' or W, A, S, and D' : ''} pan the map.`}{' '}
-        Plus and minus zoom. Zero fits the explored map.
+        Plus and minus zoom. {(props.explored ?? true) ? 'Zero fits the explored map.' : 'Zero fits the map.'}
         {letterKeys ? ' C centers on the party. F follows the party.' : ''}
       </div>
-      <div aria-live="polite" style={hiddenText}>
-        {status}
-      </div>
+      {(props.partyStatus ?? true) && (
+        <div aria-live="polite" style={hiddenText}>
+          {status}
+        </div>
+      )}
       <div aria-live="polite" style={hiddenText} data-testid="map-announcement">
         {announcement}
       </div>

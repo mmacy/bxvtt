@@ -164,7 +164,7 @@ function UnreadGameLens() {
     if (!referee || !startedUnread || sessionId === null) return;
     if (scopeLens(sessionId, true)) {
       toast.info('Your referee lens is off, so the map shows only what the party finds', {
-        action: { label: 'Turn it on', onClick: () => setPreference('refereeLens', true) },
+        action: { label: 'Switch it on', onClick: () => setPreference('refereeLens', true) },
       });
     }
     return () => {
