@@ -205,7 +205,7 @@ test.describe('referee tools', () => {
 
     // The referee's key shows the room trap as found, and the control reads Armed.
     const now = await openRefereeSection(ruth.page, 'now');
-    const control = now.getByRole('radiogroup', { name: 'Room trap state' });
+    const control = now.getByRole('radiogroup', { name: 'Trap state: Room trap' });
     await expect(control.getByRole('radio', { name: 'Armed', exact: true })).toBeChecked();
     await expect(now.getByText('Found', { exact: true })).toBeVisible();
 
@@ -219,7 +219,7 @@ test.describe('referee tools', () => {
     // The player's scene reads Trap disarmed, and the player has no control for it.
     await expect(header.getByText('Trap disarmed', { exact: true })).toBeVisible();
     await expect(header.getByText('Trapped', { exact: true })).toHaveCount(0);
-    await expect(sam.page.getByRole('radiogroup', { name: 'Room trap state' })).toHaveCount(0);
+    await expect(sam.page.getByRole('radiogroup', { name: 'Trap state: Room trap' })).toHaveCount(0);
 
     await control.getByRole('radio', { name: 'Armed', exact: true }).click();
     await expect(control.getByRole('radio', { name: 'Armed', exact: true })).toBeChecked();
@@ -1343,7 +1343,7 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
     await expect(header.getByText('Trapped', { exact: true })).toBeVisible();
 
     const now = await openRefereeSection(ruth.page, 'now');
-    const control = now.getByRole('radiogroup', { name: 'Room trap state' });
+    const control = now.getByRole('radiogroup', { name: 'Trap state: Room trap' });
     const sees = now.getByRole('checkbox', { name: 'The party sees it: Room trap' });
     await expect(sees).toBeChecked();
     await expect(now.getByText(/The party last saw it/)).toHaveCount(0);

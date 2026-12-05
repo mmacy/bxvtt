@@ -116,7 +116,7 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
       {stocking.setting.name !== rolledName(rolled) && (
         <p className={styles.stockingSetting}>{stocking.setting.name}</p>
       )}
-      {hasSpecialRoom(level) && <p className={styles.note}>Special rooms are yours to describe.</p>}
+      {hasSpecialRoom(level) && <p className={styles.note}>You describe special rooms.</p>}
       {stocking.levels.length > 1 && (
         <SegmentedControl
           aria-label="Level"
@@ -342,7 +342,7 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
         loading={busy === 'unread'}
         disabled={townMissing || working}
         disabledReason={working ? undefined : needTown}
-        tooltip="Rolls it straight onto the table, so nobody at the table reads it before play."
+        tooltip="Adds the dungeon without showing you its rooms, so nobody at the table reads it before play."
         onClick={() => void rollUnread()}
       >
         Add unread

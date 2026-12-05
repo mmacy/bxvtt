@@ -289,7 +289,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
       is: { reason: 'overloaded' },
       text: '{character|member} is carrying too much to run.',
     },
-    { when: ['character'], text: "{character|member} is held fast and can't move." },
+    { when: ['character'], text: "{character|member} is held and can't move." },
     { is: { reason: 'overloaded' }, text: 'A party member is carrying too much to run.' },
     { text: "The party can't flee right now." },
   ],
@@ -381,7 +381,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { is: { reason: 'overloaded' }, text: 'A party member is carrying too much to move.' },
     { is: { reason: 'confused' }, text: 'Everyone in the party is confused.' },
     { is: { reason: 'no_living_member' }, text: 'No one in the party is alive.' },
-    { when: ['character'], text: "{character|member} is held fast and can't move." },
+    { when: ['character'], text: "{character|member} is held and can't move." },
     { text: "The party can't move." },
   ],
   'exploration.party.bad_order':
@@ -412,8 +412,8 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { text: "{character|member} isn't asleep." },
   ],
   'exploration.wake.not_enchanted': [
-    { when: ['target'], text: 'Nothing wakes {target|member} from this sleep.' },
-    { text: 'Nothing wakes {character|member} from this sleep.' },
+    { when: ['target'], text: "Shaking won't wake {target|member}." },
+    { text: "Shaking won't wake {character|member}." },
   ],
   'exploration.wake.target_petrified': [
     { when: ['target'], text: '{target|member} is turned to stone.' },
@@ -424,7 +424,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'items.coins.insufficient': "{character|member} doesn't have enough {coin|coin}.",
   'items.coins.insufficient_value':
     '{character|possessive} coins are worth less than {value_cp|count:copper piece}.',
-  'items.curse.stuck': "{item|itemcap} is cursed and won't come away.",
+  'items.curse.stuck': 'Until the curse is lifted, no one can remove the {item|itemnoun}.',
   'items.device.inert': '{item|itemcap} has no charges left.',
   'items.equip.armour_forbidden': "{class|classcap} can't wear armour.",
   'items.equip.armour_not_allowed': "{class|classcap} can't wear {item|item}.",

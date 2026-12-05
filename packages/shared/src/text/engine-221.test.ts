@@ -146,7 +146,7 @@ describe('osrlib 2.19.0 to 2.21.0 feed lines', () => {
         },
         { event_type: 'light', code: 'exploration.light.dawn', source: 'daylight' },
       ]),
-    ).toEqual(['Dawn breaks, and daylight lights the way.']);
+    ).toEqual(['Dawn breaks, and the party can see by daylight.']);
   });
 
   it('reads a door slammed in a flight and a door wedged with a spike as one line each (F-20, F-21)', () => {
@@ -208,7 +208,7 @@ describe('osrlib 2.19.0 to 2.21.0 feed lines', () => {
     const exploring = { character: 'character-0001' };
     const cases = [
       ['exploration.wake.not_asleep', "Brenna isn't asleep."],
-      ['exploration.wake.not_enchanted', 'Nothing wakes Brenna from this sleep.'],
+      ['exploration.wake.not_enchanted', "Shaking won't wake Brenna."],
       ['exploration.wake.target_petrified', 'Brenna is turned to stone.'],
       ['party.member.dead', 'Brenna is dead.'],
     ] as const;

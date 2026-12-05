@@ -2353,7 +2353,7 @@ test.describe('ammunition and waking in the composer (bxapi 0.11.0, spec B)', ()
     });
     await tabs.getByRole('radio', { name: 'Wake' }).click();
     const tile = composer.getByRole('button', { name: 'Wake Flarg' });
-    await expect(tile).toHaveAccessibleDescription('Nothing wakes Flarg from this sleep.');
+    await expect(tile).toHaveAccessibleDescription("Shaking won't wake Flarg.");
     await expect(tile).toHaveAttribute('aria-disabled', 'true');
   });
 });

@@ -1339,7 +1339,8 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         const sleeper = event.target_id ? entityName(event.target_id, ctx) : 'the sleeper';
         return {
           text: `${actor} can't shake ${sleeper} awake.`,
-          detail,
+          // With no sleeper named, the refusal would name the waker. A sleep that shaking can't end repeats the line.
+          detail: !event.target_id || event.reason === 'exploration.wake.not_enchanted' ? undefined : detail,
           category: 'battle',
           tone: party ? 'bad' : 'good',
           icon: 'party',
@@ -1424,12 +1425,12 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       const released = event.released_effect_ids.length;
       const surviving = event.surviving_effect_ids.length;
       return {
-        text: surviving > 0 ? `${caster} dispels magic, but some of it holds.` : `${caster} dispels magic.`,
-        // A count prints only where it tells the referee something: no "Ends 0 effects." and no "0 effects survive."
+        text: surviving > 0 ? `${caster} dispels some of the magic.` : `${caster} dispels magic.`,
+        // A count prints only where it tells the referee something: no "Ends 0 effects." and no "0 effects remain."
         refereeDetail:
           [
             released > 0 ? `Ends ${count(released, 'effect')}.` : '',
-            surviving > 0 ? `${count(surviving, 'effect')} ${surviving === 1 ? 'survives' : 'survive'}.` : '',
+            surviving > 0 ? `${count(surviving, 'effect')} ${surviving === 1 ? 'remains' : 'remain'}.` : '',
           ]
             .filter((part) => part !== '')
             .join(' ') || undefined,
@@ -1924,7 +1925,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           };
         case 'exploration.light.dawn':
           return {
-            text: 'Dawn breaks, and daylight lights the way.',
+            text: 'Dawn breaks, and the party can see by daylight.',
             category: 'light',
             tone: 'good',
             icon: 'sun',
@@ -2393,7 +2394,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         // what it is (osrlib 2.19.0 and 2.20.0).
         case 'items.scroll.unusable':
           return {
-            text: `${who} pores over ${item} but can't use it.${manual}`,
+            text: `${who} tries to read ${item} but can't use it.${manual}`,
             category: 'item',
             tone: 'neutral',
             icon: 'scroll',
@@ -2816,8 +2817,8 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       return {
         text:
           truly === ''
-            ? `In death, ${seen} reverts to its true form.`
-            : `In death, ${seen} reverts to its true form: ${isProperLabel(truly) ? truly : withArticle(truly)}.`,
+            ? `${capitalizeFirst(seen)} reverts to its true form.`
+            : `${capitalizeFirst(seen)} reverts to its true form: ${isProperLabel(truly) ? truly : withArticle(truly)}.`,
         category: 'battle',
         tone: 'info',
         icon: 'monsters',

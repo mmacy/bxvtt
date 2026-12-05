@@ -132,7 +132,7 @@ function TrapBlock({
       {example && <p className={styles.secondaryLine}>Example trap: {example.name}</p>}
       <SegmentedControl
         size={phone ? 'md' : 'sm'}
-        aria-label={`${kind} state`}
+        aria-label={`Trap state: ${kind}`}
         value={state}
         busy={busy}
         onValueChange={(next) =>
@@ -503,9 +503,7 @@ export function AreaDetails({
             <StockingBadges room={stocked} />
           </div>
         )}
-      {stocked?.contents === 'special' && (
-        <p className={styles.secondaryLine}>This room is yours to describe.</p>
-      )}
+      {stocked?.contents === 'special' && <p className={styles.secondaryLine}>You describe this room.</p>}
       {!hideDescription && <p className={styles.description}>{area.description}</p>}
 
       {encounter && (

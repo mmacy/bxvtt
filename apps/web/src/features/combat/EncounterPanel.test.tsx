@@ -756,7 +756,7 @@ describe('fleeing', () => {
       expect(option).not.toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('names the member who is carrying too much, or held fast, in the flee menu', async () => {
+  it('names the member who is carrying too much, or held, in the flee menu', async () => {
     const api = createFakeApi();
     stubRules(api);
     // osrlib 2.14.0 names the member with either reason.
@@ -776,7 +776,7 @@ describe('fleeing', () => {
       'Wren is carrying too much to run.',
     );
     expect(within(menu).getByRole('option', { name: /Drop food/ })).toHaveTextContent(
-      "Brenna is held fast and can't move.",
+      "Brenna is held and can't move.",
     );
   });
 });

@@ -64,6 +64,41 @@ describe('ammunition refusals from the content acceptance', () => {
 const event = (fields: Record<string, unknown>) =>
   describeEvent({ visibility: 'player', ...fields } as unknown as LooseEvent, context());
 
+describe('the stuck-curse refusal', () => {
+  it('puts the item last, so a name with a comma or an armour class reads whole', () => {
+    const stuck = (item: string) => refusal('items.curse.stuck', { item });
+    expect(stuck('cursed_shield_minus_2')).toBe(
+      'Until the curse is lifted, no one can remove the cursed shield -2.',
+    );
+    expect(stuck('cursed_armour_minus_1')).toBe(
+      'Until the curse is lifted, no one can remove the suit of cursed armour -1.',
+    );
+    expect(stuck('sword_minus_1_cursed')).toBe(
+      'Until the curse is lifted, no one can remove the sword -1, cursed.',
+    );
+    expect(stuck('ring_of_weakness')).toBe(
+      'Until the curse is lifted, no one can remove the ring of weakness.',
+    );
+  });
+});
+
+describe('wake and move refusals from the second check', () => {
+  it("says shaking won't wake the sleeper, from target in a battle and from character while exploring", () => {
+    expect(
+      refusal('exploration.wake.not_enchanted', { character: 'character-0002', target: 'character-0001' }),
+    ).toBe("Shaking won't wake Wren.");
+    expect(refusal('exploration.wake.not_enchanted', { character: 'character-0001' })).toBe(
+      "Shaking won't wake Wren.",
+    );
+  });
+
+  it('says a held member is held', () => {
+    expect(refusal('exploration.move.cannot_move', { character: 'character-0001' })).toBe(
+      "Wren is held and can't move.",
+    );
+  });
+});
+
 describe('feed lines from the content acceptance', () => {
   it('leaves out the detail of a shot that fizzles for want of ammunition, and keeps it otherwise (K-8)', () => {
     const fizzle = (reason: string) =>
@@ -107,9 +142,43 @@ describe('feed lines from the content acceptance', () => {
         surviving_effect_ids: Array.from({ length: surviving }, (_, i) => `effect-s${i}`),
       }).refereeDetail;
     expect(dispel(1, 0)).toBe('Ends 1 effect.');
-    expect(dispel(1, 1)).toBe('Ends 1 effect. 1 effect survives.');
-    expect(dispel(2, 3)).toBe('Ends 2 effects. 3 effects survive.');
-    expect(dispel(0, 1)).toBe('1 effect survives.');
+    expect(dispel(3, 1)).toBe('Ends 3 effects. 1 effect remains.');
+    expect(dispel(0, 1)).toBe('1 effect remains.');
+    expect(dispel(0, 2)).toBe('2 effects remain.');
+  });
+
+  it('says a partial dispel dispels some of the magic, and a full one dispels magic', () => {
+    const dispel = (surviving: string[]) =>
+      event({
+        event_type: 'magic_dispelled',
+        code: 'magic.dispel.cast',
+        caster_id: 'character-0001',
+        released_effect_ids: ['effect-1'],
+        surviving_effect_ids: surviving,
+      }).text;
+    expect(dispel(['effect-2'])).toBe('Wren dispels some of the magic.');
+    expect(dispel([])).toBe('Wren dispels magic.');
+  });
+
+  it('leaves out the detail of a wake that shaking cannot do, or that names no sleeper (V-22, F-3)', () => {
+    const fizzle = (fields: Record<string, unknown>) =>
+      event({
+        event_type: 'declaration_fizzled',
+        code: 'battle.wake.fizzled',
+        actor_id: 'character-0002',
+        item_id: null,
+        group_id: null,
+        ...fields,
+      });
+    const enchanted = fizzle({ target_id: 'character-0001', reason: 'exploration.wake.not_enchanted' });
+    expect(enchanted.text).toBe("Tinks can't shake Wren awake.");
+    expect(enchanted.detail).toBeUndefined();
+    const nobody = fizzle({ target_id: null, reason: 'exploration.wake.not_asleep' });
+    expect(nobody.text).toBe("Tinks can't shake the sleeper awake.");
+    expect(nobody.detail).toBeUndefined();
+    expect(fizzle({ target_id: 'character-0001', reason: 'exploration.wake.not_asleep' }).detail).toBe(
+      "Wren isn't asleep.",
+    );
   });
 
   it('draws the sun beside dawn and the moon beside dusk (K-11)', () => {
