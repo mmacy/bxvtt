@@ -274,9 +274,15 @@
   box-shadow: 0 0 0 2px var(--color-surface-sunken);
 }
 
-.focus > :is(svg, span:first-of-type),
 .focus .groupToken {
   filter: drop-shadow(0 0 6px var(--color-text-strong));
+}
+
+/* A glow doesn't show on a member token's bright ring, so a lit member gets a ring of its own. */
+.member.focus > :is(.memberToken, .overflow) {
+  border-radius: var(--radius-pill);
+  outline: var(--border-thick) solid var(--color-text-strong);
+  outline-offset: var(--space-0-5);
 }
 
 .selected {
