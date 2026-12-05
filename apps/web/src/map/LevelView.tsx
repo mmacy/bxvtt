@@ -172,7 +172,7 @@ export function LevelView({
         explored={false}
         // The linked row marks the room under the pointer, so a cell marker would read as a second selection.
         hoverMarker={false}
-        describe={(target) => describeTarget(target, tooltipMap)}
+        describe={(target) => describeTarget(target, tooltipMap, { beforePlay: true })}
         className={styles.map}
         onHover={(target) => {
           const areaId = areaOfTarget(target);

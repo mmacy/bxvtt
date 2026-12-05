@@ -56,6 +56,11 @@ const TRAP_STATES: Record<MapTrap['state'], string> = {
   removed: 'Trap disarmed',
 };
 
+/** A trap's state line. Before play no trap has been found, so a hidden trap is just a trap. */
+function trapState(state: MapTrap['state'], beforePlay: boolean): string {
+  return beforePlay && state === 'hidden' ? 'Trap' : TRAP_STATES[state];
+}
+
 /** The line for a known trap beyond an open side or an open door. */
 const TRAP_BEYOND = 'A known trap lies beyond this side.';
 
@@ -69,8 +74,8 @@ const TRAP_TRIGGERS: Record<NonNullable<MapTrap['trigger']>, string> = {
   open: 'Springs when opened',
 };
 
-function trapLines(trap: MapTrap, referee: boolean): string[] {
-  const lines = [TRAP_STATES[trap.state]];
+function trapLines(trap: MapTrap, referee: boolean, beforePlay: boolean): string[] {
+  const lines = [trapState(trap.state, beforePlay)];
   if (!referee) return lines;
   if (trap.trigger !== null) lines.push(TRAP_TRIGGERS[trap.trigger]);
   if (trap.summary && trap.summary !== 'Trap')
@@ -94,8 +99,18 @@ function featureTitle(feature: MapFeature, referee: boolean): string {
   }
 }
 
+/** How to describe a target. */
+export interface DescribeOptions {
+  /** The level isn't in play yet, as in the stocking step, so no trap reads as not yet found. */
+  beforePlay?: boolean;
+}
+
 /** Describes a target, or returns `null` when it isn't worth a tooltip. */
-export function describeTarget(target: MapTarget, map: LevelMap): TargetDescription | null {
+export function describeTarget(
+  target: MapTarget,
+  map: LevelMap,
+  { beforePlay = false }: DescribeOptions = {},
+): TargetDescription | null {
   const referee = map.layer === 'referee';
   switch (target.kind) {
     case 'pin': {
@@ -119,7 +134,7 @@ export function describeTarget(target: MapTarget, map: LevelMap): TargetDescript
         // Only the state: a player's map never says what the trap does. A closed door doesn't say which side is
         // trapped, and an open one leads to the trap on the floor beyond it.
         if (edge.door.trap !== null) {
-          lines.push(TRAP_STATES[edge.door.trap]);
+          lines.push(trapState(edge.door.trap, beforePlay));
           if (edge.door.open) lines.push(TRAP_BEYOND);
         }
       } else if (edge.kind === 'passage') {
@@ -127,7 +142,7 @@ export function describeTarget(target: MapTarget, map: LevelMap): TargetDescript
         lines.push('Leads through the wall.');
       } else if (edge.kind === 'open') {
         title = 'Opening';
-        if (edge.trap) lines.push(TRAP_STATES[edge.trap], TRAP_BEYOND);
+        if (edge.trap) lines.push(trapState(edge.trap, beforePlay), TRAP_BEYOND);
       }
       if (target.direction) lines.push(`To the ${target.direction} of the party.`);
       return { title, lines };
@@ -145,7 +160,7 @@ export function describeTarget(target: MapTarget, map: LevelMap): TargetDescript
       // An emptied cache says so, and its trap no longer matters, as the scene panel shows it.
       const emptied = f.kind === 'cache' && f.emptied;
       if (emptied) lines.push('Emptied.');
-      else if (f.trap) lines.push(...trapLines(f.trap, referee));
+      else if (f.trap) lines.push(...trapLines(f.trap, referee, beforePlay));
       const notes = referee ? refereeNotesLine(f.refereeNotes) : null;
       if (notes !== null) lines.push(notes);
       if (referee && !f.known) lines.push('Unseen by the party.');
@@ -170,7 +185,7 @@ export function describeTarget(target: MapTarget, map: LevelMap): TargetDescript
           lines.push(`${area.encounter.resolved ? 'Cleared' : 'Encounter'}: ${area.encounter.summary}`);
         }
         if (area.treasure) lines.push(`${area.treasure.summary}${area.treasure.rolled ? ' (rolled)' : ''}`);
-        if (area.trap) lines.push(...trapLines(area.trap, referee));
+        if (area.trap) lines.push(...trapLines(area.trap, referee, beforePlay));
         if (!area.known) lines.push('Unseen by the party.');
       }
       if (!area) {
