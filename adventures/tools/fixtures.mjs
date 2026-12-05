@@ -236,3 +236,12 @@ export const hiddenAndCounted = () =>
       ]),
     ],
   });
+
+// A valid adventure with two misspelled fields, which bxapi ignores: `start_hours` for `start_hour`, and a level's
+// `light_level` for `light`.
+export const misspelledFields = () => {
+  const document = adventure('Misspelled fields', {});
+  document.payload.start_hours = 6;
+  document.payload.dungeons[0].levels[0].light_level = 'open_sky';
+  return document;
+};
