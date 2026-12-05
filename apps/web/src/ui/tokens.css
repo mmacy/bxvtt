@@ -178,6 +178,8 @@
   --duration-base: 180ms;
   --duration-slow: 280ms;
   --duration-slower: 420ms;
+  /* The crossfade between day and night, on the town's sky and the map. */
+  --duration-daylight: 1000ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.5, 0, 0.75, 0);
@@ -259,6 +261,11 @@
   --color-gold: var(--palette-gold-400);
   --color-gold-subtle: var(--palette-gold-900);
   --color-referee: var(--palette-blood-300);
+
+  /* The town's sky by day: the top of the sky, the glow at the horizon, and the sun. */
+  --color-sky-day-top: #4a6b8a;
+  --color-sky-day-glow: #d9b878;
+  --color-sun: #ffd98a;
 
   /* Condition chips: opaque, so a chip keeps 4.5:1 even inside a row dimmed to 70% opacity. */
   --color-chip-harm-text: #ffb3a2;
@@ -365,6 +372,11 @@
   --color-gold-subtle: #f4e9c6;
   --color-referee: #a33826;
 
+  /* The town's sky by day: the top of the sky, the glow at the horizon, and the sun. */
+  --color-sky-day-top: #8fb6d6;
+  --color-sky-day-glow: #f2dfb2;
+  --color-sun: #e0a033;
+
   /* Condition chips: opaque, so a chip keeps 4.5:1 even inside a row dimmed to 70% opacity. */
   --color-chip-harm-text: #5a160b;
   --color-chip-harm-bg: #fbe9e3;
@@ -404,6 +416,7 @@
     --duration-base: 1ms;
     --duration-slow: 1ms;
     --duration-slower: 1ms;
+    --duration-daylight: 1ms;
   }
 }
 
@@ -413,6 +426,7 @@
   --duration-base: 1ms;
   --duration-slow: 1ms;
   --duration-slower: 1ms;
+  --duration-daylight: 1ms;
 }
 
 /*

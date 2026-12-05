@@ -66,6 +66,9 @@ const colorGroups: Array<{ title: string; note?: string; swatches: Swatch[] }> =
       { token: '--color-magic', label: 'Magic' },
       { token: '--color-gold', label: 'Gold' },
       { token: '--color-referee', label: 'Referee only' },
+      { token: '--color-sky-day-top', label: 'Day sky' },
+      { token: '--color-sky-day-glow', label: 'Day horizon' },
+      { token: '--color-sun', label: 'Sun' },
     ],
   },
   {
@@ -134,6 +137,7 @@ const motion = [
   { token: '--duration-base', ms: 180, use: 'Toggles, accordions' },
   { token: '--duration-slow', ms: 280, use: 'Dialogs, drawers, toasts' },
   { token: '--duration-slower', ms: 420, use: 'Hit point trails' },
+  { token: '--duration-daylight', ms: 1000, use: 'Dawn and dusk' },
 ];
 
 const easings = ['--ease-standard', '--ease-out', '--ease-in', '--ease-settle'];

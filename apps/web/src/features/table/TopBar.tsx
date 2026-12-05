@@ -1,4 +1,3 @@
-import { formatGameClock } from '@bxvtt/shared/text';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -29,6 +28,7 @@ import {
 } from '@/ui';
 import { copyInviteLink, useTableExit } from '@/features/lobby';
 import { RETURN_TO_LOBBY_CONFIRM } from './returnToLobby';
+import { useShownClock } from './clock';
 import { TopBarSupplies } from './Supplies';
 import styles from './table.module.css';
 
@@ -47,6 +47,7 @@ export function ShellTopBar() {
   const battleRoundNow = useBattleRound();
   const playing = useCombatStage((s) => s.playing);
   const moment = useCombatStage((s) => s.moment);
+  const clock = useShownClock();
   const members = useMembers();
   const referee = useIsReferee();
   const lens = usePreferences((s) => s.refereeLens);
@@ -129,19 +130,19 @@ export function ShellTopBar() {
   // While combat plays back, the round and the clock follow the playback, so they never run ahead of the board.
   // Otherwise the round is the one the party is declaring for, as the battle board shows it.
   const round = playing && moment !== null ? moment.round : battleRoundNow;
-  const clockRounds = playing && moment !== null ? moment.clockRounds : view?.clock_rounds;
   return (
     <>
       <TableTopBar
         tableName={table.name}
         mode={isGameMode(mode) ? mode : undefined}
         clock={
-          view ? (
+          view && clock ? (
             <>
-              <Tooltip content="Elapsed game time since the adventure began (1 turn = 10 minutes, 1 round = 10 seconds).">
+              <Tooltip content={clock.tooltip}>
                 <span className={styles.clockWrap} tabIndex={0}>
                   <GameClock
-                    time={formatGameClock(clockRounds ?? view.clock_rounds)}
+                    time={clock.time}
+                    daytime={clock.daytime}
                     round={mode === 'battle' && round !== null ? round : undefined}
                   />
                 </span>

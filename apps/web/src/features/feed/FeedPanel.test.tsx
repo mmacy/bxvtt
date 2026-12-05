@@ -32,6 +32,20 @@ beforeEach(() => {
 });
 
 describe('FeedPanel', () => {
+  it('reads an entry stored before the start hour as elapsed time, and a new one as the time of day', () => {
+    // The fixture's entries were stored before the server recorded a start hour.
+    const { unmount } = renderWithTable(<FeedPanel />);
+    expect(screen.getAllByTitle('Game time: Day 1, 00:30').length).toBeGreaterThan(0);
+    unmount();
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    snapshot.feed.entries = snapshot.feed.entries.map((entry) =>
+      entry.kind === 'game' ? { ...entry, start_hour: 8 } : entry,
+    );
+    renderWithTable(<FeedPanel />, { snapshot });
+    expect(screen.getAllByTitle('Game time: Day 1, 08:30').length).toBeGreaterThan(0);
+    expect(screen.queryByTitle('Game time: Day 1, 00:30')).toBeNull();
+  });
+
   it('narrates the game log from the snapshot', () => {
     renderWithTable(<FeedPanel />);
     expect(screen.getByText(/The party enters the gatehouse stair/)).toBeInTheDocument();

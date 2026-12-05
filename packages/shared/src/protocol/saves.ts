@@ -9,6 +9,12 @@ export const SaveEntry = z.object({
   autosave: z.boolean(),
   mode: z.string(),
   clock: z.object({ rounds: z.number().int(), turns: z.number().int(), days: z.number().int() }),
+  /**
+   * The game's start hour when the save was made (see `GameState.start_hour`), or `null` for a save from before the
+   * server recorded it or from a game before osrlib 2.19.0. Pass it to `formatGameClock` with `clock.rounds`.
+   * Optional in the type so that older fixtures still compile. This server always sends it.
+   */
+  start_hour: z.number().int().min(0).max(23).nullable().optional(),
   adventure_name: z.string(),
   created_by: UserId.nullable(),
   created_at: Timestamp,

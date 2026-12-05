@@ -136,6 +136,11 @@
   color: var(--color-accent-text);
 }
 
+.clockDayIcon {
+  flex: none;
+  color: var(--color-accent-text);
+}
+
 .clockPart {
   display: inline-flex;
   align-items: baseline;
@@ -312,7 +317,7 @@
 /*
  * On a phone the top bar holds the mark, the mode, the clock, the referee's controls, the people, and the menu in
  * one line. The gaps narrow, the table's name leaves the line, the mode badge shows its icon alone, and the clock
- * drops its hourglass. The table's name stays the page heading, and the mode's name stays in the badge, for a
+ * drops its hourglass but keeps its sun or moon. The table's name stays the page heading, and the mode's name stays in the badge, for a
  * screen reader.
  */
 @media (max-width: 640px) {

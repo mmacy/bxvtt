@@ -1,11 +1,13 @@
 import { formatGameClock, sessionModeLabel } from '@bxvtt/shared/text';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useAction, usePreferences, useMapBus, useTableUi } from '@/app';
+import { useShownClock } from '@/features/table/clock';
 import {
   Badge,
   Banner,
   Button,
   EmptyState,
+  Icon,
   IconButton,
   Switch,
   Tabs,
@@ -115,6 +117,7 @@ function StatusStrip({ data }: { data: RefereeData }) {
   const closeDock = useCloseDock();
   const { state, here, place, ctx } = data;
   const { showIds, setShowIds } = useDetails();
+  const clock = useShownClock();
   if (!state) return null;
   const encounter = state.encounter;
   const where =
@@ -163,7 +166,12 @@ function StatusStrip({ data }: { data: RefereeData }) {
         </Badge>
         <span className={styles.clock}>
           <span className="visually-hidden">Game clock: </span>
-          {formatGameClock(state.clock_rounds)}
+          {clock === null || clock.daytime === null ? (
+            <Icon name="hourglass" size={14} />
+          ) : (
+            <Icon name={clock.daytime ? 'sun' : 'moon'} size={14} label={clock.daytime ? 'Day' : 'Night'} />
+          )}
+          {clock?.time ?? formatGameClock(state.clock_rounds)}
         </span>
         {encounter && (
           <span className={styles.alert}>
