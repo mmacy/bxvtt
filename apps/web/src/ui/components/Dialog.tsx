@@ -110,6 +110,7 @@ export function Dialog({
         <DialogPrimitive.Content
           className={cx(styles.dialog, styles[size], className)}
           data-surface={paper ? 'paper' : undefined}
+          data-centred-dialog=""
           onOpenAutoFocus={focus.onOpenAutoFocus}
           onCloseAutoFocus={focus.onCloseAutoFocus}
           onPointerDownOutside={keepOpen}
@@ -209,6 +210,7 @@ export function ConfirmDialog({
         <AlertDialog.Overlay className={styles.overlay} />
         <AlertDialog.Content
           className={cx(styles.dialog, styles.sm)}
+          data-centred-dialog=""
           onOpenAutoFocus={focus.onOpenAutoFocus}
           onCloseAutoFocus={focus.onCloseAutoFocus}
         >
