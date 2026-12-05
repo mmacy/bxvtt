@@ -550,7 +550,6 @@ export function Composer({
         {tab === 'wake' && (
           <WakeChoices
             member={member}
-            encounter={encounter}
             sleepers={sleepers}
             ctx={ctx}
             judged={judged}
@@ -1923,7 +1922,6 @@ function GiveChoices({
  */
 function WakeChoices({
   member,
-  encounter,
   sleepers,
   ctx,
   judged,
@@ -1931,7 +1929,11 @@ function WakeChoices({
   refusal = null,
   pending,
   onSubmit,
-}: ChoiceProps & { sleepers: readonly string[]; ctx: TextContext; judged: JudgementLookup }) {
+}: Omit<ChoiceProps, 'encounter'> & {
+  sleepers: readonly string[];
+  ctx: TextContext;
+  judged: JudgementLookup;
+}) {
   const woken = current?.action === 'wake' ? current : null;
   return (
     <div className={styles.tiles}>
