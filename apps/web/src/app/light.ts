@@ -14,6 +14,11 @@ import { useParty, usePlayerView } from './table/hooks';
 
 /** What the party panel and the map say when no light burns. */
 export const NO_LIGHT_TEXT = 'The party has no light.';
+/**
+ * The badge the light chip and the top bar will show while daylight lights the party (T-12). Unused until the player
+ * view states whether the party is lit (osrlib-python#699); then it replaces the `isDaylit` test for the warnings.
+ */
+export const DAYLIGHT_BADGE_TEXT = 'Daylight';
 /** What they say when magical darkness is on a member. */
 export const DARKNESS_TEXT = 'Magical darkness covers the party.';
 
