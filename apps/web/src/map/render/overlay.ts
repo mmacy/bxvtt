@@ -17,6 +17,7 @@ import {
 } from '../overlays';
 import type { Scene } from '../scene';
 import { fitLabel, placeLabels, type FittedLabel, type LabelRequest, type LabelSpot } from '../labels';
+import { NAME_LINE, NAME_PADDING, nameCentres, nameSpotInside } from '../names';
 import { casingColor, labelFont, type MapTheme } from '../themes';
 import { createCanvas, mulberry32, parseColor, rgba, type Ctx2D } from './util';
 
@@ -80,6 +81,11 @@ export function readableOn(color: string): string {
  * Draws area labels. A referee area has a number from the key, and its name when the zoom leaves room. A player
  * area has no number, so it shows its name alone, from a closer zoom. With `avoid` (the party's token), a player
  * label that would sit under the token moves above it.
+ *
+ * With `namesInside` (a size in CSS pixels), an area without a number instead shows its name at any zoom where the
+ * name fits whole, on one line, inside the area's own cells at that size or larger, and no name where it doesn't.
+ *
+ * Returns how many names the layout holds, on screen or off.
  */
 export function drawLabels(
   ctx: Ctx2D,
@@ -88,10 +94,11 @@ export function drawLabels(
   theme: MapTheme,
   showMarkers: boolean,
   avoid: Point | null = null,
-): void {
+  namesInside: number | null = null,
+): number {
   const { zoom, dpr } = view;
-  if (zoom < 7) return;
-  const labels = layoutLabels(ctx, view, scene, theme, showMarkers, avoid);
+  if (zoom < 7 && namesInside === null) return 0;
+  const labels = layoutLabels(ctx, view, scene, theme, showMarkers, avoid, namesInside);
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -127,6 +134,7 @@ export function drawLabels(
     if (label.markers) drawAreaMarkers(ctx, area, p.x, y + 9 * dpr, dpr, theme);
   }
   ctx.restore();
+  return labels.filter((label) => label.name !== null).length;
 }
 
 interface PlacedLabel {
@@ -156,6 +164,7 @@ function layoutLabels(
   theme: MapTheme,
   showMarkers: boolean,
   avoid: Point | null,
+  namesInside: number | null,
 ): PlacedLabel[] {
   const { zoom, dpr, scale } = view;
   const key = [
@@ -164,6 +173,7 @@ function layoutLabels(
     theme.name,
     showMarkers,
     avoid ? `${avoid.x.toFixed(2)},${avoid.y.toFixed(2)}` : '-',
+    namesInside ?? '-',
   ].join('|');
   const cached = layouts.get(scene);
   if (cached?.key === key) return cached.labels;
@@ -185,6 +195,26 @@ function layoutLabels(
   const pending = new Map<string, Omit<PlacedLabel, 'x' | 'y'>>();
   for (const area of areas) {
     const numbered = area.label !== '';
+    if (!numbered && namesInside !== null) {
+      const inside = nameInside(ctx, view, theme, scene, area, namesInside);
+      if (inside === null) continue;
+      const height = inside.px * NAME_LINE + 2 * dpr;
+      requests.push({
+        id: area.id,
+        width: (inside.width + NAME_PADDING * dpr) / scale,
+        height: height / scale,
+        candidates: inside.centres,
+      });
+      pending.set(area.id, {
+        area,
+        numbered,
+        numberPx,
+        name: { lines: [area.name], px: inside.px },
+        markers: false,
+        height,
+      });
+      continue;
+    }
     if (!numbered && (zoom < PLAYER_NAME_ZOOM || !area.name)) continue;
     const spots = scene.labelSpots.get(area.id) ?? [];
     const best = spots[0] ?? { x: area.anchor.x, y: area.anchor.y, width: 1, inside: 1, twoLines: false };
@@ -233,6 +263,33 @@ function layoutLabels(
 
 /** The zoom, in CSS pixels per cell, from which a player map names its areas. */
 const PLAYER_NAME_ZOOM = 16;
+
+/**
+ * An unnumbered area's name inside its own cells: the largest size, from the usual name size down to `minPx` CSS
+ * pixels, at which the name fits whole on one line inside the area, with the points it fits at, best first. `null`
+ * when it fits at none. The name's size and width are in device pixels.
+ */
+function nameInside(
+  ctx: Ctx2D,
+  view: FrameView,
+  theme: MapTheme,
+  scene: Scene,
+  area: MapArea,
+  minPx: number,
+): { px: number; width: number; centres: Point[] } | null {
+  if (!area.name) return null;
+  const { zoom, dpr } = view;
+  const centres = nameCentres(scene, area);
+  const largest = Math.max(minPx, Math.min(15, Math.max(10, zoom * 0.24)));
+  for (let css = largest; css >= minPx; css -= 1) {
+    const px = Math.round(css * dpr);
+    ctx.font = labelFont(theme, px, 650);
+    const width = ctx.measureText(area.name).width;
+    const fits = centres.filter((centre) => nameSpotInside(area, [centre], width / dpr, css, zoom) !== null);
+    if (fits.length > 0) return { px, width, centres: fits };
+  }
+  return null;
+}
 
 /**
  * An area's name fitted to its label spot: whole on one line if it fits, then on two lines, then smaller, and cut
