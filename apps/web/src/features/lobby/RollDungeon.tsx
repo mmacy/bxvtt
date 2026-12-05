@@ -463,6 +463,9 @@ type Busy = 'roll' | 'unread' | 'again' | 'add' | null;
  */
 export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: RollDungeonDialogProps) {
   const [values, setValues] = useState<RollValues>(START);
+  // The values as the last change left them, before React renders it. Enter in the level field commits the typed
+  // level and rolls in one keystroke, so the roll reads them from here.
+  const latest = useRef<RollValues>(START);
   const [rolled, setRolled] = useState<RolledDungeon | null>(null);
   const [levelIndex, setLevelIndex] = useState(0);
   const [busy, setBusy] = useState<Busy>(null);
@@ -471,6 +474,9 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
   const townRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLSpanElement>(null);
   const stepRef = useRef<HTMLDivElement>(null);
+  const sizeRef = useRef<HTMLFieldSetElement>(null);
+  // The button whose request bxapi refused, which takes focus back once the request settles.
+  const refocus = useRef<HTMLElement | null>(null);
   const design = useRulesEntry<DungeonDesignTables>(open ? 'tables/dungeon-design' : null);
 
   // The stocking step takes focus on its title, and each new roll starts at the top.
@@ -480,10 +486,24 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
     stepRef.current?.parentElement?.scrollTo({ top: 0 });
   }, [rolled]);
 
+  // Show more unmounts its own link, so focus moves to the first field it shows.
+  const more = values.more;
+  useEffect(() => {
+    if (more) sizeRef.current?.querySelector<HTMLElement>('[data-state="on"]')?.focus();
+  }, [more]);
+
+  // After a refusal, focus goes back to the button that was pressed, which the request had disabled.
+  useEffect(() => {
+    if (busy !== null || refocus.current === null) return;
+    refocus.current.focus();
+    refocus.current = null;
+  }, [busy]);
+
   /** Closes or opens the dialog. Closing forgets the form and drops any request still on its way. */
   const changeOpen = (next: boolean) => {
     if (!next) {
       attempt.current += 1;
+      latest.current = START;
       setValues(START);
       setRolled(null);
       setLevelIndex(0);
@@ -493,16 +513,21 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
     onOpenChange(next);
   };
 
-  const set = <K extends keyof RollValues>(key: K, value: RollValues[K]) =>
-    setValues((current) => ({ ...current, [key]: value }));
+  const set = <K extends keyof RollValues>(key: K, value: RollValues[K]) => {
+    latest.current = { ...latest.current, [key]: value };
+    setValues(latest.current);
+  };
   const townMissing = values.town.trim() === '';
-  const body = () => ({
-    name: values.name.trim(),
-    town: values.town.trim(),
-    size: values.size,
-    top_level: values.level,
-    setting: values.setting === ROLL_SETTING ? null : values.setting,
-  });
+  const body = () => {
+    const current = latest.current;
+    return {
+      name: current.name.trim(),
+      town: current.town.trim(),
+      size: current.size,
+      top_level: current.level,
+      setting: current.setting === ROLL_SETTING ? null : current.setting,
+    };
+  };
 
   /** Runs one request, unless the dialog closed or another request started meanwhile. */
   const attemptRequest = async <T,>(
@@ -511,13 +536,17 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
   ): Promise<T | null> => {
     attempt.current += 1;
     const mine = attempt.current;
+    const pressed = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setBusy(kind);
     setProblem(null);
     try {
       const value = await request();
       return attempt.current === mine ? value : null;
     } catch (error) {
-      if (attempt.current === mine) setProblem(describeProblem(error));
+      if (attempt.current === mine) {
+        setProblem(describeProblem(error));
+        if (pressed?.tagName === 'BUTTON') refocus.current = pressed;
+      }
       return null;
     } finally {
       if (attempt.current === mine) setBusy(null);
@@ -553,7 +582,7 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
   const onEnter = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
     event.preventDefault();
-    if (!townMissing && busy === null) void roll('roll');
+    if (latest.current.town.trim() !== '' && busy === null) void roll('roll');
   };
 
   const working = busy !== null;
@@ -647,7 +676,7 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
       </Field>
       {values.more ? (
         <>
-          <fieldset className={styles.fieldset}>
+          <fieldset ref={sizeRef} className={styles.fieldset}>
             <legend className={styles.legend}>Size</legend>
             <SegmentedControl
               aria-label="Size"
@@ -661,12 +690,15 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
             <SizeDescription text={SIZE_DESCRIPTIONS[values.size]} />
           </fieldset>
           <Field label="Dungeon level" hint="The level the party enters first.">
-            <NumberInput
-              value={values.level}
-              min={1}
-              max={100}
-              onChange={(value) => set('level', value === null ? 1 : Math.min(100, Math.max(1, value)))}
-            />
+            {/* Enter in the field rolls, as Enter in Town does. The field commits the typed level first. */}
+            <div onKeyDown={onEnter}>
+              <NumberInput
+                value={values.level}
+                min={1}
+                max={100}
+                onChange={(value) => set('level', value === null ? 1 : Math.min(100, Math.max(1, value)))}
+              />
+            </div>
           </Field>
           <Field label="Setting">
             <Select
