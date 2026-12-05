@@ -7,7 +7,7 @@
  * <span className={light.lit ? undefined : styles.dark}>{light.text}</span>
  * ```
  */
-import type { MemberView } from '@bxvtt/shared/bxapi';
+import type { MemberView, PlayerView } from '@bxvtt/shared/bxapi';
 import { ROUNDS_PER_TURN } from '@bxvtt/shared/text';
 import { useMemo } from 'react';
 import { useParty, usePlayerView } from './table/hooks';
@@ -73,14 +73,12 @@ const SOURCE_NOUNS: Record<string, string> = {
   sword: 'glowing sword',
 };
 
-/** One light effect of the player view, with what gives it its light (`light_source`, osrlib 2.19). */
-export interface LightEffect {
-  kind: string;
-  character_id: string;
-  remaining_rounds: number | null;
-  /** `torch`, `lantern`, or `sword`, or `null` for a spell's or a potion's light. */
-  light_source?: string | null;
-}
+/**
+ * One effect of the player view. `light_source` (osrlib 2.19) says what gives a light: `torch`, `lantern`, or `sword`,
+ * or `null` for a spell's or a potion's light. A view from an older engine leaves it out.
+ */
+type LightEffect = Pick<PlayerView['effects'][number], 'kind' | 'character_id' | 'remaining_rounds'> &
+  Partial<Pick<PlayerView['effects'][number], 'light_source'>>;
 
 /** What gives a light, as a noun: the item that burns, or `magical light` for a spell's or a potion's. */
 function lightNoun(effect: LightEffect): string {
