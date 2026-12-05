@@ -1,6 +1,6 @@
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import { describe, expect, it } from 'vitest';
-import { NO_LIGHT_TEXT, partyLightFrom } from './light';
+import { NO_LIGHT_TEXT, isDaylit, levelLight, partyLightFrom } from './light';
 import { fixtureSnapshot } from './testing/fixtures';
 
 const party = fixtureSnapshot('exploring', 'player').game?.view.party ?? [];
@@ -41,5 +41,27 @@ describe('partyLightFrom', () => {
     );
     expect(light.lit).toBe(false);
     expect(light.text).toBe('Magical darkness covers the party.');
+  });
+});
+
+describe('daylight on a level', () => {
+  it('lights a daylight level at every hour, and an open-sky level by day', () => {
+    expect(isDaylit('daylight', false, [])).toBe(true);
+    expect(isDaylit('open_sky', true, [])).toBe(true);
+    expect(isDaylit('open_sky', false, [])).toBe(false);
+    expect(isDaylit('open_sky', null, [])).toBe(false);
+    expect(isDaylit('dark', true, [])).toBe(false);
+  });
+
+  it('leaves a level unlit while magical darkness is in the view', () => {
+    expect(isDaylit('daylight', true, [{ kind: 'darkness' }])).toBe(false);
+    expect(isDaylit('open_sky', true, [{ kind: 'continual_darkness' }])).toBe(false);
+    expect(isDaylit('daylight', true, [{ kind: 'light' }])).toBe(true);
+  });
+
+  it('reads a light value it does not know, or none, as dark', () => {
+    expect(levelLight('open_sky')).toBe('open_sky');
+    expect(levelLight('starlight')).toBe('dark');
+    expect(levelLight(undefined)).toBe('dark');
   });
 });

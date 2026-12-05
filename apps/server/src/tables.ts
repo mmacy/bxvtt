@@ -43,6 +43,17 @@ export interface GameRecord {
   dungeon_names: Record<string, string>;
   /** Whether bxapi answered that it no longer has the session. Absent in records from before the server noted it. */
   missing?: boolean;
+  /**
+   * The hour of the day at which the game's clock read zero, which the server records when it reads the game. Absent
+   * when the view states no hour, and in records from before the server recorded it.
+   */
+  start_hour?: number;
+  /**
+   * The bxapi sessions of this game: the current one and those it was restored from, linked by the saves that
+   * restored them. They share one adventure, so they share its start hour. Absent in records from before the server
+   * recorded it, and the server then fills it from the restores it has stored.
+   */
+  sessions?: string[];
 }
 
 /**

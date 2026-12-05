@@ -60,6 +60,12 @@ export interface DungeonMapProps {
   letterKeys?: boolean;
   /** Turns off easing, inertia, and flicker. Defaults to the user's `prefers-reduced-motion` setting. */
   reducedMotion?: boolean;
+  /**
+   * Whether the level shown is lit by daylight, on a player map: the map draws no darkness outside the party's light
+   * and no light ring, and a change crossfades. Defaults to false. A referee map ignores it. The canvas carries
+   * `data-daylight="on"` while daylight lights a player map.
+   */
+  daylit?: boolean;
   /** On a referee map, draws area labels and the encounter, treasure, and trap markers. Defaults to true. */
   refereeMarkers?: boolean;
   /**
@@ -342,6 +348,7 @@ export function DungeonMap(props: DungeonMapProps) {
     arrowKeys = 'pan',
     letterKeys = false,
     reducedMotion,
+    daylit = false,
     refereeMarkers = true,
     areaLabels = true,
     hideErasedStrokes = true,
@@ -361,6 +368,7 @@ export function DungeonMap(props: DungeonMapProps) {
       arrowKeys,
       letterKeys,
       reducedMotion: reduced,
+      daylit,
       refereeMarkers,
       areaLabels,
       hideErasedStrokes,
@@ -376,6 +384,7 @@ export function DungeonMap(props: DungeonMapProps) {
     arrowKeys,
     letterKeys,
     reduced,
+    daylit,
     refereeMarkers,
     areaLabels,
     hideErasedStrokes,
@@ -454,6 +463,7 @@ export function DungeonMap(props: DungeonMapProps) {
         aria-label={props.ariaLabel ?? 'Dungeon map'}
         aria-describedby={helpId}
         className={styles.canvas}
+        data-daylight={daylit && map?.layer === 'player' ? 'on' : undefined}
       />
       <div id={helpId} style={hiddenText}>
         {arrowKeys === 'move'

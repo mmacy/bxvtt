@@ -362,8 +362,12 @@ export function drawLight(
   referee: boolean,
   now: number,
   animate: boolean,
+  strength = 1,
 ): void {
-  const darkness = referee ? theme.light.refereeDarkness : theme.light.darkness;
+  // `strength` fades the whole drawing for daylight: 1 is the party's light alone, and 0 draws nothing.
+  if (strength <= 0) return;
+  const darkness = (referee ? theme.light.refereeDarkness : theme.light.darkness) * strength;
+  const glowAlpha = theme.light.glowAlpha * strength;
   if (theme.light.style === 'darkness' && darkness > 0) {
     ctx.save();
     if (!pose || !light) {
@@ -373,7 +377,7 @@ export function drawLight(
         const c = view.toDevice(pose.x, pose.y);
         const r = view.scale * 1.4;
         const g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, r);
-        g.addColorStop(0, rgba(theme.light.color, 0.08));
+        g.addColorStop(0, rgba(theme.light.color, 0.08 * strength));
         g.addColorStop(1, rgba(theme.light.color, 0));
         ctx.fillStyle = g;
         ctx.fillRect(c.x - r, c.y - r, r * 2, r * 2);
@@ -395,13 +399,13 @@ export function drawLight(
     // Warm light on the stone near the party.
     ctx.globalCompositeOperation = 'soft-light';
     const warm = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, reach * 1.1);
-    warm.addColorStop(0, rgba(theme.light.color, theme.light.glowAlpha * (1 + f * 0.12) * 2));
+    warm.addColorStop(0, rgba(theme.light.color, glowAlpha * (1 + f * 0.12) * 2));
     warm.addColorStop(1, rgba(theme.light.color, 0));
     ctx.fillStyle = warm;
     ctx.fillRect(c.x - reach * 1.1, c.y - reach * 1.1, reach * 2.2, reach * 2.2);
     ctx.globalCompositeOperation = 'lighter';
     const core = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, reach * 0.8);
-    core.addColorStop(0, rgba(theme.light.color, 0.09 * (1 + f * 0.25)));
+    core.addColorStop(0, rgba(theme.light.color, 0.09 * strength * (1 + f * 0.25)));
     core.addColorStop(1, rgba(theme.light.color, 0));
     ctx.fillStyle = core;
     ctx.fillRect(c.x - reach, c.y - reach, reach * 2, reach * 2);
@@ -414,8 +418,8 @@ export function drawLight(
   const reach = (lightRadiusCells(light) + 0.5) * view.scale;
   ctx.save();
   const glow = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, reach);
-  glow.addColorStop(0, rgba(theme.light.color, theme.light.glowAlpha));
-  glow.addColorStop(0.7, rgba(theme.light.color, theme.light.glowAlpha * 0.45));
+  glow.addColorStop(0, rgba(theme.light.color, glowAlpha));
+  glow.addColorStop(0.7, rgba(theme.light.color, glowAlpha * 0.45));
   glow.addColorStop(1, rgba(theme.light.color, 0));
   ctx.fillStyle = glow;
   ctx.fillRect(c.x - reach, c.y - reach, reach * 2, reach * 2);
@@ -425,7 +429,7 @@ export function drawLight(
     ctx.setLineDash([6 * view.dpr, 5 * view.dpr]);
     ctx.lineWidth = 1.5 * view.dpr;
     ctx.strokeStyle = theme.light.ring;
-    ctx.globalAlpha = 0.8;
+    ctx.globalAlpha = 0.8 * strength;
     ctx.stroke();
   }
   ctx.restore();

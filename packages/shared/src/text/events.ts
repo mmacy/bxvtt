@@ -235,6 +235,11 @@ interface Parts {
   amount?: number | undefined;
 }
 
+/** The game clock at a round, as the top bar reads it: the time of day when the context knows the start hour. */
+function clockText(rounds: number, ctx: TextContext): string {
+  return formatGameClock(rounds, { startHour: ctx.startHour ?? null });
+}
+
 function isParty(id: string | null | undefined, ctx: TextContext): boolean {
   if (!id) return false;
   return Boolean(ctx.members[id]) || idKind(id) === 'character';
@@ -1029,9 +1034,9 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         event.expires_round !== null &&
         event.expires_round !== undefined
       ) {
-        detail = `Runs until round ${formatInteger(event.expires_round)}, at ${formatGameClock(event.expires_round)}.`;
+        detail = `Runs until round ${formatInteger(event.expires_round)}, at ${clockText(event.expires_round, ctx)}.`;
       } else if (event.event_type === 'effect_ticked' || event.event_type === 'effect_expired') {
-        detail = `Round ${formatInteger(event.round)}, at ${formatGameClock(event.round)}.`;
+        detail = `Round ${formatInteger(event.round)}, at ${clockText(event.round, ctx)}.`;
       }
       return {
         text: verbs[event.code] ?? `The ${kind} effect${target} changes.`,
@@ -2593,7 +2598,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     case 'time_advanced':
       return {
         text: `The referee moves the clock forward ${durationPhrase(event.n, normalizeUnit(event.unit))}.`,
-        detail: `The clock now reads ${formatGameClock(event.rounds_total)}, round ${formatInteger(event.rounds_total)}.`,
+        detail: `The clock now reads ${clockText(event.rounds_total, ctx)}, round ${formatInteger(event.rounds_total)}.`,
         category: 'time',
         tone: 'info',
         icon: 'clock',
@@ -2631,7 +2636,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         text: event.speaker?.trim()
           ? spoken('Journal entry:', event.speaker, event.text)
           : `Journal entry: ${event.text}`,
-        detail: `Written at ${formatGameClock(event.rounds)}.`,
+        detail: `Written at ${clockText(event.rounds, ctx)}.`,
         category: 'journal',
         tone: 'info',
         icon: 'journal',
@@ -2850,6 +2855,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     case 'dawn_dusk':
       return {
         text: event.code === 'session.time.dawn' ? 'Dawn breaks.' : 'Dusk falls.',
+        detail: `${clockText(event.rounds_total, ctx)}.`,
         category: 'referee',
         tone: 'info',
         icon: 'clock',
@@ -3566,6 +3572,12 @@ export interface GameEntryLike {
   names?: Parameters<typeof extendContextWithEntryNames>[1];
   /** The experience each member really gained, by member ID. */
   xp_gained?: Readonly<Record<string, number>>;
+  /**
+   * The hour of the day at which the game clock read zero when the server wrote the entry, or `null` for a game
+   * from before osrlib stated the hour. An entry written before the server recorded it has none, and its clocks read
+   * the elapsed time.
+   */
+  start_hour?: number | null;
 }
 
 /**
@@ -3586,7 +3598,7 @@ export function describeGameEntry(
   ctx: TextContext,
   options: Omit<DescribeEventsOptions, 'messages'> = {},
 ): EventLine[] {
-  const context = extendContextWithEntryNames(ctx, entry.names);
+  const context = { ...extendContextWithEntryNames(ctx, entry.names), startHour: entry.start_hour ?? null };
   const counts = options.groupCounts ?? entryGroupCounts(entry.names);
   const described = describeEvents(entry.events, context, {
     ...options,

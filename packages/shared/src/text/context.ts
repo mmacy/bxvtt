@@ -24,7 +24,15 @@ import {
 } from './catalog';
 import { creatureNames } from './creatures';
 import { adventureGates, triggerTitle, triggerTitles, type GateSource } from './story';
-import { capitalizeFirst, classInSentence, lowerFirst, pluralize, prettifyId, withArticle } from './format';
+import {
+  capitalizeFirst,
+  classInSentence,
+  clockStartHour,
+  lowerFirst,
+  pluralize,
+  prettifyId,
+  withArticle,
+} from './format';
 
 export interface MemberInfo {
   name: string;
@@ -127,6 +135,12 @@ export interface TextContext {
    * only.
    */
   hidden?: Record<string, HiddenPlace>;
+  /**
+   * The hour of the day at which the game clock read zero, from `clockStartHour`, so a clock in the text reads the
+   * time of day as the top bar does. `null` or absent reads the elapsed time. `contextFromPlayerView` fills it from
+   * the view, and `describeGameEntry` replaces it with the entry's own `start_hour`.
+   */
+  startHour?: number | null;
 }
 
 /** A hidden cache or transition of the adventure, for the referee's text. */
@@ -254,6 +268,10 @@ export interface PlayerViewLike {
    * `{ 'valuable-0007': "the prior's chain of office" }`. A view from before osrlib 2.10.0 has none.
    */
   valuable_phrases?: Readonly<Record<string, string>>;
+  /** The hour of the day (0 to 23), or `null` on a view from before osrlib 2.19.0. */
+  hour?: number | null;
+  /** The game clock in rounds. */
+  clock_rounds?: number;
   /** The party's map, with the areas it has entered on each level. */
   explored?: ReadonlyArray<{
     dungeon_id: string;
@@ -389,6 +407,7 @@ function registerItemNames(
  */
 export function contextFromPlayerView(view: PlayerViewLike, base?: TextContext): TextContext {
   const ctx = cloneContext(base ?? emptyContext());
+  if (view.clock_rounds !== undefined) ctx.startHour = clockStartHour(view.hour, view.clock_rounds);
   if (view.party !== undefined) {
     ctx.overloaded = view.party
       .filter((member) => member.movement_rate_feet === 0 && !(member.conditions ?? []).includes('dead'))
@@ -1006,6 +1025,7 @@ export function cloneContext(ctx: TextContext): TextContext {
   if (ctx.triggers !== undefined) copy.triggers = { ...ctx.triggers };
   if (ctx.flags !== undefined) copy.flags = { ...ctx.flags };
   if (ctx.hidden !== undefined) copy.hidden = { ...ctx.hidden };
+  if (ctx.startHour !== undefined) copy.startHour = ctx.startHour;
   return copy;
 }
 

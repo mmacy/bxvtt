@@ -1,10 +1,28 @@
 /**
- * Polite announcements of what other people do on the map: a ping, a new pin, or a new drawing. Screen reader
- * users hear them, because the canvas can't speak.
+ * Polite announcements of what other people do on the map: a ping, a new pin, or a new drawing, and the dawn or dusk
+ * that changes the map's light. Screen reader users hear them, because the canvas can't speak.
  */
-import type { Annotation } from '@bxvtt/shared/protocol';
+import type { Annotation, FeedEntry, GameEvent } from '@bxvtt/shared/protocol';
+import { describeEvent, emptyContext } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { useMembers, usePings, useTableUser } from '@/app';
+import { useFeed, useMembers, usePings, useTableUser } from '@/app';
+
+/** The feed line of the last dawn or dusk on the party's level in entries after `afterSeq`, or `null`. */
+export function daylightLine(feed: readonly FeedEntry[], afterSeq: number): string | null {
+  let line: string | null = null;
+  for (const entry of feed) {
+    if (entry.kind !== 'game' || entry.seq <= afterSeq) continue;
+    for (const event of entry.events as GameEvent[]) {
+      if (
+        event.event_type === 'light' &&
+        (event.code === 'exploration.light.dawn' || event.code === 'exploration.light.dusk')
+      ) {
+        line = describeEvent(event, emptyContext()).text;
+      }
+    }
+  }
+  return line;
+}
 
 /** Added to a repeated sentence, so the live region's text changes. */
 const NO_BREAK_SPACE = String.fromCharCode(0xa0);
@@ -28,6 +46,9 @@ export function useMapAnnouncements({ items, levelKey, levelNumber, pinLabels }:
   const me = useTableUser();
   const members = useMembers();
   const pings = usePings();
+  const feed = useFeed();
+  const latestSeq = feed.at(-1)?.seq ?? 0;
+  const [seenSeq, setSeenSeq] = useState(latestSeq);
   const [text, setText] = useState('');
   const [seen, setSeen] = useState<{ levelKey: string | null; items: readonly Annotation[] | null }>({
     levelKey,
@@ -63,6 +84,12 @@ export function useMapAnnouncements({ items, levelKey, levelNumber, pinLabels }:
       say(`${name(fresh.user_id)} pinged the map${where}.`);
     }
     setSeenPings(pings);
+  }
+  if (seenSeq !== latestSeq) {
+    // The first load of the feed is history, not news.
+    const line = seenSeq === 0 ? null : daylightLine(feed, seenSeq);
+    if (line !== null) say(line);
+    setSeenSeq(latestSeq);
   }
   return text;
 }
