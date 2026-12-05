@@ -38,6 +38,16 @@ describe('the roll form from the keyboard', () => {
     );
   });
 
+  it('steps the level, and rolls nothing, when Enter lands on a step button', async () => {
+    const { user, api, dialog } = renderDialog();
+    await user.type(within(dialog).getByRole('textbox', { name: /^Town/ }), 'Hollin');
+    await user.click(within(dialog).getByRole('button', { name: 'Show more' }));
+    within(dialog).getByRole('button', { name: /^Increase Dungeon level/ }).focus();
+    await user.keyboard('{Enter}');
+    expect(within(dialog).getByRole('spinbutton', { name: /^Dungeon level/ })).toHaveDisplayValue('2');
+    expect(api.rollDungeon).not.toHaveBeenCalled();
+  });
+
   it('keeps focus on the pressed button when the roll is refused', async () => {
     const { user, api, dialog } = renderDialog();
     let refuse: (error: Error) => void = () => undefined;

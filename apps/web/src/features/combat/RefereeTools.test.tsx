@@ -82,6 +82,16 @@ describe("the referee's ruling on a group's morale", () => {
     await waitFor(() => expect(screen.queryByRole('spinbutton', { name: 'Morale' })).toBeNull());
   });
 
+  it('steps the score, and sends nothing, when Enter lands on a step button', async () => {
+    const { user, api } = renderRoster(4);
+    await user.click(screen.getByRole('button', { name: 'Morale: Goblins' }));
+    const score = await screen.findByRole('spinbutton', { name: 'Morale' });
+    screen.getByRole('button', { name: 'Increase Morale' }).focus();
+    await user.keyboard('{Enter}');
+    expect(score).toHaveDisplayValue('5');
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+
   it('clears a ruling with a null score', async () => {
     const { user, api, groupId } = renderRoster(7);
     await user.click(screen.getByRole('button', { name: 'Morale: Goblins' }));

@@ -694,7 +694,12 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
           </fieldset>
           <Field label="Dungeon level" hint="The level the party enters first.">
             {/* Enter in the field rolls, as Enter in Town does. The field commits the typed level first. */}
-            <div onKeyDown={onEnter}>
+            <div
+              onKeyDown={(event) => {
+                // Only Enter in the field itself, not on its step buttons.
+                if (event.target instanceof HTMLInputElement) onEnter(event);
+              }}
+            >
               <NumberInput
                 value={values.level}
                 min={1}

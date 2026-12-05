@@ -187,7 +187,9 @@ function MoraleForm({
         {/* Enter in the field presses Set morale. */}
         <div
           onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
-            if (event.key === 'Enter' && !busy) set(latest.current);
+            // Only Enter in the field itself, not on its step buttons.
+            if (event.key === 'Enter' && event.target instanceof HTMLInputElement && !busy)
+              set(latest.current);
           }}
         >
           <NumberInput
