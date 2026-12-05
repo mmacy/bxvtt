@@ -45,6 +45,7 @@ import {
 } from '@/map';
 import { Button, Icon, IconButton, cx, useMediaQuery, type MenuEntry } from '@/ui';
 import { lightEntries } from './actions';
+import { Darkness } from './Darkness';
 import { mapMenuEntries } from './contextMenu';
 import { messageDuration, useMapFeedback } from './feedback';
 import { levelLabel, useActionContext, useDungeonNames, useLoreTracker, useSessionDoors } from './hooks';
@@ -479,7 +480,8 @@ export function MapStage() {
   };
   // Light and darkness on the party's level.
   const light = useMemo(() => (view ? partyLight(view) : { lights: [], darkness: false }), [view]);
-  const dark = partyShown && map?.layer === 'player' && (light.lights.length === 0 || light.darkness);
+  // The dark closes in around the party on the player's map unless daylight lights the level.
+  const dark = !daylit && (light.lights.length === 0 || light.darkness);
 
   // Feedback beside the party.
   const message = useMapFeedback((s) => s.message);
@@ -619,7 +621,7 @@ export function MapStage() {
       />
 
       <Projected map={mapRef}>
-        {dark && party && <div className={styles.darkness} data-wx={party.x + 0.5} data-wy={party.y + 0.5} />}
+        {partyShown && map?.layer === 'player' && party && <Darkness dark={dark} x={party.x} y={party.y} />}
         {party && bump && (
           <div key={bump.id} className={styles.bumpAnchor} data-wx={party.x + 0.5} data-wy={party.y + 0.5}>
             <span className={cx(styles.bumpRing, styles[`bumpRing-${bump.direction}`])} />

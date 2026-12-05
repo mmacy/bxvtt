@@ -3,6 +3,7 @@ import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
+import { refereeApi } from '../referee/testing/helpers';
 import { levelLightMark } from './MapChrome';
 import { MapStage } from './MapStage';
 import { daylightLine } from './useMapAnnouncements';
@@ -44,6 +45,45 @@ describe('the daylight drawing', () => {
     day.unmount();
     renderWithTable(<MapStage />, { snapshot: lit('open_sky', false) });
     expect(screen.getByRole('application', { name: /^Dungeon map/ })).not.toHaveAttribute('data-daylight');
+  });
+});
+
+describe('the darkness around the party', () => {
+  const darkness = (container: HTMLElement) => container.querySelector('[data-overlay="darkness"]');
+
+  it('draws no darkness on a level open to the sky by day', () => {
+    const { container } = renderWithTable(<MapStage />, { snapshot: lit('open_sky', true) });
+    expect(darkness(container)).toBeNull();
+  });
+
+  it('draws the darkness on the same level after dusk', () => {
+    const { container } = renderWithTable(<MapStage />, { snapshot: lit('open_sky', false) });
+    expect(darkness(container)).not.toBeNull();
+  });
+
+  it('draws the darkness on a dark level by day', () => {
+    const { container } = renderWithTable(<MapStage />, { snapshot: lit('dark', true) });
+    expect(darkness(container)).not.toBeNull();
+  });
+
+  it('draws the darkness on a daylight level while magical darkness covers the party', () => {
+    const snapshot = lit('daylight', true);
+    const game = snapshot.game;
+    const member = game?.view.party[0];
+    if (!game || !member) throw new Error('The fixture has no party.');
+    game.view.effects = [{ kind: 'darkness', character_id: member.id, remaining_rounds: 60, in_hand: false }];
+    const { container } = renderWithTable(<MapStage />, { snapshot });
+    expect(darkness(container)).not.toBeNull();
+  });
+
+  it("draws no darkness on the referee's keyed map", async () => {
+    const { container } = renderWithTable(<MapStage />, {
+      snapshot: fixtureSnapshot('exploring', 'referee'),
+      preferences: { refereeLens: true },
+      api: refereeApi(),
+    });
+    expect(await screen.findByText('Referee map')).toBeInTheDocument();
+    expect(darkness(container)).toBeNull();
   });
 });
 
