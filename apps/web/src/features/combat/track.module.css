@@ -278,11 +278,12 @@
   filter: drop-shadow(0 0 6px var(--color-text-strong));
 }
 
-/* A glow doesn't show on a member token's bright ring, so a lit member gets a ring of its own. */
+/* A glow doesn't show on a member token's bright ring, so a lit member gets a ring of its own. It sits outside the
+   selected ring (a box shadow from 2 to 4 px), so a member can show both. An outline takes no layout space. */
 .member.focus > :is(.memberToken, .overflow) {
   border-radius: var(--radius-pill);
   outline: var(--border-thick) solid var(--color-text-strong);
-  outline-offset: var(--space-0-5);
+  outline-offset: var(--space-1);
 }
 
 .selected {
