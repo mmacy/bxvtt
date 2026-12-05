@@ -22,7 +22,7 @@ import {
 } from '@/ui';
 import { effectLabel, effectRemaining } from './actions';
 import { InventoryTab } from './InventoryTab';
-import { sheetFromMember } from './model';
+import { effectsBesideConditions, sheetFromMember } from './model';
 import { RefereeNotes } from './RefereeNotes';
 import { RuleLinksContext } from './RuleLink';
 import {
@@ -105,7 +105,10 @@ function SheetContent({ memberId, initialTab }: { memberId: string; initialTab: 
   const hasSpells = memberHasSpells(member);
   const tab = chosenTab === 'spells' && !hasSpells ? 'sheet' : chosenTab;
   if (!member || !model) return null;
-  const effects = (view?.effects ?? []).filter((e) => e.character_id === memberId);
+  const effects = effectsBesideConditions(
+    (view?.effects ?? []).filter((e) => e.character_id === memberId),
+    model.conditions,
+  );
   const deprivation = view?.deprivation[memberId];
 
   const who = controller.mine ? (

@@ -3,7 +3,7 @@
  * scroll offers only its own spells, the pack shows one row per item, and spell text with a table renders it.
  */
 import type { Page } from '@playwright/test';
-import { expect, test, type Crew } from './support/fixtures';
+import { expect, test, type Actor, type Crew } from './support/fixtures';
 import { screenshot } from './support/referee';
 import { explorationParty } from './support/map';
 import {
@@ -61,13 +61,10 @@ async function setup(crew: Crew) {
   return { ruth, sam, tableId, path, scrollSpellName: state.view.spell_names[scrollSpell] ?? '', torches };
 }
 
-async function openSheet(page: Page) {
+async function openSheet(page: Page, name = 'Mazpar') {
   await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
-  await page
-    .getByRole('list', { name: 'Marching order' })
-    .getByRole('button', { name: 'Mazpar', exact: true })
-    .click();
-  const sheet = page.getByRole('dialog', { name: /Mazpar/ });
+  await page.getByRole('list', { name: 'Marching order' }).getByRole('button', { name, exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: new RegExp(name) });
   await expect(sheet).toBeVisible();
   return sheet;
 }
@@ -438,5 +435,238 @@ test.describe('the character sheet', () => {
     });
     await expect(width).toHaveAttribute('aria-disabled', 'true');
     await expect(width).toHaveAccessibleDescription("You can't set the marching width during an encounter.");
+  });
+});
+
+/** The ID of the first magic item a member carries that matches, from the player view. */
+async function magicItemIds(sam: Actor, tableId: string, memberId: string): Promise<string[]> {
+  const game = await sam.client.getGame(tableId);
+  const member = game.view.party.find((m) => m.id === memberId);
+  const items = (member?.inventory as { items?: Array<{ instance_id?: string }> } | undefined)?.items ?? [];
+  return items.map((item) => item.instance_id).filter((id): id is string => id !== undefined);
+}
+
+test.describe('what bxapi 0.11.0 states about items', () => {
+  test('a curse that holds its bearer disables Unequip, Give, and Drop with its reason, and remove curse frees it', async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const { table, path } = await setupTable({
+      name: 'Cursed',
+      referee: ruth,
+      players: [sam],
+      adventure: ADVENTURES.barrow,
+      party: [
+        { owner: sam, name: 'Flarg', classId: 'fighter' },
+        { owner: sam, name: 'Clarence', classId: 'cleric' },
+      ],
+    });
+    const id = table.id;
+    const flarg = 'character-0001';
+    const clarence = 'character-0002';
+    await send(ruth.client, id, {
+      command_type: 'grant_item',
+      character_id: flarg,
+      item_id: 'cursed_shield_minus_2',
+    });
+    const [shield] = await magicItemIds(sam, id, flarg);
+    if (shield === undefined) throw new Error('Flarg has no shield.');
+    await send(sam.client, id, { command_type: 'equip_item', character_id: flarg, item_id: shield });
+    await openTable(sam.page, path);
+    const sheet = await openSheet(sam.page, 'Flarg');
+    await sheet.getByRole('tab', { name: 'Inventory' }).click();
+    const panel = sheet.getByRole('tabpanel', { name: 'Inventory' });
+    const unequip = panel
+      .getByRole('listitem')
+      .filter({ hasText: /shield/i })
+      .getByRole('button', { name: 'Unequip' });
+
+    // The party hasn't identified the shield. Its detail says so in a badge, with no instruction, and nothing holds Flarg.
+    await panel.getByRole('button', { name: /^About Shield with a faint aura/i }).click();
+    const detail = sam.page.getByRole('dialog', { name: /Shield with a faint aura/i });
+    await expect(detail.getByText('Unidentified', { exact: true })).toBeVisible();
+    await expect(detail).not.toContainText('consult a sage');
+    await sam.page.keyboard.press('Escape');
+    await expect(unequip).not.toHaveAttribute('aria-disabled', 'true');
+
+    // Once it is identified, the curse holds Flarg: the badge names it, and Unequip says why it can't work.
+    await send(ruth.client, id, { command_type: 'identify_item', character_id: flarg, item_id: shield });
+    await expect(panel.getByText('Cursed', { exact: true })).toBeVisible();
+    await expect(unequip).toHaveAttribute('aria-disabled', 'true');
+    await expect(unequip).toHaveAccessibleDescription(/ is cursed and won't come away\.$/);
+
+    // Give offers nothing until something is chosen, and the shield's own box is off with the same reason.
+    await panel.getByRole('button', { name: 'Give', exact: true }).click();
+    const give = sam.page.getByRole('dialog', { name: /^Give from Flarg/ });
+    await expect(give.getByRole('button', { name: 'Give', exact: true })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await expect(give.getByRole('button', { name: 'Give', exact: true })).toHaveAccessibleDescription(
+      'Nothing is chosen yet.',
+    );
+    await expect(give.getByRole('checkbox', { name: /shield/i })).toBeDisabled();
+    await give.getByRole('button', { name: 'Cancel' }).click();
+
+    // Clarence reaches the level that casts remove curse, and casts it on Flarg.
+    for (let level = 0; level < 6; level += 1) {
+      await send(ruth.client, id, { command_type: 'award_xp', character_id: clarence, amount: 30000 });
+    }
+    await send(sam.client, id, { command_type: 'rest', kind: 'night' });
+    await send(sam.client, id, {
+      command_type: 'prepare_spells',
+      character_id: clarence,
+      selections: [{ spell_id: 'remove_curse_c' }],
+    });
+    await send(sam.client, id, {
+      command_type: 'cast_spell',
+      character_id: clarence,
+      spell_id: 'remove_curse_c',
+      mode: 'cast',
+      targets: [flarg],
+    });
+    await expect(unequip).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(panel.getByText('Cursed', { exact: true })).toBeVisible();
+    await unequip.click();
+    await expect(unequip).toHaveCount(0);
+  });
+
+  test('a scroll of a spell with a reverse reads in either form, and one without offers no choice', async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const { table, path } = await setupTable({
+      name: 'Reverse',
+      referee: ruth,
+      players: [sam],
+      adventure: ADVENTURES.barrow,
+      party: [{ owner: sam, name: 'Mazpar', classId: 'magic_user', spells: ['light_mu'] }],
+    });
+    const id = table.id;
+    const mazpar = 'character-0001';
+    // The referee hands Mazpar scrolls, with the session's dice picking the spells, until she has one whose spell
+    // has a reverse and one whose spell hasn't.
+    let reversible = null as string | null;
+    let plain = null as string | null;
+    for (let attempt = 0; attempt < 12 && (reversible === null || plain === null); attempt += 1) {
+      await send(ruth.client, id, {
+        command_type: 'grant_item',
+        character_id: mazpar,
+        item_id: 'spell_scroll_1',
+      });
+      const known = new Set<string | null>([reversible, plain]);
+      const owned: string[] = await magicItemIds(sam, id, mazpar);
+      const fresh: string | undefined = owned.find((item) => !known.has(item));
+      if (fresh === undefined) continue;
+      await send(ruth.client, id, { command_type: 'identify_item', character_id: mazpar, item_id: fresh });
+      const game = await sam.client.getGame(id);
+      const member = game.view.party.find((m) => m.id === mazpar);
+      const scroll = (
+        member?.inventory as { items: Array<{ instance_id?: string; spells?: string[] }> }
+      ).items.find((item) => item.instance_id === fresh);
+      const spell = scroll?.spells?.[0];
+      const reverses = spell !== undefined && game.view.reversed_spell_names[spell] !== undefined;
+      if (reverses && reversible === null) reversible = fresh;
+      else if (!reverses && plain === null) plain = fresh;
+      else
+        await send(ruth.client, id, {
+          command_type: 'remove_item',
+          character_id: mazpar,
+          item_id: fresh,
+          quantity: 1,
+        });
+    }
+    expect(reversible).not.toBeNull();
+    expect(plain).not.toBeNull();
+    await enterDungeon(sam.client, id, 'barrow');
+    // Reading takes light, so Mazpar gets a tinder box and lights a torch first.
+    await send(ruth.client, id, { command_type: 'grant_item', character_id: mazpar, item_id: 'tinder_box' });
+    await send(sam.client, id, {
+      command_type: 'light_source',
+      character_id: mazpar,
+      item_id: 'torch',
+      until_lit: true,
+    });
+    await openTable(sam.page, path);
+    const sheet = await openSheet(sam.page);
+    await sheet.getByRole('tab', { name: 'Inventory' }).click();
+    const panel = sheet.getByRole('tabpanel', { name: 'Inventory' });
+    const actions = panel.getByRole('button', { name: /^Actions for Spell Scroll/ });
+    await expect(actions).toHaveCount(2);
+
+    // The first row of the pack is the scroll without a reverse. It has no box.
+    let sawReverse = false;
+    let sawPlain = false;
+    for (let row = 0; row < 2; row += 1) {
+      await actions.nth(row).click();
+      await sam.page.getByRole('menuitem', { name: 'Use' }).click();
+      const read = sam.page.getByRole('dialog', { name: /^Read / });
+      const box = read.getByRole('checkbox', { name: /^Read the reverse \(/ });
+      if ((await box.count()) === 0) {
+        sawPlain = true;
+        await read.getByRole('button', { name: 'Cancel' }).click();
+        continue;
+      }
+      sawReverse = true;
+      await box.check();
+      // The reverse of a light spell is aimed like the spell, so a target may be asked for.
+      const target = read.getByRole('combobox', { name: 'Target' });
+      if ((await target.count()) > 0) {
+        await target.click();
+        await sam.page.getByRole('option').first().click();
+      }
+      const request = sam.page.waitForRequest(
+        (candidate) => candidate.method() === 'POST' && candidate.url().endsWith('/game/commands'),
+      );
+      await read.getByRole('button', { name: 'Read scroll' }).click();
+      expect((await request).postData()).toContain('"reversed":true');
+      await expect(read).toBeHidden();
+    }
+    expect(sawReverse && sawPlain).toBe(true);
+  });
+
+  test('an ammunition stack says which weapons shoot it', async ({ crew }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const { path } = await setupTable({
+      name: 'Quiver',
+      referee: ruth,
+      players: [sam],
+      adventure: ADVENTURES.barrow,
+      party: [{ owner: sam, name: 'Flarg', classId: 'fighter', buy: ['arrows', 'torch'], equip: [] }],
+    });
+    await openTable(sam.page, path);
+    const sheet = await openSheet(sam.page, 'Flarg');
+    await sheet.getByRole('tab', { name: 'Inventory' }).click();
+    await sheet.getByRole('button', { name: /^About .*arrows/i }).click();
+    await expect(sam.page.getByText('Shot from a short bow or a long bow.')).toBeVisible();
+  });
+
+  test('Drop stays off until something is chosen, and says so', async ({ crew }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const { table, path } = await setupTable({
+      name: 'Nothing chosen',
+      referee: ruth,
+      players: [sam],
+      adventure: ADVENTURES.barrow,
+      party: [{ owner: sam, name: 'Flarg', classId: 'fighter' }],
+    });
+    await enterDungeon(sam.client, table.id, 'barrow');
+    await openTable(sam.page, path);
+    const sheet = await openSheet(sam.page, 'Flarg');
+    await sheet.getByRole('tab', { name: 'Inventory' }).click();
+    await sheet
+      .getByRole('tabpanel', { name: 'Inventory' })
+      .getByRole('button', { name: 'Drop', exact: true })
+      .click();
+    const drop = sam.page.getByRole('dialog', { name: /^Drop from Flarg/ });
+    const submit = drop.getByRole('button', { name: 'Drop', exact: true });
+    await expect(submit).toHaveAttribute('aria-disabled', 'true');
+    await expect(submit).toHaveAccessibleDescription('Nothing is chosen yet.');
+    await drop.getByRole('button', { name: 'More torches' }).click();
+    await expect(submit).not.toHaveAttribute('aria-disabled', 'true');
   });
 });

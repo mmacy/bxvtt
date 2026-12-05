@@ -678,6 +678,73 @@ describe('fleeing', () => {
     expect(flee).toHaveAccessibleDescription(text(stuck, snapshot));
   });
 
+  describe('through an open door', () => {
+    function withDoor() {
+      const api = createFakeApi();
+      stubRules(api);
+      const snapshot = withRejections({});
+      const game = snapshot.game as GameState;
+      game.view.door_targets = [
+        { ref: 'door-north', direction: 'north', door_open: true },
+        { ref: 'door-east', direction: 'east', door_open: false },
+      ];
+      api.sendCommand.mockResolvedValue(accepted(game));
+      return { api, snapshot, game };
+    }
+
+    it('offers a door only while it is open, and sends the choice with the direction', async () => {
+      const { api, snapshot, game } = withDoor();
+      const { user } = renderWithTable(<EncounterPanel />, { snapshot, api });
+      await user.click(screen.getByRole('button', { name: 'Flee' }));
+      const menu = await screen.findByRole('listbox', { name: 'How to flee' });
+      const door = within(menu).getByRole('group', { name: 'Through the north door' });
+      expect(within(menu).queryByRole('group', { name: 'Through the east door' })).toBeNull();
+      expect(within(door).getAllByRole('option')).toHaveLength(2);
+      await user.click(within(door).getByRole('option', { name: 'Slam it shut' }));
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        { command_type: 'evade', drop: 'none', through: 'north' },
+        game.revision,
+      );
+    });
+
+    it('wedges the door shut with a spike', async () => {
+      const { api, snapshot, game } = withDoor();
+      const { user } = renderWithTable(<EncounterPanel />, { snapshot, api });
+      await user.click(screen.getByRole('button', { name: 'Flee' }));
+      await user.click(await screen.findByRole('option', { name: 'Wedge it shut' }));
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        { command_type: 'evade', drop: 'none', through: 'north', spike: true },
+        game.revision,
+      );
+    });
+
+    it('lists no door when none stands open', async () => {
+      const api = createFakeApi();
+      stubRules(api);
+      const snapshot = withRejections({});
+      const { user } = renderWithTable(<EncounterPanel />, { snapshot, api });
+      await user.click(screen.getByRole('button', { name: 'Flee' }));
+      const menu = await screen.findByRole('listbox', { name: 'How to flee' });
+      expect(within(menu).queryByRole('group')).toBeNull();
+      expect(within(menu).getAllByRole('option')).toHaveLength(3);
+    });
+
+    it('keeps the door rows enabled when a way to run is refused', async () => {
+      const { api, snapshot } = withDoor();
+      const encounter = snapshot.game?.view.encounter;
+      if (!encounter) throw new Error('No encounter.');
+      encounter.evade_rejections = { none: [], treasure: [], food: [noFood] };
+      const { user } = renderWithTable(<EncounterPanel />, { snapshot, api });
+      await user.click(screen.getByRole('button', { name: 'Flee' }));
+      const menu = await screen.findByRole('listbox', { name: 'How to flee' });
+      const door = within(menu).getByRole('group', { name: 'Through the north door' });
+      for (const option of within(door).getAllByRole('option'))
+        expect(option).not.toHaveAttribute('aria-disabled', 'true');
+    });
+  });
+
   it('refuses nothing from an empty map', async () => {
     const api = createFakeApi();
     stubRules(api);

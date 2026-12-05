@@ -53,6 +53,8 @@ export interface InventoryEntry {
   cursed: boolean;
   /** Whether the curse holds the bearer now, so the member can't put the item down or away (`stuck`). */
   stuck: boolean;
+  /** The catalog IDs of the weapons that shoot an ammunition stack, from the view's `fired_by`. Empty otherwise. */
+  firedBy: string[];
   /** Weapon qualities, such as `melee` or `missile`, when the view gives them. */
   qualities: string[];
   /** A gem's or jewel's value in gold pieces. */
@@ -133,6 +135,10 @@ function str(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
+}
+
 function readPurse(value: unknown): Purse {
   const purse = isRecord(value) ? value : {};
   return { pp: num(purse.pp), gp: num(purse.gp), ep: num(purse.ep), sp: num(purse.sp), cp: num(purse.cp) };
@@ -193,8 +199,10 @@ export function readEntry(
       catalogId: identified ? templateId : null,
       template: null,
       identified,
-      cursed: value.cursed === true || value.cursed_revealed === true,
-      stuck: value.stuck === true,
+      cursed: value.cursed === true,
+      // A view from before osrlib 2.19.0 has no `stuck`, and its `cursed` meant a curse the party had revealed.
+      stuck: typeof value.stuck === 'boolean' ? value.stuck : value.cursed === true,
+      firedBy: strings(value.fired_by),
       qualities: qualitiesOf(value, null),
       valueGp: null,
       spells: Array.isArray(value.spells)
@@ -221,6 +229,7 @@ export function readEntry(
       identified: true,
       cursed: false,
       stuck: false,
+      firedBy: [],
       qualities: [],
       valueGp: typeof value.value_gp === 'number' ? value.value_gp : null,
       spells: null,
@@ -244,6 +253,7 @@ export function readEntry(
     identified: true,
     cursed: false,
     stuck: false,
+    firedBy: strings(template?.fired_by),
     qualities: qualitiesOf(value, template),
     valueGp: null,
     spells: null,
@@ -342,6 +352,29 @@ function memorizedList(value: unknown): Array<{ spellId: string; reversed: boole
   });
 }
 
+/**
+ * Each condition once. bxapi lists a condition once for every cause, such as a sleep spell and a referee's ruling
+ * on the same member, and the member has the condition either way.
+ */
+export function uniqueConditions(conditions: readonly string[]): string[] {
+  return [...new Set(conditions)];
+}
+
+/**
+ * The effects that say something beyond a condition the member already shows. bxapi lists an effect named for the
+ * condition with a referee's ruling. A ruling with no end leaves a bare `asleep` effect that says nothing the
+ * condition's chip doesn't, so it is left out. A ruling with `rounds` leaves `remaining_rounds`, and that effect
+ * stays, because it is the only place the view says how long the condition lasts.
+ */
+export function effectsBesideConditions<E extends { kind: string; remaining_rounds?: number | null }>(
+  effects: readonly E[],
+  conditions: readonly string[],
+): E[] {
+  return effects.filter(
+    (effect) => !conditions.includes(effect.kind) || (effect.remaining_rounds ?? null) !== null,
+  );
+}
+
 function conditionList(value: unknown): string[] {
   return (Array.isArray(value) ? value : []).flatMap((entry) => {
     if (typeof entry === 'string') return [entry];
@@ -392,7 +425,7 @@ export function sheetFromMember(member: MemberView, ctx?: TextContext): SheetMod
     armourClassAscending: member.armour_class_ascending,
     currentHp: member.current_hp,
     maxHp: member.max_hp,
-    conditions: member.conditions,
+    conditions: uniqueConditions(member.conditions),
     movementFeet: member.movement_rate_feet,
     encounterFeet: member.encounter_rate_feet,
     languages: member.languages,
@@ -442,7 +475,7 @@ export function sheetFromStored(stored: StoredCharacter, xpNextLevel?: number | 
     armourClassAscending: derived.armour_class_ascending,
     currentHp: character.current_hp,
     maxHp: character.max_hp,
-    conditions: conditionList(character.conditions),
+    conditions: uniqueConditions(conditionList(character.conditions)),
     movementFeet: null,
     encounterFeet: null,
     languages: derived.languages,
