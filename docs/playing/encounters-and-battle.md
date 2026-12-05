@@ -91,7 +91,7 @@ Four moments play as beats of their own:
 
 - **A sleeper shaken awake:** The waker's token and the sleeper's token light up, and the asleep marker clears at that beat.
 - **A disguised monster that dies:** The group's token lights up, and the feed says what the monster was. The token's name changes only where the game's view of the group changes the label.
-- **A vampire destroyed by sunlight:** The group's token shows "Slain" in the colour of a death and fades out instead of rising. The death that follows adds no beat of its own.
+- **A vampire destroyed by sunlight:** The group's token shows "Slain" in the color of a death and fades out instead of rising. The death that follows adds no beat of its own.
 - **Sprites cursing together:** The sprites' token and the cursed member's token light up together, and the saving throw follows as its own beat.
 
 If your operating system is set to reduce motion, rounds don't play back by themselves, and the strip shows each round's summary at once. **Replay** then starts paused on the first beat, so you can step through the round, and **Start each round paused** shows as on and can't be changed.
