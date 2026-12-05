@@ -20,7 +20,7 @@ export function LoadSection({ member }: { member: MemberView }) {
     <section className={styles.section} aria-labelledby="inv-load">
       <div className={styles.sectionHeader}>
         <h3 id="inv-load" className={styles.sectionTitle}>
-          Load
+          Encumbrance
         </h3>
         <span className={styles.itemActions}>
           {overloaded && <Badge tone="danger">Overloaded</Badge>}
@@ -31,7 +31,7 @@ export function LoadSection({ member }: { member: MemberView }) {
         {`${detailed ? 'Gear and treasure' : 'Treasure'}: ${coins(load.carried)} of ${coins(load.max)} coins`}
       </p>
       <ProgressBar
-        label="Load"
+        label="Encumbrance"
         value={Math.min(load.carried, load.max)}
         max={load.max}
         tone={load.carried > load.max ? 'danger' : 'accent'}

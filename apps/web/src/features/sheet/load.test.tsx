@@ -27,14 +27,14 @@ async function openSheet(snapshot: Snapshot, name = 'Brenna', tab: 'sheet' | 'in
   return rendered;
 }
 
-describe('the Load section of the inventory', () => {
+describe('the Encumbrance section of the inventory', () => {
   it('shows the treasure against the limit under basic encumbrance, with a bar that names the load', async () => {
     const snapshot = fixtureSnapshot('town', 'player');
     giveLoad(snapshot, 'Brenna', { mode: 'basic', carried: 49 });
     await openSheet(snapshot);
-    const load = screen.getByRole('region', { name: 'Load' });
+    const load = screen.getByRole('region', { name: 'Encumbrance' });
     expect(within(load).getByText('Treasure: 49 of 1,600 coins')).toBeInTheDocument();
-    const bar = within(load).getByRole('progressbar', { name: 'Load' });
+    const bar = within(load).getByRole('progressbar', { name: 'Encumbrance' });
     expect(bar).toHaveAttribute('aria-valuenow', '49');
     expect(bar).toHaveAttribute('aria-valuemax', '1600');
     expect(within(load).queryByText('Overloaded')).not.toBeInTheDocument();
@@ -46,18 +46,21 @@ describe('the Load section of the inventory', () => {
     giveLoad(snapshot, 'Brenna', { mode: 'basic', carried: 49 });
     await openSheet(snapshot);
     const titles = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
-    expect(titles.indexOf('Load')).toBeGreaterThanOrEqual(0);
-    expect(titles.indexOf('Load')).toBeLessThan(titles.indexOf('Worn and wielded'));
+    expect(titles.indexOf('Encumbrance')).toBeGreaterThanOrEqual(0);
+    expect(titles.indexOf('Encumbrance')).toBeLessThan(titles.indexOf('Equipped'));
   });
 
   it('marks an overloaded member and caps the bar at the limit', async () => {
     const snapshot = fixtureSnapshot('town', 'player');
     giveLoad(snapshot, 'Brenna', { carried: 2809, rate: 0 });
     await openSheet(snapshot);
-    const load = screen.getByRole('region', { name: 'Load' });
+    const load = screen.getByRole('region', { name: 'Encumbrance' });
     expect(within(load).getByText('Overloaded')).toBeInTheDocument();
     expect(within(load).getByText('Treasure: 2,809 of 1,600 coins')).toBeInTheDocument();
-    expect(within(load).getByRole('progressbar', { name: 'Load' })).toHaveAttribute('aria-valuenow', '1600');
+    expect(within(load).getByRole('progressbar', { name: 'Encumbrance' })).toHaveAttribute(
+      'aria-valuenow',
+      '1600',
+    );
   });
 
   it('shows the referee’s judgment under basic encumbrance only', async () => {
@@ -76,7 +79,7 @@ describe('the Load section of the inventory', () => {
     const snapshot = fixtureSnapshot('town', 'player');
     giveLoad(snapshot, 'Brenna', { mode: 'detailed', carried: 659, bands: BANDS });
     const { user } = await openSheet(snapshot);
-    const load = within(screen.getByRole('region', { name: 'Load' }));
+    const load = within(screen.getByRole('region', { name: 'Encumbrance' }));
     expect(load.getByText('Gear and treasure: 659 of 1,600 coins')).toBeInTheDocument();
     await user.click(load.getByRole('button', { name: 'Movement by load' }));
     const rows = load.getAllByRole('listitem');
@@ -101,10 +104,10 @@ describe('the Load section of the inventory', () => {
     const none = fixtureSnapshot('town', 'player');
     giveLoad(none, 'Brenna', { mode: 'none', carried: 0, max: null });
     const { unmount } = await openSheet(none);
-    expect(screen.queryByRole('region', { name: 'Load' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Encumbrance' })).not.toBeInTheDocument();
     unmount();
     await openSheet(fixtureSnapshot('town', 'player'));
-    expect(screen.queryByRole('region', { name: 'Load' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Encumbrance' })).not.toBeInTheDocument();
     expect(screen.queryByText(/of 1,600 coins/)).not.toBeInTheDocument();
   });
 });
@@ -130,7 +133,7 @@ describe('the Movement vital', () => {
 });
 
 describe('the Exchange button on the sheet', () => {
-  it('sits in the Purse section in town and opens the dialog', async () => {
+  it('sits in the Treasure section in town and opens the dialog', async () => {
     const snapshot = fixtureSnapshot('town', 'player');
     allowExchange(snapshot);
     const { user } = await openSheet(snapshot);

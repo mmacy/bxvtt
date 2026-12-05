@@ -2047,7 +2047,7 @@ describe('the scroll dialog, from the scroll in the view', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Read scroll' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Read Sleep' })).toBeNull());
     expect(screen.queryByRole('button', { name: 'Actions for Spell Scroll' })).toBeNull();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Pack' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Gear' })).toHaveFocus());
   });
 
   it('uses a scroll with no spells as any magic item', async () => {
@@ -2161,7 +2161,7 @@ describe('taking from a member who can not hand over', () => {
     expect(dialog).toHaveAccessibleDescription('Choose what to take and who takes it.');
     // Sam acts for Brenna and Wren, so Brenna is not a taker and Wren is the first.
     expect(within(dialog).getByRole('combobox', { name: 'Taken by' })).toHaveTextContent('Wren');
-    expect(within(dialog).getByText('Worn and wielded')).toBeInTheDocument();
+    expect(within(dialog).getByText('Equipped')).toBeInTheDocument();
     expect(within(dialog).queryByText('Taking uses the round.')).toBeNull();
     const submit = within(dialog).getByRole('button', { name: 'Take' });
     expect(submit).toHaveAttribute('aria-disabled', 'true');

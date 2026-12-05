@@ -383,10 +383,10 @@ test.describe('town', () => {
     await row(sam.page, 'Tinks').getByRole('button', { name: 'Open inventory for Tinks' }).click();
     const sheet = sam.page.getByRole('dialog', { name: 'Tinks' });
     await expect(sheet.getByRole('tab', { name: 'Inventory' })).toHaveAttribute('aria-selected', 'true');
-    const load = sheet.getByRole('region', { name: 'Load' });
+    const load = sheet.getByRole('region', { name: 'Encumbrance' });
     await expect(load.getByText(/^Treasure: [\d,]+ of 1,600 coins$/)).toBeVisible();
     await expect(load.getByText('Overloaded', { exact: true })).toBeVisible();
-    await expect(load.getByRole('progressbar', { name: 'Load' })).toBeVisible();
+    await expect(load.getByRole('progressbar', { name: 'Encumbrance' })).toBeVisible();
     await screenshot(sam.page, 'town-overloaded-sheet');
     await sheet.getByRole('tab', { name: 'Sheet' }).click();
     await expect(sheet.getByText('Overloaded', { exact: true })).toBeVisible();
@@ -466,7 +466,7 @@ test.describe('town', () => {
       .click();
     const sheet = sam.page.getByRole('dialog', { name: /Flarg/ });
     await sheet.getByRole('tab', { name: 'Inventory' }).click();
-    const section = sheet.getByRole('region', { name: 'Load' });
+    const section = sheet.getByRole('region', { name: 'Encumbrance' });
     await expect(section.getByText(/^Gear and treasure: [\d,]+ of 1,600 coins$/)).toBeVisible();
     await section.getByRole('button', { name: 'Movement by load' }).click();
     const rows = section.getByRole('listitem');
@@ -497,7 +497,7 @@ test.describe('town', () => {
     const bare = sam.page.getByRole('dialog', { name: /Flarg/ });
     await bare.getByRole('tab', { name: 'Inventory' }).click();
     await expect(bare.getByRole('tabpanel', { name: 'Inventory' })).toBeVisible();
-    await expect(bare.getByRole('region', { name: 'Load' })).toHaveCount(0);
+    await expect(bare.getByRole('region', { name: 'Encumbrance' })).toHaveCount(0);
     await expect(bare.getByText(/ of 1,600 coins/)).toHaveCount(0);
   });
 

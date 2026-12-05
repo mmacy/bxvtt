@@ -332,7 +332,7 @@ export function InventoryTab({ member, model }: TabProps) {
 
       <section className={styles.section} aria-labelledby="inv-worn">
         <h3 id="inv-worn" className={styles.sectionTitle}>
-          Worn and wielded
+          Equipped
         </h3>
         <div className={styles.slots}>
           {slot('Armour', inventory.armour ? [inventory.armour] : [], 'No armour')}
@@ -429,7 +429,7 @@ export function InventoryTab({ member, model }: TabProps) {
       <section className={styles.section} aria-labelledby="inv-pack">
         <div className={styles.sectionHeader}>
           <h3 id="inv-pack" ref={packHeading} tabIndex={-1} className={styles.sectionTitle}>
-            Pack
+            Gear
           </h3>
           <span className={styles.itemActions}>
             {offersTake && (
@@ -474,7 +474,7 @@ export function InventoryTab({ member, model }: TabProps) {
           </span>
         </div>
         {inventory.pack.length === 0 ? (
-          <p className={styles.muted}>The pack is empty.</p>
+          <p className={styles.muted}>No gear.</p>
         ) : (
           <ul className={styles.items}>{inventory.pack.map((entry) => row(entry))}</ul>
         )}
@@ -492,7 +492,7 @@ export function InventoryTab({ member, model }: TabProps) {
       <section className={styles.section} aria-labelledby="inv-purse">
         <div className={styles.sectionHeader}>
           <h3 id="inv-purse" className={styles.sectionTitle}>
-            Purse
+            Treasure
           </h3>
           <span className={styles.itemActions}>
             <ExchangeButton member={member} variant="secondary" />
@@ -701,7 +701,7 @@ function TransferDialog({ mode, member, takers, model, initialKey, returnFocus, 
         )}
         {worn.length > 0 && (
           <fieldset className={styles.section}>
-            <legend className={styles.slotLabel}>Worn and wielded</legend>
+            <legend className={styles.slotLabel}>Equipped</legend>
             <ul className={styles.pickList}>{worn.map((entry) => pickRow(entry, true))}</ul>
           </fieldset>
         )}
