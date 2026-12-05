@@ -23,6 +23,7 @@ import type {
 } from './hit';
 import type { LevelMap } from './model';
 import type { MapPin, MapPing, MapPointer, MapStroke, MapTool, Measurement, RulerMetric } from './overlays';
+import { AREA_NAME_ZOOM } from './render/overlay';
 import { MapRenderer, type MapPointerInfo, type RendererStats } from './render/renderer';
 import { resolveTheme, type MapTheme, type ThemeName } from './themes';
 import styles from './DungeonMap.module.css';
@@ -73,6 +74,16 @@ export interface DungeonMapProps {
    * Pass false when you draw your own labels and pass the areas only for the hover tooltip.
    */
   areaLabels?: boolean;
+  /**
+   * The zoom, in CSS pixels per cell, from which an area without a number from the key shows its name: a player's
+   * area, or one on a map from `fromLevelSpec`. Defaults to 16.
+   */
+  areaNameZoom?: number;
+  /**
+   * Announces where the party stands, or that it isn't on the level, in a polite live region. Defaults to true. Pass
+   * false for a level nobody plays yet, such as one from `fromLevelSpec`, where the party has no place.
+   */
+  partyStatus?: boolean;
   /**
    * Hides a stroke as soon as the eraser touches it, until the next `strokes` list arrives. Defaults to true. Call
    * `restoreErasedStrokes` on the handle to show strokes again, such as after the server refused an erase. Pass
@@ -351,6 +362,7 @@ export function DungeonMap(props: DungeonMapProps) {
     daylit = false,
     refereeMarkers = true,
     areaLabels = true,
+    areaNameZoom = AREA_NAME_ZOOM,
     hideErasedStrokes = true,
     zoomLimits,
     initialView = 'fit',
@@ -371,6 +383,7 @@ export function DungeonMap(props: DungeonMapProps) {
       daylit,
       refereeMarkers,
       areaLabels,
+      areaNameZoom,
       hideErasedStrokes,
       initialView,
     });
@@ -387,6 +400,7 @@ export function DungeonMap(props: DungeonMapProps) {
     daylit,
     refereeMarkers,
     areaLabels,
+    areaNameZoom,
     hideErasedStrokes,
     initialView,
   ]);
@@ -472,9 +486,11 @@ export function DungeonMap(props: DungeonMapProps) {
         Plus and minus zoom. Zero fits the explored map.
         {letterKeys ? ' C centers on the party. F follows the party.' : ''}
       </div>
-      <div aria-live="polite" style={hiddenText}>
-        {status}
-      </div>
+      {(props.partyStatus ?? true) && (
+        <div aria-live="polite" style={hiddenText}>
+          {status}
+        </div>
+      )}
       <div aria-live="polite" style={hiddenText} data-testid="map-announcement">
         {announcement}
       </div>

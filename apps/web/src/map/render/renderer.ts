@@ -65,6 +65,7 @@ import { nextNightFade, nightFadeValue, type NightFade } from '../daylight';
 import { Scene, changedCells } from '../scene';
 import { blueprint, casingColor, type MapTheme } from '../themes';
 import {
+  AREA_NAME_ZOOM,
   PING_MS,
   drawFinish,
   drawHover,
@@ -148,6 +149,8 @@ export interface RendererOptions {
   refereeMarkers: boolean;
   /** Draws the names of a player map's areas, which the caller passes as extras. */
   areaLabels: boolean;
+  /** The zoom, in CSS pixels per cell, from which an area without a number shows its name. */
+  areaNameZoom: number;
   /** Handles W, A, S, and D (pan), C (centre on the party), and F (follow) on the focused map. */
   letterKeys: boolean;
   /** Hides a stroke the eraser touched until the caller passes a new `strokes` list. */
@@ -187,6 +190,7 @@ const DEFAULT_OPTIONS: RendererOptions = {
   daylit: false,
   refereeMarkers: true,
   areaLabels: true,
+  areaNameZoom: AREA_NAME_ZOOM,
   letterKeys: false,
   hideErasedStrokes: true,
   zoomLimits: DEFAULT_ZOOM_LIMITS,
@@ -581,9 +585,17 @@ export class MapRenderer {
       toDevice: (x, y) => ({ x: (x - bounds.minX) * scale, y: (y - bounds.minY) * scale }),
     };
     if (scene.map.layer === 'referee' && this.opts.refereeMarkers)
-      drawLabels(ctx, view, scene, this.opts.theme, true);
+      drawLabels(ctx, view, scene, this.opts.theme, true, null, this.opts.areaNameZoom);
     else if (scene.map.layer === 'player' && this.opts.areaLabels)
-      drawLabels(ctx, view, scene, this.opts.theme, false, this.partyPose(performance.now()));
+      drawLabels(
+        ctx,
+        view,
+        scene,
+        this.opts.theme,
+        false,
+        this.partyPose(performance.now()),
+        this.opts.areaNameZoom,
+      );
     drawStrokes(ctx, view, this.opts.strokes, this.hiddenStrokes(), casingColor(this.opts.theme));
     drawPins(ctx, view, this.opts.pins, this.opts.theme, null);
     const pose = this.motion.sample(performance.now());
@@ -919,8 +931,9 @@ export class MapRenderer {
       drawHover(ctx, view, this.hover, scene, theme, pose, this.opts.tool === 'select');
     }
     if (this.kbCursor) drawKeyboardCursor(ctx, view, this.kbCursor, this.opts.tool === 'pick-edge', theme);
-    if (referee && this.opts.refereeMarkers) drawLabels(ctx, view, scene, theme, true, pose);
-    else if (!referee && this.opts.areaLabels) drawLabels(ctx, view, scene, theme, false, pose);
+    const nameZoom = this.opts.areaNameZoom;
+    if (referee && this.opts.refereeMarkers) drawLabels(ctx, view, scene, theme, true, pose, nameZoom);
+    else if (!referee && this.opts.areaLabels) drawLabels(ctx, view, scene, theme, false, pose, nameZoom);
     drawStrokes(ctx, view, this.opts.strokes, this.hiddenStrokes(), casingColor(this.opts.theme));
     if (this.liveStroke && this.liveStroke.length > 0) {
       drawStrokes(

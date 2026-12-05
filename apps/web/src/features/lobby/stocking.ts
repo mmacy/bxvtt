@@ -1,7 +1,9 @@
 /**
- * Text for a rolled dungeon's stocking in the lobby: the counts of a level's rooms, a room's notes, and its badges.
+ * Text for a rolled dungeon's stocking in the lobby: the counts of a level's rooms, a room's notes, and its badges,
+ * and the level of the document that the map beside it draws.
  */
-import type { StockingContents, StockingLevel, StockingRoom } from '@bxvtt/shared/protocol';
+import type { RolledDungeon, StockingContents, StockingLevel, StockingRoom } from '@bxvtt/shared/protocol';
+import type { LevelSpec } from '@/map';
 import { formatDice, monsterTemplateLabels, prettifyId } from '@bxvtt/shared/text';
 import type { BadgeTone } from '@/ui';
 
@@ -94,4 +96,30 @@ export function hasSpecialRoom(level: StockingLevel): boolean {
 export function settingLabel(name: string): string {
   const cut = name.indexOf(' (');
   return (cut < 0 ? name : name.slice(0, cut)).trim();
+}
+
+/**
+ * The `LevelSpec` of one level of a rolled dungeon, from its document, for the map beside the stocking. Returns
+ * `null` when the document has no such level, and then the stocking shows without the map.
+ *
+ * @param rolled - The rolled dungeon: its document and its stocking.
+ * @param levelNumber - The level's number, as the stocking lists it.
+ */
+export function levelSpecOf(rolled: RolledDungeon, levelNumber: number): LevelSpec | null {
+  const payload: unknown = rolled.document['payload'];
+  if (!isRecord(payload) || !Array.isArray(payload['dungeons'])) return null;
+  const dungeon: unknown = payload['dungeons'].find(
+    (candidate: unknown) => isRecord(candidate) && candidate['id'] === rolled.stocking.dungeon_id,
+  );
+  if (!isRecord(dungeon) || !Array.isArray(dungeon['levels'])) return null;
+  const level: unknown = dungeon['levels'].find(
+    (candidate: unknown) => isRecord(candidate) && candidate['number'] === levelNumber,
+  );
+  // bxapi wrote the document, so a level with its areas and edges is a `LevelSpec`.
+  if (!isRecord(level) || !Array.isArray(level['areas']) || !isRecord(level['edges'])) return null;
+  return level as unknown as LevelSpec;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

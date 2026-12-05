@@ -1,0 +1,30 @@
+/*
+ * A static level map. The container needs a size from the caller. The outline is drawn above the canvas and lets the
+ * pointer through to it.
+ */
+:where(.root) {
+  position: relative;
+  overflow: hidden;
+}
+
+.map {
+  position: absolute;
+  inset: 0;
+}
+
+.outline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* The focus color of the page, or the map theme's own when the page sets none. */
+.outline path {
+  fill: none;
+  stroke: var(--color-focus, var(--level-view-outline));
+  stroke-width: 3px;
+  stroke-linecap: square;
+}

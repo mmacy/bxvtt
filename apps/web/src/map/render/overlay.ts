@@ -77,9 +77,9 @@ export function readableOn(color: string): string {
 }
 
 /**
- * Draws area labels. A referee area has a number from the key, and its name when the zoom leaves room. A player
- * area has no number, so it shows its name alone, from a closer zoom. With `avoid` (the party's token), a player
- * label that would sit under the token moves above it.
+ * Draws area labels. A referee area has a number from the key, and its name when the zoom leaves room. An area
+ * without a number (a player's, or one on a map from `fromLevelSpec`) shows its name alone, from `nameZoom` CSS
+ * pixels per cell. With `avoid` (the party's token), a label that would sit under the token moves above it.
  */
 export function drawLabels(
   ctx: Ctx2D,
@@ -88,10 +88,11 @@ export function drawLabels(
   theme: MapTheme,
   showMarkers: boolean,
   avoid: Point | null = null,
+  nameZoom = AREA_NAME_ZOOM,
 ): void {
   const { zoom, dpr } = view;
   if (zoom < 7) return;
-  const labels = layoutLabels(ctx, view, scene, theme, showMarkers, avoid);
+  const labels = layoutLabels(ctx, view, scene, theme, showMarkers, avoid, nameZoom);
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -156,6 +157,7 @@ function layoutLabels(
   theme: MapTheme,
   showMarkers: boolean,
   avoid: Point | null,
+  nameZoom: number,
 ): PlacedLabel[] {
   const { zoom, dpr, scale } = view;
   const key = [
@@ -164,6 +166,7 @@ function layoutLabels(
     theme.name,
     showMarkers,
     avoid ? `${avoid.x.toFixed(2)},${avoid.y.toFixed(2)}` : '-',
+    nameZoom,
   ].join('|');
   const cached = layouts.get(scene);
   if (cached?.key === key) return cached.labels;
@@ -185,7 +188,7 @@ function layoutLabels(
   const pending = new Map<string, Omit<PlacedLabel, 'x' | 'y'>>();
   for (const area of areas) {
     const numbered = area.label !== '';
-    if (!numbered && (zoom < PLAYER_NAME_ZOOM || !area.name)) continue;
+    if (!numbered && (zoom < nameZoom || !area.name)) continue;
     const spots = scene.labelSpots.get(area.id) ?? [];
     const best = spots[0] ?? { x: area.anchor.x, y: area.anchor.y, width: 1, inside: 1, twoLines: false };
     const weight = numbered ? 600 : 650;
@@ -231,8 +234,8 @@ function layoutLabels(
   return labels;
 }
 
-/** The zoom, in CSS pixels per cell, from which a player map names its areas. */
-const PLAYER_NAME_ZOOM = 16;
+/** The zoom, in CSS pixels per cell, from which a map names an area that has no number, such as a player's. */
+export const AREA_NAME_ZOOM = 16;
 
 /**
  * An area's name fitted to its label spot: whole on one line if it fits, then on two lines, then smaller, and cut

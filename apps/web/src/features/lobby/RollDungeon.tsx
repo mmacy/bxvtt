@@ -3,9 +3,23 @@
  * same stocking read-only from an adventure's card.
  */
 import type { DungeonDesignTables } from '@bxvtt/shared/bxapi';
-import type { AdventureListing, DungeonSize, RolledDungeon, StockingRoom } from '@bxvtt/shared/protocol';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { describeProblem, getApi, useRulesEntry, type ProblemMessage } from '@/app';
+import type {
+  AdventureListing,
+  DungeonSize,
+  RolledDungeon,
+  StockingLevel,
+  StockingRoom,
+} from '@bxvtt/shared/protocol';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  describeProblem,
+  getApi,
+  usePreferences,
+  useReduceMotion,
+  useRulesEntry,
+  type ProblemMessage,
+} from '@/app';
+import { fromLevelSpec, LevelView, type LevelViewHandle } from '@/map';
 import {
   Badge,
   Banner,
@@ -16,10 +30,15 @@ import {
   Dialog,
   Field,
   FullMessage,
+  IconButton,
   LinkButton,
   NumberInput,
   SegmentedControl,
   Select,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
   TextInput,
   useMediaQuery,
   type DataColumn,
@@ -28,6 +47,7 @@ import {
   CONTENTS_LABEL,
   CONTENTS_TONE,
   hasSpecialRoom,
+  levelSpecOf,
   roomNotes,
   settingLabel,
   stockingCounts,
@@ -81,35 +101,196 @@ function ContentsBadge({ room }: { room: StockingRoom }) {
   return <Badge tone={CONTENTS_TONE[room.contents]}>{CONTENTS_LABEL[room.contents]}</Badge>;
 }
 
-const COLUMNS: DataColumn<StockingRoom>[] = [
-  {
-    key: 'room',
-    header: 'Room',
-    width: '20%',
-    cell: (room) => <span className={cx(room.contents === 'empty' && styles.muted)}>{room.name}</span>,
-  },
-  { key: 'contents', header: 'Contents', width: '20%', cell: (room) => <ContentsBadge room={room} /> },
-  {
-    key: 'notes',
-    header: 'Notes',
-    cell: (room) => (
-      <span className={cx(styles.roomNotes, room.contents === 'empty' && styles.muted)}>
-        {roomNotes(room) !== '' && <span>{roomNotes(room)}</span>}
-        <RoomFlags room={room} />
-      </span>
-    ),
-  },
-];
+/** How a room links to the map: whether it is chosen or under the pointer, and how to choose it. */
+interface RoomLink {
+  chosen: string | null;
+  hovered: string | null;
+  choose: (areaId: string) => void;
+}
 
 /**
- * The stocking of a rolled dungeon: its setting, a level switcher, the counts of the shown level's rooms, and a
- * table of its rooms. Below the phone width the table becomes a list of two lines per room.
+ * A room's name as a button that centres the map on the room and outlines it. Its pressed state says whether the
+ * room is the chosen one.
+ */
+function RoomButton({ room, link }: { room: StockingRoom; link: RoomLink }) {
+  return (
+    <button
+      type="button"
+      className={cx(styles.roomButton, room.contents === 'empty' && styles.muted)}
+      aria-pressed={link.chosen === room.area_id}
+      data-area-id={room.area_id}
+      data-hovered={link.hovered === room.area_id || undefined}
+      onClick={(event) => {
+        // The row's own click handler would choose the room a second time.
+        event.stopPropagation();
+        link.choose(room.area_id);
+      }}
+    >
+      {room.name}
+    </button>
+  );
+}
+
+/** The table's columns. With the map, the room's name is a button that links the row to the map. */
+function roomColumns(link: RoomLink | null): DataColumn<StockingRoom>[] {
+  return [
+    {
+      key: 'room',
+      header: 'Room',
+      width: '20%',
+      cell: (room) =>
+        link === null ? (
+          <span className={cx(room.contents === 'empty' && styles.muted)}>{room.name}</span>
+        ) : (
+          <RoomButton room={room} link={link} />
+        ),
+    },
+    { key: 'contents', header: 'Contents', width: '20%', cell: (room) => <ContentsBadge room={room} /> },
+    {
+      key: 'notes',
+      header: 'Notes',
+      cell: (room) => (
+        <span className={cx(styles.roomNotes, room.contents === 'empty' && styles.muted)}>
+          {roomNotes(room) !== '' && <span>{roomNotes(room)}</span>}
+          <RoomFlags room={room} />
+        </span>
+      ),
+    },
+  ];
+}
+
+/** The rooms of one level: a table, or below the phone width a list of two lines per room. */
+function Rooms({ level, phone, link }: { level: StockingLevel; phone: boolean; link: RoomLink | null }) {
+  if (phone) {
+    return (
+      <ul className={styles.roomList} aria-label={`Level ${level.number}`}>
+        {level.rooms.map((room) => (
+          <li key={room.area_id} className={cx(styles.roomItem, link !== null && styles.roomItemLinked)}>
+            <span className={styles.roomLine}>
+              {link === null ? (
+                <span className={cx(styles.roomName, room.contents === 'empty' && styles.muted)}>
+                  {room.name}
+                </span>
+              ) : (
+                <RoomButton room={room} link={link} />
+              )}
+              <ContentsBadge room={room} />
+              <RoomFlags room={room} />
+            </span>
+            {roomNotes(room) !== '' && <span className={styles.note}>{roomNotes(room)}</span>}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  return (
+    <DataTable
+      caption={`Level ${level.number}`}
+      hideCaption
+      columns={roomColumns(link)}
+      rows={level.rooms}
+      rowKey={(room) => room.area_id}
+      onRowClick={link === null ? undefined : (room) => link.choose(room.area_id)}
+      className={cx(styles.roomTable, link !== null && styles.roomTableLinked)}
+    />
+  );
+}
+
+/** Which tab shows below the phone width. */
+type StockingTab = 'map' | 'rooms';
+
+/** The chosen room, the room under the pointer, and the tab, which last for one roll and one level. */
+interface LinkState {
+  rolled: RolledDungeon;
+  level: number;
+  chosen: string | null;
+  /** Raised on each choice, so choosing the same room again centres on it again. */
+  count: number;
+  hovered: string | null;
+  tab: StockingTab;
+}
+
+/**
+ * The stocking of a rolled dungeon: its setting, a level switcher, the counts of the shown level's rooms, a map of
+ * the level, and a table of its rooms. Choosing a room in the table centres the map on it, and pointing at a room on
+ * the map marks its row. The map sits beside the table on a wide screen and above it on a narrow one, and on a phone
+ * the map and the rooms are two tabs, which open on the rooms.
  */
 export function StockingView({ rolled, levelIndex, onLevelChange }: StockingViewProps) {
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
+  const theme = usePreferences((s) => s.mapTheme);
+  const reduceMotion = useReduceMotion();
   const { stocking } = rolled;
   const level = stocking.levels[levelIndex] ?? stocking.levels[0];
+  const levelNumber = level?.number ?? null;
+  const map = useMemo(() => {
+    const spec = levelNumber === null ? null : levelSpecOf(rolled, levelNumber);
+    return spec === null ? null : fromLevelSpec(spec, { dungeonId: rolled.stocking.dungeon_id });
+  }, [rolled, levelNumber]);
+  const [state, setState] = useState<LinkState | null>(null);
+  const roomsRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<LevelViewHandle>(null);
+  const current: LinkState =
+    state !== null && state.rolled === rolled && state.level === levelNumber
+      ? state
+      : { rolled, level: levelNumber ?? 0, chosen: null, count: 0, hovered: null, tab: 'rooms' };
+  const hovered = current.hovered;
+
+  // Pointing at a room on the map brings its row into view. On a phone the rooms are on the other tab.
+  useEffect(() => {
+    if (hovered === null || phone) return;
+    const row = roomsRef.current?.querySelector(`[data-area-id="${CSS.escape(hovered)}"]`);
+    row?.scrollIntoView({ block: 'nearest' });
+  }, [hovered, phone]);
+
   if (level === undefined) return null;
+  const link: RoomLink | null =
+    map === null
+      ? null
+      : {
+          chosen: current.chosen,
+          hovered: current.hovered,
+          choose: (areaId) => setState({ ...current, chosen: areaId, count: current.count + 1, tab: 'map' }),
+        };
+
+  const rooms = (
+    <div ref={roomsRef}>
+      <Rooms level={level} phone={phone} link={link} />
+    </div>
+  );
+  const levelMap =
+    map === null ? null : (
+      <div className={styles.levelMap}>
+        <LevelView
+          ref={viewRef}
+          map={map}
+          ariaLabel={`Map of level ${level.number}`}
+          theme={theme}
+          reducedMotion={reduceMotion}
+          outlinedAreaId={current.chosen}
+          centre={current.chosen === null ? null : { areaId: current.chosen, count: current.count }}
+          onAreaHover={(areaId) => setState({ ...current, hovered: areaId })}
+          className={styles.levelMapView}
+        />
+        <div className={styles.mapZoom} role="group" aria-label="Map view">
+          <IconButton
+            icon="zoom-in"
+            label="Zoom in"
+            size="sm"
+            tooltipSide="left"
+            onClick={() => viewRef.current?.zoomIn()}
+          />
+          <IconButton
+            icon="zoom-out"
+            label="Zoom out"
+            size="sm"
+            tooltipSide="left"
+            onClick={() => viewRef.current?.zoomOut()}
+          />
+        </div>
+      </div>
+    );
+
   return (
     <div className={styles.stocking}>
       <p className={styles.stockingSetting}>{stocking.setting.name}</p>
@@ -134,30 +315,25 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
         />
       )}
       <p className={styles.note}>{stockingCounts(level)}</p>
-      {phone ? (
-        <ul className={styles.roomList} aria-label={`Level ${level.number}`}>
-          {level.rooms.map((room) => (
-            <li key={room.area_id} className={styles.roomItem}>
-              <span className={styles.roomLine}>
-                <span className={cx(styles.roomName, room.contents === 'empty' && styles.muted)}>
-                  {room.name}
-                </span>
-                <ContentsBadge room={room} />
-                <RoomFlags room={room} />
-              </span>
-              {roomNotes(room) !== '' && <span className={styles.note}>{roomNotes(room)}</span>}
-            </li>
-          ))}
-        </ul>
+      {levelMap === null ? (
+        rooms
+      ) : phone ? (
+        <Tabs
+          value={current.tab}
+          onValueChange={(tab) => setState({ ...current, tab: tab === 'map' ? 'map' : 'rooms' })}
+        >
+          <TabsList stretch>
+            <TabsTrigger value="map">Map</TabsTrigger>
+            <TabsTrigger value="rooms">Rooms</TabsTrigger>
+          </TabsList>
+          <TabsContent value="map">{levelMap}</TabsContent>
+          <TabsContent value="rooms">{rooms}</TabsContent>
+        </Tabs>
       ) : (
-        <DataTable
-          caption={`Level ${level.number}`}
-          hideCaption
-          columns={COLUMNS}
-          rows={level.rooms}
-          rowKey={(room) => room.area_id}
-          className={styles.roomTable}
-        />
+        <div className={styles.stockingSplit}>
+          {levelMap}
+          {rooms}
+        </div>
       )}
     </div>
   );
@@ -424,7 +600,7 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
     <Dialog
       open={open}
       onOpenChange={changeOpen}
-      size={rolled === null ? 'md' : 'lg'}
+      size={rolled === null ? 'md' : 'xl'}
       dismissOnOutsideClick={false}
       title={
         rolled === null ? (
@@ -475,7 +651,7 @@ export function StockingDialog({ rolled, onClose }: StockingDialogProps) {
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      size="lg"
+      size="xl"
       title={
         <span ref={titleRef} tabIndex={-1}>
           {rolled === null ? '' : rolledName(rolled)}
