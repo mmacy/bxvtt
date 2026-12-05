@@ -80,6 +80,11 @@ export interface DungeonMapProps {
    * it out for the usual zoom threshold.
    */
   areaNamesInside?: number | null;
+  /**
+   * Draws a marker on the cell under the pointer. Defaults to true. Pass false where something beside the map
+   * already marks what the pointer is on. The tooltip and `onHover` still work.
+   */
+  hoverMarker?: boolean;
   /** Describes a target for the hover tooltip. Defaults to `describeTarget`. */
   describe?: (target: MapTarget, map: LevelMap) => TargetDescription | null;
   /** Whether the help text calls the map explored, as on the play map. Defaults to true. */
@@ -369,6 +374,7 @@ export function DungeonMap(props: DungeonMapProps) {
     refereeMarkers = true,
     areaLabels = true,
     areaNamesInside = null,
+    hoverMarker = true,
     hideErasedStrokes = true,
     zoomLimits,
     initialView = 'fit',
@@ -390,6 +396,7 @@ export function DungeonMap(props: DungeonMapProps) {
       refereeMarkers,
       areaLabels,
       areaNamesInside,
+      hoverMarker,
       hideErasedStrokes,
       initialView,
     });
@@ -407,6 +414,7 @@ export function DungeonMap(props: DungeonMapProps) {
     refereeMarkers,
     areaLabels,
     areaNamesInside,
+    hoverMarker,
     hideErasedStrokes,
     initialView,
   ]);

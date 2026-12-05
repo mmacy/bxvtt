@@ -154,6 +154,11 @@ export interface RendererOptions {
    * threshold for names.
    */
   areaNamesInside: number | null;
+  /**
+   * Draws a marker on the cell under the pointer. Pass false where something else already marks what the pointer is
+   * on, such as a linked row beside the map. The hover tooltip and the hover callback still work.
+   */
+  hoverMarker: boolean;
   /** Handles W, A, S, and D (pan), C (centre on the party), and F (follow) on the focused map. */
   letterKeys: boolean;
   /** Hides a stroke the eraser touched until the caller passes a new `strokes` list. */
@@ -194,6 +199,7 @@ const DEFAULT_OPTIONS: RendererOptions = {
   refereeMarkers: true,
   areaLabels: true,
   areaNamesInside: null,
+  hoverMarker: true,
   letterKeys: false,
   hideErasedStrokes: true,
   zoomLimits: DEFAULT_ZOOM_LIMITS,
@@ -930,7 +936,7 @@ export class MapRenderer {
     const night = this.nightStrength(scene, now);
     if (night.fading) busy = 'fast';
     drawLight(ctx, view, theme, pose, scene.map.light, referee, now, !this.opts.reducedMotion, night.value);
-    if (this.hover && !this.gestures.dragging) {
+    if (this.hover && this.opts.hoverMarker && !this.gestures.dragging) {
       drawHover(ctx, view, this.hover, scene, theme, pose, this.opts.tool === 'select');
     }
     if (this.kbCursor) drawKeyboardCursor(ctx, view, this.kbCursor, this.opts.tool === 'pick-edge', theme);
