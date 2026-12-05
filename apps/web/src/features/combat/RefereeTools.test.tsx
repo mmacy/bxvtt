@@ -70,7 +70,7 @@ describe("the referee's ruling on a group's morale", () => {
 
   it('sets the typed score when the referee presses Enter in the field', async () => {
     const { user, api, groupId } = renderRoster(null);
-    await user.click(screen.getByRole('button', { name: 'Morale' }));
+    await user.click(screen.getByRole('button', { name: 'Morale: Goblins' }));
     await user.type(await screen.findByRole('spinbutton', { name: 'Morale' }), '2{Enter}');
     await waitFor(() =>
       expect(api.sendCommand).toHaveBeenCalledWith(
