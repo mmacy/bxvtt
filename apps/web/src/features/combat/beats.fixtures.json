@@ -1,0 +1,2828 @@
+{
+  "wake": {
+    "note": "Wren shakes Flarg awake after Mazpar put him to sleep (seed 7).",
+    "events": [
+      {
+        "code": "battle.round.started",
+        "visibility": "player",
+        "event_type": "battle_round",
+        "round": 2
+      },
+      {
+        "code": "combat.initiative.rolled",
+        "visibility": "player",
+        "event_type": "initiative_rolled",
+        "mode": "side",
+        "entries": [
+          {
+            "key": "party",
+            "rolls": [3],
+            "modifier": 0,
+            "total": 3
+          },
+          {
+            "key": "monsters"
+          }
+        ],
+        "order": ["character-0002", "character-0003", "group-0001"],
+        "fixed": []
+      },
+      {
+        "code": "magic.sleep.woken",
+        "visibility": "player",
+        "event_type": "sleeper_woken",
+        "waker_id": "character-0002",
+        "sleeper_id": "character-0001"
+      },
+      {
+        "code": "effects.condition.removed",
+        "visibility": "player",
+        "event_type": "condition_removed",
+        "target_id": "character-0001",
+        "condition": "asleep",
+        "effect_id": "effect-0001",
+        "player_effect_id": "player-effect-0001",
+        "target_dead": false,
+        "target_petrified": false
+      },
+      {
+        "code": "battle.group.moved",
+        "visibility": "player",
+        "event_type": "group_moved",
+        "group_id": "group-0001",
+        "label": "goblin",
+        "label_plural": "goblins",
+        "count": 2,
+        "distance_feet": 80,
+        "ranks": [["character-0001", "character-0002", "character-0003"]],
+        "front_rank": ["character-0001", "character-0002", "character-0003"],
+        "group_front_ranks": {
+          "group-0001": []
+        }
+      }
+    ],
+    "before": {
+      "encounter": {
+        "groups": [
+          {
+            "id": "group-0001",
+            "label": "goblin",
+            "label_plural": "goblins",
+            "family_id": "goblin",
+            "categories": ["person"],
+            "count": 2,
+            "distance_feet": 100,
+            "visible_conditions": [],
+            "condition_counts": {},
+            "fled": false,
+            "fleeing": false,
+            "pursuing": false,
+            "member_distance_feet": {
+              "character-0001": 100,
+              "character-0002": 100,
+              "character-0003": 100
+            },
+            "front_rank": [],
+            "lit": false,
+            "seen_by": [],
+            "members": [
+              {
+                "id": "monster-0001",
+                "status": "alive",
+                "helpless": false
+              },
+              {
+                "id": "monster-0002",
+                "status": "alive",
+                "helpless": false
+              }
+            ]
+          }
+        ],
+        "stance": "indifferent",
+        "in_battle": true,
+        "battle_round": 1,
+        "pursuit_gap_feet": null,
+        "declarers": ["character-0002", "character-0003"],
+        "front_rank": ["character-0001", "character-0002", "character-0003"],
+        "immobile": [],
+        "reloading": [],
+        "can_hide": [],
+        "hiding": [],
+        "can_back_stab": [],
+        "ranks": [["character-0001", "character-0002", "character-0003"]],
+        "advance_feet": {
+          "character-0001": 0,
+          "character-0002": 0,
+          "character-0003": 0
+        },
+        "formation_width": 12,
+        "party_free_round": false,
+        "evade_rejections": {},
+        "turn_undead_rejections": {
+          "character-0002": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "thief",
+                "character": "character-0002"
+              }
+            }
+          ],
+          "character-0003": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "magic_user",
+                "character": "character-0003"
+              }
+            }
+          ]
+        },
+        "engage_rejections": []
+      },
+      "party": [
+        {
+          "id": "character-0001",
+          "name": "Flarg",
+          "class_id": "fighter",
+          "class_name": "Fighter",
+          "level": 1,
+          "current_hp": 7,
+          "max_hp": 7,
+          "conditions": ["asleep"],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Veteran",
+          "xp": 0,
+          "xp_next_level": 2000,
+          "scores": {
+            "str": 8,
+            "int": 10,
+            "wis": 10,
+            "dex": 6,
+            "con": 15,
+            "cha": 16
+          },
+          "effective_strength": 8,
+          "melee_modifier": -1,
+          "missile_modifier": -1,
+          "initiative_modifier": -1,
+          "hit_point_modifier": 1,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 1,
+          "open_doors_chance": 1,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 8,
+          "armour_class_ascending": 11,
+          "saves": {
+            "death": 12,
+            "wands": 13,
+            "paralysis": 14,
+            "breath": 15,
+            "spells": 16
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 110,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1490
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {}
+        },
+        {
+          "id": "character-0002",
+          "name": "Wren",
+          "class_id": "thief",
+          "class_name": "Thief",
+          "level": 1,
+          "current_hp": 5,
+          "max_hp": 5,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Apprentice",
+          "xp": 0,
+          "xp_next_level": 1200,
+          "scores": {
+            "str": 11,
+            "int": 8,
+            "wis": 11,
+            "dex": 10,
+            "con": 13,
+            "cha": 10
+          },
+          "effective_strength": 11,
+          "melee_modifier": 0,
+          "missile_modifier": 0,
+          "initiative_modifier": 0,
+          "hit_point_modifier": 1,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 0,
+          "open_doors_chance": 2,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 7,
+          "armour_class_ascending": 12,
+          "saves": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 37,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1563
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {
+            "climb_sheer_surfaces": 87,
+            "find_remove_treasure_traps": 10,
+            "hear_noise": 2,
+            "hide_in_shadows": 10,
+            "move_silently": 20,
+            "open_locks": 15,
+            "pick_pockets": 20
+          }
+        },
+        {
+          "id": "character-0003",
+          "name": "Mazpar",
+          "class_id": "magic_user",
+          "class_name": "Magic-User",
+          "level": 1,
+          "current_hp": 5,
+          "max_hp": 5,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 40,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Medium",
+          "xp": 0,
+          "xp_next_level": 2500,
+          "scores": {
+            "str": 7,
+            "int": 12,
+            "wis": 15,
+            "dex": 12,
+            "con": 16,
+            "cha": 14
+          },
+          "effective_strength": 7,
+          "melee_modifier": -1,
+          "missile_modifier": 0,
+          "initiative_modifier": 0,
+          "hit_point_modifier": 2,
+          "magic_save_modifier": 1,
+          "npc_reaction_modifier": 1,
+          "open_doors_chance": 1,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 9,
+          "armour_class_ascending": 10,
+          "saves": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "movement_rate_feet": 120,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 100,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1500
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": ["sleep"],
+          "spell_slots": [1, 0, 0, 0, 0, 0],
+          "preparable_spells": ["sleep"],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": "memorize",
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": true,
+          "thief_skills": {}
+        }
+      ]
+    },
+    "after": {
+      "encounter": {
+        "groups": [
+          {
+            "id": "group-0001",
+            "label": "goblin",
+            "label_plural": "goblins",
+            "family_id": "goblin",
+            "categories": ["person"],
+            "count": 2,
+            "distance_feet": 80,
+            "visible_conditions": [],
+            "condition_counts": {},
+            "fled": false,
+            "fleeing": false,
+            "pursuing": false,
+            "member_distance_feet": {
+              "character-0001": 80,
+              "character-0002": 80,
+              "character-0003": 80
+            },
+            "front_rank": [],
+            "lit": false,
+            "seen_by": [],
+            "members": [
+              {
+                "id": "monster-0001",
+                "status": "alive",
+                "helpless": false
+              },
+              {
+                "id": "monster-0002",
+                "status": "alive",
+                "helpless": false
+              }
+            ]
+          }
+        ],
+        "stance": "indifferent",
+        "in_battle": true,
+        "battle_round": 2,
+        "pursuit_gap_feet": null,
+        "declarers": ["character-0001", "character-0002", "character-0003"],
+        "front_rank": ["character-0001", "character-0002", "character-0003"],
+        "immobile": [],
+        "reloading": [],
+        "can_hide": [],
+        "hiding": [],
+        "can_back_stab": [],
+        "ranks": [["character-0001", "character-0002", "character-0003"]],
+        "advance_feet": {
+          "character-0001": 0,
+          "character-0002": 0,
+          "character-0003": 0
+        },
+        "formation_width": 12,
+        "party_free_round": false,
+        "evade_rejections": {},
+        "turn_undead_rejections": {
+          "character-0001": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "fighter",
+                "character": "character-0001"
+              }
+            }
+          ],
+          "character-0002": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "thief",
+                "character": "character-0002"
+              }
+            }
+          ],
+          "character-0003": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "magic_user",
+                "character": "character-0003"
+              }
+            }
+          ]
+        },
+        "engage_rejections": []
+      },
+      "party": [
+        {
+          "id": "character-0001",
+          "name": "Flarg",
+          "class_id": "fighter",
+          "class_name": "Fighter",
+          "level": 1,
+          "current_hp": 7,
+          "max_hp": 7,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Veteran",
+          "xp": 0,
+          "xp_next_level": 2000,
+          "scores": {
+            "str": 8,
+            "int": 10,
+            "wis": 10,
+            "dex": 6,
+            "con": 15,
+            "cha": 16
+          },
+          "effective_strength": 8,
+          "melee_modifier": -1,
+          "missile_modifier": -1,
+          "initiative_modifier": -1,
+          "hit_point_modifier": 1,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 1,
+          "open_doors_chance": 1,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 8,
+          "armour_class_ascending": 11,
+          "saves": {
+            "death": 12,
+            "wands": 13,
+            "paralysis": 14,
+            "breath": 15,
+            "spells": 16
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 110,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1490
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {}
+        },
+        {
+          "id": "character-0002",
+          "name": "Wren",
+          "class_id": "thief",
+          "class_name": "Thief",
+          "level": 1,
+          "current_hp": 5,
+          "max_hp": 5,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Apprentice",
+          "xp": 0,
+          "xp_next_level": 1200,
+          "scores": {
+            "str": 11,
+            "int": 8,
+            "wis": 11,
+            "dex": 10,
+            "con": 13,
+            "cha": 10
+          },
+          "effective_strength": 11,
+          "melee_modifier": 0,
+          "missile_modifier": 0,
+          "initiative_modifier": 0,
+          "hit_point_modifier": 1,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 0,
+          "open_doors_chance": 2,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 7,
+          "armour_class_ascending": 12,
+          "saves": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 37,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1563
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {
+            "climb_sheer_surfaces": 87,
+            "find_remove_treasure_traps": 10,
+            "hear_noise": 2,
+            "hide_in_shadows": 10,
+            "move_silently": 20,
+            "open_locks": 15,
+            "pick_pockets": 20
+          }
+        },
+        {
+          "id": "character-0003",
+          "name": "Mazpar",
+          "class_id": "magic_user",
+          "class_name": "Magic-User",
+          "level": 1,
+          "current_hp": 5,
+          "max_hp": 5,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 40,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Medium",
+          "xp": 0,
+          "xp_next_level": 2500,
+          "scores": {
+            "str": 7,
+            "int": 12,
+            "wis": 15,
+            "dex": 12,
+            "con": 16,
+            "cha": 14
+          },
+          "effective_strength": 7,
+          "melee_modifier": -1,
+          "missile_modifier": 0,
+          "initiative_modifier": 0,
+          "hit_point_modifier": 2,
+          "magic_save_modifier": 1,
+          "npc_reaction_modifier": 1,
+          "open_doors_chance": 1,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 9,
+          "armour_class_ascending": 10,
+          "saves": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "movement_rate_feet": 120,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 100,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1500
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": ["sleep"],
+          "spell_slots": [1, 0, 0, 0, 0, 0],
+          "preparable_spells": ["sleep"],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": "memorize",
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": true,
+          "thief_skills": {}
+        }
+      ]
+    }
+  },
+  "reveal": {
+    "note": "Two of three disguised doppelgangers that look like goblins die (seed 7).",
+    "events": [
+      {
+        "code": "battle.round.started",
+        "visibility": "player",
+        "event_type": "battle_round",
+        "round": 1
+      },
+      {
+        "code": "combat.initiative.rolled",
+        "visibility": "player",
+        "event_type": "initiative_rolled",
+        "mode": "side",
+        "entries": [
+          {
+            "key": "party",
+            "rolls": [3],
+            "modifier": 0,
+            "total": 3
+          },
+          {
+            "key": "monsters"
+          }
+        ],
+        "order": ["character-0001", "character-0002", "character-0003", "group-0001"],
+        "fixed": []
+      },
+      {
+        "code": "combat.attack.hit",
+        "visibility": "player",
+        "event_type": "attack_rolled",
+        "attacker_id": "character-0001",
+        "defender_id": "monster-0001",
+        "attack_name": "Sword",
+        "roll": 11,
+        "modifier": -1,
+        "total": 10,
+        "back_stab": false,
+        "missile": false,
+        "defender_retreating": false
+      },
+      {
+        "code": "combat.damage.dealt",
+        "visibility": "player",
+        "event_type": "damage_dealt",
+        "target_id": "monster-0001",
+        "attacker_id": "character-0001",
+        "amount": 2,
+        "rolls": [3],
+        "keys": [],
+        "non_regenerable": false
+      },
+      {
+        "code": "effects.condition.gained",
+        "visibility": "player",
+        "event_type": "condition_gained",
+        "target_id": "monster-0001",
+        "condition": "dead",
+        "effect_id": null,
+        "player_effect_id": null,
+        "target_dead": true,
+        "target_petrified": false
+      },
+      {
+        "code": "encounter.monster.revealed",
+        "visibility": "player",
+        "event_type": "monster_revealed",
+        "monster_id": "monster-0001",
+        "group_id": "group-0001",
+        "family_id": "doppelganger",
+        "display_name": "doppelgänger",
+        "display_name_plural": "doppelgängers",
+        "apparent_family_id": "goblin",
+        "categories": []
+      },
+      {
+        "code": "combat.death.died",
+        "visibility": "player",
+        "event_type": "death",
+        "target_id": "monster-0001",
+        "poison": false
+      },
+      {
+        "code": "combat.attack.hit",
+        "visibility": "player",
+        "event_type": "attack_rolled",
+        "attacker_id": "character-0002",
+        "defender_id": "monster-0002",
+        "attack_name": "Dagger",
+        "roll": 10,
+        "modifier": 0,
+        "total": 10,
+        "back_stab": false,
+        "missile": false,
+        "defender_retreating": false
+      },
+      {
+        "code": "combat.damage.dealt",
+        "visibility": "player",
+        "event_type": "damage_dealt",
+        "target_id": "monster-0002",
+        "attacker_id": "character-0002",
+        "amount": 4,
+        "rolls": [4],
+        "keys": [],
+        "non_regenerable": false
+      },
+      {
+        "code": "effects.condition.gained",
+        "visibility": "player",
+        "event_type": "condition_gained",
+        "target_id": "monster-0002",
+        "condition": "dead",
+        "effect_id": null,
+        "player_effect_id": null,
+        "target_dead": true,
+        "target_petrified": false
+      },
+      {
+        "code": "encounter.monster.revealed",
+        "visibility": "player",
+        "event_type": "monster_revealed",
+        "monster_id": "monster-0002",
+        "group_id": "group-0001",
+        "family_id": "doppelganger",
+        "display_name": "doppelgänger",
+        "display_name_plural": "doppelgängers",
+        "apparent_family_id": "goblin",
+        "categories": []
+      },
+      {
+        "code": "combat.death.died",
+        "visibility": "player",
+        "event_type": "death",
+        "target_id": "monster-0002",
+        "poison": false
+      },
+      {
+        "code": "combat.attack.missed",
+        "visibility": "player",
+        "event_type": "attack_rolled",
+        "attacker_id": "character-0003",
+        "defender_id": "monster-0003",
+        "attack_name": "unarmed",
+        "roll": 4,
+        "modifier": -1,
+        "total": 3,
+        "back_stab": false,
+        "missile": false,
+        "defender_retreating": false
+      },
+      {
+        "code": "combat.attack.hit",
+        "visibility": "player",
+        "event_type": "attack_rolled",
+        "attacker_id": "monster-0003",
+        "defender_id": "character-0001",
+        "attack_name": "bite",
+        "defender_ac": 8,
+        "back_stab": false,
+        "missile": false,
+        "defender_retreating": false
+      },
+      {
+        "code": "combat.damage.dealt",
+        "visibility": "player",
+        "event_type": "damage_dealt",
+        "target_id": "character-0001",
+        "attacker_id": "monster-0003",
+        "amount": 1,
+        "rolls": [],
+        "keys": [],
+        "non_regenerable": false
+      }
+    ],
+    "before": {
+      "encounter": {
+        "groups": [
+          {
+            "id": "group-0001",
+            "label": "goblin",
+            "label_plural": "goblins",
+            "family_id": "goblin",
+            "categories": ["person"],
+            "count": 3,
+            "distance_feet": 5,
+            "visible_conditions": [],
+            "condition_counts": {},
+            "fled": false,
+            "fleeing": false,
+            "pursuing": false,
+            "member_distance_feet": {
+              "character-0001": 5,
+              "character-0002": 5,
+              "character-0003": 5
+            },
+            "front_rank": ["character-0001", "character-0002", "character-0003"],
+            "lit": false,
+            "seen_by": [],
+            "members": [
+              {
+                "id": "monster-0001",
+                "status": "alive",
+                "helpless": false
+              },
+              {
+                "id": "monster-0002",
+                "status": "alive",
+                "helpless": false
+              },
+              {
+                "id": "monster-0003",
+                "status": "alive",
+                "helpless": false
+              }
+            ]
+          }
+        ],
+        "stance": "indifferent",
+        "in_battle": true,
+        "battle_round": 0,
+        "pursuit_gap_feet": null,
+        "declarers": ["character-0001", "character-0002", "character-0003"],
+        "front_rank": ["character-0001", "character-0002", "character-0003"],
+        "immobile": [],
+        "reloading": [],
+        "can_hide": [],
+        "hiding": [],
+        "can_back_stab": [],
+        "ranks": [["character-0001", "character-0002", "character-0003"]],
+        "advance_feet": {
+          "character-0001": 0,
+          "character-0002": 0,
+          "character-0003": 0
+        },
+        "formation_width": 12,
+        "party_free_round": false,
+        "evade_rejections": {},
+        "turn_undead_rejections": {
+          "character-0001": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "fighter",
+                "character": "character-0001"
+              }
+            }
+          ],
+          "character-0002": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "thief",
+                "character": "character-0002"
+              }
+            }
+          ],
+          "character-0003": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "magic_user",
+                "character": "character-0003"
+              }
+            }
+          ]
+        },
+        "engage_rejections": []
+      },
+      "party": [
+        {
+          "id": "character-0001",
+          "name": "Flarg",
+          "class_id": "fighter",
+          "class_name": "Fighter",
+          "level": 1,
+          "current_hp": 7,
+          "max_hp": 7,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Veteran",
+          "xp": 0,
+          "xp_next_level": 2000,
+          "scores": {
+            "str": 8,
+            "int": 10,
+            "wis": 10,
+            "dex": 6,
+            "con": 15,
+            "cha": 16
+          },
+          "effective_strength": 8,
+          "melee_modifier": -1,
+          "missile_modifier": -1,
+          "initiative_modifier": -1,
+          "hit_point_modifier": 1,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 1,
+          "open_doors_chance": 1,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 8,
+          "armour_class_ascending": 11,
+          "saves": {
+            "death": 12,
+            "wands": 13,
+            "paralysis": 14,
+            "breath": 15,
+            "spells": 16
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 110,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1490
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {}
+        },
+        {
+          "id": "character-0002",
+          "name": "Wren",
+          "class_id": "thief",
+          "class_name": "Thief",
+          "level": 1,
+          "current_hp": 5,
+          "max_hp": 5,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Apprentice",
+          "xp": 0,
+          "xp_next_level": 1200,
+          "scores": {
+            "str": 11,
+            "int": 8,
+            "wis": 11,
+            "dex": 10,
+            "con": 13,
+            "cha": 10
+          },
+          "effective_strength": 11,
+          "melee_modifier": 0,
+          "missile_modifier": 0,
+          "initiative_modifier": 0,
+          "hit_point_modifier": 1,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 0,
+          "open_doors_chance": 2,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 7,
+          "armour_class_ascending": 12,
+          "saves": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 37,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1563
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {
+            "climb_sheer_surfaces": 87,
+            "find_remove_treasure_traps": 10,
+            "hear_noise": 2,
+            "hide_in_shadows": 10,
+            "move_silently": 20,
+            "open_locks": 15,
+            "pick_pockets": 20
+          }
+        },
+        {
+          "id": "character-0003",
+          "name": "Mazpar",
+          "class_id": "magic_user",
+          "class_name": "Magic-User",
+          "level": 1,
+          "current_hp": 5,
+          "max_hp": 5,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 40,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Medium",
+          "xp": 0,
+          "xp_next_level": 2500,
+          "scores": {
+            "str": 7,
+            "int": 12,
+            "wis": 15,
+            "dex": 12,
+            "con": 16,
+            "cha": 14
+          },
+          "effective_strength": 7,
+          "melee_modifier": -1,
+          "missile_modifier": 0,
+          "initiative_modifier": 0,
+          "hit_point_modifier": 2,
+          "magic_save_modifier": 1,
+          "npc_reaction_modifier": 1,
+          "open_doors_chance": 1,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 9,
+          "armour_class_ascending": 10,
+          "saves": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "movement_rate_feet": 120,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 100,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1500
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": ["sleep"],
+          "spell_slots": [1, 0, 0, 0, 0, 0],
+          "preparable_spells": ["sleep"],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": "memorize",
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": true,
+          "thief_skills": {}
+        }
+      ]
+    },
+    "after": {
+      "encounter": {
+        "groups": [
+          {
+            "id": "group-0001",
+            "label": "goblin",
+            "label_plural": "goblins",
+            "family_id": null,
+            "categories": [],
+            "count": 1,
+            "distance_feet": 5,
+            "visible_conditions": [],
+            "condition_counts": {},
+            "fled": false,
+            "fleeing": false,
+            "pursuing": false,
+            "member_distance_feet": {
+              "character-0001": 5,
+              "character-0002": 5,
+              "character-0003": 5
+            },
+            "front_rank": ["character-0001", "character-0002", "character-0003"],
+            "lit": false,
+            "seen_by": [],
+            "members": [
+              {
+                "id": "monster-0001",
+                "status": "defeated",
+                "helpless": false
+              },
+              {
+                "id": "monster-0002",
+                "status": "defeated",
+                "helpless": false
+              },
+              {
+                "id": "monster-0003",
+                "status": "alive",
+                "helpless": false
+              }
+            ]
+          }
+        ],
+        "stance": "indifferent",
+        "in_battle": true,
+        "battle_round": 1,
+        "pursuit_gap_feet": null,
+        "declarers": ["character-0001", "character-0002", "character-0003"],
+        "front_rank": ["character-0001", "character-0002", "character-0003"],
+        "immobile": [],
+        "reloading": [],
+        "can_hide": [],
+        "hiding": [],
+        "can_back_stab": [],
+        "ranks": [["character-0001", "character-0002", "character-0003"]],
+        "advance_feet": {
+          "character-0001": 0,
+          "character-0002": 0,
+          "character-0003": 0
+        },
+        "formation_width": 12,
+        "party_free_round": false,
+        "evade_rejections": {},
+        "turn_undead_rejections": {
+          "character-0001": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "fighter",
+                "character": "character-0001"
+              }
+            }
+          ],
+          "character-0002": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "thief",
+                "character": "character-0002"
+              }
+            }
+          ],
+          "character-0003": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "magic_user",
+                "character": "character-0003"
+              }
+            }
+          ]
+        },
+        "engage_rejections": []
+      },
+      "party": [
+        {
+          "id": "character-0001",
+          "name": "Flarg",
+          "class_id": "fighter",
+          "class_name": "Fighter",
+          "level": 1,
+          "current_hp": 6,
+          "max_hp": 7,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Veteran",
+          "xp": 0,
+          "xp_next_level": 2000,
+          "scores": {
+            "str": 8,
+            "int": 10,
+            "wis": 10,
+            "dex": 6,
+            "con": 15,
+            "cha": 16
+          },
+          "effective_strength": 8,
+          "melee_modifier": -1,
+          "missile_modifier": -1,
+          "initiative_modifier": -1,
+          "hit_point_modifier": 1,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 1,
+          "open_doors_chance": 1,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 8,
+          "armour_class_ascending": 11,
+          "saves": {
+            "death": 12,
+            "wands": 13,
+            "paralysis": 14,
+            "breath": 15,
+            "spells": 16
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 110,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1490
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {}
+        },
+        {
+          "id": "character-0002",
+          "name": "Wren",
+          "class_id": "thief",
+          "class_name": "Thief",
+          "level": 1,
+          "current_hp": 5,
+          "max_hp": 5,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Apprentice",
+          "xp": 0,
+          "xp_next_level": 1200,
+          "scores": {
+            "str": 11,
+            "int": 8,
+            "wis": 11,
+            "dex": 10,
+            "con": 13,
+            "cha": 10
+          },
+          "effective_strength": 11,
+          "melee_modifier": 0,
+          "missile_modifier": 0,
+          "initiative_modifier": 0,
+          "hit_point_modifier": 1,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 0,
+          "open_doors_chance": 2,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 7,
+          "armour_class_ascending": 12,
+          "saves": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 37,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1563
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {
+            "climb_sheer_surfaces": 87,
+            "find_remove_treasure_traps": 10,
+            "hear_noise": 2,
+            "hide_in_shadows": 10,
+            "move_silently": 20,
+            "open_locks": 15,
+            "pick_pockets": 20
+          }
+        },
+        {
+          "id": "character-0003",
+          "name": "Mazpar",
+          "class_id": "magic_user",
+          "class_name": "Magic-User",
+          "level": 1,
+          "current_hp": 5,
+          "max_hp": 5,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 40,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Medium",
+          "xp": 0,
+          "xp_next_level": 2500,
+          "scores": {
+            "str": 7,
+            "int": 12,
+            "wis": 15,
+            "dex": 12,
+            "con": 16,
+            "cha": 14
+          },
+          "effective_strength": 7,
+          "melee_modifier": -1,
+          "missile_modifier": 0,
+          "initiative_modifier": 0,
+          "hit_point_modifier": 2,
+          "magic_save_modifier": 1,
+          "npc_reaction_modifier": 1,
+          "open_doors_chance": 1,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 9,
+          "armour_class_ascending": 10,
+          "saves": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "movement_rate_feet": 120,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 100,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1500
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": ["sleep"],
+          "spell_slots": [1, 0, 0, 0, 0, 0],
+          "preparable_spells": ["sleep"],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": "memorize",
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": true,
+          "thief_skills": {}
+        }
+      ]
+    }
+  },
+  "sunlight": {
+    "note": "A vampire fails its save in daylight (seed 7).",
+    "events": [
+      {
+        "code": "battle.round.started",
+        "visibility": "player",
+        "event_type": "battle_round",
+        "round": 2
+      },
+      {
+        "code": "combat.initiative.rolled",
+        "visibility": "player",
+        "event_type": "initiative_rolled",
+        "mode": "side",
+        "entries": [
+          {
+            "key": "party",
+            "rolls": [3],
+            "modifier": 0,
+            "total": 3
+          },
+          {
+            "key": "monsters"
+          }
+        ],
+        "order": ["character-0001", "character-0002", "character-0003", "group-0001"],
+        "fixed": []
+      },
+      {
+        "code": "battle.group.moved",
+        "visibility": "player",
+        "event_type": "group_moved",
+        "group_id": "group-0001",
+        "label": "vampire",
+        "label_plural": "vampires",
+        "count": 2,
+        "distance_feet": 320,
+        "ranks": [["character-0001", "character-0002", "character-0003"]],
+        "front_rank": ["character-0001", "character-0002", "character-0003"],
+        "group_front_ranks": {
+          "group-0001": []
+        }
+      },
+      {
+        "code": "combat.save.failed",
+        "visibility": "player",
+        "event_type": "saving_throw_rolled",
+        "target_id": "monster-0001",
+        "category": "death"
+      },
+      {
+        "code": "battle.monster.disintegrated",
+        "visibility": "player",
+        "event_type": "monster_disintegrated",
+        "monster_id": "monster-0001",
+        "group_id": "group-0001",
+        "cause": "sunlight"
+      },
+      {
+        "code": "effects.condition.gained",
+        "visibility": "player",
+        "event_type": "condition_gained",
+        "target_id": "monster-0001",
+        "condition": "dead",
+        "effect_id": null,
+        "player_effect_id": null,
+        "target_dead": true,
+        "target_petrified": false
+      },
+      {
+        "code": "combat.death.permanent",
+        "visibility": "player",
+        "event_type": "death",
+        "target_id": "monster-0001",
+        "poison": false
+      },
+      {
+        "code": "combat.save.passed",
+        "visibility": "player",
+        "event_type": "saving_throw_rolled",
+        "target_id": "monster-0002",
+        "category": "death"
+      }
+    ],
+    "before": {
+      "encounter": {
+        "groups": [
+          {
+            "id": "group-0001",
+            "label": "vampire",
+            "label_plural": "vampires",
+            "family_id": "vampire",
+            "categories": ["undead"],
+            "count": 2,
+            "distance_feet": 360,
+            "visible_conditions": [],
+            "condition_counts": {},
+            "fled": false,
+            "fleeing": false,
+            "pursuing": false,
+            "member_distance_feet": {
+              "character-0001": 360,
+              "character-0002": 360,
+              "character-0003": 360
+            },
+            "front_rank": [],
+            "lit": true,
+            "seen_by": ["character-0001", "character-0002", "character-0003"],
+            "members": [
+              {
+                "id": "monster-0001",
+                "status": "alive",
+                "helpless": false
+              },
+              {
+                "id": "monster-0002",
+                "status": "alive",
+                "helpless": false
+              }
+            ]
+          }
+        ],
+        "stance": "indifferent",
+        "in_battle": true,
+        "battle_round": 1,
+        "pursuit_gap_feet": null,
+        "declarers": ["character-0001", "character-0002", "character-0003"],
+        "front_rank": ["character-0001", "character-0002", "character-0003"],
+        "immobile": [],
+        "reloading": [],
+        "can_hide": [],
+        "hiding": [],
+        "can_back_stab": [],
+        "ranks": [["character-0001", "character-0002", "character-0003"]],
+        "advance_feet": {
+          "character-0001": 0,
+          "character-0002": 0,
+          "character-0003": 0
+        },
+        "formation_width": 12,
+        "party_free_round": false,
+        "evade_rejections": {},
+        "turn_undead_rejections": {
+          "character-0001": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "fighter",
+                "character": "character-0001"
+              }
+            }
+          ],
+          "character-0002": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "thief",
+                "character": "character-0002"
+              }
+            }
+          ],
+          "character-0003": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "magic_user",
+                "character": "character-0003"
+              }
+            }
+          ]
+        },
+        "engage_rejections": []
+      },
+      "party": [
+        {
+          "id": "character-0001",
+          "name": "Flarg",
+          "class_id": "fighter",
+          "class_name": "Fighter",
+          "level": 1,
+          "current_hp": 7,
+          "max_hp": 7,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Veteran",
+          "xp": 0,
+          "xp_next_level": 2000,
+          "scores": {
+            "str": 8,
+            "int": 10,
+            "wis": 10,
+            "dex": 6,
+            "con": 15,
+            "cha": 16
+          },
+          "effective_strength": 8,
+          "melee_modifier": -1,
+          "missile_modifier": -1,
+          "initiative_modifier": -1,
+          "hit_point_modifier": 1,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 1,
+          "open_doors_chance": 1,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 8,
+          "armour_class_ascending": 11,
+          "saves": {
+            "death": 12,
+            "wands": 13,
+            "paralysis": 14,
+            "breath": 15,
+            "spells": 16
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 110,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1490
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {}
+        },
+        {
+          "id": "character-0002",
+          "name": "Wren",
+          "class_id": "thief",
+          "class_name": "Thief",
+          "level": 1,
+          "current_hp": 5,
+          "max_hp": 5,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Apprentice",
+          "xp": 0,
+          "xp_next_level": 1200,
+          "scores": {
+            "str": 11,
+            "int": 8,
+            "wis": 11,
+            "dex": 10,
+            "con": 13,
+            "cha": 10
+          },
+          "effective_strength": 11,
+          "melee_modifier": 0,
+          "missile_modifier": 0,
+          "initiative_modifier": 0,
+          "hit_point_modifier": 1,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 0,
+          "open_doors_chance": 2,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 7,
+          "armour_class_ascending": 12,
+          "saves": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 37,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1563
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {
+            "climb_sheer_surfaces": 87,
+            "find_remove_treasure_traps": 10,
+            "hear_noise": 2,
+            "hide_in_shadows": 10,
+            "move_silently": 20,
+            "open_locks": 15,
+            "pick_pockets": 20
+          }
+        },
+        {
+          "id": "character-0003",
+          "name": "Mazpar",
+          "class_id": "magic_user",
+          "class_name": "Magic-User",
+          "level": 1,
+          "current_hp": 5,
+          "max_hp": 5,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 40,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Medium",
+          "xp": 0,
+          "xp_next_level": 2500,
+          "scores": {
+            "str": 7,
+            "int": 12,
+            "wis": 15,
+            "dex": 12,
+            "con": 16,
+            "cha": 14
+          },
+          "effective_strength": 7,
+          "melee_modifier": -1,
+          "missile_modifier": 0,
+          "initiative_modifier": 0,
+          "hit_point_modifier": 2,
+          "magic_save_modifier": 1,
+          "npc_reaction_modifier": 1,
+          "open_doors_chance": 1,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 9,
+          "armour_class_ascending": 10,
+          "saves": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "movement_rate_feet": 120,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 100,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1500
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": ["sleep"],
+          "spell_slots": [1, 0, 0, 0, 0, 0],
+          "preparable_spells": ["sleep"],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": "memorize",
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": true,
+          "thief_skills": {}
+        }
+      ]
+    },
+    "after": {
+      "encounter": {
+        "groups": [
+          {
+            "id": "group-0001",
+            "label": "vampire",
+            "label_plural": "vampires",
+            "family_id": "vampire",
+            "categories": ["undead"],
+            "count": 1,
+            "distance_feet": 320,
+            "visible_conditions": [],
+            "condition_counts": {},
+            "fled": false,
+            "fleeing": false,
+            "pursuing": false,
+            "member_distance_feet": {
+              "character-0001": 320,
+              "character-0002": 320,
+              "character-0003": 320
+            },
+            "front_rank": [],
+            "lit": true,
+            "seen_by": ["character-0001", "character-0002", "character-0003"],
+            "members": [
+              {
+                "id": "monster-0001",
+                "status": "defeated",
+                "helpless": false
+              },
+              {
+                "id": "monster-0002",
+                "status": "alive",
+                "helpless": false
+              }
+            ]
+          }
+        ],
+        "stance": "indifferent",
+        "in_battle": true,
+        "battle_round": 2,
+        "pursuit_gap_feet": null,
+        "declarers": ["character-0001", "character-0002", "character-0003"],
+        "front_rank": ["character-0001", "character-0002", "character-0003"],
+        "immobile": [],
+        "reloading": [],
+        "can_hide": [],
+        "hiding": [],
+        "can_back_stab": [],
+        "ranks": [["character-0001", "character-0002", "character-0003"]],
+        "advance_feet": {
+          "character-0001": 0,
+          "character-0002": 0,
+          "character-0003": 0
+        },
+        "formation_width": 12,
+        "party_free_round": false,
+        "evade_rejections": {},
+        "turn_undead_rejections": {
+          "character-0001": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "fighter",
+                "character": "character-0001"
+              }
+            }
+          ],
+          "character-0002": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "thief",
+                "character": "character-0002"
+              }
+            }
+          ],
+          "character-0003": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "magic_user",
+                "character": "character-0003"
+              }
+            }
+          ]
+        },
+        "engage_rejections": []
+      },
+      "party": [
+        {
+          "id": "character-0001",
+          "name": "Flarg",
+          "class_id": "fighter",
+          "class_name": "Fighter",
+          "level": 1,
+          "current_hp": 7,
+          "max_hp": 7,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Veteran",
+          "xp": 0,
+          "xp_next_level": 2000,
+          "scores": {
+            "str": 8,
+            "int": 10,
+            "wis": 10,
+            "dex": 6,
+            "con": 15,
+            "cha": 16
+          },
+          "effective_strength": 8,
+          "melee_modifier": -1,
+          "missile_modifier": -1,
+          "initiative_modifier": -1,
+          "hit_point_modifier": 1,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 1,
+          "open_doors_chance": 1,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 8,
+          "armour_class_ascending": 11,
+          "saves": {
+            "death": 12,
+            "wands": 13,
+            "paralysis": 14,
+            "breath": 15,
+            "spells": 16
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 110,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1490
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {}
+        },
+        {
+          "id": "character-0002",
+          "name": "Wren",
+          "class_id": "thief",
+          "class_name": "Thief",
+          "level": 1,
+          "current_hp": 5,
+          "max_hp": 5,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Apprentice",
+          "xp": 0,
+          "xp_next_level": 1200,
+          "scores": {
+            "str": 11,
+            "int": 8,
+            "wis": 11,
+            "dex": 10,
+            "con": 13,
+            "cha": 10
+          },
+          "effective_strength": 11,
+          "melee_modifier": 0,
+          "missile_modifier": 0,
+          "initiative_modifier": 0,
+          "hit_point_modifier": 1,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 0,
+          "open_doors_chance": 2,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 7,
+          "armour_class_ascending": 12,
+          "saves": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 37,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1563
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {
+            "climb_sheer_surfaces": 87,
+            "find_remove_treasure_traps": 10,
+            "hear_noise": 2,
+            "hide_in_shadows": 10,
+            "move_silently": 20,
+            "open_locks": 15,
+            "pick_pockets": 20
+          }
+        },
+        {
+          "id": "character-0003",
+          "name": "Mazpar",
+          "class_id": "magic_user",
+          "class_name": "Magic-User",
+          "level": 1,
+          "current_hp": 5,
+          "max_hp": 5,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 40,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Medium",
+          "xp": 0,
+          "xp_next_level": 2500,
+          "scores": {
+            "str": 7,
+            "int": 12,
+            "wis": 15,
+            "dex": 12,
+            "con": 16,
+            "cha": 14
+          },
+          "effective_strength": 7,
+          "melee_modifier": -1,
+          "missile_modifier": 0,
+          "initiative_modifier": 0,
+          "hit_point_modifier": 2,
+          "magic_save_modifier": 1,
+          "npc_reaction_modifier": 1,
+          "open_doors_chance": 1,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 9,
+          "armour_class_ascending": 10,
+          "saves": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "movement_rate_feet": 120,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 100,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1500
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": ["sleep"],
+          "spell_slots": [1, 0, 0, 0, 0, 0],
+          "preparable_spells": ["sleep"],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": "memorize",
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": true,
+          "thief_skills": {}
+        }
+      ]
+    }
+  },
+  "curse": {
+    "note": "Six sprites curse a member together (seed 7).",
+    "events": [
+      {
+        "code": "battle.round.started",
+        "visibility": "player",
+        "event_type": "battle_round",
+        "round": 1
+      },
+      {
+        "code": "combat.initiative.rolled",
+        "visibility": "player",
+        "event_type": "initiative_rolled",
+        "mode": "side",
+        "entries": [
+          {
+            "key": "party",
+            "rolls": [3],
+            "modifier": 0,
+            "total": 3
+          },
+          {
+            "key": "monsters"
+          }
+        ],
+        "order": ["character-0001", "character-0002", "character-0003", "group-0001"],
+        "fixed": []
+      },
+      {
+        "code": "battle.monster.joint_spell",
+        "visibility": "player",
+        "event_type": "joint_spell",
+        "caster_ids": ["monster-0001", "monster-0002", "monster-0003", "monster-0004", "monster-0005"],
+        "target_id": "character-0001",
+        "ability": "curse",
+        "group_id": "group-0001",
+        "label": "sprite",
+        "label_plural": "sprites",
+        "count": 6
+      },
+      {
+        "code": "combat.save.failed",
+        "visibility": "player",
+        "event_type": "saving_throw_rolled",
+        "target_id": "character-0001",
+        "category": "spells",
+        "roll": 11,
+        "modifier": 0,
+        "required": 16
+      }
+    ],
+    "before": {
+      "encounter": {
+        "groups": [
+          {
+            "id": "group-0001",
+            "label": "sprite",
+            "label_plural": "sprites",
+            "family_id": "sprite",
+            "categories": ["person"],
+            "count": 6,
+            "distance_feet": 40,
+            "visible_conditions": [],
+            "condition_counts": {},
+            "fled": false,
+            "fleeing": false,
+            "pursuing": false,
+            "member_distance_feet": {
+              "character-0001": 40,
+              "character-0002": 40,
+              "character-0003": 40
+            },
+            "front_rank": [],
+            "lit": false,
+            "seen_by": [],
+            "members": [
+              {
+                "id": "monster-0001",
+                "status": "alive",
+                "helpless": false
+              },
+              {
+                "id": "monster-0002",
+                "status": "alive",
+                "helpless": false
+              },
+              {
+                "id": "monster-0003",
+                "status": "alive",
+                "helpless": false
+              },
+              {
+                "id": "monster-0004",
+                "status": "alive",
+                "helpless": false
+              },
+              {
+                "id": "monster-0005",
+                "status": "alive",
+                "helpless": false
+              },
+              {
+                "id": "monster-0006",
+                "status": "alive",
+                "helpless": false
+              }
+            ]
+          }
+        ],
+        "stance": "hostile",
+        "in_battle": true,
+        "battle_round": 0,
+        "pursuit_gap_feet": null,
+        "declarers": ["character-0001", "character-0002", "character-0003"],
+        "front_rank": ["character-0001", "character-0002", "character-0003"],
+        "immobile": [],
+        "reloading": [],
+        "can_hide": [],
+        "hiding": [],
+        "can_back_stab": [],
+        "ranks": [["character-0001", "character-0002", "character-0003"]],
+        "advance_feet": {
+          "character-0001": 0,
+          "character-0002": 0,
+          "character-0003": 0
+        },
+        "formation_width": 12,
+        "party_free_round": false,
+        "evade_rejections": {},
+        "turn_undead_rejections": {
+          "character-0001": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "fighter",
+                "character": "character-0001"
+              }
+            }
+          ],
+          "character-0002": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "thief",
+                "character": "character-0002"
+              }
+            }
+          ],
+          "character-0003": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "magic_user",
+                "character": "character-0003"
+              }
+            }
+          ]
+        },
+        "engage_rejections": []
+      },
+      "party": [
+        {
+          "id": "character-0001",
+          "name": "Flarg",
+          "class_id": "fighter",
+          "class_name": "Fighter",
+          "level": 1,
+          "current_hp": 7,
+          "max_hp": 7,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Veteran",
+          "xp": 0,
+          "xp_next_level": 2000,
+          "scores": {
+            "str": 8,
+            "int": 10,
+            "wis": 10,
+            "dex": 6,
+            "con": 15,
+            "cha": 16
+          },
+          "effective_strength": 8,
+          "melee_modifier": -1,
+          "missile_modifier": -1,
+          "initiative_modifier": -1,
+          "hit_point_modifier": 1,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 1,
+          "open_doors_chance": 1,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 8,
+          "armour_class_ascending": 11,
+          "saves": {
+            "death": 12,
+            "wands": 13,
+            "paralysis": 14,
+            "breath": 15,
+            "spells": 16
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 110,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1490
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {}
+        },
+        {
+          "id": "character-0002",
+          "name": "Wren",
+          "class_id": "thief",
+          "class_name": "Thief",
+          "level": 1,
+          "current_hp": 5,
+          "max_hp": 5,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Apprentice",
+          "xp": 0,
+          "xp_next_level": 1200,
+          "scores": {
+            "str": 11,
+            "int": 8,
+            "wis": 11,
+            "dex": 10,
+            "con": 13,
+            "cha": 10
+          },
+          "effective_strength": 11,
+          "melee_modifier": 0,
+          "missile_modifier": 0,
+          "initiative_modifier": 0,
+          "hit_point_modifier": 1,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 0,
+          "open_doors_chance": 2,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 7,
+          "armour_class_ascending": 12,
+          "saves": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 37,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1563
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {
+            "climb_sheer_surfaces": 87,
+            "find_remove_treasure_traps": 10,
+            "hear_noise": 2,
+            "hide_in_shadows": 10,
+            "move_silently": 20,
+            "open_locks": 15,
+            "pick_pockets": 20
+          }
+        },
+        {
+          "id": "character-0003",
+          "name": "Mazpar",
+          "class_id": "magic_user",
+          "class_name": "Magic-User",
+          "level": 1,
+          "current_hp": 5,
+          "max_hp": 5,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 40,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Medium",
+          "xp": 0,
+          "xp_next_level": 2500,
+          "scores": {
+            "str": 7,
+            "int": 12,
+            "wis": 15,
+            "dex": 12,
+            "con": 16,
+            "cha": 14
+          },
+          "effective_strength": 7,
+          "melee_modifier": -1,
+          "missile_modifier": 0,
+          "initiative_modifier": 0,
+          "hit_point_modifier": 2,
+          "magic_save_modifier": 1,
+          "npc_reaction_modifier": 1,
+          "open_doors_chance": 1,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 9,
+          "armour_class_ascending": 10,
+          "saves": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "movement_rate_feet": 120,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 100,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1500
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": ["sleep"],
+          "spell_slots": [1, 0, 0, 0, 0, 0],
+          "preparable_spells": ["sleep"],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": "memorize",
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": true,
+          "thief_skills": {}
+        }
+      ]
+    },
+    "after": {
+      "encounter": {
+        "groups": [
+          {
+            "id": "group-0001",
+            "label": "sprite",
+            "label_plural": "sprites",
+            "family_id": "sprite",
+            "categories": ["person"],
+            "count": 6,
+            "distance_feet": 40,
+            "visible_conditions": [],
+            "condition_counts": {},
+            "fled": false,
+            "fleeing": false,
+            "pursuing": false,
+            "member_distance_feet": {
+              "character-0001": 40,
+              "character-0002": 40,
+              "character-0003": 40
+            },
+            "front_rank": [],
+            "lit": false,
+            "seen_by": [],
+            "members": [
+              {
+                "id": "monster-0001",
+                "status": "alive",
+                "helpless": false
+              },
+              {
+                "id": "monster-0002",
+                "status": "alive",
+                "helpless": false
+              },
+              {
+                "id": "monster-0003",
+                "status": "alive",
+                "helpless": false
+              },
+              {
+                "id": "monster-0004",
+                "status": "alive",
+                "helpless": false
+              },
+              {
+                "id": "monster-0005",
+                "status": "alive",
+                "helpless": false
+              },
+              {
+                "id": "monster-0006",
+                "status": "alive",
+                "helpless": false
+              }
+            ]
+          }
+        ],
+        "stance": "hostile",
+        "in_battle": true,
+        "battle_round": 1,
+        "pursuit_gap_feet": null,
+        "declarers": ["character-0001", "character-0002", "character-0003"],
+        "front_rank": ["character-0001", "character-0002", "character-0003"],
+        "immobile": [],
+        "reloading": [],
+        "can_hide": [],
+        "hiding": [],
+        "can_back_stab": [],
+        "ranks": [["character-0001", "character-0002", "character-0003"]],
+        "advance_feet": {
+          "character-0001": 0,
+          "character-0002": 0,
+          "character-0003": 0
+        },
+        "formation_width": 12,
+        "party_free_round": false,
+        "evade_rejections": {},
+        "turn_undead_rejections": {
+          "character-0001": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "fighter",
+                "character": "character-0001"
+              }
+            }
+          ],
+          "character-0002": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "thief",
+                "character": "character-0002"
+              }
+            }
+          ],
+          "character-0003": [
+            {
+              "code": "magic.turning.not_a_turner",
+              "params": {
+                "class": "magic_user",
+                "character": "character-0003"
+              }
+            }
+          ]
+        },
+        "engage_rejections": []
+      },
+      "party": [
+        {
+          "id": "character-0001",
+          "name": "Flarg",
+          "class_id": "fighter",
+          "class_name": "Fighter",
+          "level": 1,
+          "current_hp": 7,
+          "max_hp": 7,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Veteran",
+          "xp": 0,
+          "xp_next_level": 2000,
+          "scores": {
+            "str": 8,
+            "int": 10,
+            "wis": 10,
+            "dex": 6,
+            "con": 15,
+            "cha": 16
+          },
+          "effective_strength": 8,
+          "melee_modifier": -1,
+          "missile_modifier": -1,
+          "initiative_modifier": -1,
+          "hit_point_modifier": 1,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 1,
+          "open_doors_chance": 1,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 8,
+          "armour_class_ascending": 11,
+          "saves": {
+            "death": 12,
+            "wands": 13,
+            "paralysis": 14,
+            "breath": 15,
+            "spells": 16
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 110,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1490
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {}
+        },
+        {
+          "id": "character-0002",
+          "name": "Wren",
+          "class_id": "thief",
+          "class_name": "Thief",
+          "level": 1,
+          "current_hp": 5,
+          "max_hp": 5,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Apprentice",
+          "xp": 0,
+          "xp_next_level": 1200,
+          "scores": {
+            "str": 11,
+            "int": 8,
+            "wis": 11,
+            "dex": 10,
+            "con": 13,
+            "cha": 10
+          },
+          "effective_strength": 11,
+          "melee_modifier": 0,
+          "missile_modifier": 0,
+          "initiative_modifier": 0,
+          "hit_point_modifier": 1,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 0,
+          "open_doors_chance": 2,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 7,
+          "armour_class_ascending": 12,
+          "saves": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 37,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1563
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {
+            "climb_sheer_surfaces": 87,
+            "find_remove_treasure_traps": 10,
+            "hear_noise": 2,
+            "hide_in_shadows": 10,
+            "move_silently": 20,
+            "open_locks": 15,
+            "pick_pockets": 20
+          }
+        },
+        {
+          "id": "character-0003",
+          "name": "Mazpar",
+          "class_id": "magic_user",
+          "class_name": "Magic-User",
+          "level": 1,
+          "current_hp": 5,
+          "max_hp": 5,
+          "conditions": [],
+          "inventory": {},
+          "memorized_spells": [],
+          "encounter_rate_feet": 40,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Medium",
+          "xp": 0,
+          "xp_next_level": 2500,
+          "scores": {
+            "str": 7,
+            "int": 12,
+            "wis": 15,
+            "dex": 12,
+            "con": 16,
+            "cha": 14
+          },
+          "effective_strength": 7,
+          "melee_modifier": -1,
+          "missile_modifier": 0,
+          "initiative_modifier": 0,
+          "hit_point_modifier": 2,
+          "magic_save_modifier": 1,
+          "npc_reaction_modifier": 1,
+          "open_doors_chance": 1,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 9,
+          "armour_class_ascending": 10,
+          "saves": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "movement_rate_feet": 120,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 100,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1500
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": ["sleep"],
+          "spell_slots": [1, 0, 0, 0, 0, 0],
+          "preparable_spells": ["sleep"],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": "memorize",
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": true,
+          "thief_skills": {}
+        }
+      ]
+    }
+  }
+}

@@ -55,6 +55,21 @@ export interface WeaponInfo {
   thrown: boolean;
   /** Whether it's a gear item that works as a weapon, such as a torch, rather than a weapon. */
   improvised: boolean;
+  /**
+   * The catalog ID of the plain weapon: the weapon's own ID, or an enchanted weapon's `base_item_id`, which an
+   * ammunition entry's `fired_by` names. `null` or absent when the inventory states none.
+   */
+  baseId?: string | null;
+}
+
+/** What an ammunition stack states about itself in the inventory. */
+export interface AmmunitionFacts {
+  /** The catalog IDs of the weapons that fire it, from `fired_by`. */
+  firedBy: string[];
+  /** What it's made of, from a plain stack's `template.material`, or `null` for an enchanted stack. */
+  material: string | null;
+  /** The name of two or more, such as "silver tipped arrows". */
+  plural: string;
 }
 
 /** What kind of thing a carried item is, for offering it in a fight. */
@@ -69,6 +84,10 @@ export interface CarriedItem {
   kind: ItemKind;
   quantity: number;
   magic: boolean;
+  /** What the stack states as ammunition, for a stack whose `item_type` is `ammunition` or that has `fired_by`. */
+  ammunition?: AmmunitionFacts;
+  /** The spells left on an identified scroll, in the order a read takes them, from the entry's `spells`. */
+  spells?: string[];
 }
 
 export interface MemberGear {
@@ -92,6 +111,10 @@ function asString(value: unknown): string | null {
 
 function asNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function strings(value: unknown): string[] {
+  return asArray(value).filter((v): v is string => typeof v === 'string');
 }
 
 function qualitiesOf(record: Json | null): string[] {
@@ -139,6 +162,7 @@ export function memberGear(member: MemberView, ctx: TextContext): MemberGear {
         reload: qualities.includes('reload'),
         thrown: isThrown(qualities),
         improvised: false,
+        baseId: asString(record.base_item_id),
       });
       continue;
     }
@@ -158,6 +182,7 @@ export function memberGear(member: MemberView, ctx: TextContext): MemberGear {
       reload: qualities.includes('reload'),
       thrown: isThrown(qualities),
       improvised: asString(template.item_type) !== 'weapon',
+      baseId: id,
     });
   }
 
@@ -170,12 +195,24 @@ export function memberGear(member: MemberView, ctx: TextContext): MemberGear {
       const id = asString(record.instance_id);
       if (id === null || quantity < 1) continue;
       const display = asString(record.name) ?? asString(record.display) ?? 'a magic item';
+      const firedBy = strings(record.fired_by);
+      const spells = strings(record.spells);
       items.push({
         id,
         name: display,
         kind: magicItemKind(asString(record.template_id), display),
         quantity,
         magic: true,
+        ...(firedBy.length > 0
+          ? {
+              ammunition: {
+                firedBy,
+                material: null,
+                plural: resolveItemNoun(id, ctx, { name: bareItem(display) }).many,
+              },
+            }
+          : {}),
+        ...(Array.isArray(record.spells) ? { spells } : {}),
       });
       continue;
     }
@@ -190,12 +227,22 @@ export function memberGear(member: MemberView, ctx: TextContext): MemberGear {
       continue;
     }
     const splash = qualitiesOf(asRecord(template.combat)).includes('splash');
+    const noun = resolveItemNoun(id, ctx, { name: asString(template.name) ?? undefined });
     items.push({
       id,
-      name: resolveItemNoun(id, ctx, { name: asString(template.name) ?? undefined }).one,
+      name: noun.one,
       kind: splash ? 'splash' : 'gear',
       quantity,
       magic: false,
+      ...(asString(template.item_type) === 'ammunition'
+        ? {
+            ammunition: {
+              firedBy: strings(template.fired_by),
+              material: asString(template.material),
+              plural: asString(template.display_name_plural) ?? noun.many,
+            },
+          }
+        : {}),
     });
   }
   return { wielded, items };
@@ -243,6 +290,163 @@ export function memberGap(encounter: EncounterView | null, a: string, b: string)
   const first = advances[a];
   const second = advances[b];
   return first === undefined || second === undefined ? null : Math.abs(first - second);
+}
+
+// Ammunition ---------------------------------------------------------------------------------------------------
+
+/** One kind of ammunition a shot can fire, as the Attack tab offers it. */
+export interface AmmunitionKind {
+  /**
+   * The declaration's `ammunition_id`: `null` for the plain kind, which a shot fires when it names none, a plain
+   * stack's catalog ID, or an enchanted stack's instance ID.
+   */
+  id: string | null;
+  /** The ID of the stack or catalog entry, the plain kind's included. */
+  itemId: string;
+  /** The name of two or more, such as "silver tipped arrows". */
+  plural: string;
+  /** How many the member carries. */
+  count: number;
+}
+
+/** A catalog entry for ammunition, as {@link ammunitionCatalog} reads it. */
+export interface CatalogAmmunition {
+  id: string;
+  firedBy: string[];
+  material: string | null;
+  plural: string;
+}
+
+/**
+ * The ammunition entries of the full equipment catalog: each entry whose `item_type` is `ammunition`, with its
+ * `fired_by`, `material`, and plural name.
+ *
+ * @param entries - The full equipment catalog's entries.
+ */
+export function ammunitionCatalog(entries: readonly unknown[]): CatalogAmmunition[] {
+  return entries.flatMap((entry) => {
+    const record = asRecord(entry);
+    const id = asString(record?.id);
+    if (record === null || id === null || asString(record.item_type) !== 'ammunition') return [];
+    return [
+      {
+        id,
+        firedBy: strings(record.fired_by),
+        material: asString(record.material),
+        plural: asString(record.display_name_plural) ?? asString(record.name) ?? id,
+      },
+    ];
+  });
+}
+
+/**
+ * The wielded weapon whose ammunition the Attack tab offers: the weapon the player chose, or with no choice the
+ * first wielded weapon that some ammunition's `fired_by` names, in the member's stacks or the catalog. `null` when
+ * the weapon fires none.
+ *
+ * @param gear - The member's gear.
+ * @param weaponId - The weapon the player chose, or `null`.
+ * @param catalog - The catalog's ammunition entries.
+ */
+export function launcherOf(
+  gear: MemberGear,
+  weaponId: string | null,
+  catalog: readonly CatalogAmmunition[],
+): WeaponInfo | null {
+  const fires = (weapon: WeaponInfo) =>
+    typeof weapon.baseId === 'string' &&
+    [...catalog.map((c) => c.firedBy), ...gear.items.map((i) => i.ammunition?.firedBy ?? [])].some((ids) =>
+      ids.includes(weapon.baseId ?? ''),
+    );
+  if (weaponId !== null) {
+    const chosen = gear.wielded.find((w) => w.id === weaponId);
+    return chosen && fires(chosen) ? chosen : null;
+  }
+  return gear.wielded.find(fires) ?? null;
+}
+
+/**
+ * The kinds of ammunition a weapon fires, as the Attack tab offers them (spec B-1): first the plain kind, the stack
+ * of `standard` material that a shot naming no ammunition fires, with the count the member carries, or the
+ * catalog's entry with a count of 0 when they carry none; then each other plain stack the weapon fires, such as
+ * silver tipped arrows; then each enchanted stack it fires. A stack fires from the weapon when its `fired_by` names
+ * the weapon's plain catalog ID. Empty when the weapon fires nothing.
+ *
+ * @param gear - The member's gear.
+ * @param weapon - The launcher, from {@link launcherOf}.
+ * @param catalog - The catalog's ammunition entries.
+ */
+export function ammunitionKinds(
+  gear: MemberGear,
+  weapon: WeaponInfo | null,
+  catalog: readonly CatalogAmmunition[],
+): AmmunitionKind[] {
+  const base = weapon?.baseId ?? null;
+  if (base === null) return [];
+  const fired = gear.items.filter((item) => item.ammunition?.firedBy.includes(base) === true);
+  const plain = fired.filter((item) => !item.magic);
+  const enchanted = fired.filter((item) => item.magic);
+  const carriedStandard = plain.find((item) => item.ammunition?.material === 'standard');
+  const listed = catalog.find((entry) => entry.material === 'standard' && entry.firedBy.includes(base));
+  const standard: { id: string; plural: string } | null = carriedStandard
+    ? { id: carriedStandard.id, plural: carriedStandard.ammunition?.plural ?? carriedStandard.name }
+    : (listed ?? null);
+  const kinds: AmmunitionKind[] = [];
+  if (standard !== null) {
+    kinds.push({
+      id: null,
+      itemId: standard.id,
+      plural: standard.plural,
+      count: plain
+        .filter((item) => item.id === standard.id)
+        .reduce((total, item) => total + item.quantity, 0),
+    });
+  }
+  for (const item of plain) {
+    if (item.id === standard?.id || kinds.some((kind) => kind.itemId === item.id)) continue;
+    kinds.push({
+      id: item.id,
+      itemId: item.id,
+      plural: item.ammunition?.plural ?? item.name,
+      count: item.quantity,
+    });
+  }
+  for (const item of enchanted)
+    kinds.push({
+      id: item.id,
+      itemId: item.id,
+      plural: item.ammunition?.plural ?? item.name,
+      count: item.quantity,
+    });
+  return kinds;
+}
+
+/**
+ * The attacks with the chosen ammunition set on each shot from the launcher (spec B-3). The plain kind leaves
+ * `ammunition_id` out.
+ *
+ * @param options - The attacks, from {@link attackOptions}.
+ * @param launcher - The weapon the ammunition fires from.
+ * @param ammunitionId - The chosen kind's `ammunition_id`, or `null` for the plain kind.
+ */
+export function withAmmunition(
+  options: readonly AttackOption[],
+  launcher: WeaponInfo | null,
+  ammunitionId: string | null,
+): AttackOption[] {
+  if (ammunitionId === null || launcher === null) return [...options];
+  return options.map((option) =>
+    option.weapon?.id === launcher.id
+      ? { ...option, body: { ...option.body, ammunition_id: ammunitionId } }
+      : option,
+  );
+}
+
+/** Whether the member still carries the ammunition a declaration names: a stack with that catalog or instance ID. */
+export function carriesAmmunition(gear: MemberGear, ammunitionId: string): boolean {
+  return gear.items.some(
+    (item) => item.id === ammunitionId && item.quantity > 0 && item.ammunition !== undefined,
+  );
 }
 
 // Attacks ------------------------------------------------------------------------------------------------------
@@ -450,6 +654,12 @@ export function declaredItem(
   return itemPhrase(resolveItemNoun(itemId, ctx, carried ? { name: carried.name } : {}));
 }
 
+/** The name of two or more of a declaration's ammunition, such as "silver tipped arrows" or "arrows +1". */
+function ammunitionPlural(ammunitionId: string, gear: MemberGear | null, ctx: TextContext): string {
+  const carried = gear?.items.find((item) => item.id === ammunitionId);
+  return carried?.ammunition?.plural ?? resolveItemNoun(ammunitionId, ctx).many;
+}
+
 /** An item's name without its article, in lower case, such as "staff of striking" for "Staff of Striking". */
 function bareItem(name: string): string {
   return name.replace(/^(a|an|the) /i, '').toLowerCase();
@@ -511,15 +721,22 @@ export function fallenCreatures(encounter: EncounterView | null): Set<string> {
  * Last round's declaration as the board offers it again (spec 218, N-14). A blow that named one creature of a group
  * names it again while the view lists it in that group as `alive`. Once it is defeated, has fled, or is no longer in
  * the group, the offer is the same blow at the group, so a repeat never turns an attack on a living creature into a
- * strike at its body.
+ * strike at its body. A shot that named ammunition names it again while the member carries the stack, and fires the
+ * plain kind once the stack is gone (spec B-6).
  *
  * @param previous - Last round's declaration.
  * @param encounter - The encounter view now.
+ * @param gear - The member's gear now, for the ammunition a shot names.
  */
 export function repeatableDeclaration<T extends DeclarationBody>(
   previous: T,
   encounter: EncounterView | null,
+  gear: MemberGear | null = null,
 ): T {
+  if (previous.ammunition_id && gear !== null && !carriesAmmunition(gear, previous.ammunition_id)) {
+    const { ammunition_id: _spent, ...plain } = previous;
+    return repeatableDeclaration(plain as T, encounter, gear);
+  }
   const groupId = previous.target_group_id;
   const targets = previous.targets ?? [];
   const [named] = targets;
@@ -613,6 +830,8 @@ export function describeDeclaration(
         creature !== undefined && targets.length === 1
           ? creatureAttackLabel(option, manner, monsterName(creature, ctx), fallen, d.back_stab === true)
           : attackLabel(option, manner, group ?? 'the monsters', d.back_stab === true);
+      // A shot that names ammunition says which (spec B-5). The plain kind names none.
+      if (d.ammunition_id) text += ` and ${ammunitionPlural(d.ammunition_id, gear, ctx)}`;
       break;
     }
     case 'cast': {
