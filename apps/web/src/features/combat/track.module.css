@@ -400,3 +400,22 @@
 .still .pop {
   animation: none;
 }
+
+/* A monster that sunlight turns to dust: the death style, fading away rather than rising (spec B-12). */
+.pop-crumble {
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  color: var(--color-danger-strong);
+  animation-name: crumble;
+}
+
+@keyframes crumble {
+  from {
+    opacity: 1;
+    filter: none;
+  }
+  to {
+    opacity: 0.35;
+    filter: blur(1px);
+  }
+}

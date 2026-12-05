@@ -475,8 +475,11 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
 /** Something to float over a token for a moment. */
 export interface Pop {
   tokenId: string;
-  /** `fallen` is the damage of a blow at a creature already down, which no attack roll decided. */
-  kind: 'damage' | 'heal' | 'miss' | 'death' | 'condition' | 'hide' | 'fallen';
+  /**
+   * `fallen` is the damage of a blow at a creature already down, which no attack roll decided. `crumble` is a
+   * monster that sunlight turned to dust, in the death style but fading rather than struck.
+   */
+  kind: 'damage' | 'heal' | 'miss' | 'death' | 'condition' | 'hide' | 'fallen' | 'crumble';
   text: string;
 }
 
@@ -626,9 +629,18 @@ function popsFor(events: AnyEvent[], lookup: MonsterGroupLookup): Pop[] {
           pops.push({ tokenId: token, kind: 'miss', text: 'Miss' });
         break;
       }
+      case 'monster_disintegrated': {
+        const token = str(event, 'group_id') ?? tokenFor(str(event, 'monster_id'), lookup);
+        if (token) pops.push({ tokenId: token, kind: 'crumble', text: 'Slain' });
+        break;
+      }
       case 'death': {
         const token = tokenFor(str(event, 'target_id'), lookup);
-        if (token)
+        // The dust's own pop says that sunlight destroyed the monster (spec B-12).
+        const dust = events.some(
+          (e) => e.event_type === 'monster_disintegrated' && e.monster_id === event.target_id,
+        );
+        if (token && !dust)
           pops.push({
             tokenId: token,
             kind: 'death',
@@ -701,6 +713,24 @@ function isFlaskDrip(event: AnyEvent, next: AnyEvent | undefined): boolean {
   );
 }
 
+/**
+ * Whether an event belongs to the beat of a waking or of sunlight before it: the end of the sleeper's `asleep`, or
+ * the disintegrated monster's death.
+ */
+function endsWith(leader: AnyEvent, event: AnyEvent | undefined): boolean {
+  if (event === undefined) return false;
+  if (leader.event_type === 'sleeper_woken')
+    return (
+      event.event_type === 'condition_removed' &&
+      event.condition === 'asleep' &&
+      event.target_id === leader.sleeper_id
+    );
+  return (
+    event.target_id === leader.monster_id &&
+    (event.event_type === 'death' || (event.event_type === 'condition_gained' && event.condition === 'dead'))
+  );
+}
+
 /** Splits events into the slices that make one beat each, by the rules above. */
 export function sliceBeats(events: readonly AnyEvent[]): AnyEvent[][] {
   const slices: AnyEvent[][] = [];
@@ -723,6 +753,14 @@ export function sliceBeats(events: readonly AnyEvent[]): AnyEvent[][] {
         next.target_id === target
       ) {
         slice.push(next);
+        index += 1;
+      }
+    } else if (event.event_type === 'sleeper_woken' || event.event_type === 'monster_disintegrated') {
+      // A waking ends the sleeper's sleep, and sunlight's dust is the monster's death: the events that follow for
+      // the same creature play in the same beat and add none of their own (spec B-9 and B-12).
+      while (index < events.length && endsWith(event, events[index])) {
+        const next = events[index];
+        if (next) slice.push(next);
         index += 1;
       }
     } else if (LEADERS.has(event.event_type)) {
@@ -827,23 +865,74 @@ function sameText(a: readonly EventLine[], b: readonly EventLine[]): boolean {
   return a.length === b.length && a.every((line, i) => line.text === b[i]?.text);
 }
 
-/** The battlefield after each beat: entry `i` is the state once beat `i` has played. */
+/** How the view shows a group: its label, its plural, and its categories, from {@link groupLooks}. */
+export interface GroupLook {
+  label: string;
+  labelPlural: string;
+  categories: string[];
+}
+
+/**
+ * How the view after a command shows each of its groups, by group ID, for the beat of a disguise that ends
+ * (`monster_revealed`): from that beat the group's token reads as the view after it does.
+ *
+ * @param encounter - The encounter view after the command, or `null`.
+ */
+export function groupLooks(encounter: EncounterView | null): Record<string, GroupLook> {
+  const looks: Record<string, GroupLook> = {};
+  for (const group of encounter?.groups ?? [])
+    looks[group.id] = {
+      label: group.label,
+      labelPlural: group.label_plural || group.label,
+      categories: [...group.categories],
+    };
+  return looks;
+}
+
+/**
+ * The battlefield after each beat: entry `i` is the state once beat `i` has played.
+ *
+ * @param start - The battlefield from the view before the command.
+ * @param beats - The command's beats.
+ * @param lookup - Finds a monster's group.
+ * @param sighted - The groups whose sight changed, from {@link sightChanges}.
+ * @param looks - How the view after the command shows each group, from {@link groupLooks}. A group takes its look at
+ *   the beat in which a disguised monster of it reverts, and not before (spec B-11).
+ */
 export function trackStates(
   start: TrackState,
   beats: readonly Beat[],
   lookup: MonsterGroupLookup,
   sighted: Readonly<Record<string, Record<string, number>>> = {},
+  looks: Readonly<Record<string, GroupLook>> = {},
 ): TrackState[] {
   const states: TrackState[] = [];
   let state = start;
   beats.forEach((beat, index) => {
-    for (const event of beat.applies ?? beat.events) state = applyEvent(state, event, lookup);
+    for (const event of beat.applies ?? beat.events) {
+      state = applyEvent(state, event, lookup);
+      if (event.event_type === 'monster_revealed') state = withLook(state, str(event, 'group_id'), looks);
+    }
     // No event says a group came into sight or left it, so such a group's conditions come from the view after the
     // command, at the command's last beat.
     if (index === beats.length - 1) state = withConditions(state, sighted);
     states.push(state);
   });
   return states;
+}
+
+function withLook(
+  state: TrackState,
+  groupId: string | null,
+  looks: Readonly<Record<string, GroupLook>>,
+): TrackState {
+  const look = groupId === null ? undefined : looks[groupId];
+  const group = groupId === null ? undefined : state.groups[groupId];
+  if (look === undefined || group === undefined || groupId === null) return state;
+  return {
+    ...state,
+    groups: { ...state.groups, [groupId]: { ...group, ...look, categories: [...look.categories] } },
+  };
 }
 
 function withConditions(

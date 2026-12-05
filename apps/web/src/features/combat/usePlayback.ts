@@ -36,6 +36,7 @@ import {
   trackFromView,
   trackStates,
   sightChanges,
+  groupLooks,
   type AnyEvent,
   type Beat,
   type MonsterGroupLookup,
@@ -285,6 +286,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
                 beats,
                 local,
                 sightChanges(before?.encounter ?? null, after?.encounter ?? null),
+                groupLooks(after?.encounter ?? null),
               )
             : [],
           digest: digestRound(events, local),

@@ -1340,3 +1340,22 @@
 .tileBadgeEnd {
   margin-left: auto;
 }
+
+/* The ammunition of a shot when the member has one kind: quiet text in the option row (spec B-2). */
+.ammunitionNote {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* On a phone each control of the Attack tab's option row takes the full width, one under another (spec B-2). */
+@media (max-width: 639px) {
+  .attackOptions > * {
+    flex: 1 1 100%;
+  }
+
+  .attackOptions .compactSelect {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+}

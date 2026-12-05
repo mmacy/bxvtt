@@ -141,9 +141,9 @@ export function useBattleQuickActions(enabled: boolean): QuickAnswer {
       )
         continue;
       const last = declarations?.previous?.[member.id] ?? null;
-      const previous = last === null ? null : repeatableDeclaration(last, encounter);
-      if (previous === null && !suggest) continue;
       const gear = memberGear(member, ctx);
+      const previous = last === null ? null : repeatableDeclaration(last, encounter, gear);
+      if (previous === null && !suggest) continue;
       gearOf[member.id] = gear;
       result[member.id] = {
         previous,
