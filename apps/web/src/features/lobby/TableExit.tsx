@@ -96,7 +96,6 @@ export function useTableExitFor(
     exit(() => getApi().deleteTable(table.id), `You deleted ${table.name}`, "Couldn't delete the table");
   const close = (next: boolean) => !next && setOpen(null);
 
-  const gone = 'its saved games, its chat, its notes, and the adventures uploaded to it';
   const dialogs = (
     <>
       {kind === 'only_referee' ? (
@@ -128,7 +127,7 @@ export function useTableExitFor(
           title={kind === 'deletes' ? 'Leave and delete table?' : 'Leave table?'}
           description={
             kind === 'deletes'
-              ? `You're the last member, so leaving also deletes ${table.name} with ${gone}. You can't recover them. You keep your characters.`
+              ? `You're the last member, so leaving also deletes ${table.name} with ${GONE}. You can't recover them. You keep your characters.`
               : `You leave ${table.name} and its party. To come back, you need the table's invite link from the referee.`
           }
           confirmLabel={kind === 'deletes' ? 'Leave and delete table' : 'Leave table'}
@@ -136,16 +135,35 @@ export function useTableExitFor(
           onConfirm={leave}
         />
       )}
-      <ConfirmDialog
-        open={open === 'delete'}
-        onOpenChange={close}
-        title="Delete table?"
-        description={`This deletes ${table.name} for everyone at the table, with ${gone}. You can't recover them. Everyone keeps their characters.`}
-        confirmLabel="Delete table"
-        tone="danger"
-        onConfirm={remove}
-      />
+      <DeleteTableDialog name={table.name} open={open === 'delete'} onOpenChange={close} onConfirm={remove} />
     </>
   );
   return { items, dialogs, open: setOpen };
+}
+
+const GONE = 'its saved games, its chat, its notes, and the adventures uploaded to it';
+
+/** Props for {@link DeleteTableDialog}. */
+export interface DeleteTableDialogProps {
+  /** The table's name. */
+  name: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Deletes the table. The confirm button shows a spinner until the promise settles. */
+  onConfirm: () => Promise<void>;
+}
+
+/** Asks a referee to confirm deleting a table, and says what goes with it. */
+export function DeleteTableDialog({ name, open, onOpenChange, onConfirm }: DeleteTableDialogProps) {
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Delete table?"
+      description={`This permanently deletes ${name} for everyone, including saved games, chat, notes, and uploaded adventures. Players keep their characters.`}
+      confirmLabel="Delete table"
+      tone="danger"
+      onConfirm={onConfirm}
+    />
+  );
 }

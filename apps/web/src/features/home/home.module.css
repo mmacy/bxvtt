@@ -136,11 +136,27 @@
 }
 
 .tableCard {
+  display: flex;
+  align-items: center;
   overflow: hidden;
+}
+
+.tableActions {
+  display: flex;
+  flex: none;
+  padding-inline-end: var(--space-3);
+}
+
+.charactersSection {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
 }
 
 .tableLink {
   display: flex;
+  flex: 1;
+  min-width: 0;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);

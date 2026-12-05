@@ -1,7 +1,18 @@
 import { classLabel } from '@bxvtt/shared/text';
 import { useState, type ReactNode } from 'react';
 import { YoursBadge, getApi, tokenClass, useApiAction, useMyCharacters, useStoredCharacter } from '@/app';
-import { Banner, Button, Card, ConfirmDialog, Drawer, Skeleton, TokenPortrait, Tooltip, toast } from '@/ui';
+import {
+  Banner,
+  Button,
+  Card,
+  ConfirmDialog,
+  Drawer,
+  IconButton,
+  Skeleton,
+  TokenPortrait,
+  Tooltip,
+  toast,
+} from '@/ui';
 import { RuleLinksContext } from './RuleLink';
 import { StoredSheet } from './StoredSheet';
 import sheetStyles from './sheet.module.css';
@@ -83,14 +94,17 @@ interface DrawerProps {
   onClose: () => void;
 }
 
-/** A stored character's sheet in a drawer, with delete for its owner. */
-function StoredSheetDrawer({ characterId, name, color, onClose }: DrawerProps) {
-  const { data, loading, error } = useStoredCharacter(characterId);
-  const mine = useMyCharacters();
+/**
+ * Deletes one of the user's stored characters after they confirm, then refreshes the list of their characters.
+ *
+ * @param characterId - The `chr_` ID of a character the user owns.
+ * @param name - The character's name, for the dialog and the toast.
+ * @param onDeleted - Called after the character is gone.
+ * @returns `remove` to run on confirm, and `dialogProps` to spread on a `ConfirmDialog`.
+ */
+function useDeleteCharacter(characterId: string | null, name: string, onDeleted?: () => void) {
+  const { refresh } = useMyCharacters();
   const { run } = useApiAction();
-  const [confirming, setConfirming] = useState(false);
-  const owned = characterId !== null && (mine.items ?? []).some((c) => c.id === characterId);
-
   const remove = async () => {
     if (characterId === null) return;
     const result = await run(() => getApi().deleteCharacter(characterId), {
@@ -98,10 +112,45 @@ function StoredSheetDrawer({ characterId, name, color, onClose }: DrawerProps) {
     });
     if (result.ok) {
       toast.success(`Deleted ${name}`, { description: 'Removed from every party.' });
-      await mine.refresh();
-      onClose();
+      await refresh();
+      onDeleted?.();
     }
   };
+  return {
+    title: `Delete ${name}?`,
+    description: `This permanently deletes ${name} and removes them from all lobby parties. Saved games keep their copy.`,
+    confirmLabel: 'Delete character',
+    tone: 'danger' as const,
+    onConfirm: remove,
+  };
+}
+
+/** Props for {@link DeleteCharacterButton}. */
+export interface DeleteCharacterButtonProps {
+  /** The `chr_` ID of a character the user owns. */
+  characterId: string;
+  /** The character's name. */
+  name: string;
+}
+
+/** A trash button that deletes one of the user's characters after they confirm. Put it in a card's actions. */
+export function DeleteCharacterButton({ characterId, name }: DeleteCharacterButtonProps) {
+  const dialog = useDeleteCharacter(characterId, name);
+  return (
+    <ConfirmDialog
+      {...dialog}
+      trigger={<IconButton icon="trash" label={`Delete ${name}`} variant="ghost" size="sm" />}
+    />
+  );
+}
+
+/** A stored character's sheet in a drawer, with delete for its owner. */
+function StoredSheetDrawer({ characterId, name, color, onClose }: DrawerProps) {
+  const { data, loading, error } = useStoredCharacter(characterId);
+  const mine = useMyCharacters();
+  const [confirming, setConfirming] = useState(false);
+  const owned = characterId !== null && (mine.items ?? []).some((c) => c.id === characterId);
+  const deleteDialog = useDeleteCharacter(characterId, name, onClose);
 
   return (
     <Drawer
@@ -144,15 +193,7 @@ function StoredSheetDrawer({ characterId, name, color, onClose }: DrawerProps) {
           </RuleLinksContext.Provider>
         )}
       </div>
-      <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={`Delete ${name}?`}
-        description={`This removes ${name} from every lobby party and cannot be undone. Saved games keep their copy.`}
-        confirmLabel="Delete character"
-        tone="danger"
-        onConfirm={remove}
-      />
+      <ConfirmDialog {...deleteDialog} open={confirming} onOpenChange={setConfirming} />
     </Drawer>
   );
 }

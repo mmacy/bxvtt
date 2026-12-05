@@ -46,7 +46,7 @@ describe('the lobby table menu', () => {
     await user.click(screen.getByRole('button', { name: 'Table menu' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Delete table' }));
     let dialog = screen.getByRole('alertdialog', { name: 'Delete table?' });
-    expect(dialog).toHaveTextContent(`This deletes ${snapshot.table.name} for everyone`);
+    expect(dialog).toHaveTextContent(`This permanently deletes ${snapshot.table.name} for everyone`);
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(api.deleteTable).not.toHaveBeenCalled();
 

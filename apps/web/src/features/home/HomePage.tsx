@@ -3,8 +3,30 @@ import { isProblem } from '@bxvtt/shared/client';
 import { sessionModeLabel } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
-import { describeProblem, displayStringProblem, getApi, SiteInfo, useIdentity } from '@/app';
-import { Badge, Banner, Button, Card, EmptyState, Field, Icon, PageLayout, Skeleton, TextInput } from '@/ui';
+import {
+  describeProblem,
+  displayStringProblem,
+  getApi,
+  SiteInfo,
+  useApiAction,
+  useIdentity,
+  useMyCharacters,
+} from '@/app';
+import { DeleteTableDialog } from '@/features/lobby/TableExit';
+import { DeleteCharacterButton, StoredCharacterCard } from '@/features/sheet';
+import {
+  Badge,
+  Banner,
+  Button,
+  Card,
+  EmptyState,
+  Field,
+  Icon,
+  IconButton,
+  PageLayout,
+  Skeleton,
+  TextInput,
+} from '@/ui';
 import { HealthBanner } from './HealthBanner';
 import { NameForm } from './NameForm';
 import { ProfileMenu } from './ProfileMenu';
@@ -90,6 +112,31 @@ function tableStatus(table: TableSummary): string[] {
   return [table.game.adventure_name, sessionModeLabel(table.game.mode)];
 }
 
+/** The trash button on a referee's table card, with its confirm dialog. */
+function DeleteTableButton({ table, onDeleted }: { table: TableSummary; onDeleted: () => void }) {
+  const { run } = useApiAction();
+  const [open, setOpen] = useState(false);
+  const remove = async () => {
+    const result = await run(() => getApi().deleteTable(table.id), {
+      success: `You deleted ${table.name}`,
+      errorTitle: "Couldn't delete the table",
+    });
+    if (result.ok) onDeleted();
+  };
+  return (
+    <>
+      <IconButton
+        icon="trash"
+        label={`Delete ${table.name}`}
+        variant="ghost"
+        size="sm"
+        onClick={() => setOpen(true)}
+      />
+      <DeleteTableDialog name={table.name} open={open} onOpenChange={setOpen} onConfirm={remove} />
+    </>
+  );
+}
+
 function TableList({
   tables,
   error,
@@ -171,10 +218,58 @@ function TableList({
                 ))}
               <Icon name="chevron-right" size={16} className={styles.tableChevron} />
             </RouterLink>
+            {table.role === 'referee' && (
+              <span className={styles.tableActions}>
+                <DeleteTableButton table={table} onDeleted={onRetry} />
+              </span>
+            )}
           </Card>
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The user's stored characters, each with its sheet and a delete button. Characters are created in a lobby. */
+function CharacterList() {
+  const { items, error, refresh } = useMyCharacters();
+  return (
+    <section className={styles.charactersSection} aria-labelledby="characters-title">
+      <h2 id="characters-title" className={styles.cardTitle}>
+        Your characters
+      </h2>
+      {error !== null ? (
+        <Banner
+          tone="warning"
+          title="Couldn't load your characters"
+          actions={
+            <Button size="sm" variant="secondary" onClick={() => void refresh()}>
+              Try again
+            </Button>
+          }
+        >
+          {error.detail}
+        </Banner>
+      ) : items === null ? (
+        <Skeleton shape="block" height={56} />
+      ) : items.length === 0 ? (
+        <p className={styles.kicker}>
+          You haven't created any characters yet. Create one in a table's lobby.
+        </p>
+      ) : (
+        <ul className={styles.tableList}>
+          {items.map((character) => (
+            <li key={character.id}>
+              <StoredCharacterCard
+                characterId={character.id}
+                summary={character}
+                actions={<DeleteCharacterButton characterId={character.id} name={character.name} />}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -366,6 +461,7 @@ function SignedInHome() {
           </Banner>
         )}
         <TableList tables={tables} error={error} onRetry={load} />
+        <CharacterList />
       </section>
       <aside className={styles.side} aria-label="Start or join a table">
         <CreateTable />

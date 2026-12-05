@@ -12,7 +12,7 @@ import {
   useTableUser,
 } from '@/app';
 import { Button, EmptyState, IconButton, Skeleton, cx } from '@/ui';
-import { StoredCharacterCard } from '@/features/sheet';
+import { DeleteCharacterButton, StoredCharacterCard } from '@/features/sheet';
 import { CharacterWizard, hasDraft } from '@/features/wizard';
 import { CreationRulesMark } from './CreationRulesMark';
 import styles from './lobby.module.css';
@@ -301,15 +301,18 @@ function MyCharacters({ onJoined }: { onJoined: (name: string) => void }) {
                 characterId={character.id}
                 summary={character}
                 actions={
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon="plus"
-                    loading={adding === character.id}
-                    onClick={() => void add(character.id, character.name)}
-                  >
-                    Add to party
-                  </Button>
+                  <>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon="plus"
+                      loading={adding === character.id}
+                      onClick={() => void add(character.id, character.name)}
+                    >
+                      Add to party
+                    </Button>
+                    <DeleteCharacterButton characterId={character.id} name={character.name} />
+                  </>
                 }
               />
             </li>
