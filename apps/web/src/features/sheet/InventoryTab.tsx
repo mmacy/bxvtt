@@ -6,7 +6,6 @@ import {
   describeRejectionsText,
   groupName,
   spellName,
-  type TextContext,
 } from '@bxvtt/shared/text';
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
@@ -126,12 +125,11 @@ interface TabProps {
 }
 
 /**
- * Why no one can take an item off a member while its curse holds them, in bxapi's words for `items.curse.stuck`,
- * or `null` for an item the curse doesn't hold. The take dialog shows it.
+ * Why no one can take an item off a member while its curse holds them, or `null` for an item the curse doesn't hold.
+ * The take dialog shows it under the item's name, and the taker is the dialog's choice, so the line names neither.
  */
-function stuckReason(entry: InventoryEntry, ctx: TextContext): string | null {
-  if (!entry.stuck) return null;
-  return describeRejectionsText([{ code: 'items.curse.stuck', params: { item: entry.commandId } }], ctx);
+function stuckReason(entry: InventoryEntry): string | null {
+  return entry.stuck ? 'No one can take it until the curse is lifted.' : null;
 }
 
 /** What each control a curse blocks does, in its reason. */
@@ -544,7 +542,6 @@ interface TransferProps {
  */
 function TransferDialog({ mode, member, takers, model, initialKey, returnFocus, onClose }: TransferProps) {
   const party = useParty();
-  const ctx = useTextContext();
   const view = usePlayerView();
   const { send, pending } = useSendCommand();
   const recipients = mode === 'take' ? takers : party.filter((m) => m.id !== member.id);
@@ -612,7 +609,7 @@ function TransferDialog({ mode, member, takers, model, initialKey, returnFocus, 
         <Checkbox
           className={styles.pickCheck}
           label={<EntryName entry={entry} />}
-          description={mode === 'take' ? stuckReason(entry, ctx) : stuckLine(entry, member.name, mode)}
+          description={mode === 'take' ? stuckReason(entry) : stuckLine(entry, member.name, mode)}
           disabled={entry.stuck}
           checked={(counts[entry.key] ?? 0) > 0}
           onCheckedChange={(checked) => setCounts((c) => ({ ...c, [entry.key]: checked ? 1 : 0 }))}
