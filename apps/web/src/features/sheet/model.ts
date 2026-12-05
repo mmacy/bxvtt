@@ -352,6 +352,25 @@ function memorizedList(value: unknown): Array<{ spellId: string; reversed: boole
   });
 }
 
+/**
+ * Each condition once. bxapi lists a condition once for every cause, such as a sleep spell and a referee's ruling
+ * on the same member, and the member has the condition either way.
+ */
+export function uniqueConditions(conditions: readonly string[]): string[] {
+  return [...new Set(conditions)];
+}
+
+/**
+ * The effects that aren't a condition the member already shows. bxapi lists an `asleep` effect for a referee's
+ * ruling beside the member's `asleep` condition, and one chip says it.
+ */
+export function effectsBesideConditions<E extends { kind: string }>(
+  effects: readonly E[],
+  conditions: readonly string[],
+): E[] {
+  return effects.filter((effect) => !conditions.includes(effect.kind));
+}
+
 function conditionList(value: unknown): string[] {
   return (Array.isArray(value) ? value : []).flatMap((entry) => {
     if (typeof entry === 'string') return [entry];
@@ -402,7 +421,7 @@ export function sheetFromMember(member: MemberView, ctx?: TextContext): SheetMod
     armourClassAscending: member.armour_class_ascending,
     currentHp: member.current_hp,
     maxHp: member.max_hp,
-    conditions: member.conditions,
+    conditions: uniqueConditions(member.conditions),
     movementFeet: member.movement_rate_feet,
     encounterFeet: member.encounter_rate_feet,
     languages: member.languages,
@@ -452,7 +471,7 @@ export function sheetFromStored(stored: StoredCharacter, xpNextLevel?: number | 
     armourClassAscending: derived.armour_class_ascending,
     currentHp: character.current_hp,
     maxHp: character.max_hp,
-    conditions: conditionList(character.conditions),
+    conditions: uniqueConditions(conditionList(character.conditions)),
     movementFeet: null,
     encounterFeet: null,
     languages: derived.languages,

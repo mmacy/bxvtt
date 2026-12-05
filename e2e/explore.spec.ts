@@ -1370,4 +1370,31 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
     await sam.page.waitForTimeout(500);
     expect((await sam.client.getGame(id)).mode).toBe('encounter');
   });
+
+  test('a member asleep from a spell and from the referee shows one Asleep chip', async ({ crew }) => {
+    const table = await fleeTable(crew, { seed: 4, spell: 'sleep' });
+    const { sam, ruth, id } = table;
+    await send(ruth.client, id, {
+      command_type: 'cast_spell',
+      character_id: 'character-0004',
+      spell_id: 'sleep',
+      mode: 'hd_budget',
+      targets: ['character-0001'],
+    });
+    await send(ruth.client, id, {
+      command_type: 'set_member_condition',
+      character_id: 'character-0001',
+      condition: 'asleep',
+    });
+    // The engine lists the condition once for each cause, and the referee's ruling as an effect too.
+    const game = await sam.client.getGame(id);
+    expect(game.view.party[0]?.conditions.filter((condition) => condition === 'asleep')).toHaveLength(2);
+    await openTable(sam.page, table.path);
+    const row = sam.page
+      .getByRole('list', { name: 'Marching order' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Flarg' });
+    await expect(row.getByText('Asleep', { exact: true })).toHaveCount(1);
+    // The fixture fails the test on a console error, such as React's warning about a repeated key.
+  });
 });

@@ -42,6 +42,7 @@ import {
 } from '@/ui';
 import { PartySupplies } from '@/features/table/Supplies';
 import { isOverloaded } from '../town/overload';
+import { effectsBesideConditions, uniqueConditions } from './model';
 import { effectLabel, effectRemaining } from './actions';
 import { MarchingWidth } from './MarchingWidth';
 import { conditionTone } from './SheetSections';
@@ -436,11 +437,12 @@ function lightRowText(light: MemberLight): string {
   return left ? `${noun}, ${left} left` : noun;
 }
 
-function MemberRow({ member, rank, color, controller, light, effects, onOpen }: MemberRowProps) {
+function MemberRow({ member, rank, color, controller, light, effects: listed, onOpen }: MemberRowProps) {
   const ctx = useTextContext();
   const dead = member.conditions.includes('dead');
   const down = member.current_hp <= 0;
-  const conditions = member.conditions.filter((c) => c !== 'dead');
+  const conditions = uniqueConditions(member.conditions).filter((c) => c !== 'dead');
+  const effects = effectsBesideConditions(listed, conditions);
   const detailId = useId();
   const details = [
     controller ? (controller.yours ? 'yours' : controller.name) : 'empty seat',
