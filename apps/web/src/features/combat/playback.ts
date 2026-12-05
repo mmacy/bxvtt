@@ -442,9 +442,10 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
         const falls = gained && (condition === 'dead' || condition === 'petrified');
         return withMember(m.id, { conditions, down: m.down || falls });
       }
-      // A group's dead are counted off its size, not listed as a condition. Since osrlib 2.19.0 a player receives
-      // no condition event about a group that no member sees after the command (mmacy/osrlib-python#618).
-      if (condition === 'dead') return state;
+      // A group's dead are counted off its size, not listed as a condition. Since osrlib 2.19.0 a condition event
+      // about a group that no member sees is the referee's (mmacy/osrlib-python#618). The board starts from the player
+      // view, which shows that group no conditions, so a referee's event would add to a count no view states.
+      if (condition === 'dead' || event.visibility === 'referee') return state;
       const groupId = groupOf(target);
       return withGroup(groupId, (g) => {
         const count = Math.max(0, (g.conditions[condition] ?? 0) + (gained ? 1 : -1));
@@ -1074,6 +1075,8 @@ export function digestRound(events: readonly AnyEvent[], lookup: MonsterGroupLoo
         if (condition === 'petrified' && idKind(target) === 'character' && !digest.fallen.includes(target))
           digest.fallen.push(target);
         if (DIGEST_SKIPS.has(condition) || condition === '') break;
+        // A referee's condition event is about a group nobody sees, which the player view counts nothing for.
+        if (event.visibility === 'referee' && idKind(target) !== 'character') break;
         const tokenId = tokenFor(target, lookup);
         const entry = digest.conditions.find((c) => c.tokenId === tokenId && c.condition === condition);
         if (entry) entry.count += 1;

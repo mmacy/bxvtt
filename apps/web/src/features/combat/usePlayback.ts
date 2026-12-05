@@ -26,7 +26,7 @@ import {
   type PlaybackMemberState,
   type PlaybackSpeed,
 } from '@/app';
-import { learnMonsterGroups, snapshotAt, snapshotBefore, useCombatMemory } from './memory';
+import { learnMonsterGroups, snapshotBefore, useCombatMemory } from './memory';
 import {
   beatDuration,
   buildBeats,
@@ -229,6 +229,9 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
       learnMonsterGroups(tableId, monsterGroupsFromRound(entry.events as AnyEvent[], declared));
   }, [entries, tableId]);
 
+  // The view after an entry arrives in a state frame after the entry itself, so the items read the snapshots and
+  // build again when one lands: a group that came into sight then takes its conditions from that view.
+  const snapshots = useCombatMemory((s) => s.snapshots);
   const items = useMemo(
     () =>
       entries.map((original): PlaybackItem => {
@@ -246,7 +249,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
         const before = snapshotBefore(tableId, entry.revision);
         const groups = before?.encounter?.groups ?? [];
         const pairs = roundMonsterGroups(groups, events, declaredGroups(tableId));
-        const after = snapshotAt(tableId, entry.revision);
+        const after = snapshots.find((s) => s.tableId === tableId && s.revision === entry.revision) ?? null;
         const local = (id: string) => {
           const known = pairs.get(id) ?? lookup(id);
           if (known) return known;
@@ -298,7 +301,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
               .at(-1) ?? null,
         };
       }),
-    [entries, ctx, lens, lookup, tableId, feed],
+    [entries, ctx, lens, lookup, tableId, feed, snapshots],
   );
 
   // The tape: the entries that have something to play, oldest first.

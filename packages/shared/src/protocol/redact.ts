@@ -269,9 +269,40 @@ export function redactEvent(event: GameEvent, isMember: IsMember): GameEvent {
       return without(event, DEFEAT_FIELDS);
     case 'initiative_rolled':
       return withoutMonsterInitiative(event, isMember);
+    case 'condition_gained':
+    case 'condition_removed':
+      return withPlayerEffectIds(event, { effect_id: 'player_effect_id' });
+    case 'magic_dispelled':
+      return withPlayerEffectIds(event, {
+        released_effect_ids: 'released_player_effect_ids',
+        surviving_effect_ids: 'surviving_player_effect_ids',
+      });
     default:
       return event;
   }
+}
+
+/**
+ * The event with the ids the players know its effects by, as osrlib's `player_copy` writes them (osrlib 2.19.0,
+ * #612): each field the players read takes the value of its player id field, and the player id field is emptied.
+ * The referee's `effect-NNNN` ids count every effect of the session, the hidden ones included, so a player never
+ * receives them. An event that no session gave player ids, such as one stored before bxapi 0.11.0, is unchanged.
+ *
+ * @param event - The event.
+ * @param fields - Each field the players read, mapped to the field that holds the players' ids for it.
+ */
+function withPlayerEffectIds<E extends GameEvent>(event: E, fields: Readonly<Record<string, string>>): E {
+  const record: Readonly<Record<string, unknown>> = event;
+  const sources = Object.entries(fields).map(([target, source]) => [target, source, record[source]] as const);
+  const empty = (value: unknown) =>
+    value === undefined || value === null || (Array.isArray(value) && value.length === 0);
+  if (sources.every(([, , value]) => empty(value))) return event;
+  const copy: Record<string, unknown> = { ...event };
+  for (const [target, source, value] of sources) {
+    copy[target] = value ?? (Array.isArray(record[target]) ? [] : null);
+    copy[source] = Array.isArray(record[target]) ? [] : null;
+  }
+  return copy as E;
 }
 
 /**
