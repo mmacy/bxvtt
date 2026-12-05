@@ -601,7 +601,7 @@ function TransferDialog({ mode, member, takers, model, initialKey, returnFocus, 
         <Checkbox
           className={styles.pickCheck}
           label={<EntryName entry={entry} />}
-          description={stuckReason(entry, ctx)}
+          description={entry.stuck ? "It won't come away." : null}
           disabled={entry.stuck}
           checked={(counts[entry.key] ?? 0) > 0}
           onCheckedChange={(checked) => setCounts((c) => ({ ...c, [entry.key]: checked ? 1 : 0 }))}

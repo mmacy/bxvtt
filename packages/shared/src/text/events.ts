@@ -1293,7 +1293,8 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
               : event.reason === 'battle.declaration.no_ammunition'
                 ? `${actor} has nothing left to shoot and holds fire.`
                 : `${actor} has nothing left to shoot at and holds fire.`,
-          detail,
+          // The line already says the member has nothing to shoot, so the refusal would repeat it.
+          detail: event.reason === 'battle.declaration.no_ammunition' ? undefined : detail,
           category: 'battle',
           tone: party ? 'bad' : 'good',
           icon: 'sword',
@@ -1424,7 +1425,13 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       const surviving = event.surviving_effect_ids.length;
       return {
         text: surviving > 0 ? `${caster} dispels magic, but some of it holds.` : `${caster} dispels magic.`,
-        refereeDetail: `Ends ${count(released, 'effect')}. ${count(surviving, 'effect')} ${surviving === 1 ? 'survives' : 'survive'}.`,
+        // A count prints only where it tells the referee something: no "Ends 0 effects." and no "0 effects survive."
+        refereeDetail: [
+          released > 0 ? `Ends ${count(released, 'effect')}.` : '',
+          surviving > 0 ? `${count(surviving, 'effect')} ${surviving === 1 ? 'survives' : 'survive'}.` : '',
+        ]
+          .filter((part) => part !== '')
+          .join(' ') || undefined,
         category: 'magic',
         tone: 'info',
         icon: 'spell',
@@ -1919,14 +1926,14 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
             text: 'Dawn breaks, and daylight lights the way.',
             category: 'light',
             tone: 'good',
-            icon: 'torch',
+            icon: 'sun',
           };
         case 'exploration.light.dusk':
           return {
             text: 'Dusk falls, and the daylight fades.',
             category: 'light',
             tone: 'bad',
-            icon: 'torch',
+            icon: 'moon',
           };
         default:
           return unknownCode(event);
@@ -2719,8 +2726,12 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       // The event names no group, so a curse names the monster's kind as a group: "the sprites'" (spec F-38).
       const kind = ctx.monsters[event.monster_id];
       if (attack === 'curse' && kind !== undefined) {
+        // A named monster's curse is its own: "Mag Corrie's curse", not "the Mag Corries' curse".
+        const owner = isProperLabel(kind.label)
+          ? possessive(kind.label)
+          : `the ${possessive(kind.labelPlural ?? pluralize(kind.label), true)}`;
         return {
-          text: `Ruling due: ${entityName(event.target_id, ctx)} fails to resist the ${possessive(kind.labelPlural ?? pluralize(kind.label), true)} curse.`,
+          text: `Ruling due: ${entityName(event.target_id, ctx)} fails to resist ${owner} curse.`,
           category: 'referee',
           tone: 'danger',
           icon: 'dice',

@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { BxvttProblemError } from '@bxvtt/shared/client';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { RefereePanel } from '../RefereePanel';
@@ -15,13 +16,25 @@ async function open(name: RegExp, ...commands: string[]) {
   return { ...rendered, api };
 }
 
+/** bxapi's 422 for a dice expression it can't read, as the bxvtt server passes it on. */
+function diceProblem(command: string, field: string) {
+  return new BxvttProblemError({
+    type: 'about:blank',
+    title: 'Unprocessable Entity',
+    status: 422,
+    code: 'validation_error',
+    detail: 'The request failed validation. See `errors` for each field.',
+    errors: [{ path: [command, field], message: "Value error, invalid dice expression: 'abc'" }],
+  });
+}
+
 describe('Dice in coins', () => {
   it('offers the roll on giving only, and keeps the fixed form as it was', async () => {
     const { user } = await open(/Give or take coins/, 'grant_coins', 'remove_coins');
     expect(screen.getByRole('radio', { name: 'Fixed' })).toBeChecked();
     expect(await screen.findByRole('spinbutton', { name: 'Gold pieces' })).toBeVisible();
     await user.click(screen.getByRole('radio', { name: 'Take coins' }));
-    expect(screen.queryByRole('radiogroup', { name: 'Amount by' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Amount' })).toBeNull();
   });
 
   it('rolls coins of the default kind, and sends the dice with the kind', async () => {
@@ -87,6 +100,34 @@ describe('Dice in coins, receiver and empty field', () => {
     await user.click(screen.getByRole('button', { name: 'Grant coins' }));
     expect(await screen.findByText('Enter a value.')).toBeVisible();
     expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+});
+
+describe('Dice that bxapi refuses', () => {
+  it('shows the refusal on the dice field, not as an alert, and clears it with the next answer', async () => {
+    const { user, api } = await open(/Give or take coins/, 'grant_coins', 'remove_coins');
+    api.sendCommand.mockRejectedValueOnce(diceProblem('grant_coins', 'coins_dice'));
+    await user.click(screen.getByRole('radio', { name: 'Roll' }));
+    await user.click(await screen.findByRole('combobox', { name: 'Receiver' }));
+    await user.click(await screen.findByRole('option', { name: /^Wren/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Dice' }), '1d6 x 100');
+    await user.click(screen.getByRole('button', { name: 'Grant coins' }));
+    expect(
+      await screen.findByText("The game can't read these dice. Write them as 2d6, 1d6+1, or 1d6x100."),
+    ).toBeVisible();
+    expect(screen.queryByText(/Check what you entered/)).toBeNull();
+  });
+
+  it('keeps the alert for a refusal that names another field', async () => {
+    const { user, api } = await open(/Give or take coins/, 'grant_coins', 'remove_coins');
+    api.sendCommand.mockRejectedValueOnce(diceProblem('grant_coins', 'denomination'));
+    await user.click(screen.getByRole('radio', { name: 'Roll' }));
+    await user.click(await screen.findByRole('combobox', { name: 'Receiver' }));
+    await user.click(await screen.findByRole('option', { name: /^Wren/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Dice' }), '1d6');
+    await user.click(screen.getByRole('button', { name: 'Grant coins' }));
+    expect(await screen.findByText(/Check what you entered/)).toBeVisible();
+    expect(screen.queryByText(/can't read these dice/)).toBeNull();
   });
 });
 

@@ -78,6 +78,8 @@ export type EventIcon =
   | 'search'
   | 'trap'
   | 'torch'
+  | 'sun'
+  | 'moon'
   | 'monsters'
   | 'run'
   | 'sword'

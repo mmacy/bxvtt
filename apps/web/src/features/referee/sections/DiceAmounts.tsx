@@ -6,7 +6,7 @@
 import { commandFieldOptionLabel, commandFieldText, commandInfo } from '@bxvtt/shared/text';
 import { useState } from 'react';
 import { Button, Field, Select, TextInput } from '@/ui';
-import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
+import { CommandOutcome, useRefereeCommand, type CommandOutcomeState } from '../RefereeCommand';
 import { MemberPicker } from '../pickers';
 import { defaultText, enumValues, type FieldSpecs } from '../schema/useFieldSpecs';
 import { useCommandReason } from '../useCommandReason';
@@ -22,6 +22,18 @@ export const DICE_PLACEHOLDERS = { hitPoints: '2d6', coins: '1d6x100', time: '1d
 /** What an empty dice field says. It is the sentence that every empty text field in these forms already shows. */
 export const EMPTY_DICE = 'Enter a value.';
 
+/** What the dice field says when bxapi refuses the expression in it. */
+export const DICE_REFUSED = "The game can't read these dice. Write them as 2d6, 1d6+1, or 1d6x100.";
+
+/**
+ * Whether a form's last outcome is bxapi refusing the dice expression it sent as `field`, such as `amount_dice`.
+ * bxapi decides what a valid expression is, and its problem names the field, so the form shows
+ * [`DICE_REFUSED`][DICE_REFUSED] on the dice field in place of the outcome.
+ */
+export function diceRefused(outcome: CommandOutcomeState | null, field: string): boolean {
+  return outcome?.status === 'error' && (outcome.fields ?? []).includes(field);
+}
+
 /** The switch between a fixed amount and a roll, placed before the amount. */
 export function AmountModeSwitch({
   value,
@@ -32,7 +44,7 @@ export function AmountModeSwitch({
 }) {
   return (
     <ModeSwitch<AmountMode>
-      label="Amount by"
+      label="Amount"
       value={value}
       onChange={onChange}
       options={[
@@ -88,6 +100,7 @@ export function GrantCoinsRollForm({
   const [error, setError] = useState<string | null>(null);
   const [diceError, setDiceError] = useState<string | null>(null);
   const { run, busy, outcome, clear } = useRefereeCommand();
+  const refused = diceRefused(outcome, 'coins_dice');
   const { available, reason } = useCommandReason('grant_coins');
   const submit = () => {
     setError(member ? null : 'Choose a member.');
@@ -118,7 +131,7 @@ export function GrantCoinsRollForm({
         value={dice}
         onChange={setDice}
         placeholder={DICE_PLACEHOLDERS.coins}
-        error={diceError ?? undefined}
+        error={diceError ?? (refused ? DICE_REFUSED : undefined)}
       />
       <Field label={commandFieldText('grant_coins', 'denomination').label}>
         <Select
@@ -142,7 +155,7 @@ export function GrantCoinsRollForm({
           {commandInfo('grant_coins').button}
         </Button>
       </div>
-      <CommandOutcome outcome={outcome} onDismiss={clear} />
+      <CommandOutcome outcome={refused ? null : outcome} onDismiss={clear} />
     </div>
   );
 }
@@ -155,6 +168,7 @@ export function AdvanceTimeRollForm({ specs }: { specs: Readonly<Record<string, 
   const [error, setError] = useState<string | null>(null);
   const [diceError, setDiceError] = useState<string | null>(null);
   const { run, busy, outcome, clear } = useRefereeCommand();
+  const refused = diceRefused(outcome, 'n_dice');
   const { available, reason } = useCommandReason('advance_time');
   const submit = () => {
     setError(unit === null ? 'Choose one.' : null);
@@ -170,7 +184,7 @@ export function AdvanceTimeRollForm({ specs }: { specs: Readonly<Record<string, 
         value={dice}
         onChange={setDice}
         placeholder={DICE_PLACEHOLDERS.time}
-        error={diceError ?? undefined}
+        error={diceError ?? (refused ? DICE_REFUSED : undefined)}
       />
       <Field label={commandFieldText('advance_time', 'unit').label} error={error ?? undefined}>
         <Select
@@ -198,7 +212,7 @@ export function AdvanceTimeRollForm({ specs }: { specs: Readonly<Record<string, 
           {commandInfo('advance_time').button}
         </Button>
       </div>
-      <CommandOutcome outcome={outcome} onDismiss={clear} />
+      <CommandOutcome outcome={refused ? null : outcome} onDismiss={clear} />
     </div>
   );
 }

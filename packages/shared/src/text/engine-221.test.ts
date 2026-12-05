@@ -197,7 +197,7 @@ describe('osrlib 2.19.0 to 2.21.0 feed lines', () => {
       context(),
     );
     expect(dispel.text).toBe('Brenna dispels magic.');
-    expect(dispel.refereeDetail).toBe('Ends 3 effects. 0 effects survive.');
+    expect(dispel.refereeDetail).toBe('Ends 3 effects.');
   });
 
   it('names the sleeper in a wake refusal, from target in a battle and from character while exploring', () => {

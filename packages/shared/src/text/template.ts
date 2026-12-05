@@ -104,6 +104,7 @@ export const TEMPLATE_FORMATS = [
   'room',
   'rest',
   'number',
+  'itemplural',
 ] as const;
 
 function first(value: ParamValue | null | undefined): number | string | undefined {
@@ -228,6 +229,8 @@ function formatValue(value: ParamValue | null | undefined, format: string, ctx: 
     }
     case 'itemnoun':
       return text ? itemNoun(text, ctx) : 'item';
+    case 'itemplural':
+      return text ? itemNoun(text, ctx, 2) : 'items';
     case 'raw':
     default:
       return text ?? 'that';

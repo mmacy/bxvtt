@@ -18,6 +18,8 @@ export type CommandOutcomeState =
       commandType: string;
       message: string;
       id: number;
+      /** The command's fields that bxapi found malformed, when it names them. */
+      fields?: readonly string[];
     };
 
 let nextOutcomeId = 1;
@@ -94,7 +96,7 @@ export function useRefereeCommand(): {
             ok: false,
             lines: [],
             events: [],
-            failure: { status: 'error', commandType, message: result.message, id },
+            failure: { status: 'error', commandType, message: result.message, id, fields: result.problem.fields },
           };
       }
     },

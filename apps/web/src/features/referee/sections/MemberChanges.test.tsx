@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { BxvttProblemError } from '@bxvtt/shared/client';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { RefereePanel } from '../RefereePanel';
@@ -284,7 +285,7 @@ describe('Set or clear a condition', () => {
 describe('Dice in damage and healing', () => {
   it('rolls damage with the dice field, sends the expression as typed, and clears the field', async () => {
     const { user, api } = await openAction(/Damage or heal a member/);
-    expect(screen.getByRole('radiogroup', { name: 'Amount by' })).toBeVisible();
+    expect(screen.getByRole('radiogroup', { name: 'Amount' })).toBeVisible();
     expect(screen.getByRole('radio', { name: 'Fixed' })).toBeChecked();
     await user.click(screen.getByRole('radio', { name: 'Roll' }));
     expect(screen.queryByRole('spinbutton', { name: 'Damage' })).toBeNull();
@@ -303,6 +304,31 @@ describe('Dice in damage and healing', () => {
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Dice' })).toHaveDisplayValue(''));
     // The mode stays Roll for the next ruling.
     expect(screen.getByRole('radio', { name: 'Roll' })).toBeChecked();
+  });
+
+  it('shows bxapi refusing the dice on the dice field, in place of the alert', async () => {
+    const { user, api } = await openAction(/Damage or heal a member/);
+    api.sendCommand.mockRejectedValueOnce(
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: 'Unprocessable Entity',
+        status: 422,
+        code: 'validation_error',
+        detail: 'The request failed validation. See `errors` for each field.',
+        errors: [{ path: ['damage_member', 'amount_dice'], message: "Value error, invalid dice expression: 'abc'" }],
+      }),
+    );
+    await user.click(screen.getByRole('radio', { name: 'Roll' }));
+    await chooseMember(user, /^Brenna/);
+    await user.type(screen.getByRole('textbox', { name: 'Dice' }), 'abc');
+    await user.click(screen.getByRole('button', { name: 'Deal damage' }));
+    expect(
+      await screen.findByText("The game can't read these dice. Write them as 2d6, 1d6+1, or 1d6x100."),
+    ).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Dice' })).toHaveAccessibleDescription(
+      "The game can't read these dice. Write them as 2d6, 1d6+1, or 1d6x100.",
+    );
+    expect(screen.queryByText(/Check what you entered/)).toBeNull();
   });
 
   it('asks for dice when the field is empty, for damage and for healing, and sends nothing', async () => {
