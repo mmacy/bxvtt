@@ -1936,14 +1936,14 @@ function WakeChoices({
   return (
     <div className={styles.tiles}>
       {sleepers.map((id) => {
-        const gap = memberGap(encounter, member.id, id);
+        // No distance: within one rank it reads 0', which looks like a measure that matters. A sleeper out of
+        // reach gets its refusal on the tile.
         const verdict = rowVerdict(judged.rejections(member.id, WAKE_BODY, 'targets', id), ctx);
         return (
           <Tile
             key={id}
             icon="bell"
             title={memberName(id, ctx)}
-            meta={gap === null ? undefined : formatFeet(gap, 'short')}
             disabledReason={verdict.disabledReason}
             position={verdict.position}
             label={`Wake ${memberName(id, ctx)}`}
