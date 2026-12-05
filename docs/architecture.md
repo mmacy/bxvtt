@@ -51,7 +51,7 @@ Before forwarding a command to `bxapi`, the server classifies it from `bxapi`'s 
 | --- | --- | --- |
 | Member command | `equip_item`, `cast_spell`, `give_items`, `use_item`, `purchase_equipment`, `force_door`, `pick_lock` | The user holding the acting character's seat, or a referee. |
 | Party command | `move_party`, `turn_party`, `open_door`, `search`, `rest`, `enter_dungeon`, `engage_battle`, `evade`, `parley`, `wait`, `take_treasure`, `reorder_party` | A referee, the caller, or any seated player when `party_control` is `anyone`. |
-| Referee command | All 32 commands with `kind: "referee"` | A referee. |
+| Referee command | All 34 commands with `kind: "referee"` | A referee. |
 | Battle resolution | `resolve_battle_round` | Never accepted directly (`409 use_declarations`); assembled by the server from saved battle declarations. |
 
 Because the server identifies member commands by inspecting required string fields (`character_id`, `member_id`, or `actor_id`) in `bxapi`'s command schema (with `search` and `parley` overridden as party commands), newly added `bxapi` commands classify automatically without server code changes.
@@ -91,6 +91,18 @@ A player's `take_treasure`, `inspect_treasure`, or `remove_treasure_trap` must n
 A player names a monster or NPC adventurer by the ID that the player view lists in `view.encounter.groups[].members`, in `targets` or `target_id`, and a group by its ID in a declaration's `target_group_id`. The server doesn't check a target itself. `bxapi` refuses an ID that the player view doesn't list with the same rejection whether the creature exists or not (`magic.cast.unknown_target`, `items.use.unknown_target`, or `battle.declaration.unknown_group`), and a rejection names only what the command named. So the server forwards commands and declarations as they are, and sends a player `bxapi`'s rejections and preview refusals unchanged. A referee's command gets the same refusal. Players read names such as `Goblin 2`, which `creatureNames` in `@bxvtt/shared/text` builds from the player view and numbers by ID, so a number doesn't change when a group splits.
 
 On a referee's browser, the **Referee lens** (`Shift+L`) switches rendering to the player projection locally so a referee who also plays a character can avoid spoilers.
+
+## The game clock and its start hour
+
+`bxapi`'s player view states the hour of the day (`hour`, 0 to 23) and the rounds since the game began (`clock_rounds`). It doesn't state the hour at which the game began, and the adventure's start, dawn, and dusk hours stay in the adventure document that only referees receive. The server works the start hour back with `clockStartHour` from `@bxvtt/shared/text`, as `(hour - floor(clock_rounds / 360)) mod 24`, and records it as `start_hour`:
+
+- **`GameState.start_hour`:** The start hour of the table's game, or `null` when the view states no hour.
+- **`GameEntry.start_hour`:** The start hour when the server wrote the feed entry, beside the entry's `clock_rounds`.
+- **`SaveEntry.start_hour`:** The start hour when the save was made. Database layout version 11 adds the `saves.start_hour` column.
+
+A client passes `start_hour` and the rounds to `formatGameClock`, so every clock in the feed, the journal, the saves dialog, and the top bar reads the same moment the same way. With no start hour, the clock reads the elapsed time.
+
+A game's start hour never changes, so the server can read it into a record that lacks one. It records the start hour and the game's sessions in the table's game record when it reads the game from `bxapi`. The game's sessions are the current one and those it was restored from, linked by the saves that restored them. When the server reads a feed entry or a save of one of those sessions that has no start hour, such as one stored before the server recorded start hours, it fills in the game's. A record of another game has no known start hour, and its clock keeps reading the elapsed time.
 
 ## Browser-to-server protocol
 
