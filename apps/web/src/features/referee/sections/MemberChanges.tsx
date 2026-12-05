@@ -157,7 +157,14 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
           { value: 'heal', label: 'Heal' },
         ]}
       />
-      <AmountModeSwitch value={amountMode} onChange={setAmountMode} />
+      <AmountModeSwitch
+        value={amountMode}
+        onChange={(next) => {
+          // The last outcome belonged to the other amount, so a hidden refusal doesn't come back as an alert.
+          setAmountMode(next);
+          clear();
+        }}
+      />
       {mode === 'damage' ? (
         <>
           {amountMode === 'roll' ? (
@@ -166,6 +173,7 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
               onChange={setDamageDice}
               placeholder={DICE_PLACEHOLDERS.hitPoints}
               error={diceError}
+              announce={errors.amount === undefined && refused}
             />
           ) : (
             <Field label="Damage" error={errors.amount}>
@@ -218,6 +226,7 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
               onChange={setHealDice}
               placeholder={DICE_PLACEHOLDERS.hitPoints}
               error={diceError}
+              announce={errors.amount === undefined && refused}
             />
           ) : (
             <Field label="Hit points" error={errors.amount}>

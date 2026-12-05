@@ -113,9 +113,16 @@ describe('Dice that bxapi refuses', () => {
     await user.type(screen.getByRole('textbox', { name: 'Dice' }), '1d6 x 100');
     await user.click(screen.getByRole('button', { name: 'Grant coins' }));
     expect(
-      await screen.findByText("The game can't read these dice. Write them as 2d6, 1d6+1, or 1d6x100."),
+      await screen.findByText(
+        "The game can't read these dice, or they roll too high. Write them as 2d6, 1d6+1, or 1d6x100.",
+      ),
     ).toBeVisible();
     expect(screen.queryByText(/Check what you entered/)).toBeNull();
+    // The next answer replaces it.
+    await user.clear(screen.getByRole('textbox', { name: 'Dice' }));
+    await user.type(screen.getByRole('textbox', { name: 'Dice' }), '1d6x100');
+    await user.click(screen.getByRole('button', { name: 'Grant coins' }));
+    await waitFor(() => expect(screen.queryByText(/can't read these dice/)).toBeNull());
   });
 
   it('keeps the alert for a refusal that names another field', async () => {

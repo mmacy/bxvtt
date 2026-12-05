@@ -1189,7 +1189,7 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
     await dice.fill('abc');
     await form.getByRole('button', { name: 'Deal damage' }).click();
     await expect(dice).toHaveAccessibleDescription(
-      "The game can't read these dice. Write them as 2d6, 1d6+1, or 1d6x100.",
+      "The game can't read these dice, or they roll too high. Write them as 2d6, 1d6+1, or 1d6x100.",
     );
     await expect(form.getByText('Check what you entered.')).toHaveCount(0);
 

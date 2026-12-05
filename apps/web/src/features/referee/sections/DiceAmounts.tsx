@@ -23,7 +23,8 @@ export const DICE_PLACEHOLDERS = { hitPoints: '2d6', coins: '1d6x100', time: '1d
 export const EMPTY_DICE = 'Enter a value.';
 
 /** What the dice field says when bxapi refuses the expression in it. */
-export const DICE_REFUSED = "The game can't read these dice. Write them as 2d6, 1d6+1, or 1d6x100.";
+export const DICE_REFUSED =
+  "The game can't read these dice, or they roll too high. Write them as 2d6, 1d6+1, or 1d6x100.";
 
 /**
  * Whether a form's last outcome is bxapi refusing the dice expression it sent as `field`, such as `amount_dice`.
@@ -61,14 +62,17 @@ export function DiceField({
   onChange,
   placeholder,
   error,
+  announce = false,
 }: {
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
   error?: string;
+  /** Announces the error when it appears, for bxapi's refusal, which arrives while focus is on the button. */
+  announce?: boolean;
 }) {
   return (
-    <Field label="Dice" error={error}>
+    <Field label="Dice" error={error} announceError={announce}>
       <TextInput
         value={value}
         placeholder={placeholder}
@@ -132,6 +136,7 @@ export function GrantCoinsRollForm({
         onChange={setDice}
         placeholder={DICE_PLACEHOLDERS.coins}
         error={diceError ?? (refused ? DICE_REFUSED : undefined)}
+        announce={diceError === null && refused}
       />
       <Field label={commandFieldText('grant_coins', 'denomination').label}>
         <Select
@@ -185,6 +190,7 @@ export function AdvanceTimeRollForm({ specs }: { specs: Readonly<Record<string, 
         onChange={setDice}
         placeholder={DICE_PLACEHOLDERS.time}
         error={diceError ?? (refused ? DICE_REFUSED : undefined)}
+        announce={diceError === null && refused}
       />
       <Field label={commandFieldText('advance_time', 'unit').label} error={error ?? undefined}>
         <Select
