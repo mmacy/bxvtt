@@ -495,11 +495,15 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
     if (more) sizeRef.current?.querySelector<HTMLElement>('[data-state="on"]')?.focus();
   }, [more]);
 
-  // After a refusal, focus goes back to the button that was pressed, which the request had disabled.
+  // After a refusal, focus goes back to the button that was pressed, which the request had disabled, when it fell
+  // to the page or the dialog. Focus the referee moved elsewhere meanwhile stays where they put it.
   useEffect(() => {
-    if (busy !== null || refocus.current === null) return;
-    refocus.current.focus();
+    const target = refocus.current;
+    if (busy !== null || target === null) return;
     refocus.current = null;
+    const active = document.activeElement;
+    if (active === null || active === document.body || active.getAttribute('role') === 'dialog')
+      target.focus();
   }, [busy]);
 
   /** Closes or opens the dialog. Closing forgets the form and drops any request still on its way. */

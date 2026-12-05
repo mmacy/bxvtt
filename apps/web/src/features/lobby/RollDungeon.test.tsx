@@ -42,10 +42,25 @@ describe('the roll form from the keyboard', () => {
     const { user, api, dialog } = renderDialog();
     await user.type(within(dialog).getByRole('textbox', { name: /^Town/ }), 'Hollin');
     await user.click(within(dialog).getByRole('button', { name: 'Show more' }));
-    within(dialog).getByRole('button', { name: /^Increase Dungeon level/ }).focus();
+    within(dialog)
+      .getByRole('button', { name: /^Increase Dungeon level/ })
+      .focus();
     await user.keyboard('{Enter}');
     expect(within(dialog).getByRole('spinbutton', { name: /^Dungeon level/ })).toHaveDisplayValue('2');
     expect(api.rollDungeon).not.toHaveBeenCalled();
+  });
+
+  it('leaves focus where the referee moved it while the refused roll was on its way', async () => {
+    const { user, api, dialog } = renderDialog();
+    let refuse: (error: Error) => void = () => undefined;
+    api.rollDungeon.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+    const town = within(dialog).getByRole('textbox', { name: /^Town/ });
+    await user.type(town, 'Hollin');
+    await user.click(within(dialog).getByRole('button', { name: /^Roll and read/ }));
+    await user.click(town);
+    refuse(new Error('refused'));
+    expect(await within(dialog).findByText("The dungeon couldn't be rolled")).toBeInTheDocument();
+    expect(town).toHaveFocus();
   });
 
   it('keeps focus on the pressed button when the roll is refused', async () => {
