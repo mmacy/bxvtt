@@ -410,10 +410,13 @@ function WakeMarker({ member, waking }: { member: MemberView; waking: Waking }) 
           {label}
         </LinkButton>
       }
-      items={wakers.map((pair: WakePair) => ({
-        label: pair.waker.name,
-        onSelect: () => void waking.wake(pair),
-      }))}
+      items={[
+        { type: 'label', label: `Who wakes ${member.name}` },
+        ...wakers.map((pair: WakePair) => ({
+          label: pair.waker.name,
+          onSelect: () => void waking.wake(pair),
+        })),
+      ]}
     />
   );
 }

@@ -28,6 +28,7 @@ import {
 } from '@/app';
 import {
   Badge,
+  breakpoints,
   Banner,
   Button,
   Checkbox,
@@ -493,6 +494,8 @@ function FleeList({
   // A view recorded before osrlib 2.21 has no list of doors.
   const targets: PlayerView['door_targets'] | undefined = view?.door_targets;
   const doors = (targets ?? []).filter((door) => door.door_open);
+  // `EncounterView.declarers` lists the members who are able to act, and bxapi refuses a door spell from a caster
+  // who can't (asleep, paralysed, petrified, or confused), so a row for that caster could never work.
   const casters = party
     .filter((member) => encounter.declarers.includes(member.id))
     .map((member) => ({ member, spells: memorizedSpellIds(member) }));
@@ -582,7 +585,10 @@ function PartyOptions({
   // Flee opens the menu while any way to flee works, and says why when none does.
   const cannotFlee = noWayToFlee(fleeing);
   const fleeRequests = useCombatUi((s) => s.fleeMenuRequests);
-  const narrow = useMediaQuery('(max-width: 640px)');
+  // Below 640 pixels, a Flee list that has door rows takes the page's width. With no open door it stays today's list.
+  const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
+  const view = usePlayerView();
+  const openDoor = (view?.door_targets ?? []).some((door) => door.door_open);
   const able = party.filter((m) => encounter.declarers.includes(m.id));
   // bxapi's map says who can turn undead and why not (spec 217, C-22). A member whose class never turns is left out.
   // A cleric who can't act this round (asleep, held, or paralysed) is still a turner, with bxapi's reason.
@@ -660,7 +666,7 @@ function PartyOptions({
         title: 'Flee',
         // With an open door on the party's square the list is taller, and on a phone it takes the page's width.
         className: fleeStyles.popover,
-        width: narrow ? 'calc(100vw - var(--space-4))' : '300px',
+        width: phone && openDoor ? 'calc(100vw - var(--space-4))' : '300px',
         content: (close) => (
           <FleeList encounter={encounter} party={party} fleeing={fleeing} commands={commands} close={close} />
         ),

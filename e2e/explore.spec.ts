@@ -133,6 +133,9 @@ async function secretsTable(crew: Parameters<typeof dungeonTable>[0], seed: numb
 
 /** Opens the feed tab and returns its lines. */
 async function feedLines(page: Page): Promise<string[]> {
+  // On a phone the table's panels sit behind a button.
+  const panels = page.getByRole('button', { name: 'Open table panels' });
+  if (await panels.isVisible()) await panels.click();
   await page.getByRole('tab', { name: /^Feed/ }).click();
   return readFeedLines(page);
 }
@@ -1157,7 +1160,51 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
     await expect.poll(async () => (await sam.client.getGame(table.tableId)).mode).not.toBe('encounter');
   });
 
-  for (const width of [1440, 390]) {
+  test('with no open door, the Flee list is 300 pixels wide on a phone, as it was', async ({ crew }) => {
+    const table = await combatTable(crew, { seed: 1981 });
+    const { sam } = table;
+    await walkIntoGuardroom(sam.client, table.tableId);
+    await openTable(sam.page, table.path);
+    await sam.page.setViewportSize({ width: 390, height: 844 });
+    await expect(encounterPanel(sam.page)).toBeVisible();
+    await sam.page.keyboard.press('Shift+F');
+    const menu = sam.page.getByRole('dialog', { name: 'Flee' });
+    await expect(menu.getByRole('option')).toHaveCount(3);
+    expect((await menu.boundingBox())?.width).toBeLessThanOrEqual(301);
+  });
+
+  test('no way to run means no door flight either: Flee is disabled, and bxapi refuses the door with the same reason', async ({
+    crew,
+  }) => {
+    const table = await fleeTable(crew, { seed: 2, spell: 'sleep', spikes: true });
+    const { sam, ruth, id } = table;
+    await meetHobgoblinsAtOpenDoor(table);
+    for (const member of ['character-0001', 'character-0002', 'character-0003', 'character-0004']) {
+      await send(ruth.client, id, {
+        command_type: 'set_member_condition',
+        character_id: member,
+        condition: 'paralysed',
+      });
+    }
+    await openTable(sam.page, table.path);
+    const panel = encounterPanel(sam.page);
+    await expect(panel).toBeVisible();
+    const flee = panel.getByRole('list', { name: 'Encounter actions' }).getByRole('button', { name: 'Flee' });
+    await expect(flee).toHaveAttribute('aria-disabled', 'true');
+    await expect(flee).toHaveAccessibleDescription('No one in the party can act.');
+    const game = await sam.client.getGame(id);
+    const result = await sam.client.sendCommand(
+      id,
+      { command_type: 'evade', drop: 'none', through: 'north', spike: true },
+      game.revision,
+    );
+    expect(result.accepted).toBe(false);
+    expect(result.rejections.map((rejection) => rejection.code)).toEqual(
+      game.view.encounter?.evade_rejections['none']?.map((rejection) => rejection.code),
+    );
+  });
+
+  for (const width of [1440, 640, 390]) {
     test(`at ${width} px, Flee lists an open door and the keyboard alone wedges it shut behind the party`, async ({
       crew,
     }) => {
@@ -1188,6 +1235,9 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
       const box = await menu.boundingBox();
       expect(box?.x).toBeGreaterThanOrEqual(0);
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+      // Below 640 pixels the list with door rows takes the page's width. At 640 and above it keeps its own.
+      if (width < 640) expect(box?.width).toBeGreaterThan(301);
+      else expect(box?.width).toBeLessThanOrEqual(301);
       await sam.page.screenshot({ path: `${SCREENS_DIR}/explore-flee-door-${width}.png` });
 
       // The arrow keys cross from the ways to run into the door's rows, and the second action sends the choice.
@@ -1200,15 +1250,21 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
       // The wedge goes in at the end of the first round of the chase, and the next round finds the door wedged.
       await send(sam.client, id, { command_type: 'wait' });
       await expect.poll(async () => (await sam.client.getGame(id)).mode).toBe('exploring');
-      const edges = (await sam.client.getGame(id)).view.explored.flatMap((level) =>
-        Object.values(level.edges),
-      );
-      expect(edges.some((edge) => edge.door_wedged === true)).toBe(true);
-      if (width < 600) return;
+      // The player sees it twice: the scene panel says the door, now behind the party, is wedged shut, and the feed narrates the wedge.
+      // On a phone the account of the chase covers the scene panel until it is closed.
+      const escaped = sam.page.getByRole('region', { name: 'Escaped' });
+      if (await escaped.isVisible()) await escaped.getByRole('button', { name: 'Close' }).click();
+      await openScene(sam.page);
+      await expect(scenePanel(sam.page).getByText('A door to the south is wedged shut.')).toBeVisible();
       const lines = await feedLines(sam.page);
       expect(lines).toContain('Tinks wedges the door to the north shut with an iron spike.');
       expect(lines).toContain('The door holds, and the party gets away.');
       expectNoRawText(lines, "Sam's feed after the wedge");
+      // The engine agrees.
+      const edges = (await sam.client.getGame(id)).view.explored.flatMap((level) =>
+        Object.values(level.edges),
+      );
+      expect(edges.some((edge) => edge.door_wedged === true)).toBe(true);
     });
   }
 
@@ -1300,6 +1356,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
     // The referee acts for everyone, so the button opens a menu of who wakes Flarg.
     await rowOf(ruth.page, 'Flarg').getByRole('button', { name: 'Wake Flarg' }).click();
     await expect(ruth.page.getByRole('menuitem')).toHaveText(['Tinks', 'Mazpar']);
+    await expect(ruth.page.getByRole('menu').getByText('Who wakes Flarg')).toBeVisible();
     await ruth.page.keyboard.press('Escape');
     await expect(rowOf(ruth.page, 'Clarence').getByRole('button', { name: /^Wake/ })).toHaveCount(0);
 

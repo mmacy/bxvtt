@@ -13,7 +13,7 @@ import { pileView } from '@/app/testing/views';
 import { CharacterSheet } from './CharacterSheet';
 import { entryRule } from './InventoryTab';
 import { effectLabel } from './actions';
-import { readInventory } from './model';
+import { effectsBesideConditions, readInventory } from './model';
 import { PartyPanel, moveTo } from './PartyPanel';
 import { spellDuration, withoutPointers } from './spellText';
 
@@ -177,6 +177,24 @@ describe('readInventory', () => {
       ],
     });
     expect(valuables.map((entry) => entry.name)).toEqual(['A unicorn-horn cup', "ossor's Eye", 'Jewellery']);
+  });
+});
+
+describe('effectsBesideConditions', () => {
+  const bare = { kind: 'asleep', remaining_rounds: null };
+  const timed = { kind: 'asleep', remaining_rounds: 30 };
+  const spell = { kind: 'sleep', remaining_rounds: 239 };
+
+  it('leaves out an effect that is a condition the member shows and has no end', () => {
+    expect(effectsBesideConditions([bare, spell], ['asleep'])).toEqual([spell]);
+  });
+
+  it('keeps a timed effect named for a condition, because it is the only place that says how long it lasts', () => {
+    expect(effectsBesideConditions([timed], ['asleep'])).toEqual([timed]);
+  });
+
+  it('keeps an effect when the member shows no such condition', () => {
+    expect(effectsBesideConditions([bare], [])).toEqual([bare]);
   });
 });
 

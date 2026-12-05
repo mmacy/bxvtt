@@ -361,14 +361,18 @@ export function uniqueConditions(conditions: readonly string[]): string[] {
 }
 
 /**
- * The effects that aren't a condition the member already shows. bxapi lists an `asleep` effect for a referee's
- * ruling beside the member's `asleep` condition, and one chip says it.
+ * The effects that say something beyond a condition the member already shows. bxapi lists an effect named for the
+ * condition with a referee's ruling. A ruling with no end leaves a bare `asleep` effect that says nothing the
+ * condition's chip doesn't, so it is left out. A ruling with `rounds` leaves `remaining_rounds`, and that effect
+ * stays, because it is the only place the view says how long the condition lasts.
  */
-export function effectsBesideConditions<E extends { kind: string }>(
+export function effectsBesideConditions<E extends { kind: string; remaining_rounds?: number | null }>(
   effects: readonly E[],
   conditions: readonly string[],
 ): E[] {
-  return effects.filter((effect) => !conditions.includes(effect.kind));
+  return effects.filter(
+    (effect) => !conditions.includes(effect.kind) || (effect.remaining_rounds ?? null) !== null,
+  );
 }
 
 function conditionList(value: unknown): string[] {
