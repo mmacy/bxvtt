@@ -74,6 +74,25 @@ describe('osrlib 2.19.0 to 2.21.0 and what a player receives', () => {
       for (const event of events) types.add(event.event_type);
     };
 
+    // The referee blinds Clarence and lifts it, so the players' copies hold effect ids (osrlib 2.19.0, #612).
+    log(
+      (
+        await send({
+          command_type: 'set_member_condition',
+          character_id: 'character-0002',
+          condition: 'blind',
+        })
+      ).events,
+    );
+    log(
+      (
+        await send({
+          command_type: 'clear_member_condition',
+          character_id: 'character-0002',
+          condition: 'blind',
+        })
+      ).events,
+    );
     // A day passes, so the clock reaches dusk and dawn, and the referee rolls a span, a blow, and a heal.
     log((await send({ command_type: 'advance_time', n: 1, unit: 'day' })).events);
     log((await send({ command_type: 'advance_time', n_dice: '1d4', unit: 'turn' })).events);
@@ -145,7 +164,18 @@ describe('osrlib 2.19.0 to 2.21.0 and what a player receives', () => {
       'character-0002',
     ]);
     expect(report.problems).toEqual([]);
+    expect(report.types).toEqual(expect.arrayContaining(['condition_gained', 'condition_removed']));
     const playerEvents = (await alice.client.listEvents(tableId, { limit: 500 })).events;
+    // A player's feed and socket carry the players' effect ids, never the referee's.
+    const playerTexts = [
+      JSON.stringify(await alice.client.getFeed(tableId, { limit: 200 })),
+      JSON.stringify(ws.messages),
+    ];
+    for (const text of playerTexts) {
+      expect(text).toContain('"effect_id":"player-effect-');
+      expect(text).not.toMatch(/"effect_id":"effect-/);
+      expect(text).not.toMatch(/"player_effect_id":"/);
+    }
     const moved = playerEvents.find((e) => e.event_type === 'member_moved') as
       Record<string, unknown> | undefined;
     expect(moved).toMatchObject({ group_label: 'goblin', group_label_plural: 'goblins' });

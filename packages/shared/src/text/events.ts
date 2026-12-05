@@ -1416,21 +1416,19 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       };
     }
     case 'magic_dispelled': {
-      const caster = entityName(event.caster_id, ctx);
+      // A player's line states no count: a dispel at a group nobody sees lists one player id for each effect it ends,
+      // which is a known engine over-count (issue 147). The referee's copy lists the referee's own ids, one for each
+      // effect the spell ended or failed to end, so the referee's log shows those counts.
+      const caster = capitalizeFirst(entityName(event.caster_id, ctx));
       const released = event.released_effect_ids.length;
       const surviving = event.surviving_effect_ids.length;
-      const base = `${caster} dispels ${countA(released, 'effect')}`;
-      const text =
-        surviving > 0
-          ? `${base}, but ${count(surviving, 'effect')} survive${surviving === 1 ? 's' : ''}.`
-          : `${base}.`;
       return {
-        text,
+        text: surviving > 0 ? `${caster} dispels magic, but some of it holds.` : `${caster} dispels magic.`,
+        refereeDetail: `Ends ${count(released, 'effect')}. ${count(surviving, 'effect')} ${surviving === 1 ? 'survives' : 'survive'}.`,
         category: 'magic',
         tone: 'info',
         icon: 'spell',
         ids: [event.caster_id],
-        amount: released,
       };
     }
 
