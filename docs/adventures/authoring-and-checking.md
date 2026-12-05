@@ -94,7 +94,118 @@ Each dungeon level starts as an ASCII grid where each character represents one 1
 - **Set `phrase` on a named valuable when the default reads wrong:** A `valuable` with a `name` shows by that name in lists, such as an inventory row that reads `Silver altar candlestick`. In a feed line, such as "Wren takes a silver altar candlestick.", it shows by its `phrase`. When you leave `phrase` out, `osrlib` lowers the first letter of the name and puts `a` or `an` in front, and it keeps a leading `the`, `a`, or `an` in lowercase. Set `phrase` for a proper name (`Ossor's Eye`), for a name that takes `the` (`the abbot's gold ring` for `Abbot's gold ring`, because the default reads "an abbot's gold ring"), for a plural, and for a name whose first letter gives the wrong article (`a unicorn-horn cup`). The `valuable` helper takes `phrase` as its fifth argument: `valuable('jewellery', "Abbot's gold ring", 150, 0, "the abbot's gold ring")`. `osrlib` trims the spaces around a name and a phrase, and treats a name of spaces alone as no name. A gem or jewellery piece with no name reads by its kind, as "a gem".
 - **Move referee text out of an older adventure's descriptions:** An adventure written before `referee_notes` existed might list a cache's contents or describe its trap in `description`, where every player reads it. Read every feature `description` before you run such an adventure for players, and move that text to `referee_notes`.
 - **Keep authored IDs neutral:** Players name a cache by an opaque `feature:` handle from the player view, and the server refuses a player's treasure command that names a raw `id`. Authored IDs still reach a player's browser in other places, and [Where private text reaches players](#where-private-text-reaches-players) lists them. Choose an `id` such as `altar_box` or `east_hall`, not `trapped_false_bottom` or `lich_crypt`.
-- **Set `family_id` on disguised custom monsters:** When an adventure bundles a custom monster whose template ID would give away a plot twist, set `family_id` on the template (see `drowned_prior` in `adventures/src/the-drowned-bell.mjs`) so player-visible group labels and monster names do not unmask it early. The `family_id` and the monster's categories reach the player's browser with each group, so choose a `family_id` that doesn't give the twist away either.
+- **Set `family_id` on disguised custom monsters:** When an adventure bundles a custom monster whose template ID would give away a plot twist, set `family_id` on the template (see `drowned_prior` in `adventures/src/the-drowned-bell.mjs`) so player-visible group labels and monster names do not unmask it early. The `family_id` and the monster's categories reach the player's browser with each group, so choose a `family_id` that doesn't give the twist away either. To disguise a monster until it dies, set `appears_as` instead, as [Disguise a monster](#disguise-a-monster) describes.
+
+## Day, night, and open sky
+
+An adventure has a clock, and a level has a kind of light. Together they decide whether the party needs a torch, and they let an adventure change when the hour changes. The Toll at Crookback Bridge uses all of it: play starts before dawn, the bridge is open to the sky, and the pier under it is dark. Run `node adventures/tools/build.mjs --maps` and read `adventures/src/the-toll-bridge.mjs` for a working example.
+
+### Set the hours
+
+Three whole-number fields on the adventure set its hours:
+
+- **`start_hour`:** The hour of the day when play starts, from 0 (midnight) to 23. The default is 8. The clock counts from the start of play, so the hour of the day is `start_hour` plus the hours that have passed.
+- **`dawn_hour`:** The hour day begins, from 0 to 23. The default is 6.
+- **`dusk_hour`:** The hour night begins, from 1 to 24. The default is 18.
+
+Day runs from `dawn_hour` up to `dusk_hour`, and night is the rest. The document is invalid when `dawn_hour` isn't earlier than `dusk_hour`. The Toll sets `start_hour` 6, `dawn_hour` 7, and `dusk_hour` 16, a short winter day in a deep gorge. A party that sets out at once reaches the bridge at 06:10 and meets dawn five turns later. A party that rests a night and prepares spells first reaches it at 15:10 and meets dusk five turns later.
+
+`start_hour` is also where a day boundary falls for food and a monster's daily uses: each falls 24 hours after play starts, not at midnight.
+
+The players see the hour and whether it's day, in their view and on the clock. They never read the three fields, and the numbers stay in the adventure document that only referees receive.
+
+### Light a level
+
+Each level has a `light` field. Pass it to `LevelBuilder.build()`, which leaves it out for a dark level:
+
+```js
+level.build({ light: 'open_sky', entrance: [1, 6], wandering, guidance });
+```
+
+- **`dark`:** The default. The party sees only by the light it carries.
+- **`daylight`:** The level is lit at every hour, as a sunlit cavern is.
+- **`open_sky`:** The level is lit by day and dark at night, as a hillside or a courtyard is. The party needs no torch from `dawn_hour` until `dusk_hour`, and needs its own light for the rest of the day. A darkness effect on a member can still leave that member in the dark by day.
+
+On a lit level, the party can search, read, and pick locks without a torch, and it sees every cell that sight reaches, with no limit from a light's radius. Walls and shut doors still stop sight. A torch or lantern still burns down once lit. In a battle by day, monsters that hate the sun, such as orcs and goblins, fight at a penalty.
+
+Level light belongs to a whole level, so put a place that the sky doesn't reach on its own level, and join the two with stairs or a passage. The Toll keeps the bridge on level 1 (`open_sky`) and the pier undercroft and smugglers' hole on level 2 (`dark`), joined by the iron ladder.
+
+When the clock reaches `dawn_hour` or `dusk_hour` while the party stands on an `open_sky` level, every player's feed shows a line that says the light changed. On a `daylight` or `dark` level, or in town, the players read no such line, and they learn the hour only from the clock. A player's view also states each explored level's `light`.
+
+### Test the hour in a gate or trigger
+
+A `time_of_day` condition holds by day or by night. It goes wherever a condition goes: a gate's `condition`, a trigger's `conditions`, and a quest clause.
+
+```json
+{ "condition_type": "time_of_day", "period": "night" }
+```
+
+Set `period` to `"day"` or `"night"`, and add `"negate": true` to reverse it. A gate with the condition refuses a party at the wrong hour with its `narrative.refusal`, which the player who tried reads. The condition itself, like every condition, is for the referee.
+
+A trigger can also fire when the hour changes. Give it the `dawn_dusk` pattern in `when` and set `moment` to `"dawn"` or `"dusk"`:
+
+```js
+{
+  id: 'night_falls',
+  when: { pattern_type: 'dawn_dusk', moment: 'dusk' },
+  conditions: [],
+  repeatable: true,
+  consequences: [{ command_type: 'set_flag', source: null, key: 'bridge.watch', value: 'night' }],
+  narrative: narrative({
+    fired: 'The bandits light their lamps and double the watch.',
+    journal: 'Lamps flicker on in the toll tower.',
+  }),
+}
+```
+
+A second trigger with `moment: 'dawn'` sets the flag back to `day`, and a gate or trigger elsewhere reads the flag with `flagEquals`. Set `repeatable` to `true`, because the pattern matches at every dawn and dusk the clock passes. A command that passes several, such as a night's rest, fires a repeatable trigger once for each, in order, and a trigger that isn't repeatable fires on the first. The pattern matches in town and underground, and on every kind of level. A `time_of_day` condition on the same trigger reads the hour when the command ended, not the hour of the dawn or dusk.
+
+The document is invalid when it has a `dawn_dusk` pattern and the day has no dawn or dusk, that is, when `dawn_hour` is 0 and `dusk_hour` is 24.
+
+The pattern and the `moment` are for the referee. The players read only the trigger's `narrative.journal`, and they read it wherever the party stands when the clock reaches the hour, including in town, so write it to make sense there.
+
+### Make a trigger fire on some of its matches
+
+Set `chance_in_six` on a trigger, from 1 to 5, to make it fire on only that many matches in six. For example, `"chance_in_six": 2` on an `area_entered` trigger fires on two entries in six.
+
+The roll comes after every other test. The session rolls a six-sided die only when the pattern matches, the trigger hasn't fired or is repeatable, and every condition holds. On a roll at or under the chance, the trigger fires. On a higher roll, nothing happens, the trigger doesn't count as fired, and a trigger that fires once can still fire at a later match. Leave `chance_in_six` out for a trigger that always fires, because 6 isn't a valid value.
+
+The roll is a referee event, so players never see the chance or the roll. They read the trigger's `narrative.journal` when it fires and nothing when it doesn't.
+
+### Disguise a monster
+
+Set `appears_as` on a custom monster to the `id` of another template. The players see the monster as that template while it lives: its name, its `family_id`, and its categories. The rules still use the monster's own template, so its Hit Dice, attacks, and saving throws apply, and what a player sees happen can still give it away, such as a *sleep* spell that fails.
+
+```js
+named('medium', {
+  id: 'toll_clerk',
+  name: 'Toll clerk',
+  display_name: 'ink-stained clerk',
+  display_name_plural: 'ink-stained clerks',
+  appears_as: 'normal_human',
+}),
+```
+
+When a disguised monster dies, the players read a line that says what it was, and from then on they see its own name, family, and categories. The template named in `appears_as` has to exist, can't be the monster's own template, and can't be disguised itself, or the document is invalid. The older method, a different `family_id` and `display_name` on the template, still works, but it shows the monster's own categories and never ends.
+
+### Set a monster's morale for a leader or a lair
+
+Two fields change the morale score that a group of monsters checks against in a battle. Some SRD monsters have a second score: an orc checks at 6, or 8 with a leader, and a roc at 10, or 12 in its lair.
+
+- **`leader_line`:** A line of a keyed encounter's `monsters` can name the line that leads it, by its position in the list, starting at 0. A group from the line checks at the leader score while a monster of the leader's line stands, and at its usual score once the leader falls or flees. A monster with no second score ignores it. The line can't name itself or a line that leads back to it.
+- **`in_lair`:** Set it to `true` on a keyed encounter when the party meets the monsters in their lair. The encounter's monsters check at the lair score. Monsters that the referee adds to the encounter later check at their usual score.
+
+```js
+encounter: monsters(
+  [
+    ['orc', 4, { leader_line: 1 }],
+    ['orc', 1],
+  ],
+  { in_lair: true },
+),
+```
+
+Players never see either field. They see the monsters stand and fight or turn and run.
 
 ## Who sees what
 
@@ -108,9 +219,11 @@ Each part of an adventure document has a reader: the players, only the referee, 
 | --- | --- | --- |
 | `name`, `description` | Players | The Journal shows the description from the start of the game. The referee also reads both in the lobby's adventure picker. A player's adventure list holds the name, and only while the game plays this adventure. |
 | `hooks` | Referee only | The lobby's adventure picker and the Now tab while the party is in town. |
+| `start_hour`, `dawn_hour`, `dusk_hour` | Referee only | Players read the hour and whether it's day from their view, so they learn the day's length by watching the clock. They never receive the three fields. |
 | `town.name`, `description`, `services` | Players | From the start of the game, on the town screen and in the Journal. |
 | `dungeons[].name` | Players | In the town's list of destinations and the level switcher from the start of the game, and in the feed when the party enters the dungeon. |
 | Level `guidance` | Referee only | The Now and Key tabs. |
+| Level `light` | Players | Each explored level's `light` is in a player's view. On an `open_sky` level, the feed also says when dawn or dusk changes the light. |
 | Wandering table `label` and each row's `name` | Referee only | The Now tab's wandering monster table. Players learn only that monsters arrive. |
 
 ### Areas, features, and traps
@@ -135,7 +248,8 @@ A treasure cache without `hidden` is in sight as soon as the party stands where 
 | Gate `condition` | Referee only | The area details, under "Opens when". |
 | Gate `narrative.refusal` | The player who tried | The refusal comes back to the member who tried the door or stairs, not to the table's feed. The referee reads it on the door's row in the area details. |
 | Gate `narrative.success` | Players | The feed line for the door or stairs ends with it. |
-| Trigger `when`, `conditions`, and `consequences` | Referee only | The Story tab, and the area details list the triggers that fire in the area. |
+| Trigger `when`, `conditions`, and `consequences` | Referee only | The Story tab, and the area details list the triggers that fire in the area. A `dawn_dusk` pattern and a `time_of_day` condition are part of these. |
+| Trigger `chance_in_six` and its roll | Referee only | The roll is a referee event. Players read only the trigger's `narrative.journal` when it fires. |
 | Trigger `narrative.fired` ("For you") | Referee only | The Story tab, the area details, and the referee's feed line for the trigger when it fires. |
 | Trigger `narrative.journal` | Players | The moment the trigger fires: it joins the party's journal and shows in the feed as "Journal entry". |
 | Trigger and flag IDs, flag values | Referee only | The Story tab and the referee's feed. The Story tab shows an underscore in a flag value as a space ([#97](https://github.com/mmacy/bxvtt/issues/97)), so give a flag value no underscore. |
@@ -162,8 +276,9 @@ A trigger that fires on `area_entered` runs after the engine has opened the area
 
 | Part | Who reads it | When |
 | --- | --- | --- |
-| Keyed encounter `requires`, `party_aware`, `stance`, `stance_fixed`, `distance_feet`, and `carried_treasure`, and a keyed monster's `hit_points` | Referee only | The area details. Players see only what follows: whether the monsters appear, where they stand, how they react, and what they drop. |
+| Keyed encounter `requires`, `party_aware`, `stance`, `stance_fixed`, `distance_feet`, `carried_treasure`, and `in_lair`, and a keyed monster's `hit_points` and `leader_line` | Referee only | The area details. Players see only what follows: whether the monsters appear, where they stand, how they react, and what they drop. |
 | A custom monster's `display_name` and `display_name_plural` | Players | When the party meets it, in the encounter panel and the feed. |
+| A custom monster's `appears_as` | Players see the disguise | While the monster lives, a player's view and the feed show the name, family, and categories of the template that `appears_as` names, never the monster's own. When it dies, the players read what it was. |
 | A custom monster's `name`, `intro`, statistics, and template `id` | Referee only | The monster's statistics are in the referee's view of the encounter. The compendium reads bxapi's built-in catalog, which doesn't include an adventure's custom monsters. |
 | A custom item's `name` | Players | In an inventory or a feed line once a character carries it. A name that starts with a capital and holds a capitalized possessive, such as "Prior's iron key", reads as written with no article in the feed. To get an article, write the name as "the prior's iron key". A name that starts with "The" reads with a lower-case "the" in the middle of a sentence. |
 
@@ -203,7 +318,7 @@ node adventures/tools/check.mjs path/to/my-crypt.json --party-hp 1200 --minutes 
 
 For each JSON file, the checker runs static graph analysis followed by automated play sessions using a temporary party of four level-8 characters with 600 hit points each, whose fighter wields a `sword_plus_1` so the party can harm a monster that only magic harms:
 
-1. **Schema validation:** Posts the document to `POST /v1/adventures/validate` and halts on any `osrlib` schema or reference error.
+1. **Schema validation:** Posts the document to `POST /v1/adventures/validate` and halts on any `osrlib` schema or reference error. The same response lists each unknown field, a field that `osrlib` doesn't define and ignores in play. A misspelling such as `start_hours` for `start_hour` loads without an error and does nothing. The checker prints the count and the `location` of each one, such as `dungeons[0].levels[0].light_level (LevelSpec)`, and fails the run, so you fix the document before you upload it. The list holds at most 100 entries, and the count is the total.
 2. **ASCII map rendering:** Prints each level (unless `--no-maps` is passed) using these symbols: `EN` (entrance), numbers (keyed areas listed in the legend below), `D` (normal door), `K` (stuck door), `L` (locked door), `S` (secret door), `G` (gated door), `O` (open door), `P` (walk-through passage), `up` / `dn` (stairs), `td` (trapdoor), and `ch` (chute).
 3. **Entrance reachability:** Walks a breadth-first search from each entrance across open edges, doors, passages, stairs, trapdoors, and trap chutes, failing if any keyed area is unreachable and noting isolated corridor cells.
 4. **Door and transition landings:** Verifies that every level transition and trap chute arrives on a carved floor cell within map bounds rather than solid rock, and notes one-way drops.
@@ -226,7 +341,13 @@ To run a fast schema check without play-testing sessions, post the JSON file dir
 curl -sS -X POST http://127.0.0.1:8651/v1/adventures/validate -H "Content-Type: application/json" --data-binary @path/to/my-crypt.json
 ```
 
-A valid adventure returns `"valid":true`.
+A valid adventure returns `"valid":true`. The response also holds `unknown_fields` and `unknown_field_count`, which a warning never turns into `"valid":false`. A clean document has a count of `0`. To print the count from a script:
+
+```sh
+curl -sS -X POST http://127.0.0.1:8651/v1/adventures/validate -H "Content-Type: application/json" --data-binary @path/to/my-crypt.json | jq '{valid, unknown_field_count}'
+```
+
+An upload with `POST /v1/adventures` returns the same two fields, and `bxapi` doesn't store them.
 
 ## Specification references
 
