@@ -20,7 +20,7 @@ export function StockingBadges({ room }: { room: StockingRoom | null }) {
   if (room === null) return null;
   return (
     <>
-      {room.contents === 'special' && <Badge tone="referee">Special</Badge>}
+      {room.contents === 'special' && <Badge tone="info">Special</Badge>}
       {room.contents === 'lair' && <Badge tone="referee">Lair</Badge>}
       {room.hidden && <Badge tone="referee">Hidden</Badge>}
     </>
