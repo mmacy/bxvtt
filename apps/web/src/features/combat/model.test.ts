@@ -581,4 +581,22 @@ describe('ammunition in the Attack tab (spec B-1 to B-6)', () => {
       target_group_id: 'group-0001',
     });
   });
+
+  it('sends the preview a bow shot with each kind, and a wake for each sleeper (B-3, B-8)', () => {
+    const { flarg, encounter, gear } = archer(INVENTORY);
+    const list = composerCandidates(flarg, encounter, gear, null, [], false, CATALOG, ['character-0002']);
+    const shots = list
+      .filter((c) => c.target_field === 'target_group_id' && c.declaration.weapon_id === 'short_bow')
+      .filter((c) => c.declaration.move === undefined)
+      .map((c) => c.declaration.ammunition_id ?? null);
+    expect(shots).toEqual([null, 'silver_tipped_arrow', 'magic-item-0001']);
+    expect(list.filter((c) => c.declaration.action === 'wake')).toEqual([
+      {
+        member_id: flarg.id,
+        declaration: { action: 'wake' },
+        target_field: 'targets',
+        target_ids: ['character-0002'],
+      },
+    ]);
+  });
 });
