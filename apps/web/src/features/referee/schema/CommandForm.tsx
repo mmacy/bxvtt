@@ -47,6 +47,8 @@ export interface CommandFormProps {
   /** Content between the fields and the send button, such as a note about the command. */
   children?: ReactNode;
   onAccepted?: () => void;
+  /** Called with the values after each change, for a caller that keeps a value when it swaps this form for another. */
+  onValuesChange?: (values: Record<string, FormValue>) => void;
   /**
    * Sends through a command hook the caller owns, so the caller shows one outcome for this form and its other
    * controls. The form then shows no outcome of its own.
@@ -150,6 +152,7 @@ export function SchemaForm({
   resetOnAccept = false,
   children,
   onAccepted,
+  onValuesChange,
   command,
 }: CommandFormProps & { schema: JsonSchema }) {
   const data = useRefereeData();
@@ -219,6 +222,7 @@ export function SchemaForm({
           values={values}
           onValuesChange={(next) => {
             setValues(next);
+            onValuesChange?.(next);
             if (outcome?.status !== 'accepted') clear();
           }}
           path=""

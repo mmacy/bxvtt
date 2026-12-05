@@ -66,6 +66,50 @@
 .window {
   fill: var(--color-focus);
   opacity: 0.9;
+  transition: opacity var(--duration-daylight) var(--ease-standard);
+}
+
+/* Night and day crossfade, and the windows go dark by day. */
+.night,
+.day {
+  transition: opacity var(--duration-daylight) var(--ease-standard);
+}
+
+.day {
+  opacity: 0;
+}
+
+.scene[data-daytime='day'] .night,
+.scene[data-daytime='day'] .window {
+  opacity: 0;
+}
+
+.scene[data-daytime='day'] .day {
+  opacity: 1;
+}
+
+.daySky {
+  fill: url(#town-day);
+}
+
+.daySkyTop {
+  stop-color: var(--color-sky-day-top);
+  stop-opacity: 0.55;
+}
+
+.daySkyGlow {
+  stop-color: var(--color-sky-day-glow);
+  stop-opacity: 0.45;
+}
+
+.sunHalo {
+  fill: var(--color-sun);
+  opacity: 0.18;
+}
+
+.sun {
+  fill: var(--color-sun);
+  opacity: 0.95;
 }
 
 .archway {

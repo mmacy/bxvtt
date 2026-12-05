@@ -5,8 +5,9 @@
  */
 import type { MemberView, SuppliesView } from '@bxvtt/shared/bxapi';
 import { ROUNDS_PER_TURN, count, joinList } from '@bxvtt/shared/text';
-import { usePlayerView } from '@/app';
+import { usePartyDaylit, usePlayerView } from '@/app';
 import { Badge, SectionLabel, Tooltip, type BadgeTone } from '@/ui';
+import { useShownClock } from './clock';
 import styles from './table.module.css';
 
 /** Rounds in an hour: six turns of 10 minutes. */
@@ -35,21 +36,30 @@ export function lightTime(rounds: number): string {
 }
 
 /**
- * The light badge: the light burning now plus the spare torches and oil the party can light now.
+ * The light badge: the light burning now plus the spare torches and oil the party can light now. On a level lit by
+ * daylight, it shows that time in the neutral tone, and no badge at all when there is none, so it never warns of no
+ * light where daylight lights the way.
  *
  * @param supplies - The player view's `supplies`.
+ * @param daylit - Whether daylight lights the party's level.
  */
-export function lightBadge(supplies: SuppliesView): SupplyBadge {
+export function lightBadge(supplies: SuppliesView, daylit = false): SupplyBadge | null {
   if (supplies.light_permanent) {
     return { text: 'Permanent', tone: 'neutral', tooltip: "A light that doesn't burn out is lit" };
   }
   const burning = supplies.light_burning_rounds;
   const reserve = supplies.light_reserve_rounds;
   const total = burning + (supplies.light_reserve_usable ? reserve : 0);
+  if (daylit && total === 0) return null;
   const text = total > 0 ? lightTime(total) : 'No light';
   const stranded = !supplies.light_reserve_usable && reserve > 0;
-  const tone: BadgeTone =
-    total === 0 ? 'danger' : stranded || total < ROUNDS_PER_HOUR ? 'warning' : 'neutral';
+  const tone: BadgeTone = daylit
+    ? 'neutral'
+    : total === 0
+      ? 'danger'
+      : stranded || total < ROUNDS_PER_HOUR
+        ? 'warning'
+        : 'neutral';
   const tooltip = stranded
     ? `Burning now: ${lightTime(burning)}. No one can light the spare torches and oil now`
     : `Burning now: ${lightTime(burning)}. Spare torches and oil: ${lightTime(reserve)}`;
@@ -157,13 +167,16 @@ const HIDDEN_MODES: readonly string[] = ['game_over', 'victory'];
 /** The supply badges from the player view, or nothing when the view states no supplies. */
 function SupplyBadges() {
   const view = usePlayerView();
+  // During a battle's playback, the clock shows the moment on the board, and the light warning follows it.
+  const daylit = usePartyDaylit(useShownClock()?.daytime);
   const supplies = view?.supplies;
   if (view === null || supplies === null || supplies === undefined || HIDDEN_MODES.includes(view.mode))
     return null;
   const water = waterBadge(supplies, view.party);
+  const light = lightBadge(supplies, daylit);
   return (
     <>
-      <SupplyItem label="Light left" icon="torch" badge={lightBadge(supplies)} />
+      {light !== null && <SupplyItem label="Light left" icon="torch" badge={light} />}
       <SupplyItem label="Food left" icon="food" badge={foodBadge(supplies, view.party)} />
       {water !== null && <SupplyItem label="Water" icon="water" badge={water} />}
     </>

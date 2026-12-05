@@ -22,6 +22,7 @@ import {
   redactForPlayers,
   type IsMember,
 } from '@bxvtt/shared/protocol';
+import { clockStartHour } from '@bxvtt/shared/text';
 import {
   BxapiProblem,
   BxapiUnreachable,
@@ -277,8 +278,77 @@ export class GameService {
     }
     learnLabels(live.labels, live.view);
     this.live.set(tableId, live);
+    this.recordStartHour(tableId, sessionId, view);
     if (this.reconcileRoster(tableId, sessionId, view)) this.ctx.tables.broadcastTable(tableId);
     return live;
+  }
+
+  /**
+   * Records the game's start hour and its sessions in the table's game record, so the server can read the start hour
+   * into stored records of the game that lack it, even before it reads the game from bxapi again.
+   *
+   * @param tableId - The table ID.
+   * @param sessionId - The session the server read.
+   * @param view - Its player view.
+   */
+  private recordStartHour(tableId: string, sessionId: string, view: PlayerView): void {
+    const game = this.ctx.tables.game(tableId);
+    if (game === null || game.sessionId !== sessionId) return;
+    const startHour = clockStartHour(view.hour, view.clock_rounds) ?? undefined;
+    const stored = game.record.sessions ?? this.restoredLineage(tableId, sessionId);
+    const sessions = stored.includes(sessionId) ? stored : [...stored, sessionId];
+    if (
+      game.record.start_hour === startHour &&
+      game.record.sessions !== undefined &&
+      sessions.length === game.record.sessions.length
+    ) {
+      return;
+    }
+    const { start_hour: _previous, ...rest } = game.record;
+    this.ctx.tables.setGame(tableId, {
+      sessionId,
+      record: { ...rest, sessions, ...(startHour === undefined ? {} : { start_hour: startHour }) },
+    });
+  }
+
+  /**
+   * Lists a session and the sessions it was restored from, as far as the stored restores link them: each
+   * `table_sessions` row names the save it was restored from, and the save names the session it was made from.
+   *
+   * @param tableId - The table ID.
+   * @param sessionId - The session.
+   */
+  private restoredLineage(tableId: string, sessionId: string): string[] {
+    const lineage = [sessionId];
+    let current = sessionId;
+    for (;;) {
+      const row = this.ctx.db.get(
+        `SELECT s.session_id FROM table_sessions ts JOIN saves s ON s.id = ts.restored_from AND s.table_id = ts.table_id
+         WHERE ts.table_id = ? AND ts.session_id = ?`,
+        tableId,
+        current,
+      );
+      if (row === undefined) return lineage;
+      const parent = str(row, 'session_id');
+      if (lineage.includes(parent)) return lineage;
+      lineage.push(parent);
+      current = parent;
+    }
+  }
+
+  /**
+   * The start hour of the table's game for a record of one of its sessions, or `null` when the session isn't one of
+   * the game's or the table is in the lobby. A record of the game that lacks a start hour takes this one, because a
+   * game's start hour never changes.
+   *
+   * @param tableId - The table ID.
+   * @param sessionId - The record's session.
+   */
+  startHourFor(tableId: string, sessionId: string): number | null {
+    const game = this.ctx.tables.game(tableId);
+    if (game === null || game.record.start_hour === undefined) return null;
+    const sessions = game.record.sessions ?? [game.sessionId];
+    return sessions.includes(sessionId) ? game.record.start_hour : null;
   }
 
   /**
@@ -401,6 +471,7 @@ export class GameService {
       seats: readSeats(this.ctx.db, live.tableId, live.sessionId),
       caller_user_id: this.ctx.tables.settings(live.tableId).caller_user_id,
       referee: role === 'referee' ? await this.refereeFor(live) : null,
+      start_hour: clockStartHour(live.view.hour, live.view.clock_rounds),
     };
   }
 
@@ -544,6 +615,7 @@ export class GameService {
         dungeon_names: Object.fromEntries(
           adventure.info.dungeons.map((dungeon) => [dungeon.id, dungeon.name]),
         ),
+        sessions: [session.id],
       };
       this.ctx.db.transaction(() => {
         this.ctx.tables.setGame(tableId, { sessionId: session.id, record });
@@ -1096,6 +1168,7 @@ export class GameService {
       const before = previous.party.find((candidate) => candidate.id === member.id);
       if (before !== undefined && member.xp !== before.xp) xpGained[member.id] = member.xp - before.xp;
     }
+    const startHour = clockStartHour(live.view.hour, live.view.clock_rounds);
     this.ctx.feed.append(live.tableId, {
       userId: meta.userId,
       visibility: hidden ? 'referees' : 'everyone',
@@ -1107,6 +1180,7 @@ export class GameService {
         events: forPlayers.events,
         messages: forPlayers.messages,
         clock_rounds: live.view.clock_rounds,
+        start_hour: startHour,
         names: entryNames(forPlayers.events, live.labels, itemNames(live.view, forPlayers.events, previous), {
           view: live.view,
           before: previous,
@@ -1124,6 +1198,7 @@ export class GameService {
         events: outcome.events,
         messages: outcome.messages,
         clock_rounds: live.view.clock_rounds,
+        start_hour: startHour,
         names: entryNames(outcome.events, live.labels, itemNames(live.view, outcome.events, previous), {
           view: live.view,
           before: previous,

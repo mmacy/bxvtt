@@ -170,7 +170,7 @@ function RefereeChoices() {
                 <p className={styles.saveTitle}>{saveTitle(save)}</p>
                 <p className={styles.endMeta}>
                   <span>
-                    {formatGameClock(save.clock.rounds)}
+                    {formatGameClock(save.clock.rounds, { startHour: save.start_hour })}
                     <span className="visually-hidden-inline">,</span>
                   </span>
                   <span>
@@ -259,7 +259,7 @@ export function EndScreen() {
             <dt>Game time</dt>
             <dd>
               {gameTimeText(game.view.clock_rounds)} of game time, ending at{' '}
-              {formatGameClock(game.view.clock_rounds)}
+              {formatGameClock(game.view.clock_rounds, { startHour: game.start_hour })}
             </dd>
           </div>
           <div className={styles.endFact}>

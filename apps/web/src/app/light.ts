@@ -14,6 +14,11 @@ import { useParty, usePlayerView } from './table/hooks';
 
 /** What the party panel and the map say when no light burns. */
 export const NO_LIGHT_TEXT = 'The party has no light.';
+/**
+ * The badge the light chip and the top bar will show while daylight lights the party (T-12). Unused until the player
+ * view states whether the party is lit (osrlib-python#699); then it replaces the `isDaylit` test for the warnings.
+ */
+export const DAYLIGHT_BADGE_TEXT = 'Daylight';
 /** What they say when magical darkness is on a member. */
 export const DARKNESS_TEXT = 'Magical darkness covers the party.';
 
@@ -130,4 +135,74 @@ export function usePartyLight(): PartyLight {
   const view = usePlayerView();
   const party = useParty();
   return useMemo(() => partyLightFrom(view?.effects ?? [], party), [view?.effects, party]);
+}
+
+/** How a level is lit, from `ExploredLevelView.light`. */
+export type LevelLight = 'dark' | 'daylight' | 'open_sky';
+
+/**
+ * How a level is lit, from the view's `light`: `daylight` for a place lit by day at every hour, `open_sky` for one lit
+ * by day while it is day, and `dark` for a dungeon. A value the client doesn't know, or none on a stored view, reads
+ * as `dark`.
+ */
+export function levelLight(value: unknown): LevelLight {
+  return value === 'daylight' || value === 'open_sky' ? value : 'dark';
+}
+
+/** The light of one level on the party's map, or `dark` for a level the view doesn't list. */
+export function viewLevelLight(
+  view: Pick<PlayerView, 'explored'>,
+  dungeonId: string,
+  levelNumber: number,
+): LevelLight {
+  const level = view.explored.find(
+    (entry) => entry.dungeon_id === dungeonId && entry.level_number === levelNumber,
+  );
+  return levelLight(level?.light);
+}
+
+/**
+ * Whether daylight lights a level: a `daylight` level, or an `open_sky` level while the view's `daytime` is true,
+ * when no darkness effect is in the view's `effects`. The engine doesn't state whether the party is lit
+ * (osrlib-python#699), so the map draws the level's light and no text claims the party is lit.
+ */
+export function isDaylit(
+  light: LevelLight,
+  daytime: boolean | null | undefined,
+  effects: readonly { kind: string }[],
+): boolean {
+  if (effects.some((effect) => effect.kind === 'darkness' || effect.kind === 'continual_darkness'))
+    return false;
+  return light === 'daylight' || (light === 'open_sky' && daytime === true);
+}
+
+/**
+ * Whether daylight lights the level the party stands on. `false` in town and on a stored view.
+ *
+ * @param view - The player view.
+ * @param daytime - Whether it is day, when the moment shown isn't the view's own, such as during a battle's
+ *   playback. Defaults to the view's `daytime`.
+ */
+export function partyLevelDaylit(
+  view: PlayerView,
+  daytime: boolean | null | undefined = view.daytime,
+): boolean {
+  const location = view.location;
+  if (location.kind !== 'dungeon' || location.dungeon_id == null || location.level_number == null)
+    return false;
+  return isDaylit(viewLevelLight(view, location.dungeon_id, location.level_number), daytime, view.effects);
+}
+
+/**
+ * Whether daylight lights the level the party stands on, for the light warnings.
+ *
+ * @param daytime - Whether it is day at the moment shown, such as the moment a battle's playback shows, or `null`
+ *   or absent to read the view's own `daytime`.
+ */
+export function usePartyDaylit(daytime?: boolean | null): boolean {
+  const view = usePlayerView();
+  return useMemo(
+    () => (view === null ? false : partyLevelDaylit(view, daytime ?? view.daytime)),
+    [view, daytime],
+  );
 }

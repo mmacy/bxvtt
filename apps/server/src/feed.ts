@@ -201,6 +201,12 @@ export class FeedStore {
       // An entry from before the server recorded clocks. The server knows the clock of its current revision.
       body.clock_rounds = this.ctx.game.clockAt(str(row, 'table_id'), body.session_id, body.revision);
     }
+    if (body.kind === 'game' && body.start_hour === undefined) {
+      // An entry from before the server recorded start hours. An entry of the table's game takes the game's start
+      // hour, which never changes. An entry of another game has none known and reads the elapsed clock.
+      const startHour = this.ctx.game.startHourFor(str(row, 'table_id'), body.session_id);
+      if (startHour !== null) body.start_hour = startHour;
+    }
     if (body.kind === 'game' && body.names === undefined) {
       // An entry from before the server recorded names. Fill in what the server knows of its session now.
       const names = this.ctx.game.namesFor(str(row, 'table_id'), body.session_id, body.events);

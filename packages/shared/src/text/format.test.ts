@@ -9,6 +9,8 @@ import {
   battleMoveLabel,
   classLabel,
   clockDays,
+  clockHour,
+  clockStartHour,
   clockTurns,
   coinLabel,
   conditionGained,
@@ -156,6 +158,35 @@ describe('game time', () => {
     expect(formatGameClock(8640 + 3841, { seconds: true })).toBe('Day 2, 10:40:10');
     expect(formatGameClock(0, { startHour: 6 })).toBe('Day 1, 06:00');
     expect(formatGameClock(8640 - 360, { startHour: 6 })).toBe('Day 2, 05:00');
+  });
+
+  it('reads the time of day from a start hour, with the day changing at midnight', () => {
+    // A game on the bell starts at 08:00. A night's rest is 48 turns, or 8 hours.
+    expect(formatGameClock(0, { startHour: 8 })).toBe('Day 1, 08:00');
+    expect(formatGameClock(48 * 60, { startHour: 8 })).toBe('Day 1, 16:00');
+    expect(formatGameClock(96 * 60, { startHour: 8 })).toBe('Day 2, 00:00');
+    expect(formatGameClock(96 * 60 - 1, { startHour: 8 })).toBe('Day 1, 23:59');
+    expect(formatGameClock(3840 + 8640, { startHour: null })).toBe('Day 2, 10:40');
+  });
+
+  it('works the start hour back from the hour and the clock', () => {
+    expect(clockStartHour(null, 5000)).toBeNull();
+    expect(clockStartHour(undefined, 5000)).toBeNull();
+    expect(clockStartHour(8, 0)).toBe(8);
+    expect(clockStartHour(8, 359)).toBe(8);
+    expect(clockStartHour(9, 360)).toBe(8);
+    expect(clockStartHour(0, 96 * 60)).toBe(8);
+    for (let start = 0; start < 24; start += 1) {
+      for (const rounds of [0, 1, 359, 360, 361, 3599, 8639, 8640, 8641, 17280 + 4321, 123457]) {
+        // osrlib's GameSession.hour: (start_hour + rounds // 360) % 24.
+        const hour = (start + Math.floor(rounds / 360)) % 24;
+        expect(clockStartHour(hour, rounds), `${start} at ${rounds}`).toBe(start);
+        expect(clockHour(start, rounds), `${start} at ${rounds}`).toBe(hour);
+        expect(formatGameClock(rounds, { startHour: start }).slice(-5, -3)).toBe(
+          String(hour).padStart(2, '0'),
+        );
+      }
+    }
   });
 
   it.each([

@@ -65,6 +65,20 @@ describe('SavesDialog', () => {
     expect(screen.getByText(/Autosave is on/)).toBeInTheDocument();
   });
 
+  it('reads a save made before the start hour as elapsed time, and a newer one as the time of day', async () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const api = createFakeApi();
+    const [named, auto] = saves(snapshot.game?.session_id ?? '', '');
+    if (!named || !auto) throw new Error('missing fixture');
+    api.listSaves.mockResolvedValue({ items: [{ ...named, start_hour: 8 }, auto] });
+    renderWithTable(<SavesDialog open onOpenChange={() => {}} />, { snapshot, api });
+    const list = await screen.findByRole('list', { name: 'Saved games' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('Day 1, 20:00');
+    // Stored before the server recorded a start hour: no field, so the elapsed time, as before.
+    expect(rows[1]).toHaveTextContent('Day 1, 00:30');
+  });
+
   it('makes a named save', async () => {
     const snapshot = fixtureSnapshot('exploring', 'player');
     const api = createFakeApi();
