@@ -71,7 +71,7 @@ In a dungeon rolled with **Roll a dungeon**, the game states what the dice put i
 - **Lair:** The level's lair.
 - **Hidden:** A room whose only way in is a secret door.
 
-**Key** shows the badges in each room's row and the dungeon's setting above the levels, such as "Setting: Temple". The search field of **Key** matches the words **Special**, **Lair**, and **Hidden**, and a trap room's example trap. **Now** shows the same badges for the room the party is in. The badges work the same for a dungeon you added unread, because the server stores the stocking for referees. Players never receive it. A game restored from a save shows the stocking of the adventure it started on, and a save made before this feature has none to show. See [Roll a dungeon](lobby-and-setup.md#roll-a-dungeon) for how to roll and read one.
+**Key** shows the badges in each room's row and the dungeon's setting above the levels, such as "Setting: Temple". The search field of **Key** matches the words **Special**, **Lair**, and **Hidden**, and a trap room's example trap. **Now** shows the same badges for the room the party is in. The badges work the same for a dungeon you added unread, because the server stores the stocking for referees. Players never receive it. A game restored from a save shows the stocking of the adventure it started on, and a save made before this release restores with no stocking badges. See [Roll a dungeon](lobby-and-setup.md#roll-a-dungeon) for how to roll and read one.
 
 ## Change a trap's state
 

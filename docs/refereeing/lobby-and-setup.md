@@ -73,7 +73,7 @@ Four buttons end the step:
 
 **Add unread** rolls the dungeon and adds it at once, so nobody at the table has read it before play. The adventure's card shows **Random** and **Unread** badges. Starting a game on the dungeon ends its unread state.
 
-When a game starts on an unread dungeon, your referee lens starts off the first time your browser opens that game, so the map shows only what the party finds. A message says so and offers **Turn it on**. The lens stays as you set it in that game, and your lens at your other tables doesn't change. See [Toggle the referee lens](running-the-game.md#toggle-the-referee-lens-shiftl).
+When a game starts on an unread dungeon, your referee lens starts off the first time your browser opens that game, so the map shows only what the party finds. A message says so and offers **Turn it on**. The lens stays as you set it in that game, and your lens at your other tables doesn't change. A game that you restore from a save of that game starts the lens off again. See [Toggle the referee lens](running-the-game.md#toggle-the-referee-lens-shiftl).
 
 ### Read the stocking later
 
