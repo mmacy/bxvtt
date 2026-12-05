@@ -176,4 +176,20 @@ describe('osrlib 2.19.0 to 2.21.0 feed lines', () => {
       }),
     ).toMatch(/gives a burning torch to /);
   });
+
+  it("states no count in a dispel's line, and keeps the referee's counts in the referee detail", () => {
+    const dispel = describeEvent(
+      {
+        event_type: 'magic_dispelled',
+        code: 'magic.dispel.cast',
+        visibility: 'player',
+        caster_id: 'character-0001',
+        released_effect_ids: ['effect-0001', 'effect-0002', 'effect-0003'],
+        surviving_effect_ids: [],
+      } as unknown as LooseEvent,
+      context(),
+    );
+    expect(dispel.text).toBe('Brenna dispels magic.');
+    expect(dispel.refereeDetail).toBe('Ends 3 effects. 0 effects survive.');
+  });
 });
