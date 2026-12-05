@@ -131,7 +131,7 @@ These switches decide how the game plays, and the game starts with the table's c
 | **Individual initiative** | Off | Every combatant rolls their own initiative, instead of one roll for each side. |
 | **THAC0 arithmetic** | Off | The roll to hit is THAC0 minus the target's armour class, instead of the number in the attack matrix. |
 | **Weapon reload** | Off | Crossbows and other slow-loading weapons must spend a round reloading between shots. |
-| **Big monsters** | Off | Monsters with 5 hit dice or more can hurt creatures that only silver or magic weapons harm. |
+| **Monsters bypassing immunity** | Off | Monsters with at least 5 hit dice or immunity to mundane weapons can harm other immune monsters. |
 | **Magic item saves** | On | When a breath weapon or another destructive effect kills a character, each of their magic items makes a saving throw to survive. |
 | **Hunger and thirst** | Off | A character without food or water takes penalties to attacks, movement, and rest, and eventually loses hit points. |
 | **Friendly fire** | On | An area spell cast at monsters in melee also hits the party members fighting them. |

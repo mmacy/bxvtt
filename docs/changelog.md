@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - **The back-stab optional rule is called Strict back-stab (`@bxvtt/web`):** The switch was labeled **Back-stab from hiding**, which read as if turning it off stopped thieves from back-stabbing from hiding. Its description now reads "Back-stabbing from hiding requires both hide in shadows and move silently to succeed, rather than just one."
+- **The Big monsters optional rule is called Monsters bypassing immunity (`@bxvtt/web`):** The old label and description didn't say that the rule is about one monster attacking another. Its description now reads "Monsters with at least 5 hit dice or immunity to mundane weapons can harm other immune monsters."
 - **Inventory section names on the character sheet (`@bxvtt/web`):** **Load** is now **Encumbrance**, **Worn and wielded** is now **Equipped**, **Pack** is now **Gear**, and **Purse** is now **Treasure**. The give, take, and drop dialog uses **Equipped** too, and an empty **Gear** section reads "No gear."
 
 ## [0.11.0] - 2026-12-04

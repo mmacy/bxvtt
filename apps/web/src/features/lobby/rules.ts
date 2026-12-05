@@ -225,9 +225,9 @@ export const RULES_FOR_PLAY: Array<BooleanPlayRule | SelectPlayRule> = [
   {
     kind: 'boolean',
     key: 'hd5_counts_as_magical',
-    label: 'Big monsters',
+    label: 'Monsters bypassing immunity',
     description:
-      'Monsters with 5 hit dice or more can hurt creatures that only silver or magic weapons harm.',
+      'Monsters with at least 5 hit dice or immunity to mundane weapons can harm other immune monsters.',
   },
   {
     kind: 'boolean',
