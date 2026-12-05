@@ -9,7 +9,7 @@
  */
 import type { GameState } from '@bxvtt/shared/protocol';
 import type { Locator, Page } from '@playwright/test';
-import { expect, test, type Crew } from './support/fixtures';
+import { expect, test, type Actor, type Crew } from './support/fixtures';
 import {
   battleBoard,
   combatTable,
@@ -2179,5 +2179,181 @@ test.describe('the playback on osrlib 2.18.0 (spec 218, section 2)', () => {
     const drip = texts.findLastIndex((t) => /Goblin 1 takes \d+ damage\./.test(t));
     const lastAttack = texts.findLastIndex((t) => /Goblin \d (hits|misses)/.test(t));
     expect(drip).toBeGreaterThan(lastAttack);
+  });
+});
+
+/**
+ * A battle with two goblins 60 feet up the priory corridor at 8, 12. Sam plays Flarg, a fighter whom the referee gives
+ * a short bow, 20 arrows, and `silver` silver tipped arrows, and Tinks, a thief with a sling and one sling stone.
+ */
+async function archerGoblins(crew: Crew, silver: number, seed = 5) {
+  const ruth = await crew.person('Ruth');
+  const sam = await crew.person('Sam');
+  const setup = await setupTable({
+    name: 'Arrows in the corridor',
+    referee: ruth,
+    players: [sam],
+    seed,
+    settings: { auto_resolve: false },
+    party: [
+      {
+        owner: sam,
+        name: 'Flarg',
+        classId: 'fighter',
+        buy: ['leather', 'torch', 'tinder_box'],
+        equip: ['leather'],
+      },
+      {
+        owner: sam,
+        name: 'Tinks',
+        classId: 'thief',
+        buy: ['leather', 'sling', 'sling_stones'],
+        equip: ['leather', 'sling'],
+      },
+    ],
+  });
+  const tableId = setup.table.id;
+  const seats = (setup.game as GameState).seats;
+  const memberId = (name: string) => seats.find((s) => s.name === name)?.member_id ?? '';
+  const flarg = memberId('Flarg');
+  await send(ruth.client, tableId, { command_type: 'grant_item', character_id: flarg, item_id: 'short_bow' });
+  await send(ruth.client, tableId, {
+    command_type: 'grant_item',
+    character_id: flarg,
+    item_id: 'arrows',
+    quantity: 20,
+  });
+  if (silver > 0)
+    await send(ruth.client, tableId, {
+      command_type: 'grant_item',
+      character_id: flarg,
+      item_id: 'silver_tipped_arrow',
+      quantity: silver,
+    });
+  await send(sam.client, tableId, { command_type: 'equip_item', character_id: flarg, item_id: 'short_bow' });
+  await enterDungeon(sam.client, tableId, 'priory');
+  await placeParty(ruth.client, tableId, { dungeon: 'priory', level: 1, x: 8, y: 12, facing: 'north' });
+  await send(sam.client, tableId, {
+    command_type: 'light_source',
+    character_id: flarg,
+    item_id: 'torch',
+    until_lit: true,
+  });
+  let game = await send(ruth.client, tableId, {
+    command_type: 'spawn_monsters',
+    template_id: 'goblin',
+    count_fixed: 2,
+    distance_feet: 60,
+  });
+  if (game.mode === 'encounter') game = await send(sam.client, tableId, { command_type: 'engage_battle' });
+  expect(game.view.encounter?.in_battle).toBe(true);
+  return { ruth, sam, tableId, path: setup.path, memberId };
+}
+
+/** Resolves the round as the referee and waits until the board names the next one, once the playback rests. */
+async function resolveAndRest(ruth: Actor, page: Page, tableId: string, next: number): Promise<void> {
+  expect((await ruth.client.resolveRound(tableId, true)).accepted).toBe(true);
+  await expect(battleBoard(page).getByRole('heading', { name: `Round ${next}` })).toBeVisible({
+    timeout: 30_000,
+  });
+}
+
+test.describe('ammunition and waking in the composer (bxapi 0.11.0, spec B)', () => {
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`at ${size.width} px Tinks shoots her one sling stone, and next round her option reads 0 with the refusal on the tile`, async ({
+      crew,
+    }) => {
+      const { ruth, sam, tableId, path, memberId } = await archerGoblins(crew, 0);
+      await sam.page.setViewportSize(size);
+      await openTable(sam.page, path);
+      await expect(battleBoard(sam.page).getByRole('heading', { name: 'Round 1' })).toBeVisible();
+      const tinks = await openTab(sam.page, 'Tinks', 'Attack');
+      // One kind is quiet text, not a control.
+      await expect(tinks.getByText('Sling stones, 1', { exact: true })).toBeVisible();
+      await expect(tinks.getByRole('combobox', { name: 'Ammunition' })).toHaveCount(0);
+      const shot = tinks.getByRole('button', { name: /^Shoot: the goblins/ });
+      await declaring(sam.page, () => shot.click());
+      await sam.client.declare(tableId, memberId('Flarg'), { action: 'hold' });
+      await resolveAndRest(ruth, sam.page, tableId, 2);
+
+      const again = await openTab(sam.page, 'Tinks', 'Attack');
+      await expect(again.getByText('Sling stones, 0', { exact: true })).toBeVisible();
+      const tile = again.getByRole('button', { name: /: the goblins/ }).first();
+      await expect(tile).toHaveAccessibleDescription('Tinks has nothing to shoot from a sling.');
+      await expect(tile).toHaveAttribute('aria-disabled', 'true');
+      await shot.page().screenshot({ path: `${SCREENS_DIR}/combat-ammunition-empty-${size.width}.png` });
+    });
+  }
+
+  test('Flarg chooses silver tipped arrows, the row names them, and after the round 5 are left beside 20 arrows', async ({
+    crew,
+  }) => {
+    const { ruth, sam, tableId, path, memberId } = await archerGoblins(crew, 6);
+    await openTable(sam.page, path);
+    const flarg = await openTab(sam.page, 'Flarg', 'Attack');
+    const select = flarg.getByRole('combobox', { name: 'Ammunition' });
+    await expect(select).toHaveText('Arrows, 20');
+    await select.click();
+    await expect(sam.page.getByRole('option')).toHaveText(['Arrows, 20', 'Silver tipped arrows, 6']);
+    await sam.page.getByRole('option', { name: 'Silver tipped arrows, 6' }).click();
+    await declaring(sam.page, () => flarg.getByRole('button', { name: /^Shoot: the goblins/ }).click());
+    await expect(declarationRow(sam.page, 'Flarg')).toContainText(
+      'Shoot at the goblins with a short bow and silver tipped arrows',
+    );
+    await sam.client.declare(tableId, memberId('Tinks'), { action: 'hold' });
+    await resolveAndRest(ruth, sam.page, tableId, 2);
+
+    const next = await openTab(sam.page, 'Flarg', 'Attack');
+    await next.getByRole('combobox', { name: 'Ammunition' }).click();
+    await expect(sam.page.getByRole('option')).toHaveText(['Arrows, 20', 'Silver tipped arrows, 5']);
+    await sam.page.keyboard.press('Escape');
+  });
+
+  test('a repeat of a silver shot falls back to plain arrows once the last silver tipped arrow is gone', async ({
+    crew,
+  }) => {
+    const { ruth, sam, tableId, path, memberId } = await archerGoblins(crew, 1);
+    const group = (await sam.client.getGame(tableId)).view.encounter?.groups[0]?.id ?? '';
+    await sam.client.declare(tableId, memberId('Flarg'), {
+      action: 'attack',
+      weapon_id: 'short_bow',
+      ammunition_id: 'silver_tipped_arrow',
+      target_group_id: group,
+    });
+    await sam.client.declare(tableId, memberId('Tinks'), { action: 'hold' });
+    await openTable(sam.page, path);
+    await expect(declarationRow(sam.page, 'Flarg')).toContainText('and silver tipped arrows');
+    await resolveAndRest(ruth, sam.page, tableId, 2);
+
+    const offer = declarationRow(sam.page, 'Flarg').getByRole('button', {
+      name: 'Shoot at the goblins with a short bow',
+      exact: true,
+    });
+    await expect(offer).toHaveAccessibleDescription("Declare last round's action again for Flarg");
+    await declaring(sam.page, () => offer.click());
+    const declared = (await sam.client.getDeclarations(tableId))?.declarations[memberId('Flarg')];
+    expect(declared?.ammunition_id ?? null).toBeNull();
+  });
+
+  test('with Flarg asleep from the referee, Tinks gets a Wake tab whose tile shows why nothing wakes him', async ({
+    crew,
+  }) => {
+    const { ruth, sam, tableId, path, memberId } = await archerGoblins(crew, 0);
+    await openTable(sam.page, path);
+    const composer = await openTab(sam.page, 'Tinks', 'Attack');
+    const tabs = composer.getByRole('radiogroup', { name: 'What Tinks does this round' });
+    await expect(tabs.getByRole('radio', { name: 'Wake' })).toHaveCount(0);
+    await send(ruth.client, tableId, {
+      command_type: 'set_member_condition',
+      character_id: memberId('Flarg'),
+      condition: 'asleep',
+    });
+    await tabs.getByRole('radio', { name: 'Wake' }).click();
+    const tile = composer.getByRole('button', { name: 'Wake Flarg' });
+    await expect(tile).toHaveAccessibleDescription('Nothing wakes Flarg from this sleep.');
+    await expect(tile).toHaveAttribute('aria-disabled', 'true');
   });
 });

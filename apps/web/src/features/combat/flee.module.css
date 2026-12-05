@@ -1,0 +1,19 @@
+/* The Flee popover. With an open door on the party's square the list grows, so it scrolls inside itself. */
+.popover {
+  max-height: var(--radix-popover-content-available-height);
+  overflow-y: auto;
+}
+
+.door {
+  list-style: none;
+  margin-top: var(--space-2);
+}
+
+.doorRows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

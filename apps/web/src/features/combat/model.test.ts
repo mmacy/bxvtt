@@ -16,7 +16,12 @@ import {
   attackMenuVerb,
   attackOptions,
   attackVerb,
+  ammunitionCatalog,
+  ammunitionKinds,
+  launcherOf,
   memberGear,
+  repeatableDeclaration,
+  withAmmunition,
   nearestGroup,
   refusalTexts,
   usableItems,
@@ -397,6 +402,201 @@ describe('memberGear', () => {
     } as MemberView;
     expect(memberGear(holder, emptyContext()).items).toEqual([
       expect.objectContaining({ id: 'oil_flask', kind: 'splash', quantity: 3 }),
+    ]);
+  });
+});
+
+describe('ammunition in the Attack tab (spec B-1 to B-6)', () => {
+  /** Flarg's inventory as bxapi 0.11.0 stated it: a short bow, 1 arrow, 6 silver tipped arrows, and arrows +1. */
+  const INVENTORY = {
+    items: [
+      {
+        instance_type: 'item',
+        template: {
+          item_type: 'ammunition',
+          id: 'arrows',
+          name: 'Arrows (quiver of 20)',
+          display_name: 'arrow',
+          display_name_plural: 'arrows',
+          cost_gp: 5,
+          lot_size: 20,
+          weight_coins: 0,
+          material: 'standard',
+          fired_by: ['short_bow', 'long_bow'],
+          overrides_applied: [],
+        },
+        quantity: 1,
+      },
+      {
+        instance_type: 'item',
+        template: {
+          item_type: 'ammunition',
+          id: 'silver_tipped_arrow',
+          name: 'Silver tipped arrow (1)',
+          display_name: 'silver tipped arrow',
+          display_name_plural: 'silver tipped arrows',
+          cost_gp: 5,
+          lot_size: 1,
+          weight_coins: 0,
+          material: 'silver',
+          fired_by: ['short_bow', 'long_bow'],
+          overrides_applied: [],
+        },
+        quantity: 6,
+      },
+      {
+        instance_type: 'magic_item',
+        instance_id: 'magic-item-0001',
+        display: 'an arrow with a faint aura',
+        quantity: 14,
+        identified: false,
+        base_item_id: 'arrows',
+        fired_by: ['short_bow', 'long_bow'],
+      },
+    ],
+    wielded: [
+      {
+        instance_type: 'item',
+        template: {
+          item_type: 'weapon',
+          id: 'short_bow',
+          name: 'Short bow',
+          display_name: 'short bow',
+          display_name_plural: 'short bows',
+          cost_gp: 25,
+          weight_coins: 30,
+          damage: '1d6',
+          qualities: ['missile', 'two_handed'],
+          missile_ranges: {
+            short: { min_feet: 5, max_feet: 50 },
+            medium: { min_feet: 51, max_feet: 100 },
+            long: { min_feet: 101, max_feet: 150 },
+          },
+          material: 'standard',
+          overrides_applied: [],
+        },
+        quantity: 1,
+      },
+    ],
+  };
+  /** The catalog's ammunition entries, as bxapi 0.11.0 lists them. */
+  const CATALOG = ammunitionCatalog([
+    {
+      item_type: 'ammunition',
+      id: 'sling_stones',
+      display_name_plural: 'sling stones',
+      material: 'standard',
+      fired_by: ['sling'],
+    },
+    {
+      item_type: 'ammunition',
+      id: 'arrows',
+      display_name_plural: 'arrows',
+      material: 'standard',
+      fired_by: ['short_bow', 'long_bow'],
+    },
+    {
+      item_type: 'ammunition',
+      id: 'silver_tipped_arrow',
+      display_name_plural: 'silver tipped arrows',
+      material: 'silver',
+      fired_by: ['short_bow', 'long_bow'],
+    },
+    { item_type: 'weapon', id: 'sling', display_name_plural: 'slings' },
+  ]);
+
+  function archer(inventory: Record<string, unknown>) {
+    const { party, encounter } = battle();
+    const flarg = { ...member(party, 'Brenna'), inventory };
+    const ctx = contextFromPlayerView({ party: [flarg], encounter }, emptyContext());
+    return { flarg, encounter, gear: memberGear(flarg, ctx), ctx };
+  }
+
+  it('offers the plain kind first, then silver tipped arrows, then the enchanted stack, with their counts', () => {
+    const { gear } = archer(INVENTORY);
+    const bow = launcherOf(gear, null, CATALOG);
+    expect(bow?.id).toBe('short_bow');
+    expect(ammunitionKinds(gear, bow, CATALOG).map((k) => [k.id, k.plural, k.count])).toEqual([
+      [null, 'arrows', 1],
+      ['silver_tipped_arrow', 'silver tipped arrows', 6],
+      ['magic-item-0001', 'arrows with a faint aura', 14],
+    ]);
+  });
+
+  it('offers the plain kind from the catalog at a count of 0 once the last one is fired', () => {
+    const sling = {
+      instance_type: 'item',
+      template: { item_type: 'weapon', id: 'sling', name: 'Sling', qualities: ['missile'] },
+    };
+    const { gear } = archer({ items: [], wielded: [sling] });
+    const launcher = launcherOf(gear, null, CATALOG);
+    expect(ammunitionKinds(gear, launcher, CATALOG)).toEqual([
+      { id: null, itemId: 'sling_stones', plural: 'sling stones', count: 0 },
+    ]);
+  });
+
+  it('offers nothing for a weapon no ammunition names', () => {
+    const { gear } = archer({ items: INVENTORY.items, wielded: [] });
+    expect(launcherOf(gear, null, CATALOG)).toBeNull();
+    expect(ammunitionKinds(gear, null, CATALOG)).toEqual([]);
+  });
+
+  it('sets ammunition_id on the shots from the launcher, and leaves it out for the plain kind', () => {
+    const { flarg, encounter, gear } = archer(INVENTORY);
+    const bow = launcherOf(gear, null, CATALOG);
+    const options = attackOptions(flarg, encounter, gear);
+    expect(withAmmunition(options, bow, null).map((o) => o.body)).toEqual(options.map((o) => o.body));
+    const silver = withAmmunition(options, bow, 'silver_tipped_arrow');
+    for (const option of silver)
+      expect(option.body.ammunition_id).toBe(
+        option.weapon?.id === 'short_bow' ? 'silver_tipped_arrow' : undefined,
+      );
+  });
+
+  it('names the ammunition in the declared row unless it is the plain kind', () => {
+    const { gear, ctx } = archer(INVENTORY);
+    const shot = { action: 'attack' as const, weapon_id: 'short_bow', target_group_id: 'group-0001' };
+    expect(describeDeclaration(shot, ctx, gear, 'missile')).toBe('Shoot at the goblins with a short bow');
+    expect(describeDeclaration({ ...shot, ammunition_id: 'silver_tipped_arrow' }, ctx, gear, 'missile')).toBe(
+      'Shoot at the goblins with a short bow and silver tipped arrows',
+    );
+  });
+
+  it('repeats a shot with its ammunition while the stack lasts, and with the plain kind once it is gone', () => {
+    const { encounter, gear } = archer(INVENTORY);
+    const silver: DeclarationBody = {
+      action: 'attack',
+      weapon_id: 'short_bow',
+      ammunition_id: 'silver_tipped_arrow',
+      target_group_id: 'group-0001',
+    };
+    expect(repeatableDeclaration(silver, encounter, gear)).toEqual(silver);
+    const spent = archer({
+      ...INVENTORY,
+      items: INVENTORY.items.filter((i) => i.template?.id !== 'silver_tipped_arrow'),
+    });
+    expect(repeatableDeclaration(silver, encounter, spent.gear)).toEqual({
+      action: 'attack',
+      weapon_id: 'short_bow',
+      target_group_id: 'group-0001',
+    });
+  });
+
+  it('sends the preview a bow shot with each kind, and a wake for each sleeper (B-3, B-8)', () => {
+    const { flarg, encounter, gear } = archer(INVENTORY);
+    const list = composerCandidates(flarg, encounter, gear, null, [], false, CATALOG, ['character-0002']);
+    const shots = list
+      .filter((c) => c.target_field === 'target_group_id' && c.declaration.weapon_id === 'short_bow')
+      .filter((c) => c.declaration.move === undefined)
+      .map((c) => c.declaration.ammunition_id ?? null);
+    expect(shots).toEqual([null, 'silver_tipped_arrow', 'magic-item-0001']);
+    expect(list.filter((c) => c.declaration.action === 'wake')).toEqual([
+      {
+        member_id: flarg.id,
+        declaration: { action: 'wake' },
+        target_field: 'targets',
+        target_ids: ['character-0002'],
+      },
     ]);
   });
 });

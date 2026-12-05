@@ -183,7 +183,8 @@ export const GameEntry = FeedEntryBase.extend({
  * What a system notice reports. The client writes the sentence from `code` and `params`. During a game,
  * `character_offered` (a player put a character on the roster), `character_withdrawn` (its owner took it off), and
  * `character_declined` (a referee took it off) have the `params` `name`, `class_id`, and `level` of the character,
- * and the entry's user is who acted.
+ * and the entry's user is who acted. `stocking_read` (referees only) has the `params` `adventure_id` and `name` of a
+ * rolled dungeon whose stocking the entry's user read, which ends its being unread.
  */
 export const SystemNoticeCode = z.enum([
   'member_joined',
@@ -201,6 +202,7 @@ export const SystemNoticeCode = z.enum([
   'character_offered',
   'character_withdrawn',
   'character_declined',
+  'stocking_read',
 ]);
 /** What a system notice reports. */
 export type SystemNoticeCode = z.infer<typeof SystemNoticeCode>;

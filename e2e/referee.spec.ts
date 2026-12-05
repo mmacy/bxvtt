@@ -1368,8 +1368,6 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
   test('clearing a condition lists what bxapi will clear and gives its reason for the rest', async ({
     crew,
   }) => {
-    // A member asleep from two causes lists the condition twice, and the party panel keys its chips by condition.
-    crew.allowIssues(/two children with the same key.*asleep/);
     const ruth = await crew.person('Ruth');
     const sam = await crew.person('Sam');
     const { table, path } = await setupTable({

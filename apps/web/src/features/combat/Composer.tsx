@@ -11,7 +11,7 @@ import {
   spellFormName,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   chosenUsage,
   getApi,
@@ -19,6 +19,7 @@ import {
   memberMissileCount,
   targetPlan,
   useDeclarations,
+  useFullEquipmentCatalog,
   useMonsterCatalog,
   useRevision,
   useSendDeclaration,
@@ -49,6 +50,8 @@ import {
   type MenuEntry,
 } from '@/ui';
 import {
+  ammunitionCatalog,
+  ammunitionKinds,
   attackManner,
   attackNote,
   attackOptions,
@@ -67,8 +70,12 @@ import {
   memberGap,
   spellRangeText,
   stealthLists,
+  launcherOf,
   usableItems,
+  withAmmunition,
+  type AmmunitionKind,
   type CarriedItem,
+  type CatalogAmmunition,
   type MemberGear,
 } from './model';
 import { candidate, candidateKey, positionBadge, useJudgements, type JudgementLookup } from './judge';
@@ -78,7 +85,7 @@ import { useEncounterCreatures } from './text';
 import { useCasting } from './casting';
 import { countBadge, groupHeading, theGroup, viewLabels } from './names';
 
-export type ComposerTab = 'attack' | 'cast' | 'move' | 'item' | 'give' | 'turn' | 'hide' | 'hold';
+export type ComposerTab = 'attack' | 'cast' | 'move' | 'item' | 'give' | 'wake' | 'turn' | 'hide' | 'hold';
 
 const TAB_LABELS: Record<ComposerTab, { label: string; icon: IconName }> = {
   attack: { label: 'Attack', icon: 'weapon-sword' },
@@ -86,6 +93,7 @@ const TAB_LABELS: Record<ComposerTab, { label: string; icon: IconName }> = {
   move: { label: 'Move', icon: 'footprints' },
   item: { label: 'Item', icon: 'potion' },
   give: { label: 'Give', icon: 'hand' },
+  wake: { label: 'Wake', icon: 'bell' },
   turn: { label: 'Turn undead', icon: 'class-cleric' },
   hide: { label: 'Hide', icon: 'eye-off' },
   hold: { label: 'Hold', icon: 'pause' },
@@ -151,6 +159,28 @@ function itemUseBody(itemId: string): DeclarationBody {
   return { action: 'use_item', item_id: itemId };
 }
 
+/** The declaration of shaking a sleeping member awake, without its target. */
+const WAKE_BODY: DeclarationBody = { action: 'wake' };
+
+/**
+ * The living party members other than the declarer who have the `asleep` condition, whom the Wake tab offers
+ * (spec B-8). Whether one can be woken is bxapi's to judge.
+ *
+ * @param party - The party's sheets.
+ * @param memberId - The declarer.
+ */
+export function sleepersFor(party: readonly MemberView[], memberId: string): string[] {
+  return party
+    .filter((m) => m.id !== memberId && m.conditions.includes('asleep') && !m.conditions.includes('dead'))
+    .map((m) => m.id);
+}
+
+/** The ammunition entries of the full equipment catalog, once it has loaded. */
+function useAmmunitionCatalog(): CatalogAmmunition[] {
+  const catalog = useFullEquipmentCatalog().data;
+  return useMemo(() => (catalog ? ammunitionCatalog(catalog.items) : []), [catalog]);
+}
+
 /** The declaration of handing over an item, without its target. */
 function giveBody(itemId: string): DeclarationBody {
   return { action: 'give_item', item_id: itemId };
@@ -158,8 +188,9 @@ function giveBody(itemId: string): DeclarationBody {
 
 /**
  * Every candidate on a member's menu, for bxapi to judge at each target the view lists when the composer opens:
- * each attack with each weapon choice, with and without a back-stab when the member may back-stab, each close in, each targeted
- * usage of each memorized spell, and each use or hand-over of an item at the groups or allies it can aim at.
+ * each attack with each weapon choice and each kind of ammunition it fires, with and without a back-stab when the member
+ * may back-stab, each close in, each targeted usage of each memorized spell, each use or hand-over of an item at the
+ * groups or allies it can aim at, and each sleeper to wake.
  *
  * @param member - The member.
  * @param encounter - The encounter view.
@@ -167,6 +198,8 @@ function giveBody(itemId: string): DeclarationBody {
  * @param view - The player view, for the spells' usages.
  * @param monsterIds - The living monsters the view lists.
  * @param canStab - Whether the composer offers a back-stab.
+ * @param ammunition - The catalog's ammunition entries.
+ * @param sleepers - The members the Wake tab offers, from {@link sleepersFor}.
  */
 export function composerCandidates(
   member: MemberView,
@@ -175,6 +208,8 @@ export function composerCandidates(
   view: PlayerView | null,
   monsterIds: readonly string[],
   canStab: boolean,
+  ammunition: readonly CatalogAmmunition[] = [],
+  sleepers: readonly string[] = [],
 ): PreviewCandidate[] {
   const groups = liveGroups(encounter).map((g) => g.id);
   const others = encounter.declarers.filter((id) => id !== member.id);
@@ -200,10 +235,15 @@ export function composerCandidates(
   };
   if (groups.length > 0) {
     for (const weaponId of [null, ...gear.wielded.map((w) => w.id)]) {
-      for (const stab of canStab ? [false, true] : [false]) {
-        for (const option of attackOptions(member, encounter, gear, weaponId, stab)) {
-          add(option.body, 'target_group_id', groups);
-          atCreatures(option.body);
+      const launcher = launcherOf(gear, weaponId, ammunition);
+      const kinds = ammunitionKinds(gear, launcher, ammunition);
+      for (const ammunitionId of kinds.length > 0 ? kinds.map((k) => k.id) : [null]) {
+        for (const stab of canStab ? [false, true] : [false]) {
+          const options = attackOptions(member, encounter, gear, weaponId, stab);
+          for (const option of withAmmunition(options, launcher, ammunitionId)) {
+            add(option.body, 'target_group_id', groups);
+            atCreatures(option.body);
+          }
         }
       }
     }
@@ -239,6 +279,7 @@ export function composerCandidates(
     if (item.kind === 'staff') add(itemUseBody(item.id), 'targets', others);
   }
   for (const item of gear.items) add(giveBody(item.id), 'targets', others);
+  add(WAKE_BODY, 'targets', sleepers);
   // A hide takes no target, and bxapi refuses it the same way at any group, so one group is enough.
   const [firstGroup] = groups;
   if (hasHideSkill(member) && firstGroup !== undefined) add(HIDE_BODY, 'target_group_id', [firstGroup]);
@@ -294,6 +335,8 @@ export function Composer({
   const usable = usableItems(gear);
   const others = encounter.declarers.filter((id) => id !== member.id);
   const groups = liveGroups(encounter);
+  const ammunition = useAmmunitionCatalog();
+  const sleepers = sleepersFor(view?.party ?? [], member.id);
 
   const tabs: ComposerTab[] = [];
   if (groups.length > 0) tabs.push('attack');
@@ -304,6 +347,7 @@ export function Composer({
   tabs.push('move');
   if (usable.length > 0) tabs.push('item');
   if (gear.items.length > 0 && others.length > 0) tabs.push('give');
+  if (sleepers.length > 0) tabs.push('wake');
   if (turning !== null) tabs.push('turn');
   // Hide is offered every round to a member with the hide in shadows skill, whether or not they can hide now, and
   // to the members bxapi lists in `can_hide` and a member whose saved action is a hide. bxapi's judgement of the
@@ -322,7 +366,16 @@ export function Composer({
   const canStab = lists.canBackStab.includes(member.id) || current?.back_stab === true;
   const live = new Set(groups.map((g) => g.id));
   const monsterIds = creatures.filter((c) => c.status === 'alive' && live.has(c.group_id)).map((c) => c.id);
-  const candidates = composerCandidates(member, encounter, gear, view, monsterIds, canStab);
+  const candidates = composerCandidates(
+    member,
+    encounter,
+    gear,
+    view,
+    monsterIds,
+    canStab,
+    ammunition,
+    sleepers,
+  );
   const judgedState = `${revision ?? ''}|${JSON.stringify(declarations?.declarations ?? {})}`;
   const judged = useJudgements(candidates, judgedState, true);
   // bxapi's reason for refusing a hide now, or `null` when it accepts one, hasn't answered, or couldn't check.
@@ -435,6 +488,7 @@ export function Composer({
             encounter={encounter}
             gear={gear}
             canBackStab={lists.canBackStab.includes(member.id)}
+            ammunition={ammunition}
             judged={judged}
             ctx={ctx}
             current={current}
@@ -485,6 +539,19 @@ export function Composer({
             member={member}
             encounter={encounter}
             gear={gear}
+            ctx={ctx}
+            judged={judged}
+            current={current}
+            refusal={refusal}
+            pending={pending}
+            onSubmit={submit}
+          />
+        )}
+        {tab === 'wake' && (
+          <WakeChoices
+            member={member}
+            encounter={encounter}
+            sleepers={sleepers}
             ctx={ctx}
             judged={judged}
             current={current}
@@ -566,6 +633,8 @@ function tabFor(action: string | undefined): ComposerTab | null {
       return 'item';
     case 'give_item':
       return 'give';
+    case 'wake':
+      return 'wake';
     case 'turn_undead':
       return 'turn';
     case 'hide':
@@ -920,18 +989,33 @@ interface ChoiceProps {
 
 // Attack -------------------------------------------------------------------------------------------------------
 
+/** The Select value of the plain kind of ammunition, which a declaration leaves out. */
+const PLAIN_AMMUNITION = 'plain';
+
+/** A kind of ammunition as the Attack tab names it: "Silver tipped arrows, 6" (spec B-2). */
+export function ammunitionLabel(kind: AmmunitionKind): string {
+  return `${capitalize(kind.plural)}, ${kind.count}`;
+}
+
 function AttackChoices({
   member,
   encounter,
   gear,
   canBackStab,
+  ammunition,
   judged,
   ctx,
   current = null,
   refusal = null,
   pending,
   onSubmit,
-}: ChoiceProps & { gear: MemberGear; canBackStab: boolean; judged: JudgementLookup; ctx: TextContext }) {
+}: ChoiceProps & {
+  gear: MemberGear;
+  canBackStab: boolean;
+  ammunition: readonly CatalogAmmunition[];
+  judged: JudgementLookup;
+  ctx: TextContext;
+}) {
   const [weaponId, setWeaponId] = useState<string>('auto');
   // bxapi lists who can back-stab this round. A saved back-stab stays visible so the player can change it, and the
   // row shows bxapi's reason when it won't work.
@@ -941,11 +1025,22 @@ function AttackChoices({
   const [stab, setStab] = useState(savedAttack ? savedAttack.back_stab === true : canBackStab);
   const stabbing = stab && canStab;
   const chosen = weaponId !== 'auto' ? weaponId : null;
-  const options = attackOptions(member, encounter, gear, chosen, stabbing);
+  // The ammunition a shot fires: a saved shot's kind, and otherwise the plain kind. A kind the member no longer
+  // carries, such as a stack fired off, reads as the plain kind.
+  const [ammunitionChoice, setAmmunition] = useState<string | null>(savedAttack?.ammunition_id ?? null);
+  const launcher = launcherOf(gear, chosen, ammunition);
+  const kinds = ammunitionKinds(gear, launcher, ammunition);
+  const ammunitionId = kinds.some((kind) => kind.id === ammunitionChoice) ? ammunitionChoice : null;
+  const options = withAmmunition(
+    attackOptions(member, encounter, gear, chosen, stabbing),
+    launcher,
+    ammunitionId,
+  );
+  const [onlyKind] = kinds;
   return (
     <div className={styles.choiceStack}>
-      {(gear.wielded.length > 1 || canStab) && (
-        <div className={styles.optionRow}>
+      {(gear.wielded.length > 1 || canStab || kinds.length > 0) && (
+        <div className={cx(styles.optionRow, styles.attackOptions)}>
           {gear.wielded.length > 1 && (
             <Select
               size="sm"
@@ -961,6 +1056,21 @@ function AttackChoices({
                 })),
               ]}
             />
+          )}
+          {kinds.length > 1 ? (
+            <Select
+              size="sm"
+              className={styles.compactSelect}
+              aria-label="Ammunition"
+              value={ammunitionId ?? PLAIN_AMMUNITION}
+              onValueChange={(value) => setAmmunition(value === PLAIN_AMMUNITION ? null : value)}
+              options={kinds.map((kind) => ({
+                value: kind.id ?? PLAIN_AMMUNITION,
+                label: ammunitionLabel(kind),
+              }))}
+            />
+          ) : (
+            onlyKind && <span className={styles.ammunitionNote}>{ammunitionLabel(onlyKind)}</span>
           )}
           {canStab && (
             <Checkbox
@@ -1568,6 +1678,11 @@ function ItemChoices({
   // The refusal of a saved use, for the item it names.
   const refusalFor = (itemId: string) => (used?.item_id === itemId ? refusal : null);
   const [drinker, setDrinker] = useState<Record<string, string>>({});
+  const view = usePlayerView();
+  // Which scrolls to read reversed: a saved reversed read starts checked.
+  const [reversed, setReversed] = useState<Record<string, boolean>>(() =>
+    used?.item_id && used.reversed === true ? { [used.item_id]: true } : {},
+  );
   return (
     <div className={styles.itemList}>
       {items.map((item) => {
@@ -1612,6 +1727,11 @@ function ItemChoices({
           );
         }
         if (item.kind === 'scroll') {
+          // The spell a read takes is the first left on the scroll. A spell with a reversed form can be read reversed
+          // (spec B-10), and the preview judges the reversed form once it's declared.
+          const spellId = item.spells?.[0];
+          const reverseName = spellId === undefined ? undefined : view?.reversed_spell_names?.[spellId];
+          const reading = reverseName !== undefined && reversed[item.id] === true;
           return (
             <div key={item.id} className={styles.itemRow}>
               <span className={styles.itemName}>
@@ -1619,11 +1739,24 @@ function ItemChoices({
                 {quantity}
               </span>
               <span className={styles.itemNote}>Casts the first spell remaining on the scroll.</span>
+              {reverseName !== undefined && (
+                <Checkbox
+                  label={`Read the reverse (${reverseName})`}
+                  checked={reading}
+                  onCheckedChange={(checked) => setReversed((r) => ({ ...r, [item.id]: checked }))}
+                />
+              )}
               <Button
                 size="sm"
                 variant="secondary"
                 loading={pending}
-                onClick={() => void onSubmit({ action: 'use_item', item_id: item.id })}
+                onClick={() =>
+                  void onSubmit({
+                    action: 'use_item',
+                    item_id: item.id,
+                    ...(reading ? { reversed: true } : {}),
+                  })
+                }
               >
                 Read
               </Button>
@@ -1780,6 +1913,47 @@ function GiveChoices({
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/**
+ * One tile per sleeping party member, each declaring a `wake` with the sleeper in `targets` (spec B-8). The preview
+ * judges each tile, and a refused tile shows bxapi's refusal, such as a sleeper out of reach.
+ */
+function WakeChoices({
+  member,
+  encounter,
+  sleepers,
+  ctx,
+  judged,
+  current = null,
+  refusal = null,
+  pending,
+  onSubmit,
+}: ChoiceProps & { sleepers: readonly string[]; ctx: TextContext; judged: JudgementLookup }) {
+  const woken = current?.action === 'wake' ? current : null;
+  return (
+    <div className={styles.tiles}>
+      {sleepers.map((id) => {
+        const gap = memberGap(encounter, member.id, id);
+        const verdict = rowVerdict(judged.rejections(member.id, WAKE_BODY, 'targets', id), ctx);
+        return (
+          <Tile
+            key={id}
+            icon="bell"
+            title={memberName(id, ctx)}
+            meta={gap === null ? undefined : formatFeet(gap, 'short')}
+            disabledReason={verdict.disabledReason}
+            position={verdict.position}
+            label={`Wake ${memberName(id, ctx)}`}
+            selected={woken?.targets?.[0] === id}
+            refusal={refusal}
+            pending={pending}
+            onClick={() => void onSubmit({ ...WAKE_BODY, targets: [id] })}
+          />
+        );
+      })}
     </div>
   );
 }

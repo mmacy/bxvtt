@@ -2,7 +2,7 @@ import type { SpellModeView } from '@bxvtt/shared/bxapi';
 import type { CommandResult, StoredCharacter } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetMyCharacters } from '@/app';
 import { useCombatStage, useTableUi } from '@/app';
 import stored from '../wizard/__fixtures__/stored.json';
@@ -13,7 +13,7 @@ import { pileView } from '@/app/testing/views';
 import { CharacterSheet } from './CharacterSheet';
 import { entryRule } from './InventoryTab';
 import { effectLabel } from './actions';
-import { readInventory } from './model';
+import { effectsBesideConditions, readInventory } from './model';
 import { PartyPanel, moveTo } from './PartyPanel';
 import { spellDuration, withoutPointers } from './spellText';
 
@@ -180,6 +180,24 @@ describe('readInventory', () => {
   });
 });
 
+describe('effectsBesideConditions', () => {
+  const bare = { kind: 'asleep', remaining_rounds: null };
+  const timed = { kind: 'asleep', remaining_rounds: 30 };
+  const spell = { kind: 'sleep', remaining_rounds: 239 };
+
+  it('leaves out an effect that is a condition the member shows and has no end', () => {
+    expect(effectsBesideConditions([bare, spell], ['asleep'])).toEqual([spell]);
+  });
+
+  it('keeps a timed effect named for a condition, because it is the only place that says how long it lasts', () => {
+    expect(effectsBesideConditions([timed], ['asleep'])).toEqual([timed]);
+  });
+
+  it('keeps an effect when the member shows no such condition', () => {
+    expect(effectsBesideConditions([bare], [])).toEqual([bare]);
+  });
+});
+
 describe('moveTo', () => {
   it('moves one member and keeps the rest in order', () => {
     expect(moveTo(['a', 'b', 'c'], 0, 2)).toEqual(['b', 'c', 'a']);
@@ -245,6 +263,29 @@ describe('PartyPanel', () => {
     expect(rows[0]).toHaveAccessibleDescription(/0 of \d+ hit points, armour class -?\d+, dead\./);
     expect(rows[1]).toHaveAccessibleDescription(/unconscious/);
     expect(rows[2]).toHaveAccessibleDescription(/^empty seat, .*paralysed/);
+  });
+
+  it('shows a condition once when the view lists it for two causes', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const member = snapshot.game?.view.party[0];
+    if (!member) throw new Error('fixture has no party');
+    Object.assign(member, { conditions: ['asleep', 'asleep'] });
+    snapshot.game?.view.effects.push({
+      character_id: member.id,
+      kind: 'asleep',
+      remaining_rounds: null,
+      light_source: null,
+      in_hand: false,
+    });
+    renderWithTable(<PartyPanel />, { snapshot });
+    const row = screen.getAllByRole('listitem')[0] as HTMLElement;
+    expect(within(row).getAllByText('Asleep')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: member.name })).toHaveAccessibleDescription(
+      /asleep(?!.*asleep)/,
+    );
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
   });
 
   it('lets the caller move a member back with the keyboard', async () => {
@@ -358,7 +399,7 @@ describe('CharacterSheet', () => {
     const dialog = await screen.findByRole('dialog', { name: /Drop from/ });
     const submit = within(dialog).getByRole('button', { name: 'Drop' });
     expect(submit).toHaveAttribute('aria-disabled', 'true');
-    expect(submit).toHaveAccessibleDescription('Choose at least one item or some coins to drop.');
+    expect(submit).toHaveAccessibleDescription('Nothing is chosen yet.');
     await user.click(within(dialog).getByRole('button', { name: 'More torches' }));
     expect(within(dialog).getByRole('button', { name: 'Drop' })).not.toHaveAttribute('aria-disabled');
   });
@@ -2124,7 +2165,7 @@ describe('taking from a member who can not hand over', () => {
     expect(within(dialog).queryByText('Taking uses the round.')).toBeNull();
     const submit = within(dialog).getByRole('button', { name: 'Take' });
     expect(submit).toHaveAttribute('aria-disabled', 'true');
-    expect(submit).toHaveAccessibleDescription('Choose at least one item or some coins to take.');
+    expect(submit).toHaveAccessibleDescription('Nothing is chosen yet.');
     // The item's visible name labels the checkbox, so a click on the name toggles it.
     const armour = within(dialog).getByRole('checkbox', { name: /^Leather armour/ });
     expect(armour).not.toBeChecked();

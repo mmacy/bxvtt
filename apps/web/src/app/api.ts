@@ -193,6 +193,10 @@ const FIXED: Record<string, ProblemText> = {
     detail: 'Ask the server host to update the game service, or export the file in an older format.',
   },
   session_busy: { title: 'The table is busy', detail: 'Wait a moment and try again.' },
+  adventure_unread: {
+    title: 'This dungeon is unread',
+    detail: 'Open its stocking from its card and confirm that you want to read it.',
+  },
   adventure_read_only: {
     title: "Built-in adventures can't be deleted",
     detail: 'You can delete only adventures uploaded to this table.',

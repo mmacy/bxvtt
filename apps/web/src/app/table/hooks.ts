@@ -99,8 +99,18 @@ export function useIsReferee(): boolean {
  */
 export function useRefereeLens(): boolean {
   const referee = useIsReferee();
-  const lens = usePreferences((s) => s.refereeLens);
+  const lens = useLensSwitch();
   return referee && lens;
+}
+
+/**
+ * The referee lens switch as this browser shows it now, whatever the user's role. In a game that started on an
+ * unread dungeon, the switch reads off until the game's own lens is in place, so no render, the first one
+ * included, draws the referee's map before the lens is turned off.
+ */
+export function useLensSwitch(): boolean {
+  const unscoped = useTableStore((s) => (s.game?.started_unread === true ? s.game.session_id : null));
+  return usePreferences((s) => s.refereeLens && (unscoped === null || s.lensGame === unscoped));
 }
 
 /** The members with whether each is online, in the order the table lists them. */
@@ -258,7 +268,7 @@ export function usePermissionContext(): PermissionContext {
   const game = useTableStore((s) => s.game);
   const settings = useTableStore((s) => s.table?.settings ?? null);
   const members = useTableStore((s) => s.table?.members);
-  const lens = usePreferences((s) => s.refereeLens);
+  const lens = useLensSwitch();
   // The catalog says in which modes a command works, for the reason on a command that isn't legal now.
   const catalog = useCommandCatalog().data;
   return useMemo(

@@ -43,7 +43,16 @@ export interface Preferences {
    * Off until the user turns it on.
    */
   suggestActions: boolean;
+  /**
+   * The referee lens of each game that started on an unread dungeon, by session ID, newest last. Such a game keeps
+   * its own lens, which starts off, so turning it on or off there changes no other table's lens. See
+   * {@link PreferencesState.scopeLens}.
+   */
+  gameLens: Record<string, boolean>;
 }
+
+/** The most games whose own referee lens this browser keeps. */
+export const GAME_LENS_KEPT = 20;
 
 export const DEFAULT_PREFERENCES: Preferences = {
   mapTheme: 'blueprint',
@@ -56,6 +65,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   playbackSpeed: 'normal',
   startPaused: true,
   suggestActions: false,
+  gameLens: {},
 };
 
 const VALIDATORS: { [K in keyof Preferences]: (value: unknown) => value is Preferences[K] } = {
@@ -69,6 +79,11 @@ const VALIDATORS: { [K in keyof Preferences]: (value: unknown) => value is Prefe
   playbackSpeed: (v): v is PlaybackSpeed => PLAYBACK_SPEEDS.some((speed) => speed === v),
   startPaused: (v): v is boolean => typeof v === 'boolean',
   suggestActions: (v): v is boolean => typeof v === 'boolean',
+  gameLens: (v): v is Record<string, boolean> =>
+    typeof v === 'object' &&
+    v !== null &&
+    !Array.isArray(v) &&
+    Object.values(v).every((lens) => typeof lens === 'boolean'),
 };
 
 function readPreferences(): Preferences {
@@ -88,6 +103,31 @@ interface PreferencesState extends Preferences {
   set: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void;
   /** Restores every default. */
   reset: () => void;
+  /**
+   * Shows the referee lens of one game, or the table-wide lens. In a game that started on an unread dungeon, pass
+   * `startOff`: the first time this browser shows that game, its lens starts off. From then on `refereeLens` is that
+   * game's own lens, and setting it changes only that game's, until the screen leaves the game and passes `null`.
+   *
+   * @param sessionId - The game's session ID, or `null` when the screen leaves the game.
+   * @param startOff - Whether the game started on an unread dungeon.
+   * @returns Whether this call turned the game's lens off.
+   */
+  scopeLens: (sessionId: string | null, startOff?: boolean) => boolean;
+  /** The game whose own lens `refereeLens` shows, or `null` for the table-wide lens. */
+  lensGame: string | null;
+  /** The table-wide referee lens, which `refereeLens` shows outside a game with its own lens. */
+  tableLens: boolean;
+}
+
+/** The game lenses with one more, keeping the newest {@link GAME_LENS_KEPT}. */
+function withGameLens(
+  lenses: Record<string, boolean>,
+  sessionId: string,
+  on: boolean,
+): Record<string, boolean> {
+  const { [sessionId]: _old, ...rest } = lenses;
+  const entries = [...Object.entries(rest), [sessionId, on] as const];
+  return Object.fromEntries(entries.slice(-GAME_LENS_KEPT));
 }
 
 /**
@@ -98,19 +138,51 @@ interface PreferencesState extends Preferences {
  * const setPreference = usePreferences((s) => s.set);
  * setPreference('mapTheme', 'torchlit');
  * ```
+ *
+ * `refereeLens` is the lens the screen shows now: the table-wide lens, or the own lens of a game that started on an
+ * unread dungeon (see `scopeLens`). The table-wide lens is the one stored as `refereeLens`.
  */
-export const usePreferences = create<PreferencesState>()((set, get) => ({
-  ...readPreferences(),
-  set: (key, value) => {
-    set({ [key]: value } as Partial<PreferencesState>);
-    const { set: _set, reset: _reset, ...values } = get();
-    writeStored(STORAGE_KEYS.preferences, values);
-  },
-  reset: () => {
-    set({ ...DEFAULT_PREFERENCES });
-    writeStored(STORAGE_KEYS.preferences, null);
-  },
-}));
+export const usePreferences = create<PreferencesState>()((set, get) => {
+  const stored = readPreferences();
+  const save = () => {
+    const { set: _set, reset: _reset, scopeLens: _scope, lensGame: _game, tableLens, ...values } = get();
+    writeStored(STORAGE_KEYS.preferences, { ...values, refereeLens: tableLens });
+  };
+  return {
+    ...stored,
+    lensGame: null,
+    tableLens: stored.refereeLens,
+    set: (key, value) => {
+      const { lensGame, gameLens } = get();
+      if (key === 'refereeLens' && typeof value === 'boolean') {
+        if (lensGame !== null && lensGame in gameLens) {
+          set({ refereeLens: value, gameLens: withGameLens(gameLens, lensGame, value) });
+        } else {
+          set({ refereeLens: value, tableLens: value });
+        }
+      } else {
+        set({ [key]: value } as Partial<PreferencesState>);
+      }
+      save();
+    },
+    reset: () => {
+      set({ ...DEFAULT_PREFERENCES, tableLens: DEFAULT_PREFERENCES.refereeLens });
+      writeStored(STORAGE_KEYS.preferences, null);
+    },
+    scopeLens: (sessionId, startOff = false) => {
+      const { gameLens, tableLens, lensGame } = get();
+      if (sessionId === null) {
+        if (lensGame !== null) set({ lensGame: null, refereeLens: tableLens });
+        return false;
+      }
+      const turnOff = startOff && !(sessionId in gameLens);
+      const lenses = turnOff ? withGameLens(gameLens, sessionId, false) : gameLens;
+      set({ lensGame: sessionId, gameLens: lenses, refereeLens: lenses[sessionId] ?? tableLens });
+      if (turnOff) save();
+      return turnOff;
+    },
+  };
+});
 
 /** Whether to reduce motion: the user's choice here, or the system setting when they chose `system`. */
 export function useReduceMotion(): boolean {

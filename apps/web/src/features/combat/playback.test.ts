@@ -16,8 +16,10 @@ import {
   trackFromView,
   trackStates,
   sightChanges,
+  groupLooks,
   type AnyEvent,
 } from './playback';
+import { beatCase } from './beats.fixtures';
 
 function battle() {
   const game = fixtureSnapshot('battle', 'player').game;
@@ -1360,5 +1362,109 @@ describe('a party that falls between rounds (osrlib 2.18.0)', () => {
     expect(last?.groups['group-0001']?.distance).toBe(start.groups['group-0001']?.distance);
     expect(last?.groups['group-0001']?.count).toBe(start.groups['group-0001']?.count);
     expect(last?.groups['group-0001']?.frontRank).toEqual([first.id]);
+  });
+});
+
+describe('the new battle beats, from rounds the engine played (osrlib 2.19.0 to 2.21.0)', () => {
+  /** The beats and the board after each, for one of the engine's rounds, as a player's browser plays it. */
+  function play(name: Parameters<typeof beatCase>[0]) {
+    const round = beatCase(name);
+    const members = new Map(
+      (round.before.encounter?.groups ?? []).flatMap((g) => (g.members ?? []).map((m) => [m.id, g.id])),
+    );
+    const lookup = (id: string) => members.get(id) ?? null;
+    const ctx = contextFromPlayerView({ encounter: round.before.encounter, party: round.before.party });
+    const beats = buildBeats(round.events, ctx, { includeReferee: false, lookup });
+    const start = trackFromView(round.before.encounter, round.before.party);
+    const states = trackStates(start, beats, lookup, {}, groupLooks(round.after.encounter));
+    const at = (type: string) => beats.findIndex((b) => b.events.some((e) => e.event_type === type));
+    /** The board just before beat `i`. */
+    const before = (i: number) => (i === 0 ? start : states[i - 1]);
+    return { round, beats, start, states, at, before };
+  }
+
+  it('lights the waker and the sleeper, and clears the asleep marker at the waking beat and not before (B-9)', () => {
+    const { beats, states, at, before, start } = play('wake');
+    const woke = at('sleeper_woken');
+    expect(woke).toBeGreaterThanOrEqual(0);
+    const beat = beats[woke];
+    expect(beat?.focus).toEqual(expect.arrayContaining(['character-0002', 'character-0001']));
+    expect(beat?.lines.map((l) => l.text)).toEqual(['Wren shakes Flarg awake.']);
+    // The end of the sleep plays in the waking's beat and has none of its own.
+    expect(at('condition_removed')).toBe(woke);
+    expect(start.members['character-0001']?.conditions).toContain('asleep');
+    for (let i = 0; i < woke; i += 1)
+      expect(states[i]?.members['character-0001']?.conditions).toContain('asleep');
+    expect(before(woke)?.members['character-0001']?.conditions).toContain('asleep');
+    expect(states[woke]?.members['character-0001']?.conditions).not.toContain('asleep');
+  });
+
+  it("lights the group's token, and its look follows the view after the reveal from that beat and not before (B-11)", () => {
+    const { round, beats, states, at, before, start } = play('reveal');
+    const revealed = at('monster_revealed');
+    expect(revealed).toBeGreaterThanOrEqual(0);
+    expect(beats[revealed]?.focus).toContain('group-0001');
+    // Before the beat, the group reads as the goblins it appeared to be, as an undisguised group would.
+    const shown = round.before.encounter?.groups[0];
+    expect(start.groups['group-0001']).toMatchObject({ label: shown?.label, categories: shown?.categories });
+    for (let i = 0; i < revealed; i += 1)
+      expect(states[i]?.groups['group-0001']?.categories).toEqual(shown?.categories);
+    expect(before(revealed)?.groups['group-0001']?.categories).toEqual(['person']);
+    // From the beat, the token reads as the view after the round does. The engine keeps the group's label.
+    const after = round.after.encounter?.groups[0];
+    expect(states[revealed]?.groups['group-0001']).toMatchObject({
+      label: after?.label,
+      labelPlural: after?.label_plural,
+      categories: after?.categories,
+    });
+    expect(states[revealed]?.groups['group-0001']?.categories).toEqual([]);
+  });
+
+  it('takes the label the view after the reveal states, when it differs, at the beat and not before (B-11)', () => {
+    const { round } = play('reveal');
+    const after = structuredClone(round.after.encounter);
+    const group = after?.groups[0];
+    if (!after || !group) throw new Error('No group after the round.');
+    group.label = 'doppelgänger';
+    group.label_plural = 'doppelgängers';
+    const lookup = () => 'group-0001';
+    const ctx = contextFromPlayerView({ encounter: round.before.encounter, party: round.before.party });
+    const beats = buildBeats(round.events, ctx, { includeReferee: false, lookup });
+    const states = trackStates(
+      trackFromView(round.before.encounter, round.before.party),
+      beats,
+      lookup,
+      {},
+      groupLooks(after),
+    );
+    const revealed = beats.findIndex((b) => b.events.some((e) => e.event_type === 'monster_revealed'));
+    expect(states[revealed - 1]?.groups['group-0001']?.label).toBe('goblin');
+    expect(states[revealed]?.groups['group-0001']?.label).toBe('doppelgänger');
+  });
+
+  it("pops on the vampires' token in its own death style, and the death after it adds no beat (B-12)", () => {
+    const { beats, states, at, before } = play('sunlight');
+    const dust = at('monster_disintegrated');
+    expect(dust).toBeGreaterThanOrEqual(0);
+    const beat = beats[dust];
+    expect(beat?.lines.map((l) => l.text)).toEqual(['Vampire 1 crumbles to dust in the sunlight.']);
+    expect(beat?.pops).toEqual([{ tokenId: 'group-0001', kind: 'crumble', text: 'Slain' }]);
+    expect(at('death')).toBe(dust);
+    expect(beats.filter((b) => b.events.some((e) => e.event_type === 'death'))).toHaveLength(1);
+    expect(beats.flatMap((b) => b.pops).filter((pop) => pop.kind === 'death')).toEqual([]);
+    expect(before(dust)?.groups['group-0001']?.count).toBe(2);
+    expect(states[dust]?.groups['group-0001']?.count).toBe(1);
+  });
+
+  it("lights the sprites' token and the cursed member together, then plays the save (B-13)", () => {
+    const { beats, at } = play('curse');
+    const curse = at('joint_spell');
+    expect(curse).toBeGreaterThanOrEqual(0);
+    expect(beats[curse]?.focus).toEqual(expect.arrayContaining(['group-0001', 'character-0001']));
+    expect(beats[curse]?.lines.map((l) => l.text)).toEqual(['5 of the 6 sprites curse Flarg together.']);
+    expect(beats[curse + 1]?.events.map((e) => e.event_type)).toEqual(['saving_throw_rolled']);
+    // Nothing on the board says what the curse does: the player's copy has no ruling, and no beat pops one.
+    expect(beats.flatMap((b) => b.events).some((e) => e.event_type === 'hit_effect_due')).toBe(false);
+    expect(beats.flatMap((b) => b.pops)).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import type { MemberView, SpellModeView } from '@bxvtt/shared/bxapi';
+import type { MemberView, PlayerView, SpellModeView } from '@bxvtt/shared/bxapi';
 import {
   capitalizeFirst,
   count,
@@ -6,6 +6,7 @@ import {
   describeRejectionsText,
   groupName,
   spellName,
+  type TextContext,
 } from '@bxvtt/shared/text';
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
@@ -125,6 +126,15 @@ interface TabProps {
 }
 
 /**
+ * Why the member can't put an item down or away while its curse holds them, in bxapi's words for
+ * `items.curse.stuck`, or `null` for an item the curse doesn't hold.
+ */
+function stuckReason(entry: InventoryEntry, ctx: TextContext): string | null {
+  if (!entry.stuck) return null;
+  return describeRejectionsText([{ code: 'items.curse.stuck', params: { item: entry.commandId } }], ctx);
+}
+
+/**
  * The inventory tab: what the member wears and wields, the pack, valuables, and the purse, with every member
  * action bxapi offers in this mode.
  */
@@ -233,16 +243,16 @@ export function InventoryTab({ member, model }: TabProps) {
       items.push({
         label: 'Give to…',
         icon: 'hand',
-        disabled: giveBlock !== null,
-        disabledReason: giveBlock,
+        disabled: (stuckReason(entry, ctx) ?? giveBlock) !== null,
+        disabledReason: stuckReason(entry, ctx) ?? giveBlock,
         onSelect: () => setTransfer({ mode: 'give', entryKey: entry.key }),
       });
     if (drop.legal)
       items.push({
         label: 'Drop…',
         icon: 'arrow-down',
-        disabled: dropBlock !== null,
-        disabledReason: dropBlock,
+        disabled: (stuckReason(entry, ctx) ?? dropBlock) !== null,
+        disabledReason: stuckReason(entry, ctx) ?? dropBlock,
         onSelect: () => setTransfer({ mode: 'drop', entryKey: entry.key }),
       });
     return items;
@@ -280,8 +290,8 @@ export function InventoryTab({ member, model }: TabProps) {
       <Button
         size="sm"
         variant="ghost"
-        disabled={!unequip.permission.allowed || pending}
-        disabledReason={unequip.permission.reason}
+        disabled={entry.stuck || !unequip.permission.allowed || pending}
+        disabledReason={stuckReason(entry, ctx) ?? unequip.permission.reason}
         onClick={() =>
           void send({ command_type: 'unequip_item', character_id: member.id, item_id: entry.commandId })
         }
@@ -523,6 +533,7 @@ interface TransferProps {
  */
 function TransferDialog({ mode, member, takers, model, initialKey, returnFocus, onClose }: TransferProps) {
   const party = useParty();
+  const ctx = useTextContext();
   const view = usePlayerView();
   const { send, pending } = useSendCommand();
   const recipients = mode === 'take' ? takers : party.filter((m) => m.id !== member.id);
@@ -590,6 +601,8 @@ function TransferDialog({ mode, member, takers, model, initialKey, returnFocus, 
         <Checkbox
           className={styles.pickCheck}
           label={<EntryName entry={entry} />}
+          description={stuckReason(entry, ctx)}
+          disabled={entry.stuck}
           checked={(counts[entry.key] ?? 0) > 0}
           onCheckedChange={(checked) => setCounts((c) => ({ ...c, [entry.key]: checked ? 1 : 0 }))}
         />
@@ -653,7 +666,7 @@ function TransferDialog({ mode, member, takers, model, initialKey, returnFocus, 
                 ? mode === 'take'
                   ? `None of your characters can take from ${member.name}.`
                   : `${member.name} has no one to give items to. The party has no other members.`
-                : `Choose at least one item or some coins to ${mode}.`
+                : 'Nothing is chosen yet.'
             }
             onClick={() => void submit()}
           >
@@ -755,13 +768,19 @@ function UseItemDialog({
   const [chosenSpell, setSpellId] = useState<string | null>(null);
   const [modeKey, setModeKey] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
+  const [readReversed, setReadReversed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const onScroll = scrollSpells(entry.spells ?? []);
   const scroll = onScroll.length > 0;
   // The first spell starts chosen, because a read with no spell named takes the first one.
   const spellId = onScroll.find((s) => s.spellId === chosenSpell)?.spellId ?? onScroll[0]?.spellId ?? null;
   const spellLabel = (id: string) => capitalizeFirst(spellName(id, ctx));
-  const modes = spellId === null ? NO_MODES : spellUsages(view, spellId, false);
+  // A scroll's spell reads in its reverse only when the view names one, and the choice follows the spell chosen.
+  // A view recorded before osrlib 2.11 has no map.
+  const reversedNames: PlayerView['reversed_spell_names'] | undefined = view?.reversed_spell_names;
+  const reversedName = spellId === null ? undefined : reversedNames?.[spellId];
+  const reversed = readReversed && reversedName !== undefined;
+  const modes = spellId === null ? NO_MODES : spellUsages(view, spellId, reversed);
   const mode = chosenUsage(modes, modeKey);
 
   const targetOptionsForDevice = [
@@ -808,11 +827,14 @@ function UseItemDialog({
     if (scroll) {
       if (spellId) command.spell_id = spellId;
       if (mode) command.mode = mode.key;
+      if (reversed) command.reversed = true;
       command.targets = targets;
     } else if (target !== 'self') command.target_id = target;
     const result = await send(command, { display: 'inline' });
-    if (result.status === 'accepted') onClose();
-    else if (result.status !== 'conflict') setError(result.message);
+    if (result.status === 'accepted') {
+      setReadReversed(false);
+      onClose();
+    } else if (result.status !== 'conflict') setError(result.message);
   };
 
   return (
@@ -873,8 +895,26 @@ function UseItemDialog({
             />
           </Field>
         )}
+        {scroll && reversedName !== undefined && (
+          <Checkbox
+            label={`Read the reverse (${capitalizeFirst(reversedName)})`}
+            checked={reversed}
+            onCheckedChange={(checked) => {
+              setReadReversed(checked);
+              setModeKey(null);
+              setChosen([]);
+            }}
+          />
+        )}
         {scroll && spellId !== null && (
-          <UsageChoice modes={modes} mode={mode} name={spellLabel(spellId)} onChange={setModeKey} />
+          <UsageChoice
+            modes={modes}
+            mode={mode}
+            name={
+              reversedName !== undefined && reversed ? capitalizeFirst(reversedName) : spellLabel(spellId)
+            }
+            onChange={setModeKey}
+          />
         )}
         {plan && (
           <SpellTargets
