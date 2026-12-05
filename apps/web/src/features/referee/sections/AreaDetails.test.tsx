@@ -190,7 +190,9 @@ describe('the referee’s control for a trap’s state', () => {
       expect.objectContaining({ command_type: 'set_trap_state', state: 'disarmed', witnessed: false }),
       expect.any(Number),
     );
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'The party sees it: Room trap' })).toBeChecked());
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: 'The party sees it: Room trap' })).toBeChecked(),
+    );
   });
 
   it('says what the party last saw while it differs from the trap, and says nothing otherwise', () => {

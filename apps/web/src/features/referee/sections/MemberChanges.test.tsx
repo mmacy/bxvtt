@@ -315,7 +315,9 @@ describe('Dice in damage and healing', () => {
         status: 422,
         code: 'validation_error',
         detail: 'The request failed validation. See `errors` for each field.',
-        errors: [{ path: ['damage_member', 'amount_dice'], message: "Value error, invalid dice expression: 'abc'" }],
+        errors: [
+          { path: ['damage_member', 'amount_dice'], message: "Value error, invalid dice expression: 'abc'" },
+        ],
       }),
     );
     await user.click(screen.getByRole('radio', { name: 'Roll' }));

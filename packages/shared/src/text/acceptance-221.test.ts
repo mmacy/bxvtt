@@ -43,9 +43,9 @@ describe('ammunition refusals from the content acceptance', () => {
       "The short bow can't shoot that.",
     );
     expect(refusal('combat.attack.wrong_ammunition', {})).toBe("The item can't shoot that.");
-    expect(
-      refusal('combat.attack.no_launcher', { attacker: 'character-0001', item: 'crossbow_bolts' }),
-    ).toBe('Wren has no weapon that shoots crossbow bolts.');
+    expect(refusal('combat.attack.no_launcher', { attacker: 'character-0001', item: 'crossbow_bolts' })).toBe(
+      'Wren has no weapon that shoots crossbow bolts.',
+    );
     expect(refusal('combat.attack.no_launcher', { attacker: 'character-0001' })).toBe(
       'Wren has no weapon that shoots items.',
     );
@@ -113,7 +113,8 @@ describe('feed lines from the content acceptance', () => {
   });
 
   it('draws the sun beside dawn and the moon beside dusk (K-11)', () => {
-    const light = (code: string) => event({ event_type: 'light', code, character_id: null, source: 'daylight' });
+    const light = (code: string) =>
+      event({ event_type: 'light', code, character_id: null, source: 'daylight' });
     expect(light('exploration.light.dawn').icon).toBe('sun');
     expect(light('exploration.light.dusk').icon).toBe('moon');
   });

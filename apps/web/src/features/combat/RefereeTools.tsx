@@ -52,7 +52,11 @@ export function MonsterRoster({
           .filter((m) => m.monster !== undefined);
         const status = group.fled ? 'Escaped' : group.fleeing ? 'Fleeing' : null;
         const moraleCount = typeof passed[group.id] === 'number' ? (passed[group.id] as number) : null;
-        const heading = groupHeading({ label: group.label, plural: group.label_plural, count: monsters.length });
+        const heading = groupHeading({
+          label: group.label,
+          plural: group.label_plural,
+          count: monsters.length,
+        });
         return (
           <div key={group.id} className={styles.rosterGroup}>
             <div className={styles.rosterHead}>

@@ -96,7 +96,13 @@ export function useRefereeCommand(): {
             ok: false,
             lines: [],
             events: [],
-            failure: { status: 'error', commandType, message: result.message, id, fields: result.problem.fields },
+            failure: {
+              status: 'error',
+              commandType,
+              message: result.message,
+              id,
+              fields: result.problem.fields,
+            },
           };
       }
     },

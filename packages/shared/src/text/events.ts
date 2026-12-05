@@ -1426,12 +1426,13 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       return {
         text: surviving > 0 ? `${caster} dispels magic, but some of it holds.` : `${caster} dispels magic.`,
         // A count prints only where it tells the referee something: no "Ends 0 effects." and no "0 effects survive."
-        refereeDetail: [
-          released > 0 ? `Ends ${count(released, 'effect')}.` : '',
-          surviving > 0 ? `${count(surviving, 'effect')} ${surviving === 1 ? 'survives' : 'survive'}.` : '',
-        ]
-          .filter((part) => part !== '')
-          .join(' ') || undefined,
+        refereeDetail:
+          [
+            released > 0 ? `Ends ${count(released, 'effect')}.` : '',
+            surviving > 0 ? `${count(surviving, 'effect')} ${surviving === 1 ? 'survives' : 'survive'}.` : '',
+          ]
+            .filter((part) => part !== '')
+            .join(' ') || undefined,
         category: 'magic',
         tone: 'info',
         icon: 'spell',

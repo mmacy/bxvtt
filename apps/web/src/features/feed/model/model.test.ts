@@ -500,7 +500,9 @@ describe('adventure notices', () => {
     const nameOf = () => 'Ruth';
     const added = (params: SystemEntry['params']) =>
       systemSentence(system('adventure_uploaded', { adventure_id: 'adv_1', ...params }), nameOf, ctx);
-    expect(added({ name: 'The Sealed Halls', source: 'rolled' })).toBe('Ruth rolled the dungeon The Sealed Halls.');
+    expect(added({ name: 'The Sealed Halls', source: 'rolled' })).toBe(
+      'Ruth rolled the dungeon The Sealed Halls.',
+    );
     expect(added({ name: 'The Drowned Bell' })).toBe('Ruth uploaded the adventure The Drowned Bell.');
   });
 });

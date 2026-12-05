@@ -1185,10 +1185,13 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
     const dice = form.getByRole('textbox', { name: 'Dice' });
     await expect(dice).toHaveAttribute('placeholder', '2d6');
 
-    // bxapi refuses an expression it can't read, and the form says so without sending a hit.
+    // bxapi refuses an expression it can't read, and the dice field says so without sending a hit.
     await dice.fill('abc');
     await form.getByRole('button', { name: 'Deal damage' }).click();
-    await expect(form.getByText('Check what you entered.')).toBeVisible();
+    await expect(dice).toHaveAccessibleDescription(
+      "The game can't read these dice. Write them as 2d6, 1d6+1, or 1d6x100.",
+    );
+    await expect(form.getByText('Check what you entered.')).toHaveCount(0);
 
     await dice.fill('1d2');
     await form.getByRole('button', { name: 'Deal damage' }).click();
