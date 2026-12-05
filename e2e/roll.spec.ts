@@ -105,7 +105,14 @@ test.describe('roll a dungeon', () => {
       await expect(step.getByText(new RegExp(`^${rooms.length} rooms: `))).toBeVisible();
       if (viewport.width >= 640) {
         await expect(step.getByRole('table').getByRole('row')).toHaveCount(rooms.length + 1);
+        // The map sits beside the rooms on a wide screen and above them on a narrow one.
+        const map = await step.getByRole('application', { name: 'Map of level 1' }).boundingBox();
+        const roomTable = await step.getByRole('table').boundingBox();
+        if (map === null || roomTable === null) throw new Error('The map or the table has no box.');
+        if (viewport.width >= 1100) expect(map.x + map.width).toBeLessThanOrEqual(roomTable.x);
+        else expect(map.y + map.height).toBeLessThanOrEqual(roomTable.y);
       } else {
+        await expect(step.getByRole('tab', { name: 'Rooms' })).toHaveAttribute('aria-selected', 'true');
         await expect(step.getByRole('list', { name: 'Level 1' }).getByRole('listitem')).toHaveCount(
           rooms.length,
         );
@@ -488,8 +495,9 @@ test.describe('the map in the stocking step', () => {
     }
     await expect(map).toBeFocused();
     const before = await map.screenshot();
-    await ruth.page.keyboard.press('ArrowRight');
-    await ruth.page.keyboard.press('ArrowDown');
+    // The map pans while an arrow key is held, as on the play map.
+    await ruth.page.keyboard.down('ArrowRight');
     await expect.poll(async () => (await map.screenshot()).equals(before)).toBe(false);
+    await ruth.page.keyboard.up('ArrowRight');
   });
 });
