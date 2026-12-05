@@ -85,6 +85,8 @@ export interface DungeonMapProps {
    * already marks what the pointer is on. The tooltip and `onHover` still work.
    */
   hoverMarker?: boolean;
+  /** The level isn't in play yet, as in the stocking step, so the keyboard cursor calls no trap not yet found. */
+  beforePlay?: boolean;
   /** Describes a target for the hover tooltip. Defaults to `describeTarget`. */
   describe?: (target: MapTarget, map: LevelMap) => TargetDescription | null;
   /** Whether the help text calls the map explored, as on the play map. Defaults to true. */
@@ -375,6 +377,7 @@ export function DungeonMap(props: DungeonMapProps) {
     areaLabels = true,
     areaNamesInside = null,
     hoverMarker = true,
+    beforePlay = false,
     hideErasedStrokes = true,
     zoomLimits,
     initialView = 'fit',
@@ -397,6 +400,7 @@ export function DungeonMap(props: DungeonMapProps) {
       areaLabels,
       areaNamesInside,
       hoverMarker,
+      beforePlay,
       hideErasedStrokes,
       initialView,
     });
@@ -415,6 +419,7 @@ export function DungeonMap(props: DungeonMapProps) {
     areaLabels,
     areaNamesInside,
     hoverMarker,
+    beforePlay,
     hideErasedStrokes,
     initialView,
   ]);
