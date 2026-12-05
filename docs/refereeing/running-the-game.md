@@ -67,7 +67,7 @@ The scene panel always shows what the players see, even with the **Referee lens*
 
 In a dungeon rolled with **Roll a dungeon**, the game states what the dice put in each room. With the **Referee lens** on, **Key** and **Now** show it as badges:
 
-- **Special:** A room that the dice left for you to design. Its badge has its own colour here, in **Key**, and in the stocking table of the **Roll a dungeon** dialog. **Now** adds "You describe this room." when the party is in it.
+- **Special:** A room that the dice left for you to design. Its badge has its own color here, in **Key**, and in the stocking table of the **Roll a dungeon** dialog. **Now** adds "You describe this room." when the party is in it.
 - **Lair:** The level's lair.
 - **Hidden:** A room whose only way in is a secret door.
 
