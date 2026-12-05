@@ -1,5 +1,5 @@
 import type { PlayerView } from '@bxvtt/shared/protocol';
-import { clockTurns, formatGameClock, formatInteger } from '@bxvtt/shared/text';
+import { clockHour, clockTurns, formatGameClock, formatInteger } from '@bxvtt/shared/text';
 import { useEffect } from 'react';
 import { useCombatStage, useGame } from '@/app';
 
@@ -35,7 +35,7 @@ export function daytimeAt(
 ): boolean | null {
   if (clockRounds === view.clock_rounds) return view.daytime ?? null;
   if (startHour === null) return null;
-  const hour = (startHour + Math.floor(Math.max(0, clockRounds) / 360)) % 24;
+  const hour = clockHour(startHour, clockRounds);
   if (hour === view.hour) return view.daytime ?? null;
   return hoursSeen.get(sessionId)?.get(hour) ?? null;
 }

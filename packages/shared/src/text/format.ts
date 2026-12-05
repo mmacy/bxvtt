@@ -413,6 +413,18 @@ export function clockStartHour(hour: number | null | undefined, clockRounds: num
 }
 
 /**
+ * The hour of the day at a moment of a game, as osrlib states it: the start hour plus the whole hours the clock has
+ * run, wrapped at 24. The inverse of {@link clockStartHour}. It is time arithmetic, not a rule.
+ *
+ * @param startHour - The hour of the day at which the game's clock read zero (0 to 23).
+ * @param clockRounds - The game clock at the moment, in rounds.
+ * @returns The hour (0 to 23).
+ */
+export function clockHour(startHour: number, clockRounds: number): number {
+  return (startHour + Math.floor(Math.max(0, clockRounds) / ROUNDS_PER_HOUR)) % 24;
+}
+
+/**
  * Format the game clock as `Day 2, 10:40`. Without `startHour`, day 1 begins at round 0 and the clock reads the
  * time elapsed since the game began. With it, the clock reads the time of day, and the day changes at midnight, so a
  * game that starts at 08:00 reads `Day 2, 00:00` sixteen hours in. Each day is 8,640 rounds.

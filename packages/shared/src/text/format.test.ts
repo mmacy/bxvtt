@@ -9,6 +9,7 @@ import {
   battleMoveLabel,
   classLabel,
   clockDays,
+  clockHour,
   clockStartHour,
   clockTurns,
   coinLabel,
@@ -180,6 +181,7 @@ describe('game time', () => {
         // osrlib's GameSession.hour: (start_hour + rounds // 360) % 24.
         const hour = (start + Math.floor(rounds / 360)) % 24;
         expect(clockStartHour(hour, rounds), `${start} at ${rounds}`).toBe(start);
+        expect(clockHour(start, rounds), `${start} at ${rounds}`).toBe(hour);
         expect(formatGameClock(rounds, { startHour: start }).slice(-5, -3)).toBe(
           String(hour).padStart(2, '0'),
         );

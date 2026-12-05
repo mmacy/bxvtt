@@ -37,6 +37,16 @@ describe('the level chip', () => {
   });
 });
 
+describe('the daylight drawing', () => {
+  it('draws the shown level in daylight by day under an open sky, and dark at night', () => {
+    const day = renderWithTable(<MapStage />, { snapshot: lit('open_sky', true) });
+    expect(screen.getByRole('application', { name: /^Dungeon map/ })).toHaveAttribute('data-daylight', 'on');
+    day.unmount();
+    renderWithTable(<MapStage />, { snapshot: lit('open_sky', false) });
+    expect(screen.getByRole('application', { name: /^Dungeon map/ })).not.toHaveAttribute('data-daylight');
+  });
+});
+
 describe('light warnings on a level lit by daylight', () => {
   it('shows no light chip by day under an open sky when nothing burns', () => {
     renderWithTable(<MapStage />, { snapshot: lit('open_sky', true) });

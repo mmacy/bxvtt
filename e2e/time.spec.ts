@@ -4,13 +4,15 @@
  * a game on The Drowned Bell, which starts at osrlib's 08:00, reads 16:00 after one and midnight after two.
  */
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import type { AdventureDocument } from '@bxvtt/shared/protocol';
 import type { Page } from '@playwright/test';
 import { REPO_ROOT } from './support/env';
 import { expect, test } from './support/fixtures';
 import { dungeonMap } from './support/map';
 import { openFromTableMenu } from './support/referee';
+import { readState } from './support/server';
 import { enterDungeon, openTable, send, setupTable } from './support/table';
 
 /** The Drowned Bell with its first level open to the sky, a start at 17:00, and dusk at 18:00. */
@@ -32,6 +34,24 @@ function bellUnderTheSky(): AdventureDocument {
   document.payload.start_hour = 17;
   document.payload.dusk_hour = 18;
   return document as unknown as AdventureDocument;
+}
+
+/**
+ * Removes the start hour from one game's stored saves and feed entries in the suite server's database, as a server
+ * from before this release stored them.
+ */
+function storeAsBefore(sessionId: string): void {
+  const db = new DatabaseSync(join(readState().dataDir, 'bxvtt.db'));
+  try {
+    db.prepare('UPDATE saves SET start_hour = NULL WHERE session_id = ?').run(sessionId);
+    db.prepare(
+      `UPDATE feed SET data_json = json_remove(data_json, '$.start_hour'),
+       referee_json = CASE WHEN referee_json IS NULL THEN NULL ELSE json_remove(referee_json, '$.start_hour') END
+       WHERE kind = 'game' AND json_extract(data_json, '$.session_id') = ?`,
+    ).run(sessionId);
+  } finally {
+    db.close();
+  }
 }
 
 /** The top bar. */
@@ -106,6 +126,8 @@ test.describe('time of day', () => {
     const bar = topBar(sam.page);
     await expect(bar.getByText(/^Day 1, 17:/)).toBeVisible();
     await expect(sam.page.getByRole('img', { name: 'Open sky, day' })).toBeVisible();
+    // The map draws daylight: no darkness and no light ring. The canvas states it, because its pixels have no names.
+    await expect(dungeonMap(sam.page)).toHaveAttribute('data-daylight', 'on');
     // Daylight lights the way, so nothing warns of no light although no torch burns.
     await expect(sam.page.getByText('No light')).toHaveCount(0);
     await expect(sam.page.getByRole('button', { name: /^Light:/ })).toHaveCount(0);
@@ -116,10 +138,73 @@ test.describe('time of day', () => {
       sam.page.getByRole('region', { name: 'Feed entries' }).getByText('Dusk falls, and the daylight fades.'),
     ).toBeVisible();
     await expect(sam.page.getByRole('img', { name: 'Open sky, night' })).toBeVisible();
+    await expect(dungeonMap(sam.page)).not.toHaveAttribute('data-daylight');
     await expect(bar.getByRole('img', { name: 'Night' })).toBeVisible();
     await expect(bar.getByText('No light')).toBeVisible();
 
     await sam.page.setViewportSize({ width: 390, height: 844 });
     await expect(bar.getByRole('img', { name: 'Night' })).toBeVisible();
+  });
+
+  test('a save of another game from before this release reads the elapsed time, and the same game reads the time of day', async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const setup = await setupTable({
+      name: 'Old saves',
+      referee: ruth,
+      players: [sam],
+      party: [{ owner: sam, name: 'Flarg', classId: 'fighter' }],
+    });
+    const tableId = setup.table.id;
+    const first = setup.game;
+    if (first === null) throw new Error('The game did not start.');
+    await send(sam.client, tableId, { command_type: 'rest', kind: 'night' });
+    const save = await sam.client.createSave(tableId, 'Before the upgrade');
+
+    // The table plays another game, and the first game's save and feed entries are stored as before this release.
+    await ruth.client.endGame(tableId);
+    await ruth.client.startGame(tableId, { adventure_id: first.adventure_id ?? '', seed: 1982 });
+    await send(sam.client, tableId, { command_type: 'rest', kind: 'night' });
+    storeAsBefore(first.session_id);
+
+    await openTable(sam.page, setup.path);
+    const bar = topBar(sam.page);
+    await expect(bar.getByText('Day 1, 16:00')).toBeVisible();
+    // The save belongs to another game, so the server knows no start hour for it: it reads the 8 hours it ran.
+    let saves = await openFromTableMenu(sam.page, 'Saves');
+    await expect(saves.getByText('Day 1, 08:00')).toBeVisible();
+    await sam.page.keyboard.press('Escape');
+
+    // Restoring it continues its game, whose start hour the server knows again, so the save and the clock agree.
+    await ruth.client.restoreSave(tableId, save.id);
+    await expect(bar.getByText('Day 1, 16:00')).toBeVisible();
+    saves = await openFromTableMenu(sam.page, 'Saves');
+    await expect(saves.getByText('Day 1, 16:00')).toBeVisible();
+    await expect(saves.getByText('Day 1, 08:00')).toHaveCount(0);
+    await sam.page.keyboard.press('Escape');
+
+    // A view that states no hour, as a game stored by an older engine reads, shows the elapsed time and no sun or
+    // moon. bxapi states an hour for every game it runs now, so the test takes the hour out of what the page hears.
+    await sam.page.routeWebSocket(/\/ws$/, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        if (typeof message !== 'string') return socket.send(message);
+        const parsed = JSON.parse(message) as {
+          game?: { start_hour?: unknown; view?: Record<string, unknown> };
+        };
+        if (parsed.game?.view !== undefined) {
+          parsed.game.start_hour = null;
+          parsed.game.view.hour = null;
+          parsed.game.view.daytime = null;
+        }
+        socket.send(JSON.stringify(parsed));
+      });
+    });
+    await sam.page.reload();
+    await expect(bar.getByText('Day 1, 08:00')).toBeVisible();
+    await expect(bar.getByRole('img', { name: 'Day' })).toHaveCount(0);
+    await expect(bar.getByRole('img', { name: 'Night' })).toHaveCount(0);
   });
 });

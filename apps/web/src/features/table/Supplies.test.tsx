@@ -1,8 +1,10 @@
 import type { SuppliesView } from '@bxvtt/shared/bxapi';
-import { screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { useCombatStage } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
+import { recordDaytime, resetDaytimes } from './clock';
 import { PartySupplies, TopBarSupplies, foodBadge, lightBadge, lightTime, waterBadge } from './Supplies';
 
 /** A new party's supplies in the priory: six torches, no tinder box, and no rations. */
@@ -225,5 +227,39 @@ describe('the supply badges', () => {
   it('shows nothing once the game has ended', () => {
     render(supplies(), 'victory');
     expect(screen.queryByText('Food left:')).toBeNull();
+  });
+});
+
+describe('the light warning during a battle playback', () => {
+  afterEach(() => {
+    resetDaytimes();
+    useCombatStage.getState().reset();
+  });
+
+  it('follows the moment on the board, so no light shows only once the playback reaches dusk', () => {
+    // The party stands under the open sky with no light. Dusk came at 18:00 with the round, and the view before it
+    // said 17:00 was day.
+    recordDaytime('session', { hour: 17, daytime: true });
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    if (snapshot.game === null) throw new Error('The fixture has no game.');
+    snapshot.game.session_id = 'session';
+    snapshot.game.start_hour = 17;
+    snapshot.game.view = {
+      ...snapshot.game.view,
+      supplies: supplies(),
+      clock_rounds: 360,
+      hour: 18,
+      daytime: false,
+      explored: snapshot.game.view.explored.map((level) => ({ ...level, light: 'open_sky' })),
+    };
+    renderWithTable(<TopBarSupplies />, { snapshot });
+    expect(screen.getByText('Light left:')).toBeInTheDocument();
+    act(() => {
+      useCombatStage.getState().setPlaying(true);
+      useCombatStage.getState().setMoment({ round: 1, clockRounds: 359 });
+    });
+    expect(screen.queryByText('Light left:')).toBeNull();
+    act(() => useCombatStage.getState().setPlaying(false));
+    expect(screen.getByText('Light left:')).toBeInTheDocument();
   });
 });

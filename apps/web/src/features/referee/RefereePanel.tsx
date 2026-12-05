@@ -166,8 +166,11 @@ function StatusStrip({ data }: { data: RefereeData }) {
         </Badge>
         <span className={styles.clock}>
           <span className="visually-hidden">Game clock: </span>
-          {clock?.daytime === true && <Icon name="sun" size={14} label="Day" />}
-          {clock?.daytime === false && <Icon name="moon" size={14} label="Night" />}
+          {clock === null || clock.daytime === null ? (
+            <Icon name="hourglass" size={14} />
+          ) : (
+            <Icon name={clock.daytime ? 'sun' : 'moon'} size={14} label={clock.daytime ? 'Day' : 'Night'} />
+          )}
           {clock?.time ?? formatGameClock(state.clock_rounds)}
         </span>
         {encounter && (

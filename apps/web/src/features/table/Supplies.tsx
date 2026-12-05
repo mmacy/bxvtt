@@ -7,6 +7,7 @@ import type { MemberView, SuppliesView } from '@bxvtt/shared/bxapi';
 import { ROUNDS_PER_TURN, count, joinList } from '@bxvtt/shared/text';
 import { usePartyDaylit, usePlayerView } from '@/app';
 import { Badge, SectionLabel, Tooltip, type BadgeTone } from '@/ui';
+import { useShownClock } from './clock';
 import styles from './table.module.css';
 
 /** Rounds in an hour: six turns of 10 minutes. */
@@ -166,7 +167,8 @@ const HIDDEN_MODES: readonly string[] = ['game_over', 'victory'];
 /** The supply badges from the player view, or nothing when the view states no supplies. */
 function SupplyBadges() {
   const view = usePlayerView();
-  const daylit = usePartyDaylit();
+  // During a battle's playback, the clock shows the moment on the board, and the light warning follows it.
+  const daylit = usePartyDaylit(useShownClock()?.daytime);
   const supplies = view?.supplies;
   if (view === null || supplies === null || supplies === undefined || HIDDEN_MODES.includes(view.mode))
     return null;

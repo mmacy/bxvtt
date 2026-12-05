@@ -176,20 +176,33 @@ export function isDaylit(
   return light === 'daylight' || (light === 'open_sky' && daytime === true);
 }
 
-/** Whether daylight lights the level the party stands on. `false` in town and on a stored view. */
-export function partyLevelDaylit(view: PlayerView): boolean {
+/**
+ * Whether daylight lights the level the party stands on. `false` in town and on a stored view.
+ *
+ * @param view - The player view.
+ * @param daytime - Whether it is day, when the moment shown isn't the view's own, such as during a battle's
+ *   playback. Defaults to the view's `daytime`.
+ */
+export function partyLevelDaylit(
+  view: PlayerView,
+  daytime: boolean | null | undefined = view.daytime,
+): boolean {
   const location = view.location;
   if (location.kind !== 'dungeon' || location.dungeon_id == null || location.level_number == null)
     return false;
-  return isDaylit(
-    viewLevelLight(view, location.dungeon_id, location.level_number),
-    view.daytime,
-    view.effects,
-  );
+  return isDaylit(viewLevelLight(view, location.dungeon_id, location.level_number), daytime, view.effects);
 }
 
-/** Whether daylight lights the level the party stands on, for the light warnings. */
-export function usePartyDaylit(): boolean {
+/**
+ * Whether daylight lights the level the party stands on, for the light warnings.
+ *
+ * @param daytime - Whether it is day at the moment shown, such as the moment a battle's playback shows, or `null`
+ *   or absent to read the view's own `daytime`.
+ */
+export function usePartyDaylit(daytime?: boolean | null): boolean {
   const view = usePlayerView();
-  return useMemo(() => (view === null ? false : partyLevelDaylit(view)), [view]);
+  return useMemo(
+    () => (view === null ? false : partyLevelDaylit(view, daytime ?? view.daytime)),
+    [view, daytime],
+  );
 }

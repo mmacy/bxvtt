@@ -62,7 +62,8 @@ export interface DungeonMapProps {
   reducedMotion?: boolean;
   /**
    * Whether the level shown is lit by daylight, on a player map: the map draws no darkness outside the party's light
-   * and no light ring, and a change crossfades. Defaults to false. A referee map ignores it.
+   * and no light ring, and a change crossfades. Defaults to false. A referee map ignores it. The canvas carries
+   * `data-daylight="on"` while daylight lights a player map.
    */
   daylit?: boolean;
   /** On a referee map, draws area labels and the encounter, treasure, and trap markers. Defaults to true. */
@@ -462,6 +463,7 @@ export function DungeonMap(props: DungeonMapProps) {
         aria-label={props.ariaLabel ?? 'Dungeon map'}
         aria-describedby={helpId}
         className={styles.canvas}
+        data-daylight={daylit && map?.layer === 'player' ? 'on' : undefined}
       />
       <div id={helpId} style={hiddenText}>
         {arrowKeys === 'move'
