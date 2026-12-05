@@ -297,6 +297,16 @@ describe('ScenePanel', () => {
     expect(screen.getByText(/The statue is Saint Corvane/)).toBeInTheDocument();
   });
 
+  it('shows no description block for an area with no description, such as a rolled room', () => {
+    const { snapshot } = exploring();
+    const { area } = partyCell(snapshot);
+    if (area === null) throw new Error('The party is in a passage.');
+    area.description = '';
+    const { container } = renderWithTable(<ScenePanel />, { snapshot });
+    expect(screen.getByRole('heading', { name: 'Gatehouse stair' })).toBeInTheDocument();
+    expect(container.querySelector('[class*="sceneParchment"]')).toBeNull();
+  });
+
   it('folds to its title bar while the fight’s summary is open, and expands above it on request (E-21)', async () => {
     const { snapshot } = exploring();
     const { user } = renderWithTable(<ScenePanel />, { snapshot });

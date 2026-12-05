@@ -126,6 +126,12 @@ describe('cursor announcements', () => {
       ],
     });
     expect(cellContents(scene, first.x, first.y)).toMatch(/Trap, not yet found\. 1d6 damage\./);
+    // Before play, as on the stocking map, no trap has been found, so it is just a trap.
+    const spoken = describeCursor(scene, { x: first.x, y: first.y, side: 'north' }, 'ruler', null, {
+      beforePlay: true,
+    });
+    expect(spoken).toMatch(/Trap\. 1d6 damage\./);
+    expect(spoken).not.toMatch(/not yet found/);
   });
 
   it('tells a referee what springs a trap, after its state and before what it does', () => {

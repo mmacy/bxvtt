@@ -346,6 +346,33 @@
   );
 }
 
+/* Dusk and dawn fade the dark in and out. The duration is near zero under reduced motion. */
+.darknessIn {
+  animation: darkness-fade var(--duration-daylight) ease-out both;
+}
+
+.darknessOut {
+  animation: darkness-out var(--duration-daylight) ease-out both;
+}
+
+@keyframes darkness-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes darkness-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 .bumpAnchor {
   width: 0;
   height: 0;

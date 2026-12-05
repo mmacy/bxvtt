@@ -154,6 +154,13 @@ export interface RendererOptions {
    * threshold for names.
    */
   areaNamesInside: number | null;
+  /**
+   * Draws a marker on the cell under the pointer. Pass false where something else already marks what the pointer is
+   * on, such as a linked row beside the map. The hover tooltip and the hover callback still work.
+   */
+  hoverMarker: boolean;
+  /** The level isn't in play yet, as in the stocking step, so the cursor's words call no trap not yet found. */
+  beforePlay: boolean;
   /** Handles W, A, S, and D (pan), C (centre on the party), and F (follow) on the focused map. */
   letterKeys: boolean;
   /** Hides a stroke the eraser touched until the caller passes a new `strokes` list. */
@@ -194,6 +201,8 @@ const DEFAULT_OPTIONS: RendererOptions = {
   refereeMarkers: true,
   areaLabels: true,
   areaNamesInside: null,
+  hoverMarker: true,
+  beforePlay: false,
   letterKeys: false,
   hideErasedStrokes: true,
   zoomLimits: DEFAULT_ZOOM_LIMITS,
@@ -930,7 +939,7 @@ export class MapRenderer {
     const night = this.nightStrength(scene, now);
     if (night.fading) busy = 'fast';
     drawLight(ctx, view, theme, pose, scene.map.light, referee, now, !this.opts.reducedMotion, night.value);
-    if (this.hover && !this.gestures.dragging) {
+    if (this.hover && this.opts.hoverMarker && !this.gestures.dragging) {
       drawHover(ctx, view, this.hover, scene, theme, pose, this.opts.tool === 'select');
     }
     if (this.kbCursor) drawKeyboardCursor(ctx, view, this.kbCursor, this.opts.tool === 'pick-edge', theme);
@@ -1717,7 +1726,9 @@ export class MapRenderer {
     const cursor = this.kbCursor;
     const tool = this.opts.tool;
     if (!scene || !cursor || !isCursorTool(tool)) return;
-    const text = describeCursor(scene, cursor, tool, this.measureAnchor ? this.measurement : null);
+    const text = describeCursor(scene, cursor, tool, this.measureAnchor ? this.measurement : null, {
+      beforePlay: this.opts.beforePlay,
+    });
     const target = tool === 'pick-edge' ? cursorEdge(scene, cursor) : cursorCell(scene, cursor);
     this.callbacks.onCursorChange?.(target, text);
     this.announce(text);

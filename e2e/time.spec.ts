@@ -128,6 +128,9 @@ test.describe('time of day', () => {
     await expect(sam.page.getByRole('img', { name: 'Open sky, day' })).toBeVisible();
     // The map draws daylight: no darkness and no light ring. The canvas states it, because its pixels have no names.
     await expect(dungeonMap(sam.page)).toHaveAttribute('data-daylight', 'on');
+    // The darkness around the party is a layer over the canvas, so the test can see whether it is drawn.
+    const darkness = sam.page.locator('[data-overlay="darkness"]');
+    await expect(darkness).toHaveCount(0);
     // Daylight lights the way, so nothing warns of no light although no torch burns.
     await expect(sam.page.getByText('No light')).toHaveCount(0);
     await expect(sam.page.getByRole('button', { name: /^Light:/ })).toHaveCount(0);
@@ -139,6 +142,9 @@ test.describe('time of day', () => {
     ).toBeVisible();
     await expect(sam.page.getByRole('img', { name: 'Open sky, night' })).toBeVisible();
     await expect(dungeonMap(sam.page)).not.toHaveAttribute('data-daylight');
+    // Dusk draws the darkness, and it settles fully opaque once it has faded in.
+    await expect(darkness).toHaveCount(1);
+    await expect(darkness).toHaveCSS('opacity', '1');
     await expect(bar.getByRole('img', { name: 'Night' })).toBeVisible();
     await expect(bar.getByText('No light')).toBeVisible();
 

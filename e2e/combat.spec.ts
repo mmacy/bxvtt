@@ -2355,5 +2355,7 @@ test.describe('ammunition and waking in the composer (bxapi 0.11.0, spec B)', ()
     const tile = composer.getByRole('button', { name: 'Wake Flarg' });
     await expect(tile).toHaveAccessibleDescription("Shaking won't wake Flarg.");
     await expect(tile).toHaveAttribute('aria-disabled', 'true');
+    // The tile states no distance: two members of one rank would read 0'.
+    await expect(tile).not.toContainText(/\d+'/);
   });
 });

@@ -486,6 +486,11 @@
   gap: var(--space-1);
 }
 
+/* A row of badges on its own line, such as a rolled room's in Now, lines up with the room's name. */
+.metaRowStart {
+  justify-content: flex-start;
+}
+
 .triggerTitle {
   display: inline-flex;
   flex-direction: column;

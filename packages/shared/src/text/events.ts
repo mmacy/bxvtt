@@ -1424,8 +1424,14 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       const caster = capitalizeFirst(entityName(event.caster_id, ctx));
       const released = event.released_effect_ids.length;
       const surviving = event.surviving_effect_ids.length;
+      // A dispel that ends nothing fails, so its line says so, in a failed turning's tone.
+      const failed = released === 0 && surviving > 0;
       return {
-        text: surviving > 0 ? `${caster} dispels some of the magic.` : `${caster} dispels magic.`,
+        text: failed
+          ? `${caster} fails to dispel the magic.`
+          : surviving > 0
+            ? `${caster} dispels some of the magic.`
+            : `${caster} dispels magic.`,
         // A count prints only where it tells the referee something: no "Ends 0 effects." and no "0 effects remain."
         refereeDetail:
           [
@@ -1435,7 +1441,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
             .filter((part) => part !== '')
             .join(' ') || undefined,
         category: 'magic',
-        tone: 'info',
+        tone: failed ? 'bad' : 'info',
         icon: 'spell',
         ids: [event.caster_id],
       };

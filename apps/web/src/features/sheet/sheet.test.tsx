@@ -2184,6 +2184,33 @@ describe('taking from a member who can not hand over', () => {
     });
   });
 
+  it('says no one can take an item whose curse holds the member, without naming the item twice', async () => {
+    const snapshot = deadBrenna({ 'character-0002': [] });
+    const brenna = snapshot.game?.view.party[0];
+    if (!brenna) throw new Error('No Brenna.');
+    const inventory = brenna.inventory as { items: unknown[] };
+    Object.assign(inventory, {
+      items: [
+        ...inventory.items,
+        {
+          instance_type: 'magic_item',
+          instance_id: 'magic-item-0001',
+          template_id: 'shield_minus_2',
+          name: 'Shield -2, cursed',
+          identified: true,
+          cursed: true,
+          stuck: true,
+        },
+      ],
+    });
+    const { user } = await openInventory(snapshot);
+    await user.click(screen.getByRole('button', { name: 'Take' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Take from Brenna' });
+    const shield = within(dialog).getByRole('checkbox', { name: /shield/i });
+    expect(shield).toBeDisabled();
+    expect(shield).toHaveAccessibleDescription('No one can take it until the curse is lifted.');
+  });
+
   it('says the take uses the round during an encounter', async () => {
     const snapshot = deadBrenna({ 'character-0002': [] }, 'encounter');
     const { user } = await openInventory(snapshot);

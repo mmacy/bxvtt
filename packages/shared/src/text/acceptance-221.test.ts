@@ -160,6 +160,22 @@ describe('feed lines from the content acceptance', () => {
     expect(dispel([])).toBe('Wren dispels magic.');
   });
 
+  it("says a dispel that ends nothing fails, in the player's and the referee's copy", () => {
+    for (const visibility of ['player', 'referee'] as const) {
+      const failed = event({
+        event_type: 'magic_dispelled',
+        code: 'magic.dispel.cast',
+        visibility,
+        caster_id: 'character-0001',
+        released_effect_ids: [],
+        surviving_effect_ids: ['effect-1', 'effect-2'],
+      });
+      expect(failed.text).toBe('Wren fails to dispel the magic.');
+      expect(failed.tone).toBe('bad');
+      expect(failed.refereeDetail).toBe('2 effects remain.');
+    }
+  });
+
   it('leaves out the detail of a wake that shaking cannot do, or that names no sleeper (V-22, F-3)', () => {
     const fizzle = (fields: Record<string, unknown>) =>
       event({
