@@ -13,6 +13,8 @@ const EVENT_ICONS: Record<EventIcon, IconName> = {
   search: 'search',
   trap: 'trap',
   torch: 'torch',
+  sun: 'sun',
+  moon: 'moon',
   monsters: 'battle',
   run: 'footprints',
   sword: 'weapon-sword',

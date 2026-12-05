@@ -36,16 +36,18 @@ describe("the referee's ruling on a group's morale", () => {
   it('offers no ruling for a group that has escaped, and still offers one for a group that is running', () => {
     const { unmount } = renderRoster(null, { fled: true, fleeing: true });
     expect(screen.getByText('Escaped')).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Morale' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Morale: Goblins' })).toBeNull();
     unmount();
     renderRoster(null, { fleeing: true });
     expect(screen.getByText('Fleeing')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Morale' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Morale: Goblins' })).toBeVisible();
   });
 
   it('sets a score from 2 to 12 and closes, and offers to clear a ruling only while one stands', async () => {
     const { user, api, groupId } = renderRoster(null);
-    await user.click(screen.getByRole('button', { name: 'Morale' }));
+    await user.click(screen.getByRole('button', { name: 'Morale: Goblins' }));
+    // The button and the popover name the group, and the field inside keeps the short name.
+    expect(await screen.findByRole('dialog', { name: 'Morale: Goblins' })).toBeVisible();
     const score = await screen.findByRole('spinbutton', { name: 'Morale' });
     expect(score).toHaveAttribute('aria-valuemin', '2');
     expect(score).toHaveAttribute('aria-valuemax', '12');
@@ -68,7 +70,7 @@ describe("the referee's ruling on a group's morale", () => {
 
   it('clears a ruling with a null score', async () => {
     const { user, api, groupId } = renderRoster(7);
-    await user.click(screen.getByRole('button', { name: 'Morale' }));
+    await user.click(screen.getByRole('button', { name: 'Morale: Goblins' }));
     expect(await screen.findByRole('spinbutton', { name: 'Morale' })).toHaveDisplayValue('7');
     await user.click(screen.getByRole('button', { name: 'Clear ruling' }));
     await waitFor(() =>
@@ -88,10 +90,10 @@ describe("the referee's ruling on a group's morale", () => {
         rejections: [{ code: 'encounter.group.unknown', params: { group: 'group-0001' } }],
       }),
     );
-    await user.click(screen.getByRole('button', { name: 'Morale' }));
+    await user.click(screen.getByRole('button', { name: 'Morale: Goblins' }));
     await user.type(await screen.findByRole('spinbutton', { name: 'Morale' }), '9');
     await user.click(screen.getByRole('button', { name: 'Set morale' }));
-    const popover = await screen.findByRole('dialog', { name: 'Morale' });
+    const popover = await screen.findByRole('dialog', { name: 'Morale: Goblins' });
     expect(await within(popover).findByText('That group is gone.')).toBeVisible();
   });
 });

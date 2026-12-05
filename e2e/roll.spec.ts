@@ -117,9 +117,10 @@ test.describe('roll a dungeon', () => {
 
       const step = ruth.page.getByRole('dialog', { name });
       await expect(step).toBeVisible();
-      await expect(step.getByRole('paragraph').filter({ hasText: dungeon.stocking.setting.name })).toHaveText(
-        dungeon.stocking.setting.name,
-      );
+      // The title already names the setting, so no setting line repeats it.
+      await expect(
+        step.getByRole('paragraph').filter({ hasText: new RegExp(`^${dungeon.stocking.setting.name}$`) }),
+      ).toHaveCount(0);
       const rooms = dungeon.stocking.levels[0]?.rooms ?? [];
       await expect(step.getByText(new RegExp(`^${rooms.length} rooms: `))).toBeVisible();
       if (viewport.width >= 640) {
@@ -170,7 +171,8 @@ test.describe('roll a dungeon', () => {
     await expect(step).toBeVisible();
     const levels = step.getByRole('radiogroup', { name: 'Level' });
     await expect(levels.getByRole('radio')).toHaveText(['Level 2', 'Level 3']);
-    await expect(step.getByRole('paragraph').filter({ hasText: /^Temple$/ })).toBeVisible();
+    // The title names the setting, so no setting line repeats it.
+    await expect(step.getByRole('paragraph').filter({ hasText: /^Temple$/ })).toHaveCount(0);
 
     await step.getByRole('button', { name: 'Change' }).click();
     const form = ruth.page.getByRole('dialog', { name: 'Roll a dungeon' });
@@ -219,7 +221,7 @@ test.describe('roll a dungeon', () => {
       ruth.page
         .getByRole('region', { name: 'Notifications' })
         .getByRole('listitem')
-        .filter({ hasText: 'The Sealed Halls is ready to play, unread' }),
+        .filter({ hasText: 'The Sealed Halls is ready to play' }),
     ).toBeVisible();
     await expect(ruth.page.getByRole('button', { name: 'Roll a dungeon' })).toBeFocused();
     const adventures = ruth.page.getByRole('radiogroup', { name: 'Adventure' });
@@ -251,7 +253,9 @@ test.describe('roll a dungeon', () => {
     const read = ruth.page.getByRole('button', { name: 'Read the stocking of The Sealed Halls' });
     await read.click();
     const confirm = ruth.page.getByRole('alertdialog', { name: 'Read the stocking?' });
-    await expect(confirm).toContainText("The Sealed Halls won't be unread for any referee at this table");
+    await expect(confirm).toContainText(
+      "This marks The Sealed Halls as read for every referee at this table. You can't undo it.",
+    );
     await confirm.getByRole('button', { name: 'Cancel' }).click();
     await expect(sealed).toContainText('Unread');
     expect(leaks(ruth.received, 'referee')).toEqual([]);
@@ -309,7 +313,7 @@ test.describe('roll a dungeon', () => {
     await expect(toast).toBeVisible();
     const panels = ruth.page.getByRole('tablist', { name: 'Table panels' });
     await expect(panels.getByRole('tab', { name: 'Referee' })).toHaveCount(0);
-    await ruth.page.getByRole('button', { name: 'Turn it on' }).click();
+    await ruth.page.getByRole('button', { name: 'Switch it on' }).click();
     await expect(panels.getByRole('tab', { name: 'Referee' })).toBeVisible();
 
     const key = await openRefereeSection(ruth.page, 'key');
@@ -360,7 +364,7 @@ test.describe('roll a dungeon', () => {
     await ruth.page.goto(`/tables/${table.id}`);
     const now = await openRefereeSection(ruth.page, 'now');
     await expect(now.getByText('Special', { exact: true })).toBeVisible();
-    await expect(now.getByText('This room is yours to describe.')).toBeVisible();
+    await expect(now.getByText('You describe this room.')).toBeVisible();
   });
 
   test('the current location of a trap room names its example trap, and the player never receives it', async ({
@@ -400,7 +404,7 @@ test.describe('roll a dungeon', () => {
     await sam.page.goto(`/tables/${table.id}`);
     const now = await openRefereeSection(ruth.page, 'now');
     const example = trapRoom.trap_example?.name ?? '';
-    await expect(now.getByRole('radiogroup', { name: 'Room trap state' })).toBeVisible();
+    await expect(now.getByRole('radiogroup', { name: 'Trap state: Room trap' })).toBeVisible();
     await expect(now.getByText(`Example trap: ${example}`)).toBeVisible();
     await screenshot(ruth.page, 'referee-example-trap');
 

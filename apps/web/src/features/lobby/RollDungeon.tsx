@@ -381,8 +381,11 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
         namesHeight === null ? undefined : ({ '--level-map-names': `${namesHeight}px` } as CSSProperties)
       }
     >
-      <p className={styles.stockingSetting}>{stocking.setting.name}</p>
-      {hasSpecialRoom(level) && <p className={styles.note}>Special rooms are yours to describe.</p>}
+      {/* A dungeon named after its setting already shows the setting in its title. */}
+      {stocking.setting.name !== rolledName(rolled) && (
+        <p className={styles.stockingSetting}>{stocking.setting.name}</p>
+      )}
+      {hasSpecialRoom(level) && <p className={styles.note}>You describe special rooms.</p>}
       {stocking.levels.length > 1 && (
         <SegmentedControl
           aria-label="Level"
@@ -452,7 +455,7 @@ export interface RollDungeonDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Called after the dungeon goes onto the table, read or unread. */
-  onAdded: (listing: AdventureListing, unread: boolean) => void;
+  onAdded: (listing: AdventureListing) => void;
 }
 
 type Busy = 'roll' | 'unread' | 'again' | 'add' | null;
@@ -539,7 +542,7 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
     );
     if (listing === null) return;
     changeOpen(false);
-    onAdded(listing, true);
+    onAdded(listing);
   };
 
   const add = async () => {
@@ -547,7 +550,7 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
     const listing = await attemptRequest('add', () => getApi().addRolledDungeon(tableId, rolled));
     if (listing === null) return;
     changeOpen(false);
-    onAdded(listing, false);
+    onAdded(listing);
   };
 
   const onEnter = (event: KeyboardEvent<HTMLElement>) => {
@@ -606,7 +609,7 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
         loading={busy === 'unread'}
         disabled={townMissing || working}
         disabledReason={working ? undefined : needTown}
-        tooltip="Rolls it straight onto the table, so nobody at the table reads it before play."
+        tooltip="Adds the dungeon without showing you its rooms, so nobody at the table reads it before play."
         onClick={() => void rollUnread()}
       >
         Add unread

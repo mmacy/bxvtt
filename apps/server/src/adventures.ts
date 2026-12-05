@@ -707,6 +707,7 @@ export function registerAdventureRoutes(app: FastifyInstance, ctx: Context): voi
     ctx.feed.refereeNotice(tableId, user.id, 'adventure_uploaded', {
       adventure_id: result.listing.id,
       name: result.listing.info.name,
+      source: 'rolled',
     });
     return reply.status(201).send(result.listing);
   });
@@ -722,6 +723,7 @@ export function registerAdventureRoutes(app: FastifyInstance, ctx: Context): voi
       ctx.feed.refereeNotice(tableId, user.id, 'adventure_uploaded', {
         adventure_id: listing.id,
         name: listing.info.name,
+        source: 'rolled',
       });
       return reply.status(201).send(listing);
     },

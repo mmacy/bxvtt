@@ -39,6 +39,11 @@ export interface ProblemMessage {
    * fixes the file. A banner shows it under a collapsed "Full message" section, and a toast leaves it out.
    */
   engineDetail?: string;
+  /**
+   * The request fields that a `validation_error` names: the last name in the path of each of its `errors`, such as
+   * `amount_dice`. A form shows its own message on the field at fault. Never show them.
+   */
+  fields?: string[];
 }
 
 /** Whether an error is a network failure: the request never reached the server, or the answer wasn't JSON. */
@@ -338,6 +343,13 @@ function describeKnownProblem(problem: Problem, options: DescribeOptions): Probl
     return { code, title: "That file isn't valid", detail: problem.detail };
   }
   const fixed = FIXED[code];
+  if (code === 'validation_error' && fixed !== undefined && problem.errors !== undefined) {
+    const fields = problem.errors.flatMap((issue) => {
+      const last = issue.path[issue.path.length - 1];
+      return typeof last === 'string' ? [last] : [];
+    });
+    return { code, title: fixed.title, detail: detailOf(fixed, options), fields };
+  }
   if (fixed !== undefined) return { code, title: fixed.title, detail: detailOf(fixed, options) };
   return { code, title: UNKNOWN_PROBLEM.title, detail: detailOf(UNKNOWN_PROBLEM, options) };
 }

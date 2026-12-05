@@ -126,12 +126,23 @@ interface TabProps {
 }
 
 /**
- * Why the member can't put an item down or away while its curse holds them, in bxapi's words for
- * `items.curse.stuck`, or `null` for an item the curse doesn't hold.
+ * Why no one can take an item off a member while its curse holds them, in bxapi's words for `items.curse.stuck`,
+ * or `null` for an item the curse doesn't hold. The take dialog shows it.
  */
 function stuckReason(entry: InventoryEntry, ctx: TextContext): string | null {
   if (!entry.stuck) return null;
   return describeRejectionsText([{ code: 'items.curse.stuck', params: { item: entry.commandId } }], ctx);
+}
+
+/** What each control a curse blocks does, in its reason. */
+const STUCK_ACTIONS = { remove: 'remove it', give: 'give it away', drop: 'drop it' } as const;
+
+/**
+ * Why the member can't unequip, give, or drop an item while its curse holds them, naming the control's own action,
+ * or `null` for an item the curse doesn't hold. The item's name and badges sit beside each control.
+ */
+function stuckLine(entry: InventoryEntry, name: string, action: keyof typeof STUCK_ACTIONS): string | null {
+  return entry.stuck ? `${name} can't ${STUCK_ACTIONS[action]} until the curse is lifted.` : null;
 }
 
 /**
@@ -243,16 +254,16 @@ export function InventoryTab({ member, model }: TabProps) {
       items.push({
         label: 'Give to…',
         icon: 'hand',
-        disabled: (stuckReason(entry, ctx) ?? giveBlock) !== null,
-        disabledReason: stuckReason(entry, ctx) ?? giveBlock,
+        disabled: (stuckLine(entry, member.name, 'give') ?? giveBlock) !== null,
+        disabledReason: stuckLine(entry, member.name, 'give') ?? giveBlock,
         onSelect: () => setTransfer({ mode: 'give', entryKey: entry.key }),
       });
     if (drop.legal)
       items.push({
         label: 'Drop…',
         icon: 'arrow-down',
-        disabled: (stuckReason(entry, ctx) ?? dropBlock) !== null,
-        disabledReason: stuckReason(entry, ctx) ?? dropBlock,
+        disabled: (stuckLine(entry, member.name, 'drop') ?? dropBlock) !== null,
+        disabledReason: stuckLine(entry, member.name, 'drop') ?? dropBlock,
         onSelect: () => setTransfer({ mode: 'drop', entryKey: entry.key }),
       });
     return items;
@@ -291,7 +302,7 @@ export function InventoryTab({ member, model }: TabProps) {
         size="sm"
         variant="ghost"
         disabled={entry.stuck || !unequip.permission.allowed || pending}
-        disabledReason={stuckReason(entry, ctx) ?? unequip.permission.reason}
+        disabledReason={stuckLine(entry, member.name, 'remove') ?? unequip.permission.reason}
         onClick={() =>
           void send({ command_type: 'unequip_item', character_id: member.id, item_id: entry.commandId })
         }
@@ -601,7 +612,7 @@ function TransferDialog({ mode, member, takers, model, initialKey, returnFocus, 
         <Checkbox
           className={styles.pickCheck}
           label={<EntryName entry={entry} />}
-          description={stuckReason(entry, ctx)}
+          description={mode === 'take' ? stuckReason(entry, ctx) : stuckLine(entry, member.name, mode)}
           disabled={entry.stuck}
           checked={(counts[entry.key] ?? 0) > 0}
           onCheckedChange={(checked) => setCounts((c) => ({ ...c, [entry.key]: checked ? 1 : 0 }))}

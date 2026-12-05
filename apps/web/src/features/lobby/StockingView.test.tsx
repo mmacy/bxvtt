@@ -159,3 +159,17 @@ describe('the stocking with its map', () => {
     expect(outlined()).toBe(second.id);
   });
 });
+
+describe('the setting line', () => {
+  it('names the setting of a dungeon with its own name, and is left out when the name is the setting', () => {
+    const { unmount } = render(<Harness dungeon={rolled} />);
+    expect(screen.getByText('Crypt', { exact: true })).toBeVisible();
+    unmount();
+    const named = {
+      ...rolled,
+      document: { ...rolled.document, payload: { ...(rolled.document.payload as object), name: 'Crypt' } },
+    } as RolledDungeon;
+    render(<Harness dungeon={named} />);
+    expect(screen.queryByText('Crypt', { exact: true })).toBeNull();
+  });
+});

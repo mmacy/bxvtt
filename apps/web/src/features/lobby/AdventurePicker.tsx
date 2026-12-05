@@ -230,10 +230,9 @@ export function AdventurePicker({
     }
   };
 
-  const added = async (listing: AdventureListing, unread: boolean) => {
-    toast.success(
-      unread ? `${listing.info.name} is ready to play, unread` : `${listing.info.name} is ready to play`,
-    );
+  // The card's Unread badge says whether it was added unread.
+  const added = async (listing: AdventureListing) => {
+    toast.success(`${listing.info.name} is ready to play`);
     await onChanged();
     onSelect(listing.id);
   };
@@ -462,7 +461,7 @@ export function AdventurePicker({
           if (!open) setToRead(null);
         }}
         title="Read the stocking?"
-        description={`${toRead?.info.name ?? 'This dungeon'} won't be unread for any referee at this table, and you can't undo it.`}
+        description={`This marks ${toRead?.info.name ?? 'this dungeon'} as read for every referee at this table. You can't undo it.`}
         confirmLabel="Read the stocking"
         onConfirm={confirmRead}
       />
@@ -470,7 +469,7 @@ export function AdventurePicker({
         tableId={tableId}
         open={rollOpen}
         onOpenChange={setRollOpen}
-        onAdded={(listing, unread) => void added(listing, unread)}
+        onAdded={(listing) => void added(listing)}
       />
       <StockingDialog rolled={reading} onClose={() => setReading(null)} />
     </div>
