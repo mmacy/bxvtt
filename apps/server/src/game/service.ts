@@ -536,9 +536,7 @@ export class GameService {
       }
       writeSeats(this.ctx.db, tableId, session.id, seats);
       clearLeftGame(this.ctx.db, tableId);
-      // A game that starts on an unread dungeon ends its being unread, and the referees' browsers learn it started so.
-      const startedUnread = this.ctx.adventures.markStarted(tableId, request.adventure_id);
-      const record: GameRecord = {
+      const baseRecord: GameRecord = {
         adventure_id: request.adventure_id,
         adventure_name: session.adventure_name,
         started_at: now(),
@@ -547,9 +545,13 @@ export class GameService {
         dungeon_names: Object.fromEntries(
           adventure.info.dungeons.map((dungeon) => [dungeon.id, dungeon.name]),
         ),
-        ...(startedUnread ? { started_unread: true } : {}),
+        started_on: request.adventure_id,
       };
       this.ctx.db.transaction(() => {
+        // A game that starts on an unread dungeon ends its being unread, in the same transaction that records the
+        // game, and the referees' browsers learn it started so.
+        const startedUnread = this.ctx.adventures.markStarted(tableId, request.adventure_id);
+        const record: GameRecord = { ...baseRecord, ...(startedUnread ? { started_unread: true } : {}) };
         this.ctx.tables.setGame(tableId, { sessionId: session.id, record });
         this.ctx.db.run(
           'INSERT INTO table_sessions (table_id, session_id, restored_from, created_at) VALUES (?, ?, NULL, ?)',

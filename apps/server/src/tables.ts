@@ -43,7 +43,16 @@ export interface GameRecord {
   dungeon_names: Record<string, string>;
   /** Whether bxapi answered that it no longer has the session. Absent in records from before the server noted it. */
   missing?: boolean;
-  /** Whether the game started on a rolled dungeon that no referee had read. Absent when it didn't. */
+  /**
+   * The ID from the table's adventure list that the game was started on, carried through a save and a restore. It
+   * picks the stocking the game shows. Absent for a restored game whose save didn't record it, which then shows no
+   * stocking, and in records from before the server recorded it.
+   */
+  started_on?: string;
+  /**
+   * Whether the game started on a rolled dungeon that no referee had read, carried through a save and a restore.
+   * Absent when it didn't.
+   */
   started_unread?: boolean;
 }
 

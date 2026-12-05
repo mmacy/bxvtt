@@ -150,9 +150,13 @@ export class SaveService {
       ),
     );
     const seq = num(this.ctx.db.get('SELECT coalesce(max(seq), 0) + 1 AS s FROM saves') ?? { s: 1 }, 's');
+    // A restore needs the adventure the game started on, to show its stocking and no other, and whether it started
+    // unread, to start the referees' lens off again.
+    const current = this.ctx.tables.game(live.tableId);
+    const record = current?.sessionId === live.sessionId ? current.record : null;
     this.ctx.db.run(
       `INSERT INTO saves (id, table_id, session_id, label, autosave, mode, clock_json, adventure_name, created_by,
-       created_at, seq, seats_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       created_at, seq, seats_json, started_on, started_unread) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       info.id,
       live.tableId,
       live.sessionId,
@@ -165,6 +169,8 @@ export class SaveService {
       info.created_at,
       seq,
       snapshotSeats(this.ctx.db, live.tableId, live.sessionId),
+      record?.started_on ?? null,
+      record?.started_unread === true ? 1 : 0,
     );
     this.ctx.feed.system(live.tableId, userId, 'save_created', {
       save_id: info.id,
@@ -301,10 +307,15 @@ export class SaveService {
           adventure_name: session.adventure_name,
           dungeon_names: {},
         };
+      // The save records the adventure its game started on. A save from before the server recorded it has none, and
+      // the restored game then shows no stocking.
+      const startedOn = strOrNull(save, 'started_on');
       const live = await this.game.moveToRestoredLocked(tableId, session, saveId, {
         adventure_id: lastRecord.adventure_id,
         adventure_name: session.adventure_name,
         dungeon_names: lastRecord.dungeon_names,
+        ...(startedOn === null ? {} : { started_on: startedOn }),
+        ...(num(save, 'started_unread') === 1 ? { started_unread: true } : {}),
       });
       this.ctx.feed.system(tableId, user.id, 'save_restored', {
         save_id: saveId,

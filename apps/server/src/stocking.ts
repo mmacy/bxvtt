@@ -34,8 +34,13 @@ export function defaultDungeonName(setting: string, town: string, taken: Readonl
 
 /**
  * Builds the stocking of a rolled dungeon from bxapi's generator response: each room of each level, in the
- * document's area order, with what the dice put there. The lair, whose `stocked` is `null`, takes its monsters
- * from its area's keyed encounter and its treasure from that encounter's hoard.
+ * document's area order, with what the dice put there.
+ *
+ * The document is what the table plays, so every fact that the document states comes from it: the monsters of a
+ * room's keyed encounter, and whether the room holds treasure. The engine's report of each room says what the
+ * stocking dice gave before the hidden rooms got their treasure, and it gives the lair no row at all. The report
+ * supplies only what the document doesn't state by room: the kind of room, an NPC party (which the document keeps in
+ * a trigger) and the treasure it carries, and a trap room's example trap.
  *
  * @param response - bxapi's response to `POST /v1/generate/adventure`, with the document as the server will store it.
  * @param trapNames - The names of the SRD's example room traps, by ID.
@@ -50,37 +55,28 @@ export function buildStocking(
     const hidden = new Set(response.hidden_room_ids[index] ?? []);
     const lairId = response.lair_room_ids[index] ?? null;
     const rooms = level.areas.map((area): StockingRoom => {
-      const room = stocked.get(area.id);
-      const base = { area_id: area.id, name: area.name, hidden: hidden.has(area.id) };
-      if (area.id === lairId) {
-        const encounter = area.encounter ?? null;
-        return {
-          ...base,
-          contents: 'lair',
-          monsters: (encounter?.monsters ?? []).map((monster) => ({
-            template_id: monster.template_id,
-            count_fixed: monster.count_fixed ?? null,
-            count_dice: monster.count_dice ?? null,
-          })),
-          npc_party: false,
-          treasure: encounter?.hoard === true || (area.treasure ?? null) !== null,
-          trap_example: null,
-        };
-      }
-      const stock = room?.stocked ?? null;
-      const trapId = room?.trap_example ?? null;
+      const stock = stocked.get(area.id)?.stocked ?? null;
+      const trapId = stocked.get(area.id)?.trap_example ?? null;
+      const encounter = area.encounter ?? null;
+      const npcParty = (stock?.npc_party ?? null) !== null;
+      const lair = area.id === lairId;
       return {
-        ...base,
-        contents: stock?.contents ?? 'empty',
-        monsters: (stock?.encounter?.monsters ?? []).map((monster) => ({
+        area_id: area.id,
+        name: area.name,
+        contents: lair ? 'lair' : (stock?.contents ?? 'empty'),
+        monsters: (encounter?.monsters ?? []).map((monster) => ({
           template_id: monster.template_id,
           count_fixed: monster.count_fixed ?? null,
           count_dice: monster.count_dice ?? null,
         })),
-        npc_party: (stock?.npc_party ?? null) !== null,
-        treasure: stock?.treasure_present === true,
+        npc_party: npcParty,
+        treasure:
+          (area.treasure ?? null) !== null ||
+          encounter?.hoard === true ||
+          (npcParty && stock?.treasure_present === true),
         trap_example:
-          trapId === null ? null : { id: trapId, name: trapNames.get(trapId) ?? prettifyId(trapId) },
+          lair || trapId === null ? null : { id: trapId, name: trapNames.get(trapId) ?? prettifyId(trapId) },
+        hidden: hidden.has(area.id),
       };
     });
     return { number: level.number, rooms };

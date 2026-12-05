@@ -12,6 +12,8 @@ const UNDO_VERSION_11 = `
   ALTER TABLE adventures DROP COLUMN source;
   ALTER TABLE adventures DROP COLUMN unread;
   ALTER TABLE adventures DROP COLUMN stocking_json;
+  ALTER TABLE saves DROP COLUMN started_on;
+  ALTER TABLE saves DROP COLUMN started_unread;
 `;
 
 /** Takes a new database back to layout version 9, before the stored character of each seat. */

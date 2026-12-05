@@ -47,7 +47,15 @@ interface RolledPayload {
   dungeons: Array<{
     id: string;
     name: string;
-    levels: Array<{ number: number; areas: Array<{ id: string; name: string }> }>;
+    levels: Array<{
+      number: number;
+      areas: Array<{
+        id: string;
+        name: string;
+        treasure?: object | null;
+        encounter?: { hoard?: boolean; monsters: Array<{ template_id: string }> } | null;
+      }>;
+    }>;
   }>;
 }
 
@@ -155,6 +163,27 @@ describe('rolling a dungeon', () => {
       'Natural caverns near Hollin 2',
     ]);
     for (const id of ids) await referee.client.deleteAdventure(tableId, id);
+  });
+
+  it('marks treasure and monsters as the document places them, hidden rooms included', async () => {
+    const rolled = await referee.client.rollDungeon(tableId, { name: 'Deep', town: 'Hollin', size: 'large' });
+    const dungeon = payloadOf(rolled).dungeons[0];
+    let hiddenRooms = 0;
+    for (const [index, level] of rolled.stocking.levels.entries()) {
+      const areas = new Map((dungeon?.levels[index]?.areas ?? []).map((area) => [area.id, area]));
+      for (const room of level.rooms) {
+        const area = areas.get(room.area_id);
+        if (room.hidden) hiddenRooms += 1;
+        // A room the document gives treasure shows it. Only an NPC party carries treasure the document doesn't key.
+        if ((area?.treasure ?? null) !== null || area?.encounter?.hoard === true)
+          expect(room.treasure).toBe(true);
+        else if (!room.npc_party) expect(room.treasure).toBe(false);
+        expect(room.monsters.map((monster) => monster.template_id)).toEqual(
+          (area?.encounter?.monsters ?? []).map((monster) => monster.template_id),
+        );
+      }
+    }
+    expect(hiddenRooms).toBeGreaterThan(0);
   });
 
   it('refuses a name longer than 200 characters', async () => {
@@ -298,6 +327,63 @@ describe('an unread dungeon', () => {
     await expect(referee.client.getGameStocking(tableId)).rejects.toSatisfy((error) =>
       isProblem(error, 'no_game'),
     );
+  });
+
+  it('restores a game with the stocking of its own adventure, and starts it unread again', async () => {
+    const first = await referee.client.rollDungeon(tableId, {
+      name: 'Dungeon A',
+      town: 'Hollin',
+      unread: true,
+    });
+    await referee.client.startGame(tableId, { adventure_id: first.id, seed: 5 });
+    const own = (await referee.client.getGameStocking(tableId)).stocking;
+    const save = await referee.client.createSave(tableId, 'A save');
+    await referee.client.endGame(tableId);
+    // The table plays another rolled dungeon, so the table's last game is on B when A's save is restored.
+    const other = await referee.client.addRolledDungeon(
+      tableId,
+      await referee.client.rollDungeon(tableId, { name: 'Dungeon B', town: 'Hollin' }),
+    );
+    await referee.client.startGame(tableId, { adventure_id: other.id, seed: 5 });
+    await referee.client.endGame(tableId);
+    const restored = await referee.client.restoreSave(tableId, save.id);
+    expect(restored.started_unread).toBe(true);
+    expect((await referee.client.getGameStocking(tableId)).stocking).toEqual(own);
+    expect('started_unread' in (await player.client.getGame(tableId))).toBe(false);
+    await referee.client.endGame(tableId);
+  });
+
+  it('shows no stocking for a restored game whose save did not record its adventure', async () => {
+    const rolled = await referee.client.rollDungeon(tableId, {
+      name: 'Dungeon C',
+      town: 'Hollin',
+      unread: true,
+    });
+    await referee.client.startGame(tableId, { adventure_id: rolled.id, seed: 5 });
+    const save = await referee.client.createSave(tableId, 'Old save');
+    await referee.client.endGame(tableId);
+    // A save from before the server recorded these has neither.
+    server.server.ctx.db.run('UPDATE saves SET started_on = NULL, started_unread = 0 WHERE id = ?', save.id);
+    const restored = await referee.client.restoreSave(tableId, save.id);
+    expect(restored.started_unread).toBe(false);
+    expect(await referee.client.getGameStocking(tableId)).toEqual({ stocking: null });
+    await referee.client.endGame(tableId);
+  });
+
+  it('keeps a dungeon unread when its game fails to start', async () => {
+    const rolled = await referee.client.rollDungeon(tableId, { town: 'Hollin', unread: true });
+    const tables = server.server.ctx.tables;
+    const setGame = tables.setGame.bind(tables);
+    tables.setGame = () => {
+      throw new Error('the game could not be recorded');
+    };
+    try {
+      await expect(referee.client.startGame(tableId, { adventure_id: rolled.id, seed: 5 })).rejects.toThrow();
+    } finally {
+      tables.setGame = setGame;
+    }
+    const listed = (await referee.client.listAdventures(tableId)).items.find((item) => item.id === rolled.id);
+    expect(listed).toMatchObject({ unread: true });
   });
 
   it('answers a null stocking for a game on an adventure that was not rolled', async () => {

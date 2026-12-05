@@ -107,7 +107,7 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
     tables.requireReferee(tableId, ctx.auth.user(request));
     const current = tables.game(tableId);
     if (current === null) throw new ApiError('no_game', 'No game is in progress at this table.');
-    return { stocking: ctx.adventures.stockingOf(tableId, current.record.adventure_id) };
+    return { stocking: ctx.adventures.stockingOf(tableId, current.record.started_on ?? null) };
   });
 
   app.get('/api/tables/:tableId/game/adventure', async (request, reply) => {

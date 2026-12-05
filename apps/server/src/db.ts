@@ -164,11 +164,17 @@ WHERE seats.session_id = (SELECT t.session_id FROM tables t WHERE t.id = seats.t
  *   game starts on it.
  * - `adventures.stocking_json` is a rolled dungeon's stocking, the referee's sheet of what the dice put in each room.
  *   It goes with the adventure's row, so deleting the adventure or the table deletes it.
+ * - `saves.started_on` is the ID from the table's adventure list that the saved game started on, and
+ *   `saves.started_unread` is 1 when that game started on an unread dungeon, so a restore shows that adventure's
+ *   stocking and starts the referees' lens off. A save made before version 11 has neither, and its restored game shows
+ *   no stocking.
  */
 const ROLLED_DUNGEONS = `
 ALTER TABLE adventures ADD COLUMN source TEXT NOT NULL DEFAULT 'uploaded';
 ALTER TABLE adventures ADD COLUMN unread INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE adventures ADD COLUMN stocking_json TEXT;
+ALTER TABLE saves ADD COLUMN started_on TEXT;
+ALTER TABLE saves ADD COLUMN started_unread INTEGER NOT NULL DEFAULT 0;
 `;
 
 /** The SQL that upgrades a database from the version before each key to that version. */
