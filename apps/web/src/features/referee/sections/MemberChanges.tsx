@@ -16,7 +16,7 @@ import {
   useCommandSpecs,
   type FieldSpecs,
 } from '../schema/useFieldSpecs';
-import { AmountModeSwitch, DICE_PLACEHOLDERS, DiceField, type AmountMode } from './DiceAmounts';
+import { AmountModeSwitch, DICE_PLACEHOLDERS, DiceField, EMPTY_DICE, type AmountMode } from './DiceAmounts';
 import { LabelledChoice, ModeSwitch } from './formParts';
 import { useCommandReason } from '../useCommandReason';
 import styles from './sections.module.css';
@@ -78,9 +78,13 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
   const damageReason = useCommandReason('damage_member');
   const healReason = useCommandReason('heal_member');
 
-  // A fixed amount is checked against the schema's limits. A rolled one goes to bxapi as typed, and bxapi's answer
-  // shows under the form.
-  const check = (amount: number | null, limits: { min?: number; max?: number }): Record<string, string> => {
+  // A fixed amount is checked against the schema's limits. A rolled one must not be empty, and then goes to bxapi as
+  // typed, and bxapi's answer shows under the form.
+  const check = (
+    amount: number | null,
+    limits: { min?: number; max?: number },
+    dice: string,
+  ): Record<string, string> => {
     const next: Record<string, string> = {};
     if (!member) next.member = 'Choose a member.';
     const outside =
@@ -88,12 +92,13 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
       (limits.min !== undefined && amount < limits.min) ||
       (limits.max !== undefined && amount > limits.max);
     if (amountMode === 'fixed' && outside) next.amount = rangeSentence(limits);
+    if (amountMode === 'roll' && dice.trim() === '') next.amount = EMPTY_DICE;
     setErrors(next);
     return next;
   };
 
   const deal = () => {
-    if (Object.keys(check(damage, damageLimits)).length > 0 || !member) return;
+    if (Object.keys(check(damage, damageLimits, damageDice)).length > 0 || !member) return;
     const command: GameCommand = { command_type: 'damage_member', character_id: member };
     if (amountMode === 'roll') command.amount_dice = damageDice.trim();
     else command.amount = damage;
@@ -106,7 +111,7 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
     });
   };
   const heal = () => {
-    if (Object.keys(check(healed, healLimits)).length > 0 || !member) return;
+    if (Object.keys(check(healed, healLimits, healDice)).length > 0 || !member) return;
     void run({
       command_type: 'heal_member',
       character_id: member,
@@ -150,6 +155,7 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
               value={damageDice}
               onChange={setDamageDice}
               placeholder={DICE_PLACEHOLDERS.hitPoints}
+              error={errors.amount}
             />
           ) : (
             <Field label="Damage" error={errors.amount}>
@@ -197,7 +203,12 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
       ) : (
         <>
           {amountMode === 'roll' ? (
-            <DiceField value={healDice} onChange={setHealDice} placeholder={DICE_PLACEHOLDERS.hitPoints} />
+            <DiceField
+              value={healDice}
+              onChange={setHealDice}
+              placeholder={DICE_PLACEHOLDERS.hitPoints}
+              error={errors.amount}
+            />
           ) : (
             <Field label="Hit points" error={errors.amount}>
               <NumberInput

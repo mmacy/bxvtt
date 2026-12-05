@@ -305,6 +305,18 @@ describe('Dice in damage and healing', () => {
     expect(screen.getByRole('radio', { name: 'Roll' })).toBeChecked();
   });
 
+  it('asks for dice when the field is empty, for damage and for healing, and sends nothing', async () => {
+    const { user, api } = await openAction(/Damage or heal a member/);
+    await user.click(screen.getByRole('radio', { name: 'Roll' }));
+    await chooseMember(user, /^Brenna/);
+    await user.click(screen.getByRole('button', { name: 'Deal damage' }));
+    expect(await screen.findByText('Enter a value.')).toBeVisible();
+    await user.click(screen.getByRole('radio', { name: 'Heal' }));
+    await user.click(screen.getByRole('button', { name: 'Heal' }));
+    expect(await screen.findByText('Enter a value.')).toBeVisible();
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+
   it('rolls healing, and shows the roll line before the command’s line', async () => {
     const api = refereeApi();
     const snapshot = withCommands(fixtureSnapshot('exploring', 'referee'), ...NEW_COMMANDS);
@@ -313,11 +325,20 @@ describe('Dice in damage and healing', () => {
         events: [
           {
             event_type: 'dice_rolled',
+            code: 'adjudication.dice_rolled',
             expression: '2d6',
             rolls: [3, 4],
             total: 7,
             visibility: 'referee',
-          } as never,
+          },
+          {
+            event_type: 'healing_applied',
+            code: 'combat.healing.applied',
+            visibility: 'referee',
+            target_id: 'character-0003',
+            amount: 7,
+            source: 'magical',
+          },
         ],
       }),
     );
@@ -341,7 +362,9 @@ describe('Dice in damage and healing', () => {
         expect.any(Number),
       ),
     );
-    expect(await screen.findByText('The referee rolls 2d6 and gets 7.')).toBeVisible();
+    const rolled = await screen.findByText('The referee rolls 2d6 and gets 7.');
+    const healed = await screen.findByText('Osric regains 7 hit points.');
+    expect(rolled.compareDocumentPosition(healed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 

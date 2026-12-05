@@ -144,7 +144,7 @@ function TrapBlock({
       />
       <Checkbox label="The party sees it" checked={witnessed} onCheckedChange={setWitnessed} />
       {stale && <p className={styles.secondaryLine}>The party last saw it {believed}.</p>}
-      {status !== 'hidden' && state !== 'armed' && (
+      {witnessed && status !== 'hidden' && state !== 'armed' && (
         <p className={styles.secondaryLine}>Arming it again makes the party forget they found it.</p>
       )}
       <CommandOutcome outcome={outcome} onDismiss={clear} />

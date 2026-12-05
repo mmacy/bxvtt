@@ -7,13 +7,15 @@ import { commandResult, refereeApi, withCommands } from '../referee/testing/help
 import { MonsterRoster } from './RefereeTools';
 
 /** The referee's roster for the fixture's goblins, with the morale ruling the referee state states for the group. */
-function renderRoster(ruling: number | null) {
+function renderRoster(ruling: number | null, state: { fled?: boolean; fleeing?: boolean } = {}) {
   const api = refereeApi();
   const snapshot = withCommands(fixtureSnapshot('encounter', 'referee'), 'set_group_morale');
   const game = snapshot.game as GameState;
   const group = game.referee?.encounter?.groups[0];
   if (!group) throw new Error('The fixture has no goblins.');
   group.morale_ruling = ruling;
+  group.fled = state.fled ?? false;
+  group.fleeing = state.fleeing ?? false;
   api.sendCommand.mockResolvedValue(commandResult(snapshot));
   const rendered = renderWithTable(<MonsterRoster encounter={game.view.encounter ?? null} />, {
     snapshot,
@@ -29,6 +31,16 @@ describe("the referee's ruling on a group's morale", () => {
     unmount();
     renderRoster(null);
     expect(screen.queryByText(/^Morale \d+$/)).toBeNull();
+  });
+
+  it('offers no ruling for a group that has escaped, and still offers one for a group that is running', () => {
+    const { unmount } = renderRoster(null, { fled: true, fleeing: true });
+    expect(screen.getByText('Escaped')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Morale' })).toBeNull();
+    unmount();
+    renderRoster(null, { fleeing: true });
+    expect(screen.getByText('Fleeing')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Morale' })).toBeVisible();
   });
 
   it('sets a score from 2 to 12 and closes, and offers to clear a ruling only while one stands', async () => {

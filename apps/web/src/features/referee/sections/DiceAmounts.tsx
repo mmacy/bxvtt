@@ -19,6 +19,9 @@ export type AmountMode = 'fixed' | 'roll';
 /** An example expression for the field of each form: damage and healing, coins, and time. */
 export const DICE_PLACEHOLDERS = { hitPoints: '2d6', coins: '1d6x100', time: '1d4' } as const;
 
+/** What an empty dice field says. It is the sentence that every empty text field in these forms already shows. */
+export const EMPTY_DICE = 'Enter a value.';
+
 /** The switch between a fixed amount and a roll, placed before the amount. */
 export function AmountModeSwitch({
   value,
@@ -66,20 +69,30 @@ export function DiceField({
 }
 
 /** Rolls coins for one member: dice and the kind of coin, sent as `coins_dice` and `denomination`. */
-export function GrantCoinsRollForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> }) {
+export function GrantCoinsRollForm({
+  specs,
+  member,
+  onMemberChange,
+}: {
+  specs: Readonly<Record<string, FieldSpecs>>;
+  /** The receiver, kept by the caller so it survives a switch to the fixed form. */
+  member: string | null;
+  onMemberChange: (member: string | null) => void;
+}) {
   const fields = specs.grant_coins;
   const denominations = enumValues(fields?.get('denomination'));
-  const [member, setMember] = useState<string | null>(null);
   const [dice, setDice] = useState('');
   const [coin, setCoin] = useState<string>(
     defaultText(fields?.get('denomination')) ?? denominations[0] ?? '',
   );
   const [error, setError] = useState<string | null>(null);
+  const [diceError, setDiceError] = useState<string | null>(null);
   const { run, busy, outcome, clear } = useRefereeCommand();
   const { available, reason } = useCommandReason('grant_coins');
   const submit = () => {
-    if (!member) return setError('Choose a member.');
-    setError(null);
+    setError(member ? null : 'Choose a member.');
+    setDiceError(dice.trim() === '' ? EMPTY_DICE : null);
+    if (!member || dice.trim() === '') return;
     void run({
       command_type: 'grant_coins',
       character_id: member,
@@ -96,12 +109,17 @@ export function GrantCoinsRollForm({ specs }: { specs: Readonly<Record<string, F
           value={member}
           invalid={error !== null}
           onChange={(next) => {
-            setMember(next);
+            onMemberChange(next);
             setError(null);
           }}
         />
       </Field>
-      <DiceField value={dice} onChange={setDice} placeholder={DICE_PLACEHOLDERS.coins} />
+      <DiceField
+        value={dice}
+        onChange={setDice}
+        placeholder={DICE_PLACEHOLDERS.coins}
+        error={diceError ?? undefined}
+      />
       <Field label={commandFieldText('grant_coins', 'denomination').label}>
         <Select
           options={denominations.map((value) => ({
@@ -135,18 +153,25 @@ export function AdvanceTimeRollForm({ specs }: { specs: Readonly<Record<string, 
   const [dice, setDice] = useState('');
   const [unit, setUnit] = useState<string | null>(defaultText(specs.advance_time?.get('unit')) ?? null);
   const [error, setError] = useState<string | null>(null);
+  const [diceError, setDiceError] = useState<string | null>(null);
   const { run, busy, outcome, clear } = useRefereeCommand();
   const { available, reason } = useCommandReason('advance_time');
   const submit = () => {
-    if (unit === null) return setError('Choose one.');
-    setError(null);
+    setError(unit === null ? 'Choose one.' : null);
+    setDiceError(dice.trim() === '' ? EMPTY_DICE : null);
+    if (unit === null || dice.trim() === '') return;
     void run({ command_type: 'advance_time', n_dice: dice.trim(), unit }).then((ok) => {
       if (ok) setDice('');
     });
   };
   return (
     <div className={styles.form}>
-      <DiceField value={dice} onChange={setDice} placeholder={DICE_PLACEHOLDERS.time} />
+      <DiceField
+        value={dice}
+        onChange={setDice}
+        placeholder={DICE_PLACEHOLDERS.time}
+        error={diceError ?? undefined}
+      />
       <Field label={commandFieldText('advance_time', 'unit').label} error={error ?? undefined}>
         <Select
           options={units.map((value) => ({

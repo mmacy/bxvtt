@@ -1177,7 +1177,7 @@ function valuablesOf(
 test.describe('referee rulings with dice, valuables, morale, and traps', () => {
   test('the referee rolls damage, the player sees the damage and no roll', async ({ crew }) => {
     // bxapi's 422 for an expression it can't read is the browser's console error below.
-    crew.allowIssues(/status of 422/);
+    crew.allowIssues(/status of 422.*\/game\/commands/);
     const { ruth, sam, tableId } = await bellTable(crew, { record: true });
     const form = await openQuickAction(ruth.page, 'Damage or heal a member');
     await choose(ruth.page, form.getByRole('combobox', { name: 'Member' }), /^Flarg/);
@@ -1256,7 +1256,8 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
       .poll(async () => valuablesOf((await sam.client.getGame(tableId)).view.party, 'Tinks'))
       .toEqual([expect.objectContaining({ kind: 'gem', name: 'Gem' })]);
 
-    await form.getByRole('textbox', { name: 'Name' }).fill('Black pearl');
+    await form.getByRole('radio', { name: 'Jewellery' }).click();
+    await form.getByRole('textbox', { name: 'Name' }).fill('Silver torque');
     await form.getByRole('radio', { name: 'Set' }).first().click();
     await form.getByRole('spinbutton', { name: 'Value in gold pieces' }).fill('500');
     await form.getByRole('button', { name: 'Give', exact: true }).click();
@@ -1264,11 +1265,11 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
       .poll(async () =>
         valuablesOf((await sam.client.getGame(tableId)).view.party, 'Tinks').map((v) => v.name),
       )
-      .toContain('Black pearl');
-    const pearl = valuablesOf((await sam.client.getGame(tableId)).view.party, 'Tinks').find(
-      (v) => v.name === 'Black pearl',
+      .toContain('Silver torque');
+    const torque = valuablesOf((await sam.client.getGame(tableId)).view.party, 'Tinks').find(
+      (v) => v.name === 'Silver torque',
     );
-    expect(pearl?.value_gp).toBe(500);
+    expect(torque).toEqual(expect.objectContaining({ kind: 'jewellery', value_gp: 500 }));
     await screenshot(ruth.page, 'referee-give-valuable');
 
     // Sam reads the piece on Tinks's sheet.
@@ -1279,7 +1280,7 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
       .click();
     const sheet = sam.page.getByRole('dialog', { name: /Tinks/ });
     await sheet.getByRole('tab', { name: 'Inventory' }).click();
-    await expect(sheet.getByRole('tabpanel', { name: 'Inventory' }).getByText(/Black pearl/)).toBeVisible();
+    await expect(sheet.getByRole('tabpanel', { name: 'Inventory' }).getByText(/Silver torque/)).toBeVisible();
   });
 
   test('the referee rules a goblin group’s morale, and the player never receives it', async ({ crew }) => {
@@ -1300,7 +1301,11 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
     await screenshot(ruth.page, 'referee-morale-ruling');
     expect((await ruth.client.getGame(tableId)).referee?.encounter?.groups[0]?.morale_ruling).toBe(2);
 
-    // Sam's frames and page have no trace of it.
+    // Sam's frames and page have no trace of it. Sam has received the push for the ruling's revision first.
+    const { revision } = await ruth.client.getGame(tableId);
+    await expect
+      .poll(() => sam.received.some((frame) => frame.includes(`"revision":${revision}`)))
+      .toBe(true);
     await expect(sam.page.getByRole('region', { name: 'Encounter' })).toBeVisible();
     const frames = sam.received.join('\n');
     expect(frames.length).toBeGreaterThan(0);
@@ -1347,7 +1352,11 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
     await expect(sees).toBeChecked();
     await screenshot(ruth.page, 'referee-trap-unwitnessed');
 
-    // Sam's scene still shows the trap as the party found it.
+    // The party's view still holds the trap as found, and Sam's scene shows it so.
+    const scriptorium = (await sam.client.getGame(table.id)).view.explored
+      .flatMap((level) => level.areas)
+      .find((area) => area.id === 'scriptorium');
+    expect(scriptorium?.trap_state).toBe('found');
     await expect(header.getByText('Trapped', { exact: true })).toBeVisible();
     await expect(header.getByText('Trap disarmed', { exact: true })).toHaveCount(0);
 
@@ -1360,7 +1369,7 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
     crew,
   }) => {
     // A member asleep from two causes lists the condition twice, and the party panel keys its chips by condition.
-    crew.allowIssues(/two children with the same key/);
+    crew.allowIssues(/two children with the same key.*asleep/);
     const ruth = await crew.person('Ruth');
     const sam = await crew.person('Sam');
     const { table, path } = await setupTable({

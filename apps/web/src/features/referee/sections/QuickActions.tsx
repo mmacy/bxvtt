@@ -68,6 +68,8 @@ function CoinsAction() {
   const [mode, setMode] = useState<'give' | 'take'>('give');
   // The amount's mode stays as set for the next grant.
   const [amount, setAmount] = useState<AmountMode>('fixed');
+  // The receiver stays when the amount switches between fixed and roll, as the member does for damage and healing.
+  const [receiver, setReceiver] = useState<string | null>(null);
   const specs = useCommandSpecs('grant_coins');
   return (
     <div className={styles.form}>
@@ -82,7 +84,9 @@ function CoinsAction() {
       />
       {mode === 'give' && <AmountModeSwitch value={amount} onChange={setAmount} />}
       {mode === 'give' && amount === 'roll' ? (
-        <SchemasGate state={specs}>{(loaded) => <GrantCoinsRollForm specs={loaded} />}</SchemasGate>
+        <SchemasGate state={specs}>
+          {(loaded) => <GrantCoinsRollForm specs={loaded} member={receiver} onMemberChange={setReceiver} />}
+        </SchemasGate>
       ) : (
         <CommandForm
           key={mode}
@@ -90,6 +94,12 @@ function CoinsAction() {
           submitLabel={mode === 'take' ? 'Take coins' : undefined}
           hide={mode === 'give' ? ['coins_dice', 'denomination'] : undefined}
           startSet={mode === 'give' ? ['coins'] : undefined}
+          initial={mode === 'give' && receiver !== null ? { character_id: receiver } : undefined}
+          onValuesChange={
+            mode === 'give'
+              ? (values) => setReceiver(typeof values.character_id === 'string' ? values.character_id : null)
+              : undefined
+          }
         />
       )}
     </div>

@@ -192,6 +192,15 @@ describe('the referee’s control for a trap’s state', () => {
     expect(screen.queryByText(/The party last saw it/)).toBeNull();
   });
 
+  it('hides the warning while the party sees it is cleared, and shows it again when it is checked', async () => {
+    const { user } = renderArea('scriptorium', { traps: { found: [scriptorium], removed: [scriptorium] } });
+    expect(screen.getByText(/forget they found it/)).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'The party sees it' }));
+    expect(screen.queryByText(/forget they found it/)).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: 'The party sees it' }));
+    expect(screen.getByText(/forget they found it/)).toBeInTheDocument();
+  });
+
   it('shows no warning while the trap is armed', () => {
     renderArea('scriptorium', { traps: { found: [scriptorium] } });
     expect(screen.getByText('Found')).toBeInTheDocument();

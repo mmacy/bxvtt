@@ -70,7 +70,7 @@ export function MonsterRoster({
               {group.morale_ruling !== null && group.morale_ruling !== undefined && (
                 <Badge tone="referee">Morale {group.morale_ruling}</Badge>
               )}
-              <MoraleRuling groupId={group.id} ruling={group.morale_ruling ?? null} />
+              {!group.fled && <MoraleRuling groupId={group.id} ruling={group.morale_ruling ?? null} />}
             </div>
             <ul className={styles.rosterList}>
               {monsters.map(({ index, monster }) =>
@@ -121,7 +121,7 @@ function MoraleRuling({ groupId, ruling }: { groupId: string; ruling: number | n
       open={open}
       onOpenChange={setOpen}
       label="Morale"
-      width="260px"
+      width="300px"
       trigger={
         <Button size="sm" variant="ghost" disabled={!canSet.allowed} disabledReason={canSet.reason}>
           Morale

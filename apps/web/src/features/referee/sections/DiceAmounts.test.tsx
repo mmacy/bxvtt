@@ -64,7 +64,44 @@ describe('Dice in coins', () => {
   });
 });
 
+describe('Dice in coins, receiver and empty field', () => {
+  it('keeps the receiver when the amount switches between roll and fixed', async () => {
+    const { user } = await open(/Give or take coins/, 'grant_coins', 'remove_coins');
+    await user.click(screen.getByRole('radio', { name: 'Roll' }));
+    await user.click(await screen.findByRole('combobox', { name: 'Receiver' }));
+    await user.click(await screen.findByRole('option', { name: /^Wren/ }));
+    await user.click(screen.getByRole('radio', { name: 'Fixed' }));
+    expect(await screen.findByRole('combobox', { name: 'Receiver' })).toHaveTextContent('Wren');
+    await user.click(screen.getByRole('combobox', { name: 'Receiver' }));
+    await user.click(await screen.findByRole('option', { name: /^Brenna/ }));
+    await user.click(screen.getByRole('radio', { name: 'Roll' }));
+    expect(await screen.findByRole('combobox', { name: 'Receiver' })).toHaveTextContent('Brenna');
+  });
+
+  it('asks for dice when the field is empty, and sends nothing', async () => {
+    const { user, api } = await open(/Give or take coins/, 'grant_coins', 'remove_coins');
+    await user.click(screen.getByRole('radio', { name: 'Roll' }));
+    await user.click(await screen.findByRole('combobox', { name: 'Receiver' }));
+    await user.click(await screen.findByRole('option', { name: /^Wren/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Dice' }), '   ');
+    await user.click(screen.getByRole('button', { name: 'Grant coins' }));
+    expect(await screen.findByText('Enter a value.')).toBeVisible();
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+});
+
 describe('Dice in time', () => {
+  it('asks for dice when the field is empty, and sends nothing', async () => {
+    const { user, api } = await open(/Advance time/, 'advance_time');
+    await user.click(screen.getByText('Custom amount'));
+    await user.click(screen.getByRole('radio', { name: 'Roll' }));
+    await user.click(await screen.findByRole('combobox', { name: 'Unit' }));
+    await user.click(await screen.findByRole('option', { name: /^Turns/ }));
+    await user.click(screen.getByRole('button', { name: 'Advance' }));
+    expect(await screen.findByText('Enter a value.')).toBeVisible();
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+
   it('rolls how long the clock advances, with the unit', async () => {
     const { user, api } = await open(/Advance time/, 'advance_time');
     await user.click(screen.getByText('Custom amount'));
