@@ -139,8 +139,11 @@ test.describe('roll a dungeon', () => {
       }
       await step.getByRole('button', { name: 'Add to table' }).click();
       await expect(step).toHaveCount(0);
-      // Focus goes back to the button that opened the dialog, as it does after Add unread.
-      await expect(ruth.page.getByRole('button', { name: 'Roll a dungeon' })).toBeFocused();
+      // Focus is already back on the button that opened the dialog when the dialog is gone, as after Add unread.
+      // A single read, not a retrying one, so focus that sits on the page for a moment fails the test.
+      expect(await ruth.page.evaluate(() => document.activeElement?.textContent?.trim())).toBe(
+        'Roll a dungeon',
+      );
       const card = ruth.page
         .getByRole('radiogroup', { name: 'Adventure' })
         .getByRole('radio', { name: new RegExp(`^${name}`) });

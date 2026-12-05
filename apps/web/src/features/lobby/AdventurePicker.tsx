@@ -139,6 +139,7 @@ export function AdventurePicker({
   onChanged,
 }: AdventurePickerProps) {
   const fileInput = useRef<HTMLInputElement>(null);
+  const rollEntry = useRef<HTMLButtonElement>(null);
   const [upload, setUpload] = useState<UploadState>({ kind: 'idle' });
   const [toDelete, setToDelete] = useState<AdventureListing | null>(null);
   const [rollOpen, setRollOpen] = useState(false);
@@ -233,6 +234,8 @@ export function AdventurePicker({
 
   // The card's Unread badge says whether it was added unread.
   const added = async (listing: AdventureListing) => {
+    // Focus goes back to the entry as the dialog closes, not after its closing animation and the list's refresh.
+    requestAnimationFrame(() => rollEntry.current?.focus());
     toast.success(`${listing.info.name} is ready to play`);
     await onChanged();
     onSelect(listing.id);
@@ -435,7 +438,7 @@ export function AdventurePicker({
         >
           Upload an adventure
         </Button>
-        <Button variant="ghost" icon="dice" onClick={() => setRollOpen(true)}>
+        <Button ref={rollEntry} variant="ghost" icon="dice" onClick={() => setRollOpen(true)}>
           Roll a dungeon
         </Button>
         <span className={styles.note}>Upload a JSON file from osr-editor or osr-forge (up to 8 MB).</span>
