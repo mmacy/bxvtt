@@ -22,6 +22,7 @@ import {
   redactForPlayers,
   type IsMember,
 } from '@bxvtt/shared/protocol';
+import { clockStartHour } from '@bxvtt/shared/text';
 import {
   BxapiProblem,
   BxapiUnreachable,
@@ -401,6 +402,7 @@ export class GameService {
       seats: readSeats(this.ctx.db, live.tableId, live.sessionId),
       caller_user_id: this.ctx.tables.settings(live.tableId).caller_user_id,
       referee: role === 'referee' ? await this.refereeFor(live) : null,
+      start_hour: clockStartHour(live.view.hour, live.view.clock_rounds),
     };
   }
 
@@ -1096,6 +1098,7 @@ export class GameService {
       const before = previous.party.find((candidate) => candidate.id === member.id);
       if (before !== undefined && member.xp !== before.xp) xpGained[member.id] = member.xp - before.xp;
     }
+    const startHour = clockStartHour(live.view.hour, live.view.clock_rounds);
     this.ctx.feed.append(live.tableId, {
       userId: meta.userId,
       visibility: hidden ? 'referees' : 'everyone',
@@ -1107,6 +1110,7 @@ export class GameService {
         events: forPlayers.events,
         messages: forPlayers.messages,
         clock_rounds: live.view.clock_rounds,
+        start_hour: startHour,
         names: entryNames(forPlayers.events, live.labels, itemNames(live.view, forPlayers.events, previous), {
           view: live.view,
           before: previous,
@@ -1124,6 +1128,7 @@ export class GameService {
         events: outcome.events,
         messages: outcome.messages,
         clock_rounds: live.view.clock_rounds,
+        start_hour: startHour,
         names: entryNames(outcome.events, live.labels, itemNames(live.view, outcome.events, previous), {
           view: live.view,
           before: previous,

@@ -125,12 +125,17 @@ export {
 export {
   DARKNESS_TEXT,
   NO_LIGHT_TEXT,
+  isDaylit,
+  levelLight,
   lightLine,
   lightTimeLeft,
+  partyLevelDaylit,
   partyLightFrom,
+  usePartyDaylit,
   usePartyLight,
+  viewLevelLight,
 } from './light';
-export type { MemberLight, PartyLight } from './light';
+export type { LevelLight, MemberLight, PartyLight } from './light';
 export { END_GRACE_MS, END_STALL_MS, ShownModeProvider, useHeldMode, useShownMode } from './shownMode';
 export type { CombatStageState, PlaybackMemberState, PlaybackMoment } from './combatStage';
 export { lazyPart, type LazyPart } from './lazyPart';

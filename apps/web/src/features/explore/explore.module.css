@@ -58,6 +58,20 @@
   font-size: var(--text-sm);
 }
 
+/* The level chip and the icon for how the level is lit. */
+.levelChip {
+  display: inline-flex;
+  align-items: center;
+}
+
+.levelLight {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+}
+
 .offLevel {
   display: inline-flex;
   align-items: center;

@@ -70,6 +70,20 @@ describe('light left', () => {
   });
 });
 
+describe('light left on a level lit by daylight', () => {
+  it('never warns of no light: the time shows in the neutral tone, and no badge shows with none', () => {
+    expect(lightBadge(supplies(), true)).toBeNull();
+    expect(lightBadge(supplies({ light_burning_rounds: 90 }), true)).toMatchObject({
+      text: '1 turn',
+      tone: 'neutral',
+    });
+    expect(lightBadge(supplies({ light_reserve_usable: true }), true)).toMatchObject({
+      text: '6 hours',
+      tone: 'neutral',
+    });
+  });
+});
+
 describe('food left', () => {
   it('says when no one carries rations', () => {
     expect(foodBadge(supplies(), party)).toEqual({

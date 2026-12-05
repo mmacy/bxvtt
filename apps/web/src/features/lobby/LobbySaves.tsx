@@ -55,9 +55,11 @@ export function LobbySaves() {
     <div className={styles.continue}>
       <p className={styles.note}>
         This table has {saveCount(saves.length)} from earlier games
-        {newest ? `, newest at ${formatGameClock(newest.clock.rounds)}` : ''}. Starting a new game resets
-        characters to their initial sheets. Continue from a save to keep your party's earned experience,
-        treasure, and injuries.
+        {newest
+          ? `, newest at ${formatGameClock(newest.clock.rounds, { startHour: newest.start_hour })}`
+          : ''}
+        . Starting a new game resets characters to their initial sheets. Continue from a save to keep your
+        party's earned experience, treasure, and injuries.
       </p>
       <Button variant="secondary" icon="undo" onClick={() => setOpen(true)}>
         Continue from a save

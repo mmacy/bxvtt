@@ -1,4 +1,4 @@
-import { countedGroups, joinList, nameInSentence } from '@bxvtt/shared/text';
+import { clockStartHour, countedGroups, joinList, nameInSentence } from '@bxvtt/shared/text';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { SaveInfo, SessionInfo } from '@bxvtt/shared/bxapi';
@@ -26,6 +26,7 @@ function toEntry(row: Row): SaveEntry {
     autosave: num(row, 'autosave') === 1,
     mode: str(row, 'mode'),
     clock: json<SaveEntry['clock']>(row, 'clock_json'),
+    start_hour: row.start_hour === null || row.start_hour === undefined ? null : num(row, 'start_hour'),
     adventure_name: str(row, 'adventure_name'),
     created_by: strOrNull(row, 'created_by'),
     created_at: str(row, 'created_at'),
@@ -152,7 +153,7 @@ export class SaveService {
     const seq = num(this.ctx.db.get('SELECT coalesce(max(seq), 0) + 1 AS s FROM saves') ?? { s: 1 }, 's');
     this.ctx.db.run(
       `INSERT INTO saves (id, table_id, session_id, label, autosave, mode, clock_json, adventure_name, created_by,
-       created_at, seq, seats_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       created_at, seq, seats_json, start_hour) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       info.id,
       live.tableId,
       live.sessionId,
@@ -165,6 +166,7 @@ export class SaveService {
       info.created_at,
       seq,
       snapshotSeats(this.ctx.db, live.tableId, live.sessionId),
+      clockStartHour(live.view.hour, live.view.clock_rounds),
     );
     this.ctx.feed.system(live.tableId, userId, 'save_created', {
       save_id: info.id,

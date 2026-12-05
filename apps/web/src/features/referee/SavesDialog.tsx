@@ -238,7 +238,9 @@ function SaveRow({
         )}
         <div className={styles.meta}>
           {mode && <ModeBadge mode={mode} />}
-          <span className={styles.clock}>{formatGameClock(save.clock.rounds)}</span>
+          <span className={styles.clock}>
+            {formatGameClock(save.clock.rounds, { startHour: save.start_hour })}
+          </span>
           <span className={styles.sep} aria-hidden="true">
             ·
           </span>
@@ -509,10 +511,14 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
         description={
           game
             ? `Play continues from this save${
-                restoring ? ` (${formatGameClock(restoring.clock.rounds)})` : ''
+                restoring
+                  ? ` (${formatGameClock(restoring.clock.rounds, { startHour: restoring.start_hour })})`
+                  : ''
               }. Everyone stays in their current character seats, and you can still return to any earlier save.`
             : `Play continues from this save${
-                restoring ? ` (${formatGameClock(restoring.clock.rounds)})` : ''
+                restoring
+                  ? ` (${formatGameClock(restoring.clock.rounds, { startHour: restoring.start_hour })})`
+                  : ''
               } with the saved party rather than the lobby roster. Players keep their saved characters, while the referee controls any character whose player has left.`
         }
         confirmLabel="Restore"

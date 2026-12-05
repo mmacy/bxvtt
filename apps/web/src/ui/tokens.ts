@@ -110,6 +110,8 @@ export const durations = {
   base: 180,
   slow: 280,
   slower: 420,
+  /** The crossfade between day and night, on the town's sky and the map. */
+  daylight: 1000,
   /** Upper bound for a full dice roll animation. */
   diceRoll: 1100,
 } as const;
