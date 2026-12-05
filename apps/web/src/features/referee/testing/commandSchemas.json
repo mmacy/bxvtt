@@ -2452,6 +2452,96 @@
       "type": "object"
     }
   },
+  "grant_valuable": {
+    "command_type": "grant_valuable",
+    "kind": "referee",
+    "allowed_modes": ["battle", "encounter", "exploring", "game_over", "town", "victory"],
+    "summary": "Referee: put a gem or a piece of jewellery straight into a member's pack.",
+    "json_schema": {
+      "description": "Referee: put a gem or a piece of jewellery straight into a member's pack.\n\nUse it for a reward a module writes as a valuable, such as \"the hermit gives the party a pearl worth 100 gp\",\nwhich weighs less than the coins it's worth. The piece arrives as a piece of treasure arrives: a\n`ValuableInstance` with an instance id in the member's valuables, which\ncounts toward encumbrance and a bag of holding as a rolled piece does and sells for `value_gp` in town. The\ncommand charges nothing and takes no time, and it's legal in every mode, `game_over` and `victory` included. It\nawards no experience itself. A piece granted in a dungeon counts toward the treasure the party brings back to\ntown, as granted coins do, because the award is the change in what the party carries.\n\nWith `value_gp` set, the command draws nothing. With `value_gp` left `None`, the session rolls the value on the\nOSE SRD's tables, as treasure generation does: a gem on the d20 Gem Values table (10, 50, 100, 500, or 1,000 gp),\nand jewellery at 3d6 x 100 gp. The roll draws from\n`TREASURE_STREAM`, as a granted magic item's rolls do, after every check\nhas passed.\n\nModes:\n\n`town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`\n\nRejections:\n\n- `session.command.unknown_member` - `character_id` matches no party member.\n\nEvents:\n\n`ItemAcquiredEvent` with `origin` `\"grant\"`, the piece's instance id\nin `item_ids`, its kind in `item_names`, and, when it has a name of its own, that name and its phrase in\n`valuable_names` and `valuable_phrases`.",
+      "properties": {
+        "command_type": {
+          "const": "grant_valuable",
+          "default": "grant_valuable",
+          "description": "The name that identifies the command class in serialized data. Each command class fixes\nit to a distinct snake_case string, like `\"move_party\"` or `\"open_door\"`. In Python,\nconstructing the class sets it, so you don't pass it.\n`parse_command` and the\n`AnyCommand` union use it to rebuild the right class\nfrom a serialized mapping, so a mapping you pass to either one has to include it, like\nthe JSON body of a request. A class's value never changes between releases.",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who or what issued the command on whose behalf: an authored trigger or quest id, or the\nname of one of your game's systems. The engine never reads it, so a command with a\n`source` does exactly what the same command without one does. The session logs and\nreplays it with the command, so the log alone shows why something happened. Leave it\n`None` when there's nothing to record. An empty string fails validation when the command\nis constructed.",
+          "title": "Source"
+        },
+        "character_id": {
+          "description": "The member who receives the piece, by `MemberView.id`. A consequence or a\nreward in an adventure document has a party selector instead, `\"@party\"` for every living member, each of whom\ngets a piece of their own, or `\"@first\"` for the first living member.",
+          "title": "Character Id",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Whether the piece is a gem or jewellery. It picks the table a rolled value comes from and the weight a piece\nwith no `weight_coins` has, and the players see it as the piece's name in `item_names`.",
+          "enum": ["gem", "jewellery"],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "description": "The name the players see, such as `\"Black pearl\"`, at most 200 characters, or empty for a piece named only by its\nkind, as a rolled one is. It works as `ValuableSpec.name` does, and the\nplayer view and the event show it.",
+          "maxLength": 200,
+          "title": "Name",
+          "type": "string"
+        },
+        "phrase": {
+          "default": "",
+          "description": "What to call the piece in the middle of a sentence, such as `\"the hermit's pearl\"`, at most 200 characters, or\nempty for the phrase osrlib makes from `name`. It works as\n`ValuableSpec.phrase` does, and the players see it.",
+          "maxLength": 200,
+          "title": "Phrase",
+          "type": "string"
+        },
+        "value_gp": {
+          "anyOf": [
+            {
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the piece is worth in gold pieces, a whole number from 0 to 1,000,000, or `None`, the default, to roll it on\nthe tables for `kind`. It sells for this much in town. Once the member carries the piece, the players see its\nvalue in the inventory's `valuables`, as they see the value of a piece taken from a cache. The\n`ItemAcquiredEvent` for the grant doesn't include it.",
+          "title": "Value Gp"
+        },
+        "weight_coins": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the piece weighs in coins, a whole number from 0 to 10,000, or `None`, the default, for the weight the\ntreasure encumbrance rows give its kind: 1 coin for a gem and 10 for a piece of jewellery, as for a rolled piece.",
+          "title": "Weight Coins"
+        }
+      },
+      "required": ["character_id", "kind"],
+      "title": "GrantValuable",
+      "type": "object"
+    }
+  },
   "heal_member": {
     "command_type": "heal_member",
     "kind": "referee",
@@ -3443,6 +3533,61 @@
       "type": "object"
     }
   },
+  "set_group_morale": {
+    "command_type": "set_group_morale",
+    "kind": "referee",
+    "allowed_modes": ["battle", "encounter"],
+    "summary": "Referee: set the morale score a monster group checks against, or clear your ruling.",
+    "json_schema": {
+      "description": "Referee: set the morale score a monster group checks against, or clear your ruling.\n\nUse it for a morale question only you can judge: whether wolves still count as a large pack, whether a\nspawned or wandering band has its leader with it, or whether the losing side's courage holds. The OSE SRD's\nMorale page says \"In combat, the referee decides whether monsters or NPCs surrender or run away\", and the\nmonster pages give scores that hold only in a situation, such as a kobold's \"6 (8 with chieftain)\". An author\nstates the situation of a keyed encounter's monsters with\n`KeyedMonster.leader_line` and\n`KeyedEncounter.in_lair`. A group that a\n`SpawnMonsters` adds, a wandering group, and a band of NPC adventurers\nhave no such fields, so this command is how you rule on them.\n\nThe command sets the group's\n`EncounterGroup.morale_ruling`. While it holds, every\nmorale check the group makes uses this score, instead of its template's score and whichever alternate the\nbattle would apply. A spell's morale modifier still applies, as the SRD's adjustments do, except at a score of\n2 or 12. A score of 12 means the group never checks. A score of 2 means the group won't fight, so in a battle it\nruns at once, a ruling made during an encounter sends it running when the battle starts, and the group doesn't\npursue a party that runs, so a ruling made during a chase drops the group from it.\nThe ruling doesn't undo a check already made. A group that has held two checks fights on, because the SRD says\n\"If a monster makes two successful morale checks in an encounter, it will fight until killed\", and a group\nalready running keeps running. A group that splits off this one in a battle, such as its afraid members, keeps\nthe ruling. Set `score` to `None` to clear it, so the group checks at its own score again. The ruling ends with\nthe encounter. The command rolls nothing and spends no time.\n\nModes:\n\n`encounter`, `battle`\n\nRejections:\n\n- `session.command.wrong_mode` or `encounter.none_active` - no encounter is open.\n- `encounter.group.unknown` - `group_id` names no group of the open encounter, or one that has fled.\n\nEvents:\n\nA `GroupMoraleSetEvent` at referee visibility. In a battle, a\nruling of 2 on a group that hasn't fled is followed by its\n`MonsterFledEvent` and\n`MonsterEscapedEvent`. A ruling that ends the battle, because no\ngroup is left to fight, is followed by the events of the battle's end.",
+      "properties": {
+        "command_type": {
+          "const": "set_group_morale",
+          "default": "set_group_morale",
+          "description": "The name that identifies the command class in serialized data. Each command class fixes\nit to a distinct snake_case string, like `\"move_party\"` or `\"open_door\"`. In Python,\nconstructing the class sets it, so you don't pass it.\n`parse_command` and the\n`AnyCommand` union use it to rebuild the right class\nfrom a serialized mapping, so a mapping you pass to either one has to include it, like\nthe JSON body of a request. A class's value never changes between releases.",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who or what issued the command on whose behalf: an authored trigger or quest id, or the\nname of one of your game's systems. The engine never reads it, so a command with a\n`source` does exactly what the same command without one does. The session logs and\nreplays it with the command, so the log alone shows why something happened. Leave it\n`None` when there's nothing to record. An empty string fails validation when the command\nis constructed.",
+          "title": "Source"
+        },
+        "group_id": {
+          "description": "The `EncounterGroup.id` of a group of the open encounter.",
+          "minLength": 1,
+          "title": "Group Id",
+          "type": "string"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "maximum": 12,
+              "minimum": 2,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The morale score the group checks against from now on, from 2 to 12, or `None` to clear your ruling. It has\nno default, so a command that clears a ruling says so.",
+          "title": "Score"
+        }
+      },
+      "required": ["group_id", "score"],
+      "title": "SetGroupMorale",
+      "type": "object"
+    }
+  },
   "set_hidden_state": {
     "command_type": "set_hidden_state",
     "kind": "referee",
@@ -3625,6 +3770,90 @@
       },
       "required": ["character_id", "condition"],
       "title": "SetMemberCondition",
+      "type": "object"
+    }
+  },
+  "set_trap_state": {
+    "command_type": "set_trap_state",
+    "kind": "referee",
+    "allowed_modes": ["battle", "encounter", "exploring", "game_over", "town", "victory"],
+    "summary": "Referee: arm, disarm, or spring a room trap or a treasure trap on any level of any dungeon.",
+    "json_schema": {
+      "description": "Referee: arm, disarm, or spring a room trap or a treasure trap on any level of any dungeon.\n\nUse it to record a ruling the rules can't model: a pressure plate wedged with a spike, a\ntripwire cut from a distance, a trap reset by the dungeon's keepers, or a trap a monster sprang\nbefore the party arrived. Name the trap by the level it's on and by its area, for a room trap,\nor by its cache, for a treasure trap. The trap doesn't have to be near the party. The command\nrolls nothing, spends no time, and resolves no trap effect. This command is legal in every\nmode, `game_over` and `victory` included.\n\nSet `state` to one of these:\n\n- `\"disarmed\"`: the trap never springs. A room trap no longer rolls when the party enters its\n  area or opens one of its doors, and a treasure trap no longer rolls when the party opens its\n  cache. A disarmed treasure trap is in the state a thief's\n  `RemoveTreasureTrap` leaves it in.\n- `\"sprung\"`: the trap has gone off and never springs again. It's in the state a trap that doesn't\n  reset is in after its spring roll succeeds, but no effect resolves and no one is hit. A room trap\n  with `TrapSpec.resets` set stays sprung too, until this\n  command arms it, so a referee can rule that a resetting trap has jammed.\n- `\"armed\"`: the trap is ready to spring again, and it rolls on the next entry, door opening, or\n  `TakeTreasure`.\n\nThe player view shows, for each trap the party knows of, the state the party last learned, from a\nspring, a find, a removal, or a referee ruling it witnessed, and it shows nothing about a trap the\nparty doesn't know of. The party knows of a trap once it has found the trap, seen it spring, or\nremoved it. So a ruling that the party witnesses, the default, on a trap it knows of changes\nwhat the players see at once:\n\n- Disarming or springing it shows `\"removed\"` or `\"sprung\"` in its `trap_state`.\n- Arming it makes the party forget it, so its `trap_state` shows nothing and a found room trap\n  rolls again. The attempts the members spent on it come back: each member's `room_traps`\n  `Search` on the cells the party knows lie at the room trap,\n  which are the area's walked cells, the cells of each edge where the party found the trap from\n  outside or a door sprang it, and their neighbours across an open side or a known door,\n  and each thief's `InspectTreasure` and\n  `RemoveTreasureTrap` on the treasure trap. A thief whose removal failed gets another roll.\n\nA ruling on a trap the party doesn't know of changes nothing the players can see, and no\nattempt comes back, whether or not the party witnesses it. A search or an inspection can't find a\ntrap this command disarmed or sprang, as neither can find a trap that has sprung.\n\nTo change a known trap in secret, such as keepers who reset a pit the party sprang, set `witnessed`\nto `False`. The trap's true state changes, and play resolves from it: a re-armed pit rolls when the\nparty next walks in. Nothing the players see changes. The player view and the refusals of\n`RemoveTreasureTrap` go on answering from what the party last learned, which\n`DungeonState.trap_beliefs` records, no attempt comes\nback, and the party keeps where it found the trap. The party learns the true state when it meets\nthe trap: the trap springs, a member who hasn't tried finds it with a `Search` or an\n`InspectTreasure`, a thief's `RemoveTreasureTrap` reaches it, or a witnessed `SetTrapState` rules on\nit. A pass over the trap that doesn't spring shows the party nothing new, because the spring roll\nis the referee's. Arming a trap the party has found, without the party seeing it, changes nothing, because\nthe trap is armed already and the party still knows where it is. Arming a trap that the party found and then saw\nremoved or sprung, without the party seeing it, makes it a trap the party hasn't found: it springs when the party\ntriggers it, and a member who hasn't tried can find it, as for a trap the party never knew of. When a thief's\n`InspectTreasure` finds it again, the party learns that it was armed again, so the thieves'\n`RemoveTreasureTrap` attempts on it come back.\n\nSetting the state the trap already has changes nothing and emits no event. There are two\nexceptions. `\"armed\"` on an armed trap that the party knows of, one it has found or one that resets\nand has sprung in play, which armed itself again: the party forgets it, the attempts come back,\nand the command emits its event. And a witnessed ruling on a trap whose state changed without the\nparty seeing it: the party learns the trap's true state, an arming gives back the attempts as\nabove, and the command emits its event.\n\nAn adventure document can contain this command as an authored consequence, so a trigger can\nset a trap's state when a flag is set.\n\nModes:\n\n`town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`\n\nRejections:\n\n- `session.command.unknown_location` - `dungeon_id` matches no dungeon, or\n  `level_number` matches no level in it.\n- `session.command.unknown_area` - `area_id` matches no area on that level.\n- `session.command.unknown_feature` - `feature_id` matches no feature on that level.\n- `session.command.no_trap` - the area or the feature has no trap.\n\nEvents:\n\nA `TrapStateSetEvent` at referee visibility when\nthe state changes, and otherwise none.",
+      "properties": {
+        "command_type": {
+          "const": "set_trap_state",
+          "default": "set_trap_state",
+          "description": "The name that identifies the command class in serialized data. Each command class fixes\nit to a distinct snake_case string, like `\"move_party\"` or `\"open_door\"`. In Python,\nconstructing the class sets it, so you don't pass it.\n`parse_command` and the\n`AnyCommand` union use it to rebuild the right class\nfrom a serialized mapping, so a mapping you pass to either one has to include it, like\nthe JSON body of a request. A class's value never changes between releases.",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who or what issued the command on whose behalf: an authored trigger or quest id, or the\nname of one of your game's systems. The engine never reads it, so a command with a\n`source` does exactly what the same command without one does. The session logs and\nreplays it with the command, so the log alone shows why something happened. Leave it\n`None` when there's nothing to record. An empty string fails validation when the command\nis constructed.",
+          "title": "Source"
+        },
+        "dungeon_id": {
+          "description": "Which dungeon the trap is in, by `DungeonSpec.id`. It\ndoesn't have to be the dungeon the party is in.",
+          "title": "Dungeon Id",
+          "type": "string"
+        },
+        "level_number": {
+          "description": "Which level of that dungeon, counting from 1.",
+          "minimum": 1,
+          "title": "Level Number",
+          "type": "integer"
+        },
+        "area_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The `AreaSpec.id` of the area whose room trap to set, or\n`None` to name a treasure trap with `feature_id` instead. Set exactly one of the two.",
+          "title": "Area Id"
+        },
+        "feature_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The `FeatureSpec.id` of the cache whose treasure trap to\nset, as the adventure document writes it, or `None` to name a room trap with `area_id`\ninstead. It's the authored id, not the `feature:` handle that the player view shows.",
+          "title": "Feature Id"
+        },
+        "state": {
+          "description": "The state to put the trap in: `\"armed\"`, `\"disarmed\"`, or `\"sprung\"`. It has no default.",
+          "enum": ["armed", "disarmed", "sprung"],
+          "title": "State",
+          "type": "string"
+        },
+        "witnessed": {
+          "default": true,
+          "description": "Whether the party sees the change. Leave it `True` for a ruling the table watches, such as a party wedging a\npressure plate: the player view shows the trap's new state at once. Set it `False` for a change made out of the\nparty's sight, such as keepers who reset a pit the party sprang: the player view and the refusals go on showing\nwhat the party last learned until the party meets the trap again. It matters only for a trap the party knows of,\nbecause a ruling on a trap the party doesn't know of shows the players nothing either way.",
+          "title": "Witnessed",
+          "type": "boolean"
+        }
+      },
+      "required": ["dungeon_id", "level_number", "state"],
+      "title": "SetTrapState",
       "type": "object"
     }
   },
