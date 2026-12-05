@@ -548,16 +548,17 @@ test.describe('what bxapi 0.11.0 states about items', () => {
     const mazpar = 'character-0001';
     // The referee hands Mazpar scrolls, with the session's dice picking the spells, until she has one whose spell
     // has a reverse and one whose spell hasn't.
-    let reversible: string | null = null;
-    let plain: string | null = null;
+    let reversible = null as string | null;
+    let plain = null as string | null;
     for (let attempt = 0; attempt < 12 && (reversible === null || plain === null); attempt += 1) {
       await send(ruth.client, id, {
         command_type: 'grant_item',
         character_id: mazpar,
         item_id: 'spell_scroll_1',
       });
-      const known = new Set([reversible, plain]);
-      const [fresh] = (await magicItemIds(sam, id, mazpar)).filter((item) => !known.has(item));
+      const known = new Set<string | null>([reversible, plain]);
+      const owned: string[] = await magicItemIds(sam, id, mazpar);
+      const fresh: string | undefined = owned.find((item) => !known.has(item));
       if (fresh === undefined) continue;
       await send(ruth.client, id, { command_type: 'identify_item', character_id: mazpar, item_id: fresh });
       const game = await sam.client.getGame(id);
