@@ -56,7 +56,7 @@ Roll a dungeon when you want to run a dungeon that nobody has prepared. The game
 2. Enter a **Town**. It's required, and it's the town the party sets out from.
 3. Enter a **Name**, or leave it empty. An empty name becomes the rolled setting's name, such as "Temple". When the table already has an adventure with that name, the name adds your town ("Temple near Hollin") and then a number.
 4. To choose more, select **Show more**. **Size** offers **Small**, **Medium**, and **Large**. **Dungeon level** is the level the party enters first. **Setting** is **Random** or one of the SRD's six settings.
-5. Select **Roll and read** to see the dungeon before you add it, or **Add unread** to add it without reading it. Pressing Enter in **Town** or **Name** selects **Roll and read**.
+5. Select **Roll and read** to see the dungeon before you add it, or **Add unread** to add it without reading it. Pressing Enter in **Town**, **Name**, or **Dungeon level** selects **Roll and read**, and the roll uses the level you just typed.
 
 ### Read the stocking and add it
 
@@ -64,7 +64,7 @@ Roll a dungeon when you want to run a dungeon that nobody has prepared. The game
 
 A map of the shown level sits beside the table. It draws the level as the referee's map does in play, with walls, doors, secret doors, and stairs, and it shows no party and no fog. Each room's name appears inside the room when it fits at a readable size, and a room too small for its name shows the name once you zoom in. Pointing at a room shows its name in a tooltip. Zoom with the wheel, a pinch, or **Zoom in** and **Zoom out** in the map's corner, and drag to pan. The map is a keyboard stop named "Map of level 1", with the level's number: the arrow keys pan it, plus and minus zoom it, and zero fits the level to the frame again. The map fits the level when the dialog opens, after **Roll again**, and when you switch levels.
 
-Each room in the table is a button. Choose one to centre the map on the room and outline it, and point at a room on the map to mark its row in the table. On a narrow screen, the map sits above the table and stays in view while the rooms scroll under it. On a phone, **Map** and **Rooms** are two tabs. The step opens on **Rooms**, choosing a room switches to **Map** with the room outlined, and going back to **Rooms** returns to the same place in the list. If the dungeon's document has no map the dialog can draw, the step shows the table alone.
+Each room in the table is a button. Choose one to centre the map on the room and outline it, and point at a room on the map to mark its row in the table. On a narrow screen, the map sits above the table and stays in view while the rooms scroll under it. On a phone, **Map** and **Rooms** are two tabs. The step opens on **Rooms**, choosing a room switches to **Map**, outlines the room, and moves focus to the map so the arrow keys pan around it, and changing level keeps the tab you are on, and going back to **Rooms** returns to the same place in the list. If the dungeon's document has no map the dialog can draw, the step shows the table alone.
 
 Four buttons end the step:
 

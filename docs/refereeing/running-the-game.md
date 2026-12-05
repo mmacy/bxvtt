@@ -67,7 +67,7 @@ The scene panel always shows what the players see, even with the **Referee lens*
 
 In a dungeon rolled with **Roll a dungeon**, the game states what the dice put in each room. With the **Referee lens** on, **Key** and **Now** show it as badges:
 
-- **Special:** A room that the dice left for you to design. **Now** adds "You describe this room." when the party is in it.
+- **Special:** A room that the dice left for you to design. Its badge has its own colour here, in **Key**, and in the stocking table of the **Roll a dungeon** dialog. **Now** adds "You describe this room." when the party is in it.
 - **Lair:** The level's lair.
 - **Hidden:** A room whose only way in is a secret door.
 
@@ -110,7 +110,7 @@ The field sends your expression as you type it, and the game decides whether it 
 
 ### Rule on a monster group's morale
 
-A monster group's heading in the monster roster has a **Morale** button. The roster is under **Monsters and referee tools** on the encounter panel and the battle board. **Morale** opens a small form where you enter a score from 2 to 12 and select **Set morale**, so the group checks that score in place of its own. While a ruling stands, the heading shows a **Morale** badge with the score, and the form offers **Clear ruling**. A group that has escaped has no **Morale** button. The players never see your ruling. Your feed line reads "The referee sets the goblins' morale to 9." or "The referee clears the ruling on the goblins' morale."
+A monster group's heading in the monster roster has a **Morale** button. The roster is under **Monsters and referee tools** on the encounter panel and the battle board. **Morale** opens a small form where you enter a score from 2 to 12 and select **Set morale** (or press Enter in the field), so the group checks that score in place of its own. While a ruling stands, the heading shows a **Morale** badge with the score, and the form offers **Clear ruling**. A group that has escaped has no **Morale** button. The players never see your ruling. Your feed line reads "The referee sets the goblins' morale to 9." or "The referee clears the ruling on the goblins' morale."
 
 ## Clear a room, reveal a hidden thing, and free a door
 

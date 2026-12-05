@@ -41,8 +41,9 @@ Each level has a kind of light, and the adventure's clock decides whether it is 
 
 On a level that daylight lights:
 
-- **The map:** Every square the party has explored shows at full brightness, with no darkness around the party and no ring around its light. At dusk the map darkens over about a second to what the party's light shows, or to darkness when nothing burns. If your system is set to reduce motion, it changes at once.
+- **The map:** Every square the party has explored shows at full brightness, with no darkness around the party and no ring around its light. At dusk the map darkens over about a second to what the party's light shows, or to darkness when nothing burns, and at dawn the darkness fades out again. If your system is set to reduce motion, it changes at once.
 - **The warnings:** The **No light** badge, the map's light status, and the party panel's light badge don't warn that the party has no light. A light that burns still shows its time left.
+- **A battle that crosses dusk or dawn:** The map, the light status, and the clock change when your playback of the round reaches that moment, not before.
 - **The feed:** On an open-sky level, the feed says "Dawn breaks, and the party can see by daylight." and "Dusk falls, and the daylight fades." when the clock reaches those hours. On any other level, you learn the time from the clock.
 
 The Toll at Crookback Bridge uses open sky and darkness. See [Included and custom adventures](../adventures/included-adventures.md#the-toll-at-crookback-bridge).
