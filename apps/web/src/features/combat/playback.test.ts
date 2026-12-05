@@ -1263,6 +1263,25 @@ describe('a group that comes into sight or goes out of it (osrlib 2.19.0)', () =
   });
 });
 
+describe("a referee's condition event about a group nobody sees (osrlib 2.19.0)", () => {
+  it('counts nothing on the board or in the round chips, because the view the board starts from shows none', () => {
+    const { encounter, party } = battle();
+    if (!encounter) throw new Error('No encounter.');
+    const groups = encounter.groups.map((g) => ({ ...g, seen_by: [], condition_counts: {} }));
+    const start = trackFromView({ ...encounter, groups }, party);
+    const asleep = p({
+      event_type: 'condition_gained',
+      code: 'effects.condition.gained',
+      target_id: 'monster-0001',
+      condition: 'asleep',
+      visibility: 'referee',
+    });
+    const lookup = () => 'group-0001';
+    expect(applyEvent(start, asleep, lookup).groups['group-0001']?.conditions).toEqual({});
+    expect(digestRound([asleep], lookup).conditions).toEqual([]);
+  });
+});
+
 describe('a group count the events state (#135)', () => {
   it("shows the count a group's move states", () => {
     const { encounter, party } = battle();
