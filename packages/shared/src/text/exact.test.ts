@@ -283,11 +283,11 @@ describe('rejections', () => {
 
   it('names who holds the party in a web when it refuses to flee', () => {
     expect(rej('encounter.evade.cannot_move', { character: 'character-0003' })).toBe(
-      "Wren is held fast and can't move.",
+      "Wren is held and can't move.",
     );
-    // osrlib 2.13.0 sends the reason with the member who is held fast.
+    // osrlib 2.13.0 sends the reason with the member who is held.
     expect(rej('encounter.evade.cannot_move', { character: 'character-0003', reason: 'entangled' })).toBe(
-      "Wren is held fast and can't move.",
+      "Wren is held and can't move.",
     );
     expect(rej('encounter.evade.cannot_move', { reason: 'overloaded' })).toBe(
       'A party member is carrying too much to run.',

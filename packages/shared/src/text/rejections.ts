@@ -23,7 +23,7 @@ export type Rejection = components['schemas']['Rejection'];
 export const REJECTION_TEMPLATES: Record<string, Template> = {
   // Battle declarations ----------------------------------------------------------------------------------------
   'battle.declaration.ammunition_not_attack': 'Only a shot uses ammunition.',
-  'battle.declaration.ammunition_not_carried': "{character|member} isn't carrying {item|item}.",
+  'battle.declaration.ammunition_not_carried': "{character|member} isn't carrying {item|itemplural}.",
   'battle.declaration.area_around_caster': [
     { when: ['character'], text: '{character|member} can centre this spell only on themself.' },
     { text: 'This spell can be centred only on its caster.' },
@@ -79,7 +79,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'battle.declaration.missing_spell': 'Choose a spell and a spell mode for {character|member}.',
   'battle.declaration.move_not_combinable': "{character|member} can't combine movement with that action.",
   'battle.declaration.no_ammunition': [
-    { when: ['weapon'], text: '{character|member} has nothing to shoot from {weapon|item}.' },
+    { when: ['weapon'], text: '{character|member} has nothing to shoot from the {weapon|itemnoun}.' },
     { text: '{character|member} has nothing to shoot.' },
   ],
   'battle.declaration.no_mirror': "{character|member} isn't carrying a mirror.",
@@ -168,10 +168,10 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'battle.none_active': "The party isn't in a battle.",
 
   // Attacks ----------------------------------------------------------------------------------------------------
-  'combat.attack.ammunition_spent': '{attacker|entity} has no {item|item} left.',
+  'combat.attack.ammunition_spent': '{attacker|entity} has no {item|itemplural} left.',
   'combat.attack.attacker_blind': "{attacker|entity} is blind and can't attack.",
   'combat.attack.attacker_incapacitated': "{attacker|entity} can't attack while {condition|condition}.",
-  'combat.attack.no_launcher': '{attacker|entity} has no weapon that shoots {item|item}.',
+  'combat.attack.no_launcher': '{attacker|entity} has no weapon that shoots {item|itemplural}.',
   'combat.attack.out_of_range': [
     {
       when: ['attacker', 'distance_feet'],
@@ -208,7 +208,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
       text: 'The target is too far away to attack in melee.',
     },
   ],
-  'combat.attack.wrong_ammunition': "{weapon|itemcap} can't shoot that.",
+  'combat.attack.wrong_ammunition': "The {weapon|itemnoun} can't shoot that.",
   'combat.attack.reload': '{attacker|entity} fired last round and must reload this round.',
   'combat.breath.exhausted': '{monster|entity} has used its breath weapon as often as it can today.',
   'combat.breath.no_breath_weapon': '{monster|entity} has no breath weapon.',
@@ -289,7 +289,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
       is: { reason: 'overloaded' },
       text: '{character|member} is carrying too much to run.',
     },
-    { when: ['character'], text: "{character|member} is held fast and can't move." },
+    { when: ['character'], text: "{character|member} is held and can't move." },
     { is: { reason: 'overloaded' }, text: 'A party member is carrying too much to run.' },
     { text: "The party can't flee right now." },
   ],
@@ -381,7 +381,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { is: { reason: 'overloaded' }, text: 'A party member is carrying too much to move.' },
     { is: { reason: 'confused' }, text: 'Everyone in the party is confused.' },
     { is: { reason: 'no_living_member' }, text: 'No one in the party is alive.' },
-    { when: ['character'], text: "{character|member} is held fast and can't move." },
+    { when: ['character'], text: "{character|member} is held and can't move." },
     { text: "The party can't move." },
   ],
   'exploration.party.bad_order':
@@ -412,8 +412,8 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { text: "{character|member} isn't asleep." },
   ],
   'exploration.wake.not_enchanted': [
-    { when: ['target'], text: 'Nothing wakes {target|member} from this sleep.' },
-    { text: 'Nothing wakes {character|member} from this sleep.' },
+    { when: ['target'], text: "Shaking won't wake {target|member}." },
+    { text: "Shaking won't wake {character|member}." },
   ],
   'exploration.wake.target_petrified': [
     { when: ['target'], text: '{target|member} is turned to stone.' },
@@ -424,7 +424,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'items.coins.insufficient': "{character|member} doesn't have enough {coin|coin}.",
   'items.coins.insufficient_value':
     '{character|possessive} coins are worth less than {value_cp|count:copper piece}.',
-  'items.curse.stuck': "{item|itemcap} is cursed and won't come away.",
+  'items.curse.stuck': 'Until the curse is lifted, no one can remove the {item|itemnoun}.',
   'items.device.inert': '{item|itemcap} has no charges left.',
   'items.equip.armour_forbidden': "{class|classcap} can't wear armour.",
   'items.equip.armour_not_allowed': "{class|classcap} can't wear {item|item}.",

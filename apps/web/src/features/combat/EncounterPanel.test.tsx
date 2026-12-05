@@ -700,7 +700,7 @@ describe('fleeing', () => {
       const door = within(menu).getByRole('group', { name: 'Through the north door' });
       expect(within(menu).queryByRole('group', { name: 'Through the east door' })).toBeNull();
       expect(within(door).getAllByRole('option')).toHaveLength(2);
-      await user.click(within(door).getByRole('option', { name: 'Slam it shut' }));
+      await user.click(within(door).getByRole('option', { name: 'Close it' }));
       expect(api.sendCommand).toHaveBeenCalledWith(
         expect.any(String),
         { command_type: 'evade', drop: 'none', through: 'north' },
@@ -756,7 +756,7 @@ describe('fleeing', () => {
       expect(option).not.toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('names the member who is carrying too much, or held fast, in the flee menu', async () => {
+  it('names the member who is carrying too much, or held, in the flee menu', async () => {
     const api = createFakeApi();
     stubRules(api);
     // osrlib 2.14.0 names the member with either reason.
@@ -776,7 +776,7 @@ describe('fleeing', () => {
       'Wren is carrying too much to run.',
     );
     expect(within(menu).getByRole('option', { name: /Drop food/ })).toHaveTextContent(
-      "Brenna is held fast and can't move.",
+      "Brenna is held and can't move.",
     );
   });
 });

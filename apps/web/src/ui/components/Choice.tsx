@@ -27,6 +27,11 @@ export interface CheckboxProps {
   readOnly?: boolean;
   id?: string;
   className?: string;
+  /**
+   * The accessible name, when the visible label repeats beside other checkboxes and needs what tells them apart, as
+   * in "The party sees it: Room trap". Start it with the visible label.
+   */
+  'aria-label'?: string;
 }
 
 /** A checkbox with its label. Supports an indeterminate state for "some selected". */
@@ -40,6 +45,7 @@ export function Checkbox({
   readOnly = false,
   id,
   className,
+  'aria-label': ariaLabel,
 }: CheckboxProps) {
   const autoId = useId();
   const controlId = id ?? autoId;
@@ -55,6 +61,7 @@ export function Checkbox({
         disabled={disabled}
         aria-readonly={readOnly || undefined}
         aria-describedby={descriptionId}
+        aria-label={ariaLabel}
       >
         <CheckboxPrimitive.Indicator className={styles.checkIndicator}>
           <Icon name={checked === 'indeterminate' ? 'minus' : 'check'} size={14} strokeWidth={2.5} />

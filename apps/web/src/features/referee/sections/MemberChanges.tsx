@@ -16,7 +16,15 @@ import {
   useCommandSpecs,
   type FieldSpecs,
 } from '../schema/useFieldSpecs';
-import { AmountModeSwitch, DICE_PLACEHOLDERS, DiceField, EMPTY_DICE, type AmountMode } from './DiceAmounts';
+import {
+  AmountModeSwitch,
+  DICE_PLACEHOLDERS,
+  DICE_REFUSED,
+  DiceField,
+  diceRefused,
+  EMPTY_DICE,
+  type AmountMode,
+} from './DiceAmounts';
 import { LabelledChoice, ModeSwitch } from './formParts';
 import { useCommandReason } from '../useCommandReason';
 import styles from './sections.module.css';
@@ -73,6 +81,8 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { run, busy, outcome, clear } = useRefereeCommand();
+  const refused = amountMode === 'roll' && diceRefused(outcome, 'amount_dice');
+  const diceError = errors.amount ?? (refused ? DICE_REFUSED : undefined);
   const damageLimits = integerLimits(damageFields?.get('amount'));
   const healLimits = integerLimits(healFields?.get('amount'));
   const damageReason = useCommandReason('damage_member');
@@ -147,7 +157,14 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
           { value: 'heal', label: 'Heal' },
         ]}
       />
-      <AmountModeSwitch value={amountMode} onChange={setAmountMode} />
+      <AmountModeSwitch
+        value={amountMode}
+        onChange={(next) => {
+          // The last outcome belonged to the other amount, so a hidden refusal doesn't come back as an alert.
+          setAmountMode(next);
+          clear();
+        }}
+      />
       {mode === 'damage' ? (
         <>
           {amountMode === 'roll' ? (
@@ -155,7 +172,8 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
               value={damageDice}
               onChange={setDamageDice}
               placeholder={DICE_PLACEHOLDERS.hitPoints}
-              error={errors.amount}
+              error={diceError}
+              announce={errors.amount === undefined && refused}
             />
           ) : (
             <Field label="Damage" error={errors.amount}>
@@ -207,7 +225,8 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
               value={healDice}
               onChange={setHealDice}
               placeholder={DICE_PLACEHOLDERS.hitPoints}
-              error={errors.amount}
+              error={diceError}
+              announce={errors.amount === undefined && refused}
             />
           ) : (
             <Field label="Hit points" error={errors.amount}>
@@ -243,7 +262,7 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
           </div>
         </>
       )}
-      <CommandOutcome outcome={outcome} onDismiss={clear} />
+      <CommandOutcome outcome={refused ? null : outcome} onDismiss={clear} />
     </div>
   );
 }

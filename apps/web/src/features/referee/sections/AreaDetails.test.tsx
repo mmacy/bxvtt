@@ -104,7 +104,7 @@ describe('the referee’s control for a trap’s state', () => {
       }),
     );
     const { user } = renderArea('scriptorium', { api });
-    const control = screen.getByRole('radiogroup', { name: 'Room trap state' });
+    const control = screen.getByRole('radiogroup', { name: 'Trap state: Room trap' });
     expect(within(control).getByRole('radio', { name: 'Armed' })).toBeChecked();
     await user.click(within(control).getByRole('radio', { name: 'Disarmed' }));
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
@@ -127,7 +127,8 @@ describe('the referee’s control for a trap’s state', () => {
     const api = refereeApi();
     api.sendCommand.mockResolvedValue(commandResult(fixtureSnapshot('exploring', 'referee')));
     const { user } = renderArea('wardens_cell', { api });
-    const control = screen.getByRole('radiogroup', { name: 'Treasure trap state' });
+    const control = screen.getByRole('radiogroup', { name: 'Trap state: Treasure trap' });
+    expect(screen.getByRole('checkbox', { name: 'The party sees it: Treasure trap' })).toBeChecked();
     await user.click(within(control).getByRole('radio', { name: 'Sprung' }));
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
     expect(api.sendCommand).toHaveBeenCalledWith(
@@ -159,17 +160,17 @@ describe('the referee’s control for a trap’s state', () => {
 
   it('reads the engine’s record, and warns that arming makes the party forget a trap they know', () => {
     renderArea('scriptorium', { traps: { found: [scriptorium], removed: [scriptorium] } });
-    const control = screen.getByRole('radiogroup', { name: 'Room trap state' });
+    const control = screen.getByRole('radiogroup', { name: 'Trap state: Room trap' });
     expect(within(control).getByRole('radio', { name: 'Disarmed' })).toBeChecked();
     expect(
-      within(screen.getByRole('radiogroup', { name: 'Room trap state' })).getAllByRole('radio'),
+      within(screen.getByRole('radiogroup', { name: 'Trap state: Room trap' })).getAllByRole('radio'),
     ).toHaveLength(3);
     expect(screen.getByText('Arming it again makes the party forget they found it.')).toBeInTheDocument();
   });
 
   it('says Not found and skips the warning for a trap the party never met', () => {
     renderArea('scriptorium', { traps: { removed: [scriptorium], unnoticed: [scriptorium] } });
-    const control = screen.getByRole('radiogroup', { name: 'Room trap state' });
+    const control = screen.getByRole('radiogroup', { name: 'Trap state: Room trap' });
     expect(within(control).getByRole('radio', { name: 'Disarmed' })).toBeChecked();
     expect(screen.getByText('Not found')).toBeInTheDocument();
     expect(screen.queryByText(/forget they found it/)).toBeNull();
@@ -179,7 +180,7 @@ describe('the referee’s control for a trap’s state', () => {
     const api = refereeApi();
     api.sendCommand.mockResolvedValue(commandResult(fixtureSnapshot('exploring', 'referee')));
     const { user } = renderArea('scriptorium', { api, traps: { found: [scriptorium] } });
-    const sees = screen.getByRole('checkbox', { name: 'The party sees it' });
+    const sees = screen.getByRole('checkbox', { name: 'The party sees it: Room trap' });
     expect(sees).toBeChecked();
     await user.click(sees);
     await user.click(screen.getByRole('radio', { name: 'Disarmed' }));
@@ -189,7 +190,9 @@ describe('the referee’s control for a trap’s state', () => {
       expect.objectContaining({ command_type: 'set_trap_state', state: 'disarmed', witnessed: false }),
       expect.any(Number),
     );
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'The party sees it' })).toBeChecked());
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: 'The party sees it: Room trap' })).toBeChecked(),
+    );
   });
 
   it('says what the party last saw while it differs from the trap, and says nothing otherwise', () => {
@@ -206,9 +209,9 @@ describe('the referee’s control for a trap’s state', () => {
   it('hides the warning while the party sees it is cleared, and shows it again when it is checked', async () => {
     const { user } = renderArea('scriptorium', { traps: { found: [scriptorium], removed: [scriptorium] } });
     expect(screen.getByText(/forget they found it/)).toBeInTheDocument();
-    await user.click(screen.getByRole('checkbox', { name: 'The party sees it' }));
+    await user.click(screen.getByRole('checkbox', { name: 'The party sees it: Room trap' }));
     expect(screen.queryByText(/forget they found it/)).toBeNull();
-    await user.click(screen.getByRole('checkbox', { name: 'The party sees it' }));
+    await user.click(screen.getByRole('checkbox', { name: 'The party sees it: Room trap' }));
     expect(screen.getByText(/forget they found it/)).toBeInTheDocument();
   });
 
@@ -246,14 +249,14 @@ describe('the example trap of a rolled trap room', () => {
   it('shows no line for a trap room without an example', async () => {
     const { api } = renderArea('scriptorium', { stocking: stockingWith(scriptoriumRoom(null)) });
     await waitFor(() => expect(api.getGameStocking).toHaveBeenCalled());
-    await screen.findByRole('radiogroup', { name: 'Room trap state' });
+    await screen.findByRole('radiogroup', { name: 'Trap state: Room trap' });
     expect(screen.queryByText(/Example trap/)).toBeNull();
   });
 
   it('shows no line when the game has no stocking', async () => {
     const { api } = renderArea('scriptorium', { stocking: null });
     await waitFor(() => expect(api.getGameStocking).toHaveBeenCalled());
-    await screen.findByRole('radiogroup', { name: 'Room trap state' });
+    await screen.findByRole('radiogroup', { name: 'Trap state: Room trap' });
     expect(screen.queryByText(/Example trap/)).toBeNull();
   });
 });

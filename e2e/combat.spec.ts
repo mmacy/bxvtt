@@ -2282,7 +2282,7 @@ test.describe('ammunition and waking in the composer (bxapi 0.11.0, spec B)', ()
       const again = await openTab(sam.page, 'Tinks', 'Attack');
       await expect(again.getByText('Sling stones, 0', { exact: true })).toBeVisible();
       const tile = again.getByRole('button', { name: /: the goblins/ }).first();
-      await expect(tile).toHaveAccessibleDescription('Tinks has nothing to shoot from a sling.');
+      await expect(tile).toHaveAccessibleDescription('Tinks has nothing to shoot from the sling.');
       await expect(tile).toHaveAttribute('aria-disabled', 'true');
       await shot.page().screenshot({ path: `${SCREENS_DIR}/combat-ammunition-empty-${size.width}.png` });
     });
@@ -2353,7 +2353,7 @@ test.describe('ammunition and waking in the composer (bxapi 0.11.0, spec B)', ()
     });
     await tabs.getByRole('radio', { name: 'Wake' }).click();
     const tile = composer.getByRole('button', { name: 'Wake Flarg' });
-    await expect(tile).toHaveAccessibleDescription('Nothing wakes Flarg from this sleep.');
+    await expect(tile).toHaveAccessibleDescription("Shaking won't wake Flarg.");
     await expect(tile).toHaveAttribute('aria-disabled', 'true');
     // The tile states no distance: two members of one rank would read 0'.
     await expect(tile).not.toContainText(/\d+'/);

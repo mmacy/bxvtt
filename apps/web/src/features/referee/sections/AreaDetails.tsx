@@ -108,6 +108,7 @@ function TrapBlock({
   const state = trapState(record, trapRef);
   const badge = TRAP_BADGE[status];
   const { run, busy, outcome, clear } = useRefereeCommand();
+  // The trap's name in the state control and the checkbox, so both name the same trap.
   const kind = 'area_id' in target ? 'Room trap' : 'Treasure trap';
   // The SRD's example for a rolled trap room, which only the referee's stocking holds.
   const example =
@@ -132,7 +133,7 @@ function TrapBlock({
       {example && <p className={styles.secondaryLine}>Example trap: {example.name}</p>}
       <SegmentedControl
         size={phone ? 'md' : 'sm'}
-        aria-label={`${kind} state`}
+        aria-label={`Trap state: ${kind}`}
         value={state}
         busy={busy}
         onValueChange={(next) =>
@@ -149,7 +150,12 @@ function TrapBlock({
         }
         options={TRAP_STATES}
       />
-      <Checkbox label="The party sees it" checked={witnessed} onCheckedChange={setWitnessed} />
+      <Checkbox
+        label="The party sees it"
+        aria-label={`The party sees it: ${kind}`}
+        checked={witnessed}
+        onCheckedChange={setWitnessed}
+      />
       {stale && <p className={styles.secondaryLine}>The party last saw it {believed}.</p>}
       {witnessed && status !== 'hidden' && state !== 'armed' && (
         <p className={styles.secondaryLine}>Arming it again makes the party forget they found it.</p>
@@ -498,9 +504,7 @@ export function AreaDetails({
             <StockingBadges room={stocked} />
           </div>
         )}
-      {stocked?.contents === 'special' && (
-        <p className={styles.secondaryLine}>This room is yours to describe.</p>
-      )}
+      {stocked?.contents === 'special' && <p className={styles.secondaryLine}>You describe this room.</p>}
       {!hideDescription && area.description.trim() !== '' && (
         <p className={styles.description}>{area.description}</p>
       )}

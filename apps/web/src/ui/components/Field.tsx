@@ -26,6 +26,11 @@ export interface FieldProps {
   hint?: ReactNode;
   /** Error text. When set, the control is marked invalid and the hint is replaced. */
   error?: ReactNode;
+  /**
+   * Announces the error once when it appears, with `role="alert"`. Use it for an error that comes back from a send
+   * while focus stays on the button, such as the game refusing what the field holds.
+   */
+  announceError?: boolean;
   required?: boolean;
   disabled?: boolean;
   /** Hides the label visually but keeps it for assistive technology. */
@@ -46,6 +51,7 @@ export function Field({
   label,
   hint,
   error,
+  announceError = false,
   required = false,
   disabled = false,
   hideLabel = false,
@@ -78,7 +84,7 @@ export function Field({
         </div>
         {children}
         {error ? (
-          <p id={errorId} className={styles.error}>
+          <p id={errorId} className={styles.error} role={announceError ? 'alert' : undefined}>
             <Icon name="error" size={14} />
             <span>{error}</span>
           </p>
