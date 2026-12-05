@@ -700,7 +700,7 @@ describe('fleeing', () => {
       const door = within(menu).getByRole('group', { name: 'Through the north door' });
       expect(within(menu).queryByRole('group', { name: 'Through the east door' })).toBeNull();
       expect(within(door).getAllByRole('option')).toHaveLength(2);
-      await user.click(within(door).getByRole('option', { name: 'Slam it shut' }));
+      await user.click(within(door).getByRole('option', { name: 'Close it' }));
       expect(api.sendCommand).toHaveBeenCalledWith(
         expect.any(String),
         { command_type: 'evade', drop: 'none', through: 'north' },

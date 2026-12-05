@@ -496,13 +496,14 @@ describe('save notices', () => {
 });
 
 describe('adventure notices', () => {
-  it('says a rolled dungeon was rolled, and an upload or an older notice was uploaded', () => {
+  it('says a referee rolls a rolled dungeon, and an upload or an older notice was uploaded', () => {
     const nameOf = () => 'Ruth';
     const added = (params: SystemEntry['params']) =>
       systemSentence(system('adventure_uploaded', { adventure_id: 'adv_1', ...params }), nameOf, ctx);
     expect(added({ name: 'The Sealed Halls', source: 'rolled' })).toBe(
-      'Ruth rolled the dungeon The Sealed Halls.',
+      'Ruth rolls a dungeon, The Sealed Halls.',
     );
+    expect(added({ source: 'rolled' })).toBe('Ruth rolls a dungeon.');
     expect(added({ name: 'The Drowned Bell' })).toBe('Ruth uploaded the adventure The Drowned Bell.');
   });
 });

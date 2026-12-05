@@ -3185,7 +3185,7 @@ export function describeEvents(
         // The party shuts a door behind it as it flees (spec F-20).
         lines.push({
           ...describeEvent(event, learned, messageOption(index)),
-          text: `The party slams the door to the ${side} behind it.`,
+          text: `The party closes the door to the ${side} behind it.`,
         });
         continue;
       }

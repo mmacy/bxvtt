@@ -156,7 +156,7 @@ describe('osrlib 2.19.0 to 2.21.0 feed lines', () => {
         { ...door, code: 'exploration.door.closed' },
         { event_type: 'evasion', code: 'encounter.evade.succeeded' },
       ])[0],
-    ).toBe('The party slams the door to the north behind it.');
+    ).toBe('The party closes the door to the north behind it.');
     expect(
       lines([
         {

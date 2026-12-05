@@ -541,7 +541,7 @@ function FleeList({
               <SectionLabel level="none">{heading}</SectionLabel>
             </div>
             <ul role="group" aria-label={heading} className={fleeStyles.doorRows}>
-              <ListItem value={`shut:${direction}`} title="Slam it shut" />
+              <ListItem value={`shut:${direction}`} title="Close it" />
               <ListItem value={`wedge:${direction}`} title="Wedge it shut" />
               {casters.flatMap(({ member, spells }) =>
                 spells.map((spellId) => (

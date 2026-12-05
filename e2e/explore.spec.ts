@@ -1227,7 +1227,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
         /^Run/,
         /^Scatter coins/,
         /^Drop food/,
-        'Slam it shut',
+        'Close it',
         'Wedge it shut',
         'Hold Portal (Mazpar)',
       ]);
@@ -1298,7 +1298,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
     const door = table.sam.page
       .getByRole('dialog', { name: 'Flee' })
       .getByRole('group', { name: 'Through the north door' });
-    await expect(door.getByRole('option')).toHaveText(['Slam it shut', 'Wedge it shut']);
+    await expect(door.getByRole('option')).toHaveText(['Close it', 'Wedge it shut']);
     // Waiting for the catalog to answer for Mazpar's spell would show a row if there were going to be one.
     await table.sam.page.waitForTimeout(1000);
     await expect(door.getByRole('option')).toHaveCount(2);
