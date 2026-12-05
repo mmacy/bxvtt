@@ -20,7 +20,7 @@ import {
   useBattleQuickActions,
   useRepeatLastRound,
 } from './BattleBoard';
-import { fleeReasons, noWayToFlee } from './EncounterPanel';
+import { engageReason, fleeReasons, noWayToFlee } from './EncounterPanel';
 import { blockedNote, blockedReason, blockingMembers, ROUND_REFUSED_REASON } from './model';
 import { useCombatPeople } from './people';
 import { useCombatUi } from './state';
@@ -154,8 +154,10 @@ function EncounterActions() {
   const flee = () => {
     if (allowed('evade') && !cannotFlee) requestFleeMenu();
   };
+  // A fight bxapi would refuse is unavailable with bxapi's reason, as Flee is.
+  const fightReason = reason('engage_battle') ?? (encounter ? engageReason(encounter, ctx) : null);
   const fight = () => {
-    if (allowed('engage_battle')) commands.fight();
+    if (allowed('engage_battle') && fightReason === null) commands.fight();
   };
   const group = 'Encounter';
   useShortcut({
@@ -189,8 +191,8 @@ function EncounterActions() {
     icon: 'battle',
     shortcut: 'f',
     run: fight,
-    disabled: !allowed('engage_battle'),
-    disabledReason: reason('engage_battle'),
+    disabled: !allowed('engage_battle') || fightReason !== null,
+    disabledReason: fightReason,
   });
   useAction({
     id: 'combat.wait',
@@ -253,8 +255,8 @@ function EncounterActions() {
         icon="battle"
         primary
         onClick={fight}
-        disabled={!allowed('engage_battle')}
-        reason={reason('engage_battle')}
+        disabled={!allowed('engage_battle') || fightReason !== null}
+        reason={fightReason}
         loading={commands.pendingType === 'engage_battle'}
       />
     </>

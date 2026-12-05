@@ -1,7 +1,8 @@
 import { Fragment } from 'react';
 
-import { formatDice, itemTypeLabel } from '@bxvtt/shared/text';
-import { IconButton, Popover, Skeleton } from '@/ui';
+import { formatDice, itemName, itemTypeLabel, joinList } from '@bxvtt/shared/text';
+import { useTextContext } from '@/app';
+import { Badge, IconButton, Popover, Skeleton } from '@/ui';
 import type { InventoryEntry } from './model';
 import styles from './sheet.module.css';
 import { useMagicItemDetail } from './catalogs';
@@ -78,6 +79,17 @@ function MagicDetail({ catalogId }: { catalogId: string }) {
   );
 }
 
+/** The weapons that shoot an ammunition stack, as the view names them. Nothing for any other item. */
+function FiredBy({ entry }: { entry: InventoryEntry }) {
+  const ctx = useTextContext();
+  if (entry.firedBy.length === 0) return null;
+  const weapons = joinList(
+    entry.firedBy.map((id) => itemName(id, ctx)),
+    'or',
+  );
+  return <p className={styles.detailProse}>Shot from {weapons}.</p>;
+}
+
 /** What an inventory entry is, from the view's template or the rules catalog. */
 export function ItemDetailBody({ entry }: { entry: InventoryEntry }) {
   if (entry.kind === 'valuable') {
@@ -102,10 +114,9 @@ export function ItemDetailBody({ entry }: { entry: InventoryEntry }) {
         {entry.identified && entry.catalogId ? (
           <MagicDetail catalogId={entry.catalogId} />
         ) : (
-          <p className={styles.detailProse}>
-            This item hasn&apos;t been identified yet. Use it or consult a sage to learn what it does.
-          </p>
+          <Badge tone="neutral">Unidentified</Badge>
         )}
+        <FiredBy entry={entry} />
       </div>
     );
   }
@@ -124,6 +135,7 @@ export function ItemDetailBody({ entry }: { entry: InventoryEntry }) {
           ))}
         </dl>
       )}
+      <FiredBy entry={entry} />
     </div>
   );
 }

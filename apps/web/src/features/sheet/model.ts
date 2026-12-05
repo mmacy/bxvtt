@@ -53,6 +53,8 @@ export interface InventoryEntry {
   cursed: boolean;
   /** Whether the curse holds the bearer now, so the member can't put the item down or away (`stuck`). */
   stuck: boolean;
+  /** The catalog IDs of the weapons that shoot an ammunition stack, from the view's `fired_by`. Empty otherwise. */
+  firedBy: string[];
   /** Weapon qualities, such as `melee` or `missile`, when the view gives them. */
   qualities: string[];
   /** A gem's or jewel's value in gold pieces. */
@@ -133,6 +135,10 @@ function str(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
+}
+
 function readPurse(value: unknown): Purse {
   const purse = isRecord(value) ? value : {};
   return { pp: num(purse.pp), gp: num(purse.gp), ep: num(purse.ep), sp: num(purse.sp), cp: num(purse.cp) };
@@ -193,8 +199,10 @@ export function readEntry(
       catalogId: identified ? templateId : null,
       template: null,
       identified,
-      cursed: value.cursed === true || value.cursed_revealed === true,
-      stuck: value.stuck === true,
+      cursed: value.cursed === true,
+      // A view from before osrlib 2.19.0 has no `stuck`, and its `cursed` meant a curse the party had revealed.
+      stuck: typeof value.stuck === 'boolean' ? value.stuck : value.cursed === true,
+      firedBy: strings(value.fired_by),
       qualities: qualitiesOf(value, null),
       valueGp: null,
       spells: Array.isArray(value.spells)
@@ -221,6 +229,7 @@ export function readEntry(
       identified: true,
       cursed: false,
       stuck: false,
+      firedBy: [],
       qualities: [],
       valueGp: typeof value.value_gp === 'number' ? value.value_gp : null,
       spells: null,
@@ -244,6 +253,7 @@ export function readEntry(
     identified: true,
     cursed: false,
     stuck: false,
+    firedBy: strings(template?.fired_by),
     qualities: qualitiesOf(value, template),
     valueGp: null,
     spells: null,

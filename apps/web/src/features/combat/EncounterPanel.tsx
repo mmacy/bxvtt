@@ -1,4 +1,4 @@
-import type { EncounterGroupView, EncounterView, MemberView } from '@bxvtt/shared/bxapi';
+import type { EncounterGroupView, EncounterView, MemberView, PlayerView } from '@bxvtt/shared/bxapi';
 import {
   conditionLabel,
   describeRejection,
@@ -6,6 +6,7 @@ import {
   joinList,
   memberName,
   signed,
+  spellName,
   stanceDescription,
   stanceLabel,
   capitalizeFirst,
@@ -16,8 +17,10 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   useEncounter,
   useParty,
+  usePlayerView,
   useRefereeLens,
   useSendCommand,
+  useSpellDetail,
   useTableId,
   useTableStoreApi,
   useTextContext,
@@ -32,15 +35,20 @@ import {
   cx,
   Field,
   Icon,
+  LinkButton,
   List,
   ListItem,
   NumberInput,
   Popover,
   SectionLabel,
+  DropdownMenu,
   Select,
+  Spinner,
   TokenPortrait,
+  useMediaQuery,
   type IconName,
 } from '@/ui';
+import { useWaking, type Waking } from '../sheet/wake';
 import { showAftermath } from './Aftermath';
 import { snapshotBefore } from './memory';
 import { memberGear, turningRejections, type CarriedItem } from './model';
@@ -52,6 +60,7 @@ import { useCombatUi } from './state';
 import { ACCEPT_ALL, usePlayback } from './usePlayback';
 import { useRecordSnapshots } from './useSnapshots';
 import styles from './combat.module.css';
+import fleeStyles from './flee.module.css';
 import { useEncounterCreatures } from './text';
 import { countBadge, countedGroup, groupHeading, isAre, theGroup, viewLabels } from './names';
 
@@ -309,8 +318,8 @@ interface OptionProps {
   party?: boolean;
   /** How many times something else has asked this option's popover to open, such as the action bar. */
   openRequests?: number;
-  /** A popover with more choices, instead of `onClick`. */
-  popover?: { title: string; content: (close: () => void) => ReactNode };
+  /** A popover with more choices, instead of `onClick`. A `className` and a `width` fit it to its choices. */
+  popover?: { title: string; content: (close: () => void) => ReactNode; className?: string; width?: string };
 }
 
 function Option({
@@ -354,7 +363,8 @@ function Option({
           onOpenChange={setOpen}
           title={popover.title}
           trigger={button}
-          width="300px"
+          width={popover.width ?? '300px'}
+          className={popover.className}
           side="top"
         >
           {popover.content(() => setOpen(false))}
@@ -400,6 +410,154 @@ export function fleeReasons(encounter: EncounterView, ctx: TextContext): Record<
   return { none: reason('none'), treasure: reason('treasure'), food: reason('food') };
 }
 
+/**
+ * Why bxapi would refuse a fight now, from the encounter's `engage_rejections`: the text of the first rejection, or
+ * `null` when the session would accept it. An empty list, on a stored view, refuses nothing.
+ *
+ * @param encounter - The encounter view.
+ * @param ctx - The text context.
+ */
+export function engageReason(encounter: EncounterView, ctx: TextContext): string | null {
+  // A view recorded before osrlib 2.21 has no list.
+  const rejections: EncounterView['engage_rejections'] | undefined = encounter.engage_rejections;
+  const first = rejections?.[0];
+  return first ? describeRejection({ code: first.code, params: toParamMap(first.params) }, ctx) : null;
+}
+
+/** The door effects a spell must state for the party to hold a door with it as it flees. */
+const DOOR_HOLDS: ReadonlySet<string> = new Set(['hold_portal', 'wizard_lock']);
+
+/**
+ * One row for a caster's memorized spell that holds a door, such as "Hold portal (Mazpar)". The rules catalog says
+ * which spells do: a spell holds a door when one of its modes has the `door` effect with a `door_effect` of
+ * `hold_portal` or `wizard_lock`. Any other spell has no row.
+ */
+function DoorSpellRow({
+  direction,
+  caster,
+  spellId,
+}: {
+  direction: string;
+  caster: MemberView;
+  spellId: string;
+}) {
+  const ctx = useTextContext();
+  const spell = useSpellDetail(spellId).data;
+  const holds = spell?.modes.some(
+    (mode) =>
+      mode.effect?.kind === 'door' &&
+      typeof mode.effect.params['door_effect'] === 'string' &&
+      DOOR_HOLDS.has(mode.effect.params['door_effect']),
+  );
+  if (!holds) return null;
+  return (
+    <ListItem
+      value={`spell:${direction}:${caster.id}:${spellId}`}
+      title={`${capitalizeFirst(spellName(spellId, ctx))} (${caster.name})`}
+    />
+  );
+}
+
+/** The spells a member has memorized, each once, in memorization order. */
+function memorizedSpellIds(member: MemberView): string[] {
+  const ids = new Set<string>();
+  for (const entry of member.memorized_spells) {
+    const id = entry['spell_id'];
+    if (typeof id === 'string') ids.add(id);
+  }
+  return [...ids];
+}
+
+/**
+ * The choices of the Flee popover. The ways to flee with no door come first, each one click. For each open door on
+ * the party's square, a group follows with one click to slam the door shut behind the party, one to wedge it shut,
+ * and one for each caster's memorized spell that holds a door. A door row is never unavailable ahead of time,
+ * because the view doesn't say whether a spike or a spell would work. bxapi's refusal comes back after the command,
+ * as a toast.
+ */
+function FleeList({
+  encounter,
+  party,
+  fleeing,
+  commands,
+  close,
+}: {
+  encounter: EncounterView;
+  party: readonly MemberView[];
+  fleeing: Record<FleeDrop, string | null>;
+  commands: EncounterCommands;
+  close: () => void;
+}) {
+  const view = usePlayerView();
+  const { send } = useSendCommand();
+  // A view recorded before osrlib 2.21 has no list of doors.
+  const targets: PlayerView['door_targets'] | undefined = view?.door_targets;
+  const doors = (targets ?? []).filter((door) => door.door_open);
+  const casters = party
+    .filter((member) => encounter.declarers.includes(member.id))
+    .map((member) => ({ member, spells: memorizedSpellIds(member) }));
+  const choose = (value: string) => {
+    close();
+    const [kind, direction, casterId, spellId] = value.split(':');
+    if (direction === undefined) {
+      commands.flee(value as FleeDrop);
+      return;
+    }
+    const door = { command_type: 'evade', drop: 'none', through: direction };
+    if (kind === 'wedge') void send({ ...door, spike: true });
+    else if (kind === 'spell') void send({ ...door, door_spell: spellId, caster_id: casterId });
+    else void send(door);
+  };
+  return (
+    <List aria-label="How to flee" onValueChange={choose}>
+      {(
+        [
+          ['none', 'Run', 'Drop nothing.'],
+          ['treasure', 'Scatter coins', 'Tempt clever pursuers with every coin.'],
+          ['food', 'Drop food', 'Tempt hungry pursuers with food.'],
+        ] as const
+      ).map(([drop, label, hint]) => {
+        const reason = fleeing[drop];
+        // A disabled item shows its reason in place of its description.
+        return (
+          <ListItem
+            key={drop}
+            value={drop}
+            title={label}
+            {...(reason === null ? { description: hint } : {})}
+            disabled={reason !== null}
+            disabledReason={reason}
+          />
+        );
+      })}
+      {doors.map(({ direction }) => {
+        const heading = `Through the ${direction} door`;
+        return (
+          <li key={direction} role="presentation" className={fleeStyles.door}>
+            <div aria-hidden="true">
+              <SectionLabel level="none">{heading}</SectionLabel>
+            </div>
+            <ul role="group" aria-label={heading} className={fleeStyles.doorRows}>
+              <ListItem value={`shut:${direction}`} title="Slam it shut" />
+              <ListItem value={`wedge:${direction}`} title="Wedge it shut" />
+              {casters.flatMap(({ member, spells }) =>
+                spells.map((spellId) => (
+                  <DoorSpellRow
+                    key={`${member.id}:${spellId}`}
+                    direction={direction}
+                    caster={member}
+                    spellId={spellId}
+                  />
+                )),
+              )}
+            </ul>
+          </li>
+        );
+      })}
+    </List>
+  );
+}
+
 function reasonFor(commands: EncounterCommands, type: string, memberId?: string): string | null {
   if (!commands.legal(type)) return null;
   const permission = commands.can(type, memberId);
@@ -424,6 +582,7 @@ function PartyOptions({
   // Flee opens the menu while any way to flee works, and says why when none does.
   const cannotFlee = noWayToFlee(fleeing);
   const fleeRequests = useCombatUi((s) => s.fleeMenuRequests);
+  const narrow = useMediaQuery('(max-width: 640px)');
   const able = party.filter((m) => encounter.declarers.includes(m.id));
   // bxapi's map says who can turn undead and why not (spec 217, C-22). A member whose class never turns is left out.
   // A cleric who can't act this round (asleep, held, or paralysed) is still a turner, with bxapi's reason.
@@ -492,42 +651,18 @@ function PartyOptions({
     options.push({
       icon: 'footprints',
       label: 'Flee',
-      description: 'Flee before battle begins. Hostile monsters pursue if they can.',
+      description: 'Run before battle begins.',
       disabledReason: reasonFor(commands, 'evade') ?? (cannotFlee ? fleeing.none : null),
       party: true,
       loading: busy('evade'),
       openRequests: fleeRequests,
       popover: {
         title: 'Flee',
+        // With an open door on the party's square the list is taller, and on a phone it takes the page's width.
+        className: fleeStyles.popover,
+        width: narrow ? 'calc(100vw - var(--space-4))' : '300px',
         content: (close) => (
-          <List
-            aria-label="How to flee"
-            onValueChange={(drop) => {
-              commands.flee(drop as FleeDrop);
-              close();
-            }}
-          >
-            {(
-              [
-                ['none', 'Run', 'Drop nothing.'],
-                ['treasure', 'Scatter coins', 'Tempt clever pursuers with every coin.'],
-                ['food', 'Drop food', 'Tempt hungry pursuers with food.'],
-              ] as const
-            ).map(([drop, label, hint]) => {
-              const reason = fleeing[drop];
-              // A disabled item shows its reason in place of its description.
-              return (
-                <ListItem
-                  key={drop}
-                  value={drop}
-                  title={label}
-                  {...(reason === null ? { description: hint } : {})}
-                  disabled={reason !== null}
-                  disabledReason={reason}
-                />
-              );
-            })}
-          </List>
+          <FleeList encounter={encounter} party={party} fleeing={fleeing} commands={commands} close={close} />
         ),
       },
     });
@@ -539,7 +674,7 @@ function PartyOptions({
       description: commands.pursuit
         ? 'Stop running and fight at the current distance.'
         : 'Engage in battle. Everyone declares an action before each round resolves.',
-      disabledReason: reasonFor(commands, 'engage_battle'),
+      disabledReason: reasonFor(commands, 'engage_battle') ?? engageReason(encounter, ctx),
       party: true,
       loading: busy('engage_battle'),
       primary: true,
@@ -628,23 +763,67 @@ function ItemOptions({
   commands: EncounterCommands;
   ctx: TextContext;
 }) {
+  const waking = useWaking();
   const able = party.filter((m) => encounter.declarers.includes(m.id));
   const controllable = able.filter(
     (m) => commands.can('give_items', m.id).allowed || commands.can('use_item', m.id).allowed,
   );
-  if (controllable.length === 0) return null;
+  if (controllable.length === 0 && waking.pairs.length === 0) return null;
+  const hasItems = controllable.length > 0;
   return (
     <div className={styles.itemOptions}>
-      {commands.legal('use_item') && (
+      {hasItems && commands.legal('use_item') && (
         <UseItemPopover members={controllable} encounter={encounter} ctx={ctx} />
       )}
-      {commands.legal('give_items') && able.length > 1 && (
+      {hasItems && commands.legal('give_items') && able.length > 1 && (
         <GivePopover members={controllable} all={able} ctx={ctx} />
       )}
-      {commands.legal('drop_items') && (
+      {hasItems && commands.legal('drop_items') && (
         <DropPopover members={controllable} ctx={ctx} pursuit={commands.pursuit} />
       )}
+      <WakeOption waking={waking} />
     </div>
+  );
+}
+
+/**
+ * Wakes a sleeping member from the encounter panel, where the party panel can be out of sight. One sleeper and one
+ * member who can wake them send at once, and any other number open a menu of who wakes whom. It shows only while
+ * bxapi accepts a waking.
+ */
+function WakeOption({ waking }: { waking: Waking }) {
+  const [only] = waking.pairs;
+  if (only === undefined) return null;
+  const busy = waking.waking !== null;
+  const label = (
+    <>
+      {busy ? <Spinner size={12} label="" /> : <Icon name="hand" size={12} />}
+      Wake
+    </>
+  );
+  if (waking.pairs.length === 1)
+    return (
+      <LinkButton
+        tone="quiet"
+        aria-label={`Wake ${only.sleeper.name}`}
+        disabled={busy}
+        onClick={() => void waking.wake(only)}
+      >
+        {label}
+      </LinkButton>
+    );
+  return (
+    <DropdownMenu
+      trigger={
+        <LinkButton tone="quiet" disabled={busy}>
+          {label}
+        </LinkButton>
+      }
+      items={waking.pairs.map((pair) => ({
+        label: `${pair.waker.name} wakes ${pair.sleeper.name}`,
+        onSelect: () => void waking.wake(pair),
+      }))}
+    />
   );
 }
 
@@ -812,11 +991,7 @@ function GivePopover({ members, all, ctx }: { members: MemberView[]; all: Member
   const [error, setError] = useState<string | null>(null);
   const recipient = (recipients.find((m) => m.id === recipientId) ?? recipients[0])?.id ?? '';
   const giveReason =
-    recipient === ''
-      ? 'Choose who gets it.'
-      : !itemId && !gold
-        ? 'Choose an item or some gold to give.'
-        : null;
+    recipient === '' ? 'Choose who gets it.' : !itemId && !gold ? 'Nothing is chosen yet.' : null;
   const give = async () => {
     setError(null);
     const result = await send(
@@ -989,7 +1164,7 @@ function DropPopover({
           variant="primary"
           loading={pending}
           disabled={chosen.length === 0 && !gold}
-          disabledReason="Choose an item or some gold to drop."
+          disabledReason="Nothing is chosen yet."
           onClick={() => void drop()}
         >
           Drop

@@ -28,12 +28,14 @@ import {
   Badge,
   Button,
   ConditionChip,
+  DropdownMenu,
   EmptyState,
   HpBar,
   LinkButton,
   SectionLabel,
   Icon,
   IconButton,
+  Spinner,
   TokenPortrait,
   Tooltip,
   cx,
@@ -44,6 +46,7 @@ import { effectLabel, effectRemaining } from './actions';
 import { MarchingWidth } from './MarchingWidth';
 import { conditionTone } from './SheetSections';
 import { WaitingToJoin } from './WaitingToJoin';
+import { useWaking, type WakePair, type Waking } from './wake';
 import styles from './party.module.css';
 
 /**
@@ -107,6 +110,7 @@ export function PartyPanel() {
   const reorderLegal = useLegalCommand('reorder_party');
   const reorderPermission = useCanSend('reorder_party');
   const { send, pending } = useSendCommand();
+  const waking = useWaking();
   const [editingChoice, setEditing] = useState(false);
   const [pendingOrder, setOrder] = useState<{ base: string; ids: string[] } | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -359,6 +363,7 @@ export function PartyPanel() {
                     Overloaded
                   </LinkButton>
                 )}
+                <WakeMarker member={member} waking={waking} />
               </div>
             </li>
           );
@@ -368,6 +373,47 @@ export function PartyPanel() {
         {announcement}
       </div>
     </div>
+  );
+}
+
+/**
+ * Wakes a sleeping member. One member who can wake them sends at once, and several open a menu of who does. It shows
+ * only while bxapi accepts a waking, so a sleep nobody here can end has no button.
+ */
+function WakeMarker({ member, waking }: { member: MemberView; waking: Waking }) {
+  const wakers = waking.pairs.filter((pair) => pair.sleeper.id === member.id);
+  const busy = waking.waking === member.id;
+  const [only] = wakers;
+  if (only === undefined) return null;
+  const label = (
+    <>
+      {busy ? <Spinner size={12} label="" /> : <Icon name="hand" size={12} />}
+      Wake {member.name}
+    </>
+  );
+  if (wakers.length === 1)
+    return (
+      <LinkButton
+        tone="quiet"
+        className={styles.spellMarker}
+        disabled={busy}
+        onClick={() => void waking.wake(only)}
+      >
+        {label}
+      </LinkButton>
+    );
+  return (
+    <DropdownMenu
+      trigger={
+        <LinkButton tone="quiet" className={styles.spellMarker} disabled={busy}>
+          {label}
+        </LinkButton>
+      }
+      items={wakers.map((pair: WakePair) => ({
+        label: pair.waker.name,
+        onSelect: () => void waking.wake(pair),
+      }))}
+    />
   );
 }
 

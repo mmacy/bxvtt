@@ -9,7 +9,8 @@ import { resolve } from 'node:path';
 import type { AdventureDocument } from '@bxvtt/shared/protocol';
 import type { Page } from '@playwright/test';
 import { REPO_ROOT, SCREENS_DIR } from './support/env';
-import { stepParty } from './support/combat';
+import type { Actor } from './support/fixtures';
+import { combatTable, encounterPanel, stepParty, walkIntoGuardroom } from './support/combat';
 import { expect, expectNoRawText, readFeedLines, test } from './support/fixtures';
 import {
   clickSquare,
@@ -1071,5 +1072,302 @@ test.describe('exploration', () => {
     // The side is an opening with no door, so the feed names the side (spec 218 T-12).
     const found = (await feedLines(sam.page)).filter((line) => line.includes('finds a trap'));
     expect(found).toEqual(['Mazpar searches for room traps and finds a trap beyond the east side.']);
+  });
+});
+
+/** The memorized spell and gear a table for the door and waking tests gives its party. */
+interface FleeSetup {
+  seed: number;
+  /** Mazpar memorizes this spell in town before the party sets out. */
+  spell: 'hold_portal' | 'sleep';
+  /** Whether Tinks carries iron spikes. */
+  spikes?: boolean;
+  viewport?: { width: number; height: number };
+}
+
+/**
+ * Puts the party on the chapter house's south door in the priory, opens the door, and brings three hobgoblins up
+ * from 180 feet away. With the session seed 2 they are hostile and give chase, and 180 feet is far enough that the
+ * party isn't caught in the first round of the chase, when a spike or a spell goes in.
+ */
+async function meetHobgoblinsAtOpenDoor({ ruth, sam, id }: { ruth: Actor; sam: Actor; id: string }) {
+  await placeParty(ruth.client, id, { dungeon: PRIORY, level: 1, x: 12, y: 15, facing: 'north' });
+  await send(sam.client, id, { command_type: 'open_door', direction: 'north' });
+  await send(ruth.client, id, {
+    command_type: 'spawn_monsters',
+    template_id: 'hobgoblin',
+    count_fixed: 3,
+    distance_feet: 180,
+  });
+}
+
+/**
+ * The Drowned Bell with Sam as caller of Flarg and Tinks, Ruth refereeing Clarence and Mazpar, and Mazpar's spell
+ * memorized. The party stands in the priory.
+ */
+async function fleeTable(crew: Parameters<typeof dungeonTable>[0], setup: FleeSetup) {
+  const ruth = await crew.person('Ruth', { viewport: setup.viewport });
+  const sam = await crew.person('Sam', { viewport: setup.viewport });
+  const table = await setupTable({
+    name: 'Back door',
+    referee: ruth,
+    players: [sam],
+    party: [
+      { owner: sam, name: 'Flarg', classId: 'fighter', buy: ['chainmail', 'shield', 'sword', 'torch'] },
+      {
+        owner: sam,
+        name: 'Tinks',
+        classId: 'thief',
+        buy: ['leather', 'sword', 'torch', ...(setup.spikes ? ['iron_spikes'] : [])],
+      },
+      { owner: ruth, name: 'Clarence', classId: 'cleric' },
+      { owner: ruth, name: 'Mazpar', classId: 'magic_user', buy: ['dagger', 'torch'], spells: [setup.spell] },
+    ],
+    seed: setup.seed,
+  });
+  const id = table.table.id;
+  await send(sam.client, id, { command_type: 'rest', kind: 'night' });
+  await send(ruth.client, id, {
+    command_type: 'prepare_spells',
+    character_id: 'character-0004',
+    selections: [{ spell_id: setup.spell }],
+  });
+  await enterDungeon(sam.client, id, PRIORY);
+  return { ...table, ruth, sam, id };
+}
+
+test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
+  test('fleeing with no open door offers the three ways to run, and Run takes two key presses', async ({
+    crew,
+  }) => {
+    const table = await combatTable(crew, { seed: 1981 });
+    const { sam } = table;
+    await walkIntoGuardroom(sam.client, table.tableId);
+    await openTable(sam.page, table.path);
+    const panel = encounterPanel(sam.page);
+    await expect(panel).toBeVisible();
+
+    await sam.page.keyboard.press('Shift+F');
+    const menu = sam.page.getByRole('dialog', { name: 'Flee' });
+    await expect(menu.getByRole('option')).toHaveText([/^Run/, /^Scatter coins/, /^Drop food/]);
+    await expect(menu.getByRole('group')).toHaveCount(0);
+    await expect(menu.getByRole('option').first()).toBeFocused();
+    await sam.page.keyboard.press('Enter');
+    await expect(menu).toBeHidden();
+    await expect.poll(async () => (await sam.client.getGame(table.tableId)).mode).not.toBe('encounter');
+  });
+
+  for (const width of [1440, 390]) {
+    test(`at ${width} px, Flee lists an open door and the keyboard alone wedges it shut behind the party`, async ({
+      crew,
+    }) => {
+      const table = await fleeTable(crew, {
+        seed: 2,
+        spell: 'hold_portal',
+        spikes: true,
+        viewport: { width, height: 844 },
+      });
+      const { sam, id } = table;
+      await meetHobgoblinsAtOpenDoor(table);
+      await openTable(sam.page, table.path);
+      await expect(encounterPanel(sam.page)).toBeVisible();
+
+      // One action opens the list, and the first row has focus.
+      await sam.page.keyboard.press('Shift+F');
+      const menu = sam.page.getByRole('dialog', { name: 'Flee' });
+      const door = menu.getByRole('group', { name: 'Through the north door' });
+      await expect(menu.getByRole('option')).toHaveText([
+        /^Run/,
+        /^Scatter coins/,
+        /^Drop food/,
+        'Slam it shut',
+        'Wedge it shut',
+        'Hold Portal (Mazpar)',
+      ]);
+      await expect(menu.getByRole('option').first()).toBeFocused();
+      const box = await menu.boundingBox();
+      expect(box?.x).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+      await sam.page.screenshot({ path: `${SCREENS_DIR}/explore-flee-door-${width}.png` });
+
+      // The arrow keys cross from the ways to run into the door's rows, and the second action sends the choice.
+      for (let press = 0; press < 4; press += 1) await sam.page.keyboard.press('ArrowDown');
+      await expect(door.getByRole('option', { name: 'Wedge it shut' })).toBeFocused();
+      await sam.page.keyboard.press('Enter');
+      await expect(menu).toBeHidden();
+      await expect(encounterPanel(sam.page).getByText(/^The pursuers are \d+ feet behind$/)).toBeVisible();
+
+      // The wedge goes in at the end of the first round of the chase, and the next round finds the door wedged.
+      await send(sam.client, id, { command_type: 'wait' });
+      await expect.poll(async () => (await sam.client.getGame(id)).mode).toBe('exploring');
+      const edges = (await sam.client.getGame(id)).view.explored.flatMap((level) =>
+        Object.values(level.edges),
+      );
+      expect(edges.some((edge) => edge.door_wedged === true)).toBe(true);
+      if (width < 600) return;
+      const lines = await feedLines(sam.page);
+      expect(lines).toContain('Tinks wedges the door to the north shut with an iron spike.');
+      expect(lines).toContain('The door holds, and the party gets away.');
+      expectNoRawText(lines, "Sam's feed after the wedge");
+    });
+  }
+
+  test('a spell that holds a door is a row for its caster, and the door shows Held after the chase', async ({
+    crew,
+  }) => {
+    const table = await fleeTable(crew, { seed: 2, spell: 'hold_portal' });
+    const { sam, id } = table;
+    await meetHobgoblinsAtOpenDoor(table);
+    await openTable(sam.page, table.path);
+    await expect(encounterPanel(sam.page)).toBeVisible();
+    await sam.page.keyboard.press('Shift+F');
+    const menu = sam.page.getByRole('dialog', { name: 'Flee' });
+    await menu.getByRole('option', { name: 'Hold Portal (Mazpar)' }).click();
+    await expect(menu).toBeHidden();
+    await send(sam.client, id, { command_type: 'wait' });
+    await expect.poll(async () => (await sam.client.getGame(id)).mode).toBe('exploring');
+    await openScene(sam.page);
+    await expect(scenePanel(sam.page).getByText('Held', { exact: true })).toBeVisible();
+    expect(await feedLines(sam.page)).toContain('The door holds, and the party gets away.');
+  });
+
+  test('a caster without a door spell has no spell row, and the door section keeps its two rows', async ({
+    crew,
+  }) => {
+    const table = await fleeTable(crew, { seed: 2, spell: 'sleep' });
+    await meetHobgoblinsAtOpenDoor(table);
+    await openTable(table.sam.page, table.path);
+    await expect(encounterPanel(table.sam.page)).toBeVisible();
+    await table.sam.page.keyboard.press('Shift+F');
+    const door = table.sam.page
+      .getByRole('dialog', { name: 'Flee' })
+      .getByRole('group', { name: 'Through the north door' });
+    await expect(door.getByRole('option')).toHaveText(['Slam it shut', 'Wedge it shut']);
+    // Waiting for the catalog to answer for Mazpar's spell would show a row if there were going to be one.
+    await table.sam.page.waitForTimeout(1000);
+    await expect(door.getByRole('option')).toHaveCount(2);
+  });
+
+  test('a wedge with no spike in the pack is refused to the caller alone', async ({ crew }) => {
+    const table = await fleeTable(crew, { seed: 2, spell: 'sleep' });
+    const { sam, ruth, id } = table;
+    await meetHobgoblinsAtOpenDoor(table);
+    await openTable(sam.page, table.path);
+    await openTable(ruth.page, table.path);
+    await expect(encounterPanel(ruth.page)).toBeVisible();
+    await sam.page.keyboard.press('Shift+F');
+    const menu = sam.page.getByRole('dialog', { name: 'Flee' });
+    // The row isn't disabled ahead of time. bxapi's answer comes back after the choice.
+    await expect(menu.getByRole('option', { name: 'Wedge it shut' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await menu.getByRole('option', { name: 'Wedge it shut' }).click();
+    await expect(
+      notifications(sam.page).getByText('No one in the party has an iron spike.').first(),
+    ).toBeVisible();
+    await expect(notifications(ruth.page).getByText('No one in the party has an iron spike.')).toHaveCount(0);
+    expect((await sam.client.getGame(id)).mode).toBe('encounter');
+  });
+
+  test('a sleeper that a spell put under is woken from the party panel, and a referee sleep offers no wake', async ({
+    crew,
+  }) => {
+    const table = await fleeTable(crew, { seed: 4, spell: 'sleep' });
+    const { sam, ruth, id } = table;
+    // Mazpar's sleep puts Flarg under. The referee sets Clarence asleep, which nothing ends but the referee.
+    await send(ruth.client, id, {
+      command_type: 'cast_spell',
+      character_id: 'character-0004',
+      spell_id: 'sleep',
+      mode: 'hd_budget',
+      targets: ['character-0001'],
+    });
+    await send(ruth.client, id, {
+      command_type: 'set_member_condition',
+      character_id: 'character-0003',
+      condition: 'asleep',
+    });
+    await openTable(sam.page, table.path);
+    await openTable(ruth.page, table.path);
+    const rowOf = (page: Page, name: string) =>
+      page.getByRole('list', { name: 'Marching order' }).getByRole('listitem').filter({ hasText: name });
+
+    // Sam plays Flarg and Tinks, so Tinks is the one waker he has, and one button sends at once.
+    await expect(rowOf(sam.page, 'Flarg').getByText('Asleep', { exact: true })).toBeVisible();
+    await expect(rowOf(sam.page, 'Clarence').getByText('Asleep', { exact: true }).first()).toBeVisible();
+    await expect(sam.page.getByRole('button', { name: /^Wake / })).toHaveCount(1);
+    // The referee acts for everyone, so the button opens a menu of who wakes Flarg.
+    await rowOf(ruth.page, 'Flarg').getByRole('button', { name: 'Wake Flarg' }).click();
+    await expect(ruth.page.getByRole('menuitem')).toHaveText(['Tinks', 'Mazpar']);
+    await ruth.page.keyboard.press('Escape');
+    await expect(rowOf(ruth.page, 'Clarence').getByRole('button', { name: /^Wake/ })).toHaveCount(0);
+
+    await rowOf(sam.page, 'Flarg').getByRole('button', { name: 'Wake Flarg' }).click();
+    await expect(rowOf(sam.page, 'Flarg').getByText('Asleep', { exact: true })).toHaveCount(0);
+    await expect(sam.page.getByRole('button', { name: /^Wake / })).toHaveCount(0);
+    await expect(rowOf(sam.page, 'Clarence').getByText('Asleep', { exact: true }).first()).toBeVisible();
+    const lines = await feedLines(sam.page);
+    expect(lines).toContain('Tinks shakes Flarg awake.');
+    expectNoRawText(lines, "Sam's feed after the waking");
+  });
+
+  test('the encounter panel wakes a sleeper too, and Fight is off with the reason when no one can act', async ({
+    crew,
+  }) => {
+    const table = await fleeTable(crew, { seed: 4, spell: 'sleep' });
+    const { sam, ruth, id } = table;
+    await send(ruth.client, id, {
+      command_type: 'cast_spell',
+      character_id: 'character-0004',
+      spell_id: 'sleep',
+      mode: 'hd_budget',
+      targets: ['character-0001'],
+    });
+    // With the session seed 4, two kobolds that the referee brings in are indifferent, so the encounter stays open.
+    await send(ruth.client, id, {
+      command_type: 'spawn_monsters',
+      template_id: 'kobold',
+      count_fixed: 2,
+      distance_feet: 40,
+    });
+    await openTable(sam.page, table.path);
+    await openTable(ruth.page, table.path);
+    const panel = encounterPanel(sam.page);
+    await expect(panel).toBeVisible();
+
+    // Flarg is the only sleeper and Tinks the only waker Sam has, so the button sends at once. The referee picks a pair.
+    await expect(panel.getByRole('button', { name: 'Wake Flarg' })).toBeVisible();
+    await encounterPanel(ruth.page).getByRole('button', { name: 'Wake' }).click();
+    await expect(ruth.page.getByRole('menuitem')).toHaveText([
+      'Tinks wakes Flarg',
+      'Clarence wakes Flarg',
+      'Mazpar wakes Flarg',
+    ]);
+    await ruth.page.keyboard.press('Escape');
+    await panel.getByRole('button', { name: 'Wake Flarg' }).click();
+    await expect(panel.getByRole('button', { name: /^Wake/ })).toHaveCount(0);
+    const lines = await feedLines(sam.page);
+    expect(lines).toContain('Tinks shakes Flarg awake.');
+
+    // The referee makes everyone unable to act. bxapi refuses a fight, and both Fight buttons say why.
+    for (const member of ['character-0001', 'character-0002', 'character-0003', 'character-0004']) {
+      await send(ruth.client, id, {
+        command_type: 'set_member_condition',
+        character_id: member,
+        condition: 'paralysed',
+      });
+    }
+    const fight = panel
+      .getByRole('list', { name: 'Encounter actions' })
+      .getByRole('button', { name: 'Fight' });
+    await expect(fight).toHaveAttribute('aria-disabled', 'true');
+    await expect(fight).toHaveAccessibleDescription('No one in the party can act.');
+    const barFight = sam.page.getByRole('toolbar').getByRole('button', { name: /^Fight/ });
+    await expect(barFight).toHaveAttribute('aria-disabled', 'true');
+    await expect(barFight).toHaveAccessibleDescription('No one in the party can act.');
+    await sam.page.keyboard.press('f');
+    await sam.page.waitForTimeout(500);
+    expect((await sam.client.getGame(id)).mode).toBe('encounter');
   });
 });
