@@ -401,6 +401,7 @@ export class GameService {
       seats: readSeats(this.ctx.db, live.tableId, live.sessionId),
       caller_user_id: this.ctx.tables.settings(live.tableId).caller_user_id,
       referee: role === 'referee' ? await this.refereeFor(live) : null,
+      ...(role === 'referee' ? { started_unread: game?.record.started_unread === true } : {}),
     };
   }
 
@@ -535,6 +536,8 @@ export class GameService {
       }
       writeSeats(this.ctx.db, tableId, session.id, seats);
       clearLeftGame(this.ctx.db, tableId);
+      // A game that starts on an unread dungeon ends its being unread, and the referees' browsers learn it started so.
+      const startedUnread = this.ctx.adventures.markStarted(tableId, request.adventure_id);
       const record: GameRecord = {
         adventure_id: request.adventure_id,
         adventure_name: session.adventure_name,
@@ -544,6 +547,7 @@ export class GameService {
         dungeon_names: Object.fromEntries(
           adventure.info.dungeons.map((dungeon) => [dungeon.id, dungeon.name]),
         ),
+        ...(startedUnread ? { started_unread: true } : {}),
       };
       this.ctx.db.transaction(() => {
         this.ctx.tables.setGame(tableId, { sessionId: session.id, record });

@@ -43,6 +43,8 @@ export interface GameRecord {
   dungeon_names: Record<string, string>;
   /** Whether bxapi answered that it no longer has the session. Absent in records from before the server noted it. */
   missing?: boolean;
+  /** Whether the game started on a rolled dungeon that no referee had read. Absent when it didn't. */
+  started_unread?: boolean;
 }
 
 /**

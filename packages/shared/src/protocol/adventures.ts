@@ -1,15 +1,15 @@
 import { z } from 'zod';
-import type { AdventureInfo } from '../bxapi';
-import { Timestamp, UserId } from './common';
+import type { AdventureInfo, UnknownField } from '../bxapi';
+import { Timestamp, UserId, displayString } from './common';
 
-export type { AdventureInfo };
+export type { AdventureInfo, UnknownField };
 
 /**
  * Where an adventure comes from: `builtin` adventures come with bxapi, `sample` adventures are the documents in
- * the repository's `adventures/` directory, and `uploaded` adventures are documents a referee of the table
- * uploaded.
+ * the repository's `adventures/` directory, `uploaded` adventures are documents a referee of the table
+ * uploaded, and `rolled` adventures are dungeons a referee of the table rolled with bxapi's generator.
  */
-export const AdventureSource = z.enum(['builtin', 'sample', 'uploaded']);
+export const AdventureSource = z.enum(['builtin', 'sample', 'uploaded', 'rolled']);
 /** Where an adventure comes from. */
 export type AdventureSource = z.infer<typeof AdventureSource>;
 
@@ -18,6 +18,10 @@ export type AdventureSource = z.infer<typeof AdventureSource>;
  * bxapi ID for a built-in or uploaded adventure, and `sample:<file name>` for a sample, which the server uploads
  * to bxapi the first time a table plays it. `info` is bxapi's adventure info. A player's copy has an empty
  * description, no hooks, no party recommendation, and an empty town, and its dungeons keep only `id` and `name`.
+ *
+ * A referee's copy of a `rolled` adventure also has `unread`, true until a referee reads its stocking or a game
+ * starts on it, and `setting_name`, the rolled setting's name before any parenthesis, which is `null` while the
+ * dungeon is unread. A player's copy never has either field.
  */
 export const AdventureListing = z.object({
   id: z.string(),
@@ -25,6 +29,8 @@ export const AdventureListing = z.object({
   info: z.custom<AdventureInfo>(),
   uploaded_by: UserId.nullable(),
   uploaded_at: Timestamp.nullable(),
+  unread: z.boolean().optional(),
+  setting_name: z.string().nullable().optional(),
 });
 /** One adventure a table can play. */
 export type AdventureListing = z.infer<typeof AdventureListing>;
@@ -50,13 +56,110 @@ export type AdventureDocument = z.infer<typeof AdventureDocument>;
  * and `engine_detail` holds the game service's own message, which names the field at fault.
  */
 export const AdventureValidation = z.union([
-  z.object({ valid: z.literal(true), adventure: z.custom<AdventureInfo>() }),
+  z.object({
+    valid: z.literal(true),
+    adventure: z.custom<AdventureInfo>(),
+    unknown_fields: z.array(z.custom<UnknownField>()).optional(),
+    unknown_field_count: z.number().int().optional(),
+  }),
   z.object({
     valid: z.literal(false),
     code: z.string(),
     detail: z.string(),
     engine_detail: z.string().optional(),
+    unknown_fields: z.array(z.custom<UnknownField>()).optional(),
+    unknown_field_count: z.number().int().optional(),
   }),
 ]);
 /** Response of `POST /api/tables/{table_id}/adventures/validate`. */
 export type AdventureValidation = z.infer<typeof AdventureValidation>;
+
+/** How big a rolled dungeon is: bxapi's `size`, which sets the number of levels and rooms. */
+export const DungeonSize = z.enum(['small', 'medium', 'large']);
+/** How big a rolled dungeon is. */
+export type DungeonSize = z.infer<typeof DungeonSize>;
+
+/**
+ * Body of `POST /api/tables/{table_id}/adventures/roll`: roll a dungeon with bxapi's generator. Referee only.
+ * `name` is empty to name the dungeon after its rolled setting. `town` names the base town. `setting` is the `id`
+ * of a row of `settings` in `GET /api/rules/tables/dungeon-design`, or `null` to let the dice choose. With
+ * `unread: true` the server adds the dungeon to the table at once and sends nobody its document or stocking.
+ */
+export const RollDungeonRequest = z.strictObject({
+  name: z.union([z.string().trim().length(0), displayString(200)]).default(''),
+  town: displayString(200),
+  size: DungeonSize.default('small'),
+  top_level: z.number().int().min(1).max(100).default(1),
+  setting: z.string().min(1).max(64).nullable().default(null),
+  unread: z.boolean().default(false),
+});
+/** Body of `POST /api/tables/{table_id}/adventures/roll`. */
+export type RollDungeonRequest = z.input<typeof RollDungeonRequest>;
+
+/** What the dice put in a room of a rolled dungeon. `lair` is the level's lair. */
+export const StockingContents = z.enum(['empty', 'monster', 'special', 'trap', 'lair']);
+/** What the dice put in a room of a rolled dungeon. */
+export type StockingContents = z.infer<typeof StockingContents>;
+
+/** One kind of monster in a room of a rolled dungeon: a fixed count or the dice for it. */
+export const StockingMonster = z.object({
+  template_id: z.string(),
+  count_fixed: z.number().int().nullable(),
+  count_dice: z.string().nullable(),
+});
+/** One kind of monster in a room of a rolled dungeon. */
+export type StockingMonster = z.infer<typeof StockingMonster>;
+
+/**
+ * One room of a rolled dungeon, as the generator stocked it. `name` is the area's name in the document. `trap_example`
+ * is the SRD's example trap for a trap room. `hidden` is true for a room whose only way in is a secret door.
+ */
+export const StockingRoom = z.object({
+  area_id: z.string(),
+  name: z.string(),
+  contents: StockingContents,
+  monsters: z.array(StockingMonster),
+  npc_party: z.boolean(),
+  treasure: z.boolean(),
+  trap_example: z.object({ id: z.string(), name: z.string() }).nullable(),
+  hidden: z.boolean(),
+});
+/** One room of a rolled dungeon. */
+export type StockingRoom = z.infer<typeof StockingRoom>;
+
+/** One level of a rolled dungeon, its rooms in the document's area order. */
+export const StockingLevel = z.object({
+  number: z.number().int(),
+  rooms: z.array(StockingRoom),
+});
+/** One level of a rolled dungeon. */
+export type StockingLevel = z.infer<typeof StockingLevel>;
+
+/**
+ * The stocking of a rolled dungeon: the referee's sheet of what the dice put in each room. The server builds it
+ * from bxapi's generator response and stores it beside the table's adventure. Only a referee receives it.
+ */
+export const Stocking = z.object({
+  setting: z.object({ id: z.string(), name: z.string() }),
+  dungeon_id: z.string(),
+  levels: z.array(StockingLevel),
+});
+/** The stocking of a rolled dungeon. */
+export type Stocking = z.infer<typeof Stocking>;
+
+/**
+ * A rolled dungeon: its adventure document and its stocking. The response of a roll that isn't unread, of
+ * `GET .../adventures/{adventure_id}/stocking`, and of `POST .../adventures/{adventure_id}/read`, and the body of
+ * `POST /api/tables/{table_id}/adventures/rolled`. Referee only.
+ */
+export const RolledDungeon = z.object({
+  document: AdventureDocument,
+  stocking: Stocking,
+});
+/** A rolled dungeon. */
+export type RolledDungeon = z.infer<typeof RolledDungeon>;
+
+/** Response of `GET /api/tables/{table_id}/game/stocking`: the stocking of the game's adventure, or `null`. */
+export const GameStocking = z.object({ stocking: Stocking.nullable() });
+/** Response of `GET /api/tables/{table_id}/game/stocking`. */
+export type GameStocking = z.infer<typeof GameStocking>;

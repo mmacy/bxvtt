@@ -7,8 +7,15 @@ import { USER_COLORS } from '@bxvtt/shared/protocol';
 import { Database, SCHEMA_VERSION } from './db';
 import { standardRuleset } from './rulesets';
 
+/** Takes a new database back to layout version 10, before rolled dungeons. */
+const UNDO_VERSION_11 = `
+  ALTER TABLE adventures DROP COLUMN source;
+  ALTER TABLE adventures DROP COLUMN unread;
+  ALTER TABLE adventures DROP COLUMN stocking_json;
+`;
+
 /** Takes a new database back to layout version 9, before the stored character of each seat. */
-const UNDO_VERSION_10 = `
+const UNDO_VERSION_10 = `${UNDO_VERSION_11}
   ALTER TABLE seats DROP COLUMN character_id;
   ALTER TABLE saves DROP COLUMN seats_json;
   ALTER TABLE roster DROP COLUMN left_game;
@@ -234,6 +241,27 @@ describe('the database layout', () => {
     ]);
     // No entry has left a game, and no old save knows its seats.
     expect(db.get('SELECT count(*) AS n FROM roster WHERE left_game <> 0')).toEqual({ n: 0 });
+    db.close();
+  });
+
+  it('marks the adventures of a version 10 database as uploaded and read, with no stocking', () => {
+    new Database(dir).close();
+    const raw = new DatabaseSync(join(dir, 'bxvtt.db'));
+    raw.exec(`${UNDO_VERSION_11}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
+      INSERT INTO tables (id, name, invite_code, party_control, auto_resolve, autosave, created_by, created_at)
+        VALUES ('tbl_1', 'T', 'code', 'caller', 1, 1, 'usr_1', 'now');
+      INSERT INTO adventures (id, table_id, info_json, uploaded_by, uploaded_at)
+        VALUES ('adv_1', 'tbl_1', '{}', 'usr_1', 'now');
+      PRAGMA user_version = 10;`);
+    raw.close();
+    const db = new Database(dir);
+    expect(db.get('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION });
+    expect(db.get('SELECT source, unread, stocking_json FROM adventures')).toEqual({
+      source: 'uploaded',
+      unread: 0,
+      stocking_json: null,
+    });
     db.close();
   });
 

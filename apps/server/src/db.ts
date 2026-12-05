@@ -9,7 +9,7 @@ import { standardRuleset } from './rulesets';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -156,6 +156,21 @@ UPDATE seats SET character_id = COALESCE(
 WHERE seats.session_id = (SELECT t.session_id FROM tables t WHERE t.id = seats.table_id);
 `;
 
+/**
+ * What layout version 11 added for a dungeon a referee rolls with bxapi's generator:
+ *
+ * - `adventures.source` is `uploaded` for a document a referee uploaded and `rolled` for a rolled dungeon.
+ * - `adventures.unread` is 1 for a rolled dungeon that no referee has read, until a referee reads its stocking or a
+ *   game starts on it.
+ * - `adventures.stocking_json` is a rolled dungeon's stocking, the referee's sheet of what the dice put in each room.
+ *   It goes with the adventure's row, so deleting the adventure or the table deletes it.
+ */
+const ROLLED_DUNGEONS = `
+ALTER TABLE adventures ADD COLUMN source TEXT NOT NULL DEFAULT 'uploaded';
+ALTER TABLE adventures ADD COLUMN unread INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE adventures ADD COLUMN stocking_json TEXT;
+`;
+
 /** The SQL that upgrades a database from the version before each key to that version. */
 const MIGRATIONS: Record<number, string> = {
   2: TARGET_HANDLES,
@@ -172,6 +187,7 @@ const MIGRATIONS: Record<number, string> = {
   8: VERSION_8,
   9: PREVIOUS_DECLARATIONS,
   10: SEAT_CHARACTERS,
+  11: ROLLED_DUNGEONS,
 };
 
 const SCHEMA = `
@@ -316,7 +332,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${ROLLED_DUNGEONS}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

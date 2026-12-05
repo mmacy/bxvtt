@@ -137,6 +137,11 @@ export const GameState = z.object({
   seats: z.array(Seat),
   caller_user_id: UserId.nullable(),
   referee: z.custom<RefereeState>().nullable(),
+  /**
+   * In a referee's copy only: whether the game started on a rolled dungeon that no referee had read. A referee's
+   * browser starts its referee lens off once for such a game. A player's copy never has the field.
+   */
+  started_unread: z.boolean().optional(),
 });
 /** The state of a table's game for one user. */
 export type GameState = z.infer<typeof GameState>;
