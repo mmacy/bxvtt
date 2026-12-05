@@ -12,6 +12,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Delete buttons for tables and characters (`@bxvtt/web`):** The home page shows a delete button on each table you referee, and a new **Your characters** list with a delete button on each character. The lobby shows a delete button on each card under **Your other characters**. Before this change, a referee could delete a table only from the table menu, and a player could delete a character only from the character sheet. The **Delete table?** and **Delete {name}?** confirmations have new descriptions.
+
+### Changed
+
+- **The back-stab optional rule is called Strict back-stab (`@bxvtt/web`):** The switch was labeled **Back-stab from hiding**, which read as if turning it off stopped thieves from back-stabbing from hiding. Its description now reads "Back-stabbing from hiding requires both hide in shadows and move silently to succeed, rather than just one."
+
 ## [0.11.0] - 2026-12-04
 
 This release needs `bxapi` 0.11.0 or later, which is built on `osrlib` 2.21.0. Release 0.10.0 needed `bxapi` 0.10.0 on `osrlib` 2.18.0. This release adopts `osrlib` 2.19.0, 2.20.0, and 2.21.0 together, so no bxvtt release needs a `bxapi` built on 2.19.0 or 2.20.0. It was built and tested against `bxapi` 0.11.0 (tag `v0.11.0`, commit `ccd1cd4`). Update and restart `bxapi` before you start this version. With an older engine, the server refuses every game request, ability roll, and WebSocket snapshot with `503 bxapi_outdated`, and `GET /api/health` reports `bxapi.outdated`. `SCHEMA_VERSION` moves from `10` to `12`, and the server migrates a database forward when it starts. Version 11 adds `saves.start_hour`. Version 12 adds `adventures.source`, `adventures.unread`, and `adventures.stocking_json`, and `saves.started_on` and `saves.started_unread`. A database that this release has migrated can't open in an earlier release, so back up `.data/bxvtt.db` before you upgrade. Nine changes can break a client of the HTTP or WebSocket protocol or the `@bxvtt/shared/client` SDK, and the list after the upgrade note names each one.

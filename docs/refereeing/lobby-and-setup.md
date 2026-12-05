@@ -137,7 +137,7 @@ These switches decide how the game plays, and the game starts with the table's c
 | **Friendly fire** | On | An area spell cast at monsters in melee also hits the party members fighting them. |
 | **Passage width** | On | The width of a passage limits how many combatants can fight side by side. |
 | **Failed trap removal** | On | A thief who fails to remove a treasure trap springs it. |
-| **Back-stab from hiding** | On | A hiding thief's back-stab needs both the hide in shadows and the move silently roll to succeed, instead of either one. |
+| **Strict back-stab** | On | Back-stabbing from hiding requires both hide in shadows and move silently to succeed, rather than just one. |
 
 ### Check characters from other tables
 
