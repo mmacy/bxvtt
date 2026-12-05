@@ -10,7 +10,16 @@ import type {
   StockingLevel,
   StockingRoom,
 } from '@bxvtt/shared/protocol';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import {
   describeProblem,
   getApi,
@@ -19,7 +28,7 @@ import {
   useRulesEntry,
   type ProblemMessage,
 } from '@/app';
-import { fromLevelSpec, LevelView, type LevelViewHandle } from '@/map';
+import { LevelView, levelHeightForNames, type LevelViewHandle } from '@/map';
 import {
   Badge,
   Banner,
@@ -47,10 +56,11 @@ import {
   CONTENTS_LABEL,
   CONTENTS_TONE,
   hasSpecialRoom,
-  levelSpecOf,
+  hasStockingMap,
   roomNotes,
   settingLabel,
   stockingCounts,
+  stockingMap,
 } from './stocking';
 import styles from './lobby.module.css';
 
@@ -190,10 +200,47 @@ function Rooms({ level, phone, link }: { level: StockingLevel; phone: boolean; l
       columns={roomColumns(link)}
       rows={level.rooms}
       rowKey={(room) => room.area_id}
+      selectedKey={link?.chosen ?? undefined}
       onRowClick={link === null ? undefined : (room) => link.choose(room.area_id)}
       className={cx(styles.roomTable, link !== null && styles.roomTableLinked)}
     />
   );
+}
+
+/** An element's inner width in CSS pixels, kept current, or `null` until the element is there and measured. */
+function useWidth(element: HTMLElement | null): number | null {
+  const [measured, setMeasured] = useState<{ element: HTMLElement; width: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!element) return;
+    const measure = () => setMeasured({ element, width: element.clientWidth });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return measured !== null && measured.element === element ? measured.width : null;
+}
+
+/** A text size token, such as `--text-2xs`, in CSS pixels, read from the page's stylesheet. */
+function useTextTokenPx(token: string): number {
+  return useMemo(() => {
+    const root = document.documentElement;
+    const value = getComputedStyle(root).getPropertyValue(token).trim();
+    const size = parseFloat(value);
+    const rem = parseFloat(getComputedStyle(root).fontSize) || 16;
+    if (Number.isNaN(size)) return MIN_NAME_PX;
+    return value.endsWith('rem') ? size * rem : size;
+  }, [token]);
+}
+
+/** `--text-2xs` at the default root size, for a page without the kit's stylesheet, such as a unit test. */
+const MIN_NAME_PX = 11;
+
+/** The element that scrolls the dialog's body around an element. */
+function scrollerOf(element: HTMLElement | null): HTMLElement | null {
+  let node = element?.parentElement ?? null;
+  while (node && !['auto', 'scroll'].includes(getComputedStyle(node).overflowY)) node = node.parentElement;
+  return node;
 }
 
 /** Which tab shows below the phone width. */
@@ -223,18 +270,43 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
   const { stocking } = rolled;
   const level = stocking.levels[levelIndex] ?? stocking.levels[0];
   const levelNumber = level?.number ?? null;
-  const map = useMemo(() => {
-    const spec = levelNumber === null ? null : levelSpecOf(rolled, levelNumber);
-    return spec === null ? null : fromLevelSpec(spec, { dungeonId: rolled.stocking.dungeon_id });
-  }, [rolled, levelNumber]);
+  const map = useMemo(
+    () => (levelNumber === null ? null : stockingMap(rolled, levelNumber)),
+    [rolled, levelNumber],
+  );
   const [state, setState] = useState<LinkState | null>(null);
   const roomsRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<LevelViewHandle>(null);
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
+  const frameWidth = useWidth(frame);
+  const nameMinPx = useTextTokenPx('--text-2xs');
+  // The height at which the names show at open. The stylesheet grows the frame toward it, within its limits.
+  const namesHeight = useMemo(
+    () =>
+      map === null || frameWidth === null ? null : levelHeightForNames(map, frameWidth, nameMinPx, theme),
+    [map, frameWidth, nameMinPx, theme],
+  );
+  // On a phone, where the dialog's body had scrolled the rooms when the referee left for the map.
+  const roomsScroll = useRef(0);
   const current: LinkState =
     state !== null && state.rolled === rolled && state.level === levelNumber
       ? state
       : { rolled, level: levelNumber ?? 0, chosen: null, count: 0, hovered: null, tab: 'rooms' };
   const hovered = current.hovered;
+  const tab = current.tab;
+
+  // Back on the rooms tab, the rooms are where the referee left them. The tab takes focus as it opens, which can
+  // scroll the dialog's body to it, so the position is set again on the next frame.
+  useLayoutEffect(() => {
+    if (!phone || tab !== 'rooms') return;
+    const restore = () => {
+      const scroller = scrollerOf(roomsRef.current);
+      if (scroller) scroller.scrollTop = roomsScroll.current;
+    };
+    restore();
+    const frame = requestAnimationFrame(restore);
+    return () => cancelAnimationFrame(frame);
+  }, [phone, tab]);
 
   // Pointing at a room on the map brings its row into view. On a phone the rooms are on the other tab.
   useEffect(() => {
@@ -244,13 +316,20 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
   }, [hovered, phone]);
 
   if (level === undefined) return null;
+  /** Keeps the rooms' scroll position before the phone's map tab replaces them. */
+  const leaveRooms = () => {
+    if (phone && current.tab === 'rooms') roomsScroll.current = scrollerOf(roomsRef.current)?.scrollTop ?? 0;
+  };
   const link: RoomLink | null =
     map === null
       ? null
       : {
           chosen: current.chosen,
           hovered: current.hovered,
-          choose: (areaId) => setState({ ...current, chosen: areaId, count: current.count + 1, tab: 'map' }),
+          choose: (areaId) => {
+            leaveRooms();
+            setState({ ...current, chosen: areaId, count: current.count + 1, tab: 'map' });
+          },
         };
 
   const rooms = (
@@ -260,18 +339,22 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
   );
   const levelMap =
     map === null ? null : (
-      <div className={styles.levelMap}>
-        <LevelView
-          ref={viewRef}
-          map={map}
-          ariaLabel={`Map of level ${level.number}`}
-          theme={theme}
-          reducedMotion={reduceMotion}
-          outlinedAreaId={current.chosen}
-          centre={current.chosen === null ? null : { areaId: current.chosen, count: current.count }}
-          onAreaHover={(areaId) => setState({ ...current, hovered: areaId })}
-          className={styles.levelMapView}
-        />
+      <div ref={setFrame} className={styles.levelMap}>
+        {/* The map waits for its frame's height, so it fits the level to the frame it will keep. */}
+        {namesHeight !== null && (
+          <LevelView
+            ref={viewRef}
+            map={map}
+            ariaLabel={`Map of level ${level.number}`}
+            nameMinPx={nameMinPx}
+            theme={theme}
+            reducedMotion={reduceMotion}
+            outlinedAreaId={current.chosen}
+            centre={current.chosen === null ? null : { areaId: current.chosen, count: current.count }}
+            onAreaHover={(areaId) => setState({ ...current, hovered: areaId })}
+            className={styles.levelMapView}
+          />
+        )}
         <div className={styles.mapZoom} role="group" aria-label="Map view">
           <IconButton
             icon="zoom-in"
@@ -292,7 +375,12 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
     );
 
   return (
-    <div className={styles.stocking}>
+    <div
+      className={styles.stocking}
+      style={
+        namesHeight === null ? undefined : ({ '--level-map-names': `${namesHeight}px` } as CSSProperties)
+      }
+    >
       <p className={styles.stockingSetting}>{stocking.setting.name}</p>
       {hasSpecialRoom(level) && <p className={styles.note}>Special rooms are yours to describe.</p>}
       {stocking.levels.length > 1 && (
@@ -320,7 +408,10 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
       ) : phone ? (
         <Tabs
           value={current.tab}
-          onValueChange={(tab) => setState({ ...current, tab: tab === 'map' ? 'map' : 'rooms' })}
+          onValueChange={(next) => {
+            if (next === 'map') leaveRooms();
+            setState({ ...current, tab: next === 'map' ? 'map' : 'rooms' });
+          }}
         >
           <TabsList stretch>
             <TabsTrigger value="map">Map</TabsTrigger>
@@ -600,7 +691,7 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
     <Dialog
       open={open}
       onOpenChange={changeOpen}
-      size={rolled === null ? 'md' : 'xl'}
+      size={rolled === null ? 'md' : hasStockingMap(rolled) ? 'xl' : 'lg'}
       dismissOnOutsideClick={false}
       title={
         rolled === null ? (
@@ -651,7 +742,7 @@ export function StockingDialog({ rolled, onClose }: StockingDialogProps) {
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      size="xl"
+      size={rolled !== null && hasStockingMap(rolled) ? 'xl' : 'lg'}
       title={
         <span ref={titleRef} tabIndex={-1}>
           {rolled === null ? '' : rolledName(rolled)}

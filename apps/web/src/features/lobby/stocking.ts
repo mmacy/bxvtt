@@ -3,7 +3,7 @@
  * and the level of the document that the map beside it draws.
  */
 import type { RolledDungeon, StockingContents, StockingLevel, StockingRoom } from '@bxvtt/shared/protocol';
-import type { LevelSpec } from '@/map';
+import { fromLevelSpec, type LevelMap, type LevelSpec } from '@/map';
 import { formatDice, monsterTemplateLabels, prettifyId } from '@bxvtt/shared/text';
 import type { BadgeTone } from '@/ui';
 
@@ -122,4 +122,27 @@ export function levelSpecOf(rolled: RolledDungeon, levelNumber: number): LevelSp
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The map of one level of a rolled dungeon, or `null` when the document has no such level or holds one the map
+ * can't draw. Without it the stocking shows its table alone, as it does without a map.
+ *
+ * @param rolled - The rolled dungeon.
+ * @param levelNumber - The level's number, as the stocking lists it.
+ */
+export function stockingMap(rolled: RolledDungeon, levelNumber: number): LevelMap | null {
+  const spec = levelSpecOf(rolled, levelNumber);
+  if (spec === null) return null;
+  try {
+    return fromLevelSpec(spec, { dungeonId: rolled.stocking.dungeon_id });
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the stocking step of a rolled dungeon shows a map: whether its first level can be drawn. */
+export function hasStockingMap(rolled: RolledDungeon): boolean {
+  const first = rolled.stocking.levels[0];
+  return first !== undefined && stockingMap(rolled, first.number) !== null;
 }

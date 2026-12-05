@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fixture, fixtureLevel } from '@/map/fixtures/fixtures';
 import { KitProvider } from '@/ui/components/KitProvider';
 import { StockingView } from './RollDungeon';
-import { levelSpecOf } from './stocking';
+import { fromLevelSpec } from '@/map';
+import { hasStockingMap, levelSpecOf } from './stocking';
 
 const level1 = fixtureLevel(fixture('showcase-explored'), 'vault', 1);
 const level2 = fixtureLevel(fixture('showcase-level2'), 'vault', 2);
@@ -93,6 +94,7 @@ describe('the stocking with its map', () => {
 
     await user.click(firstButton);
     expect(firstButton).toHaveAttribute('aria-pressed', 'true');
+    expect(firstButton.closest('tr')).toHaveAttribute('aria-selected', 'true');
     expect(outlined()).toBe(first.id);
 
     await user.click(secondButton);
@@ -117,6 +119,27 @@ describe('the stocking with its map', () => {
   it('shows the plain table without the map when the document lacks the level', () => {
     render(<Harness dungeon={{ ...rolled, document: { kind: 'adventure' } }} />);
     expect(screen.queryByRole('application')).toBeNull();
+    expect(within(screen.getByRole('table')).queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it("shows the plain table, and no broken step, when the map can't draw a level of the document", () => {
+    // A level without its wandering check, which the map's builder reads.
+    const { wandering: _wandering, ...broken } = level1;
+    const dungeon: RolledDungeon = {
+      ...rolled,
+      document: {
+        kind: 'adventure',
+        payload: {
+          name: 'The Vault',
+          dungeons: [{ id: 'vault', name: 'The Vault', levels: [broken, level2] }],
+        },
+      },
+    };
+    expect(() => fromLevelSpec(broken as typeof level1, { dungeonId: 'vault' })).toThrow();
+    expect(hasStockingMap(dungeon)).toBe(false);
+    render(<Harness dungeon={dungeon} />);
+    expect(screen.queryByRole('application')).toBeNull();
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(level1.areas.length + 1);
     expect(within(screen.getByRole('table')).queryAllByRole('button')).toHaveLength(0);
   });
 
