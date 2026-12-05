@@ -11,7 +11,7 @@ import type { Locator, Page } from '@playwright/test';
 import { seriousViolations, describeViolations } from './support/a11y';
 import { REPO_ROOT } from './support/env';
 import { findRawText } from './support/feed-text';
-import { expect, test, type Actor, type Crew } from './support/fixtures';
+import { expect, test, type Actor, type Crew, type PersonOptions } from './support/fixtures';
 import {
   DOOR_PROMPT,
   PLACE_PROMPT,
@@ -23,8 +23,8 @@ import {
   search,
   showIds,
 } from './support/referee';
-import { openFeed } from './support/combat';
-import { dungeonTable, lightTorch, openScene, scenePanel } from './support/map';
+import { encounterPanel, meetGoblinsUpTheCorridor, openFeed } from './support/combat';
+import { dungeonTable, explorationParty, lightTorch, openScene, scenePanel } from './support/map';
 import {
   enterDungeon,
   openTable,
@@ -42,9 +42,9 @@ interface Table extends SetupResult {
 }
 
 /** Ruth referees and plays Clarence, and Sam plays Flarg and Tinks, in The Drowned Bell's first room. */
-async function bellTable(crew: Crew): Promise<Table> {
-  const ruth = await crew.person('Ruth');
-  const sam = await crew.person('Sam');
+async function bellTable(crew: Crew, browser: PersonOptions = {}, seed?: number): Promise<Table> {
+  const ruth = await crew.person('Ruth', browser);
+  const sam = await crew.person('Sam', browser);
   const setup = await setupTable({
     referee: ruth,
     players: [sam],
@@ -53,6 +53,7 @@ async function bellTable(crew: Crew): Promise<Table> {
       { owner: sam, name: 'Tinks', classId: 'thief' },
       { owner: ruth, name: 'Clarence', classId: 'cleric' },
     ],
+    ...(seed === undefined ? {} : { seed }),
   });
   const tableId = setup.table.id;
   await enterDungeon(sam.client, tableId, 'priory');
@@ -1161,5 +1162,252 @@ test.describe('hit points, conditions, coins by value, rooms, hidden things, doo
     await expect
       .poll(async () => (await ruth.client.getGame(tableId)).referee?.dungeon_state.found_transitions ?? [])
       .toEqual([]);
+  });
+});
+
+/** The valuables a member of a player view carries, by name. */
+function valuablesOf(
+  party: { name: string; inventory: Record<string, unknown> }[],
+  member: string,
+): { kind: string; name: string; value_gp: number }[] {
+  const found = party.find((candidate) => candidate.name === member);
+  return (found?.inventory.valuables ?? []) as { kind: string; name: string; value_gp: number }[];
+}
+
+test.describe('referee rulings with dice, valuables, morale, and traps', () => {
+  test('the referee rolls damage, the player sees the damage and no roll', async ({ crew }) => {
+    // bxapi's 422 for an expression it can't read is the browser's console error below.
+    crew.allowIssues(/status of 422/);
+    const { ruth, sam, tableId } = await bellTable(crew, { record: true });
+    const form = await openQuickAction(ruth.page, 'Damage or heal a member');
+    await choose(ruth.page, form.getByRole('combobox', { name: 'Member' }), /^Flarg/);
+    await form.getByRole('radio', { name: 'Roll' }).click();
+    const dice = form.getByRole('textbox', { name: 'Dice' });
+    await expect(dice).toHaveAttribute('placeholder', '2d6');
+
+    // bxapi refuses an expression it can't read, and the form says so without sending a hit.
+    await dice.fill('abc');
+    await form.getByRole('button', { name: 'Deal damage' }).click();
+    await expect(form.getByText('Check what you entered.')).toBeVisible();
+
+    await dice.fill('1d2');
+    await form.getByRole('button', { name: 'Deal damage' }).click();
+    const outcome = form.getByRole('status');
+    await expect(outcome).toContainText(/The referee rolls 1d2 and gets [12]\./);
+    await expect(outcome).toContainText(/Flarg takes [12] damage\./);
+    const lines = await outcome.innerText();
+    expect(lines.indexOf('The referee rolls')).toBeLessThan(lines.indexOf('takes'));
+    // The mode stays Roll and the field is empty for the next ruling.
+    await expect(form.getByRole('radio', { name: 'Roll' })).toBeChecked();
+    await expect(dice).toHaveValue('');
+    await screenshot(ruth.page, 'referee-dice-damage');
+
+    // Sam's feed has the damage and no roll, and nothing Sam received names the roll.
+    const feed = await openFeed(sam.page);
+    await expect(feed).toContainText(/Flarg takes [12] damage\./);
+    await expect(feed).not.toContainText('The referee rolls');
+    const frames = sam.received.join('\n');
+    expect(frames.length).toBeGreaterThan(0);
+    expect(frames).not.toContain('dice_rolled');
+    const game = await sam.client.getGame(tableId);
+    expect(game.referee).toBeNull();
+  });
+
+  test('the referee rolls coins and the time that passes, and each outcome shows the roll', async ({
+    crew,
+  }) => {
+    const { ruth, sam, tableId } = await bellTable(crew);
+    const goldBefore = flargGold((await sam.client.getGame(tableId)).view.party);
+
+    const coins = await openQuickAction(ruth.page, 'Give or take coins');
+    await coins.getByRole('radio', { name: 'Roll' }).click();
+    await choose(ruth.page, coins.getByRole('combobox', { name: 'Receiver' }), 'Flarg');
+    const dice = coins.getByRole('textbox', { name: 'Dice' });
+    await expect(dice).toHaveAttribute('placeholder', '1d6x100');
+    await expect(coins.getByRole('combobox', { name: 'Coin' })).toContainText('Gold');
+    await dice.fill('1d6x100');
+    await coins.getByRole('button', { name: 'Grant coins' }).click();
+    await expect(coins.getByRole('status')).toContainText(/The referee rolls 1d6x100 and gets \d+\./);
+    await expect
+      .poll(async () => flargGold((await sam.client.getGame(tableId)).view.party))
+      .toBeGreaterThanOrEqual(goldBefore + 100);
+    await screenshot(ruth.page, 'referee-dice-coins');
+
+    const time = await openQuickAction(ruth.page, 'Advance time');
+    await time.getByText('Custom amount').click();
+    await time.getByRole('radio', { name: 'Roll' }).click();
+    const span = time.getByRole('textbox', { name: 'Dice' });
+    await expect(span).toHaveAttribute('placeholder', '1d4');
+    await span.fill('1d4');
+    await choose(ruth.page, time.getByRole('combobox', { name: 'Unit' }), /^Turns/);
+    await time.getByRole('button', { name: 'Advance', exact: true }).click();
+    await expect(time.getByRole('status')).toContainText(/The referee rolls 1d4 and gets [1-4]\./);
+  });
+
+  test('the referee gives a gem with a rolled value, and a named piece of jewellery at a set value', async ({
+    crew,
+  }) => {
+    const { ruth, sam, tableId } = await bellTable(crew);
+    const form = await openQuickAction(ruth.page, 'Give a gem or jewellery');
+    await choose(ruth.page, form.getByRole('combobox', { name: 'Member' }), 'Tinks');
+    await form.getByRole('button', { name: 'Give', exact: true }).click();
+    await expect(form.getByRole('status')).toBeVisible();
+    await expect
+      .poll(async () => valuablesOf((await sam.client.getGame(tableId)).view.party, 'Tinks'))
+      .toEqual([expect.objectContaining({ kind: 'gem', name: 'Gem' })]);
+
+    await form.getByRole('textbox', { name: 'Name' }).fill('Black pearl');
+    await form.getByRole('radio', { name: 'Set' }).first().click();
+    await form.getByRole('spinbutton', { name: 'Value in gold pieces' }).fill('500');
+    await form.getByRole('button', { name: 'Give', exact: true }).click();
+    await expect
+      .poll(async () =>
+        valuablesOf((await sam.client.getGame(tableId)).view.party, 'Tinks').map((v) => v.name),
+      )
+      .toContain('Black pearl');
+    const pearl = valuablesOf((await sam.client.getGame(tableId)).view.party, 'Tinks').find(
+      (v) => v.name === 'Black pearl',
+    );
+    expect(pearl?.value_gp).toBe(500);
+    await screenshot(ruth.page, 'referee-give-valuable');
+
+    // Sam reads the piece on Tinks's sheet.
+    await sam.page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+    await sam.page
+      .getByRole('list', { name: 'Marching order' })
+      .getByRole('button', { name: 'Tinks', exact: true })
+      .click();
+    const sheet = sam.page.getByRole('dialog', { name: /Tinks/ });
+    await sheet.getByRole('tab', { name: 'Inventory' }).click();
+    await expect(sheet.getByRole('tabpanel', { name: 'Inventory' }).getByText(/Black pearl/)).toBeVisible();
+  });
+
+  test('the referee rules a goblin group’s morale, and the player never receives it', async ({ crew }) => {
+    // With the session seed 5, the goblins open 30 feet away and the encounter waits for the party.
+    const table = await bellTable(crew, { record: true }, 5);
+    const { ruth, sam, tableId } = table;
+    await meetGoblinsUpTheCorridor(table);
+    const panel = encounterPanel(ruth.page);
+    await panel.getByText('Monsters and referee tools').click();
+    const roster = panel.getByLabel('Referee monster roster');
+    await roster.getByRole('button', { name: 'Morale', exact: true }).click();
+    const popover = ruth.page.getByRole('dialog', { name: 'Morale' });
+    await expect(popover.getByRole('button', { name: 'Clear ruling' })).toHaveCount(0);
+    await popover.getByRole('spinbutton', { name: 'Morale' }).fill('2');
+    await popover.getByRole('button', { name: 'Set morale' }).click();
+    await expect(roster.getByText('Morale 2', { exact: true })).toBeVisible();
+    await expect(popover).toHaveCount(0);
+    await screenshot(ruth.page, 'referee-morale-ruling');
+    expect((await ruth.client.getGame(tableId)).referee?.encounter?.groups[0]?.morale_ruling).toBe(2);
+
+    // Sam's frames and page have no trace of it.
+    await expect(sam.page.getByRole('region', { name: 'Encounter' })).toBeVisible();
+    const frames = sam.received.join('\n');
+    expect(frames.length).toBeGreaterThan(0);
+    expect(frames).not.toContain('group_morale_set');
+    expect(frames).not.toContain('morale_ruling');
+    await expect(sam.page.getByText('Morale 2', { exact: true })).toHaveCount(0);
+
+    // Clear removes the badge.
+    await roster.getByRole('button', { name: 'Morale', exact: true }).click();
+    await ruth.page
+      .getByRole('dialog', { name: 'Morale' })
+      .getByRole('button', { name: 'Clear ruling' })
+      .click();
+    await expect(roster.getByText('Morale 2', { exact: true })).toHaveCount(0);
+    expect((await ruth.client.getGame(tableId)).referee?.encounter?.groups[0]?.morale_ruling).toBeNull();
+  });
+
+  test('an unwitnessed trap ruling leaves the player’s scene as it was, and the referee sees the belief', async ({
+    crew,
+  }) => {
+    const { ruth, sam, table } = await dungeonTable(crew, { seed: 4 });
+    const scene = scenePanel(sam.page);
+    await lightTorch(sam.page);
+    await openScene(sam.page);
+    await placeParty(ruth.client, table.id, { dungeon: 'priory', level: 1, x: 9, y: 3, facing: 'east' });
+    await send(sam.client, table.id, {
+      command_type: 'search',
+      character_id: 'character-0001',
+      kind: 'room_traps',
+    });
+    const header = scene.getByRole('heading', { name: 'Scriptorium' }).locator('xpath=ancestor::header');
+    await expect(header.getByText('Trapped', { exact: true })).toBeVisible();
+
+    const now = await openRefereeSection(ruth.page, 'now');
+    const control = now.getByRole('radiogroup', { name: 'Room trap state' });
+    const sees = now.getByRole('checkbox', { name: 'The party sees it' });
+    await expect(sees).toBeChecked();
+    await expect(now.getByText(/The party last saw it/)).toHaveCount(0);
+    await sees.click();
+    await control.getByRole('radio', { name: 'Disarmed', exact: true }).click();
+    await expect(control.getByRole('radio', { name: 'Disarmed', exact: true })).toBeChecked();
+    await expect(now.getByText('The party last saw it armed.')).toBeVisible();
+    // The box is checked again for the next ruling.
+    await expect(sees).toBeChecked();
+    await screenshot(ruth.page, 'referee-trap-unwitnessed');
+
+    // Sam's scene still shows the trap as the party found it.
+    await expect(header.getByText('Trapped', { exact: true })).toBeVisible();
+    await expect(header.getByText('Trap disarmed', { exact: true })).toHaveCount(0);
+
+    // A ruling the party sees ends the difference.
+    await control.getByRole('radio', { name: 'Armed', exact: true }).click();
+    await expect(now.getByText(/The party last saw it/)).toHaveCount(0);
+  });
+
+  test('clearing a condition lists what bxapi will clear and gives its reason for the rest', async ({
+    crew,
+  }) => {
+    // A member asleep from two causes lists the condition twice, and the party panel keys its chips by condition.
+    crew.allowIssues(/two children with the same key/);
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const { table, path } = await setupTable({
+      name: 'Undercroft',
+      referee: ruth,
+      players: [sam],
+      party: explorationParty(sam, ruth),
+      seed: 4,
+    });
+    const id = table.id;
+    await send(sam.client, id, { command_type: 'rest', kind: 'night' });
+    await send(ruth.client, id, {
+      command_type: 'prepare_spells',
+      character_id: 'character-0004',
+      selections: [{ spell_id: 'sleep' }],
+    });
+    await enterDungeon(sam.client, id, 'priory');
+    await send(ruth.client, id, {
+      command_type: 'cast_spell',
+      character_id: 'character-0004',
+      spell_id: 'sleep',
+      mode: 'hd_budget',
+      targets: ['character-0001', 'character-0002'],
+    });
+    // Flarg is asleep from the spell and from Ruth's ruling, and Tinks from the spell alone.
+    await send(ruth.client, id, {
+      command_type: 'set_member_condition',
+      character_id: 'character-0001',
+      condition: 'asleep',
+    });
+    await openTable(ruth.page, path);
+
+    const form = await openQuickAction(ruth.page, 'Set or clear a condition');
+    await form.getByRole('radio', { name: 'Clear condition' }).click();
+    await choose(ruth.page, form.getByRole('combobox', { name: 'Member' }), /^Flarg/);
+    await form.getByRole('combobox', { name: 'Condition' }).click();
+    await expect(ruth.page.getByRole('option', { name: 'Asleep', exact: true })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await ruth.page.keyboard.press('Escape');
+
+    await choose(ruth.page, form.getByRole('combobox', { name: 'Member' }), /^Tinks/);
+    await form.getByRole('combobox', { name: 'Condition' }).click();
+    const asleep = ruth.page.getByRole('option', { name: /^Asleep/ });
+    await expect(asleep).toHaveAttribute('aria-disabled', 'true');
+    await expect(asleep).toContainText('Something other than your ruling keeps Tinks asleep.');
+    await screenshot(ruth.page, 'referee-clear-condition-reason');
   });
 });

@@ -12,6 +12,7 @@ import {
   findArea,
   findLevel,
   transitionRef,
+  trapBelief,
   trapState,
   trapStatus,
   type Adventure,
@@ -43,6 +44,7 @@ function record(partial: Partial<PlayRecord> = {}): PlayRecord {
     sprungTraps: none,
     removedTraps: none,
     unnoticedTraps: none,
+    trapBeliefs: {},
     emptiedCaches: none,
     foundCaches: none,
     foundTransitions: none,
@@ -140,6 +142,14 @@ describe('a trap the referee rules on', () => {
     expect(trapStatus(record(unmet), ref)).toBe('hidden');
     const sprung = { sprungTraps: new Set([ref]), unnoticedTraps: new Set([ref]) };
     expect(trapStatus(record(sprung), ref)).toBe('hidden');
+  });
+
+  it('reads what the party last saw in the words of the control, and nothing when it has no belief', () => {
+    expect(trapBelief(record(), ref)).toBeNull();
+    expect(trapBelief(record({ trapBeliefs: { [ref]: 'found' } }), ref)).toBe('armed');
+    expect(trapBelief(record({ trapBeliefs: { [ref]: 'sprung' } }), ref)).toBe('sprung');
+    expect(trapBelief(record({ trapBeliefs: { [ref]: 'removed' } }), ref)).toBe('disarmed');
+    expect(trapBelief(record({ trapBeliefs: { 'priory:1:other': 'found' } }), ref)).toBeNull();
   });
 });
 

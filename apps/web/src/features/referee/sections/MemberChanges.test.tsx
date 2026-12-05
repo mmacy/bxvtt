@@ -227,12 +227,26 @@ describe('Set or clear a condition', () => {
     expect(screen.queryByRole('option', { name: 'Confused' })).toBeNull();
   });
 
-  it('lists only the chosen member’s conditions to clear, and says when there are none', async () => {
+  it('lists the conditions bxapi has a key for, and disables one that only another cause keeps', async () => {
     const api = refereeApi();
     const snapshot = withCommands(fixtureSnapshot('exploring', 'referee'), ...NEW_COMMANDS);
     const osric = snapshot.game?.view.party.find((m) => m.name === 'Osric');
-    if (!osric) throw new Error('The fixture has no Osric.');
+    if (!osric || !snapshot.game?.referee) throw new Error('The fixture has no Osric or referee state.');
     osric.conditions = ['paralysed', 'blind'];
+    // Paralysed comes from the referee's ruling and a spell, so the clear is accepted. Blind comes from a spell alone.
+    snapshot.game.referee.clear_member_condition_rejections = {
+      'character-0001': {},
+      'character-0002': {},
+      'character-0003': {
+        paralysed: [],
+        blind: [
+          {
+            code: 'party.condition.not_set',
+            params: { character: 'character-0003', condition: 'blind', reason: 'other_cause' },
+          },
+        ],
+      },
+    };
     api.sendCommand.mockResolvedValue(commandResult(snapshot));
     const { user } = renderWithTable(<RefereePanel />, { snapshot, api });
     await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
@@ -248,7 +262,13 @@ describe('Set or clear a condition', () => {
     expect(screen.getByRole('button', { name: 'Clear condition' })).toHaveAttribute('aria-disabled', 'true');
     await chooseMember(user, /^Osric/);
     await user.click(screen.getByRole('combobox', { name: 'Condition' }));
-    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Paralysed', 'Blind']);
+    const options = await screen.findAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual([
+      'Paralysed',
+      'BlindSomething other than your ruling keeps Osric blind.',
+    ]);
+    const blind = screen.getByRole('option', { name: /^Blind/ });
+    expect(blind).toHaveAttribute('aria-disabled', 'true');
     await user.click(screen.getByRole('option', { name: 'Paralysed' }));
     await user.click(screen.getByRole('button', { name: 'Clear condition' }));
     await waitFor(() =>
@@ -258,6 +278,70 @@ describe('Set or clear a condition', () => {
         expect.any(Number),
       ),
     );
+  });
+});
+
+describe('Dice in damage and healing', () => {
+  it('rolls damage with the dice field, sends the expression as typed, and clears the field', async () => {
+    const { user, api } = await openAction(/Damage or heal a member/);
+    expect(screen.getByRole('radiogroup', { name: 'Amount by' })).toBeVisible();
+    expect(screen.getByRole('radio', { name: 'Fixed' })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: 'Roll' }));
+    expect(screen.queryByRole('spinbutton', { name: 'Damage' })).toBeNull();
+    const dice = screen.getByRole('textbox', { name: 'Dice' });
+    expect(dice).toHaveAttribute('placeholder', '2d6');
+    await chooseMember(user, /^Brenna/);
+    await user.type(dice, '1d6+1');
+    await user.click(screen.getByRole('button', { name: 'Deal damage' }));
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        { command_type: 'damage_member', character_id: 'character-0001', amount_dice: '1d6+1' },
+        expect.any(Number),
+      ),
+    );
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Dice' })).toHaveDisplayValue(''));
+    // The mode stays Roll for the next ruling.
+    expect(screen.getByRole('radio', { name: 'Roll' })).toBeChecked();
+  });
+
+  it('rolls healing, and shows the roll line before the command’s line', async () => {
+    const api = refereeApi();
+    const snapshot = withCommands(fixtureSnapshot('exploring', 'referee'), ...NEW_COMMANDS);
+    api.sendCommand.mockResolvedValue(
+      commandResult(snapshot, {
+        events: [
+          {
+            event_type: 'dice_rolled',
+            expression: '2d6',
+            rolls: [3, 4],
+            total: 7,
+            visibility: 'referee',
+          } as never,
+        ],
+      }),
+    );
+    const { user } = renderWithTable(<RefereePanel />, { snapshot, api });
+    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    await user.click(screen.getByRole('button', { name: /Damage or heal a member/ }));
+    await chooseMember(user, /^Osric/);
+    await user.click(screen.getByRole('radio', { name: 'Heal' }));
+    await user.click(screen.getByRole('radio', { name: 'Roll' }));
+    await user.type(screen.getByRole('textbox', { name: 'Dice' }), '2d6');
+    await user.click(screen.getByRole('button', { name: 'Heal' }));
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenLastCalledWith(
+        expect.any(String),
+        {
+          command_type: 'heal_member',
+          character_id: 'character-0003',
+          amount_dice: '2d6',
+          healing_source: 'magical',
+        },
+        expect.any(Number),
+      ),
+    );
+    expect(await screen.findByText('The referee rolls 2d6 and gets 7.')).toBeVisible();
   });
 });
 

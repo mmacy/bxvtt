@@ -16,6 +16,8 @@ function renderArea(
   options: {
     api?: FakeApi;
     traps?: Partial<Record<'found' | 'sprung' | 'removed' | 'unnoticed', string[]>>;
+    /** What the party last learned of a trap that an unwitnessed ruling has changed, by trap reference. */
+    beliefs?: Record<string, 'found' | 'sprung' | 'removed'>;
   } = {},
 ) {
   const found = findArea(adventure, areaId);
@@ -35,6 +37,7 @@ function renderArea(
   referee.dungeon_state.sprung_traps = sprung ?? [];
   referee.dungeon_state.removed_traps = removed ?? [];
   referee.dungeon_state.unnoticed_traps = unnoticed ?? [];
+  referee.dungeon_state.trap_beliefs = options.beliefs ?? {};
   return renderWithTable(
     <AreaDetails
       adventure={adventure}
@@ -102,6 +105,7 @@ describe('the referee’s control for a trap’s state', () => {
         level_number: 1,
         area_id: 'scriptorium',
         state: 'disarmed',
+        witnessed: true,
       },
       expect.any(Number),
     );
@@ -123,6 +127,7 @@ describe('the referee’s control for a trap’s state', () => {
         level_number: 1,
         feature_id: 'iron_chest',
         state: 'sprung',
+        witnessed: true,
       },
       expect.any(Number),
     );
@@ -157,6 +162,34 @@ describe('the referee’s control for a trap’s state', () => {
     expect(within(control).getByRole('radio', { name: 'Disarmed' })).toBeChecked();
     expect(screen.getByText('Not found')).toBeInTheDocument();
     expect(screen.queryByText(/forget they found it/)).toBeNull();
+  });
+
+  it('sends the ruling unseen when the party sees it is cleared, and checks the box again after', async () => {
+    const api = refereeApi();
+    api.sendCommand.mockResolvedValue(commandResult(fixtureSnapshot('exploring', 'referee')));
+    const { user } = renderArea('scriptorium', { api, traps: { found: [scriptorium] } });
+    const sees = screen.getByRole('checkbox', { name: 'The party sees it' });
+    expect(sees).toBeChecked();
+    await user.click(sees);
+    await user.click(screen.getByRole('radio', { name: 'Disarmed' }));
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    expect(api.sendCommand).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.objectContaining({ command_type: 'set_trap_state', state: 'disarmed', witnessed: false }),
+      expect.any(Number),
+    );
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'The party sees it' })).toBeChecked());
+  });
+
+  it('says what the party last saw while it differs from the trap, and says nothing otherwise', () => {
+    const { unmount } = renderArea('scriptorium', {
+      traps: { found: [scriptorium], removed: [scriptorium] },
+      beliefs: { [scriptorium]: 'found' },
+    });
+    expect(screen.getByText('The party last saw it armed.')).toBeInTheDocument();
+    unmount();
+    renderArea('scriptorium', { traps: { found: [scriptorium], removed: [scriptorium] } });
+    expect(screen.queryByText(/The party last saw it/)).toBeNull();
   });
 
   it('shows no warning while the trap is armed', () => {

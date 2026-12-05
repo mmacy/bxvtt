@@ -35,7 +35,10 @@ import { useCommandReason } from '../useCommandReason';
 import { CommandForm } from '../schema/CommandForm';
 import { CarryingTreasureAction, carriesTreasureRuleApplies } from './CarryingTreasure';
 import { ModeSwitch } from './formParts';
+import { AdvanceTimeRollForm, AmountModeSwitch, GrantCoinsRollForm, type AmountMode } from './DiceAmounts';
+import { GiveValuableAction } from './GiveValuable';
 import { ConditionsAction, HitPointsAction } from './MemberChanges';
+import { SchemasGate, useCommandSpecs } from '../schema/useFieldSpecs';
 import type { RefereeData } from '../useReferee';
 import { EndEncounterForm } from './EncounterNow';
 import { ArrivalFollowUps } from './FollowUps';
@@ -63,6 +66,9 @@ function ItemsAction() {
 
 function CoinsAction() {
   const [mode, setMode] = useState<'give' | 'take'>('give');
+  // The amount's mode stays as set for the next grant.
+  const [amount, setAmount] = useState<AmountMode>('fixed');
+  const specs = useCommandSpecs('grant_coins');
   return (
     <div className={styles.form}>
       <ModeSwitch
@@ -74,13 +80,18 @@ function CoinsAction() {
           { value: 'take', label: 'Take coins' },
         ]}
       />
-      <CommandForm
-        key={mode}
-        commandType={mode === 'give' ? 'grant_coins' : 'remove_coins'}
-        submitLabel={mode === 'take' ? 'Take coins' : undefined}
-        hide={mode === 'give' ? ['coins_dice', 'denomination'] : undefined}
-        startSet={mode === 'give' ? ['coins'] : undefined}
-      />
+      {mode === 'give' && <AmountModeSwitch value={amount} onChange={setAmount} />}
+      {mode === 'give' && amount === 'roll' ? (
+        <SchemasGate state={specs}>{(loaded) => <GrantCoinsRollForm specs={loaded} />}</SchemasGate>
+      ) : (
+        <CommandForm
+          key={mode}
+          commandType={mode === 'give' ? 'grant_coins' : 'remove_coins'}
+          submitLabel={mode === 'take' ? 'Take coins' : undefined}
+          hide={mode === 'give' ? ['coins_dice', 'denomination'] : undefined}
+          startSet={mode === 'give' ? ['coins'] : undefined}
+        />
+      )}
     </div>
   );
 }
@@ -528,6 +539,9 @@ const TIME_STEPS: ReadonlyArray<{ label: string; n: number; unit: TimeUnitName }
 
 function AdvanceTimeForm() {
   const { run, busy, outcome, clear } = useRefereeCommand();
+  // The amount's mode stays as set for the next advance.
+  const [amount, setAmount] = useState<AmountMode>('fixed');
+  const specs = useCommandSpecs('advance_time');
   return (
     <div className={styles.form}>
       <div className={styles.rowActions} role="group" aria-label="Advance the clock by">
@@ -551,7 +565,14 @@ function AdvanceTimeForm() {
       <CommandOutcome outcome={outcome} onDismiss={clear} />
       <details className={styles.details}>
         <summary>Custom amount</summary>
-        <CommandForm commandType="advance_time" />
+        <div className={styles.form}>
+          <AmountModeSwitch value={amount} onChange={setAmount} />
+          {amount === 'roll' ? (
+            <SchemasGate state={specs}>{(loaded) => <AdvanceTimeRollForm specs={loaded} />}</SchemasGate>
+          ) : (
+            <CommandForm commandType="advance_time" hide={['n_dice']} startSet={['n']} />
+          )}
+        </div>
       </details>
     </div>
   );
@@ -700,6 +721,13 @@ export function QuickActions({ data }: { data: RefereeData }) {
           icon: 'chest',
           commands: ['grant_item', 'remove_item'],
           render: () => <ItemsAction />,
+        },
+        {
+          value: 'valuable',
+          label: 'Give a gem or jewellery',
+          icon: 'gem',
+          commands: ['grant_valuable'],
+          render: () => <GiveValuableAction />,
         },
         {
           value: 'coins',
