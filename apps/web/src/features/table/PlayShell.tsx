@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   getApi,
   useAction,
@@ -12,11 +12,12 @@ import {
   useRefereeLens,
   useShortcut,
   useTableId,
+  useTableStore,
   useTableUi,
   useTableUser,
   type DockTabId,
 } from '@/app';
-import { Dock, ErrorBoundary, TableLayout, type DockTab } from '@/ui';
+import { Dock, ErrorBoundary, TableLayout, toast, type DockTab } from '@/ui';
 import { usePhoneBattleView } from '@/features/combat';
 import { FeedPanel } from '@/features/feed';
 import { JournalPanel } from '@/features/journal';
@@ -147,6 +148,31 @@ function ShellShortcuts() {
   return null;
 }
 
+/**
+ * Starts a referee's lens off the first time this browser shows a game that started on an unread dungeon, so the
+ * map shows only what the party finds. That game keeps its own lens, so the lens at the referee's other tables
+ * doesn't change.
+ */
+function UnreadGameLens() {
+  const referee = useIsReferee();
+  const sessionId = useTableStore((s) => s.game?.session_id ?? null);
+  const startedUnread = useTableStore((s) => s.game?.started_unread === true);
+  const scopeLens = usePreferences((s) => s.scopeLens);
+  const setPreference = usePreferences((s) => s.set);
+  useEffect(() => {
+    if (!referee || !startedUnread || sessionId === null) return;
+    if (scopeLens(sessionId, true)) {
+      toast.info('Your referee lens is off, so the map shows only what the party finds', {
+        action: { label: 'Turn it on', onClick: () => setPreference('refereeLens', true) },
+      });
+    }
+    return () => {
+      scopeLens(null);
+    };
+  }, [referee, startedUnread, sessionId, scopeLens, setPreference]);
+  return null;
+}
+
 /** The overlays the shell renders for every feature: the sheet, the rules reference, and the dialogs. */
 function ShellOverlays() {
   const sheetMemberId = useTableUi((s) => s.sheetMemberId);
@@ -250,6 +276,7 @@ export function PlayShell() {
         <DockTabShortcut key={id} tab={id} onSelect={selectTab} />
       ))}
       <ShellShortcuts />
+      <UnreadGameLens />
       <ShellOverlays />
     </ShownModeProvider>
   );

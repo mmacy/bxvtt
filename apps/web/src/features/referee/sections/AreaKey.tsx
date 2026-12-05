@@ -2,7 +2,9 @@
  * The whole adventure key: every area on every level, searchable, each with its full key, a button that
  * centers the map on it, and a button that places the party there.
  */
+import type { StockingRoom } from '@bxvtt/shared/protocol';
 import { useDeferredValue, useMemo, useState } from 'react';
+import { useGameStocking, type GameStocking } from '@/app';
 import { Accordion, Badge, Button, EmptyState, SearchInput, SectionLabel, Skeleton } from '@/ui';
 import {
   allLevels,
@@ -18,9 +20,19 @@ import type { RefereeData } from '../useReferee';
 import { AreaDetails, ShowOnMapButton } from './AreaDetails';
 import { ArrivalFollowUps } from './FollowUps';
 import { WanderingBlock } from './HereNow';
+import { StockingBadges, stockingWords } from './StockingBadges';
 import styles from './sections.module.css';
 
-function matches(area: AreaSpec, query: string): boolean {
+function stockingRoom(
+  stocking: GameStocking | null,
+  dungeonId: string,
+  levelNumber: number,
+  area: AreaSpec,
+): StockingRoom | null {
+  return stocking?.room(dungeonId, levelNumber, area.id) ?? null;
+}
+
+function matches(area: AreaSpec, query: string, room: StockingRoom | null = null): boolean {
   if (query === '') return true;
   const haystack = [
     area.name,
@@ -28,6 +40,7 @@ function matches(area: AreaSpec, query: string): boolean {
     area.description,
     ...area.features.map((f) => f.description),
     ...(area.encounter?.monsters.map((m) => m.template_id) ?? []),
+    ...stockingWords(room),
   ]
     .join(' ')
     .toLowerCase();
@@ -97,6 +110,7 @@ export function AreaKey({ data }: { data: RefereeData }) {
   const deferred = useDeferredValue(query);
   const [open, setOpen] = useState<string[]>([]);
   const levels = useMemo(() => (adventure ? allLevels(adventure) : []), [adventure]);
+  const stocking = useGameStocking();
   if (!adventure || !record) {
     return data.adventureError ? (
       <EmptyState
@@ -109,10 +123,12 @@ export function AreaKey({ data }: { data: RefereeData }) {
       <Skeleton lines={8} />
     );
   }
-  const total = levels.reduce(
-    (sum, { level }) => sum + level.areas.filter((a) => matches(a, deferred)).length,
-    0,
-  );
+  const found = (dungeonId: string, level: LevelSpec) =>
+    level.areas.filter((a) => matches(a, deferred, stockingRoom(stocking, dungeonId, level.number, a)));
+  const total = levels.reduce((sum, { dungeon, level }) => sum + found(dungeon.id, level).length, 0);
+  const stockedDungeon = stocking
+    ? levels.find(({ dungeon }) => dungeon.id === stocking.stocking.dungeon_id)?.dungeon
+    : undefined;
   return (
     <div className={styles.section}>
       <SearchInput
@@ -122,8 +138,11 @@ export function AreaKey({ data }: { data: RefereeData }) {
         aria-label="Search adventure key"
       />
       {total === 0 && <p className={styles.secondaryLine}>No matching areas.</p>}
+      {stocking && stockedDungeon && (
+        <p className={styles.secondaryLine}>Setting: {stocking.stocking.setting.name}</p>
+      )}
       {levels.map(({ dungeon, level }) => {
-        const areas = level.areas.filter((a) => matches(a, deferred));
+        const areas = found(dungeon.id, level);
         if (areas.length === 0) return null;
         const partyHere = here?.dungeon.id === dungeon.id && here.level.number === level.number;
         return (
@@ -156,6 +175,7 @@ export function AreaKey({ data }: { data: RefereeData }) {
                 const hasTreasure =
                   area.features.some((f) => f.kind === 'treasure_cache') || Boolean(area.treasure);
                 const hasTrap = Boolean(area.trap) || area.features.some((f) => f.trap);
+                const room = stockingRoom(stocking, dungeon.id, level.number, area);
                 return {
                   value,
                   title: area.name,
@@ -169,6 +189,7 @@ export function AreaKey({ data }: { data: RefereeData }) {
                       )}
                       {hasTreasure && <Badge tone="gold">Treasure</Badge>}
                       {hasTrap && <Badge tone="warning">Trap</Badge>}
+                      <StockingBadges room={room} />
                       {!visited && !isHere && <span className={styles.secondary}>Unvisited</span>}
                     </span>
                   ),
@@ -183,6 +204,7 @@ export function AreaKey({ data }: { data: RefereeData }) {
                         record={record}
                         ctx={ctx}
                         data={data}
+                        stockingBadges={false}
                       />
                     </div>
                   ) : null,

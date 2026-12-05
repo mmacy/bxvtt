@@ -13,7 +13,7 @@ import {
   TRANSITION_KIND_LABELS,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { useMapBus, type GameCommand } from '@/app';
+import { useGameStocking, useMapBus, type GameCommand } from '@/app';
 import {
   Badge,
   type BadgeTone,
@@ -64,6 +64,7 @@ import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import type { RefereeData } from '../useReferee';
 import { RunTriggerButton, SpawnKeyedButton } from './FollowUps';
 import { RichText } from './RichText';
+import { StockingBadges } from './StockingBadges';
 import styles from './sections.module.css';
 
 const TRAP_BADGE: Record<TrapStatus, { label: string; tone: BadgeTone }> = {
@@ -436,6 +437,8 @@ export interface AreaDetailsProps {
   showDoors?: boolean;
   /** The referee data, for the buttons that spawn the keyed monsters and run the area's triggers. */
   data?: RefereeData;
+  /** Shows a rolled room's stocking badges, which the key's row already shows. Defaults to true. */
+  stockingBadges?: boolean;
 }
 
 /** Everything the adventure keys in one area, with its state in play. */
@@ -449,7 +452,9 @@ export function AreaDetails({
   hideDescription = false,
   showDoors = true,
   data,
+  stockingBadges = true,
 }: AreaDetailsProps) {
+  const stocked = useGameStocking()?.room(dungeonId, level.number, area.id) ?? null;
   const ref = areaRef(dungeonId, level.number, area.id);
   const encounter = area.encounter;
   const resolved = record.resolvedEncounters.has(ref);
@@ -465,6 +470,16 @@ export function AreaDetails({
   );
   return (
     <div className={styles.areaDetails}>
+      {stocked &&
+        stockingBadges &&
+        (stocked.contents === 'special' || stocked.contents === 'lair' || stocked.hidden) && (
+          <div className={styles.metaRow}>
+            <StockingBadges room={stocked} />
+          </div>
+        )}
+      {stocked?.contents === 'special' && (
+        <p className={styles.secondaryLine}>This room is yours to describe.</p>
+      )}
       {!hideDescription && <p className={styles.description}>{area.description}</p>}
 
       {encounter && (

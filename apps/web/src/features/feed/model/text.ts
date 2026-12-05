@@ -2,7 +2,14 @@
  * Sentences for system notices and the times on feed entries.
  */
 import type { SystemEntry } from '@bxvtt/shared/protocol';
-import { classInSentence, classLabel, lowerFirst, memberName, type TextContext } from '@bxvtt/shared/text';
+import {
+  classInSentence,
+  classLabel,
+  lowerFirst,
+  memberName,
+  nameInSentence,
+  type TextContext,
+} from '@bxvtt/shared/text';
 
 /** Names a user, or says the user left the table. */
 export type NameOf = (userId: string | null | undefined) => string;
@@ -89,6 +96,8 @@ export function systemSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextCont
       const name = param(entry, 'name');
       return name ? `${actor} uploaded the adventure ${name}.` : `${actor} uploaded an adventure.`;
     }
+    case 'stocking_read':
+      return `${actor} reads the stocking of ${nameInSentence(param(entry, 'name') ?? 'the dungeon')}.`;
   }
 }
 

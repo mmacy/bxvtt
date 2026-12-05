@@ -74,6 +74,8 @@ export function systemIcon(code: SystemNoticeCode): IconName {
       return 'flag';
     case 'adventure_uploaded':
       return 'upload';
+    case 'stocking_read':
+      return 'book';
     default:
       return 'info';
   }

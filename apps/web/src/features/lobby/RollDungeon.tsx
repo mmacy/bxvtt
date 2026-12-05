@@ -1,0 +1,500 @@
+/**
+ * Rolling a dungeon in the lobby: the form, the stocking step that shows what the dice put in each room, and the
+ * same stocking read-only from an adventure's card.
+ */
+import type { DungeonDesignTables } from '@bxvtt/shared/bxapi';
+import type { AdventureListing, DungeonSize, RolledDungeon, StockingRoom } from '@bxvtt/shared/protocol';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { describeProblem, getApi, useRulesEntry, type ProblemMessage } from '@/app';
+import {
+  Badge,
+  Banner,
+  breakpoints,
+  Button,
+  cx,
+  DataTable,
+  Dialog,
+  Field,
+  FullMessage,
+  LinkButton,
+  NumberInput,
+  SegmentedControl,
+  Select,
+  TextInput,
+  useMediaQuery,
+  type DataColumn,
+} from '@/ui';
+import {
+  CONTENTS_LABEL,
+  CONTENTS_TONE,
+  hasSpecialRoom,
+  roomNotes,
+  settingLabel,
+  stockingCounts,
+} from './stocking';
+import styles from './lobby.module.css';
+
+/** The value of the setting control that lets the dice choose. */
+const ROLL_SETTING = 'roll';
+
+const SIZES: Array<{ value: DungeonSize; label: string }> = [
+  { value: 'small', label: 'Small' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'large', label: 'Large' },
+];
+
+/**
+ * What each size holds, under its segment. Empty until bxapi states the counts as data (mmacy/bxapi#88), so filling
+ * them in needs no change of layout.
+ */
+const SIZE_DESCRIPTIONS: Record<DungeonSize, string> = { small: '', medium: '', large: '' };
+
+/** The form's values, which stay while the dialog is open. */
+interface RollValues {
+  town: string;
+  name: string;
+  size: DungeonSize;
+  level: number;
+  setting: string;
+  more: boolean;
+}
+
+const START: RollValues = { town: '', name: '', size: 'small', level: 1, setting: ROLL_SETTING, more: false };
+
+/** The name of a rolled dungeon, from its document. */
+export function rolledName(rolled: RolledDungeon): string {
+  const payload = (rolled.document as { payload?: { name?: unknown } }).payload;
+  return typeof payload?.name === 'string' ? payload.name : '';
+}
+
+/** A room's badges after its contents: treasure and hidden. */
+function RoomFlags({ room }: { room: StockingRoom }) {
+  return (
+    <>
+      {room.treasure && <Badge tone="gold">Treasure</Badge>}
+      {room.hidden && <Badge tone="referee">Hidden</Badge>}
+    </>
+  );
+}
+
+function ContentsBadge({ room }: { room: StockingRoom }) {
+  return <Badge tone={CONTENTS_TONE[room.contents]}>{CONTENTS_LABEL[room.contents]}</Badge>;
+}
+
+const COLUMNS: DataColumn<StockingRoom>[] = [
+  {
+    key: 'room',
+    header: 'Room',
+    width: '20%',
+    cell: (room) => <span className={cx(room.contents === 'empty' && styles.muted)}>{room.name}</span>,
+  },
+  { key: 'contents', header: 'Contents', width: '20%', cell: (room) => <ContentsBadge room={room} /> },
+  {
+    key: 'notes',
+    header: 'Notes',
+    cell: (room) => (
+      <span className={cx(styles.roomNotes, room.contents === 'empty' && styles.muted)}>
+        {roomNotes(room) !== '' && <span>{roomNotes(room)}</span>}
+        <RoomFlags room={room} />
+      </span>
+    ),
+  },
+];
+
+/**
+ * The stocking of a rolled dungeon: its setting, a level switcher, the counts of the shown level's rooms, and a
+ * table of its rooms. Below the phone width the table becomes a list of two lines per room.
+ */
+export function StockingView({ rolled, levelIndex, onLevelChange }: StockingViewProps) {
+  const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
+  const { stocking } = rolled;
+  const level = stocking.levels[levelIndex] ?? stocking.levels[0];
+  if (level === undefined) return null;
+  return (
+    <div className={styles.stocking}>
+      <p className={styles.stockingSetting}>{stocking.setting.name}</p>
+      {hasSpecialRoom(level) && <p className={styles.note}>Special rooms are yours to describe.</p>}
+      {stocking.levels.length > 1 && (
+        <SegmentedControl
+          aria-label="Level"
+          size="sm"
+          value={String(level.number)}
+          onValueChange={(value) =>
+            onLevelChange(
+              Math.max(
+                0,
+                stocking.levels.findIndex((candidate) => String(candidate.number) === value),
+              ),
+            )
+          }
+          options={stocking.levels.map((candidate) => ({
+            value: String(candidate.number),
+            label: `Level ${candidate.number}`,
+          }))}
+        />
+      )}
+      <p className={styles.note}>{stockingCounts(level)}</p>
+      {phone ? (
+        <ul className={styles.roomList} aria-label={`Level ${level.number}`}>
+          {level.rooms.map((room) => (
+            <li key={room.area_id} className={styles.roomItem}>
+              <span className={styles.roomLine}>
+                <span className={cx(styles.roomName, room.contents === 'empty' && styles.muted)}>
+                  {room.name}
+                </span>
+                <ContentsBadge room={room} />
+                <RoomFlags room={room} />
+              </span>
+              {roomNotes(room) !== '' && <span className={styles.note}>{roomNotes(room)}</span>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <DataTable
+          caption={`Level ${level.number}`}
+          hideCaption
+          columns={COLUMNS}
+          rows={level.rooms}
+          rowKey={(room) => room.area_id}
+          className={styles.roomTable}
+        />
+      )}
+    </div>
+  );
+}
+
+export interface StockingViewProps {
+  rolled: RolledDungeon;
+  /** The index of the shown level in `rolled.stocking.levels`. */
+  levelIndex: number;
+  onLevelChange: (index: number) => void;
+}
+
+/** The banner of a roll or an add that failed. */
+function RollProblem({ problem }: { problem: ProblemMessage }) {
+  return (
+    <Banner tone="warning" title="The dungeon couldn't be rolled">
+      <p className={styles.bannerLine}>{problem.detail}</p>
+      {problem.engineDetail !== undefined && <FullMessage message={problem.engineDetail} />}
+    </Banner>
+  );
+}
+
+export interface RollDungeonDialogProps {
+  tableId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Called after the dungeon goes onto the table, read or unread. */
+  onAdded: (listing: AdventureListing, unread: boolean) => void;
+}
+
+type Busy = 'roll' | 'unread' | 'again' | 'add' | null;
+
+/**
+ * The roll dialog: the form, then the stocking step for a dungeon the referee reads before adding it. Nothing is
+ * stored until **Add to table** or **Add unread**. A roll that answers after the dialog closed is dropped.
+ */
+export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: RollDungeonDialogProps) {
+  const [values, setValues] = useState<RollValues>(START);
+  const [rolled, setRolled] = useState<RolledDungeon | null>(null);
+  const [levelIndex, setLevelIndex] = useState(0);
+  const [busy, setBusy] = useState<Busy>(null);
+  const [problem, setProblem] = useState<ProblemMessage | null>(null);
+  const attempt = useRef(0);
+  const townRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const stepRef = useRef<HTMLDivElement>(null);
+  const design = useRulesEntry<DungeonDesignTables>(open ? 'tables/dungeon-design' : null);
+
+  // The stocking step takes focus on its title, and each new roll starts at the top.
+  useEffect(() => {
+    if (rolled === null) return;
+    titleRef.current?.focus();
+    stepRef.current?.parentElement?.scrollTo({ top: 0 });
+  }, [rolled]);
+
+  /** Closes or opens the dialog. Closing forgets the form and drops any request still on its way. */
+  const changeOpen = (next: boolean) => {
+    if (!next) {
+      attempt.current += 1;
+      setValues(START);
+      setRolled(null);
+      setLevelIndex(0);
+      setBusy(null);
+      setProblem(null);
+    }
+    onOpenChange(next);
+  };
+
+  const set = <K extends keyof RollValues>(key: K, value: RollValues[K]) =>
+    setValues((current) => ({ ...current, [key]: value }));
+  const townMissing = values.town.trim() === '';
+  const body = () => ({
+    name: values.name.trim(),
+    town: values.town.trim(),
+    size: values.size,
+    top_level: values.level,
+    setting: values.setting === ROLL_SETTING ? null : values.setting,
+  });
+
+  /** Runs one request, unless the dialog closed or another request started meanwhile. */
+  const attemptRequest = async <T,>(
+    kind: Exclude<Busy, null>,
+    request: () => Promise<T>,
+  ): Promise<T | null> => {
+    attempt.current += 1;
+    const mine = attempt.current;
+    setBusy(kind);
+    setProblem(null);
+    try {
+      const value = await request();
+      return attempt.current === mine ? value : null;
+    } catch (error) {
+      if (attempt.current === mine) setProblem(describeProblem(error));
+      return null;
+    } finally {
+      if (attempt.current === mine) setBusy(null);
+    }
+  };
+
+  const roll = async (kind: 'roll' | 'again') => {
+    const result = await attemptRequest(kind, () =>
+      getApi().rollDungeon(tableId, { ...body(), unread: false }),
+    );
+    if (result === null) return;
+    setLevelIndex(0);
+    setRolled(result);
+  };
+
+  const rollUnread = async () => {
+    const listing = await attemptRequest('unread', () =>
+      getApi().rollDungeon(tableId, { ...body(), unread: true }),
+    );
+    if (listing === null) return;
+    changeOpen(false);
+    onAdded(listing, true);
+  };
+
+  const add = async () => {
+    if (rolled === null) return;
+    const listing = await attemptRequest('add', () => getApi().addRolledDungeon(tableId, rolled));
+    if (listing === null) return;
+    changeOpen(false);
+    onAdded(listing, false);
+  };
+
+  const onEnter = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    if (!townMissing && busy === null) void roll('roll');
+  };
+
+  const working = busy !== null;
+  const needTown = townMissing ? 'The town needs a name.' : undefined;
+  const settings = design.data?.settings ?? [];
+
+  const stockingFooter = (
+    <div className={styles.stockingFooter}>
+      <Button variant="ghost" disabled={working} onClick={() => changeOpen(false)}>
+        Cancel
+      </Button>
+      <Button
+        variant="ghost"
+        disabled={working}
+        onClick={() => {
+          setRolled(null);
+          setProblem(null);
+          requestAnimationFrame(() => townRef.current?.focus());
+        }}
+      >
+        Change
+      </Button>
+      <Button
+        variant="secondary"
+        loading={busy === 'again'}
+        disabled={working}
+        onClick={() => void roll('again')}
+      >
+        Roll again
+      </Button>
+      <Button
+        variant="primary"
+        loading={busy === 'add'}
+        disabled={working}
+        className={styles.addButton}
+        onClick={() => void add()}
+      >
+        Add to table
+      </Button>
+    </div>
+  );
+
+  const formFooter = (
+    <>
+      <Button variant="ghost" onClick={() => changeOpen(false)}>
+        Cancel
+      </Button>
+      <Button
+        variant="secondary"
+        loading={busy === 'unread'}
+        disabled={townMissing || working}
+        disabledReason={working ? undefined : needTown}
+        tooltip="Rolls it straight onto the table, so nobody at the table reads it before play."
+        onClick={() => void rollUnread()}
+      >
+        Add unread
+      </Button>
+      <Button
+        variant="primary"
+        loading={busy === 'roll'}
+        disabled={townMissing || working}
+        disabledReason={working ? undefined : needTown}
+        onClick={() => void roll('roll')}
+      >
+        Roll and read
+      </Button>
+    </>
+  );
+
+  const form = (
+    <div className={styles.rollForm}>
+      {problem !== null && <RollProblem problem={problem} />}
+      <Field label="Town" required>
+        <TextInput
+          ref={townRef}
+          value={values.town}
+          maxLength={200}
+          autoComplete="off"
+          onChange={(event) => set('town', event.target.value)}
+          onKeyDown={onEnter}
+        />
+      </Field>
+      <Field label="Name" hint="Leave it empty to name the dungeon after its setting.">
+        <TextInput
+          value={values.name}
+          maxLength={200}
+          autoComplete="off"
+          onChange={(event) => set('name', event.target.value)}
+          onKeyDown={onEnter}
+        />
+      </Field>
+      {values.more ? (
+        <>
+          <fieldset className={styles.fieldset}>
+            <legend className={styles.legend}>Size</legend>
+            <SegmentedControl
+              aria-label="Size"
+              value={values.size}
+              onValueChange={(value) => {
+                const size = SIZES.find((candidate) => candidate.value === value);
+                if (size) set('size', size.value);
+              }}
+              options={SIZES.map(({ value, label }) => ({ value, label }))}
+            />
+            <SizeDescription text={SIZE_DESCRIPTIONS[values.size]} />
+          </fieldset>
+          <Field label="Dungeon level" hint="The level the party enters first.">
+            <NumberInput
+              value={values.level}
+              min={1}
+              max={100}
+              onChange={(value) => set('level', value === null ? 1 : Math.min(100, Math.max(1, value)))}
+            />
+          </Field>
+          <Field label="Setting">
+            <Select
+              value={values.setting}
+              onValueChange={(value) => set('setting', value)}
+              options={[
+                { value: ROLL_SETTING, label: 'Random' },
+                ...settings.map((setting) => ({ value: setting.id, label: settingLabel(setting.name) })),
+              ]}
+            />
+          </Field>
+        </>
+      ) : (
+        <LinkButton tone="quiet" className={styles.moreLink} onClick={() => set('more', true)}>
+          Show more
+        </LinkButton>
+      )}
+    </div>
+  );
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={changeOpen}
+      size={rolled === null ? 'md' : 'lg'}
+      dismissOnOutsideClick={false}
+      title={
+        rolled === null ? (
+          'Roll a dungeon'
+        ) : (
+          <span ref={titleRef} tabIndex={-1}>
+            {rolledName(rolled)}
+          </span>
+        )
+      }
+      initialFocus={townRef}
+      footer={rolled === null ? formFooter : stockingFooter}
+    >
+      {rolled === null ? (
+        form
+      ) : (
+        <div ref={stepRef}>
+          {problem !== null && <RollProblem problem={problem} />}
+          <StockingView rolled={rolled} levelIndex={levelIndex} onLevelChange={setLevelIndex} />
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+/** The hint under the size control, which stays empty until bxapi states what each size holds. */
+function SizeDescription({ text }: { text: string }): ReactNode {
+  return text === '' ? null : <p className={styles.note}>{text}</p>;
+}
+
+export interface StockingDialogProps {
+  /** The dungeon to show, or `null` when the dialog is closed. */
+  rolled: RolledDungeon | null;
+  onClose: () => void;
+}
+
+/** A rolled dungeon's stocking, read-only, opened from its card. */
+export function StockingDialog({ rolled, onClose }: StockingDialogProps) {
+  const [shown, setShown] = useState<{ rolled: RolledDungeon | null; index: number }>({
+    rolled: null,
+    index: 0,
+  });
+  const levelIndex = shown.rolled === rolled ? shown.index : 0;
+  const titleRef = useRef<HTMLSpanElement>(null);
+  return (
+    <Dialog
+      open={rolled !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      size="lg"
+      title={
+        <span ref={titleRef} tabIndex={-1}>
+          {rolled === null ? '' : rolledName(rolled)}
+        </span>
+      }
+      initialFocus={titleRef}
+      footer={
+        <Button variant="secondary" onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
+      {rolled !== null && (
+        <StockingView
+          rolled={rolled}
+          levelIndex={levelIndex}
+          onLevelChange={(index) => setShown({ rolled, index })}
+        />
+      )}
+    </Dialog>
+  );
+}
