@@ -57,6 +57,8 @@ describe('referee area labels', () => {
     expect(filled.filter((text) => text === first.label)).toHaveLength(1);
     // A room whose name differs from its number still shows both.
     expect(filled).toContain(second.label);
-    expect(filled.some((text) => second.name.startsWith(text.replace(/…$/, '')))).toBe(true);
+    // Its name may wrap onto two lines, so the lines drawn after its number join to the name.
+    const after = filled.slice(filled.indexOf(second.label) + 1, filled.indexOf(second.label) + 3);
+    expect([after[0], after.join(' ')]).toContain(second.name);
   });
 });
