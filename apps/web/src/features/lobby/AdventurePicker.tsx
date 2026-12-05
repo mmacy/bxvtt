@@ -81,6 +81,7 @@ function UnknownFieldsBlock({ unknown }: { unknown: UnknownFields }) {
   const more = unknown.count - unknown.locations.length;
   return (
     <Accordion
+      size="compact"
       className={styles.unknownFields}
       items={[
         {

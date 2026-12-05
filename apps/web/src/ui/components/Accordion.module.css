@@ -25,6 +25,14 @@
   text-align: start;
 }
 
+/* The compact header: the interface font at body size, in place of the heading's display face. */
+.compact .header {
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+  font-variation-settings: normal;
+  line-height: var(--leading-normal);
+}
+
 .trigger:hover {
   background-image: linear-gradient(var(--color-surface-hover), var(--color-surface-hover));
 }
