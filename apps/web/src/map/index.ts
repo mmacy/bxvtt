@@ -6,7 +6,7 @@
  */
 export { DungeonMap, type DungeonMapHandle, type DungeonMapProps } from './DungeonMap';
 export { Minimap, type MinimapProps } from './Minimap';
-export { LevelView, type LevelViewHandle, type LevelViewProps } from './LevelView';
+export { LevelView, levelHeightForNames, type LevelViewHandle, type LevelViewProps } from './LevelView';
 export {
   DARKNESS_EFFECT_KINDS,
   DEFAULT_LIGHT_RADIUS_FEET,

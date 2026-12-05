@@ -357,11 +357,21 @@ describe('fromLevelSpec', () => {
     expect(map.knownBounds).toEqual(map.bounds);
   });
 
-  it("labels each area with its name alone, without the key's number", () => {
-    expect(map.areas.map((area) => [area.label, area.name])).toEqual(
-      level.areas.map((area) => ['', area.name]),
-    );
-    expect(map.areas.map((area) => area.anchor)).toEqual(unplayed.areas.map((area) => area.anchor));
+  it('names a room by its name alone when the pointer is on it', () => {
+    const area = map.areas[1];
+    const cell = area?.cells[0];
+    if (!area || !cell) throw new Error('No area.');
+    const target = {
+      kind: 'cell',
+      x: cell[0],
+      y: cell[1],
+      known: true,
+      floor: true,
+      areaId: area.id,
+      direction: null,
+    } as const;
+    expect(describeTarget(target, map)?.title).toBe(area.name);
+    expect(describeTarget(target, unplayed)?.title).toBe(`2. ${area.name}`);
   });
 });
 

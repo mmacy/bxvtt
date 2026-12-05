@@ -10,7 +10,7 @@ import {
 } from 'react';
 import type { Camera, Viewport, ZoomLimits } from './camera';
 import { measurementText } from './cursor';
-import { describeTarget } from './describe';
+import { describeTarget, type TargetDescription } from './describe';
 import type { Direction, Point } from './geometry';
 import type {
   CellTarget,
@@ -23,7 +23,6 @@ import type {
 } from './hit';
 import type { LevelMap } from './model';
 import type { MapPin, MapPing, MapPointer, MapStroke, MapTool, Measurement, RulerMetric } from './overlays';
-import { AREA_NAME_ZOOM } from './render/overlay';
 import { MapRenderer, type MapPointerInfo, type RendererStats } from './render/renderer';
 import { resolveTheme, type MapTheme, type ThemeName } from './themes';
 import styles from './DungeonMap.module.css';
@@ -75,10 +74,16 @@ export interface DungeonMapProps {
    */
   areaLabels?: boolean;
   /**
-   * The zoom, in CSS pixels per cell, from which an area without a number from the key shows its name: a player's
-   * area, or one on a map from `fromLevelSpec`. Defaults to 16.
+   * A size in CSS pixels. When set, an area without a number from the key (a player's, or one on a map from
+   * `fromLevelSpec`) shows its name at any zoom where the name fits whole inside its own cells at that size or
+   * larger, and no name elsewhere, and the canvas carries `data-area-names` with the number of names drawn. Leave
+   * it out for the usual zoom threshold.
    */
-  areaNameZoom?: number;
+  areaNamesInside?: number | null;
+  /** Describes a target for the hover tooltip. Defaults to `describeTarget`. */
+  describe?: (target: MapTarget, map: LevelMap) => TargetDescription | null;
+  /** Whether the help text calls the map explored, as on the play map. Defaults to true. */
+  explored?: boolean;
   /**
    * Announces where the party stands, or that it isn't on the level, in a polite live region. Defaults to true. Pass
    * false for a level nobody plays yet, such as one from `fromLevelSpec`, where the party has no place.
@@ -297,7 +302,8 @@ export function DungeonMap(props: DungeonMapProps) {
       const tip = tooltipRef.current;
       const map = propsRef.current.map;
       if (!tip) return;
-      const description = target && map && screen ? describeTarget(target, map) : null;
+      const describe = propsRef.current.describe ?? describeTarget;
+      const description = target && map && screen ? describe(target, map) : null;
       if (!description || !screen) {
         // Hidden, so assistive technology never meets an empty tooltip.
         tip.hidden = true;
@@ -362,7 +368,7 @@ export function DungeonMap(props: DungeonMapProps) {
     daylit = false,
     refereeMarkers = true,
     areaLabels = true,
-    areaNameZoom = AREA_NAME_ZOOM,
+    areaNamesInside = null,
     hideErasedStrokes = true,
     zoomLimits,
     initialView = 'fit',
@@ -383,7 +389,7 @@ export function DungeonMap(props: DungeonMapProps) {
       daylit,
       refereeMarkers,
       areaLabels,
-      areaNameZoom,
+      areaNamesInside,
       hideErasedStrokes,
       initialView,
     });
@@ -400,7 +406,7 @@ export function DungeonMap(props: DungeonMapProps) {
     daylit,
     refereeMarkers,
     areaLabels,
-    areaNameZoom,
+    areaNamesInside,
     hideErasedStrokes,
     initialView,
   ]);
@@ -483,7 +489,7 @@ export function DungeonMap(props: DungeonMapProps) {
         {arrowKeys === 'move'
           ? `Arrow keys move the party. Shift and the arrow keys${letterKeys ? ' or W, A, S, and D' : ''} pan the map.`
           : `Arrow keys${letterKeys ? ' or W, A, S, and D' : ''} pan the map.`}{' '}
-        Plus and minus zoom. Zero fits the explored map.
+        Plus and minus zoom. {(props.explored ?? true) ? 'Zero fits the explored map.' : 'Zero fits the map.'}
         {letterKeys ? ' C centers on the party. F follows the party.' : ''}
       </div>
       {(props.partyStatus ?? true) && (

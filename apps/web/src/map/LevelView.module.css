@@ -25,6 +25,6 @@
 .outline path {
   fill: none;
   stroke: var(--color-focus, var(--level-view-outline));
-  stroke-width: 3px;
+  stroke-width: var(--border-thick, 2px);
   stroke-linecap: square;
 }
