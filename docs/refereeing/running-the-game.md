@@ -67,11 +67,11 @@ The scene panel always shows what the players see, even with the **Referee lens*
 
 In a dungeon rolled with **Roll a dungeon**, the game states what the dice put in each room. With the **Referee lens** on, **Key** and **Now** show it as badges:
 
-- **Special:** A room that the dice left for you to design. **Now** adds "This room is yours to describe." when the party is in it.
+- **Special:** A room that the dice left for you to design. **Now** adds "You describe this room." when the party is in it.
 - **Lair:** The level's lair.
 - **Hidden:** A room whose only way in is a secret door.
 
-**Key** shows the badges in each room's row and the dungeon's setting above the levels, such as "Setting: Temple". The search field of **Key** matches the words **Special**, **Lair**, and **Hidden**, and a trap room's example trap. **Now** shows the same badges for the room the party is in. The badges work the same for a dungeon you added unread, because the server stores the stocking for referees. Players never receive it. A game restored from a save shows the stocking of the adventure it started on, and a save made before this release restores with no stocking badges. See [Roll a dungeon](lobby-and-setup.md#roll-a-dungeon) for how to roll and read one.
+**Key** shows the badges in each room's row and the dungeon's setting above the levels, such as "Setting: Temple". The search field of **Key** matches the words **Special**, **Lair**, and **Hidden**, and a trap room's example trap. A trap room's example trap also shows with its trap control, as [Change a trap's state](#change-a-traps-state) describes. **Now** shows the same badges for the room the party is in. The badges work the same for a dungeon you added unread, because the server stores the stocking for referees. Players never receive it. A game restored from a save shows the stocking of the adventure it started on, and a save made before this release restores with no stocking badges. See [Roll a dungeon](lobby-and-setup.md#roll-a-dungeon) for how to roll and read one.
 
 ## Change a trap's state
 
@@ -80,6 +80,8 @@ A room trap in the room's key, and a treasure trap under its treasure, has a con
 - **Disarmed** and **Sprung** change what the players see only for a trap they know of. Their scene panel and the doors of the room show **Trap disarmed** or **Trap sprung**, and their feed shows no line, because the game sends players no event for your ruling. A trap they never met stays unknown to them, and its badge in your key reads **Not found**.
 - **Armed** makes the party forget a trap they found. Their scene panel and the doors of the room show no trap, and each member gets back the search that found it. The control says so while the party knows of the trap and the control isn't on **Armed**.
 - Only you see your own line in the feed, such as "The referee disarms the trap in the scriptorium." The game refuses a ruling on a room or cache that has no trap, and the refusal shows under the control.
+
+For a trap room in a rolled dungeon, a line between the trap's text and the control names the SRD's example trap for the room, such as "Example trap: Falling block". It shows with the **Referee lens** on, and players never receive it.
 
 ### Rule on a trap the party doesn't see
 
@@ -98,9 +100,9 @@ The players read these rulings as ordinary damage, healing, and condition lines,
 
 ### Roll an amount
 
-Three forms can roll an amount instead of taking a number: **Damage or heal a member**, **Give or take coins** (while giving), and **Advance time** (under **Custom amount**). Each has an **Amount by** switch with **Fixed** and **Roll**. **Roll** replaces the number field with **Dice**, which shows an example expression: `2d6` for damage and healing, `1d6x100` for coins, and `1d4` for time. Coins add a **Coin** list for the kind of coin, and time adds a **Unit** list for rounds, turns, or days.
+Three forms can roll an amount instead of taking a number: **Damage or heal a member**, **Give or take coins** (while giving), and **Advance time** (under **Custom amount**). Each has an **Amount** switch with **Fixed** and **Roll**. **Roll** replaces the number field with **Dice**, which shows an example expression: `2d6` for damage and healing, `1d6x100` for coins, and `1d4` for time. Coins add a **Coin** list for the kind of coin, and time adds a **Unit** list for rounds, turns, or days.
 
-The field sends your expression as you type it, and the game decides whether it can roll it. A refusal shows under the form. When the roll works, the outcome under the form says "The referee rolls" followed by the dice and the total, and then the line for what the roll did, such as "Flarg takes 4 damage." The switch stays where you set it for the next ruling, and the field clears after each one. The players read the damage, healing, or coin line and never the roll.
+The field sends your expression as you type it, and the game decides whether it can roll it. When the game can't read the expression, the **Dice** field says so and shows how to write one, such as `2d6`, `1d6+1`, or `1d6x100`. The time form shows the game's refusal under the form instead. When the roll works, the outcome under the form says "The referee rolls" followed by the dice and the total, and then the line for what the roll did, such as "Flarg takes 4 damage." The switch stays where you set it for the next ruling, and the field clears after each one. The players read the damage, healing, or coin line and never the roll.
 
 ### Give a gem or jewellery
 
