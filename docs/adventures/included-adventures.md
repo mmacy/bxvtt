@@ -16,7 +16,7 @@ Every bxvtt server offers three adventures in the lobby without requiring any up
 | Title | Badge | Recommended party | Scope |
 | --- | --- | --- | --- |
 | **The Drowned Bell** | `Sample` | 3-6 characters of level 1 | Hollin Ferry and 3 dungeon levels (36 keyed areas, 3 quests, multi-session) |
-| **The Toll at Crookback Bridge** | `Sample` | 4-6 characters of levels 1-2 | Wethercote and 1 level (13 keyed areas, 2 quests, about 1 hour) |
+| **The Toll at Crookback Bridge** | `Sample` | 4-6 characters of levels 1-2 | Wethercote and 2 levels (13 keyed areas, 2 quests, about 1 hour) |
 | **The Barrow of the Forgotten King** | `Comes with bxapi` | Unspecified on card | Built-in barrow adventure bundled directly inside `bxapi` |
 
 ### The Drowned Bell

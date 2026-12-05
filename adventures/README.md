@@ -5,7 +5,7 @@ Each `*.json` file in `adventures/` is an `osrlib` schema v4 adventure document 
 | Title | File | Recommended party | Scope |
 | --- | --- | --- | --- |
 | **The Drowned Bell** | `the-drowned-bell.json` | 3-6 characters of level 1 | Hollin Ferry and 3 dungeon levels, 36 keyed areas, 3 quests |
-| **The Toll at Crookback Bridge** | `the-toll-bridge.json` | 4-6 characters of levels 1-2 | Wethercote and 1 dungeon level, 13 keyed areas, 2 quests |
+| **The Toll at Crookback Bridge** | `the-toll-bridge.json` | 4-6 characters of levels 1-2 | Wethercote and 2 dungeon levels, 13 keyed areas, 2 quests |
 
 ## Rebuild from source scripts
 
@@ -28,6 +28,6 @@ node adventures/tools/check.mjs adventures/the-toll-bridge.json # check one file
 node adventures/tools/check.mjs --url http://127.0.0.1:8651 --no-maps
 ```
 
-`check.mjs` validates the JSON schema, checks entrance BFS reachability and transition landings, uploads the adventure, and drives a level-8 test party (600 hit points each, a magic sword for the fighter) through every transition, keyed encounter, trigger, and quest before deleting all temporary sessions and uploads (`0` on success, `1` on failure). It sets a flag or grants an item itself, and prints a note, when nothing in the adventure can. `--party-hp` and `--minutes` change the party's hit points and set a time limit.
+`check.mjs` validates the JSON schema, prints the location and count of each unknown field (a field osrlib ignores, such as a misspelling) and fails on any, checks entrance BFS reachability and transition landings, uploads the adventure, and drives a level-8 test party (600 hit points each, a magic sword for the fighter) through every transition, keyed encounter, trigger, and quest before deleting all temporary sessions and uploads (`0` on success, `1` on failure). It sets a flag or grants an item itself, and prints a note, when nothing in the adventure can. `--party-hp` and `--minutes` change the party's hit points and set a time limit.
 
 See [Included and custom adventures](../docs/adventures/included-adventures.md) and [Author and validate adventures](../docs/adventures/authoring-and-checking.md) for full details and `osrlib` format links.
