@@ -14,10 +14,10 @@ Once the party enters a dungeon, the central stage displays the explored map in 
 
 - **Party token:** A red circular token marks the party's square, with an arrow pointing in the direction the party faces.
 - **Top-left toolbar:**
-  - **Level selector:** Switches between dungeon levels the party has visited.
+  - **Level selector:** Switches between dungeon levels the party has visited. A level that is open to the sky shows a sun or a moon beside its name (**Open sky, day** or **Open sky, night**), and a level that is lit at every hour shows a sun (**Daylight**). See [Day, night, and open sky](#day-night-and-open-sky).
   - **Map themes:** Choose **Blueprint map**, **Torchlit map**, or **Parchment map**. Your choice applies only to your own browser.
   - **Pins:** Lists every note pin placed on the current level, with buttons to center on a pin, read it, or **Add pin at party**.
-  - **Light status:** Shows remaining light duration (such as `6 turns`), **No light** (`The party has no light.`), or **Darkness** (`Magical darkness covers the party.`). Click this button at any time to light a torch or lantern or put out an active light.
+  - **Light status:** Shows remaining light duration (such as `6 turns`), **No light** (`The party has no light.`), or **Darkness** (`Magical darkness covers the party.`). On a level that daylight lights, it doesn't warn of no light. Click this button at any time to light a torch or lantern or put out an active light.
 - **Scene panel (top-left, below toolbar):** Shows the name and description of the room the party occupies (or **On the way** where the adventure keys no room), the direction the party faces, and a list of what the party perceives here, each with its action: stairs, passages, treasure, dropped goods, and doors. When the party knows about a trap in the room, a **Trapped**, **Trap sprung**, or **Trap disarmed** badge appears beside the room's name, and it stays there when the panel folds. A stairway says which way it leads, and a trapdoor, chute, or passage says what it is, but none says where it takes the party. The description collapses automatically after 10 seconds or when you click the map. Select **Collapse description** or **Show description** to keep it folded or open. When it's folded, a button counts what's here (**1 thing here**, **3 things here**) and opens a menu of the actions. On a phone-width screen, the button shows an icon and the number, so the room's name has more space. An emptied treasure doesn't count.
 - **Bottom-right camera controls and minimap:** Use **Zoom in**, **Zoom out**, **Fit map**, **Center on the party**, and **Follow the party** (which tracks the party automatically until you pan manually), plus the collapsible minimap and compass.
 
@@ -33,7 +33,19 @@ If you are the caller (or if **Anyone with a character** is enabled), move the p
 
 The party moves at the speed of its slowest member. A member who carries too much to move can't move at all, so the whole party can't move. The **Party** tab then shows **Can't move** and an **Overloaded** marker on each such member, and a move is refused with a sentence that names them. Open the marker's inventory and give coins or gear to a member who can carry more, or drop some. You can't exchange coins outside town.
 
-Dungeon actions advance the game clock in the top bar. A lit torch or lantern burns down as turns pass, and the light status shows how much light is left. The game rolls for wandering monsters as turns pass, and the feed reports what the party meets. Rest (`Z`) when your referee calls for it, as the B/X rules for dungeon exploration describe.
+Dungeon actions advance the game clock in the top bar, which reads the day and the time of day. A lit torch or lantern burns down as turns pass, and the light status shows how much light is left. The game rolls for wandering monsters as turns pass, and the feed reports what the party meets. Rest (`Z`) when your referee calls for it, as the B/X rules for dungeon exploration describe.
+
+## Day, night, and open sky
+
+Each level has a kind of light, and the adventure's clock decides whether it is day. A level open to the sky is lit by day and dark at night, so the party needs its own light at night. A level with daylight is lit at every hour. The sun or moon beside the clock in the top bar shows whether it is day or night now.
+
+On a level that daylight lights:
+
+- **The map:** Every square the party has explored shows at full brightness, with no darkness around the party and no ring around its light. At dusk the map darkens over about a second to what the party's light shows, or to darkness when nothing burns. If your system is set to reduce motion, it changes at once.
+- **The warnings:** The **No light** badge, the map's light status, and the party panel's light badge don't warn that the party has no light. A light that burns still shows its time left.
+- **The feed:** On an open-sky level, the feed says "Dawn breaks, and daylight lights the way." and "Dusk falls, and the daylight fades." when the clock reaches those hours. On any other level, you learn the time from the clock.
+
+The Toll at Crookback Bridge uses open sky and darkness. See [Included and custom adventures](../adventures/included-adventures.md#the-toll-at-crookback-bridge).
 
 ## Exploration actions
 

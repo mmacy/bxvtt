@@ -1,7 +1,7 @@
 ---
 title: Set up a table and lobby
 sidebar_label: Lobby and setup
-description: Create a table, manage invites and returning players, choose an adventure and the table's rules, and assign seats and the caller.
+description: Create a table, manage invites and returning players, choose, upload, or roll an adventure, choose the table's rules, and assign seats and the caller.
 sidebar_position: 1
 ---
 
@@ -43,6 +43,41 @@ Under **Adventure** (visible only to referees until play starts), choose which m
 - **The Barrow of the Forgotten King** (`Built-in`): Barrow adventure that comes with `bxapi`.
 
 Selecting an adventure card expands its **Hooks** so you can read the setup to your players while they roll characters. To run your own module, select **Upload an adventure** and pick an `osrlib` JSON file up to 8 MB; `bxapi` validates the file before you select **Upload**. Players read each treasure's description as soon as the party sees it, so check that your own adventure's treasure descriptions name no contents and no traps. When the game service refuses a file you check, upload, or start a game from, a banner titled **The game service can't load this file** says who fixes it: the adventure's author for an uploaded adventure, and the server host for an adventure that came with the server. Open **Full message** in the banner to read the game service's own message, which names the field at fault. See [Included and custom adventures](../adventures/included-adventures.md).
+
+### Check a file for unknown fields
+
+An uploaded file can have fields that the game doesn't know, such as a misspelled field name or a field from a newer editor. The game ignores them, so the adventure plays without whatever they were meant to do. When the file you check has any, the banner shows a badge that counts them, such as **2 unknown fields**, and an **Unknown fields** section. Expand the section to read where each one sits in the file. A long list ends with "and" followed by the number left. The banner still lets you select **Upload**, so you decide whether to fix the file first. To check a file from the command line, see [Author and validate adventures](../adventures/authoring-and-checking.md#validate-and-play-test-with-checkmjs).
+
+## Roll a dungeon
+
+Roll a dungeon when you want to run a dungeon that nobody has prepared. The game rolls the dungeon's setting and map and stocks each room with dice, following the SRD's tables. The result joins the table's adventures, and you can start a game on it like any other. **Roll a dungeon** sits beside **Upload an adventure** under **Adventure**, and only referees see it.
+
+1. Select **Roll a dungeon**.
+2. Enter a **Town**. It's required, and it's the town the party sets out from.
+3. Enter a **Name**, or leave it empty. An empty name becomes the rolled setting's name, such as "Temple". When the table already has an adventure with that name, the name adds your town ("Temple near Hollin") and then a number.
+4. To choose more, select **Show more**. **Size** offers **Small**, **Medium**, and **Large**. **Dungeon level** is the level the party enters first. **Setting** is **Random** or one of the SRD's six settings.
+5. Select **Roll and read** to see the dungeon before you add it, or **Add unread** to add it without reading it. Pressing Enter in **Town** or **Name** selects **Roll and read**.
+
+### Read the stocking and add it
+
+**Roll and read** shows the dungeon's stocking: what the dice put in each room. The dialog names the setting, offers a switch between levels when the dungeon has two or more, and says in one line how many rooms the level has and what they hold, such as "13 rooms: 1 lair, 4 with monsters, 2 traps, 3 special, 3 empty." A table lists each room with what it holds (**Empty**, **Monster**, **Special**, **Trap**, or **Lair**) and a note: the monsters in a monster room or a lair, with their number or the dice that set it, or a trap room's example trap. A **Treasure** badge marks a room with treasure, and a **Hidden** badge marks a room whose only way in is a secret door. A special room has no note, because it's yours to describe during play. Below 640 pixels wide, the table becomes a list.
+
+Four buttons end the step:
+
+- **Add to table:** Adds this dungeon and selects it. Nothing is stored until you select this.
+- **Roll again:** Replaces the roll with a new one from the same form.
+- **Change:** Returns to the form with your entries, so you can change the town, name, size, level, or setting.
+- **Cancel:** Closes the dialog and discards the roll.
+
+### Add a dungeon unread
+
+**Add unread** rolls the dungeon and adds it at once, so nobody at the table has read it before play. The adventure's card shows **Random** and **Unread** badges. Starting a game on the dungeon ends its unread state.
+
+When a game starts on an unread dungeon, your referee lens starts off the first time your browser opens that game, so the map shows only what the party finds. A message says so and offers **Turn it on**. The lens stays as you set it in that game, and your lens at your other tables doesn't change. See [Toggle the referee lens](running-the-game.md#toggle-the-referee-lens-shiftl).
+
+### Read the stocking later
+
+A rolled adventure's card has a book button named **Read the stocking of** followed by the adventure's name. For a dungeon added unread, the button asks you to confirm first, because reading ends its unread state for every referee at the table, and you can't undo it. Select **Read the stocking** to continue. The stocking then opens, and the referees' feed says who read it. For a dungeon that's already read, the button opens the stocking at once. The card's trash button deletes the adventure and its stocking.
 
 ## Choose the table's rules
 

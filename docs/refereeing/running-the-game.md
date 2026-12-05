@@ -27,6 +27,8 @@ Your top bar includes a **Referee lens** switch (`Shift+L`).
 - **Lens on (default):** Displays the full dungeon map (including unvisited areas, secret doors, monster markers, treasure, traps, and `R1`/`R2` referee pins), adds the **Referee** tab (`Alt+4`) to the dock, reveals exact monster hit points and referee controls on encounter and battle overlays, and adds secret rolls and referee events (plus a **Hidden from players** filter) to the **Feed**.
 - **Lens off:** Renders the table strictly as a player sees it, hiding unmapped rooms, referee pins, hidden feed entries, and referee tools so you can control a character without spoilers.
 
+A game that starts on a dungeon added unread starts your lens off once. See [Add a dungeon unread](lobby-and-setup.md#add-a-dungeon-unread).
+
 Turning the lens off changes only what your browser renders; the server still treats your account as a referee, and your seat and round-resolution permissions remain active.
 
 ### Play solo
@@ -41,10 +43,10 @@ With the **Referee lens** on, select **Referee** (`Alt+4`) in the dock. A persis
 
 | Tab | Section title | What you can do |
 | --- | --- | --- |
-| **Now** | **Current location** | Answer what is here right now and act on it: inspect the current room's key, doors, traps, triggers, and wandering monster table, or manage active encounter monster HP and end the encounter with **End encounter**. |
+| **Now** | **Current location** | Answer what is here right now and act on it: inspect the current room's key, doors, traps, triggers, and wandering monster table, or manage active encounter monster HP and end the encounter with **End encounter**. In a rolled dungeon it adds the room's stocking badges. See [Read a rolled dungeon's stocking](#read-a-rolled-dungeons-stocking). |
 | **Act** | **Quick actions** | Open streamlined forms grouped under **Monsters** (moved first during encounters), **Party**, **Places and time**, and **Dice and records**. |
 | **Story** | **Quests, flags, gates, and triggers** | Search the adventure's story, activate or complete quests, **Reveal** hidden objectives, **Mark complete** objectives, distribute quest rewards with **Give**, set flags to the values the adventure uses, read and test gates, and **Fire trigger** or **Mark fired** any trigger. See [Run the story](#run-the-story). |
-| **Key** | **Adventure key** | Search every dungeon level's rooms by name, text, or monster, see **Party**, **Monsters**/**Cleared**, **Treasure**, **Trap**, and **Unvisited** badges, center the map on any room, **Place party here**, **Clear room**, **Reveal** a hidden treasure or way, and end a hold or wizard lock on a door. See [Clear a room, reveal a hidden thing, and free a door](#clear-a-room-reveal-a-hidden-thing-and-free-a-door). |
+| **Key** | **Adventure key** | Search every dungeon level's rooms by name, text, or monster, see **Party**, **Monsters**/**Cleared**, **Treasure**, **Trap**, and **Unvisited** badges (and, in a rolled dungeon, **Special**, **Lair**, and **Hidden**), center the map on any room, **Place party here**, **Clear room**, **Reveal** a hidden treasure or way, and end a hold or wizard lock on a door. See [Clear a room, reveal a hidden thing, and free a door](#clear-a-room-reveal-a-hidden-thing-and-free-a-door). |
 | **Roll** | **Generators** | Roll stateless **Treasure** (types A-V), **Monsters** (hit points), **Room** stocking, and **NPCs** parties. Rolls stay out of the game until you click **Give coins**, **Give**, **Spawn these**, **Spawn these monsters**, or **Spawn a party like this**, and **Same roll** repeats any result from its seed. |
 | **Log** | **Referee log** | Inspect the referee events in the game's event log, filtered to **Referee only** or **All events**, by event category (**All categories** by default), or by search text. A flag line lists what sets and checks the flag under the line, naming at most three parts and counting the rest. |
 | **Notes** | **Private notes** | Write up to 50,000 characters of referee-only notes that save automatically 1.2 seconds after you stop typing (or immediately on `Ctrl+Enter` / `Cmd+Enter`) and persist with the table across games. |
@@ -61,6 +63,16 @@ A treasure also shows **Still here** or **Emptied** beside its label and lists i
 
 The scene panel always shows what the players see, even with the **Referee lens** on, so it never shows referee notes.
 
+## Read a rolled dungeon's stocking
+
+In a dungeon rolled with **Roll a dungeon**, the game states what the dice put in each room. With the **Referee lens** on, **Key** and **Now** show it as badges:
+
+- **Special:** A room that the dice left for you to design. **Now** adds "This room is yours to describe." when the party is in it.
+- **Lair:** The level's lair.
+- **Hidden:** A room whose only way in is a secret door.
+
+**Key** shows the badges in each room's row and the dungeon's setting above the levels, such as "Setting: Temple". The search field of **Key** matches the words **Special**, **Lair**, and **Hidden**, and a trap room's example trap. **Now** shows the same badges for the room the party is in. The badges work the same for a dungeon you added unread, because the server stores the stocking for referees. Players never receive it. A game restored from a save shows the stocking of the adventure it started on, and a save made before this feature has none to show. See [Roll a dungeon](lobby-and-setup.md#roll-a-dungeon) for how to roll and read one.
+
 ## Change a trap's state
 
 A room trap in the room's key, and a treasure trap under its treasure, has a control with **Armed**, **Disarmed**, and **Sprung**. It shows the state the game records, and choosing another state sends the ruling at once. Use it for a ruling the rules can't model, such as a pressure plate wedged with a spike. The trap doesn't need to be near the party, and nothing rolls.
@@ -69,14 +81,34 @@ A room trap in the room's key, and a treasure trap under its treasure, has a con
 - **Armed** makes the party forget a trap they found. Their scene panel and the doors of the room show no trap, and each member gets back the search that found it. The control says so while the party knows of the trap and the control isn't on **Armed**.
 - Only you see your own line in the feed, such as "The referee disarms the trap in the scriptorium." The game refuses a ruling on a room or cache that has no trap, and the refusal shows under the control.
 
+### Rule on a trap the party doesn't see
+
+Under the three states, **The party sees it** is checked. Clear it before you choose a state to change the trap without the party seeing it. The party's scene panel, doors, and map keep showing the trap as the party last saw it. The box is checked again after each ruling, so a ruling that the party doesn't see is always a choice you make.
+
+While what the party last saw differs from the state you set, a line under the control says what they believe, such as "The party last saw it armed."
+
 ## Change a member's hit points and conditions
 
 Two forms in the **Party** group of **Act** carry out rulings that the rules don't cover. In both, pick the member first. Each member's entry shows the hit points the game records, or **dead**.
 
-- **Damage or heal a member:** With **Damage** chosen, enter the hit points to deal, choose an **Element** if the damage has one, and select **Destroys belongings** if a kill should destroy what the member carried. Select **Deal damage**. With **Heal** chosen, enter the hit points to restore, choose **Magical** or **Natural** for the **Kind of healing**, and select **Heal**. The amount clears after each ruling, and the member stays chosen.
-- **Set or clear a condition:** With **Set condition** chosen, pick a condition and choose **Until cleared** or **Rounds** for how long it lasts. With **Clear condition** chosen, the list shows the member's current conditions. **Clear condition** ends only a condition that you set. The game refuses a condition that a spell or a monster gave, and the refusal shows under the form.
+- **Damage or heal a member:** With **Damage** chosen, enter the hit points to deal, choose an **Element** if the damage has one, and select **Destroys belongings** if a kill should destroy what the member carried. Select **Deal damage**. With **Heal** chosen, enter the hit points to restore, choose **Magical** or **Natural** for the **Kind of healing**, and select **Heal**. The amount clears after each ruling, and the member stays chosen. To roll the amount, see [Roll an amount](#roll-an-amount).
+- **Set or clear a condition:** With **Set condition** chosen, pick a condition and choose **Until cleared** or **Rounds** for how long it lasts. With **Clear condition** chosen, the list shows every condition the member has. A condition that only your ruling keeps can be cleared. A condition that something else also keeps, such as a *sleep* spell or a monster's power, stays in the list but is unavailable, and its reason says that something other than your ruling keeps it. If the member has no condition, the list is unavailable and says so.
 
 The players read these rulings as ordinary damage, healing, and condition lines, with no reason and no mention of you. The game refuses to heal a dead member, and the refusal shows under the form.
+
+### Roll an amount
+
+Three forms can roll an amount instead of taking a number: **Damage or heal a member**, **Give or take coins** (while giving), and **Advance time** (under **Custom amount**). Each has an **Amount by** switch with **Fixed** and **Roll**. **Roll** replaces the number field with **Dice**, which shows an example expression: `2d6` for damage and healing, `1d6x100` for coins, and `1d4` for time. Coins add a **Coin** list for the kind of coin, and time adds a **Unit** list for rounds, turns, or days.
+
+The field sends your expression as you type it, and the game decides whether it can roll it. A refusal shows under the form. When the roll works, the outcome under the form says "The referee rolls" followed by the dice and the total, and then the line for what the roll did, such as "Flarg takes 4 damage." The switch stays where you set it for the next ruling, and the field clears after each one. The players read the damage, healing, or coin line and never the roll.
+
+### Give a gem or jewellery
+
+**Give a gem or jewellery** in **Act** puts one piece in a member's pack, for a reward that isn't coins. Choose the member, choose **Gem** or **Jewellery** for the **Kind**, and optionally enter a **Name**. Leave the name empty to name the piece by its kind. **Value** is **Roll** to let the game roll the piece's value, or **Set** to enter a value in gold pieces. **Weight** is **Usual** or **Set**, which takes a weight in coins. Select **Give**. The party can sell the piece at the **Treasure buyers**, like any other gem or jewellery.
+
+### Rule on a monster group's morale
+
+A monster group's heading in the monster roster has a **Morale** button. The roster is under **Monsters and referee tools** on the encounter panel and the battle board. **Morale** opens a small form where you enter a score from 2 to 12 and select **Set morale**, so the group checks that score in place of its own. While a ruling stands, the heading shows a **Morale** badge with the score, and the form offers **Clear ruling**. A group that has escaped has no **Morale** button. The players never see your ruling. Your feed line reads "The referee sets the goblins' morale to 9." or "The referee clears the ruling on the goblins' morale."
 
 ## Clear a room, reveal a hidden thing, and free a door
 
@@ -120,7 +152,7 @@ Completing a quest in `bxapi` never transfers items, coins, or XP automatically.
 2. Mark objectives or select **Complete quest** if an automatic trigger has not already done so.
 3. Choose the recipient beside each listed reward and select **Give**.
 
-For ad-hoc awards at any time, open **Act** (**Quick actions**) and use **Give or take coins**, **Give or take an item**, or **Award experience** (which can award XP to **Every living member** or one character). `bxapi` has no command to conjure new gems or jewellery directly, so grant their value in coins or let the party loot placed dungeon caches. When a grant of coins could leave the member carrying too much to move, a line under the form names the member. The warning never blocks the grant.
+For ad-hoc awards at any time, open **Act** (**Quick actions**) and use **Give or take coins**, **Give or take an item**, or **Award experience** (which can award XP to **Every living member** or one character). To reward a gem or a piece of jewellery, use **Give a gem or jewellery** (see [Give a gem or jewellery](#give-a-gem-or-jewellery)). **Give or take coins** can roll the coins (see [Roll an amount](#roll-an-amount)). When a grant of coins could leave the member carrying too much to move, a line under the form names the member. The warning never blocks the grant.
 
 Under basic encumbrance, **Carrying treasure** in **Act** lists each living member with a switch. Turn a switch on for a member you judge to carry a significant amount of treasure, and their movement rate drops at once. The action is absent under detailed encumbrance and when encumbrance is off, because the game ignores the judgment there.
 
@@ -146,7 +178,7 @@ Pick the lightest tool that corrects the error:
 - **Hit points or conditions:** Use **Damage or heal a member** or **Set or clear a condition** in **Act**.
 - **Door state:** Toggle the door in **Now**, use **Change a door** in **Act**, or right-click the door on the referee map (**Set door state**).
 - **Wrong room or square:** Use **Place the party** in **Act**.
-- **Clock:** **Advance time** moves the clock forward (without rolling wandering checks or counting as rest), whereas moving time backward requires restoring a save.
+- **Clock:** **Advance time** moves the clock forward (without rolling wandering checks or counting as rest), and **Custom amount** can roll the span (see [Roll an amount](#roll-an-amount)). Moving time backward requires restoring a save.
 - **Unintended battle or wipe:** Restore the most recent autosave.
 
 ## Save, restore, and return to the lobby

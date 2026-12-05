@@ -27,6 +27,10 @@ On still nights, the people of Hollin Ferry hear a bell tolling beneath the Grey
 
 Mag Corrie's bandits have seized the toll tower on Crookback Bridge and extort travelers crossing the gorge. Reeve Odo Pell of Wethercote wants the bandits driven off and the east portcullis raised, while Miller Aske wants his stolen strongbox recovered. Built for a single evening session, it pits a small party against human brigands in a compact 13-area tower and bridge.
 
+Play starts at 06:00, before dawn. The days are short, as they are in a deep gorge: dawn comes at 07:00 and dusk at 16:00. The first level, which holds the bridge and its towers, the gatehouse, the far road, the ledge, and the river, is open to the sky, so it is lit by day and dark at night. The pier undercroft and the smugglers' hole are on a second level that no sky reaches, so the party needs its own light there at any hour. An iron ladder joins the two levels, and so does a passage from the undercroft to the ledge.
+
+A party that sets out at once reaches the bridge at 06:10 and sees dawn in its fifth turn there. A party that rests a night and prepares spells first reaches the bridge at 15:10 and sees dusk in its fifth turn. Either way, the first session meets a change of light without waiting for it. The feed says "Dawn breaks, and daylight lights the way." or "Dusk falls, and the daylight fades.", and the map changes as [Day, night, and open sky](../playing/dungeon-exploration.md#day-night-and-open-sky) describes. The authoring guide's [section on hours and light](authoring-and-checking.md#day-night-and-open-sky) shows how the Toll sets them.
+
 ### The Barrow of the Forgotten King
 
 A plundered burial mound outside town contains an idol that the local temple wants recovered. `bxapi` includes this adventure internally (`builtin-barrow`), so it is always present even if the `adventures/` directory is empty.
