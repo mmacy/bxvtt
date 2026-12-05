@@ -358,7 +358,9 @@ describe('fromLevelSpec', () => {
   });
 
   it("labels each area with its name alone, without the key's number", () => {
-    expect(map.areas.map((area) => [area.label, area.name])).toEqual(level.areas.map((area) => ['', area.name]));
+    expect(map.areas.map((area) => [area.label, area.name])).toEqual(
+      level.areas.map((area) => ['', area.name]),
+    );
     expect(map.areas.map((area) => area.anchor)).toEqual(unplayed.areas.map((area) => area.anchor));
   });
 });
