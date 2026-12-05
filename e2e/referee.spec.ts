@@ -1291,8 +1291,8 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
     const panel = encounterPanel(ruth.page);
     await panel.getByText('Monsters and referee tools').click();
     const roster = panel.getByLabel('Referee monster roster');
-    await roster.getByRole('button', { name: 'Morale', exact: true }).click();
-    const popover = ruth.page.getByRole('dialog', { name: 'Morale' });
+    await roster.getByRole('button', { name: /^Morale: Goblins?$/ }).click();
+    const popover = ruth.page.getByRole('dialog', { name: /^Morale: Goblins?$/ });
     await expect(popover.getByRole('button', { name: 'Clear ruling' })).toHaveCount(0);
     await popover.getByRole('spinbutton', { name: 'Morale' }).fill('2');
     await popover.getByRole('button', { name: 'Set morale' }).click();
@@ -1314,9 +1314,9 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
     await expect(sam.page.getByText('Morale 2', { exact: true })).toHaveCount(0);
 
     // Clear removes the badge.
-    await roster.getByRole('button', { name: 'Morale', exact: true }).click();
+    await roster.getByRole('button', { name: /^Morale: Goblins?$/ }).click();
     await ruth.page
-      .getByRole('dialog', { name: 'Morale' })
+      .getByRole('dialog', { name: /^Morale: Goblins?$/ })
       .getByRole('button', { name: 'Clear ruling' })
       .click();
     await expect(roster.getByText('Morale 2', { exact: true })).toHaveCount(0);
@@ -1341,7 +1341,7 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
 
     const now = await openRefereeSection(ruth.page, 'now');
     const control = now.getByRole('radiogroup', { name: 'Room trap state' });
-    const sees = now.getByRole('checkbox', { name: 'The party sees it' });
+    const sees = now.getByRole('checkbox', { name: 'The party sees it: Room trap' });
     await expect(sees).toBeChecked();
     await expect(now.getByText(/The party last saw it/)).toHaveCount(0);
     await sees.click();

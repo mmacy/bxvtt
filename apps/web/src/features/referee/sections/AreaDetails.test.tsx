@@ -128,6 +128,7 @@ describe('the referee’s control for a trap’s state', () => {
     api.sendCommand.mockResolvedValue(commandResult(fixtureSnapshot('exploring', 'referee')));
     const { user } = renderArea('wardens_cell', { api });
     const control = screen.getByRole('radiogroup', { name: 'Treasure trap state' });
+    expect(screen.getByRole('checkbox', { name: 'The party sees it: Treasure trap' })).toBeChecked();
     await user.click(within(control).getByRole('radio', { name: 'Sprung' }));
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
     expect(api.sendCommand).toHaveBeenCalledWith(
@@ -179,7 +180,7 @@ describe('the referee’s control for a trap’s state', () => {
     const api = refereeApi();
     api.sendCommand.mockResolvedValue(commandResult(fixtureSnapshot('exploring', 'referee')));
     const { user } = renderArea('scriptorium', { api, traps: { found: [scriptorium] } });
-    const sees = screen.getByRole('checkbox', { name: 'The party sees it' });
+    const sees = screen.getByRole('checkbox', { name: 'The party sees it: Room trap' });
     expect(sees).toBeChecked();
     await user.click(sees);
     await user.click(screen.getByRole('radio', { name: 'Disarmed' }));
@@ -189,7 +190,7 @@ describe('the referee’s control for a trap’s state', () => {
       expect.objectContaining({ command_type: 'set_trap_state', state: 'disarmed', witnessed: false }),
       expect.any(Number),
     );
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'The party sees it' })).toBeChecked());
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'The party sees it: Room trap' })).toBeChecked());
   });
 
   it('says what the party last saw while it differs from the trap, and says nothing otherwise', () => {
@@ -206,9 +207,9 @@ describe('the referee’s control for a trap’s state', () => {
   it('hides the warning while the party sees it is cleared, and shows it again when it is checked', async () => {
     const { user } = renderArea('scriptorium', { traps: { found: [scriptorium], removed: [scriptorium] } });
     expect(screen.getByText(/forget they found it/)).toBeInTheDocument();
-    await user.click(screen.getByRole('checkbox', { name: 'The party sees it' }));
+    await user.click(screen.getByRole('checkbox', { name: 'The party sees it: Room trap' }));
     expect(screen.queryByText(/forget they found it/)).toBeNull();
-    await user.click(screen.getByRole('checkbox', { name: 'The party sees it' }));
+    await user.click(screen.getByRole('checkbox', { name: 'The party sees it: Room trap' }));
     expect(screen.getByText(/forget they found it/)).toBeInTheDocument();
   });
 

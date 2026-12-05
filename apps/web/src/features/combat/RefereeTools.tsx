@@ -52,12 +52,11 @@ export function MonsterRoster({
           .filter((m) => m.monster !== undefined);
         const status = group.fled ? 'Escaped' : group.fleeing ? 'Fleeing' : null;
         const moraleCount = typeof passed[group.id] === 'number' ? (passed[group.id] as number) : null;
+        const heading = groupHeading({ label: group.label, plural: group.label_plural, count: monsters.length });
         return (
           <div key={group.id} className={styles.rosterGroup}>
             <div className={styles.rosterHead}>
-              <span className={styles.rosterName}>
-                {groupHeading({ label: group.label, plural: group.label_plural, count: monsters.length })}
-              </span>
+              <span className={styles.rosterName}>{heading}</span>
               <span className={styles.rosterMeta}>
                 {formatFeet(view?.distance_feet ?? group.distance_feet, 'short')}
               </span>
@@ -70,7 +69,9 @@ export function MonsterRoster({
               {group.morale_ruling !== null && group.morale_ruling !== undefined && (
                 <Badge tone="referee">Morale {group.morale_ruling}</Badge>
               )}
-              {!group.fled && <MoraleRuling groupId={group.id} ruling={group.morale_ruling ?? null} />}
+              {!group.fled && (
+                <MoraleRuling groupId={group.id} heading={heading} ruling={group.morale_ruling ?? null} />
+              )}
             </div>
             <ul className={styles.rosterList}>
               {monsters.map(({ index, monster }) =>
@@ -113,17 +114,32 @@ export function MonsterRoster({
  * The referee's ruling on one group's morale: a score that the group checks against in place of its own, or none.
  * The popover reads the score's limits from bxapi's schema when it opens, and a refusal shows in the popover.
  */
-function MoraleRuling({ groupId, ruling }: { groupId: string; ruling: number | null }) {
+function MoraleRuling({
+  groupId,
+  heading,
+  ruling,
+}: {
+  groupId: string;
+  /** The group's heading in the roster, which names the button and the popover apart from another group's. */
+  heading: string;
+  ruling: number | null;
+}) {
   const canSet = useCanSend('set_group_morale');
   const [open, setOpen] = useState(false);
   return (
     <Popover
       open={open}
       onOpenChange={setOpen}
-      label="Morale"
+      label={`Morale: ${heading}`}
       width="300px"
       trigger={
-        <Button size="sm" variant="ghost" disabled={!canSet.allowed} disabledReason={canSet.reason}>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label={`Morale: ${heading}`}
+          disabled={!canSet.allowed}
+          disabledReason={canSet.reason}
+        >
           Morale
         </Button>
       }
