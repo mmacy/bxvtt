@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { describeEvent, describeEvents, emptyContext, type LooseEvent, type TextContext } from './index';
+import {
+  describeEvent,
+  describeEvents,
+  describeRejection,
+  emptyContext,
+  type LooseEvent,
+  type TextContext,
+} from './index';
 
 /** Brenna, and a group the context last saw as three goblins. */
 function context(): TextContext {
@@ -191,5 +198,41 @@ describe('osrlib 2.19.0 to 2.21.0 feed lines', () => {
     );
     expect(dispel.text).toBe('Brenna dispels magic.');
     expect(dispel.refereeDetail).toBe('Ends 3 effects. 0 effects survive.');
+  });
+
+  it('names the sleeper in a wake refusal, from target in a battle and from character while exploring', () => {
+    const ctx = context();
+    ctx.members['character-0002'] = { name: 'Tinks' };
+    // A battle's wake declaration names the waker in `character` and the sleeper in `target`.
+    const inBattle = { character: 'character-0002', target: 'character-0001' };
+    const exploring = { character: 'character-0001' };
+    const cases = [
+      ['exploration.wake.not_asleep', "Brenna isn't asleep."],
+      ['exploration.wake.not_enchanted', 'Nothing wakes Brenna from this sleep.'],
+      ['exploration.wake.target_petrified', 'Brenna is turned to stone.'],
+      ['party.member.dead', 'Brenna is dead.'],
+    ] as const;
+    for (const [code, text] of cases) {
+      expect(describeRejection({ code, params: inBattle }, ctx)).toBe(text);
+      expect(describeRejection({ code, params: exploring }, ctx)).toBe(text);
+    }
+  });
+
+  it('names the sleeper who died in the detail of a wake that fizzles', () => {
+    const ctx = context();
+    ctx.members['character-0002'] = { name: 'Tinks' };
+    const fizzle = describeEvent(
+      {
+        event_type: 'declaration_fizzled',
+        code: 'battle.wake.fizzled',
+        visibility: 'player',
+        actor_id: 'character-0002',
+        target_id: 'character-0001',
+        reason: 'party.member.dead',
+      } as unknown as LooseEvent,
+      ctx,
+    );
+    expect(fizzle.text).toBe("Tinks can't shake Brenna awake.");
+    expect(fizzle.detail).toBe('Brenna is dead.');
   });
 });

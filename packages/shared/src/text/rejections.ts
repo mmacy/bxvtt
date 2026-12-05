@@ -405,9 +405,20 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'exploration.travel.not_at_entrance':
     "The party isn't at the dungeon entrance, so it can't return to town.",
 
-  'exploration.wake.not_asleep': "{character|member} isn't asleep.",
-  'exploration.wake.not_enchanted': 'Nothing wakes {character|member} from this sleep.',
-  'exploration.wake.target_petrified': '{character|member} is turned to stone.',
+  // A battle's wake declaration names the waker in `character` and the sleeper in `target`. The exploration command
+  // names the sleeper in `character`.
+  'exploration.wake.not_asleep': [
+    { when: ['target'], text: "{target|member} isn't asleep." },
+    { text: "{character|member} isn't asleep." },
+  ],
+  'exploration.wake.not_enchanted': [
+    { when: ['target'], text: 'Nothing wakes {target|member} from this sleep.' },
+    { text: 'Nothing wakes {character|member} from this sleep.' },
+  ],
+  'exploration.wake.target_petrified': [
+    { when: ['target'], text: '{target|member} is turned to stone.' },
+    { text: '{character|member} is turned to stone.' },
+  ],
   // Items ------------------------------------------------------------------------------------------------------
   'items.coins.nothing_named': "You haven't entered any coins.",
   'items.coins.insufficient': "{character|member} doesn't have enough {coin|coin}.",
@@ -578,7 +589,11 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     },
     { text: "{character|member} is weakened, so healing can't restore their hit points." },
   ],
-  'party.member.dead': '{character|member} is dead.',
+  // A battle's wake declaration names the waker in `character` and the sleeper, who is the dead member, in `target`.
+  'party.member.dead': [
+    { when: ['target'], text: '{target|member} is dead.' },
+    { text: '{character|member} is dead.' },
+  ],
   'party.remove.carries_quest_item':
     '{character|member} is carrying {item|item}, which is needed for a quest. Give it to another party member first.',
   'party.remove.last_standing':
@@ -743,6 +758,11 @@ export const OPTIONAL_PARAMS: Readonly<Record<string, readonly string[]>> = {
   'town.exchange.inexact': ['coin', 'exact_amount'],
   // Text-layer params that `describeRejection` adds from the text context.
   'exploration.move.cannot_move': ['overloaded', 'overloaded_many'],
+  // A battle's wake declaration names the sleeper in `target`, and the waker in `character` (bxapi 0.11.0).
+  'exploration.wake.not_asleep': ['target'],
+  'exploration.wake.not_enchanted': ['target'],
+  'exploration.wake.target_petrified': ['target'],
+  'party.member.dead': ['target'],
 };
 
 /** The params that a declaration adds to a code, beyond those `data/codes.json` lists. */
