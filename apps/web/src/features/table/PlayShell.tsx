@@ -7,6 +7,7 @@ import {
   useFeed,
   useHeldMode,
   useIsReferee,
+  useLensSwitch,
   usePartyLocation,
   usePreferences,
   useRefereeLens,
@@ -82,7 +83,7 @@ function DockTabShortcut({ tab, onSelect }: { tab: DockTabId; onSelect: (tab: Do
 function ShellShortcuts() {
   const tableId = useTableId();
   const referee = useIsReferee();
-  const lens = usePreferences((s) => s.refereeLens);
+  const lens = useLensSwitch();
   const setPreference = usePreferences((s) => s.set);
   const openCompendium = useTableUi((s) => s.openCompendium);
   const toggleCompendium = useTableUi((s) => s.toggleCompendium);
