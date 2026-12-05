@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import codes from './data/codes.json' with { type: 'json' };
 import {
   abilityLabel,
+  areaNameInSentence,
+  areaPlace,
   alignmentLabel,
   battleActionLabel,
   battleMoveLabel,
@@ -223,5 +225,13 @@ describe('labels', () => {
     expect(directionLabel('south')).toBe('South');
     expect(facingLabel('west')).toBe('facing west');
     expect(timeUnitLabel('turn')).toBe('Turns (10 minutes)');
+  });
+});
+
+describe('a rolled room key with a level prefix (strings W-24)', () => {
+  it('reads as a room in a sentence, and a plain key as written', () => {
+    expect(areaPlace('1-4')).toBe('room 1-4');
+    expect(areaNameInSentence('2-11b')).toBe('room 2-11b');
+    expect(areaPlace('12.')).toBe('12');
   });
 });

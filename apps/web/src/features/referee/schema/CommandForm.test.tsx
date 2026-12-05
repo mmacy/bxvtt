@@ -16,12 +16,13 @@ function render(commandType: 'heal_member' | 'roll_dice') {
 }
 
 describe('the generated form’s `source` field', () => {
-  it('shows it where the schema makes it a choice, as for the kind of healing', () => {
+  it('hides the note about who issued the command, and shows the kind of healing', () => {
     render('heal_member');
     expect(screen.getByRole('combobox', { name: /Kind of healing/ })).toBeVisible();
+    expect(screen.queryByText('Source')).toBeNull();
   });
 
-  it('hides it where it is a note about who issued the command', () => {
+  it('hides it on a command whose only choice is the note', () => {
     render('roll_dice');
     expect(screen.queryByText('Source')).toBeNull();
   });
@@ -44,7 +45,7 @@ describe('the spells on a granted scroll', () => {
           })
         : (rules?.(path, query) ?? Promise.reject(new Error(path))),
     );
-    // The captured schema predates bxapi 0.10.0's `spell_ids`, so the test adds the field as 0.10.0 states it.
+    // The test states `spell_ids` itself, so it doesn't depend on the captured schema's limits.
     const entry = (schemas as unknown as Record<string, { json_schema: JsonSchema }>).grant_item;
     const schema = structuredClone(entry?.json_schema ?? {}) as JsonSchema & {
       properties: Record<string, unknown>;

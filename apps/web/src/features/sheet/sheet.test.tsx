@@ -144,6 +144,25 @@ describe('readInventory', () => {
     expect(pack.map((e) => e.spells)).toEqual([['sleep', 'sleep'], null]);
   });
 
+  it('tells a cursed item from one whose curse holds its bearer now', () => {
+    const shield = (id: string, stuck: boolean) => ({
+      instance_type: 'magic_item',
+      instance_id: id,
+      template_id: 'shield_minus_2',
+      name: 'Shield -2, cursed',
+      identified: true,
+      cursed: true,
+      stuck,
+    });
+    const { pack } = readInventory({
+      items: [shield('magic-item-0001', true), shield('magic-item-0002', false)],
+    });
+    expect(pack.map((e) => [e.cursed, e.stuck])).toEqual([
+      [true, true],
+      [true, false],
+    ]);
+  });
+
   it('shows a valuable by its name as written, and a piece with no name by its kind', () => {
     const { valuables } = readInventory({
       valuables: [
@@ -547,7 +566,15 @@ describe('party light', () => {
     const game = snapshot.game;
     const brenna = game?.view.party[0];
     if (!game || !brenna) throw new Error('no game');
-    game.view.effects = [{ character_id: brenna.id, kind: 'light', remaining_rounds: 359 }];
+    game.view.effects = [
+      {
+        character_id: brenna.id,
+        kind: 'light',
+        remaining_rounds: 359,
+        light_source: 'torch',
+        in_hand: false,
+      },
+    ];
     renderWithTable(<PartyPanel />, { snapshot });
     expect(screen.queryByText('The party has no light.')).toBeNull();
     expect(screen.getByText('Torch, about 6 turns left')).toBeInTheDocument();

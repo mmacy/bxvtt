@@ -531,6 +531,10 @@ const BATTLE_ACTIONS: Record<string, { label: string; description: string }> = {
     description: 'Slip into the shadows to set up a back-stab. The referee rolls in secret.',
   },
   hold: { label: 'Hold', description: 'Stay where you are and do nothing this round.' },
+  wake: {
+    label: 'Wake',
+    description: 'Shake a sleeping party member awake.',
+  },
 };
 
 export const BATTLE_ACTION_VALUES = Object.keys(BATTLE_ACTIONS);

@@ -180,6 +180,7 @@ export function stressLevel(
               carried_treasure: true,
               party_aware: false,
               stance_fixed: false,
+              in_lair: false,
             }
           : null,
       features,

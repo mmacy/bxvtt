@@ -190,7 +190,15 @@ describe('buying healing at the temple', () => {
   });
 
   it('refuses raise dead for a member dead longer than any temple cleric reaches', async () => {
+    // Brenna's gold from the last raising is too heavy to walk with, and since osrlib 2.20.0 a party that can't walk
+    // can't set out from town (mmacy/osrlib-python#622). The referee holds it while the party goes out, so the
+    // refusal below is about the time Flarg has been dead and not the price.
+    const left = purseGp(await game(), brennaId);
+    if (left > 0)
+      await send(referee, { command_type: 'remove_coins', character_id: brennaId, coins: { gp: left } });
     await killFlargAndReturn();
+    if (left > 0)
+      await send(referee, { command_type: 'grant_coins', character_id: brennaId, coins: { gp: left } });
     // The highest temple cleric reaches 28 days back, and the referee can move the clock up to 28 days at a time.
     await send(referee, { command_type: 'advance_time', n: 28, unit: 'day' });
     await send(referee, { command_type: 'advance_time', n: 28, unit: 'day' });

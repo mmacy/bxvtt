@@ -23,7 +23,7 @@ import {
   type WizardDraft,
 } from './draft';
 import { abilityDice, offersNewScores, rerollOffer } from './RollStep';
-import { applyKit } from './kits';
+import { applyKit, describeKit } from './kits';
 import { lotSentence, rowSummary } from './shop';
 import { suggestName } from './names';
 import { checkChoices, explainCreationError, explainInvalid, oneReasonPerAbility } from './server';
@@ -321,6 +321,21 @@ describe('applyKit', () => {
       0,
     );
     expect(total).toBeLessThanOrEqual(45);
+  });
+
+  it('buys a launcher and its ammunition together, or neither', () => {
+    const cost = (ids: readonly string[]) =>
+      ids.reduce((sum, id) => sum + (equipment.find((e) => e.id === id)?.cost_gp ?? 0), 0);
+    const armed = ['sword', 'chainmail', 'shield'];
+    // Too little gold for the bow and its arrows after the basics: the kit buys neither.
+    const short = applyKit('elf', equipment, cost(armed) + 27);
+    expect(short.cart.map((line) => line.itemId)).not.toContain('short_bow');
+    expect(short.cart.map((line) => line.itemId)).not.toContain('arrows');
+    expect(short.skipped).toContainEqual(['short_bow', 'arrows']);
+    expect(describeKit('Wayfarer', short, equipment)).toMatch(/skipping .*a short bow and .*arrows/);
+    const full = applyKit('elf', equipment, null);
+    const ids = full.cart.map((line) => line.itemId);
+    expect(ids.indexOf('arrows')).toBe(ids.indexOf('short_bow') + 1);
   });
 });
 

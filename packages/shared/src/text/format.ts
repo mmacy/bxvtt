@@ -102,10 +102,13 @@ export function areaPlace(name: string): string {
 
 /**
  * A name that is only a key, such as `12.`, `4a`, or `(5)`, as it reads inside a sentence: as written, without the period
- * that would double the sentence's own. Any other name gives `null`.
+ * that would double the sentence's own. A key with a level prefix, such as `1-4`, reads `room 1-4`. Any other name
+ * gives `null`.
  */
 export function onlyAreaKey(name: string): string | null {
   const trimmed = name.trim();
+  // A rolled level names a room by its level and key, such as `1-4`, which reads as `room 1-4` (strings W-24).
+  if (/^\d+-\d+[a-z]?$/.test(trimmed)) return `room ${trimmed}`;
   return /^(?:\(\d+[a-zA-Z]?\)|\d+[a-zA-Z]?[.):]?)$/.test(trimmed) ? trimmed.replace(/\.$/, '') : null;
 }
 

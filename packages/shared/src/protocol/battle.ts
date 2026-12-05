@@ -16,7 +16,7 @@ const OptionalId = z.string().max(100).nullable().optional();
  */
 const DECLARATION_FIELDS = {
   character_id: z.string().max(64).optional(),
-  action: z.enum(['attack', 'cast', 'turn_undead', 'move', 'use_item', 'give_item', 'hide', 'hold']),
+  action: z.enum(['attack', 'cast', 'turn_undead', 'move', 'use_item', 'give_item', 'hide', 'hold', 'wake']),
   target_group_id: OptionalId,
   weapon_id: OptionalId,
   spell_id: OptionalId,
@@ -28,6 +28,7 @@ const DECLARATION_FIELDS = {
   item_id: OptionalId,
   gaze_defense: z.enum(['avert_eyes', 'mirror']).nullable().optional(),
   back_stab: z.boolean().optional(),
+  ammunition_id: OptionalId,
 } satisfies { [Key in keyof Required<BattleDeclaration>]: z.ZodType<BattleDeclaration[Key] | undefined> };
 
 /**

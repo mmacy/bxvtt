@@ -224,7 +224,7 @@ describe('event coverage', () => {
     const silent = [...SILENT_EVENT_TYPES].flatMap(
       (type) => (codes.events as Record<string, { codes: string[] }>)[type]?.codes ?? [],
     );
-    expect(cases.length + silent.length).toBe(166);
+    expect(cases.length + silent.length).toBe(183);
   });
 
   it('lists as silent only event types that osrlib defines, and writes no feed line for them', () => {
@@ -259,8 +259,13 @@ describe('event coverage', () => {
   });
 
   it('gives every code of one event type different wording', () => {
+    // A device that does nothing and an item that does nothing read alike on purpose, so the players can't tell an
+    // unusable device from one with no effect (strings F-16).
+    const alike = new Set(['items.device.unusable']);
     for (const type of worded) {
-      const codeList = (codes.events as Record<string, { codes: string[] }>)[type]?.codes ?? [];
+      const codeList = ((codes.events as Record<string, { codes: string[] }>)[type]?.codes ?? []).filter(
+        (code) => !alike.has(code),
+      );
       if (codeList.length < 2) continue;
       const sample = EVENT_SAMPLES[type];
       const texts = codeList.map(
@@ -330,7 +335,7 @@ describe('command coverage', () => {
   const commandTypes = Object.keys(mapping);
 
   it('covers every command in the OpenAPI document', () => {
-    expect(commandTypes.length).toBe(71);
+    expect(commandTypes.length).toBe(74);
     expect(commandTypes.filter((type) => !(type in COMMAND_INFO))).toEqual([]);
     expect(Object.keys(COMMAND_INFO).filter((type) => !commandTypes.includes(type))).toEqual([]);
   });
@@ -380,6 +385,8 @@ describe('command coverage', () => {
       'resolve_area',
       'set_hidden_state',
       'increment_flag',
+      'grant_valuable',
+      'set_group_morale',
     ];
     for (const type of commandTypes)
       expect(COMMAND_INFO[type]?.kind, type).toBe(refereeTypes.includes(type) ? 'referee' : 'play');

@@ -12,6 +12,7 @@
 import {
   areaName,
   capitalizeFirst,
+  coinName,
   refereeAreaInSentence,
   commandInfo,
   conditionLabel,
@@ -225,6 +226,8 @@ export function patternRich(pattern: TriggerPattern, ctx: TextContext, adventure
       return isFlagValue(pattern.value)
         ? [{ flag: pattern.key }, ' is set to ', valuePart(pattern.key, pattern.value, adventure)]
         : [{ flag: pattern.key }, ' is set to any value'];
+    case 'dawn_dusk':
+      return [pattern.moment === 'dawn' ? 'At dawn' : 'At dusk'];
     default:
       return ['Something happens in play'];
   }
@@ -251,6 +254,10 @@ export function conditionRich(condition: Condition, ctx: TextContext, adventure?
       return [{ flag: condition.key }, ' is ', valuePart(condition.key, condition.value, adventure)];
     case 'effect_active':
       return [`a member is under the effect ${prettifyId(condition.kind)}`];
+    case 'time_of_day': {
+      const day = (condition.period === 'day') !== (condition.negate ?? false);
+      return [day ? 'by day' : 'by night'];
+    }
     default:
       return ['a condition holds'];
   }
@@ -334,7 +341,10 @@ export function consequenceText(
         ? plainText(consequenceRich(consequence, ctx, adventure))
         : `Set ${String(c.key)}.`;
     case 'grant_coins':
-      return `Give ${formatCoins((c.coins ?? {}) as Record<string, number>, 'long')} to ${selectorText(c.character_id, ctx)}.`;
+      // Since osrlib 2.19.0 a grant can roll its coins, such as 3d6 gold pieces, in place of stating them.
+      return typeof c.coins_dice === 'string'
+        ? `Give ${formatDice(c.coins_dice)} ${coinName(String(c.denomination ?? 'gp'))} to ${selectorText(c.character_id, ctx)}.`
+        : `Give ${formatCoins((c.coins ?? {}) as Record<string, number>, 'long')} to ${selectorText(c.character_id, ctx)}.`;
     case 'remove_coins':
       return `Take ${formatCoins((c.coins ?? {}) as Record<string, number>, 'long')} from ${selectorText(c.character_id, ctx)}.`;
     case 'grant_item':
@@ -355,8 +365,11 @@ export function consequenceText(
       return `Move the party to level ${String(location.level_number)} of ${dungeonInSentence(String(location.dungeon_id), ctx)}.`;
     }
     case 'advance_time': {
+      const unit = String(c.unit ?? 'turn');
+      if (typeof c.n_dice === 'string')
+        return `Advance the clock ${formatDice(c.n_dice)} ${timeUnitNoun(unit, 2)}.`;
       const n = Number(c.n ?? 0);
-      return `Advance the clock ${n} ${timeUnitNoun(String(c.unit ?? 'turn'), n)}.`;
+      return `Advance the clock ${n} ${timeUnitNoun(unit, n)}.`;
     }
     case 'end_encounter':
       return 'End the encounter.';

@@ -97,10 +97,16 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
         reason: 'items.use.target_cannot_drink',
       },
       'magic.turning.fizzled': { reason: 'battle.declaration.no_target' },
+      'items.scroll.fizzled': { item_id: 'magic-item-0002', reason: 'exploration.action.requires_light' },
+      'battle.wake.fizzled': { target_id: B, reason: 'battle.declaration.member_out_of_reach' },
     },
   },
   detection_rolled: { base: { character_id: B, kind: 'listening', chance: 2, roll: 3, passed: false } },
   dice_rolled: { base: { expression: '2d6+1', total: 10, rolls: [4, 5] } },
+  dawn_dusk: {
+    base: { moment: 'dawn', rounds_total: 14400 },
+    codes: { 'session.time.dusk': { moment: 'dusk' } },
+  },
   door: {
     base: { x: 1, y: 0, direction: 'east', character_id: null, narrative: null },
     codes: {
@@ -164,6 +170,7 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
   fatigue: { base: {} },
   flag_set: { base: { key: 'lever', value: 'pulled' } },
   game_over: { base: { reason: 'the party has fallen' } },
+  group_morale_set: { base: { group_id: 'group-0001', score: 9 } },
   group_moved: { base: { group_id: 'group-0001', distance_feet: 5 } },
   healing_applied: { base: { target_id: A, amount: 4, source: 'magical' } },
   hide_attempted: { base: { character_id: A } },
@@ -201,6 +208,17 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
       order: [A, B, 'group-0001'],
     },
   },
+  joint_spell: {
+    base: {
+      caster_ids: ['monster-0001', 'monster-0002', 'monster-0003', 'monster-0004', 'monster-0005'],
+      target_id: A,
+      ability: 'curse',
+      group_id: 'group-0001',
+      label: 'sprite',
+      label_plural: 'sprites',
+      count: 5,
+    },
+  },
   item_acquired: {
     base: {
       character_id: A,
@@ -235,7 +253,13 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
   level_drained: {
     base: { target_id: A, levels_lost: 1, new_level: 1, hp_lost: 4, xp_after: 1000, spawn_consequence: null },
   },
-  light: { base: { character_id: A, source: 'torch' } },
+  light: {
+    base: { character_id: A, source: 'torch' },
+    codes: {
+      'exploration.light.dawn': { character_id: null, source: 'daylight' },
+      'exploration.light.dusk': { character_id: null, source: 'daylight' },
+    },
+  },
   listened: { base: { character_id: B, direction: 'east' } },
   location_entered: {
     base: {
@@ -256,6 +280,18 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
   },
   member_removed: { base: { character_id: 'character-0005', name: 'Corwin', given_to: A } },
   member_withdrew: { base: { character_id: A, replacement_id: B } },
+  monster_disintegrated: { base: { monster_id: 'monster-0001', group_id: 'group-0001', cause: 'sunlight' } },
+  monster_revealed: {
+    base: {
+      monster_id: 'monster-0001',
+      group_id: 'group-0001',
+      family_id: 'doppelganger',
+      display_name: 'doppelganger',
+      display_name_plural: 'doppelgangers',
+      apparent_family_id: 'goblin',
+      categories: [],
+    },
+  },
   mirror_image_destroyed: { base: { target_id: A, attacker_id: 'monster-0001' } },
   monster_defeated: { base: { monster_id: 'monster-0001', template_id: 'goblin', outcome: 'slain', xp: 5 } },
   monster_escaped: { base: { group_id: 'group-0001' } },
@@ -329,6 +365,7 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
     base: { character_id: A, kind: 'secret_doors', found: [] },
     codes: { 'exploration.search.found': { found: ['secret_door:north'] } },
   },
+  sleeper_woken: { base: { waker_id: A, sleeper_id: B } },
   spell_book_updated: { base: { caster_id: B, spell_id: 'magic_missile' } },
   spell_cast: {
     base: {

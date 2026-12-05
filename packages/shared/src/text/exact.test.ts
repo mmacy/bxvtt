@@ -95,7 +95,7 @@ describe('rejections', () => {
   it.each([
     ['exploration.move.blocked', { direction: 'north' }, 'A wall or a closed door blocks the way north.'],
     ['exploration.door.no_door', { direction: 'east' }, "There's no door to the east."],
-    ['exploration.door.stuck', {}, 'The door is stuck. Choose a party member to force it open.'],
+    ['exploration.door.stuck', {}, 'The door is stuck.'],
     [
       'exploration.action.requires_light',
       { character: 'character-0003' },
@@ -213,11 +213,7 @@ describe('rejections', () => {
       { direction: 'east', refusal: 'The door will not move.' },
       'The door will not move.',
     ],
-    [
-      'exploration.door.gate_refused',
-      { direction: 'east' },
-      "The door to the east won't open. The party doesn't have what it needs to pass yet.",
-    ],
+    ['exploration.door.gate_refused', { direction: 'east' }, "The door to the east won't open."],
     ['items.scroll.no_such_spell', { spell: 'sleep' }, "That scroll doesn't contain Sleep."],
     [
       'items.scroll.unknown_spell',
@@ -1362,28 +1358,25 @@ describe('a move refused for the load, and the coin and treasure lines (osrlib 2
 
   it('names the one member the view shows at a movement rate of 0', () => {
     expect(rej('exploration.move.cannot_move', refusal, view({ 'character-0002': 0 }))).toBe(
-      "The party can't move because Tomas carries too much, so give coins or gear to a member who can carry more, or drop some.",
+      'Tomas is carrying too much to move.',
     );
   });
 
   it('names two or three members with a plural verb, in marching order', () => {
     expect(
       rej('exploration.move.cannot_move', refusal, view({ 'character-0001': 0, 'character-0003': 0 })),
-    ).toBe(
-      "The party can't move because Brenna and Wren carry too much, so give coins or gear to a member who can carry more, or drop some.",
-    );
+    ).toBe('Brenna and Wren are carrying too much to move.');
     expect(
       rej(
         'exploration.move.cannot_move',
         refusal,
         view({ 'character-0001': 0, 'character-0002': 0, 'character-0003': 0 }),
       ),
-    ).toContain('Brenna, Tomas, and Wren carry too much');
+    ).toContain('Brenna, Tomas, and Wren are carrying too much');
   });
 
   it('skips a dead member, and falls back to the old sentence when the view shows nobody', () => {
-    const old =
-      "The party can't move because a party member is overloaded. Drop some gear or treasure, or give it to someone who can carry more.";
+    const old = 'A party member is carrying too much to move.';
     expect(
       rej('exploration.move.cannot_move', refusal, view({ 'character-0003': 0 }, ['character-0003'])),
     ).toBe(old);
@@ -1400,15 +1393,17 @@ describe('a move refused for the load, and the coin and treasure lines (osrlib 2
     const first = contextFromPlayerView({
       party: [member('character-0001', 'Flarg', 0), member('character-0002', 'Tinks', 0)],
     });
-    expect(rej('exploration.move.cannot_move', refusal, first)).toContain('Flarg and Tinks carry too much');
+    expect(rej('exploration.move.cannot_move', refusal, first)).toContain(
+      'Flarg and Tinks are carrying too much to move.',
+    );
     // Flarg left the party, so only Tinks is named, and the verb follows.
     const second = contextFromPlayerView({ party: [member('character-0002', 'Tinks', 0)] }, first);
-    expect(rej('exploration.move.cannot_move', refusal, second)).toContain('Tinks carries too much');
+    expect(rej('exploration.move.cannot_move', refusal, second)).toContain('Tinks is carrying too much');
     expect(rej('exploration.move.cannot_move', refusal, second)).not.toContain('Flarg');
     // Tinks carries less now, and nobody in the party is overloaded, so the sentence names nobody.
     const third = contextFromPlayerView({ party: [member('character-0002', 'Tinks', 90)] }, second);
     expect(rej('exploration.move.cannot_move', refusal, third)).toBe(
-      "The party can't move because a party member is overloaded. Drop some gear or treasure, or give it to someone who can carry more.",
+      'A party member is carrying too much to move.',
     );
   });
 
@@ -1427,7 +1422,7 @@ describe('a move refused for the load, and the coin and treasure lines (osrlib 2
       first,
     );
     expect(rej('exploration.move.cannot_move', refusal, reordered)).toContain(
-      'Wren, Brenna, and Tomas carry too much',
+      'Wren, Brenna, and Tomas are carrying too much to move.',
     );
   });
 

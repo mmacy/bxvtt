@@ -15,7 +15,7 @@ import {
   sliceBeats,
   trackFromView,
   trackStates,
-  unseenGroups,
+  sightChanges,
   type AnyEvent,
 } from './playback';
 
@@ -1218,7 +1218,7 @@ describe('the playback on osrlib 2.18.0 (spec 218, section 2)', () => {
   });
 });
 
-describe('a group no member sees (inventory 57)', () => {
+describe('a group that comes into sight or goes out of it (osrlib 2.19.0)', () => {
   const turned = p({
     event_type: 'condition_gained',
     code: 'effects.condition.gained',
@@ -1226,37 +1226,79 @@ describe('a group no member sees (inventory 57)', () => {
     condition: 'turned',
   });
 
-  function seen(by: string[]) {
+  function seen(by: string[], counts: Record<string, number> = {}) {
     const { encounter, party } = battle();
     if (!encounter) throw new Error('No encounter.');
-    const groups = encounter.groups.map((g) => ({ ...g, seen_by: by, condition_counts: {} }));
+    const groups = encounter.groups.map((g) => ({ ...g, seen_by: by, condition_counts: counts }));
     return { encounter: { ...encounter, groups }, party };
   }
 
-  it('counts no condition the events report for a group nobody sees, and counts it once someone does', () => {
+  it('applies a condition event about any group, because the engine sends none about a group nobody sees', () => {
     const lookup = () => 'group-0001';
     const dark = seen([]);
-    const unseenStart = trackFromView(dark.encounter, dark.party);
-    expect(applyEvent(unseenStart, turned, lookup).groups['group-0001']?.conditions).toEqual({});
-    const hidden = unseenGroups(dark.encounter);
-    expect(hidden).toEqual(new Set(['group-0001']));
-    const beats = buildBeats([turned], emptyContext(), {
-      includeReferee: false,
-      lookup,
-      unseenGroups: hidden,
-    });
-    expect(beats.flatMap((b) => b.pops)).toEqual([]);
-    expect(digestRound([turned], lookup, hidden).conditions).toEqual([]);
-
-    const lit = seen(['character-0001']);
-    const seenStart = trackFromView(lit.encounter, lit.party);
-    expect(applyEvent(seenStart, turned, lookup).groups['group-0001']?.conditions).toEqual({ turned: 1 });
-    expect(unseenGroups(lit.encounter).size).toBe(0);
+    const start = trackFromView(dark.encounter, dark.party);
+    expect(applyEvent(start, turned, lookup).groups['group-0001']?.conditions).toEqual({ turned: 1 });
+    expect(digestRound([turned], lookup).conditions).toEqual([
+      { tokenId: 'group-0001', condition: 'turned', count: 1 },
+    ]);
   });
 
-  it('reads nothing from seen_by outside a battle, where it is always empty', () => {
+  it("takes a group's conditions from the view after a command when the group comes into sight", () => {
+    const lookup = () => 'group-0001';
     const dark = seen([]);
-    expect(unseenGroups({ ...dark.encounter, in_battle: false }).size).toBe(0);
+    const lit = seen(['character-0001'], { turned: 2 });
+    const changes = sightChanges(dark.encounter, lit.encounter);
+    expect(changes).toEqual({ 'group-0001': { turned: 2 } });
+    const beats = buildBeats([turned], emptyContext(), { includeReferee: false, lookup });
+    const states = trackStates(trackFromView(dark.encounter, dark.party), beats, lookup, changes);
+    expect(states.at(-1)?.groups['group-0001']?.conditions).toEqual({ turned: 2 });
+  });
+
+  it('reads nothing from seen_by outside a battle, or when it does not change', () => {
+    const dark = seen([]);
+    expect(sightChanges({ ...dark.encounter, in_battle: false }, seen(['character-0001']).encounter)).toEqual(
+      {},
+    );
+    expect(sightChanges(dark.encounter, seen([]).encounter)).toEqual({});
+  });
+});
+
+describe("a referee's condition event about a group nobody sees (osrlib 2.19.0)", () => {
+  it('counts nothing on the board or in the round chips, because the view the board starts from shows none', () => {
+    const { encounter, party } = battle();
+    if (!encounter) throw new Error('No encounter.');
+    const groups = encounter.groups.map((g) => ({ ...g, seen_by: [], condition_counts: {} }));
+    const start = trackFromView({ ...encounter, groups }, party);
+    const asleep = p({
+      event_type: 'condition_gained',
+      code: 'effects.condition.gained',
+      target_id: 'monster-0001',
+      condition: 'asleep',
+      visibility: 'referee',
+    });
+    const lookup = () => 'group-0001';
+    expect(applyEvent(start, asleep, lookup).groups['group-0001']?.conditions).toEqual({});
+    expect(digestRound([asleep], lookup).conditions).toEqual([]);
+  });
+});
+
+describe('a group count the events state (#135)', () => {
+  it("shows the count a group's move states", () => {
+    const { encounter, party } = battle();
+    const start = trackFromView(encounter, party);
+    const moved = p({
+      event_type: 'group_moved',
+      code: 'battle.group.moved',
+      group_id: 'group-0001',
+      distance_feet: 40,
+      label: 'goblin',
+      label_plural: 'goblins',
+      count: 1,
+    });
+    expect(applyEvent(start, moved, () => 'group-0001').groups['group-0001']).toMatchObject({
+      distance: 40,
+      count: 1,
+    });
   });
 });
 

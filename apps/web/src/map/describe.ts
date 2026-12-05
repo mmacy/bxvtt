@@ -63,11 +63,16 @@ const TRAP_BEYOND = 'A known trap lies beyond this side.';
  * The lines for a trap. A player's map holds only the traps the party knows about, so a player reads the state
  * alone. A referee also reads what springs the trap and what it does.
  */
+const TRAP_TRIGGERS: Record<NonNullable<MapTrap['trigger']>, string> = {
+  enter: 'Springs on entry',
+  leave: 'Springs on leaving',
+  open: 'Springs when opened',
+};
+
 function trapLines(trap: MapTrap, referee: boolean): string[] {
   const lines = [TRAP_STATES[trap.state]];
   if (!referee) return lines;
-  if (trap.trigger !== null)
-    lines.push(trap.trigger === 'enter' ? 'Springs on entry' : 'Springs when opened');
+  if (trap.trigger !== null) lines.push(TRAP_TRIGGERS[trap.trigger]);
   if (trap.summary && trap.summary !== 'Trap')
     lines.push(trap.summary.charAt(0).toUpperCase() + trap.summary.slice(1));
   return lines;

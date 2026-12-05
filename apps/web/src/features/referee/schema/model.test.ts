@@ -25,12 +25,15 @@ function start(list: FieldSpec[]): Record<string, unknown> {
 }
 
 describe('commandFields', () => {
-  it('reads coins as an object of whole numbers with defaults', () => {
-    const coins = field(fields('grant_coins'), 'coins');
-    expect(coins.node.kind).toBe('object');
-    if (coins.node.kind !== 'object') return;
-    expect(coins.node.fields.map((f) => f.name)).toEqual(['pp', 'gp', 'ep', 'sp', 'cp']);
-    expect(emptyValue(coins.node)).toEqual({ pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 });
+  it('reads coins, which a roll can replace, as an optional object of whole numbers with defaults', () => {
+    const optional = field(fields('grant_coins'), 'coins');
+    expect(optional.node.kind).toBe('nullable');
+    if (optional.node.kind !== 'nullable') return;
+    const coins = optional.node.inner;
+    expect(coins.kind).toBe('object');
+    if (coins.kind !== 'object') return;
+    expect(coins.fields.map((f) => f.name)).toEqual(['pp', 'gp', 'ep', 'sp', 'cp']);
+    expect(emptyValue(coins)).toEqual({ pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 });
   });
 
   it('reads a flag value as a union of text, number, and yes or no', () => {

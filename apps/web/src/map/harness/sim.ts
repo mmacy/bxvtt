@@ -15,6 +15,7 @@ export function emptyDungeonState(): DungeonState {
     sprung_traps: [],
     removed_traps: [],
     found_traps: [],
+    trap_beliefs: {},
     found_tricks: [],
     emptied_caches: [],
     piles: {},
@@ -277,7 +278,17 @@ export function playerViewFrom(
     ],
     piles: {},
     emptied_caches: [...state.emptied_caches],
-    effects: lit ? [{ character_id: 'character-0001', kind: 'light', remaining_rounds: 300 }] : [],
+    effects: lit
+      ? [
+          {
+            character_id: 'character-0001',
+            kind: 'light',
+            remaining_rounds: 300,
+            light_source: 'torch',
+            in_hand: true,
+          },
+        ]
+      : [],
     fatigued: false,
     exhausted: false,
     deprivation: {},
@@ -287,5 +298,6 @@ export function playerViewFrom(
     take_items_rejections: {},
     door_targets: [],
     party_columns_rejections: {},
+    wake_member_rejections: {},
   };
 }

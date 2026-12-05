@@ -7,10 +7,10 @@
  * <span className={light.lit ? undefined : styles.dark}>{light.text}</span>
  * ```
  */
-import type { MemberView } from '@bxvtt/shared/bxapi';
+import type { MemberView, PlayerView } from '@bxvtt/shared/bxapi';
 import { ROUNDS_PER_TURN } from '@bxvtt/shared/text';
 import { useMemo } from 'react';
-import { useFeed, useParty, usePlayerView } from './table/hooks';
+import { useParty, usePlayerView } from './table/hooks';
 
 /** What the party panel and the map say when no light burns. */
 export const NO_LIGHT_TEXT = 'The party has no light.';
@@ -70,66 +70,50 @@ export function lightLine(name: string, noun: string, remainingRounds: number | 
 const SOURCE_NOUNS: Record<string, string> = {
   torch: 'torch',
   lantern: 'lantern',
-  light: 'magical light',
-  continual_light: 'magical light',
   sword: 'glowing sword',
 };
 
-/** The light sources a member carries, from the item params that state a light radius. */
-function carriedSources(member: MemberView): Set<string> {
-  const kinds = new Set<string>();
-  const items = member.inventory['items'];
-  if (!Array.isArray(items)) return kinds;
-  for (const entry of items) {
-    if (typeof entry !== 'object' || entry === null) continue;
-    const template = (entry as Record<string, unknown>)['template'];
-    if (typeof template !== 'object' || template === null) continue;
-    const { id, params } = template as Record<string, unknown>;
-    if (typeof id !== 'string' || typeof params !== 'object' || params === null) continue;
-    if (typeof (params as Record<string, unknown>)['light_radius_feet'] === 'number') kinds.add(id);
-  }
-  return kinds;
+/**
+ * One effect of the player view. `light_source` (osrlib 2.19) says what gives a light: `torch`, `lantern`, or `sword`,
+ * or `null` for a spell's or a potion's light. A view from an older engine leaves it out.
+ */
+type LightEffect = Pick<PlayerView['effects'][number], 'kind' | 'character_id' | 'remaining_rounds'> &
+  Partial<Pick<PlayerView['effects'][number], 'light_source'>>;
+
+/** What gives a light, as a noun: the item that burns, or `magical light` for a spell's or a potion's. */
+function lightNoun(effect: LightEffect): string {
+  if (effect.light_source === undefined) return 'light';
+  if (effect.light_source === null) return 'magical light';
+  return SOURCE_NOUNS[effect.light_source] ?? 'light';
 }
 
-/**
- * Builds the party's light from the player view's effects, with each source from the light events the feed holds,
- * or from the pack when the feed no longer holds the event and the member carries one kind of light.
- */
-export function partyLightFrom(
-  effects: ReadonlyArray<{ kind: string; character_id: string; remaining_rounds: number | null }>,
-  party: readonly MemberView[],
-  sources: Readonly<Record<string, string>>,
-): PartyLight {
-  const burning = new Map<string, number | null>();
+/** Builds the party's light from the player view's effects, each named by its `light_source`. */
+export function partyLightFrom(effects: readonly LightEffect[], party: readonly MemberView[]): PartyLight {
+  const burning = new Map<string, LightEffect>();
   let darkness = false;
   for (const effect of effects) {
     if (effect.kind === 'darkness' || effect.kind === 'continual_darkness') darkness = true;
     if (effect.kind !== 'light' && effect.kind !== 'continual_light') continue;
-    const rounds = effect.remaining_rounds;
-    if (!burning.has(effect.character_id)) burning.set(effect.character_id, rounds);
-    else {
-      const existing = burning.get(effect.character_id) ?? null;
-      if (existing !== null && (rounds === null || rounds > existing))
-        burning.set(effect.character_id, rounds);
-    }
+    const existing = burning.get(effect.character_id);
+    // The light that lasts longest, or one that never goes out.
+    if (
+      existing === undefined ||
+      (existing.remaining_rounds !== null &&
+        (effect.remaining_rounds === null || effect.remaining_rounds > existing.remaining_rounds))
+    )
+      burning.set(effect.character_id, effect);
   }
   const lights: MemberLight[] = [];
   for (const member of party) {
-    if (!burning.has(member.id)) continue;
-    const remainingRounds = burning.get(member.id) ?? null;
-    const source = sources[member.id];
-    let noun = source !== undefined ? (SOURCE_NOUNS[source] ?? 'light') : 'light';
-    if (source === undefined) {
-      const carried = carriedSources(member);
-      const [only] = carried;
-      if (carried.size === 1 && only !== undefined && SOURCE_NOUNS[only]) noun = SOURCE_NOUNS[only] ?? noun;
-    }
+    const effect = burning.get(member.id);
+    if (effect === undefined) continue;
+    const noun = lightNoun(effect);
     lights.push({
       memberId: member.id,
       name: member.name,
       noun,
-      remainingRounds,
-      text: lightLine(member.name, noun, remainingRounds),
+      remainingRounds: effect.remaining_rounds,
+      text: lightLine(member.name, noun, effect.remaining_rounds),
     });
   }
   const lit = lights.length > 0 && !darkness;
@@ -141,33 +125,9 @@ export function partyLightFrom(
   return { lights, darkness, lit, text };
 }
 
-/** Each member's light source, from the newest light event about them in the feed. */
-function useLightSources(): Record<string, string> {
-  const feed = useFeed();
-  return useMemo(() => {
-    const sources: Record<string, string> = {};
-    for (const entry of feed) {
-      if (entry.kind !== 'game') continue;
-      for (const event of entry.events) {
-        if (event.event_type !== 'light') continue;
-        const { character_id: member, source } = event as { character_id?: unknown; source?: unknown };
-        if (typeof member !== 'string') continue;
-        if (event.code === 'exploration.light.lit' && typeof source === 'string') sources[member] = source;
-        else if (
-          event.code === 'exploration.light.expired' ||
-          event.code === 'exploration.light.extinguished'
-        )
-          delete sources[member];
-      }
-    }
-    return sources;
-  }, [feed]);
-}
-
 /** The party's light, in the words the map and the party panel share. */
 export function usePartyLight(): PartyLight {
   const view = usePlayerView();
   const party = useParty();
-  const sources = useLightSources();
-  return useMemo(() => partyLightFrom(view?.effects ?? [], party, sources), [view?.effects, party, sources]);
+  return useMemo(() => partyLightFrom(view?.effects ?? [], party), [view?.effects, party]);
 }

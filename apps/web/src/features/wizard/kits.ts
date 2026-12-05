@@ -12,11 +12,17 @@ import {
   resolveItemNoun,
 } from '@bxvtt/shared/text';
 
-/** One line of a kit: the first option the purse covers is bought. */
+/**
+ * One line of a kit: the first option the purse covers is bought. A line with `with` is a launcher and its
+ * ammunition, which the kit buys together or not at all, because a shot uses up ammunition and a launcher with none
+ * can't shoot.
+ */
 interface KitLine {
   options: string[];
   quantity?: number;
   equip?: boolean;
+  /** An item bought with the chosen option, one lot, on the same terms. */
+  with?: string;
 }
 
 const BASICS: KitLine[] = [
@@ -92,8 +98,7 @@ const KITS: Record<string, { label: string; lines: KitLine[] }> = {
       { options: ['chainmail', 'leather'], equip: true },
       { options: ['shield'], equip: true },
       ...BASICS,
-      { options: ['short_bow'] },
-      { options: ['arrows'] },
+      { options: ['short_bow'], with: 'arrows' },
     ],
   },
   halfling: {
@@ -102,8 +107,7 @@ const KITS: Record<string, { label: string; lines: KitLine[] }> = {
       { options: ['short_sword'], equip: true },
       { options: ['leather'], equip: true },
       { options: ['shield'], equip: true },
-      { options: ['sling'] },
-      { options: ['sling_stones'] },
+      { options: ['sling'], with: 'sling_stones' },
       ...BASICS,
     ],
   },
@@ -119,8 +123,8 @@ export interface CartLine {
 export interface KitResult {
   cart: CartLine[];
   equip: string[];
-  /** Items the kit lists but the purse couldn't cover. */
-  skipped: string[];
+  /** The kit's lines the purse couldn't cover, each as its items: a launcher and its ammunition are one line. */
+  skipped: string[][];
 }
 
 /** The name of a class's kit, or `null` when the class has none. */
@@ -148,17 +152,23 @@ export function applyKit(
   let left = gold ?? Number.POSITIVE_INFINITY;
   for (const line of kit.lines) {
     const quantity = line.quantity ?? 1;
-    const choice = line.options.find((id) => {
-      const cost = price.get(id);
-      return cost !== undefined && cost * quantity <= left;
-    });
-    if (choice === undefined) {
+    const extra = line.with === undefined ? 0 : price.get(line.with);
+    const choice =
+      extra === undefined
+        ? undefined
+        : line.options.find((id) => {
+            const cost = price.get(id);
+            return cost !== undefined && cost * quantity + extra <= left;
+          });
+    if (choice === undefined || extra === undefined) {
       const first = line.options[0];
-      if (first !== undefined && price.has(first)) result.skipped.push(first);
+      const missed = [first, line.with].filter((id): id is string => id !== undefined && price.has(id));
+      if (missed.length > 0) result.skipped.push(missed);
       continue;
     }
-    left -= (price.get(choice) ?? 0) * quantity;
+    left -= (price.get(choice) ?? 0) * quantity + extra;
     result.cart.push({ itemId: choice, quantity });
+    if (line.with !== undefined) result.cart.push({ itemId: line.with, quantity: 1 });
     if (line.equip) result.equip.push(choice);
   }
   return result;
@@ -176,9 +186,14 @@ export function describeKit(
   result: KitResult,
   equipment: readonly EquipmentSummary[],
 ): string {
+  // A launcher and its ammunition skipped together read as one line: `a sling and 20 sling stones`.
   return result.skipped.length > 0
     ? `Added what your gold covers, skipping ${result.skipped
-        .map((id) => cartPhrase(id, 1, equipment.find((e) => e.id === id)?.name).toLowerCase())
+        .map((line) =>
+          line
+            .map((id) => cartPhrase(id, 1, equipment.find((e) => e.id === id)?.name).toLowerCase())
+            .join(' and '),
+        )
         .join(', ')}.`
     : `Added the ${label.toLowerCase()} kit.`;
 }
