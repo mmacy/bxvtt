@@ -15,6 +15,9 @@
       "min_size": 4,
       "max_size": 6
     },
+    "start_hour": 6,
+    "dawn_hour": 7,
+    "dusk_hour": 16,
     "town": {
       "name": "Wethercote",
       "description": "A market village of stone barns and sheep pens at the foot of the Kingsway. Since the bandits took the bridge, no carts have come up from the lowlands, and prices in the market have doubled.",
@@ -787,14 +790,6 @@
                 "kind": "open",
                 "door": null
               },
-              "11,9:west": {
-                "kind": "open",
-                "door": null
-              },
-              "12,9:west": {
-                "kind": "open",
-                "door": null
-              },
               "3,10:north": {
                 "kind": "open",
                 "door": null
@@ -812,30 +807,6 @@
                 "door": null
               },
               "5,10:west": {
-                "kind": "open",
-                "door": null
-              },
-              "10,10:north": {
-                "kind": "open",
-                "door": null
-              },
-              "11,10:north": {
-                "kind": "open",
-                "door": null
-              },
-              "11,10:west": {
-                "kind": "open",
-                "door": null
-              },
-              "12,10:north": {
-                "kind": "open",
-                "door": null
-              },
-              "12,10:west": {
-                "kind": "open",
-                "door": null
-              },
-              "13,10:west": {
                 "kind": "open",
                 "door": null
               },
@@ -872,40 +843,6 @@
                 "door": null
               },
               "4,11:west": {
-                "kind": "open",
-                "door": null
-              },
-              "9,11:west": {
-                "kind": "open",
-                "door": null
-              },
-              "10,11:north": {
-                "kind": "open",
-                "door": null
-              },
-              "10,11:west": {
-                "kind": "door",
-                "door": {
-                  "kind": "secret",
-                  "stuck": false,
-                  "locked": false,
-                  "starts_open": false,
-                  "requires": null
-                }
-              },
-              "11,11:north": {
-                "kind": "open",
-                "door": null
-              },
-              "11,11:west": {
-                "kind": "open",
-                "door": null
-              },
-              "12,11:north": {
-                "kind": "open",
-                "door": null
-              },
-              "12,11:west": {
                 "kind": "open",
                 "door": null
               },
@@ -994,18 +931,6 @@
                 "door": null
               },
               "4,12:west": {
-                "kind": "open",
-                "door": null
-              },
-              "8,12:north": {
-                "kind": "open",
-                "door": null
-              },
-              "9,12:north": {
-                "kind": "open",
-                "door": null
-              },
-              "9,12:west": {
                 "kind": "open",
                 "door": null
               },
@@ -1634,137 +1559,6 @@
                 "treasure": null
               },
               {
-                "id": "pier_undercroft",
-                "name": "Pier undercroft",
-                "description": "A dark chamber inside the central pier of the bridge, reached by an iron ladder from the deck. The river roars somewhere below. Bats hang in the vault, and their droppings make the floor treacherous.",
-                "cells": [
-                  [
-                    10,
-                    9
-                  ],
-                  [
-                    11,
-                    9
-                  ],
-                  [
-                    12,
-                    9
-                  ],
-                  [
-                    10,
-                    10
-                  ],
-                  [
-                    11,
-                    10
-                  ],
-                  [
-                    12,
-                    10
-                  ],
-                  [
-                    10,
-                    11
-                  ],
-                  [
-                    11,
-                    11
-                  ],
-                  [
-                    12,
-                    11
-                  ]
-                ],
-                "encounter": {
-                  "monsters": [
-                    {
-                      "template_id": "giant_bat",
-                      "count_dice": null,
-                      "count_fixed": 2
-                    }
-                  ],
-                  "alignment": null,
-                  "aware": false,
-                  "stance": null,
-                  "hoard": false
-                },
-                "features": [],
-                "trap": null,
-                "treasure": null
-              },
-              {
-                "id": "smugglers_hole",
-                "name": "Smugglers' hole",
-                "description": "A dry niche cut into the pier behind a false wall of fitted stone. One of the bandits has been keeping things here that he did not want to share with the rest of the band.",
-                "cells": [
-                  [
-                    8,
-                    11
-                  ],
-                  [
-                    9,
-                    11
-                  ],
-                  [
-                    8,
-                    12
-                  ],
-                  [
-                    9,
-                    12
-                  ]
-                ],
-                "encounter": null,
-                "features": [
-                  {
-                    "id": "hidden_bundle",
-                    "kind": "treasure_cache",
-                    "description": "An oilcloth bundle sits on the shelf, tied with wire that runs back into a crack in the stone.",
-                    "referee_notes": "A small crossbow is fixed behind the bundle and aimed outward. Opening the bundle fires it.",
-                    "cell": null,
-                    "item_ids": [],
-                    "magic_item_ids": [
-                      "potion_of_healing"
-                    ],
-                    "coins": {
-                      "pp": 0,
-                      "gp": 75,
-                      "ep": 0,
-                      "sp": 0,
-                      "cp": 0
-                    },
-                    "valuables": [
-                      {
-                        "kind": "gem",
-                        "name": "Piece of amber",
-                        "value_gp": 100,
-                        "weight_coins": 0
-                      }
-                    ],
-                    "trap": {
-                      "kind": "treasure",
-                      "trigger": "open",
-                      "effect": {
-                        "damage_dice": "1d3",
-                        "volley_dice": "1d4",
-                        "save": null,
-                        "kills": false,
-                        "condition": null,
-                        "condition_duration_dice": null,
-                        "condition_duration_amount": null,
-                        "condition_duration_unit": null,
-                        "fall_feet": null,
-                        "transition": null,
-                        "manual": null
-                      },
-                      "affects": "triggerer"
-                    }
-                  }
-                ],
-                "trap": null,
-                "treasure": null
-              },
-              {
                 "id": "ledge",
                 "name": "Ledge under the arch",
                 "description": "A narrow stone ledge runs along the inside of the arch, slick with spray. A few feet below, the river runs fast and white.",
@@ -2020,28 +1814,28 @@
                   7
                 ],
                 "to_dungeon_id": "bridge",
-                "to_level_number": 1,
+                "to_level_number": 2,
                 "to_position": [
-                  11,
-                  9
+                  3,
+                  0
                 ],
                 "to_facing": "south"
               },
               {
-                "side": null,
+                "side": "west",
                 "requires": null,
-                "kind": "stairs_up",
+                "kind": "passage",
                 "position": [
-                  11,
-                  9
+                  13,
+                  10
                 ],
                 "to_dungeon_id": "bridge",
-                "to_level_number": 1,
+                "to_level_number": 2,
                 "to_position": [
-                  11,
-                  7
+                  4,
+                  1
                 ],
-                "to_facing": "north"
+                "to_facing": "west"
               },
               {
                 "side": null,
@@ -2353,7 +2147,533 @@
               1,
               6
             ],
-            "guidance": "Play the bandits as lazy and greedy rather than cruel. The toll collectors at the gate would rather take a bribe than fight, and they run when Mag Corrie falls. The clerk in the counting room is a hedge-wizard, and the players should learn that only when he casts. Mag is clever and proud. She will bargain for her life, and she will lie. The river is the bridge's real danger: anyone who steps off the ledge is swept downstream to the shingle beach. Keep things moving, because the whole adventure should fit in an hour."
+            "guidance": "Play the bandits as lazy and greedy rather than cruel. The toll collectors at the gate would rather take a bribe than fight, and they run when Mag Corrie falls. The clerk in the counting room is a hedge-wizard, and the players should learn that only when he casts. Mag is clever and proud. She will bargain for her life, and she will lie. The river is the bridge's real danger: anyone who steps off the ledge is swept downstream to the shingle beach. Play starts before dawn. The gorge is lit by the sky from seven in the morning to four in the afternoon, and the party needs a light at any other hour. Keep things moving, because the whole adventure should fit in an hour.",
+            "light": "open_sky"
+          },
+          {
+            "number": 2,
+            "width": 6,
+            "height": 4,
+            "edges": {
+              "3,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,1:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,1:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,1:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,1:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,1:west": {
+                "kind": "open",
+                "door": null
+              },
+              "1,2:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,2:north": {
+                "kind": "open",
+                "door": null
+              },
+              "2,2:west": {
+                "kind": "door",
+                "door": {
+                  "kind": "secret",
+                  "stuck": false,
+                  "locked": false,
+                  "starts_open": false,
+                  "requires": null
+                }
+              },
+              "3,2:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,2:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,2:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,2:west": {
+                "kind": "open",
+                "door": null
+              },
+              "0,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "1,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "1,3:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
+            "areas": [
+              {
+                "id": "pier_undercroft",
+                "name": "Pier undercroft",
+                "description": "A dark chamber inside the central pier of the bridge, reached by an iron ladder from the deck. The river roars somewhere below. Bats hang in the vault, and their droppings make the floor treacherous.",
+                "cells": [
+                  [
+                    2,
+                    0
+                  ],
+                  [
+                    3,
+                    0
+                  ],
+                  [
+                    4,
+                    0
+                  ],
+                  [
+                    2,
+                    1
+                  ],
+                  [
+                    3,
+                    1
+                  ],
+                  [
+                    4,
+                    1
+                  ],
+                  [
+                    2,
+                    2
+                  ],
+                  [
+                    3,
+                    2
+                  ],
+                  [
+                    4,
+                    2
+                  ]
+                ],
+                "encounter": {
+                  "monsters": [
+                    {
+                      "template_id": "giant_bat",
+                      "count_dice": null,
+                      "count_fixed": 2
+                    }
+                  ],
+                  "alignment": null,
+                  "aware": false,
+                  "stance": null,
+                  "hoard": false
+                },
+                "features": [],
+                "trap": null,
+                "treasure": null
+              },
+              {
+                "id": "smugglers_hole",
+                "name": "Smugglers' hole",
+                "description": "A dry niche cut into the pier behind a false wall of fitted stone. One of the bandits has been keeping things here that he did not want to share with the rest of the band.",
+                "cells": [
+                  [
+                    0,
+                    2
+                  ],
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    0,
+                    3
+                  ],
+                  [
+                    1,
+                    3
+                  ]
+                ],
+                "encounter": null,
+                "features": [
+                  {
+                    "id": "hidden_bundle",
+                    "kind": "treasure_cache",
+                    "description": "An oilcloth bundle sits on the shelf, tied with wire that runs back into a crack in the stone.",
+                    "referee_notes": "A small crossbow is fixed behind the bundle and aimed outward. Opening the bundle fires it.",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [
+                      "potion_of_healing"
+                    ],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 75,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [
+                      {
+                        "kind": "gem",
+                        "name": "Piece of amber",
+                        "value_gp": 100,
+                        "weight_coins": 0
+                      }
+                    ],
+                    "trap": {
+                      "kind": "treasure",
+                      "trigger": "open",
+                      "effect": {
+                        "damage_dice": "1d3",
+                        "volley_dice": "1d4",
+                        "save": null,
+                        "kills": false,
+                        "condition": null,
+                        "condition_duration_dice": null,
+                        "condition_duration_amount": null,
+                        "condition_duration_unit": null,
+                        "fall_feet": null,
+                        "transition": null,
+                        "manual": null
+                      },
+                      "affects": "triggerer"
+                    }
+                  }
+                ],
+                "trap": null,
+                "treasure": null
+              }
+            ],
+            "features": [],
+            "transitions": [
+              {
+                "side": null,
+                "requires": null,
+                "kind": "stairs_up",
+                "position": [
+                  3,
+                  0
+                ],
+                "to_dungeon_id": "bridge",
+                "to_level_number": 1,
+                "to_position": [
+                  11,
+                  7
+                ],
+                "to_facing": "north"
+              },
+              {
+                "side": "east",
+                "requires": null,
+                "kind": "passage",
+                "position": [
+                  4,
+                  1
+                ],
+                "to_dungeon_id": "bridge",
+                "to_level_number": 1,
+                "to_position": [
+                  13,
+                  10
+                ],
+                "to_facing": "east"
+              }
+            ],
+            "wandering": {
+              "chance_in_six": 1,
+              "interval_turns": 2,
+              "table": {
+                "id": "crookback_bridge",
+                "label": "Crookback Bridge",
+                "min_level": 1,
+                "max_level": 1,
+                "rows": [
+                  {
+                    "roll": 1,
+                    "name": "Bandits on their rounds",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "bandit"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d4",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 2,
+                    "name": "Bandits on their rounds",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "bandit"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d4",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 3,
+                    "name": "Bandits on their rounds",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "bandit"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d4",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 4,
+                    "name": "Bandits on their rounds",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "bandit"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d4",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 5,
+                    "name": "Bandits on their rounds",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "bandit"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d4",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 6,
+                    "name": "Bandits on their rounds",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "bandit"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d4",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 7,
+                    "name": "Giant bats",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "giant_bat"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d3",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 8,
+                    "name": "Giant bats",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "giant_bat"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d3",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 9,
+                    "name": "Giant bats",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "giant_bat"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d3",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 10,
+                    "name": "Wolves",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "normal_wolf"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d2",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 11,
+                    "name": "Wolves",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "normal_wolf"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d2",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 12,
+                    "name": "Wolves",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "normal_wolf"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d2",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 13,
+                    "name": "Crab spider",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "crab_spider"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": null,
+                    "count_fixed": 1
+                  },
+                  {
+                    "roll": 14,
+                    "name": "Crab spider",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "crab_spider"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": null,
+                    "count_fixed": 1
+                  },
+                  {
+                    "roll": 15,
+                    "name": "Travellers waiting to cross",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "trader"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d4",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 16,
+                    "name": "Travellers waiting to cross",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "trader"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d4",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 17,
+                    "name": "Travellers waiting to cross",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "trader"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d4",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 18,
+                    "name": "Travellers waiting to cross",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "trader"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d4",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 19,
+                    "name": "Rock baboons",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "rock_baboon"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d4",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 20,
+                    "name": "Rock baboons",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "rock_baboon"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d4",
+                    "count_fixed": null
+                  }
+                ],
+                "overrides_applied": []
+              }
+            },
+            "entrance": null,
+            "guidance": "The pier is solid stone and no sky reaches it, so the party needs its own light at every hour.",
+            "light": "dark"
           }
         ]
       }

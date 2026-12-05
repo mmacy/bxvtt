@@ -284,7 +284,8 @@ export class LevelBuilder {
     return this;
   }
 
-  build({ entrance = null, wandering, guidance = '' }) {
+  // `light` is `dark`, `daylight`, or `open_sky`. Leave it out for a dark level, osrlib's default.
+  build({ entrance = null, wandering, guidance = '', light = undefined }) {
     const edges = {};
     for (const [cellKey, symbol] of this.symbols) {
       const cell = cellKey.split(',').map(Number);
@@ -315,6 +316,7 @@ export class LevelBuilder {
       wandering,
       entrance,
       guidance,
+      ...(light === undefined ? {} : { light }),
     };
   }
 }

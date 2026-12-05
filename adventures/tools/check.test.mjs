@@ -88,6 +88,21 @@ describe('check.mjs on a valid adventure', () => {
   });
 });
 
+describe('check.mjs on a document with unknown fields', () => {
+  it('prints where each unknown field is, with the count, and fails', async () => {
+    const { failures, report } = await check('misspelled', fixtures.misspelledFields());
+    expect(failures).toBe(1);
+    expect(report).toContain('2 unknown fields, which bxapi ignores in play:');
+    expect(report).toContain('start_hours (Adventure)');
+    expect(report).toContain('dungeons[0].levels[0].light_level (LevelSpec)');
+  });
+
+  it('reports a document with none', async () => {
+    const { report } = await check('clean', fixtures.anyObjective());
+    expect(report).toContain('ok    no unknown fields');
+  });
+});
+
 describe('check.mjs settings', () => {
   it('uses the hit points it is given for the test party', async () => {
     const { failures, report } = await check('ogre-hall', fixtures.ogreHall(), { partyHp: 1 });
