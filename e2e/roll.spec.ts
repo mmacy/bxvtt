@@ -10,7 +10,7 @@ import { isProblem } from '@bxvtt/shared/client';
 import type { RolledDungeon, StockingRoom } from '@bxvtt/shared/protocol';
 import { REPO_ROOT } from './support/env';
 import { expect, test } from './support/fixtures';
-import { openRefereeSection } from './support/referee';
+import { openRefereeSection, screenshot } from './support/referee';
 import { createCharacter, placeParty } from './support/table';
 import { stockingLeaks as leaks } from '../apps/server/test/stocking-markers';
 
@@ -302,6 +302,55 @@ test.describe('roll a dungeon', () => {
     const now = await openRefereeSection(ruth.page, 'now');
     await expect(now.getByText('Special', { exact: true })).toBeVisible();
     await expect(now.getByText('This room is yours to describe.')).toBeVisible();
+  });
+
+  test('the current location of a trap room names its example trap, and the player never receives it', async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam', { record: true });
+    const table = await ruth.client.createTable({ name: 'Trap room' });
+    await sam.client.joinTable(table.invite_code);
+    const wren = await createCharacter(sam.client, { name: 'Wren', classId: 'thief' }, table.id);
+    await sam.client.addToRoster(table.id, wren.id);
+    // The roll's dice decide the rooms and the server sends no seed, so roll until the first level has a trap
+    // room with an example, then add the dungeon read.
+    let rolled: RolledDungeon | null = null;
+    let trapRoom: StockingRoom | undefined;
+    for (let tries = 0; tries < 20 && trapRoom === undefined; tries += 1) {
+      rolled = await ruth.client.rollDungeon(table.id, { name: 'The Trapped Halls', town: 'Hollin' });
+      trapRoom = rolled.stocking.levels[0]?.rooms.find(
+        (room) => room.contents === 'trap' && room.trap_example !== null,
+      );
+    }
+    if (rolled === null || trapRoom === undefined) throw new Error('No roll had a trap room.');
+    const listing = await ruth.client.addRolledDungeon(table.id, rolled);
+    await ruth.client.startGame(table.id, { adventure_id: listing.id, seed: 1981 });
+    const dungeon = payloadOf(rolled).dungeons[0];
+    const area = dungeon?.levels[0]?.areas.find((candidate) => candidate.id === trapRoom?.area_id);
+    const cell = area?.cells[0];
+    if (dungeon === undefined || cell === undefined) throw new Error('The trap room has no cell.');
+    await placeParty(ruth.client, table.id, {
+      dungeon: dungeon.id,
+      level: 1,
+      x: cell[0] ?? 0,
+      y: cell[1] ?? 0,
+    });
+
+    await ruth.page.goto(`/tables/${table.id}`);
+    await sam.page.goto(`/tables/${table.id}`);
+    const now = await openRefereeSection(ruth.page, 'now');
+    const example = trapRoom.trap_example?.name ?? '';
+    await expect(now.getByRole('radiogroup', { name: 'Room trap state' })).toBeVisible();
+    await expect(now.getByText(`Example trap: ${example}`)).toBeVisible();
+    await screenshot(ruth.page, 'referee-example-trap');
+
+    // Sam's page and frames have no trace of it.
+    await expect(sam.page.getByRole('tablist', { name: 'Table panels' })).toBeVisible();
+    await expect(sam.page.getByText(/Example trap/)).toHaveCount(0);
+    const frames = sam.received.join('\n');
+    expect(frames.length).toBeGreaterThan(0);
+    expect(frames).not.toContain('trap_example');
   });
 
   test('a player is refused every stocking route', async ({ crew }) => {

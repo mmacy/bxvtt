@@ -1,14 +1,17 @@
+import type { Stocking, StockingRoom } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import bell from '../../../../../../adventures/the-drowned-bell.json';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
-import { renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
+import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { asAdventure, findArea, playRecord, type Adventure } from '../model/adventure';
 import { commandResult, refereeApi } from '../testing/helpers';
 import { AreaDetails } from './AreaDetails';
 
 const adventure = asAdventure(bell.payload as unknown as Record<string, unknown>) as Adventure;
+
+let stockingGames = 0;
 
 /** The area key for one area of The Drowned Bell, as the referee reads it at the start of the game. */
 function renderArea(
@@ -18,6 +21,8 @@ function renderArea(
     traps?: Partial<Record<'found' | 'sprung' | 'removed' | 'unnoticed', string[]>>;
     /** What the party last learned of a trap that an unwitnessed ruling has changed, by trap reference. */
     beliefs?: Record<string, 'found' | 'sprung' | 'removed'>;
+    /** What the game's stocking answers, for a rolled dungeon. Leave it out for an adventure that wasn't rolled. */
+    stocking?: Stocking | null;
   } = {},
 ) {
   const found = findArea(adventure, areaId);
@@ -38,6 +43,12 @@ function renderArea(
   referee.dungeon_state.removed_traps = removed ?? [];
   referee.dungeon_state.unnoticed_traps = unnoticed ?? [];
   referee.dungeon_state.trap_beliefs = options.beliefs ?? {};
+  const api = options.api ?? createFakeApi();
+  if (options.stocking !== undefined) {
+    // The hook shares one answer per game, so each render is a game of its own.
+    if (snapshot.game) snapshot.game.session_id = `stocking-${(stockingGames += 1)}`;
+    api.getGameStocking.mockResolvedValue({ stocking: options.stocking });
+  }
   return renderWithTable(
     <AreaDetails
       adventure={adventure}
@@ -47,7 +58,7 @@ function renderArea(
       record={playRecord(referee)}
       ctx={emptyContext()}
     />,
-    { snapshot, api: options.api },
+    { snapshot, api },
   );
 }
 
@@ -205,5 +216,44 @@ describe('the referee’s control for a trap’s state', () => {
     renderArea('scriptorium', { traps: { found: [scriptorium] } });
     expect(screen.getByText('Found')).toBeInTheDocument();
     expect(screen.queryByText(/forget they found it/)).toBeNull();
+  });
+});
+
+describe('the example trap of a rolled trap room', () => {
+  const scriptoriumRoom = (trapExample: StockingRoom['trap_example']): StockingRoom => ({
+    area_id: 'scriptorium',
+    name: '1-4',
+    contents: 'trap',
+    monsters: [],
+    npc_party: false,
+    treasure: false,
+    trap_example: trapExample,
+    hidden: false,
+  });
+  const stockingWith = (room: StockingRoom): Stocking => ({
+    setting: { id: 'temple', name: 'Temple' },
+    dungeon_id: 'priory',
+    levels: [{ number: 1, rooms: [room] }],
+  });
+
+  it('names the example under the trap when the stocking has one', async () => {
+    renderArea('scriptorium', {
+      stocking: stockingWith(scriptoriumRoom({ id: 'falling_block', name: 'Falling block' })),
+    });
+    expect(await screen.findByText('Example trap: Falling block')).toBeInTheDocument();
+  });
+
+  it('shows no line for a trap room without an example', async () => {
+    const { api } = renderArea('scriptorium', { stocking: stockingWith(scriptoriumRoom(null)) });
+    await waitFor(() => expect(api.getGameStocking).toHaveBeenCalled());
+    await screen.findByRole('radiogroup', { name: 'Room trap state' });
+    expect(screen.queryByText(/Example trap/)).toBeNull();
+  });
+
+  it('shows no line when the game has no stocking', async () => {
+    const { api } = renderArea('scriptorium', { stocking: null });
+    await waitFor(() => expect(api.getGameStocking).toHaveBeenCalled());
+    await screen.findByRole('radiogroup', { name: 'Room trap state' });
+    expect(screen.queryByText(/Example trap/)).toBeNull();
   });
 });

@@ -108,6 +108,10 @@ function TrapBlock({
   const badge = TRAP_BADGE[status];
   const { run, busy, outcome, clear } = useRefereeCommand();
   const kind = 'area_id' in target ? 'Room trap' : 'Treasure trap';
+  // The SRD's example for a rolled trap room, which only the referee's stocking holds.
+  const example =
+    useGameStocking()?.room(dungeonId, levelNumber, 'area_id' in target ? target.area_id : '')
+      ?.trap_example ?? null;
   // A thumb needs the taller segments in the dock drawer.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   // Whether the party sees the next ruling. It goes back to seen after each ruling.
@@ -124,6 +128,7 @@ function TrapBlock({
       </div>
       <p className={styles.prose}>{trapTriggerText(trap)}</p>
       <p className={styles.prose}>{trapText(trap)}</p>
+      {example && <p className={styles.secondaryLine}>Example trap: {example.name}</p>}
       <SegmentedControl
         size={phone ? 'md' : 'sm'}
         aria-label={`${kind} state`}
