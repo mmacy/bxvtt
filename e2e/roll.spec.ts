@@ -65,9 +65,10 @@ test.describe('roll a dungeon', () => {
 
       const step = ruth.page.getByRole('dialog', { name });
       await expect(step).toBeVisible();
-      await expect(step.getByRole('paragraph').filter({ hasText: dungeon.stocking.setting.name })).toHaveText(
-        dungeon.stocking.setting.name,
-      );
+      // The title already names the setting, so no setting line repeats it.
+      await expect(
+        step.getByRole('paragraph').filter({ hasText: new RegExp(`^${dungeon.stocking.setting.name}$`) }),
+      ).toHaveCount(0);
       const rooms = dungeon.stocking.levels[0]?.rooms ?? [];
       await expect(step.getByText(new RegExp(`^${rooms.length} rooms: `))).toBeVisible();
       if (viewport.width >= 640) {
@@ -250,7 +251,7 @@ test.describe('roll a dungeon', () => {
     await expect(toast).toBeVisible();
     const panels = ruth.page.getByRole('tablist', { name: 'Table panels' });
     await expect(panels.getByRole('tab', { name: 'Referee' })).toHaveCount(0);
-    await ruth.page.getByRole('button', { name: 'Turn it on' }).click();
+    await ruth.page.getByRole('button', { name: 'Switch it on' }).click();
     await expect(panels.getByRole('tab', { name: 'Referee' })).toBeVisible();
 
     const key = await openRefereeSection(ruth.page, 'key');

@@ -112,7 +112,10 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
   if (level === undefined) return null;
   return (
     <div className={styles.stocking}>
-      <p className={styles.stockingSetting}>{stocking.setting.name}</p>
+      {/* A dungeon named after its setting already shows the setting in its title. */}
+      {stocking.setting.name !== rolledName(rolled) && (
+        <p className={styles.stockingSetting}>{stocking.setting.name}</p>
+      )}
       {hasSpecialRoom(level) && <p className={styles.note}>Special rooms are yours to describe.</p>}
       {stocking.levels.length > 1 && (
         <SegmentedControl

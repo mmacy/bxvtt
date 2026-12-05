@@ -112,7 +112,8 @@ describe('rolling a dungeon', () => {
     const feed = await referee.client.getFeed(tableId);
     expect(feed.entries.at(-1)).toMatchObject({
       code: 'adventure_uploaded',
-      params: { name: 'The Drowned Abbey' },
+      visibility: 'referees',
+      params: { name: 'The Drowned Abbey', source: 'rolled' },
     });
     await referee.client.deleteAdventure(tableId, listing.id);
     expect(server.server.ctx.db.get('SELECT id FROM adventures WHERE id = ?', listing.id)).toBeUndefined();
@@ -280,7 +281,16 @@ describe('an unread dungeon', () => {
     // Nothing the referees received over HTTP or the socket names a room or carries the stocking.
     const texts = [...referee.received, ...second.received].filter((text) => !text.includes('"valid"'));
     expect(stockingLeaks(texts, 'referee')).toEqual([]);
-    await received(refereeWs, 'feed', (message) => message.entry.kind === 'system');
+    const notice = await received(refereeWs, 'feed', (message) => message.entry.kind === 'system');
+    // The referees learn that the dungeon was rolled. A player's feed has no notice of it.
+    expect(notice.entry).toMatchObject({
+      code: 'adventure_uploaded',
+      visibility: 'referees',
+      params: { adventure_id: unread.id, name: 'The Sealed Halls', source: 'rolled' },
+    });
+    const playerFeed = JSON.stringify((await player.client.getFeed(tableId)).entries);
+    expect(playerFeed).not.toContain('Sealed Halls');
+    expect(playerFeed).not.toContain('rolled');
     expect(
       stockingLeaks(
         refereeWs.messages.map((message) => JSON.stringify(message)),

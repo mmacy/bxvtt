@@ -94,6 +94,8 @@ export function systemSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextCont
         : `${subject} is now the caller.`;
     case 'adventure_uploaded': {
       const name = param(entry, 'name');
+      if (param(entry, 'source') === 'rolled')
+        return name ? `${actor} rolled the dungeon ${name}.` : `${actor} rolled a dungeon.`;
       return name ? `${actor} uploaded the adventure ${name}.` : `${actor} uploaded an adventure.`;
     }
     case 'stocking_read':

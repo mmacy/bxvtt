@@ -183,7 +183,9 @@ export const GameEntry = FeedEntryBase.extend({
  * What a system notice reports. The client writes the sentence from `code` and `params`. During a game,
  * `character_offered` (a player put a character on the roster), `character_withdrawn` (its owner took it off), and
  * `character_declined` (a referee took it off) have the `params` `name`, `class_id`, and `level` of the character,
- * and the entry's user is who acted. `stocking_read` (referees only) has the `params` `adventure_id` and `name` of a
+ * and the entry's user is who acted. `adventure_uploaded` (referees only) has the `params` `adventure_id` and `name`
+ * of an adventure the entry's user added, and `source` `"rolled"` when the user rolled it as a dungeon. A notice
+ * stored before `source` existed has none and reads as an upload. `stocking_read` (referees only) has the `params` `adventure_id` and `name` of a
  * rolled dungeon whose stocking the entry's user read, which ends its being unread.
  */
 export const SystemNoticeCode = z.enum([
