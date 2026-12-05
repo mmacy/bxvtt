@@ -50,6 +50,60 @@ const AdventureParams = z.object({ tableId: z.string(), adventureId: z.string() 
 const TableParams = z.object({ tableId: z.string() });
 
 /**
+ * The columns of a table's adventure that its listing reads. The list reads the setting's name from the stored
+ * stocking without parsing the whole stocking.
+ */
+const LISTING_SELECT = `SELECT id, info_json, uploaded_by, uploaded_at, source, unread,
+  json_extract(stocking_json, '$.setting.name') AS setting_name FROM adventures`;
+
+/** The part of an adventure document that names its dungeons' areas. */
+const DocumentAreas = z.object({
+  payload: z.object({
+    dungeons: z.array(
+      z.object({
+        id: z.string(),
+        levels: z.array(z.object({ number: z.number(), areas: z.array(z.object({ id: z.string() })) })),
+      }),
+    ),
+  }),
+});
+
+/**
+ * Refuses a rolled dungeon whose stocking names a dungeon, a level, or a room that its document doesn't have, so a
+ * stored stocking describes the document stored beside it.
+ *
+ * @param rolled - The document and stocking a referee posted.
+ * @throws ApiError `validation_error` when the stocking names something the document lacks.
+ */
+function requireRoomsInDocument(rolled: RolledDungeonType): void {
+  const parsed = DocumentAreas.safeParse(rolled.document);
+  const dungeon = parsed.success
+    ? parsed.data.payload.dungeons.find((candidate) => candidate.id === rolled.stocking.dungeon_id)
+    : undefined;
+  const missing = rolled.stocking.levels.flatMap((level, levelIndex) => {
+    const areas = new Set(
+      dungeon?.levels.find((candidate) => candidate.number === level.number)?.areas.map((area) => area.id) ??
+        [],
+    );
+    return level.rooms.flatMap((room, roomIndex) =>
+      areas.has(room.area_id) ? [] : [['stocking', 'levels', levelIndex, 'rooms', roomIndex, 'area_id']],
+    );
+  });
+  if (dungeon === undefined || missing.length > 0) {
+    throw new ApiError(
+      'validation_error',
+      "The stocking names rooms that the adventure document doesn't have.",
+      {
+        errors: (dungeon === undefined ? [['stocking', 'dungeon_id']] : missing).map((path) => ({
+          path,
+          message: 'must name an area of the document',
+        })),
+      },
+    );
+  }
+}
+
+/**
  * The adventures a table can play: bxapi's built-in adventures, the sample documents in the repository's
  * `adventures/` directory, and the documents a table's referees uploaded. The server uploads a sample to bxapi
  * the first time a table plays it and remembers the bxapi ID by the file's content hash.
@@ -84,7 +138,7 @@ export class AdventureCatalog {
       uploaded_at: null,
     }));
     const uploaded = this.ctx.db
-      .all('SELECT * FROM adventures WHERE table_id = ? ORDER BY uploaded_at DESC, rowid DESC', tableId)
+      .all(`${LISTING_SELECT} WHERE table_id = ? ORDER BY uploaded_at DESC, rowid DESC`, tableId)
       .map((row) => this.listing(row));
     return [...builtins, ...samples, ...uploaded];
   }
@@ -102,12 +156,11 @@ export class AdventureCatalog {
     };
     if (str(row, 'source') !== 'rolled') return { ...base, source: 'uploaded' };
     const unread = num(row, 'unread') === 1;
-    const stocking = this.storedStocking(row);
     return {
       ...base,
       source: 'rolled',
       unread,
-      setting_name: unread || stocking === null ? null : stocking.setting.name,
+      setting_name: unread ? null : strOrNull(row, 'setting_name'),
     };
   }
 
@@ -141,7 +194,8 @@ export class AdventureCatalog {
     return [
       {
         id: played.id,
-        source: played.source,
+        // A player doesn't learn that the referee rolled the dungeon.
+        source: played.source === 'rolled' ? 'uploaded' : played.source,
         info: {
           id: info.id,
           name: info.name,
@@ -281,7 +335,9 @@ export class AdventureCatalog {
       rolled?.unread === true ? 1 : 0,
       rolled === null ? null : JSON.stringify(rolled.stocking),
     );
-    return this.listing(this.row(tableId, info.id ?? ''));
+    const row = this.ctx.db.get(`${LISTING_SELECT} WHERE id = ? AND table_id = ?`, info.id ?? '', tableId);
+    if (row === undefined) notFound('adventure', info.id ?? '');
+    return this.listing(row);
   }
 
   /** A table's own adventure row. */
@@ -328,7 +384,7 @@ export class AdventureCatalog {
       ),
     );
     if (!named) {
-      const taken = new Set((await this.list(tableId)).map((listing) => listing.info.name));
+      const taken = (await this.list(tableId)).map((listing) => listing.info.name);
       const name = defaultDungeonName(settingName(response.setting.name), choices.town, taken);
       // The generated document names the dungeon in these two places and nowhere else.
       const payload = response.document.payload;
@@ -337,7 +393,7 @@ export class AdventureCatalog {
       if (dungeon !== undefined) dungeon.name = name;
     }
     const stocking = buildStocking(response, await this.trapNames());
-    const document = response.document as unknown as RolledDungeonType['document'];
+    const document = AdventureDocument.parse(response.document);
     if (!choices.unread) return { rolled: { document, stocking } };
     const info = await callBxapi(() => this.ctx.bxapi.post<AdventureInfo>('/v1/adventures', document));
     return { listing: this.store(tableId, user, info, { stocking, unread: true }) };
@@ -352,6 +408,7 @@ export class AdventureCatalog {
    */
   async addRolled(tableId: string, user: User, rolled: RolledDungeonType): Promise<AdventureListing> {
     this.requireRoom(tableId);
+    requireRoomsInDocument(rolled);
     const info = await callBxapiWithDocument(
       () => this.ctx.bxapi.post<AdventureInfo>('/v1/adventures', rolled.document),
       REFUSED_DOCUMENT.adventureFile,

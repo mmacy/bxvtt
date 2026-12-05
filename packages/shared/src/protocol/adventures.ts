@@ -79,6 +79,9 @@ export const DungeonSize = z.enum(['small', 'medium', 'large']);
 /** How big a rolled dungeon is. */
 export type DungeonSize = z.infer<typeof DungeonSize>;
 
+/** The longest name or town name, in characters, that a referee can give a rolled dungeon. */
+export const ROLLED_NAME_MAX = 200;
+
 /**
  * Body of `POST /api/tables/{table_id}/adventures/roll`: roll a dungeon with bxapi's generator. Referee only.
  * `name` is empty to name the dungeon after its rolled setting. `town` names the base town. `setting` is the `id`
@@ -86,8 +89,8 @@ export type DungeonSize = z.infer<typeof DungeonSize>;
  * `unread: true` the server adds the dungeon to the table at once and sends nobody its document or stocking.
  */
 export const RollDungeonRequest = z.strictObject({
-  name: z.union([z.string().trim().length(0), displayString(200)]).default(''),
-  town: displayString(200),
+  name: z.union([z.string().trim().length(0), displayString(ROLLED_NAME_MAX)]).default(''),
+  town: displayString(ROLLED_NAME_MAX),
   size: DungeonSize.default('small'),
   top_level: z.number().int().min(1).max(100).default(1),
   setting: z.string().min(1).max(64).nullable().default(null),
@@ -101,11 +104,17 @@ export const StockingContents = z.enum(['empty', 'monster', 'special', 'trap', '
 /** What the dice put in a room of a rolled dungeon. */
 export type StockingContents = z.infer<typeof StockingContents>;
 
+/**
+ * The longest ID, name, or dice expression in a stocking, in characters. The other bounds of a stocking follow
+ * bxapi's generator, which rolls at most 10 levels of at most 64 rooms.
+ */
+export const STOCKING_TEXT_MAX = 200;
+
 /** One kind of monster in a room of a rolled dungeon: a fixed count or the dice for it. */
 export const StockingMonster = z.object({
-  template_id: z.string(),
+  template_id: z.string().max(STOCKING_TEXT_MAX),
   count_fixed: z.number().int().nullable(),
-  count_dice: z.string().nullable(),
+  count_dice: z.string().max(STOCKING_TEXT_MAX).nullable(),
 });
 /** One kind of monster in a room of a rolled dungeon. */
 export type StockingMonster = z.infer<typeof StockingMonster>;
@@ -115,13 +124,15 @@ export type StockingMonster = z.infer<typeof StockingMonster>;
  * is the SRD's example trap for a trap room. `hidden` is true for a room whose only way in is a secret door.
  */
 export const StockingRoom = z.object({
-  area_id: z.string(),
-  name: z.string(),
+  area_id: z.string().max(STOCKING_TEXT_MAX),
+  name: z.string().max(STOCKING_TEXT_MAX),
   contents: StockingContents,
-  monsters: z.array(StockingMonster),
+  monsters: z.array(StockingMonster).max(20),
   npc_party: z.boolean(),
   treasure: z.boolean(),
-  trap_example: z.object({ id: z.string(), name: z.string() }).nullable(),
+  trap_example: z
+    .object({ id: z.string().max(STOCKING_TEXT_MAX), name: z.string().max(STOCKING_TEXT_MAX) })
+    .nullable(),
   hidden: z.boolean(),
 });
 /** One room of a rolled dungeon. */
@@ -130,7 +141,7 @@ export type StockingRoom = z.infer<typeof StockingRoom>;
 /** One level of a rolled dungeon, its rooms in the document's area order. */
 export const StockingLevel = z.object({
   number: z.number().int(),
-  rooms: z.array(StockingRoom),
+  rooms: z.array(StockingRoom).max(64),
 });
 /** One level of a rolled dungeon. */
 export type StockingLevel = z.infer<typeof StockingLevel>;
@@ -140,9 +151,9 @@ export type StockingLevel = z.infer<typeof StockingLevel>;
  * from bxapi's generator response and stores it beside the table's adventure. Only a referee receives it.
  */
 export const Stocking = z.object({
-  setting: z.object({ id: z.string(), name: z.string() }),
-  dungeon_id: z.string(),
-  levels: z.array(StockingLevel),
+  setting: z.object({ id: z.string().max(STOCKING_TEXT_MAX), name: z.string().max(STOCKING_TEXT_MAX) }),
+  dungeon_id: z.string().max(STOCKING_TEXT_MAX),
+  levels: z.array(StockingLevel).max(10),
 });
 /** The stocking of a rolled dungeon. */
 export type Stocking = z.infer<typeof Stocking>;

@@ -1,5 +1,5 @@
 import type { GeneratedAdventureResponse } from '@bxvtt/shared/bxapi';
-import type { Stocking, StockingRoom } from '@bxvtt/shared/protocol';
+import { ROLLED_NAME_MAX, type Stocking, type StockingRoom } from '@bxvtt/shared/protocol';
 import { prettifyId } from '@bxvtt/shared/text';
 
 /**
@@ -16,19 +16,23 @@ export function settingName(name: string): string {
 /**
  * The name of a rolled dungeon whose referee left the name empty: the setting's name, or, when the table already
  * has an adventure of that name, the setting near the town ("Temple near Hollin"), and then that name with a
- * number.
+ * number. When the town makes the name longer than a referee could type, the number goes after the setting's name
+ * instead ("Temple 2"). Names that differ only in case count as the same name.
  *
  * @param setting - The setting's name, cut before any parenthesis.
  * @param town - The town's name.
  * @param taken - The names of the table's adventures.
  */
-export function defaultDungeonName(setting: string, town: string, taken: ReadonlySet<string>): string {
-  if (!taken.has(setting)) return setting;
+export function defaultDungeonName(setting: string, town: string, taken: Iterable<string>): string {
+  const used = new Set([...taken].map((name) => name.toLowerCase()));
+  const free = (name: string) => !used.has(name.toLowerCase());
+  if (free(setting)) return setting;
   const near = `${setting} near ${town}`;
-  if (!taken.has(near)) return near;
+  if (near.length <= ROLLED_NAME_MAX && free(near)) return near;
   for (let number = 2; ; number += 1) {
     const numbered = `${near} ${number}`;
-    if (!taken.has(numbered)) return numbered;
+    const name = numbered.length <= ROLLED_NAME_MAX ? numbered : `${setting} ${number}`;
+    if (free(name)) return name;
   }
 }
 

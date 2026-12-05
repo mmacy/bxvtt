@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isProblem } from '@bxvtt/shared/client';
 import type { AdventureListing, RolledDungeon } from '@bxvtt/shared/protocol';
 import type { TestConnection, TestServer, TestUser } from './helpers';
+import { stockingLeaks } from './stocking-markers';
 import {
   BXAPI_URL,
   connect,
@@ -11,34 +12,6 @@ import {
   received,
   startServer,
 } from './helpers';
-
-/** Field names that only a stocking, a rolled document, or the referee's flags carry. */
-const STOCKING_MARKERS = [
-  '"stocking"',
-  '"trap_example"',
-  '"hidden_room_ids"',
-  '"lair_room_ids"',
-  '"unread"',
-  '"setting_name"',
-  '"started_unread"',
-  '"payload"',
-  '"cells"',
-  'stocking_read',
-];
-
-/** A rolled area's name, such as `"1-4"`, as it appears in JSON. Timestamps don't match, because they go on. */
-const AREA_NAME = /"\d+-\d+"/;
-
-/** What in a list of texts gives away a rolled dungeon: a marker, or an area name. */
-function stockingLeaks(texts: string[]): string[] {
-  const found = new Set<string>();
-  for (const text of texts) {
-    for (const marker of STOCKING_MARKERS) if (text.includes(marker)) found.add(marker);
-    const area = AREA_NAME.exec(text);
-    if (area !== null) found.add(area[0]);
-  }
-  return [...found];
-}
 
 /** The payload of a rolled dungeon's document, with the fields these tests read. */
 interface RolledPayload {
@@ -145,6 +118,39 @@ describe('rolling a dungeon', () => {
     expect(server.server.ctx.db.get('SELECT id FROM adventures WHERE id = ?', listing.id)).toBeUndefined();
   });
 
+  it('refuses a stocking that names rooms the document lacks, or more rooms than a dungeon has', async () => {
+    const rolled = await referee.client.rollDungeon(tableId, { name: 'Crooked Halls', town: 'Hollin' });
+    const before = (await referee.client.listAdventures(tableId)).items.length;
+    const [level] = rolled.stocking.levels;
+    const [room] = level?.rooms ?? [];
+    if (level === undefined || room === undefined) throw new Error('The dungeon has no rooms.');
+    const posts: RolledDungeon[] = [
+      // A room the document doesn't have.
+      {
+        ...rolled,
+        stocking: { ...rolled.stocking, levels: [{ ...level, rooms: [{ ...room, area_id: '99' }] }] },
+      },
+      // A dungeon the document doesn't have.
+      { ...rolled, stocking: { ...rolled.stocking, dungeon_id: 'elsewhere' } },
+      // The built-in barrow's document with this stocking.
+      { document: { kind: 'adventure', payload: { dungeons: [] } }, stocking: rolled.stocking },
+      // More rooms on one level than bxapi's generator rolls.
+      {
+        ...rolled,
+        stocking: {
+          ...rolled.stocking,
+          levels: [{ ...level, rooms: Array.from({ length: 65 }, () => room) }],
+        },
+      },
+    ];
+    for (const post of posts) {
+      await expect(referee.client.addRolledDungeon(tableId, post)).rejects.toSatisfy((error) =>
+        isProblem(error, 'validation_error'),
+      );
+    }
+    expect((await referee.client.listAdventures(tableId)).items).toHaveLength(before);
+  });
+
   it('names a repeated setting after the town, and then with a number', async () => {
     const names: string[] = [];
     const ids: string[] = [];
@@ -211,7 +217,7 @@ describe('rolling a dungeon', () => {
       await expect(call(stranger)).rejects.toSatisfy((error) => isProblem(error, 'not_found'));
     }
     expect((await player.client.listAdventures(tableId)).items).toEqual([]);
-    expect(stockingLeaks(player.received)).toEqual([]);
+    expect(stockingLeaks(player.received, 'player')).toEqual([]);
     await referee.client.deleteAdventure(tableId, unread.id);
   });
 
@@ -273,13 +279,14 @@ describe('an unread dungeon', () => {
     );
     // Nothing the referees received over HTTP or the socket names a room or carries the stocking.
     const texts = [...referee.received, ...second.received].filter((text) => !text.includes('"valid"'));
+    expect(stockingLeaks(texts, 'referee')).toEqual([]);
+    await received(refereeWs, 'feed', (message) => message.entry.kind === 'system');
     expect(
       stockingLeaks(
-        texts.map((text) => text.replaceAll('"unread":true', '').replaceAll('"setting_name":null', '')),
+        refereeWs.messages.map((message) => JSON.stringify(message)),
+        'referee',
       ),
     ).toEqual([]);
-    await received(refereeWs, 'feed', (message) => message.entry.kind === 'system');
-    expect(stockingLeaks(refereeWs.messages.map((message) => JSON.stringify(message)))).toEqual([]);
   });
 
   it('opens it to every referee once one confirms reading it, and tells only the referees', async () => {
@@ -313,6 +320,10 @@ describe('an unread dungeon', () => {
     expect(game.started_unread).toBe(true);
     const playerGame = await player.client.getGame(tableId);
     expect('started_unread' in playerGame).toBe(false);
+    // The player's list names the dungeon, and doesn't say that it was rolled.
+    const [played] = (await player.client.listAdventures(tableId)).items;
+    expect(played).toMatchObject({ id: fresh.id, source: 'uploaded' });
+    expect(JSON.stringify(played)).not.toContain('rolled');
     const listed = (await referee.client.listAdventures(tableId)).items.find((item) => item.id === fresh.id);
     expect(listed).toMatchObject({ unread: false });
     const { stocking } = await referee.client.getGameStocking(tableId);
@@ -321,7 +332,10 @@ describe('an unread dungeon', () => {
     await received(refereeWs, 'game', (message) => message.game?.started_unread === true);
     // Every frame and response the player received, from the first roll to the game, is clean.
     expect(
-      stockingLeaks([...playerWs.messages.map((message) => JSON.stringify(message)), ...player.received]),
+      stockingLeaks(
+        [...playerWs.messages.map((message) => JSON.stringify(message)), ...player.received],
+        'player',
+      ),
     ).toEqual([]);
     await referee.client.endGame(tableId);
     await expect(referee.client.getGameStocking(tableId)).rejects.toSatisfy((error) =>

@@ -12,6 +12,7 @@ import { REPO_ROOT } from './support/env';
 import { expect, test } from './support/fixtures';
 import { openRefereeSection } from './support/referee';
 import { createCharacter, placeParty } from './support/table';
+import { stockingLeaks as leaks } from '../apps/server/test/stocking-markers';
 
 /** Opens the roll dialog from the lobby's adventure panel. */
 async function openRoll(page: Page) {
@@ -19,19 +20,6 @@ async function openRoll(page: Page) {
   const dialog = page.getByRole('dialog', { name: 'Roll a dungeon' });
   await expect(dialog).toBeVisible();
   return dialog;
-}
-
-/** The area names and field names of a stocking, which no browser may receive while a dungeon is unread. */
-function leaks(texts: string[]): string[] {
-  const found = new Set<string>();
-  for (const text of texts) {
-    for (const marker of ['"stocking"', '"trap_example"', '"cells"', '"payload"', 'reads the stocking']) {
-      if (text.includes(marker)) found.add(marker);
-    }
-    const area = /"\d+-\d+"/.exec(text);
-    if (area !== null) found.add(area[0]);
-  }
-  return [...found];
 }
 
 /** The payload of a rolled dungeon's document, with what these tests read. */
@@ -197,8 +185,8 @@ test.describe('roll a dungeon', () => {
     // An unread card shows no setting, so its name is the only "Temple" on it.
     expect(((await temple.textContent()) ?? '').match(/Temple/g)).toHaveLength(1);
 
-    expect(leaks(ruth.received)).toEqual([]);
-    expect(leaks(sam.received)).toEqual([]);
+    expect(leaks(ruth.received, 'referee')).toEqual([]);
+    expect(leaks(sam.received, 'player')).toEqual([]);
 
     // Reading it later: a cancelled confirmation changes nothing.
     const read = ruth.page.getByRole('button', { name: 'Read the stocking of The Sealed Halls' });
@@ -207,7 +195,7 @@ test.describe('roll a dungeon', () => {
     await expect(confirm).toContainText("The Sealed Halls won't be unread for any referee at this table");
     await confirm.getByRole('button', { name: 'Cancel' }).click();
     await expect(sealed).toContainText('Unread');
-    expect(leaks(ruth.received)).toEqual([]);
+    expect(leaks(ruth.received, 'referee')).toEqual([]);
 
     await read.click();
     await confirm.getByRole('button', { name: 'Read the stocking' }).click();
@@ -226,7 +214,7 @@ test.describe('roll a dungeon', () => {
       )
       .toBe(true);
     expect(JSON.stringify((await sam.client.getFeed(table.id)).entries)).not.toContain('Sealed Halls');
-    expect(leaks(sam.received)).toEqual([]);
+    expect(leaks(sam.received, 'player')).toEqual([]);
   });
 
   test('a game on an unread dungeon starts with the lens off, and the key shows the stocking', async ({
