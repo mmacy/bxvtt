@@ -37,6 +37,8 @@ export { TableProvider, useTableStore, useTableStoreApi } from './table/context'
 export { NoTableProvider } from './table/NoTableProvider';
 export * from './table/hooks';
 export { useAdventureDocument } from './table/referee';
+export { useGameStocking } from './stocking';
+export type { GameStocking } from './stocking';
 export { PING_LIFETIME_MS, RESYNC_INTERVAL_MS, announceNotice, useTableSession } from './table/session';
 export { createTableStore, dataFromSnapshot, levelKey, newerGame, reduceServerMessage } from './table/store';
 export type {

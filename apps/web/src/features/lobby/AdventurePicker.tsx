@@ -1,8 +1,9 @@
-import type { AdventureListing, AdventureValidation } from '@bxvtt/shared/protocol';
+import type { AdventureListing, AdventureValidation, RolledDungeon } from '@bxvtt/shared/protocol';
 import { LIMITS } from '@bxvtt/shared/protocol';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { describeProblem, getApi, useApiAction } from '@/app';
 import {
+  Accordion,
   Badge,
   Banner,
   Button,
@@ -10,9 +11,12 @@ import {
   EmptyState,
   FullMessage,
   IconButton,
+  Literal,
   Skeleton,
   cx,
+  toast,
 } from '@/ui';
+import { RollDungeonDialog, StockingDialog } from './RollDungeon';
 import styles from './lobby.module.css';
 
 /** "For 3 to 6 characters of level 1", from an adventure's party recommendation. */
@@ -36,18 +40,80 @@ const SOURCE_LABEL: Record<AdventureListing['source'], string> = {
   builtin: 'Built-in',
   sample: 'Sample',
   uploaded: 'Uploaded',
+  rolled: 'Random',
 };
+
+/** The fields of a checked file that the game ignores, as bxapi lists them. */
+interface UnknownFields {
+  locations: string[];
+  /** How many there are, which can be more than bxapi lists. */
+  count: number;
+}
 
 type UploadState =
   | { kind: 'idle' }
   | { kind: 'checking'; fileName: string }
-  | { kind: 'invalid'; fileName: string; title: string; detail: string; engineDetail?: string | undefined }
+  | {
+      kind: 'invalid';
+      fileName: string;
+      title: string;
+      detail: string;
+      engineDetail?: string | undefined;
+      unknown?: UnknownFields | undefined;
+    }
   | {
       kind: 'valid';
       fileName: string;
       document: { kind: string } & Record<string, unknown>;
       info: Extract<AdventureValidation, { valid: true }>['adventure'];
+      unknown?: UnknownFields | undefined;
     };
+
+/** The unknown fields of a verdict, or nothing when it has none. */
+function unknownFieldsOf(verdict: AdventureValidation): UnknownFields | undefined {
+  const count = verdict.unknown_field_count ?? 0;
+  if (count <= 0) return undefined;
+  return { count, locations: (verdict.unknown_fields ?? []).map((field) => field.location) };
+}
+
+/** The count badge and the list of a checked file's unknown fields, inside the upload banner. */
+function UnknownFieldsBlock({ unknown }: { unknown: UnknownFields }) {
+  const more = unknown.count - unknown.locations.length;
+  return (
+    <Accordion
+      className={styles.unknownFields}
+      items={[
+        {
+          value: 'unknown',
+          title: 'Unknown fields',
+          content: (
+            <div className={styles.unknownBody}>
+              <p className={styles.bannerLine}>The game ignores these fields.</p>
+              <ul className={styles.unknownList}>
+                {unknown.locations.map((location, index) => (
+                  <li key={`${index}:${location}`}>
+                    <Literal>{location}</Literal>
+                  </li>
+                ))}
+                {more > 0 && <li>and {more} more</li>}
+              </ul>
+            </div>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+/** The badge that counts a checked file's unknown fields. */
+function unknownBadge(unknown: UnknownFields | undefined) {
+  if (unknown === undefined) return null;
+  return (
+    <Badge tone="warning">
+      {unknown.count === 1 ? '1 unknown field' : `${unknown.count} unknown fields`}
+    </Badge>
+  );
+}
 
 export interface AdventurePickerProps {
   tableId: string;
@@ -74,6 +140,9 @@ export function AdventurePicker({
   const fileInput = useRef<HTMLInputElement>(null);
   const [upload, setUpload] = useState<UploadState>({ kind: 'idle' });
   const [toDelete, setToDelete] = useState<AdventureListing | null>(null);
+  const [rollOpen, setRollOpen] = useState(false);
+  const [toRead, setToRead] = useState<AdventureListing | null>(null);
+  const [reading, setReading] = useState<RolledDungeon | null>(null);
   const { run, pending } = useApiAction();
 
   const onFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -119,7 +188,14 @@ export function AdventurePicker({
     const adventure = document as { kind: string } & Record<string, unknown>;
     try {
       const verdict = await getApi().validateAdventure(tableId, adventure);
-      if (verdict.valid) setUpload({ kind: 'valid', fileName, document: adventure, info: verdict.adventure });
+      if (verdict.valid)
+        setUpload({
+          kind: 'valid',
+          fileName,
+          document: adventure,
+          info: verdict.adventure,
+          unknown: unknownFieldsOf(verdict),
+        });
       else
         setUpload({
           kind: 'invalid',
@@ -127,6 +203,7 @@ export function AdventurePicker({
           title: "The game service can't load this file",
           detail: verdict.detail,
           engineDetail: verdict.engine_detail,
+          unknown: unknownFieldsOf(verdict),
         });
     } catch (problem) {
       const message = describeProblem(problem);
@@ -151,6 +228,36 @@ export function AdventurePicker({
       await onChanged();
       onSelect(result.value.id);
     }
+  };
+
+  const added = async (listing: AdventureListing, unread: boolean) => {
+    toast.success(
+      unread ? `${listing.info.name} is ready to play, unread` : `${listing.info.name} is ready to play`,
+    );
+    await onChanged();
+    onSelect(listing.id);
+  };
+
+  /** Opens a read dungeon's stocking, or asks first for an unread one. */
+  const openStocking = async (adventure: AdventureListing) => {
+    if (adventure.unread === true) {
+      setToRead(adventure);
+      return;
+    }
+    const result = await run(() => getApi().getStocking(tableId, adventure.id), {
+      errorTitle: "Couldn't open the stocking",
+    });
+    if (result.ok) setReading(result.value);
+  };
+
+  const confirmRead = async () => {
+    if (toRead === null) return;
+    const result = await run(() => getApi().readStocking(tableId, toRead.id), {
+      errorTitle: "Couldn't open the stocking",
+    });
+    if (!result.ok) return;
+    setReading(result.value);
+    await onChanged();
   };
 
   const remove = async () => {
@@ -189,7 +296,14 @@ export function AdventurePicker({
             const selected = adventure.id === selectedId;
             const recommendation = partyRecommendation(adventure.info);
             return (
-              <div key={adventure.id} className={cx(styles.adventure, selected && styles.adventureSelected)}>
+              <div
+                key={adventure.id}
+                className={cx(
+                  styles.adventure,
+                  selected && styles.adventureSelected,
+                  adventure.source === 'rolled' && styles.adventureTwoActions,
+                )}
+              >
                 <button
                   type="button"
                   role="radio"
@@ -201,11 +315,24 @@ export function AdventurePicker({
                   <span className={styles.adventureBody}>
                     <span className={styles.adventureHead}>
                       <span className={styles.adventureName}>{adventure.info.name}</span>
-                      <Badge tone={adventure.source === 'uploaded' ? 'info' : 'neutral'}>
+                      <Badge
+                        tone={
+                          adventure.source === 'uploaded' || adventure.source === 'rolled'
+                            ? 'info'
+                            : 'neutral'
+                        }
+                      >
                         {SOURCE_LABEL[adventure.source]}
                       </Badge>
+                      {adventure.unread === true && <Badge tone="referee">Unread</Badge>}
                     </span>
                     {recommendation && <span className={styles.adventureMeta}>{recommendation}</span>}
+                    {adventure.source === 'rolled' &&
+                      adventure.setting_name !== null &&
+                      adventure.setting_name !== undefined &&
+                      adventure.setting_name !== adventure.info.name && (
+                        <span className={styles.adventureDescription}>{adventure.setting_name}</span>
+                      )}
                     {adventure.info.description && (
                       <span className={cx(styles.adventureDescription, !selected && styles.clamp)}>
                         {adventure.info.description}
@@ -225,15 +352,25 @@ export function AdventurePicker({
                     )}
                   </span>
                 </button>
-                {adventure.source === 'uploaded' && (
-                  <IconButton
-                    icon="trash"
-                    label={`Delete ${adventure.info.name}`}
-                    variant="ghost"
-                    size="sm"
-                    className={styles.adventureDelete}
-                    onClick={() => setToDelete(adventure)}
-                  />
+                {(adventure.source === 'uploaded' || adventure.source === 'rolled') && (
+                  <span className={styles.adventureDelete}>
+                    {adventure.source === 'rolled' && (
+                      <IconButton
+                        icon="book"
+                        label={`Read the stocking of ${adventure.info.name}`}
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void openStocking(adventure)}
+                      />
+                    )}
+                    <IconButton
+                      icon="trash"
+                      label={`Delete ${adventure.info.name}`}
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setToDelete(adventure)}
+                    />
+                  </span>
                 )}
               </div>
             );
@@ -252,10 +389,12 @@ export function AdventurePicker({
       />
       {upload.kind === 'invalid' && (
         <Banner tone="warning" title={upload.title} onDismiss={() => setUpload({ kind: 'idle' })}>
+          {unknownBadge(upload.unknown)}
           <p className={styles.bannerLine}>
             {upload.fileName}: {upload.detail}
           </p>
           {upload.engineDetail !== undefined && <FullMessage message={upload.engineDetail} />}
+          {upload.unknown !== undefined && <UnknownFieldsBlock unknown={upload.unknown} />}
         </Banner>
       )}
       {upload.kind === 'valid' && (
@@ -279,8 +418,12 @@ export function AdventurePicker({
             </>
           }
         >
-          {partyRecommendation(upload.info) ?? 'No party size or level recommendation.'} Upload it to add it
-          to this table.
+          {unknownBadge(upload.unknown)}
+          <p className={styles.bannerLine}>
+            {partyRecommendation(upload.info) ?? 'No party size or level recommendation.'} Upload it to add it
+            to this table.
+          </p>
+          {upload.unknown !== undefined && <UnknownFieldsBlock unknown={upload.unknown} />}
         </Banner>
       )}
       <div className={styles.uploadRow}>
@@ -292,6 +435,9 @@ export function AdventurePicker({
         >
           Upload an adventure
         </Button>
+        <Button variant="ghost" icon="dice" onClick={() => setRollOpen(true)}>
+          Roll a dungeon
+        </Button>
         <span className={styles.note}>Upload a JSON file from osr-editor or osr-forge (up to 8 MB).</span>
       </div>
 
@@ -301,11 +447,32 @@ export function AdventurePicker({
           if (!open) setToDelete(null);
         }}
         title={`Delete ${toDelete?.info.name ?? 'this adventure'}?`}
-        description="This removes the adventure from your table's list. Existing saves from this adventure remain available."
+        description={
+          toDelete?.source === 'rolled'
+            ? "This removes the adventure and its stocking from your table's list. Existing saves from this adventure remain available."
+            : "This removes the adventure from your table's list. Existing saves from this adventure remain available."
+        }
         confirmLabel="Delete adventure"
         tone="danger"
         onConfirm={remove}
       />
+      <ConfirmDialog
+        open={toRead !== null}
+        onOpenChange={(open) => {
+          if (!open) setToRead(null);
+        }}
+        title="Read the stocking?"
+        description={`${toRead?.info.name ?? 'This dungeon'} won't be unread for any referee at this table, and you can't undo it.`}
+        confirmLabel="Read the stocking"
+        onConfirm={confirmRead}
+      />
+      <RollDungeonDialog
+        tableId={tableId}
+        open={rollOpen}
+        onOpenChange={setRollOpen}
+        onAdded={(listing, unread) => void added(listing, unread)}
+      />
+      <StockingDialog rolled={reading} onClose={() => setReading(null)} />
     </div>
   );
 }

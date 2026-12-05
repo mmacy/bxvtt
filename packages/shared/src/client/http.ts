@@ -8,6 +8,8 @@ import type {
   AdventureList,
   AdventureListing,
   AdventureValidation,
+  RollDungeonRequest,
+  RolledDungeon,
   CharacterCheck,
   CharacterCheckRequest,
   CharacterList,
@@ -35,6 +37,7 @@ import type {
   FullCatalog,
   FullCatalogName,
   GameState,
+  GameStocking,
   GeneratorKind,
   Health,
   LevelAnnotations,
@@ -718,6 +721,50 @@ export class BxvttClient {
   }
 
   /**
+   * Rolls a dungeon with the game service's generator. Referee only. With `unread: false` the answer is the dungeon
+   * to read, and nothing is stored until {@link BxvttClient.addRolledDungeon}. With `unread: true` the server adds
+   * it to the table at once and answers its listing alone.
+   *
+   * @param tableId - The table ID.
+   * @param body - The name (empty to name it after its setting), town, size, top level, setting, and `unread`.
+   */
+  rollDungeon(tableId: string, body: RollDungeonRequest & { unread: true }): Promise<AdventureListing>;
+  rollDungeon(tableId: string, body: RollDungeonRequest & { unread?: false }): Promise<RolledDungeon>;
+  rollDungeon(tableId: string, body: RollDungeonRequest): Promise<AdventureListing | RolledDungeon> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/adventures/roll`, { body });
+  }
+
+  /**
+   * Adds a dungeon that {@link BxvttClient.rollDungeon} returned to the table. Referee only.
+   *
+   * @param tableId - The table ID.
+   * @param rolled - The document and stocking, as the roll returned them.
+   */
+  addRolledDungeon(tableId: string, rolled: RolledDungeon): Promise<AdventureListing> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/adventures/rolled`, { body: rolled });
+  }
+
+  /**
+   * Reads a rolled dungeon's document and stocking. Referee only. An unread dungeon answers `adventure_unread`.
+   *
+   * @param tableId - The table ID.
+   * @param adventureId - The adventure's `id` from the list.
+   */
+  getStocking(tableId: string, adventureId: string): Promise<RolledDungeon> {
+    return this.request('GET', `/api/tables/${enc(tableId)}/adventures/${enc(adventureId)}/stocking`);
+  }
+
+  /**
+   * Reads a rolled dungeon's stocking, which ends its being unread for every referee. Referee only.
+   *
+   * @param tableId - The table ID.
+   * @param adventureId - The adventure's `id` from the list.
+   */
+  readStocking(tableId: string, adventureId: string): Promise<RolledDungeon> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/adventures/${enc(adventureId)}/read`);
+  }
+
+  /**
    * Deletes an adventure the table uploaded. Referee only.
    *
    * @param tableId - The table ID.
@@ -836,6 +883,15 @@ export class BxvttClient {
    */
   getRefereeState(tableId: string): Promise<RefereeState> {
     return this.request('GET', `/api/tables/${enc(tableId)}/game/referee`);
+  }
+
+  /**
+   * Reads the stocking of the current game's adventure, `null` when it isn't a rolled dungeon. Referee only.
+   *
+   * @param tableId - The table ID.
+   */
+  getGameStocking(tableId: string): Promise<GameStocking> {
+    return this.request('GET', `/api/tables/${enc(tableId)}/game/stocking`);
   }
 
   /**

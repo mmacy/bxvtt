@@ -96,6 +96,8 @@ export const PROBLEM_CODES = {
   session_busy: 409,
   /** 403 (from bxapi): an adventure that comes with bxapi can't be deleted. */
   adventure_read_only: 403,
+  /** 409: the rolled dungeon is unread, so a referee confirms reading its stocking first. */
+  adventure_unread: 409,
   /** 409: the member is online now, so nobody needs to rejoin as them. The request, if any, has ended. */
   rejoin_member_online: 409,
   /**

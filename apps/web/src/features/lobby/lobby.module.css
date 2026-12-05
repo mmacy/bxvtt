@@ -316,6 +316,106 @@
   position: absolute;
   top: var(--space-2);
   right: var(--space-2);
+  display: flex;
+  gap: var(--space-1);
+}
+
+.adventureTwoActions .adventureBody {
+  padding-inline-end: var(--space-16);
+}
+
+/* Roll a dungeon */
+.rollForm {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.moreLink {
+  justify-self: start;
+}
+
+.stocking {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.stockingSetting {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--color-text-muted);
+}
+
+.muted {
+  color: var(--color-text-subtle);
+}
+
+.roomNotes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+/* The dialog body scrolls the table, and the table's header stays at the top of it. */
+.roomTable {
+  overflow: visible;
+}
+
+.roomList {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--border-hair) solid var(--color-border);
+}
+
+.roomItem {
+  display: grid;
+  gap: var(--space-0-5);
+  padding: var(--space-2) 0;
+  border-bottom: var(--border-hair) solid var(--color-border);
+}
+
+.roomLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.roomName {
+  font-weight: var(--weight-semibold);
+}
+
+.stockingFooter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+@media (max-width: 639px) {
+  .addButton {
+    flex-basis: 100%;
+  }
+}
+
+/* Unknown fields in a checked file */
+.unknownFields {
+  margin-top: var(--space-2);
+}
+
+.unknownBody {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.unknownList {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .hooks {

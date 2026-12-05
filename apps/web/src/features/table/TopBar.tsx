@@ -7,6 +7,7 @@ import {
   useBattleRound,
   useCombatStage,
   useIsReferee,
+  useLensSwitch,
   useShownMode,
   useMembers,
   usePlayerView,
@@ -50,7 +51,7 @@ export function ShellTopBar() {
   const clock = useShownClock();
   const members = useMembers();
   const referee = useIsReferee();
-  const lens = usePreferences((s) => s.refereeLens);
+  const lens = useLensSwitch();
   const setPreference = usePreferences((s) => s.set);
   const ui = useTableUi();
   const navigate = useNavigate();
