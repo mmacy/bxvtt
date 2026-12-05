@@ -15,6 +15,8 @@ import {
   NumberInput,
   Popover,
 } from '@/ui';
+import { CommandOutcome, useRefereeCommand } from '../referee/RefereeCommand';
+import { integerLimits, rangeSentence, useCommandSpecs } from '../referee/schema/useFieldSpecs';
 import { liveGroups } from './model';
 import { groupHeading, theGroup, viewLabels } from './names';
 import styles from './combat.module.css';
@@ -65,6 +67,10 @@ export function MonsterRoster({
                   Morale held {moraleCount} {moraleCount === 1 ? 'time' : 'times'}
                 </span>
               )}
+              {group.morale_ruling !== null && group.morale_ruling !== undefined && (
+                <Badge tone="referee">Morale {group.morale_ruling}</Badge>
+              )}
+              {!group.fled && <MoraleRuling groupId={group.id} ruling={group.morale_ruling ?? null} />}
             </div>
             <ul className={styles.rosterList}>
               {monsters.map(({ index, monster }) =>
@@ -99,6 +105,76 @@ export function MonsterRoster({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * The referee's ruling on one group's morale: a score that the group checks against in place of its own, or none.
+ * The popover reads the score's limits from bxapi's schema when it opens, and a refusal shows in the popover.
+ */
+function MoraleRuling({ groupId, ruling }: { groupId: string; ruling: number | null }) {
+  const canSet = useCanSend('set_group_morale');
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      label="Morale"
+      width="300px"
+      trigger={
+        <Button size="sm" variant="ghost" disabled={!canSet.allowed} disabledReason={canSet.reason}>
+          Morale
+        </Button>
+      }
+    >
+      <MoraleForm groupId={groupId} ruling={ruling} onDone={() => setOpen(false)} />
+    </Popover>
+  );
+}
+
+function MoraleForm({
+  groupId,
+  ruling,
+  onDone,
+}: {
+  groupId: string;
+  ruling: number | null;
+  onDone: () => void;
+}) {
+  const specs = useCommandSpecs('set_group_morale');
+  const limits = specs.status === 'ready' ? integerLimits(specs.specs.set_group_morale?.get('score')) : {};
+  const [score, setScore] = useState<number | null>(ruling);
+  const [error, setError] = useState<string | null>(null);
+  const { run, busy, outcome, clear } = useRefereeCommand();
+  const change = async (next: number | null) => {
+    if (await run({ command_type: 'set_group_morale', group_id: groupId, score: next })) onDone();
+  };
+  const set = () => {
+    const outside =
+      score === null ||
+      (limits.min !== undefined && score < limits.min) ||
+      (limits.max !== undefined && score > limits.max);
+    if (outside) return setError(rangeSentence(limits));
+    setError(null);
+    void change(score);
+  };
+  return (
+    <div className={styles.popoverForm}>
+      <Field label="Morale" error={error ?? undefined}>
+        <NumberInput value={score} onChange={setScore} min={limits.min} max={limits.max} width={4} />
+      </Field>
+      <div className={styles.popoverRow}>
+        <Button variant="primary" size="sm" loading={busy} onClick={set}>
+          Set morale
+        </Button>
+        {ruling !== null && (
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => void change(null)}>
+            Clear ruling
+          </Button>
+        )}
+      </div>
+      <CommandOutcome outcome={outcome} onDismiss={clear} />
     </div>
   );
 }

@@ -224,6 +224,11 @@ export interface PlayRecord {
   removedTraps: ReadonlySet<string>;
   /** Traps a referee disarmed or sprang while the party didn't know of them. Each is also in one of the two sets above. */
   unnoticedTraps: ReadonlySet<string>;
+  /**
+   * What the party last learned of each trap whose true state a referee's unwitnessed ruling has changed since, by
+   * trap reference. A trap has an entry only while the party's belief and the true state differ.
+   */
+  trapBeliefs: Readonly<Record<string, 'found' | 'sprung' | 'removed'>>;
   emptiedCaches: ReadonlySet<string>;
   /** The hidden caches the party has found, by feature reference. */
   foundCaches: ReadonlySet<string>;
@@ -250,6 +255,7 @@ export function playRecord(state: RefereeState): PlayRecord {
     sprungTraps: new Set(d.sprung_traps ?? []),
     removedTraps: new Set(d.removed_traps ?? []),
     unnoticedTraps: new Set(d.unnoticed_traps ?? []),
+    trapBeliefs: d.trap_beliefs ?? {},
     emptiedCaches: new Set(d.emptied_caches ?? []),
     foundCaches: new Set(d.found_caches ?? []),
     foundTransitions: new Set(d.found_transitions ?? []),
@@ -292,6 +298,23 @@ export function trapState(record: PlayRecord, ref: string): TrapState {
   if (record.removedTraps.has(ref)) return 'disarmed';
   if (record.sprungTraps.has(ref)) return 'sprung';
   return 'armed';
+}
+
+/**
+ * What the party last saw of a trap, as `set_trap_state` names it, or `null` when the party's belief and the trap
+ * agree. The engine records a belief only while an unwitnessed ruling has changed the trap since.
+ */
+export function trapBelief(record: PlayRecord, ref: string): TrapState | null {
+  switch (record.trapBeliefs[ref]) {
+    case 'found':
+      return 'armed';
+    case 'sprung':
+      return 'sprung';
+    case 'removed':
+      return 'disarmed';
+    default:
+      return null;
+  }
 }
 
 /** Where the party is, read from the referee state. */
