@@ -1,7 +1,7 @@
 import type { EncounterView } from '@bxvtt/shared/bxapi';
 import type { RefereeState } from '@bxvtt/shared/protocol';
 import { conditionLabel, formatFeet, isProperLabel, joinList } from '@bxvtt/shared/text';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useCanSend, useEncounter, useMonsterCatalog, useRefereeState, useSendRefereeCommand } from '@/app';
 import {
   Badge,
@@ -145,27 +145,45 @@ function MoraleForm({
   const specs = useCommandSpecs('set_group_morale');
   const limits = specs.status === 'ready' ? integerLimits(specs.specs.set_group_morale?.get('score')) : {};
   const [score, setScore] = useState<number | null>(ruling);
+  // The field commits a typed score on Enter before the key reaches the form, so Enter reads it from here.
+  const latest = useRef(score);
   const [error, setError] = useState<string | null>(null);
   const { run, busy, outcome, clear } = useRefereeCommand();
   const change = async (next: number | null) => {
     if (await run({ command_type: 'set_group_morale', group_id: groupId, score: next })) onDone();
   };
-  const set = () => {
+  const set = (value: number | null) => {
     const outside =
-      score === null ||
-      (limits.min !== undefined && score < limits.min) ||
-      (limits.max !== undefined && score > limits.max);
+      value === null ||
+      (limits.min !== undefined && value < limits.min) ||
+      (limits.max !== undefined && value > limits.max);
     if (outside) return setError(rangeSentence(limits));
     setError(null);
-    void change(score);
+    void change(value);
   };
   return (
     <div className={styles.popoverForm}>
       <Field label="Morale" error={error ?? undefined}>
-        <NumberInput value={score} onChange={setScore} min={limits.min} max={limits.max} width={4} />
+        {/* Enter in the field presses Set morale. */}
+        <div
+          onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+            if (event.key === 'Enter' && !busy) set(latest.current);
+          }}
+        >
+          <NumberInput
+            value={score}
+            onChange={(next) => {
+              latest.current = next;
+              setScore(next);
+            }}
+            min={limits.min}
+            max={limits.max}
+            width={4}
+          />
+        </div>
       </Field>
       <div className={styles.popoverRow}>
-        <Button variant="primary" size="sm" loading={busy} onClick={set}>
+        <Button variant="primary" size="sm" loading={busy} onClick={() => set(score)}>
           Set morale
         </Button>
         {ruling !== null && (
