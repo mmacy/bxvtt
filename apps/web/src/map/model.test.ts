@@ -5,6 +5,7 @@ import {
   currentLevelKey,
   doorNow,
   fromPlayerView,
+  fromLevelSpec,
   fromReferee,
   fromRefereeView,
   labelAnchor,
@@ -315,6 +316,62 @@ describe('fromRefereeView', () => {
     };
     expect(refereeLight(source)).toEqual({ radiusFeet: 60 });
     expect(refereeLight(explored.referee)).toBeNull();
+  });
+});
+
+describe('fromLevelSpec', () => {
+  const level = fixtureLevel(explored, 'vault', 1);
+  const map = fromLevelSpec(level, { dungeonId: 'vault' });
+  // The same level drawn by the referee layer before anyone played it.
+  const unplayed = fromRefereeView(
+    level,
+    { ...explored.referee.dungeon_state, location: { kind: 'town' }, explored: {}, seen: {}, doors: {} },
+    { dungeonId: 'vault' },
+  );
+
+  it('draws the same floor, walls, doors, and stairs as the referee layer', () => {
+    expect(map.layer).toBe('referee');
+    expect(map.key).toBe('vault:1');
+    expect(map.cells.map(({ x, y, areaId }) => ({ x, y, areaId }))).toEqual(
+      unplayed.cells.map(({ x, y, areaId }) => ({ x, y, areaId })),
+    );
+    expect(map.edges).toEqual(unplayed.edges);
+    expect(map.transitions.map(({ id, kind }) => ({ id, kind }))).toEqual(
+      unplayed.transitions.map(({ id, kind }) => ({ id, kind })),
+    );
+    expect(map.entrance).toEqual(unplayed.entrance);
+    expect(map.bounds).toEqual(unplayed.bounds);
+  });
+
+  it('shows secret doors as unfound and every door in its starting state', () => {
+    const secrets = map.edges.filter((e) => e.door?.secret);
+    expect(secrets.length).toBeGreaterThan(0);
+    expect(secrets.every((e) => e.door?.discovered === false)).toBe(true);
+  });
+
+  it('has no party, no light, and no veil, and frames the whole level', () => {
+    expect(map.party).toBeNull();
+    expect(map.light).toBeNull();
+    expect(map.cells.every((cell) => cell.known)).toBe(true);
+    expect(map.areas.every((area) => area.known)).toBe(true);
+    expect(map.knownBounds).toEqual(map.bounds);
+  });
+
+  it('names a room by its name alone when the pointer is on it', () => {
+    const area = map.areas[1];
+    const cell = area?.cells[0];
+    if (!area || !cell) throw new Error('No area.');
+    const target = {
+      kind: 'cell',
+      x: cell[0],
+      y: cell[1],
+      known: true,
+      floor: true,
+      areaId: area.id,
+      direction: null,
+    } as const;
+    expect(describeTarget(target, map)?.title).toBe(area.name);
+    expect(describeTarget(target, unplayed)?.title).toBe(`2. ${area.name}`);
   });
 });
 

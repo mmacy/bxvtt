@@ -148,6 +148,12 @@ export interface RendererOptions {
   refereeMarkers: boolean;
   /** Draws the names of a player map's areas, which the caller passes as extras. */
   areaLabels: boolean;
+  /**
+   * When set, a size in CSS pixels: an area without a number shows its name at any zoom where the name fits whole
+   * inside its own cells at that size or larger, and no name elsewhere. `null` (the default) keeps the usual zoom
+   * threshold for names.
+   */
+  areaNamesInside: number | null;
   /** Handles W, A, S, and D (pan), C (centre on the party), and F (follow) on the focused map. */
   letterKeys: boolean;
   /** Hides a stroke the eraser touched until the caller passes a new `strokes` list. */
@@ -187,6 +193,7 @@ const DEFAULT_OPTIONS: RendererOptions = {
   daylit: false,
   refereeMarkers: true,
   areaLabels: true,
+  areaNamesInside: null,
   letterKeys: false,
   hideErasedStrokes: true,
   zoomLimits: DEFAULT_ZOOM_LIMITS,
@@ -581,9 +588,17 @@ export class MapRenderer {
       toDevice: (x, y) => ({ x: (x - bounds.minX) * scale, y: (y - bounds.minY) * scale }),
     };
     if (scene.map.layer === 'referee' && this.opts.refereeMarkers)
-      drawLabels(ctx, view, scene, this.opts.theme, true);
+      drawLabels(ctx, view, scene, this.opts.theme, true, null, this.opts.areaNamesInside);
     else if (scene.map.layer === 'player' && this.opts.areaLabels)
-      drawLabels(ctx, view, scene, this.opts.theme, false, this.partyPose(performance.now()));
+      drawLabels(
+        ctx,
+        view,
+        scene,
+        this.opts.theme,
+        false,
+        this.partyPose(performance.now()),
+        this.opts.areaNamesInside,
+      );
     drawStrokes(ctx, view, this.opts.strokes, this.hiddenStrokes(), casingColor(this.opts.theme));
     drawPins(ctx, view, this.opts.pins, this.opts.theme, null);
     const pose = this.motion.sample(performance.now());
@@ -919,8 +934,14 @@ export class MapRenderer {
       drawHover(ctx, view, this.hover, scene, theme, pose, this.opts.tool === 'select');
     }
     if (this.kbCursor) drawKeyboardCursor(ctx, view, this.kbCursor, this.opts.tool === 'pick-edge', theme);
-    if (referee && this.opts.refereeMarkers) drawLabels(ctx, view, scene, theme, true, pose);
-    else if (!referee && this.opts.areaLabels) drawLabels(ctx, view, scene, theme, false, pose);
+    const inside = this.opts.areaNamesInside;
+    let names = 0;
+    if (referee && this.opts.refereeMarkers) names = drawLabels(ctx, view, scene, theme, true, pose, inside);
+    else if (!referee && this.opts.areaLabels)
+      names = drawLabels(ctx, view, scene, theme, false, pose, inside);
+    // A map that names areas in place says how many names it draws, so a test can see the labels.
+    if (inside !== null && this.canvas.dataset.areaNames !== String(names))
+      this.canvas.dataset.areaNames = String(names);
     drawStrokes(ctx, view, this.opts.strokes, this.hiddenStrokes(), casingColor(this.opts.theme));
     if (this.liveStroke && this.liveStroke.length > 0) {
       drawStrokes(

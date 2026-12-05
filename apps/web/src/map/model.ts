@@ -772,6 +772,56 @@ export function fromRefereeView(level: LevelSpec, state: DungeonState, options: 
   };
 }
 
+/** The state of a dungeon nobody has played: the party in town, and nothing explored, opened, found, or sprung. */
+const UNPLAYED: DungeonState = {
+  location: { kind: 'town' },
+  explored: {},
+  seen: {},
+  doors: {},
+  sprung_traps: [],
+  removed_traps: [],
+  found_traps: [],
+  trap_doors: {},
+  unnoticed_traps: [],
+  reset_traps: [],
+  trap_beliefs: {},
+  found_tricks: [],
+  found_caches: [],
+  found_transitions: [],
+  emptied_caches: [],
+  piles: {},
+  generated_caches: {},
+  generated_treasure_areas: [],
+  generated_lair_hoards: [],
+  resolved_encounters: [],
+  keyed_groups: {},
+  listen_attempts: {},
+  search_attempts: {},
+  inspect_attempts: {},
+  removal_attempts: {},
+  lock_failures: {},
+};
+
+/**
+ * Builds the map of one level straight from its `LevelSpec`, before anyone plays it, such as a rolled dungeon in the
+ * lobby. It is the referee's map of the level in its starting state, drawn by the same builder as the referee layer
+ * (`fromRefereeView`), with three differences: no party and no light, every cell counts as known so no veil covers
+ * the floor, and each area's label is its `name` alone, without the number from the key.
+ */
+export function fromLevelSpec(level: LevelSpec, options: { dungeonId: string }): LevelMap {
+  const map = fromRefereeView(level, UNPLAYED, { dungeonId: options.dungeonId });
+  return {
+    ...map,
+    cells: map.cells.map((cell) => ({ ...cell, known: true })),
+    transitions: map.transitions.map((transition) => ({ ...transition, known: true })),
+    features: map.features.map((feature) => ({ ...feature, known: true })),
+    areas: map.areas.map((area) => ({ ...area, label: '', known: true })),
+    party: null,
+    light: null,
+    knownBounds: map.bounds,
+  };
+}
+
 /** The parts of a `RefereeView` that `fromReferee` and `refereeLight` read. */
 export interface RefereeMapSource {
   adventure: { dungeons: DungeonSpec[] };
