@@ -29,11 +29,24 @@ RRRRG,,,,,,,,,,,,,,,EEEFFF
 RRRRG,,,,,,,,,,,,,,,EEEFFF
 RRRRG,,,,,,,,,,,,,,,EEEFFF
 ###BBB####################
-###BBB####PPP#############
-###BBB####PPPLLLLLL#######
-XXXXX###SSPPPVVVVVVVV#####
-XXXXX###SS###VVVVVVVV#####
+###BBB####################
+###BBB#######LLLLLL#######
+XXXXX########VVVVVVVV#####
+XXXXX########VVVVVVVV#####
 ##########################
+`,
+});
+
+// Level 2: the dark inside of the central pier, reached by the iron ladder from the deck. The ledge on level 1
+// meets the undercroft through a passage, because the two cells can't share a map.
+const pier = new LevelBuilder({
+  dungeonId: DUNGEON,
+  number: 2,
+  mask: `
+##PPP#
+##PPP#
+SSPPP#
+SS####
 `,
 });
 
@@ -138,33 +151,6 @@ level
     description:
       'Beyond the east gate, the Kingsway runs on into the hills toward the lowland towns. A cart with a broken axle stands at the roadside, long since emptied.',
   })
-  .area('P', {
-    id: 'pier_undercroft',
-    name: 'Pier undercroft',
-    description:
-      'A dark chamber inside the central pier of the bridge, reached by an iron ladder from the deck. The river roars somewhere below. Bats hang in the vault, and their droppings make the floor treacherous.',
-    encounter: monsters([['giant_bat', 2]]),
-  })
-  .area('S', {
-    id: 'smugglers_hole',
-    name: "Smugglers' hole",
-    description:
-      'A dry niche cut into the pier behind a false wall of fitted stone. One of the bandits has been keeping things here that he did not want to share with the rest of the band.',
-    features: [
-      {
-        id: 'hidden_bundle',
-        kind: 'treasure_cache',
-        referee_notes:
-          'A small crossbow is fixed behind the bundle and aimed outward. Opening the bundle fires it.',
-        description:
-          'An oilcloth bundle sits on the shelf, tied with wire that runs back into a crack in the stone.',
-        coins: { gp: 75 },
-        valuables: [valuable('gem', 'Piece of amber', 100)],
-        magic_item_ids: ['potion_of_healing'],
-        trap: trap({ kind: 'treasure', trigger: 'open', damage_dice: '1d3', volley_dice: '1d4' }),
-      },
-    ],
-  })
   .area('L', {
     id: 'ledge',
     name: 'Ledge under the arch',
@@ -193,6 +179,35 @@ level
     ],
   });
 
+pier
+  .area('P', {
+    id: 'pier_undercroft',
+    name: 'Pier undercroft',
+    description:
+      'A dark chamber inside the central pier of the bridge, reached by an iron ladder from the deck. The river roars somewhere below. Bats hang in the vault, and their droppings make the floor treacherous.',
+    encounter: monsters([['giant_bat', 2]]),
+  })
+  .area('S', {
+    id: 'smugglers_hole',
+    name: "Smugglers' hole",
+    description:
+      'A dry niche cut into the pier behind a false wall of fitted stone. One of the bandits has been keeping things here that he did not want to share with the rest of the band.',
+    features: [
+      {
+        id: 'hidden_bundle',
+        kind: 'treasure_cache',
+        referee_notes:
+          'A small crossbow is fixed behind the bundle and aimed outward. Opening the bundle fires it.',
+        description:
+          'An oilcloth bundle sits on the shelf, tied with wire that runs back into a crack in the stone.',
+        coins: { gp: 75 },
+        valuables: [valuable('gem', 'Piece of amber', 100)],
+        magic_item_ids: ['potion_of_healing'],
+        trap: trap({ kind: 'treasure', trigger: 'open', damage_dice: '1d3', volley_dice: '1d4' }),
+      },
+    ],
+  });
+
 level
   .join('R', 'G')
   .door([4, 4], 'south')
@@ -201,8 +216,6 @@ level
   .door([12, 4], 'south')
   .door([19, 6], 'east', { starts_open: true })
   .door([22, 6], 'east', { locked: true })
-  .door([9, 11], 'east', { kind: 'secret' })
-  .open([12, 10], 'east')
   .join('L', 'V')
   .transition({
     kind: 'stairs_up',
@@ -232,17 +245,18 @@ level
     kind: 'stairs_down',
     position: [11, 7],
     to_dungeon_id: DUNGEON,
-    to_level_number: 1,
-    to_position: [11, 9],
+    to_level_number: 2,
+    to_position: [3, 0],
     to_facing: 'south',
   })
   .transition({
-    kind: 'stairs_up',
-    position: [11, 9],
+    kind: 'passage',
+    position: [13, 10],
+    side: 'west',
     to_dungeon_id: DUNGEON,
-    to_level_number: 1,
-    to_position: [11, 7],
-    to_facing: 'north',
+    to_level_number: 2,
+    to_position: [4, 1],
+    to_facing: 'west',
   })
   .transition({
     kind: 'stairs_down',
@@ -258,6 +272,26 @@ level
     to_dungeon_id: DUNGEON,
     to_level_number: 1,
     to_position: [0, 7],
+    to_facing: 'east',
+  });
+
+pier
+  .door([1, 2], 'east', { kind: 'secret' })
+  .transition({
+    kind: 'stairs_up',
+    position: [3, 0],
+    to_dungeon_id: DUNGEON,
+    to_level_number: 1,
+    to_position: [11, 7],
+    to_facing: 'north',
+  })
+  .transition({
+    kind: 'passage',
+    position: [4, 1],
+    side: 'east',
+    to_dungeon_id: DUNGEON,
+    to_level_number: 1,
+    to_position: [13, 10],
     to_facing: 'east',
   });
 
@@ -287,6 +321,10 @@ const payload = {
     'Miller Aske refused to pay the toll. The bandits took his strongbox and threw his cart into the river, and he wants the box back.',
   ],
   party: { min_level: 1, max_level: 2, min_size: 4, max_size: 6 },
+  // A short winter day in a deep gorge: play starts before dawn, and the gorge is dark again at four.
+  start_hour: 6,
+  dawn_hour: 7,
+  dusk_hour: 16,
   town: {
     name: 'Wethercote',
     description:
@@ -306,10 +344,17 @@ const payload = {
       name: 'Crookback Bridge',
       levels: [
         level.build({
+          light: 'open_sky',
           entrance: [1, 6],
           wandering: { chance_in_six: 1, interval_turns: 2, table },
           guidance:
-            "Play the bandits as lazy and greedy rather than cruel. The toll collectors at the gate would rather take a bribe than fight, and they run when Mag Corrie falls. The clerk in the counting room is a hedge-wizard, and the players should learn that only when he casts. Mag is clever and proud. She will bargain for her life, and she will lie. The river is the bridge's real danger: anyone who steps off the ledge is swept downstream to the shingle beach. Keep things moving, because the whole adventure should fit in an hour.",
+            "Play the bandits as lazy and greedy rather than cruel. The toll collectors at the gate would rather take a bribe than fight, and they run when Mag Corrie falls. The clerk in the counting room is a hedge-wizard, and the players should learn that only when he casts. Mag is clever and proud. She will bargain for her life, and she will lie. The river is the bridge's real danger: anyone who steps off the ledge is swept downstream to the shingle beach. Play starts before dawn. The gorge is lit by the sky from seven in the morning to four in the afternoon, and the party needs a light at any other hour. Keep things moving, because the whole adventure should fit in an hour.",
+        }),
+        pier.build({
+          light: 'dark',
+          wandering: { chance_in_six: 1, interval_turns: 2, table },
+          guidance:
+            'The pier is solid stone and no sky reaches it, so the party needs its own light at every hour.',
         }),
       ],
     },

@@ -13,6 +13,7 @@ import {
   TRANSITION_KIND_LABELS,
   type TextContext,
 } from '@bxvtt/shared/text';
+import { useState } from 'react';
 import { useGameStocking, useMapBus, type GameCommand } from '@/app';
 import {
   Badge,
@@ -20,6 +21,7 @@ import {
   Banner,
   breakpoints,
   Button,
+  Checkbox,
   Icon,
   Parchment,
   SectionLabel,
@@ -37,6 +39,7 @@ import {
   featureRef,
   levelFeaturesOn,
   transitionsOn,
+  trapBelief,
   trapState,
   trapStatus,
   transitionRef,
@@ -107,6 +110,11 @@ function TrapBlock({
   const kind = 'area_id' in target ? 'Room trap' : 'Treasure trap';
   // A thumb needs the taller segments in the dock drawer.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
+  // Whether the party sees the next ruling. It goes back to seen after each ruling.
+  const [witnessed, setWitnessed] = useState(true);
+  // What the party last saw, in the words of the control, while it differs from what the control shows.
+  const believed = trapBelief(record, trapRef);
+  const stale = believed !== null && believed !== state;
   return (
     <div className={styles.trap}>
       <div className={styles.rowHead}>
@@ -128,11 +136,16 @@ function TrapBlock({
             level_number: levelNumber,
             ...target,
             state: next,
+            witnessed,
+          }).then((ok) => {
+            if (ok) setWitnessed(true);
           })
         }
         options={TRAP_STATES}
       />
-      {status !== 'hidden' && state !== 'armed' && (
+      <Checkbox label="The party sees it" checked={witnessed} onCheckedChange={setWitnessed} />
+      {stale && <p className={styles.secondaryLine}>The party last saw it {believed}.</p>}
+      {witnessed && status !== 'hidden' && state !== 'armed' && (
         <p className={styles.secondaryLine}>Arming it again makes the party forget they found it.</p>
       )}
       <CommandOutcome outcome={outcome} onDismiss={clear} />

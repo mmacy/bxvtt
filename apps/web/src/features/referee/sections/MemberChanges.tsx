@@ -3,9 +3,9 @@
  * `heal_member`) and conditions (`set_member_condition` and `clear_member_condition`). Each form reads its limits and
  * its choices from the command's schema, and bxapi decides what the command does.
  */
-import { commandFieldOptionLabel, commandFieldText } from '@bxvtt/shared/text';
+import { commandFieldOptionLabel, commandFieldText, describeRejections } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { useParty, type GameCommand } from '@/app';
+import { useParty, useRefereeState, useTextContext, type GameCommand } from '@/app';
 import { Button, Checkbox, Field, NumberInput, Select } from '@/ui';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import {
@@ -16,6 +16,7 @@ import {
   useCommandSpecs,
   type FieldSpecs,
 } from '../schema/useFieldSpecs';
+import { AmountModeSwitch, DICE_PLACEHOLDERS, DiceField, EMPTY_DICE, type AmountMode } from './DiceAmounts';
 import { LabelledChoice, ModeSwitch } from './formParts';
 import { useCommandReason } from '../useCommandReason';
 import styles from './sections.module.css';
@@ -58,10 +59,14 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
   const healFields = specs.heal_member;
   const [member, setMember] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>('damage');
+  // How the amount is given stays as set for the next ruling.
+  const [amountMode, setAmountMode] = useState<AmountMode>('fixed');
   const [damage, setDamage] = useState<number | null>(null);
+  const [damageDice, setDamageDice] = useState('');
   const [element, setElement] = useState(NONE);
   const [destructive, setDestructive] = useState(false);
   const [healed, setHealed] = useState<number | null>(null);
+  const [healDice, setHealDice] = useState('');
   const kinds = enumValues(healFields?.get('healing_source'));
   const [kind, setKind] = useState<string>(() =>
     String(healFields?.get('healing_source')?.default ?? kinds[0] ?? 'magical'),
@@ -73,36 +78,49 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
   const damageReason = useCommandReason('damage_member');
   const healReason = useCommandReason('heal_member');
 
-  const check = (amount: number | null, limits: { min?: number; max?: number }): Record<string, string> => {
+  // A fixed amount is checked against the schema's limits. A rolled one must not be empty, and then goes to bxapi as
+  // typed, and bxapi's answer shows under the form.
+  const check = (
+    amount: number | null,
+    limits: { min?: number; max?: number },
+    dice: string,
+  ): Record<string, string> => {
     const next: Record<string, string> = {};
     if (!member) next.member = 'Choose a member.';
     const outside =
       amount === null ||
       (limits.min !== undefined && amount < limits.min) ||
       (limits.max !== undefined && amount > limits.max);
-    if (outside) next.amount = rangeSentence(limits);
+    if (amountMode === 'fixed' && outside) next.amount = rangeSentence(limits);
+    if (amountMode === 'roll' && dice.trim() === '') next.amount = EMPTY_DICE;
     setErrors(next);
     return next;
   };
 
   const deal = () => {
-    if (Object.keys(check(damage, damageLimits)).length > 0 || !member || damage === null) return;
-    const command: GameCommand = { command_type: 'damage_member', character_id: member, amount: damage };
+    if (Object.keys(check(damage, damageLimits, damageDice)).length > 0 || !member) return;
+    const command: GameCommand = { command_type: 'damage_member', character_id: member };
+    if (amountMode === 'roll') command.amount_dice = damageDice.trim();
+    else command.amount = damage;
     if (element !== NONE) command.element = element;
     if (destructive) command.destructive = true;
     void run(command).then((ok) => {
-      if (ok) setDamage(null);
+      if (!ok) return;
+      setDamage(null);
+      setDamageDice('');
     });
   };
   const heal = () => {
-    if (Object.keys(check(healed, healLimits)).length > 0 || !member || healed === null) return;
+    if (Object.keys(check(healed, healLimits, healDice)).length > 0 || !member) return;
     void run({
       command_type: 'heal_member',
       character_id: member,
-      amount: healed,
+      ...(amountMode === 'roll' ? { amount_dice: healDice.trim() } : { amount: healed }),
       healing_source: kind,
     }).then((ok) => {
-      if (ok) setHealed(null);
+      if (!ok) return;
+      setHealed(null);
+      setHealDice('');
     });
   };
 
@@ -129,17 +147,27 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
           { value: 'heal', label: 'Heal' },
         ]}
       />
+      <AmountModeSwitch value={amountMode} onChange={setAmountMode} />
       {mode === 'damage' ? (
         <>
-          <Field label="Damage" error={errors.amount}>
-            <NumberInput
-              value={damage}
-              min={damageLimits.min}
-              max={damageLimits.max}
-              width={5}
-              onChange={setDamage}
+          {amountMode === 'roll' ? (
+            <DiceField
+              value={damageDice}
+              onChange={setDamageDice}
+              placeholder={DICE_PLACEHOLDERS.hitPoints}
+              error={errors.amount}
             />
-          </Field>
+          ) : (
+            <Field label="Damage" error={errors.amount}>
+              <NumberInput
+                value={damage}
+                min={damageLimits.min}
+                max={damageLimits.max}
+                width={5}
+                onChange={setDamage}
+              />
+            </Field>
+          )}
           <Field label="Element">
             <Select
               options={[
@@ -174,15 +202,24 @@ function HitPointsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>> 
         </>
       ) : (
         <>
-          <Field label="Hit points" error={errors.amount}>
-            <NumberInput
-              value={healed}
-              min={healLimits.min}
-              max={healLimits.max}
-              width={5}
-              onChange={setHealed}
+          {amountMode === 'roll' ? (
+            <DiceField
+              value={healDice}
+              onChange={setHealDice}
+              placeholder={DICE_PLACEHOLDERS.hitPoints}
+              error={errors.amount}
             />
-          </Field>
+          ) : (
+            <Field label="Hit points" error={errors.amount}>
+              <NumberInput
+                value={healed}
+                min={healLimits.min}
+                max={healLimits.max}
+                width={5}
+                onChange={setHealed}
+              />
+            </Field>
+          )}
           <LabelledChoice
             label="Kind of healing"
             value={kind}
@@ -234,10 +271,13 @@ function ConditionsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>>
   const clearReason = useCommandReason('clear_member_condition');
   const roundLimits = integerLimits(specs.set_member_condition?.get('rounds'));
   const settable = enumValues(specs.set_member_condition?.get('condition'));
-  const clearable = new Set(enumValues(specs.clear_member_condition?.get('condition')));
+  const referee = useRefereeState();
+  const ctx = useTextContext();
   const chosen = party.find((m) => m.id === member);
-  // The member's own conditions, in the order the view states them, that the clear command takes.
-  const held = (chosen?.conditions ?? []).filter((c) => clearable.has(c));
+  // What bxapi says a clear would get, for each condition the member has that a ruling can clear, in the order
+  // the member gained them. An empty list means the clear is accepted.
+  const rejections = member ? (referee?.clear_member_condition_rejections?.[member] ?? {}) : {};
+  const held = Object.keys(rejections);
   const noneToClear =
     chosen !== undefined && held.length === 0 ? `${chosen.name} has no condition to clear.` : null;
   const label = (command: string, value: string) => commandFieldOptionLabel(command, 'condition', value);
@@ -344,7 +384,15 @@ function ConditionsForm({ specs }: { specs: Readonly<Record<string, FieldSpecs>>
         <>
           <Field label="Condition" error={errors.condition}>
             <Select
-              options={held.map((value) => ({ value, label: label('clear_member_condition', value) }))}
+              options={held.map((value) => {
+                const first = rejections[value]?.[0];
+                return {
+                  value,
+                  label: label('clear_member_condition', value),
+                  // The first refusal is the reason bxapi gives, and the option stays out of reach.
+                  ...(first ? { disabled: true, description: describeRejections([first], ctx)[0] } : {}),
+                };
+              })}
               value={condition ?? ''}
               placeholder="Choose a condition"
               disabled={chosen === undefined || noneToClear !== null}
