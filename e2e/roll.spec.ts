@@ -1,11 +1,11 @@
 /**
  * Rolling a dungeon in the lobby: the fast path, the extra choices, an unread dungeon and reading it later, an
  * unread game's lens, the stocking in the referee's key and current location, a player's refusals, a refused roll,
- * and the unknown fields of a checked file.
+ * the unknown fields of a checked file, and the map of the level beside the stocking.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { isProblem } from '@bxvtt/shared/client';
 import type { RolledDungeon, StockingRoom } from '@bxvtt/shared/protocol';
 import { REPO_ROOT } from './support/env';
@@ -35,6 +35,58 @@ function payloadOf(rolled: RolledDungeon) {
       };
     }
   ).payload;
+}
+
+/** Rolls a medium dungeon from the lobby and returns its stocking step and the roll. */
+async function rollMedium(page: Page) {
+  const dialog = await openRoll(page);
+  await dialog.getByRole('textbox', { name: 'Town' }).fill('Hollin');
+  await dialog.getByRole('button', { name: 'Show more' }).click();
+  await dialog.getByRole('radio', { name: 'Medium' }).click();
+  const rolled = page.waitForResponse((response) => response.url().endsWith('/adventures/roll'));
+  await dialog.getByRole('button', { name: 'Roll and read' }).click();
+  const dungeon = (await (await rolled).json()) as RolledDungeon;
+  const step = page.getByRole('dialog', { name: payloadOf(dungeon).name });
+  await expect(step).toBeVisible();
+  return { step, dungeon };
+}
+
+/** The area id of a room on the first level, by name. */
+function areaIdOf(dungeon: RolledDungeon, name: string): string {
+  const room = dungeon.stocking.levels[0]?.rooms.find((candidate) => candidate.name === name);
+  if (room === undefined) throw new Error(`No room ${name}.`);
+  return room.area_id;
+}
+
+/**
+ * The name of the room under the centre of the map, from the hover tooltip, which names the room under the pointer.
+ * The pointer moves a pixel each time, so the map sees a move.
+ */
+async function roomAtCentre(page: Page, step: Locator, nudge: number): Promise<string> {
+  const box = await step.getByRole('application').boundingBox();
+  if (box === null) return '';
+  await page.mouse.move(box.x + box.width / 2 + (nudge % 2), box.y + box.height / 2);
+  const tooltip = step.getByRole('tooltip');
+  if (!(await tooltip.isVisible())) return '';
+  return ((await tooltip.locator('div').first().textContent()) ?? '').trim();
+}
+
+/** Polls until the room under the centre of the map has the name. */
+async function expectCentredOn(page: Page, step: Locator, name: string) {
+  let nudge = 0;
+  await expect.poll(() => roomAtCentre(page, step, (nudge += 1))).toBe(name);
+}
+
+/** Reads or sets the dialog body's scroll position, from any element inside it. */
+function scrollTopOf(inside: Locator, set?: number): Promise<number> {
+  return inside.evaluate((element, value) => {
+    let node: HTMLElement | null = element as HTMLElement;
+    while (node && !(node.scrollHeight > node.clientHeight && getComputedStyle(node).overflowY === 'auto'))
+      node = node.parentElement;
+    if (!node) return -1;
+    if (value !== undefined) node.scrollTop = value;
+    return node.scrollTop;
+  }, set);
 }
 
 test.describe('roll a dungeon', () => {
@@ -72,7 +124,14 @@ test.describe('roll a dungeon', () => {
       await expect(step.getByText(new RegExp(`^${rooms.length} rooms: `))).toBeVisible();
       if (viewport.width >= 640) {
         await expect(step.getByRole('table').getByRole('row')).toHaveCount(rooms.length + 1);
+        // The map sits beside the rooms on a wide screen and above them on a narrow one.
+        const map = await step.getByRole('application', { name: 'Map of level 1' }).boundingBox();
+        const roomTable = await step.getByRole('table').boundingBox();
+        if (map === null || roomTable === null) throw new Error('The map or the table has no box.');
+        if (viewport.width >= 1100) expect(map.x + map.width).toBeLessThanOrEqual(roomTable.x);
+        else expect(map.y + map.height).toBeLessThanOrEqual(roomTable.y);
       } else {
+        await expect(step.getByRole('tab', { name: 'Rooms' })).toHaveAttribute('aria-selected', 'true');
         await expect(step.getByRole('list', { name: 'Level 1' }).getByRole('listitem')).toHaveCount(
           rooms.length,
         );
@@ -429,5 +488,154 @@ test.describe('roll a dungeon', () => {
         .getByRole('radiogroup', { name: 'Adventure' })
         .getByRole('radio', { name: /^The Toll, misspelt/ }),
     ).toBeVisible();
+  });
+});
+
+test.describe('the map in the stocking step', () => {
+  test('choosing a room centres the map on it and outlines it, and another level redraws the map', async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth');
+    const table = await ruth.client.createTable({ name: 'Map' });
+    await ruth.page.goto(`/tables/${table.id}`);
+    const { step, dungeon } = await rollMedium(ruth.page);
+    const map = step.getByRole('application', { name: 'Map of level 1' });
+    await expect(map).toBeVisible();
+    await expect(step.getByRole('group', { name: 'Map view' }).getByRole('button')).toHaveCount(2);
+
+    const room = step.getByRole('table').getByRole('button', { name: '1-4', exact: true });
+    await expect(room).toHaveAttribute('aria-pressed', 'false');
+    await room.click();
+    await expect(room).toHaveAttribute('aria-pressed', 'true');
+    await expect(step.locator('svg[data-outlined-area]')).toHaveAttribute(
+      'data-outlined-area',
+      areaIdOf(dungeon, '1-4'),
+    );
+    // The room is under the centre of the map, and pointing at it marks its row.
+    await expectCentredOn(ruth.page, step, '1-4');
+    await expect(room).toHaveAttribute('data-hovered', 'true');
+    // The tooltip leaves the room's monsters to the row.
+    await expect(step.getByRole('tooltip')).not.toContainText('Encounter');
+
+    await ruth.page.mouse.move(0, 0);
+    const level1 = await map.screenshot();
+    await step.getByRole('radiogroup', { name: 'Level' }).getByRole('radio', { name: 'Level 2' }).click();
+    const map2 = step.getByRole('application', { name: 'Map of level 2' });
+    await expect(map2).toBeVisible();
+    // The drawing changed, and level 2's names are on it.
+    await expect.poll(async () => (await map2.screenshot()).equals(level1)).toBe(false);
+    await expect(map2).not.toHaveAttribute('data-area-names', '0');
+    await expect(step.getByRole('table').getByRole('button', { name: '2-1', exact: true })).toBeVisible();
+    await expect(step.getByRole('table').getByRole('button', { pressed: true })).toHaveCount(0);
+    await expect(step.locator('svg[data-outlined-area]')).toHaveCount(0);
+  });
+
+  test('on a phone the step opens on the rooms, and choosing a room shows it on the map', async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth', { viewport: { width: 390, height: 844 } });
+    const table = await ruth.client.createTable({ name: 'Phone map' });
+    await ruth.page.goto(`/tables/${table.id}`);
+    const { step, dungeon } = await rollMedium(ruth.page);
+    await expect(step.getByRole('tab', { name: 'Rooms' })).toHaveAttribute('aria-selected', 'true');
+    await expect(step.getByRole('application')).toHaveCount(0);
+    await step
+      .getByRole('list', { name: 'Level 1' })
+      .getByRole('button', { name: '1-4', exact: true })
+      .click();
+    await expect(step.getByRole('tab', { name: 'Map' })).toHaveAttribute('aria-selected', 'true');
+    await expect(step.getByRole('application', { name: 'Map of level 1' })).toBeVisible();
+    await expect(step.locator('svg[data-outlined-area]')).toHaveAttribute(
+      'data-outlined-area',
+      areaIdOf(dungeon, '1-4'),
+    );
+    await expectCentredOn(ruth.page, step, '1-4');
+    expect(await ruth.page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+
+  test('Tab reaches the map, and the arrow keys pan it', async ({ crew }) => {
+    const ruth = await crew.person('Ruth');
+    const table = await ruth.client.createTable({ name: 'Keyboard map' });
+    await ruth.page.goto(`/tables/${table.id}`);
+    const { step } = await rollMedium(ruth.page);
+    const map = step.getByRole('application', { name: 'Map of level 1' });
+    await expect(map).toBeVisible();
+    for (let presses = 0; presses < 8; presses += 1) {
+      if (await map.evaluate((element) => element === document.activeElement)) break;
+      await ruth.page.keyboard.press('Tab');
+    }
+    await expect(map).toBeFocused();
+    const before = await map.screenshot();
+    // The map pans while an arrow key is held, as on the play map.
+    await ruth.page.keyboard.down('ArrowRight');
+    await expect.poll(async () => (await map.screenshot()).equals(before)).toBe(false);
+    await ruth.page.keyboard.up('ArrowRight');
+
+    // Plus and minus zoom, and so do the zoom buttons.
+    for (const key of ['+', '-']) {
+      const shown = await map.screenshot();
+      await ruth.page.keyboard.press(key);
+      await expect.poll(async () => (await map.screenshot()).equals(shown)).toBe(false);
+    }
+    for (const name of ['Zoom in', 'Zoom out']) {
+      const shown = await map.screenshot();
+      await step.getByRole('group', { name: 'Map view' }).getByRole('button', { name }).click();
+      await ruth.page.mouse.move(0, 0);
+      await expect.poll(async () => (await map.screenshot()).equals(shown)).toBe(false);
+    }
+  });
+
+  test('at 640 the map opens with the room names drawn', async ({ crew }) => {
+    const ruth = await crew.person('Ruth', { viewport: { width: 640, height: 900 } });
+    const table = await ruth.client.createTable({ name: 'Names' });
+    await ruth.page.goto(`/tables/${table.id}`);
+    const { step, dungeon } = await rollMedium(ruth.page);
+    const map = step.getByRole('application', { name: 'Map of level 1' });
+    const rooms = dungeon.stocking.levels[0]?.rooms.length ?? 0;
+    await expect.poll(async () => Number(await map.getAttribute('data-area-names'))).toBeGreaterThan(0);
+    const names = Number(await map.getAttribute('data-area-names'));
+    // Every name shows, or the map grew past its 280 pixels toward the height where they would (as far as half the
+    // window, or as far as its width lets a taller map help), and the names that fit inside their rooms show.
+    const box = await map.boundingBox();
+    if (names < rooms) expect(box?.height ?? 0).toBeGreaterThan(280);
+    else expect(names).toBe(rooms);
+  });
+
+  test('pointing at a room on the map brings its row out from under the map at 800', async ({ crew }) => {
+    const ruth = await crew.person('Ruth', { viewport: { width: 800, height: 900 } });
+    const table = await ruth.client.createTable({ name: 'Reveal' });
+    await ruth.page.goto(`/tables/${table.id}`);
+    const { step } = await rollMedium(ruth.page);
+    const map = step.getByRole('application', { name: 'Map of level 1' });
+    const row = step.getByRole('table').getByRole('button', { name: '1-1', exact: true });
+    await row.click();
+    await expectCentredOn(ruth.page, step, '1-1');
+    // Scroll the rooms to the end, so row 1-1 sits under the map, then point at room 1-1 again.
+    await ruth.page.mouse.move(0, 0);
+    await scrollTopOf(map, 100_000);
+    await expectCentredOn(ruth.page, step, '1-1');
+    await expect(row).toHaveAttribute('data-hovered', 'true');
+    await expect
+      .poll(async () => {
+        const mapBox = await map.boundingBox();
+        const rowBox = await row.boundingBox();
+        return mapBox !== null && rowBox !== null && rowBox.y >= mapBox.y + mapBox.height;
+      })
+      .toBe(true);
+  });
+
+  test('on a phone the rooms keep their place after a visit to the map', async ({ crew }) => {
+    const ruth = await crew.person('Ruth', { viewport: { width: 390, height: 844 } });
+    const table = await ruth.client.createTable({ name: 'Phone place' });
+    await ruth.page.goto(`/tables/${table.id}`);
+    const { step, dungeon } = await rollMedium(ruth.page);
+    const list = step.getByRole('list', { name: 'Level 1' });
+    const scrolled = await scrollTopOf(list, 100_000);
+    expect(scrolled).toBeGreaterThan(0);
+    const last = dungeon.stocking.levels[0]?.rooms.at(-1)?.name ?? '';
+    await list.getByRole('button', { name: last, exact: true }).click();
+    await expect(step.getByRole('tab', { name: 'Map' })).toHaveAttribute('aria-selected', 'true');
+    await step.getByRole('tab', { name: 'Rooms' }).click();
+    await expect.poll(() => scrollTopOf(step.getByRole('list', { name: 'Level 1' }))).toBe(scrolled);
   });
 });
