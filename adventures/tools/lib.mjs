@@ -103,12 +103,14 @@ export function trap({ kind, trigger, affects = 'triggerer', ...effect }) {
 
 export const save = (category, on_save = 'negates', modifier = 0) => ({ category, modifier, on_save });
 
+// `lines` lists [template id, count, extra fields]. The optional third item adds fields to the line, such as
+// `{ leader_line: 1 }`, the index of the line that leads this one.
 export function monsters(lines, options = {}) {
   return {
-    monsters: lines.map(([template_id, count]) =>
+    monsters: lines.map(([template_id, count, extra = {}]) =>
       typeof count === 'number'
-        ? { template_id, count_dice: null, count_fixed: count }
-        : { template_id, count_dice: count, count_fixed: null },
+        ? { template_id, count_dice: null, count_fixed: count, ...extra }
+        : { template_id, count_dice: count, count_fixed: null, ...extra },
     ),
     alignment: null,
     aware: false,
