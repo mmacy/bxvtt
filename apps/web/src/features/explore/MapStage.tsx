@@ -45,6 +45,7 @@ import {
 } from '@/map';
 import { Button, Icon, IconButton, cx, useMediaQuery, type MenuEntry } from '@/ui';
 import { lightEntries } from './actions';
+import { useShownClock } from '../table/clock';
 import { Darkness } from './Darkness';
 import { mapMenuEntries } from './contextMenu';
 import { messageDuration, useMapFeedback } from './feedback';
@@ -202,11 +203,17 @@ export function MapStage() {
   const partyShown = map?.party != null;
   // Daylight on the level shown: no darkness outside the party's light and no light ring (the engine states the
   // level's light and the hour, not whether the party is lit). A referee's keyed map draws as it always does.
+  // During a battle's playback, day or night is the moment the board shows, so the map never runs ahead of it.
+  const shownDaytime = useShownClock()?.daytime;
   const daylit =
     view !== null &&
     map !== null &&
     map.layer === 'player' &&
-    isDaylit(viewLevelLight(view, map.dungeonId, map.levelNumber), view.daytime, view.effects);
+    isDaylit(
+      viewLevelLight(view, map.dungeonId, map.levelNumber),
+      shownDaytime ?? view.daytime,
+      view.effects,
+    );
   const partyDaylit = usePartyDaylit();
   const offLevel = partyLevel !== null && viewedKey !== null && viewedKey !== partyLevel.key;
   const annotations = useMapAnnotations(levelRef);
