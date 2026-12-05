@@ -214,7 +214,8 @@ export function MapStage() {
       shownDaytime ?? view.daytime,
       view.effects,
     );
-  const partyDaylit = usePartyDaylit();
+  // The light chip follows the moment a battle's playback shows, as the darkness and the top bar do.
+  const partyDaylit = usePartyDaylit(shownDaytime);
   const offLevel = partyLevel !== null && viewedKey !== null && viewedKey !== partyLevel.key;
   const annotations = useMapAnnotations(levelRef);
   const pinLabels = useMemo(
@@ -508,7 +509,10 @@ export function MapStage() {
   const lightMark = (option: LevelOption) =>
     view === null
       ? null
-      : levelLightMark(viewLevelLight(view, option.dungeonId, option.levelNumber), view.daytime);
+      : levelLightMark(
+          viewLevelLight(view, option.dungeonId, option.levelNumber),
+          shownDaytime ?? view.daytime,
+        );
   const lightMenu = actions ? lightEntries(actions) : [];
   // The words come from the app layer, so the map's chip and the party panel say the same thing.
   const partyLightNow = usePartyLight();

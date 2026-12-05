@@ -223,8 +223,13 @@ describe('the darkness at dusk and dawn', () => {
       store.setState({ game: at(18).game });
     });
     expect(darkness(container)).toBeNull();
+    // The light chip and the level's sun wait for the playback too.
+    expect(screen.queryByRole('button', { name: /^Light:/ })).toBeNull();
+    expect(screen.getByRole('img', { name: 'Open sky, day' })).toBeInTheDocument();
     // The playback reaches the end of the round.
     act(() => useCombatStage.getState().setMoment({ round: 1, clockRounds: 360 }));
     expect(darkness(container)).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Light: The party has no light.' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Open sky, night' })).toBeInTheDocument();
   });
 });
