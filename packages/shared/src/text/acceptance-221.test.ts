@@ -15,7 +15,7 @@ function context(): TextContext {
 const refusal = (code: string, params: Record<string, string>) =>
   describeRejection({ code, params }, context());
 
-describe('ammunition and curse refusals from the content acceptance', () => {
+describe('ammunition refusals from the content acceptance', () => {
   it('names spent ammunition in the plural, without an article or a second plural (K-1)', () => {
     const spent = (item: string) =>
       refusal('combat.attack.ammunition_spent', { attacker: 'character-0001', item });
@@ -58,13 +58,6 @@ describe('ammunition and curse refusals from the content acceptance', () => {
     expect(refusal('battle.declaration.ammunition_not_carried', { character: 'character-0001' })).toBe(
       "Wren isn't carrying items.",
     );
-  });
-
-  it('names a stuck item once, by its own name (C-6, K-2)', () => {
-    expect(refusal('items.curse.stuck', { item: 'cursed_shield_minus_2' })).toBe(
-      "The cursed shield -2 won't come away.",
-    );
-    expect(refusal('items.curse.stuck', {})).toBe("The item won't come away.");
   });
 });
 

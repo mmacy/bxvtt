@@ -424,7 +424,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'items.coins.insufficient': "{character|member} doesn't have enough {coin|coin}.",
   'items.coins.insufficient_value':
     '{character|possessive} coins are worth less than {value_cp|count:copper piece}.',
-  'items.curse.stuck': "The {item|itemnoun} won't come away.",
+  'items.curse.stuck': "{item|itemcap} is cursed and won't come away.",
   'items.device.inert': '{item|itemcap} has no charges left.',
   'items.equip.armour_forbidden': "{class|classcap} can't wear armour.",
   'items.equip.armour_not_allowed': "{class|classcap} can't wear {item|item}.",

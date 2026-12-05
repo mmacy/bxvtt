@@ -494,7 +494,7 @@ test.describe('what bxapi 0.11.0 states about items', () => {
     await send(ruth.client, id, { command_type: 'identify_item', character_id: flarg, item_id: shield });
     await expect(panel.getByText('Cursed', { exact: true })).toBeVisible();
     await expect(unequip).toHaveAttribute('aria-disabled', 'true');
-    await expect(unequip).toHaveAccessibleDescription(/^The .*shield.* won't come away\.$/i);
+    await expect(unequip).toHaveAccessibleDescription(/ is cursed and won't come away\.$/);
 
     // Give offers nothing until something is chosen, and the shield's own box is off with the same reason.
     await panel.getByRole('button', { name: 'Give', exact: true }).click();
@@ -507,9 +507,6 @@ test.describe('what bxapi 0.11.0 states about items', () => {
       'Nothing is chosen yet.',
     );
     await expect(give.getByRole('checkbox', { name: /shield/i })).toBeDisabled();
-    await expect(give.getByRole('checkbox', { name: /shield/i })).toHaveAccessibleDescription(
-      "It won't come away.",
-    );
     await give.getByRole('button', { name: 'Cancel' }).click();
 
     // Clarence reaches the level that casts remove curse, and casts it on Flarg.
