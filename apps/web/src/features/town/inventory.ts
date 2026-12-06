@@ -150,11 +150,6 @@ export function readInventory(member: MemberView): MemberInventory {
   return { purse: readPurse(member), items, valuables };
 }
 
-/** The gold pieces in a purse, which is what a displayed price is compared with for a hint. */
-export function goldIn(purse: Purse): number {
-  return purse.gp;
-}
-
 /** Whether a purse holds no coins at all. */
 export function isEmptyPurse(purse: Purse): boolean {
   return purse.pp + purse.gp + purse.ep + purse.sp + purse.cp === 0;
