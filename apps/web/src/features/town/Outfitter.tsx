@@ -1,5 +1,5 @@
 /** The outfitter: a catalog, item details, and a cart per party member, for buying a whole party's gear quickly. */
-import { count, formatGold } from '@bxvtt/shared/text';
+import { count, formatCoins } from '@bxvtt/shared/text';
 import { useMemo, useRef, useState } from 'react';
 import { Badge, Banner, Button, EmptyState, Icon, Panel } from '@/ui';
 import { CartPanel, PurchaseCard } from './Cart';
@@ -10,7 +10,7 @@ import { useShoppers } from './hooks';
 import { usePlayerView } from '@/app';
 import { ChecklistPanel } from './Glance';
 import { ItemDetails } from './ItemDetails';
-import { readInventory } from './inventory';
+import { readInventory, readPurse } from './inventory';
 import { memberStatus } from './members';
 import { MemberChooser, PlaceHeader } from './parts';
 import { placeName } from './services';
@@ -69,13 +69,10 @@ export function Outfitter() {
           members={shoppers}
           value={buyer.id}
           onChange={setBuyerId}
-          meta={(member) => {
-            const gold = readGold(member);
-            return gold;
-          }}
+          meta={purseText}
           description={(member) => {
             const n = cartCount(carts[member.id] ?? {});
-            return `${readGold(member)}${n > 0 ? `, ${n} in cart` : ''}`;
+            return `${purseText(member)}${n > 0 ? `, ${n} in cart` : ''}`;
           }}
           badge={(member) => {
             const n = cartCount(carts[member.id] ?? {});
@@ -193,7 +190,7 @@ export function Outfitter() {
   );
 }
 
-function readGold(member: Parameters<typeof readInventory>[0]): string {
-  const purse = readInventory(member).purse;
-  return formatGold(purse.gp);
+/** Every coin in a member's purse, such as `22 pp, 5 gp`, because bxapi pays a price from any of them. */
+function purseText(member: Parameters<typeof readPurse>[0]): string {
+  return formatCoins(readPurse(member));
 }

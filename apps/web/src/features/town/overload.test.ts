@@ -115,10 +115,16 @@ describe('the warning before a sale', () => {
     expect(membersOverloadedBySale(party(49), both, new Set(['ring']))).toEqual(['Flarg']);
   });
 
-  it('never names a member who is already over the limit', () => {
-    expect(membersOverloadedBySale(party(1700, {}), holdings([valuable('ring', 2000, 10)]), null)).toEqual(
-      [],
-    );
+  it("never names a member who already can't move", () => {
+    const stuck = [member('Flarg', { carried_coins: 1700 }, 0)];
+    expect(membersOverloadedBySale(stuck, holdings([valuable('ring', 2000, 10)]), null)).toEqual([]);
+  });
+
+  it('reads the room the view states, which counts an identified bag of holding', () => {
+    // A bag of holding lets Flarg carry the full 1,600 coins and still take 500 more.
+    const bag = party(1600, { treasure_room_coins: 500 });
+    expect(membersOverloadedBySale(bag, holdings([valuable('ring', 510, 10)]), null)).toEqual([]);
+    expect(membersOverloadedBySale(bag, holdings([valuable('ring', 511, 10)]), null)).toEqual(['Flarg']);
   });
 
   it('never names a member who is dead', () => {
@@ -151,8 +157,14 @@ describe('granting coins', () => {
     expect(grantOverloads(flarg, { gp: 100, sp: 1 })).toBe(true);
   });
 
-  it('is silent for a member who is over already, or under no encumbrance', () => {
-    expect(grantOverloads(member('Flarg', { carried_coins: 1700 }), { gp: 1 })).toBe(false);
+  it("is silent for a member who already can't move, or under no encumbrance", () => {
+    expect(grantOverloads(member('Flarg', { carried_coins: 1700 }, 0), { gp: 1 })).toBe(false);
     expect(grantOverloads(member('Flarg', null), { gp: 5000 })).toBe(false);
+  });
+
+  it('reads the room the view states, which counts an identified bag of holding', () => {
+    const flarg = member('Flarg', { carried_coins: 1600, treasure_room_coins: 300 });
+    expect(grantOverloads(flarg, { gp: 300 })).toBe(false);
+    expect(grantOverloads(flarg, { gp: 300, cp: 1 })).toBe(true);
   });
 });

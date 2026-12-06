@@ -25,6 +25,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - **The outfitter's cart no longer warns about a purse that can pay (`@bxvtt/web`):** The cart compared its total with the buyer's gold pieces alone, so a buyer with 22 pp and no gold saw "This total exceeds Mizzuh's 0 gp in gold pieces" over a 15 gp purchase that bxapi accepts. The cart no longer shows that warning. When a purse can't cover a purchase, the cart shows bxapi's refusal.
+- **The outfitter shows every coin a shopper carries (`@bxvtt/web`):** The **Shopping for** list showed each member's gold pieces alone, so a member with 22 pp and no gold read "0 gp". The list now shows the whole purse, such as "22 pp", because bxapi pays a price from any coin.
+- **The sale and coin grant warnings count a bag of holding (`@bxvtt/web`):** The treasure buyers' warning "could carry too much to move after this sale" and the referee's coin grant warning compared the load with the maximum load, so a member with an identified bag of holding got a warning over a sale or a grant that leaves them able to move. Both warnings now read `treasure_room_coins`, the treasure that bxapi says the member can still take and move.
+- **The readiness checklist leaves out a dead member's pack (`@bxvtt/web`):** The town checklist counted torches, a tinder box, rations, and rope that only a dead member carried, so it read "Brenna carries rations." while the top bar showed **No food**. The checklist now counts what living members carry, as the supply badges do.
+- **Firing a trigger by hand picks the carrier the game would pick (`@bxvtt/web`):** For a removal written for `@carrier`, the referee panel picked the first sheet that held any of the item, dead or alive, in any order. bxapi then refused a removal of two vials from a member who carried one. The panel now picks the first living member in marching order who carries the quantity the removal names, and a quest reward starts with that member chosen.
 
 ## [0.11.0] - 2026-12-04
 

@@ -1,13 +1,15 @@
+import type { MemberView } from '@bxvtt/shared/bxapi';
+import { emptyContext } from '@bxvtt/shared/text';
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import toll from '../../../../../../adventures/the-toll-bridge.json';
 import bell from '../../../../../../adventures/the-drowned-bell.json';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
-import { asAdventure, findArea, findLevel, type Adventure } from '../model/adventure';
+import { asAdventure, findArea, findLevel, type Adventure, type CharacterSheet } from '../model/adventure';
 import { RefereePanel } from '../RefereePanel';
 import { commandResult, refereeApi } from '../testing/helpers';
-import { keyedSpawns, triggerCommands } from './FollowUps';
+import { forMembers, keyedSpawns, triggerCommands } from './FollowUps';
 import { groupRows } from './HereNow';
 
 const tollAdventure = asAdventure(toll.payload as unknown as Record<string, unknown>) as Adventure;
@@ -48,6 +50,45 @@ describe('follow-ups for a placed party', () => {
     });
     expect(commands.map((c) => c.command_type)).toEqual(['add_journal_entry', 'mark_trigger_fired']);
     expect(commands[1]).toMatchObject({ trigger_id: 'drain_folk_talk' });
+  });
+});
+
+describe('a removal from whoever carries the item', () => {
+  const member = (id: string, dead = false) =>
+    ({ id, name: id, current_hp: dead ? 0 : 6, conditions: dead ? ['dead'] : [] }) as unknown as MemberView;
+  const sheet = (id: string, quantity: number) =>
+    ({
+      id,
+      inventory: {
+        items: [{ instance_type: 'item', template: { id: 'holy_water', name: 'Holy water' }, quantity }],
+        wielded: [],
+        rings: [],
+        worn_armour: null,
+        shield: null,
+        valuables: [],
+      },
+    }) as unknown as CharacterSheet;
+  // Alys is dead, Bram carries one vial, and Cora carries two. The sheets come in another order than the party.
+  const party = [member('alys', true), member('bram'), member('cora')];
+  const sheets = [sheet('cora', 2), sheet('alys', 5), sheet('bram', 1)];
+  const removal = (quantity?: number) => ({
+    command_type: 'remove_item',
+    character_id: '@carrier',
+    item_id: 'holy_water',
+    ...(quantity === undefined ? {} : { quantity }),
+  });
+
+  it('names the first living member in marching order who carries the quantity', () => {
+    expect(forMembers(removal(), party, sheets, emptyContext())).toEqual([
+      { ...removal(), character_id: 'bram' },
+    ]);
+    expect(forMembers(removal(2), party, sheets, emptyContext())).toEqual([
+      { ...removal(2), character_id: 'cora' },
+    ]);
+  });
+
+  it('sends nothing when no living member carries enough', () => {
+    expect(forMembers(removal(3), party, sheets, emptyContext())).toEqual([]);
   });
 });
 

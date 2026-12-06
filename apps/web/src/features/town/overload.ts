@@ -3,9 +3,9 @@
  * before a sale that would leave a member unable to move.
  *
  * Every number comes from a view field. A member is overloaded when the engine gives them a movement rate of 0,
- * which `exploration_rate` documents as meaning exactly that for a living member. The one piece of arithmetic is
- * the sale's: the engine's guide for the views states that a sale moves `carried_coins` by `value_gp` minus
- * `weight_coins` for each valuable it sells. A view from a game stored before osrlib 2.15.0 has no
+ * which `exploration_rate` documents as meaning exactly that for a living member. The warnings compare what a sale
+ * or a grant adds with `EncumbranceView.treasure_room_coins`, the treasure the member can still take and move,
+ * which counts an identified bag of holding. A view from a game stored before osrlib 2.15.0 has no
  * `encumbrance`, and then every reader here gives `null` or nothing.
  */
 import type { MemberView } from '@bxvtt/shared/bxapi';
@@ -83,6 +83,20 @@ export function currentBandIndex(bands: readonly LoadBand[], carried: number): n
   return index === -1 ? null : index;
 }
 
+/**
+ * How many more coins of treasure a member can take and still move, or `null` when the view states no limit. It
+ * reads `treasure_room_coins`, which leaves out the coins an identified bag of holding carries for free. A view
+ * from osrlib 2.16.0 or before has no such field, and then the room is `max_load_coins` minus `carried_coins`.
+ *
+ * @param member - A member of `PlayerView.party`.
+ */
+export function treasureRoom(member: MemberView): number | null {
+  const load = readLoad(member);
+  if (load === null) return null;
+  const room = member.encumbrance?.treasure_room_coins;
+  return typeof room === 'number' ? room : load.max - load.carried;
+}
+
 /** One member's valuables, for the sale warning. */
 export interface Holding {
   id: string;
@@ -92,11 +106,12 @@ export interface Holding {
 /**
  * The living members who can move now and could not after selling these valuables.
  *
- * For each member with a valuable in the set, `after = carried_coins + sum(value_gp - weight_coins)` over their
- * valuables in the set. The member is named when the view states `max_load_coins`, `carried_coins` is at most that
- * limit, and `after` is above it. A member whose valuable lacks `value_gp` or `weight_coins`, a member under no
- * encumbrance, and a member already over the limit are never named. With a bag of holding the figure is an upper
- * bound, so the warning can be a false alarm and never misses an overload.
+ * A sale adds `value_gp` coins of treasure and takes away the valuable's `weight_coins`, so for each member with a
+ * valuable in the set, the change is `sum(value_gp - weight_coins)` over their valuables in the set. The member is
+ * named when they can move now and the change is more than their [`treasureRoom`][treasureRoom]. A member whose
+ * valuable lacks `value_gp` or `weight_coins`, a member under no encumbrance, and a member who already can't move
+ * are never named. Until the session identifies a bag of holding, the room leaves the bag out, so the warning can
+ * then be a false alarm, and it never misses an overload.
  *
  * @param party - The party in marching order.
  * @param holdings - Each member's valuables.
@@ -110,32 +125,32 @@ export function membersOverloadedBySale(
 ): string[] {
   const names: string[] = [];
   for (const member of party) {
-    if (member.conditions.includes('dead')) continue;
-    const load = readLoad(member);
-    if (load === null || load.carried > load.max) continue;
+    if (member.conditions.includes('dead') || isOverloaded(member)) continue;
+    const room = treasureRoom(member);
+    if (room === null) continue;
     const sold = (holdings.find((holding) => holding.id === member.id)?.valuables ?? []).filter(
       (valuable) => selected === null || selected.has(valuable.instanceId),
     );
     if (sold.length === 0) continue;
     if (sold.some((valuable) => !valuable.valueStated || valuable.weightCoins === null)) continue;
     const change = sold.reduce((sum, valuable) => sum + valuable.valueGp - (valuable.weightCoins ?? 0), 0);
-    if (load.carried + change > load.max) names.push(member.name);
+    if (change > room) names.push(member.name);
   }
   return names;
 }
 
 /**
  * Whether granting coins to a member could leave them unable to move: they can move now, the view states a limit,
- * and the coins they carry plus the coins granted come to more than it. Each coin weighs 1, whatever its metal,
- * so a grant adds exactly the number of coins named.
+ * and the coins granted come to more than their [`treasureRoom`][treasureRoom]. Each coin weighs 1, whatever its
+ * metal, so a grant adds exactly the number of coins named.
  *
  * @param member - The receiver.
  * @param coins - The coins to grant, by metal.
  */
 export function grantOverloads(member: MemberView, coins: Readonly<Record<string, number>>): boolean {
-  if (member.conditions.includes('dead')) return false;
-  const load = readLoad(member);
-  if (load === null || load.carried > load.max) return false;
+  if (member.conditions.includes('dead') || isOverloaded(member)) return false;
+  const room = treasureRoom(member);
+  if (room === null) return false;
   const given = Object.values(coins).reduce((sum, amount) => sum + (Number.isFinite(amount) ? amount : 0), 0);
-  return load.carried + given > load.max;
+  return given > room;
 }

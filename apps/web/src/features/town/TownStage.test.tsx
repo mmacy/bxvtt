@@ -9,6 +9,7 @@ import { resetDungeonCache } from './hooks';
 import {
   accepted,
   gameEntry,
+  givePurse,
   giveValuables,
   makeCaster,
   partyWithPackItem,
@@ -173,6 +174,17 @@ describe('leaving town', () => {
 });
 
 describe('the outfitter', () => {
+  it('shows every coin a shopper carries, because a price can be paid from any of them', async () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    for (const member of snapshot.game?.view.party ?? []) givePurse(snapshot, member.name, { pp: 22 });
+    const { user } = setup(snapshot);
+    await user.click(screen.getByRole('tab', { name: 'Outfitter' }));
+    const shopping = await screen.findByRole('group', { name: 'Shopping for' });
+    const [first] = within(shopping).getAllByRole('button');
+    expect(first).toHaveTextContent('22 pp');
+    expect(first).not.toHaveTextContent('0 gp');
+  });
+
   it('buys several lots in one command and offers to equip a weapon', async () => {
     const { api, user, store } = setup();
     const game = store.getState().game;
