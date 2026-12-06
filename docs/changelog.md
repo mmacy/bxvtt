@@ -12,6 +12,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Delete buttons for tables and characters (`@bxvtt/web`):** The home page shows a delete button on each table you referee, and a new **Your characters** list with a delete button on each character. The lobby shows a delete button on each card under **Your other characters**. Before this change, a referee could delete a table only from the table menu, and a player could delete a character only from the character sheet. The **Delete table?** and **Delete {name}?** confirmations have new descriptions.
+
+### Changed
+
+- **The back-stab optional rule is called Strict back-stab (`@bxvtt/web`):** The switch was labeled **Back-stab from hiding**, which read as if turning it off stopped thieves from back-stabbing from hiding. Its description now reads "Back-stabbing from hiding requires both hide in shadows and move silently to succeed, rather than just one."
+- **The Big monsters optional rule is called Monsters bypassing immunity (`@bxvtt/web`):** The old label and description didn't say that the rule is about one monster attacking another. Its description now reads "Monsters with at least 5 hit dice or immunity to mundane weapons can harm other immune monsters."
+- **Inventory section names on the character sheet (`@bxvtt/web`):** **Load** is now **Encumbrance**, **Worn and wielded** is now **Equipped**, **Pack** is now **Gear**, and **Purse** is now **Treasure**. The give, take, and drop dialog uses **Equipped** too, and an empty **Gear** section reads "No gear."
+
+### Fixed
+
+- **The outfitter's cart no longer warns about a purse that can pay (`@bxvtt/web`):** The cart compared its total with the buyer's gold pieces alone, so a buyer with 22 pp and no gold saw "This total exceeds Mizzuh's 0 gp in gold pieces" over a 15 gp purchase that bxapi accepts. The cart no longer shows that warning. When a purse can't cover a purchase, the cart shows bxapi's refusal.
+- **The outfitter shows every coin a shopper carries (`@bxvtt/web`):** The **Shopping for** list showed each member's gold pieces alone, so a member with 22 pp and no gold read "0 gp". The list now shows the whole purse, such as "22 pp", because bxapi pays a price from any coin.
+- **The sale and coin grant warnings count a bag of holding (`@bxvtt/web`):** The treasure buyers' warning "could carry too much to move after this sale" and the referee's coin grant warning compared the load with the maximum load, so a member with an identified bag of holding got a warning over a sale or a grant that leaves them able to move. Both warnings now read `treasure_room_coins`, the treasure that bxapi says the member can still take and move.
+- **The readiness checklist leaves out a dead member's pack (`@bxvtt/web`):** The town checklist counted torches, a tinder box, rations, and rope that only a dead member carried, so it read "Brenna carries rations." while the top bar showed **No food**. The checklist now counts what living members carry, as the supply badges do.
+- **Firing a trigger by hand picks the carrier the game would pick (`@bxvtt/web`):** For a removal written for `@carrier`, the referee panel picked the first sheet that held any of the item, dead or alive, in any order. bxapi then refused a removal of two vials from a member who carried one. The panel now picks the first living member in marching order who carries the quantity the removal names, and a quest reward starts with that member chosen.
+
 ## [0.11.0] - 2026-12-04
 
 This release needs `bxapi` 0.11.0 or later, which is built on `osrlib` 2.21.0. Release 0.10.0 needed `bxapi` 0.10.0 on `osrlib` 2.18.0. This release adopts `osrlib` 2.19.0, 2.20.0, and 2.21.0 together, so no bxvtt release needs a `bxapi` built on 2.19.0 or 2.20.0. It was built and tested against `bxapi` 0.11.0 (tag `v0.11.0`, commit `ccd1cd4`). Update and restart `bxapi` before you start this version. With an older engine, the server refuses every game request, ability roll, and WebSocket snapshot with `503 bxapi_outdated`, and `GET /api/health` reports `bxapi.outdated`. `SCHEMA_VERSION` moves from `10` to `12`, and the server migrates a database forward when it starts. Version 11 adds `saves.start_hour`. Version 12 adds `adventures.source`, `adventures.unread`, and `adventures.stocking_json`, and `saves.started_on` and `saves.started_unread`. A database that this release has migrated can't open in an earlier release, so back up `.data/bxvtt.db` before you upgrade. Nine changes can break a client of the HTTP or WebSocket protocol or the `@bxvtt/shared/client` SDK, and the list after the upgrade note names each one.

@@ -45,6 +45,33 @@ export function keyedSpawns(encounter: KeyedEncounter): GameCommand[] {
 type Party = ReturnType<typeof useParty>;
 
 /**
+ * The member a `@carrier` removal names, as the interpreter picks one: the first living member in marching order
+ * who carries the removal's `quantity` of the item, counting the pack and what is equipped.
+ *
+ * @param command - The authored `remove_item`, with its `item_id` and its `quantity` (1 when unset).
+ * @param standing - The living members, in marching order.
+ * @param sheets - The referee state's full sheets, which list what each member carries.
+ * @param ctx - The text context, which `carriedItems` names items with.
+ * @returns The member's ID, or `null` when no living member carries enough.
+ */
+export function carrierOf(
+  command: Readonly<Record<string, unknown>>,
+  standing: Party,
+  sheets: readonly CharacterSheet[],
+  ctx: TextContext,
+): string | null {
+  const itemId = command.item_id;
+  const quantity = typeof command.quantity === 'number' ? command.quantity : 1;
+  const carrier = standing.find((member) =>
+    carriedItems(
+      sheets.find((sheet) => sheet.id === member.id),
+      ctx,
+    ).some((item) => item.id === itemId && item.quantity >= quantity),
+  );
+  return carrier?.id ?? null;
+}
+
+/**
  * An adventure command with a party selector (`@party`, `@first`, `@carrier`) made into commands for members.
  * A selector names who the interpreter would choose; the referee's panel chooses the same members.
  */
@@ -59,9 +86,8 @@ export function forMembers(
   if (selector === '@party') return standing.map((m) => ({ ...command, character_id: m.id }));
   if (selector === '@first') return standing[0] ? [{ ...command, character_id: standing[0].id }] : [];
   if (selector === '@carrier') {
-    const itemId = command.item_id;
-    const carrier = sheets.find((sheet) => carriedItems(sheet, ctx).some((item) => item.id === itemId));
-    return carrier?.id ? [{ ...command, character_id: carrier.id }] : [];
+    const carrier = carrierOf(command, standing, sheets, ctx);
+    return carrier !== null ? [{ ...command, character_id: carrier }] : [];
   }
   return [command];
 }

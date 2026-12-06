@@ -25,9 +25,14 @@ export interface Suggestion {
 const LIGHT_IDS = ['torch', 'lantern'] as const;
 const RATION_IDS = ['rations_standard', 'rations_iron'] as const;
 
+/**
+ * The living members who carry one of the items. A dead member's pack is of use only after someone takes from it,
+ * so it doesn't count, as `PlayerView.supplies` doesn't count it either.
+ */
 function carriers(party: readonly MemberView[], ids: readonly string[]): string[] {
   return party
     .filter((member) => {
+      if (member.conditions.includes('dead')) return false;
       const inventory = readInventory(member);
       return ids.some((id) => countCarried(inventory, id) > 0);
     })

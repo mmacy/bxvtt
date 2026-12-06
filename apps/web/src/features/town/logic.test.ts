@@ -111,6 +111,29 @@ describe('the checklist wording', () => {
     );
   });
 
+  it('leaves out what a dead member carries', () => {
+    const party = packWith(base, ['Brenna', 'Wren'], kit);
+    const dead = (name: string) => {
+      const member = party.find((candidate) => candidate.name === name);
+      if (!member) throw new Error('The fixture party changed.');
+      member.conditions = ['dead'];
+    };
+    dead('Brenna');
+    expect(details(party)).toEqual([
+      'Wren carries torches or a lantern.',
+      'Wren carries a tinder box.',
+      'Wren carries rations.',
+      'Wren carries rope.',
+    ]);
+    dead('Wren');
+    expect(gaps(readinessChecklist(party)).map((line) => line.key)).toEqual([
+      'light',
+      'tinder',
+      'rations',
+      'rope',
+    ]);
+  });
+
   it('reads as a suggestion when nobody carries the item', () => {
     expect(details(packWith(base, [], kit))).toEqual([
       'Bring torches or a lantern to see underground.',

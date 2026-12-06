@@ -225,9 +225,9 @@ export const RULES_FOR_PLAY: Array<BooleanPlayRule | SelectPlayRule> = [
   {
     kind: 'boolean',
     key: 'hd5_counts_as_magical',
-    label: 'Big monsters',
+    label: 'Monsters bypassing immunity',
     description:
-      'Monsters with 5 hit dice or more can hurt creatures that only silver or magic weapons harm.',
+      'Monsters with at least 5 hit dice or immunity to mundane weapons can harm other immune monsters.',
   },
   {
     kind: 'boolean',
@@ -264,9 +264,9 @@ export const RULES_FOR_PLAY: Array<BooleanPlayRule | SelectPlayRule> = [
   {
     kind: 'boolean',
     key: 'back_stab_needs_both_skills',
-    label: 'Back-stab from hiding',
+    label: 'Strict back-stab',
     description:
-      "A hiding thief's back-stab needs both the hide in shadows and the move silently roll to succeed, instead of either one.",
+      'Back-stabbing from hiding requires both hide in shadows and move silently to succeed, rather than just one.',
   },
 ];
 

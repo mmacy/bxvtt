@@ -365,7 +365,7 @@ test.describe('the character sheet', () => {
     await taker.click();
     await expect(ruth.page.getByRole('option')).toHaveText(['Clarence', 'Mazpar']);
     await ruth.page.keyboard.press('Escape');
-    await expect(dialog.getByText('Worn and wielded')).toBeVisible();
+    await expect(dialog.getByText('Equipped')).toBeVisible();
     await screenshot(ruth.page, 'take-dialog');
     // The item's visible name labels the checkbox, so a click on the name toggles it.
     const sword = dialog.getByRole('checkbox', { name: /^Sword/ });

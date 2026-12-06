@@ -6,7 +6,7 @@ import { usePartyMember, useSendCommand, useTextContext } from '@/app';
 import { Badge, Banner, Button, CoinPurse, IconButton } from '@/ui';
 import { cartLines, cartTotal } from './cartLines';
 import { isEquippable, lotSentence, type ShopItem } from './equipment';
-import { goldIn, readInventory, readPurse } from './inventory';
+import { readInventory, readPurse } from './inventory';
 import type { PurchaseProblem, PurchaseReport } from './purchase';
 import styles from './Cart.module.css';
 
@@ -49,8 +49,6 @@ export function CartPanel({
   const ctx = useTextContext();
   const lines = cartLines(cart, items);
   const total = cartTotal(lines);
-  const gold = buyer ? goldIn(readPurse(buyer)) : 0;
-  const short = buyer !== null && total > gold;
   return (
     <div className={styles.cart}>
       <div className={styles.purse}>
@@ -62,11 +60,6 @@ export function CartPanel({
           <span>Total</span>
           <span className={styles.totalValue}>{formatGold(total)}</span>
         </div>
-      )}
-      {short && lines.length > 0 && buyer && (
-        <p className={styles.hint} role="status">
-          {`This total exceeds ${buyer.name}'s ${formatGold(gold)} in gold pieces. Other coins in ${buyer.name}'s purse can cover the rest.`}
-        </p>
       )}
       {problem !== null && (
         <Banner

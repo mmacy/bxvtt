@@ -156,7 +156,7 @@ test.describe('first run and lobby', () => {
     await ruth.page.getByRole('button', { name: 'Table menu' }).click();
     await ruth.page.getByRole('menuitem', { name: 'Delete table' }).click();
     const confirm = ruth.page.getByRole('alertdialog', { name: 'Delete table?' });
-    await expect(confirm).toContainText('This deletes Doomed table for everyone');
+    await expect(confirm).toContainText('This permanently deletes Doomed table for everyone');
     await confirm.getByRole('button', { name: 'Delete table' }).click();
 
     // Both land on the table list, which no longer has the table, and Sam learns who deleted it.

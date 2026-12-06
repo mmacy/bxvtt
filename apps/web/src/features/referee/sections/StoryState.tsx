@@ -80,7 +80,7 @@ import {
   type FlagUse,
   type StoryTarget,
 } from '../model/story';
-import { carriedItems, questStatusLabel } from '../pickers';
+import { questStatusLabel } from '../pickers';
 import { IdMark } from '../details';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import { knownFlagKeys } from '../schema/fields';
@@ -88,7 +88,7 @@ import { integerLimits, rangeSentence, useCommandSpecs } from '../schema/useFiel
 import { CommandForm } from '../schema/CommandForm';
 import { useCommandReason } from '../useCommandReason';
 import type { RefereeData } from '../useReferee';
-import { RunTriggerButton } from './FollowUps';
+import { RunTriggerButton, carrierOf } from './FollowUps';
 import { PlayersRead, RefereeText, RichText } from './RichText';
 import styles from './sections.module.css';
 
@@ -328,14 +328,10 @@ function RewardRow({
   const standing = party.filter((m) => m.current_hp > 0);
   const initial = useMemo(() => {
     if (selector === '@party') return EVERYONE;
-    if (selector === '@carrier' && typeof fields.item_id === 'string') {
-      const itemId = fields.item_id;
-      const carrier = sheets.find((sheet) => carriedItems(sheet, ctx).some((item) => item.id === itemId));
-      return carrier?.id ?? null;
-    }
+    if (selector === '@carrier') return carrierOf(fields, standing, sheets, ctx);
     if (selector === '@first') return standing[0]?.id ?? null;
     return selector;
-  }, [selector, fields.item_id, sheets, ctx, standing]);
+  }, [selector, fields, sheets, ctx, standing]);
   const [who, setWho] = useState<string | null>(null);
   const target = who ?? initial;
   const { runAll, busy, outcome, clear } = useRefereeCommand();

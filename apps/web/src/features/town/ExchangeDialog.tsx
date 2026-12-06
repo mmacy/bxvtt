@@ -176,7 +176,7 @@ export function exchangeBlock(member: MemberView, purse: Purse, inTown: boolean)
  * stays and says why it can't be used.
  *
  * @param member - The member whose coins change.
- * @param variant - `ghost` on the town's purse card, `secondary` beside the sheet's Purse title.
+ * @param variant - `ghost` on the town's purse card, `secondary` beside the sheet's Treasure title.
  * @param className - A class for the button, such as one that pushes it to the end of a row.
  */
 export function ExchangeButton({
