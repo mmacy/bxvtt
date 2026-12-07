@@ -253,6 +253,27 @@ export function OverlaysSection() {
                     onSelect: () => toast.success('Invite link copied'),
                   },
                   { type: 'checkbox', label: 'Referee lens', checked: lens, onCheckedChange: setLens },
+                  { type: 'separator' },
+                  { type: 'label', label: 'The Old Saltworks' },
+                  {
+                    type: 'checkbox',
+                    label: 'The Brine Galleries (party)',
+                    secondary: 'Level 1',
+                    checked: true,
+                    onCheckedChange: () => {},
+                  },
+                  {
+                    type: 'checkbox',
+                    label: 'The Pan Halls',
+                    secondary: 'Level 2',
+                    checked: false,
+                    onCheckedChange: () => {},
+                    after: [
+                      { icon: 'sun', label: 'Daylight' },
+                      { icon: 'eye-off', label: 'Unvisited' },
+                    ],
+                  },
+                  { type: 'separator' },
                   {
                     type: 'submenu',
                     label: 'Map style',

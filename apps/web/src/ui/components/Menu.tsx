@@ -3,6 +3,7 @@ import { isValidElement, useId, type ComponentType, type ReactElement, type Reac
 import { Icon, type IconName } from '../icons/Icon';
 import { cx } from '../lib/cx';
 import { Kbd, ariaKeyShortcuts } from './Kbd';
+import { Tooltip } from './Popover';
 import styles from './Menu.module.css';
 
 export type MenuEntry =
@@ -29,8 +30,17 @@ export type MenuEntry =
       label: string;
       checked: boolean;
       onCheckedChange: (checked: boolean) => void;
-      /** An icon after the label that states something about the choice, with its accessible name. */
-      after?: { icon: IconName; label: string };
+      /**
+       * Muted text after the label, such as a level's number, "Level 2", beside its name. It is part of the item's
+       * accessible name, after a comma: "The Pan Halls, Level 2". The label truncates first.
+       */
+      secondary?: string;
+      /**
+       * One icon or several after the label (and after `secondary`) that state something about the choice. Each
+       * `label` is its icon's tooltip, and it joins the item's accessible name after a comma: "Catacombs, Level 2,
+       * Unvisited".
+       */
+      after?: MenuMark | readonly MenuMark[];
       disabled?: boolean;
       /** Why the item can't be changed, shown under its label while `disabled` is true. Its check mark stays. */
       disabledReason?: string | null;
@@ -59,6 +69,56 @@ export type MenuEntry =
       disabledReason?: string | null;
     };
 
+/** An icon after a menu item's label, with its accessible name, such as `{ icon: 'eye-off', label: 'Unvisited' }`. */
+export interface MenuMark {
+  icon: IconName;
+  label: string;
+}
+
+/** The marks of an entry as a list. */
+function marksOf(after: MenuMark | readonly MenuMark[] | undefined): readonly MenuMark[] {
+  if (after === undefined) return [];
+  return 'icon' in after ? [after] : after;
+}
+
+/**
+ * The accessible name of an item with secondary text or marks: the label, the secondary text, and each mark's name,
+ * joined by commas, such as "Catacombs, Level 2, Unvisited". `undefined` for an item with neither, whose content
+ * names it. The name is set whole, because the browser's name from the content puts a space at each flex item's
+ * edge, which a hidden comma can't place right ("Catacombs , Level 2").
+ */
+function itemName(
+  label: string,
+  secondary: string | undefined,
+  marks: readonly MenuMark[],
+): string | undefined {
+  const parts = [secondary ?? '', ...marks.map((mark) => mark.label)].filter((part) => part !== '');
+  return parts.length === 0 ? undefined : [label, ...parts].join(', ');
+}
+
+/** The secondary text and the marks after an item's label. */
+function ItemExtras({ secondary, marks }: { secondary: string | undefined; marks: readonly MenuMark[] }) {
+  return (
+    <>
+      {secondary !== undefined && secondary !== '' && <span className={styles.secondary}>{secondary}</span>}
+      {marks.map((mark) => (
+        <ItemMark key={`${mark.icon}-${mark.label}`} mark={mark} />
+      ))}
+    </>
+  );
+}
+
+/** A mark after an item's label: its icon, named, with its name as its tooltip. */
+function ItemMark({ mark }: { mark: MenuMark }) {
+  return (
+    <Tooltip content={mark.label} describe={false}>
+      <span className={styles.mark}>
+        <Icon name={mark.icon} size={14} label={mark.label} />
+      </span>
+    </Tooltip>
+  );
+}
+
 interface ChildProps {
   className?: string;
   children?: ReactNode;
@@ -79,7 +139,12 @@ interface MenuParts {
     }
   >;
   CheckboxItem: ComponentType<
-    ChildProps & { checked?: boolean; onCheckedChange?: (checked: boolean) => void; disabled?: boolean }
+    ChildProps & {
+      checked?: boolean;
+      onCheckedChange?: (checked: boolean) => void;
+      disabled?: boolean;
+      'aria-label'?: string;
+    }
   >;
   RadioGroup: ComponentType<ChildProps & { value?: string }>;
   RadioItem: ComponentType<
@@ -105,6 +170,8 @@ function UnavailableItem({
   reason,
   danger,
   checked,
+  secondary,
+  marks = [],
 }: {
   parts: MenuParts;
   label: string;
@@ -113,6 +180,10 @@ function UnavailableItem({
   danger?: boolean;
   /** For a checkbox item, whether it is checked, so it keeps its role and state. */
   checked?: boolean;
+  /** For a checkbox item, its muted text after the label. */
+  secondary?: string;
+  /** For a checkbox item, its marks after the label. */
+  marks?: readonly MenuMark[];
 }) {
   const reasonId = useId();
   return (
@@ -122,6 +193,7 @@ function UnavailableItem({
       aria-disabled={true}
       data-disabled=""
       aria-describedby={reasonId}
+      aria-label={itemName(label, secondary, marks)}
       // Choosing it keeps the menu open, so the reason stays in view.
       onSelect={(event) => event.preventDefault()}
     >
@@ -132,6 +204,7 @@ function UnavailableItem({
           {reason}
         </span>
       </span>
+      <ItemExtras secondary={secondary} marks={marks} />
     </parts.Item>
   );
 }
@@ -180,6 +253,8 @@ function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
           icon={entry.checked ? 'check' : undefined}
           checked={entry.checked}
           reason={entry.disabledReason}
+          secondary={entry.secondary}
+          marks={marksOf(entry.after)}
         />
       );
     }
@@ -209,7 +284,8 @@ function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
             <span className={styles.itemLabel}>{entry.label}</span>
           </parts.RadioItem>
         );
-      case 'checkbox':
+      case 'checkbox': {
+        const marks = marksOf(entry.after);
         return (
           <parts.CheckboxItem
             key={key}
@@ -217,6 +293,7 @@ function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
             checked={entry.checked}
             onCheckedChange={entry.onCheckedChange}
             disabled={entry.disabled}
+            aria-label={itemName(entry.label, entry.secondary, marks)}
           >
             <span className={styles.iconSlot}>
               <parts.ItemIndicator>
@@ -224,9 +301,10 @@ function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
               </parts.ItemIndicator>
             </span>
             <span className={styles.itemLabel}>{entry.label}</span>
-            {entry.after && <Icon name={entry.after.icon} size={14} label={entry.after.label} />}
+            <ItemExtras secondary={entry.secondary} marks={marks} />
           </parts.CheckboxItem>
         );
+      }
       case 'submenu':
         return (
           <parts.Sub key={key}>

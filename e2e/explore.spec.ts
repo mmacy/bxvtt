@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AdventureDocument } from '@bxvtt/shared/protocol';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { REPO_ROOT, SCREENS_DIR } from './support/env';
 import type { Actor } from './support/fixtures';
 import { combatTable, encounterPanel, stepParty, walkIntoGuardroom } from './support/combat';
@@ -20,6 +20,7 @@ import {
   explorationParty,
   lightStatus,
   lightTorch,
+  mapAnnouncement,
   mapOptions,
   menuEntries,
   notifications,
@@ -27,6 +28,7 @@ import {
   partyActions,
   pickFromMenu,
   scenePanel,
+  showKeyboardCursor,
   squarePoint,
   type DungeonTable,
 } from './support/map';
@@ -103,6 +105,43 @@ function bellWithSecrets(): AdventureDocument {
   });
   trapdoor.hidden = true;
   trapdoor.position = [13, 21];
+  return document as unknown as AdventureDocument;
+}
+
+/** A long level name, which the map's toolbar has to cut off at 1440 px when the dungeon's name follows it. */
+const NIGHT_CELLARS = 'The Night Cellars under the Chapter House of Saint Corvane';
+
+/** Expects an element's box to lie inside another's, such as a control inside the map's stage. */
+async function expectInside(inner: Locator, outer: Locator): Promise<void> {
+  const a = await inner.boundingBox();
+  const b = await outer.boundingBox();
+  if (a === null || b === null) throw new Error('An element is not on screen.');
+  expect(a.x).toBeGreaterThanOrEqual(b.x);
+  expect(a.y).toBeGreaterThanOrEqual(b.y);
+  expect(a.x + a.width).toBeLessThanOrEqual(b.x + b.width);
+  expect(a.y + a.height).toBeLessThanOrEqual(b.y + b.height);
+}
+
+/**
+ * The Drowned Bell with level names, and a copy of the priory as a second dungeon, the Gull Tower, whose levels
+ * have none. The priory's third level has a name that the party never learns in the test.
+ */
+function bellWithLevelNames(): AdventureDocument {
+  const document = JSON.parse(
+    readFileSync(resolve(REPO_ROOT, 'adventures/the-drowned-bell.json'), 'utf8'),
+  ) as {
+    payload: {
+      name: string;
+      dungeons: Array<{ id: string; name: string; levels: Array<{ number: number; name?: string }> }>;
+    };
+  };
+  document.payload.name = 'The Drowned Bell, with level names';
+  const priory = document.payload.dungeons[0];
+  if (!priory || priory.levels.length < 3) throw new Error('The Drowned Bell changed.');
+  const tower = { ...structuredClone(priory), id: 'gull_tower', name: 'The Gull Tower' };
+  const names = ['The Undercroft', NIGHT_CELLARS, 'Bell pit'];
+  priory.levels.forEach((level, index) => (level.name = names[index] ?? ''));
+  document.payload.dungeons.push(tower);
   return document as unknown as AdventureDocument;
 }
 
@@ -613,19 +652,109 @@ test.describe('exploration', () => {
     const levelButton = mapOptions(sam.page).getByRole('button', { name: /level 2$/i });
     await expect(levelButton).toBeVisible();
     await levelButton.hover();
-    await expect(sam.page.getByRole('tooltip')).toHaveText('Choose which dungeon level the map shows');
+    await expect(sam.page.getByRole('tooltip')).toHaveText('Choose which level the map shows');
     await sam.page.mouse.move(0, 0);
 
     // Looking at level 1 leaves the party where it is and offers a way back.
     await levelButton.click();
     await sam.page.getByRole('menuitemcheckbox', { name: 'Level 1' }).click();
-    await expect(sam.page.getByRole('status').filter({ hasText: /The party is on .*2/ })).toBeVisible();
+    await expect(sam.page.getByRole('status').filter({ hasText: 'The party is on level 2.' })).toBeVisible();
     await sam.page.getByRole('button', { name: 'Show party' }).click();
     await expect(sam.page.getByRole('status').filter({ hasText: /The party is on/ })).toHaveCount(0);
 
     // The referee's map follows the party to the new level too.
     await expect(mapOptions(ruth.page).getByRole('button', { name: /level 2$/i })).toBeVisible();
     await sam.page.screenshot({ path: `${SCREENS_DIR}/explore-level-2.png` });
+  });
+
+  test('the map names each level, groups the switcher by dungeon, and marks unvisited levels for the referee', async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const setup = await setupTable({
+      name: 'Named levels',
+      referee: ruth,
+      players: [sam],
+      party: explorationParty(sam, ruth),
+      start: false,
+    });
+    const listing = await ruth.client.uploadAdventure(setup.table.id, bellWithLevelNames());
+    await ruth.client.startGame(setup.table.id, { adventure_id: listing.id, seed: 1981 });
+    await enterDungeon(sam.client, setup.table.id, PRIORY);
+    await openTable(sam.page, setup.path);
+    await openTable(ruth.page, setup.path);
+    await expect(dungeonMap(sam.page)).toBeVisible();
+
+    // A party that knows one level of one dungeon sees the level's name on the chip, as written.
+    await expect(mapOptions(sam.page).getByText('The Undercroft', { exact: true })).toBeVisible();
+
+    // Down the night stair to the second level.
+    await placeParty(ruth.client, setup.table.id, { dungeon: PRIORY, level: 1, x: 3, y: 3, facing: 'east' });
+    await scenePanel(sam.page).getByRole('button', { name: 'Go down the stairs' }).click();
+    const levelButton = mapOptions(sam.page).getByRole('button', { name: NIGHT_CELLARS });
+    await expect(levelButton).toBeVisible();
+
+    // The menu groups the levels under the dungeon's name, with a named level's number after it.
+    await levelButton.click();
+    const menu = sam.page.getByRole('menu');
+    await expect(menu.getByText("The priory on Corvane's Holm", { exact: true })).toBeVisible();
+    await expect(menu.getByRole('menuitemcheckbox')).toHaveCount(2);
+    await expect(
+      menu.getByRole('menuitemcheckbox', { name: `${NIGHT_CELLARS} (party), Level 2`, exact: true }),
+    ).toBeVisible();
+    // A player never learns the name of a level the party hasn't reached, and sees no Unvisited mark.
+    await expect(menu.getByText('Bell pit')).toHaveCount(0);
+    await expect(menu.getByRole('img', { name: 'Unvisited' })).toHaveCount(0);
+    await menu.getByRole('menuitemcheckbox', { name: /^The Undercroft/ }).click();
+
+    // The banner names the party's level as written, with only a leading "The" lowered. A long name wraps inside
+    // the stage, and "Show party" stays on it.
+    const banner = sam.page.getByRole('status').filter({ hasText: /^The party is/ });
+    await expect(banner).toHaveText(
+      'The party is on another level, the Night Cellars under the Chapter House of Saint Corvane.Show party',
+    );
+    await expectInside(sam.page.getByRole('button', { name: 'Show party' }), dungeonMap(sam.page));
+    await sam.page.getByRole('button', { name: 'Show party' }).click();
+    await expect(banner).toHaveCount(0);
+
+    // The referee's lens lists every level of both dungeons, names the dungeon on the button, and marks the
+    // levels the party hasn't reached.
+    const refereeButton = mapOptions(ruth.page).getByRole('button', {
+      name: `${NIGHT_CELLARS} in the priory on Corvane's Holm`,
+    });
+    await expect(refereeButton).toBeVisible();
+    // At 1440 px the long label gives way: the toolbar's last control and the layer badge stay on the stage.
+    await expectInside(
+      mapOptions(ruth.page).getByRole('button', { name: /^Light: / }),
+      dungeonMap(ruth.page),
+    );
+    await expectInside(ruth.page.getByText('Referee map', { exact: true }), dungeonMap(ruth.page));
+    await refereeButton.click();
+    const refereeMenu = ruth.page.getByRole('menu');
+    await expect(refereeMenu.getByText('The Gull Tower', { exact: true })).toBeVisible();
+    await expect(refereeMenu.getByRole('menuitemcheckbox')).toHaveCount(6);
+    await expect(refereeMenu.getByRole('img', { name: 'Unvisited' })).toHaveCount(4);
+    await expect(
+      refereeMenu.getByRole('menuitemcheckbox', { name: 'Bell pit, Level 3, Unvisited', exact: true }),
+    ).toBeVisible();
+    await refereeMenu.getByRole('menuitemcheckbox', { name: /^Level 1/ }).click();
+    await expect(
+      mapOptions(ruth.page).getByRole('button', { name: 'Level 1 in the Gull Tower' }),
+    ).toBeVisible();
+    await expect(ruth.page.getByRole('status').filter({ hasText: /^The party is/ })).toHaveText(
+      "The party is in another dungeon, the priory on Corvane's Holm.Show party",
+    );
+
+    // Ruth hears Sam's ping in the other dungeon, by its name. (A player hears only pings on levels the party has
+    // mapped, so the referee's view of another dungeon is where this announcement is heard.)
+    await sam.page.getByRole('toolbar', { name: 'Map tools' }).getByRole('button', { name: 'Ping' }).click();
+    await showKeyboardCursor(sam.page);
+    await expect(mapAnnouncement(sam.page, /Press Enter to ping here\./)).toBeAttached();
+    await sam.page.keyboard.press('Enter');
+    await expect(
+      mapAnnouncement(ruth.page, "Sam pinged the map in another dungeon, the priory on Corvane's Holm."),
+    ).toBeAttached();
   });
 
   test('a torch burns out after an hour of game time, and the map says so', async ({ crew }) => {

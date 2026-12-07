@@ -49,7 +49,8 @@ import { useShownClock } from '../table/clock';
 import { Darkness } from './Darkness';
 import { mapMenuEntries } from './contextMenu';
 import { messageDuration, useMapFeedback } from './feedback';
-import { levelLabel, useActionContext, useDungeonNames, useLoreTracker, useSessionDoors } from './hooks';
+import { useActionContext, useLevelNames, useLoreTracker, useSessionDoors } from './hooks';
+import { offLevelText, qualifiedLevelLabel } from './levelNames';
 import {
   buildPlayerLevel,
   buildRefereeLevel,
@@ -64,7 +65,7 @@ import {
 import {
   CameraControls,
   LayerBadge,
-  LevelLightIcon,
+  LevelChip,
   LevelSwitcher,
   LightIndicator,
   MinimapCard,
@@ -128,7 +129,7 @@ export function MapStage() {
   const members = useMembers();
   const permissions = usePermissionContext();
   const doors = useSessionDoors();
-  const names = useDungeonNames();
+  const levelNames = useLevelNames();
   const actions = useActionContext();
   const text = useTextContext();
   const playerText = usePlayerTextContext();
@@ -225,7 +226,8 @@ export function MapStage() {
   const announcement = useMapAnnouncements({
     items: annotations.items,
     levelKey: map?.key ?? null,
-    levelNumber: map?.levelNumber ?? null,
+    level: map === null ? null : { dungeonId: map.dungeonId, levelNumber: map.levelNumber },
+    names: levelNames,
     pinLabels,
   });
 
@@ -505,7 +507,12 @@ export function MapStage() {
   const pinRecord = pinShown ? (annotations.pinRecords.get(pinShown) ?? null) : null;
   const pinLabel = annotations.pins.find((pin) => pin.id === pinShown)?.label ?? '';
   const themeData = resolveTheme(theme);
-  const levelName = (option: LevelOption) => levelLabel(option, levels, names);
+  // With the lens on, the menu marks each level that isn't on the party's map.
+  const reached = new Set(
+    view?.explored.map((level) => levelKey(level.dungeon_id, level.level_number)) ?? [],
+  );
+  const unvisited = source === null ? undefined : (option: LevelOption) => !reached.has(option.key);
+  const viewedDungeon = levels.find((level) => level.key === viewedKey)?.dungeonId ?? null;
   const lightMark = (option: LevelOption) =>
     view === null
       ? null
@@ -678,7 +685,8 @@ export function MapStage() {
             <LevelSwitcher
               levels={levels}
               viewedKey={viewedKey}
-              levelName={levelName}
+              names={levelNames}
+              unvisited={unvisited}
               lightMark={lightMark}
               onSelect={(option) =>
                 setViewedLevel(
@@ -690,10 +698,7 @@ export function MapStage() {
             />
           )}
           {levels.length === 1 && levels[0] && (
-            <span className={styles.levelChip}>
-              <span className={styles.levelName}>{levelName(levels[0])}</span>
-              <LevelLightIcon mark={lightMark(levels[0])} />
-            </span>
+            <LevelChip label={qualifiedLevelLabel(levelNames, levels[0])} light={lightMark(levels[0])} />
           )}
           <span className={styles.groupDivider} aria-hidden="true" />
           <ThemeSwitcher theme={theme} onChange={(next) => setPreference('mapTheme', next)} />
@@ -731,10 +736,10 @@ export function MapStage() {
           )}
         </div>
         {isReferee && map && <LayerBadge layer={map.layer} />}
-        {offLevel && partyLevel && (
+        {offLevel && partyLevel && viewedDungeon !== null && (
           <div className={styles.offLevel} role="status">
             <Icon name="eye" size={14} />
-            <span>The party is on {levelName(partyLevel).toLowerCase()}.</span>
+            <span className={styles.offLevelText}>{offLevelText(levelNames, viewedDungeon, partyLevel)}</span>
             <Button size="sm" variant="ghost" onClick={() => setViewedLevel(null)}>
               Show party
             </Button>

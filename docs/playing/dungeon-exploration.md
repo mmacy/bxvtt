@@ -14,7 +14,7 @@ Once the party enters a dungeon, the central stage displays the explored map in 
 
 - **Party token:** A red circular token marks the party's square, with an arrow pointing in the direction the party faces.
 - **Top-left toolbar:**
-  - **Level selector:** Switches between dungeon levels the party has visited. A level that is open to the sky shows a sun or a moon beside its name (**Open sky, day** or **Open sky, night**), and a level that is lit at every hour shows a sun (**Daylight**). See [Day, night, and open sky](#day-night-and-open-sky).
+  - **Level selector:** Names the level the map shows, by the name the adventure gives it, or by its number (such as **Level 2**) when it has none. When the party has entered two or more dungeons, the dungeon's name follows the level's, as in **The Pan Halls in the Old Saltworks**. A name too long for the toolbar ends in an ellipsis, and hovering it shows the whole name. Once the party knows two or more levels, the name is a button: select it to switch the map to another level the party has visited. Its menu lists the levels under each dungeon's name, with a named level's number beside the name. While the map shows another level, a banner under the toolbar says where the party is, such as "The party is on another level, the Pan Halls.", and **Show party** takes the map back there. A level that is open to the sky shows a sun or a moon beside its name (**Open sky, day** or **Open sky, night**), and a level that is lit at every hour shows a sun (**Daylight**). See [Day, night, and open sky](#day-night-and-open-sky).
   - **Map themes:** Choose **Blueprint map**, **Torchlit map**, or **Parchment map**. Your choice applies only to your own browser.
   - **Pins:** Lists every note pin placed on the current level, with buttons to center on a pin, read it, or **Add pin at party**.
   - **Light status:** Shows remaining light duration (such as `6 turns`), **No light** (`The party has no light.`), or **Darkness** (`Magical darkness covers the party.`). On a level that daylight lights, it doesn't warn of no light. Click this button at any time to light a torch or lantern or put out an active light.
@@ -110,7 +110,7 @@ Switch tools from the left-hand tool rail or by pressing their single-letter sho
 - **Select and move** (`V`): Click adjacent squares to step, click doors or features to act, and drag to pan.
 - **Pan the map** (`H`): Drag the map freely without clicking cells or doors.
 - **Measure** (`R`): Drag from square to square to measure distance in squares and feet. Measurements appear only on your screen.
-- **Ping** (`P`): Click any spot to pulse a ring in your player color for everyone at the table (`Alt`+click or long-press works from any tool).
+- **Ping** (`P`): Click any spot to pulse a ring in your player color for everyone at the table (`Alt`+click or long-press works from any tool). A screen reader announces a ping from someone else, and names the level or the dungeon when the ping isn't on the level your map shows.
 - **Draw** (`D`): Drag freehand lines in your player color, visible to everyone on mapped levels until erased.
 - **Pin a note** (`N`): Place a numbered pin with a note up to 280 characters that anyone can read on hover or from the **Pins** menu.
 - **Erase** (`E`): Click or drag across drawings to remove them. Players erase strokes they drew; referees can erase any stroke or clear a level.

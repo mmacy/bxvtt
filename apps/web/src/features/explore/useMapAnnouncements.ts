@@ -6,6 +6,7 @@ import type { Annotation, FeedEntry, GameEvent } from '@bxvtt/shared/protocol';
 import { describeEvent, emptyContext } from '@bxvtt/shared/text';
 import { useState } from 'react';
 import { useFeed, useMembers, usePings, useTableUser } from '@/app';
+import { pingText, type LevelNames, type LevelPlace } from './levelNames';
 
 /** The feed line of the last dawn or dusk on the party's level in entries after `afterSeq`, or `null`. */
 export function daylightLine(feed: readonly FeedEntry[], afterSeq: number): string | null {
@@ -32,8 +33,10 @@ export interface AnnouncementInput {
   items: readonly Annotation[] | null;
   /** The level shown, as `{dungeon}:{level}`, so a level change doesn't announce the new level's marks. */
   levelKey: string | null;
-  /** The level number shown, to name another level in a ping's announcement. */
-  levelNumber: number | null;
+  /** The level shown, to name another level or dungeon in a ping's announcement, or `null` for none. */
+  level: LevelPlace | null;
+  /** The names that name the ping's level or dungeon. */
+  names: LevelNames;
   /** Pin numbers by pin ID, as the map draws them. */
   pinLabels: ReadonlyMap<string, string>;
 }
@@ -42,7 +45,7 @@ export interface AnnouncementInput {
  * The latest announcement. Each new text replaces the last. A repeat of the same sentence gets a trailing
  * no-break space so the live region still changes and speaks again.
  */
-export function useMapAnnouncements({ items, levelKey, levelNumber, pinLabels }: AnnouncementInput): string {
+export function useMapAnnouncements({ items, levelKey, level, names, pinLabels }: AnnouncementInput): string {
   const me = useTableUser();
   const members = useMembers();
   const pings = usePings();
@@ -79,9 +82,12 @@ export function useMapAnnouncements({ items, levelKey, levelNumber, pinLabels }:
     const before = new Set(seenPings.map((ping) => ping.id));
     const fresh = pings.filter((ping) => !before.has(ping.id) && ping.user_id !== me?.id).at(-1);
     if (fresh) {
-      const where =
-        levelNumber !== null && fresh.level_number !== levelNumber ? ` on level ${fresh.level_number}` : '';
-      say(`${name(fresh.user_id)} pinged the map${where}.`);
+      say(
+        pingText(names, name(fresh.user_id), level, {
+          dungeonId: fresh.dungeon_id,
+          levelNumber: fresh.level_number,
+        }),
+      );
     }
     setSeenPings(pings);
   }

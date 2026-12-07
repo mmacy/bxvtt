@@ -101,6 +101,33 @@ export function areaPlace(name: string): string {
 }
 
 /**
+ * A level's label, where it leads a label or stands alone: the name the author gave it, as written, or `Level {n}`
+ * when it has none. `The Pan Halls` gives `The Pan Halls`, and an unnamed level 1 gives `Level 1`. A name that is
+ * empty or only whitespace counts as none.
+ *
+ * @param name - The level's name, such as `ExploredLevelView.name`. Empty, `null`, or `undefined` means none.
+ * @param number - The level's 1-based number.
+ */
+export function levelLabel(name: string | null | undefined, number: number): string {
+  const trimmed = name?.trim() ?? '';
+  return trimmed === '' ? `Level ${number}` : trimmed;
+}
+
+/**
+ * A level's name as it reads inside a sentence: the name as the author wrote it, with only a leading "The" lowered
+ * (see {@link nameInSentence}), or `level {n}` when it has none. `The Pan Halls` gives `the Pan Halls`, `Catacombs`
+ * gives `Catacombs`, and an unnamed level 2 gives `level 2`. Unlike a dungeon's or a room's name, a level's name
+ * gains no article, so an author who wants "the" writes it.
+ *
+ * @param name - The level's name. Empty, `null`, or `undefined` means none.
+ * @param number - The level's 1-based number.
+ */
+export function levelInSentence(name: string | null | undefined, number: number): string {
+  const trimmed = name?.trim() ?? '';
+  return trimmed === '' ? `level ${number}` : nameInSentence(trimmed);
+}
+
+/**
  * A name that is only a key, such as `12.`, `4a`, or `(5)`, as it reads inside a sentence: as written, without the period
  * that would double the sentence's own. A key with a level prefix, such as `1-4`, reads `room 1-4`. Any other name
  * gives `null`.
