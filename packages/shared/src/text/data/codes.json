@@ -1,5 +1,5 @@
 {
-  "osrlib_version": "2.21.0",
+  "osrlib_version": "2.22.0",
   "rejections": {
     "battle.declaration.ammunition_not_attack": {
       "params": ["character"],

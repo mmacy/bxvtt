@@ -50,7 +50,7 @@ function loadWorld(name: string): World {
   if (loaded === 'stress' || !loaded) {
     const { level, state, dungeonId } = stressLevel();
     return {
-      dungeons: [{ id: dungeonId, name: 'Stress', levels: [level] }],
+      dungeons: [{ id: dungeonId, name: 'Stress', description: '', referee_notes: '', levels: [level] }],
       key: `${dungeonId}:1`,
       state,
       view: null,

@@ -62,7 +62,9 @@ describe('text from the QA pass', () => {
       command_type: 'enter_dungeon',
       dungeon_id: 'priory',
     });
-    expect(entered.game.view.dungeons).toEqual([{ id: 'priory', name: "The priory on Corvane's Holm" }]);
+    expect(entered.game.view.dungeons).toEqual([
+      { id: 'priory', name: "The priory on Corvane's Holm", description: '' },
+    ]);
     const [entry] = (await gameEntries(alice, tableId)).slice(-1);
     if (entry === undefined) throw new Error('no game entry');
     expect(entry.names?.dungeons).toEqual({ priory: "The priory on Corvane's Holm" });

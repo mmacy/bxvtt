@@ -2,12 +2,12 @@
  "openapi": "3.1.0",
  "info": {
   "title": "bxapi",
-  "description": "\nbxapi runs games of the 1981 B/X (Basic/Expert) fantasy adventure game over HTTP.\n[osrlib](https://github.com/mmacy/osrlib-python), a Python rules engine, applies every rule, while\nbxapi adds API keys, SQLite storage, one-at-a-time access to each game, and RFC 9457 error\nresponses. Your client application draws the screen and reads the player's input. bxapi rolls the\ndice, applies the rules, stores the game, and returns what happened.\n\nThe rules and game content in the responses are Open Game Content under the Open Game License\n1.0a, and `GET /v1/rules/license` returns the license.\n\n## Base URL\n\nEach bxapi server runs at its own address. The `bxapi` command listens on\n`http://127.0.0.1:8640` unless the server's `BXAPI_HOST` and `BXAPI_PORT` settings specify another\naddress, and the examples in this reference use `http://127.0.0.1:8640`. Every path in this\nreference is relative to the server's address. Every operation except `GET /health` is under `/v1`.\n\n## Play a game\n\n1. `GET /v1/meta` checks your API key and returns your client name, role, and storage usage.\n2. `POST /v1/ability-rolls` rolls six ability scores and lists the classes they qualify for.\n3. `POST /v1/characters` creates a character from the roll and the player's choices. Save the\n   character's `id`. To show the player the hit points and starting gold first, send the same\n   choices to `POST /v1/ability-rolls/{roll_id}/preview`, which stores nothing.\n4. `GET /v1/adventures` lists the adventures you can play. Every server includes `builtin-barrow`.\n5. `POST /v1/sessions` starts a game of an adventure with a party of stored characters. Save the\n   session's `id`.\n6. `GET /v1/sessions/{session_id}/commands` lists the commands that are legal now.\n7. `POST /v1/sessions/{session_id}/commands` sends one command and returns what happened.\n8. `GET /v1/sessions/{session_id}/view` returns what the players can see, so your client can draw\n   the screen. Pass `include=view` in step 7 to get the view in the command's response instead.\n\nRepeat steps 6 to 8 until `ended` is `true` in a command's response. For a runnable end-to-end\nwalkthrough with shell variables, see [Play a game](https://mmacy.github.io/bxapi/docs/play-a-game/)\nand [`examples/play_barrow.py`](https://github.com/mmacy/bxapi/blob/main/examples/play_barrow.py).\n\n## Authentication\n\nSend an API key as a bearer token in the `Authorization` header: `Authorization: Bearer <key>`.\nWhoever runs the server configures its keys in the `BXAPI_API_KEYS` setting and assigns each key a\nclient name and a role. Every path under `/v1` requires an API key, whereas `GET /health`, `/docs`,\n`/redoc`, and `/openapi.json` require none. A request with no key, or with an unknown key, gets 401\n`unauthorized`.\n\nA server started with no keys and `BXAPI_ALLOW_ANONYMOUS=true` asks for no key. It treats every\ncaller as a referee for the client `local`, and `GET /v1/meta` returns `auth_enabled` set to\n`false`. Such a server answers a request under `/v1` only when the request's `Host` header is\n`localhost`, `127.0.0.1`, or `[::1]`, with or without a port. A request with another host gets 421\n`misdirected_request`.\n\nEach key grants one of two roles:\n\n- `player`: everything a game client needs. In a session, a player sees only what the players may\n  see.\n- `referee`: everything a player may do, plus the referee view, referee events, referee commands,\n  chosen seeds, character and save imports, and full adventure and save documents.\n\nA player request for a referee feature gets 403 `referee_required`, or 403 `referee_command` when a\nplayer sends a referee command.\n\nA key identifies a client application, not a person. Every key for one client reads and changes\nthat client's characters, adventures, sessions, and saves, whereas another client's resources are\nhidden. A request for another client's resource gets the same 404 `not_found` as an id that\ndoesn't exist.\n\n## Conventions\n\n- **Ids.** A stored resource's id is a prefix followed by 22 random URL-safe characters: `rol_` for\n  an ability roll, `chr_` for a character, `adv_` for an adventure, `ses_` for a session, and\n  `sav_` for a save. Built-in adventure ids start with `builtin-`.\n- **Timestamps.** UTC timestamps in RFC 3339 format with whole seconds, such as\n  `2026-11-20T22:01:05Z`.\n- **Lists.** Every list operation except `GET /v1/sessions/{session_id}/events` accepts `limit` (1\n  to 200, default 50) and `offset` (0 to 2^53 - 1, default 0), and returns `items`, `total`,\n  `limit`, and `offset`. Add `limit` to `offset` for the next page, and stop when `offset` plus\n  `limit` is `total` or greater. The server lists stored resources newest first. The session event\n  log (`GET /v1/sessions/{session_id}/events`) uses `after` and `next_after` (`limit` 1 to 500,\n  default 100) per `visibility` instead.\n- **Documents.** A *document* is osrlib's JSON envelope for an adventure, a character, a party, or\n  a save. It is an object with `kind`, `schema_version`, `engine_version`, and `payload`. The\n  server accepts documents whose `schema_version` is at most the `schema_version` that\n  `GET /v1/meta` returns, and refuses newer ones with 409 `version_unsupported`.\n- **Seeds.** osrlib draws every random number from one integer, the *seed* (0 to 2^53 - 1). The\n  stateless operations under `/v1/dice` and `/v1/generate` accept an optional `seed` from any\n  caller and return the seed they used. Sending the same request with the same seed returns the\n  same result on the same osrlib version. For ability rolls, characters, and sessions, only a\n  referee may choose a seed, and the server never returns it to a player. Each new session also\n  gets a separate secret key for opaque player feature handles. Session and save documents store\n  that key, while both views omit it.\n- **Unknown fields.** A request body with a field the operation doesn't define gets 422\n  `validation_error`, whereas commands and documents are osrlib models and ignore unknown fields.\n- **osrlib's descriptions.** The schema descriptions for commands, events, views, and rules models\n  come from osrlib. Where an osrlib description mentions a validation check, the server returns 422\n  `validation_error` for a malformed command or request body, and 422 `content_invalid` for an\n  uploaded or imported document. A name in code there, like `MAX_SCORE` or `load_ability_tables`,\n  is a constant or a function in osrlib's Python package, documented in the\n  [osrlib reference](https://mmacy.github.io/osrlib-python/). For the scores that an ability adjustment can reach,\n  call `GET /v1/ability-rolls/{roll_id}/adjustment-limits`.\n- **JSON bodies.** Send a request body as UTF-8 JSON with `Content-Type: application/json` (or an\n  `application/*+json` media type). A non-empty body without a JSON `Content-Type` gets 415\n  `unsupported_media_type`. The server refuses undecodable bytes, integers with more than 4,300\n  digits, `NaN`, `Infinity`, numbers too large for a 64-bit float, strings with half of a UTF-16\n  surrogate pair, or arrays and objects nested more than 100 levels deep, with 400 `bad_request`.\n- **Body size.** A body is at most 65,536 bytes. On the six operations that accept an osrlib\n  document, the limit is the server's `BXAPI_MAX_BODY_BYTES` setting instead (8,388,608 bytes by\n  default): `POST /v1/adventures`, `POST /v1/adventures/validate`, `POST /v1/characters/import`,\n  `POST /v1/saves/import`, `POST /v1/sessions`, and `POST /v1/generate/stocked-level`. A larger\n  body gets 413 `content_too_large`.\n- **Compression.** Send `Accept-Encoding: gzip`, and the server compresses every response of 1,024\n  bytes or more. Most HTTP clients send the header and decompress the response automatically.\n- **Conditional requests and caching.** Every 200 response to a `GET` includes a weak `ETag`\n  header. Send that `ETag` in `If-None-Match` to check whether your copy is still current: the\n  server answers 304 with no body while the content is unchanged, or 200 with the new content when\n  it has changed. Successful `GET` responses under `/v1/rules` include\n  `Cache-Control: private, max-age=3600`, while other `/v1` `GET` responses include\n  `Cache-Control: private, no-cache`.\n- **HEAD.** Every `GET` operation also answers `HEAD` with the same status and headers and no body.\n- **License link.** A successful response whose body contains Open Game Content, like a rules\n  entry, a generated monster, a character, or a session view, includes the header\n  `Link: </v1/rules/license>; rel=\"license\"`. Each such operation lists the header with its\n  responses.\n- **Idempotency keys.** To retry a `POST` under `/v1` without running it twice, send an\n  `Idempotency-Key` header (1 to 255 printable ASCII characters with no spaces, such as a UUID) on\n  the first request and on every retry. The server stores a 2xx response for 24 hours and returns\n  it with `Idempotent-Replayed: true` on a retry. When a request fails with a problem other than\n  500 `internal_error`, nothing changed and the server releases the key so a retry runs the\n  request again. Keys are scoped to your client.\n- **Request ids.** Every response includes an `X-Request-Id` header, such as\n  `req_Zk3uY0mWq1x8Jr5cTt2aLw`, which the server logs with the request. Send `X-Request-Id` with 1\n  to 128 letters, digits, and `.`, `_`, `~`, or `-` to supply your own id. The server replaces any\n  other value with a generated `req_` id.\n- **Storage.** The server counts the bytes of the documents it stores for your client: ability\n  rolls, characters, adventures, sessions, saves, and stored idempotency responses. `GET /v1/meta`\n  returns the current count and the limit (`BXAPI_MAX_CLIENT_BYTES`, 1,073,741,824 bytes by\n  default, or `null` when disabled). At or above the limit, any request that would store a\n  document gets 507 `storage_full` until you delete something.\n- **Rate limits.** Each client has a token-bucket budget of `BXAPI_RATE_LIMIT_PER_MINUTE` requests\n  per server process (600 per minute by default). You can spend the full budget in a burst and\n  regain tokens steadily. A request over the limit gets 429 `rate_limited` with the seconds to wait\n  in `Retry-After`.\n\n## Refused commands\n\nA command that the B/X rules forbid isn't an HTTP error. `POST /v1/sessions/{session_id}/commands`\nand `POST /v1/sessions/{session_id}/members` return 200 with `accepted` set to `false` and osrlib's\n`rejections`, and the session doesn't change. An HTTP 4xx or 5xx status means the request itself failed.\n\n## Errors\n\nEvery error response is an RFC 9457 problem document with the media type\n`application/problem+json`. Branch on `code`, which stays stable across releases. `detail` is a\nhuman-readable sentence of at most 1,000 characters. Each operation lists the codes it can return\nand how to handle each one.\n\n```json\n{\n  \"type\": \"about:blank\",\n  \"title\": \"Not Found\",\n  \"status\": 404,\n  \"detail\": \"No session has the id 'ses_nope'.\",\n  \"code\": \"not_found\",\n  \"request_id\": \"req_Zk3uY0mWq1x8Jr5cTt2aLw\",\n  \"resource\": \"session\",\n  \"id\": \"ses_nope\"\n}\n```\n\nEvery problem document includes `type`, `title`, `status`, `detail`, `code`, and `request_id`\n(matching the response's `X-Request-Id` header). Specific codes add extra members:\n\n| Code | Added members |\n| --- | --- |\n| `validation_error` | `errors`: the first 20 parts of the request that failed validation, each with `loc`, the path to the value, `msg`, and `type`. `error_count`: how many parts failed, including any that `errors` leaves out. |\n| `not_found` | `resource`: the kind of resource the request asked for, such as `session`. `id`: the id in the request, or its first 128 characters followed by `...`. |\n| `revision_conflict` and `session_busy` | `revision`: the session's current revision. |\n| `referee_command` | `command_type`: the `command_type` of the referee command a player sent. |\n| `character_invalid` | `rejections`: osrlib's reasons for refusing the character, each with `code` and `params`. When osrlib reports no rejections, `field` and `id` appear instead: the request field that failed and the value of the entry, plus `index` (from 0) when `field` is a list. |\n| `storage_full` | `used_bytes`: the bytes of documents the server stores for your client. `max_bytes`: the most bytes the server stores for one client. |\n\nLater releases may add members, so ignore any member your client doesn't recognize.\n\nFive error codes can succeed when you send the same request again: 409\n`idempotency_key_in_progress`, 429 `rate_limited`, and 503 `database_busy` after waiting the\nseconds in their `Retry-After` headers, 408 `request_timeout` right away, and 409 `session_busy`\nright away unless you passed `expected_revision` (if you did, read the session first). For any\nother code, fix the request before retrying. When no response arrives at all, retry a `POST` with\nthe same `Idempotency-Key`. For a 500 error, report `request_id` to the server's operator.\n",
+  "description": "\nbxapi runs games of the 1981 B/X (Basic/Expert) fantasy adventure game over HTTP.\n[osrlib](https://github.com/mmacy/osrlib-python), a Python rules engine, applies every rule, while\nbxapi adds API keys, SQLite storage, one-at-a-time access to each game, and RFC 9457 error\nresponses. Your client application draws the screen and reads the player's input. bxapi rolls the\ndice, applies the rules, stores the game, and returns what happened.\n\nThe rules and game content in the responses are Open Game Content under the Open Game License\n1.0a, and `GET /v1/rules/license` returns the license.\n\n## Base URL\n\nEach bxapi server runs at its own address. The `bxapi` command listens on\n`http://127.0.0.1:8640` unless the server's `BXAPI_HOST` and `BXAPI_PORT` settings specify another\naddress, and the examples in this reference use `http://127.0.0.1:8640`. Every path in this\nreference is relative to the server's address. Every operation except `GET /health` is under `/v1`.\n\n## Play a game\n\n1. `GET /v1/meta` checks your API key and returns your client name, role, and storage usage.\n2. `POST /v1/ability-rolls` rolls six ability scores and lists the classes they qualify for.\n3. `POST /v1/characters` creates a character from the roll and the player's choices. Save the\n   character's `id`. To show the player the hit points and starting gold first, send the same\n   choices to `POST /v1/ability-rolls/{roll_id}/preview`, which stores nothing.\n4. `GET /v1/adventures` lists the adventures you can play. Every server includes `builtin-barrow`.\n5. `POST /v1/sessions` starts a game of an adventure with a party of stored characters. Save the\n   session's `id`.\n6. `GET /v1/sessions/{session_id}/commands` lists the commands that are legal now.\n7. `POST /v1/sessions/{session_id}/commands` sends one command and returns what happened.\n8. `GET /v1/sessions/{session_id}/view` returns what the players can see, so your client can draw\n   the screen. Pass `include=view` in step 7 to get the view in the command's response instead.\n\nRepeat steps 6 to 8 until `ended` is `true` in a command's response. For a runnable end-to-end\nwalkthrough with shell variables, see [Play a game](https://mmacy.github.io/bxapi/docs/play-a-game/)\nand [`examples/play_barrow.py`](https://github.com/mmacy/bxapi/blob/main/examples/play_barrow.py).\n\n## Authentication\n\nSend an API key as a bearer token in the `Authorization` header: `Authorization: Bearer <key>`.\nWhoever runs the server configures its keys in the `BXAPI_API_KEYS` setting and assigns each key a\nclient name and a role. Every path under `/v1` requires an API key, whereas `GET /health`, `/docs`,\n`/redoc`, and `/openapi.json` require none. A request with no key, or with an unknown key, gets 401\n`unauthorized`.\n\nA server started with no keys and `BXAPI_ALLOW_ANONYMOUS=true` asks for no key. It treats every\ncaller as a referee for the client `local`, and `GET /v1/meta` returns `auth_enabled` set to\n`false`. Such a server answers a request under `/v1` only when the request's `Host` header is\n`localhost`, `127.0.0.1`, or `[::1]`, with or without a port. A request with another host gets 421\n`misdirected_request`.\n\nEach key grants one of two roles:\n\n- `player`: everything a game client needs. In a session, a player sees only what the players may\n  see.\n- `referee`: everything a player may do, plus the referee view, referee events, referee commands,\n  chosen seeds, character and save imports, and full adventure and save documents.\n\nA player request for a referee feature gets 403 `referee_required`, or 403 `referee_command` when a\nplayer sends a referee command.\n\nA key identifies a client application, not a person. Every key for one client reads and changes\nthat client's characters, adventures, sessions, and saves, whereas another client's resources are\nhidden. A request for another client's resource gets the same 404 `not_found` as an id that\ndoesn't exist.\n\n## Conventions\n\n- **Ids.** A stored resource's id is a prefix followed by 22 random URL-safe characters: `rol_` for\n  an ability roll, `chr_` for a character, `adv_` for an adventure, `ses_` for a session, and\n  `sav_` for a save. Built-in adventure ids start with `builtin-`.\n- **Timestamps.** UTC timestamps in RFC 3339 format with whole seconds, such as\n  `2026-11-20T22:01:05Z`.\n- **Lists.** Every list operation except `GET /v1/sessions/{session_id}/events` accepts `limit` (1\n  to 200, default 50) and `offset` (0 to 2^53 - 1, default 0), and returns `items`, `total`,\n  `limit`, and `offset`. Add `limit` to `offset` for the next page, and stop when `offset` plus\n  `limit` is `total` or greater. The server lists stored resources newest first. The session event\n  log (`GET /v1/sessions/{session_id}/events`) uses `after` and `next_after` (`limit` 1 to 500,\n  default 100) per `visibility` instead.\n- **Documents.** A *document* is osrlib's JSON envelope for an adventure, a character, a party, or\n  a save. It is an object with `kind`, `schema_version`, `engine_version`, and `payload`. The\n  server accepts documents whose `schema_version` is at most the `schema_version` that\n  `GET /v1/meta` returns, and refuses newer ones with 409 `version_unsupported`.\n- **Seeds.** osrlib draws every random number from one integer, the *seed* (0 to 2^53 - 1). The\n  stateless operations under `/v1/dice` and `/v1/generate` accept an optional `seed` from any\n  caller and return the seed they used. Sending the same request with the same seed returns the\n  same result on the same osrlib version. For ability rolls, characters, and sessions, only a\n  referee may choose a seed, and the server never returns it to a player. Each new session also\n  gets a separate secret key for opaque player feature handles. Session and save documents store\n  that key, while both views omit it.\n- **Unknown fields.** A request body with a field the operation doesn't define gets 422\n  `validation_error`, whereas commands and documents are osrlib models and ignore unknown fields.\n- **osrlib's descriptions.** The schema descriptions for commands, events, views, and rules models\n  come from osrlib. Where an osrlib description mentions a validation check, the server returns 422\n  `validation_error` for a malformed command or request body, and 422 `content_invalid` for an\n  uploaded or imported document. A name in code there, like `MAX_SCORE` or `load_ability_tables`,\n  is a constant or a function in osrlib's Python package, documented in the\n  [osrlib reference](https://mmacy.github.io/osrlib-python/). For the scores that an ability adjustment can reach,\n  call `GET /v1/ability-rolls/{roll_id}/adjustment-limits`.\n- **JSON bodies.** Send a request body as UTF-8 JSON with `Content-Type: application/json` (or an\n  `application/*+json` media type). A non-empty body without a JSON `Content-Type` gets 415\n  `unsupported_media_type`. The server refuses undecodable bytes, integers with more than 4,300\n  digits, `NaN`, `Infinity`, numbers too large for a 64-bit float, strings with half of a UTF-16\n  surrogate pair, or arrays and objects nested more than 100 levels deep, with 400 `bad_request`.\n- **Body size.** A body is at most 65,536 bytes. On the six operations that accept an osrlib\n  document, the limit is the server's `BXAPI_MAX_BODY_BYTES` setting instead (8,388,608 bytes by\n  default): `POST /v1/adventures`, `POST /v1/adventures/validate`, `POST /v1/characters/import`,\n  `POST /v1/saves/import`, `POST /v1/sessions`, and `POST /v1/generate/stocked-level`. A larger\n  body gets 413 `content_too_large`.\n- **Compression.** Send `Accept-Encoding: gzip`, and the server compresses every response of 1,024\n  bytes or more. Most HTTP clients send the header and decompress the response automatically.\n- **Conditional requests and caching.** Every 200 response to a `GET` includes a weak `ETag`\n  header. Send that `ETag` in `If-None-Match` to check whether your copy is still current: the\n  server answers 304 with no body while the content is unchanged, or 200 with the new content when\n  it has changed. Successful `GET` responses under `/v1/rules` include\n  `Cache-Control: private, max-age=3600`, while other `/v1` `GET` responses include\n  `Cache-Control: private, no-cache`.\n- **HEAD.** Every `GET` operation also answers `HEAD` with the same status and headers and no body.\n- **License link.** A successful response whose body contains Open Game Content, like a rules\n  entry, a generated monster, a character, or a session view, includes the header\n  `Link: </v1/rules/license>; rel=\"license\"`. Each such operation lists the header with its\n  responses.\n- **Idempotency keys.** To retry a `POST` under `/v1` without running it twice, send an\n  `Idempotency-Key` header (1 to 255 printable ASCII characters with no spaces, such as a UUID) on\n  the first request and on every retry. The server stores a 2xx response for 24 hours and returns\n  it with `Idempotent-Replayed: true` on a retry. When a request fails with a problem other than\n  500 `internal_error`, nothing changed and the server releases the key so a retry runs the\n  request again. Keys are scoped to your client.\n- **Request ids.** Every response includes an `X-Request-Id` header, such as\n  `req_Zk3uY0mWq1x8Jr5cTt2aLw`, which the server logs with the request. Send `X-Request-Id` with 1\n  to 128 letters, digits, and `.`, `_`, `~`, or `-` to supply your own id. The server replaces any\n  other value with a generated `req_` id.\n- **Storage.** The server counts the bytes of the documents it stores for your client: ability\n  rolls, characters, adventures, sessions, saves, and stored idempotency responses. `GET /v1/meta`\n  returns the current count and the limit (`BXAPI_MAX_CLIENT_BYTES`, 1,073,741,824 bytes by\n  default, or `null` when disabled). At or above the limit, any request that would store a\n  document gets 507 `storage_full` until you delete something.\n- **Rate limits.** Each client has a token-bucket budget of `BXAPI_RATE_LIMIT_PER_MINUTE` requests\n  per server process (600 per minute by default). You can spend the full budget in a burst and\n  regain tokens steadily. A request over the limit gets 429 `rate_limited` with the seconds to wait\n  in `Retry-After`.\n\n## Refused commands\n\nA command that the B/X rules forbid isn't an HTTP error. `POST /v1/sessions/{session_id}/commands`\nand `POST /v1/sessions/{session_id}/members` return 200 with `accepted` set to `false` and osrlib's\n`rejections`, and the session doesn't change. An HTTP 4xx or 5xx status means the request itself failed.\n\n## Errors\n\nEvery error response is an RFC 9457 problem document with the media type\n`application/problem+json`. Branch on `code`, which stays stable across releases. `detail` is a\nhuman-readable sentence of at most 1,000 characters. Each operation lists the codes it can return\nand how to handle each one.\n\n```json\n{\n  \"type\": \"about:blank\",\n  \"title\": \"Not Found\",\n  \"status\": 404,\n  \"detail\": \"No session has the id 'ses_nope'.\",\n  \"code\": \"not_found\",\n  \"request_id\": \"req_Zk3uY0mWq1x8Jr5cTt2aLw\",\n  \"resource\": \"session\",\n  \"id\": \"ses_nope\"\n}\n```\n\nEvery problem document includes `type`, `title`, `status`, `detail`, `code`, and `request_id`\n(matching the response's `X-Request-Id` header). Specific codes add extra members:\n\n| Code | Added members |\n| --- | --- |\n| `validation_error` | `errors`: the first 20 parts of the request that failed validation, each with `loc`, the path to the value, `msg`, and `type`. `error_count`: how many parts failed, including any that `errors` leaves out. |\n| `content_invalid` | `errors` and `error_count`, when the `payload` of an adventure document doesn't fit osrlib's `Adventure` schema: the first 20 problems and how many there are. Each `loc` starts at the document's `payload`. Another `content_invalid` has neither member. |\n| `not_found` | `resource`: the kind of resource the request asked for, such as `session`. `id`: the id in the request, or its first 128 characters followed by `...`. |\n| `revision_conflict` and `session_busy` | `revision`: the session's current revision. |\n| `referee_command` | `command_type`: the `command_type` of the referee command a player sent. |\n| `character_invalid` | `rejections`: osrlib's reasons for refusing the character, each with `code` and `params`. When osrlib reports no rejections, `field` and `id` appear instead: the request field that failed and the value of the entry, plus `index` (from 0) when `field` is a list. |\n| `storage_full` | `used_bytes`: the bytes of documents the server stores for your client. `max_bytes`: the most bytes the server stores for one client. |\n\nLater releases may add members, so ignore any member your client doesn't recognize.\n\nFive error codes can succeed when you send the same request again: 409\n`idempotency_key_in_progress`, 429 `rate_limited`, and 503 `database_busy` after waiting the\nseconds in their `Retry-After` headers, 408 `request_timeout` right away, and 409 `session_busy`\nright away unless you passed `expected_revision` (if you did, read the session first). For any\nother code, fix the request before retrying. When no response arrives at all, retry a `POST` with\nthe same `Idempotency-Key`. For a 500 error, report `request_id` to the server's operator.\n",
   "license": {
    "name": "MIT",
    "identifier": "MIT"
   },
-  "version": "0.11.0"
+  "version": "0.13.0"
  },
  "paths": {
   "/health": {
@@ -2844,7 +2844,7 @@
      "rules"
     ],
     "summary": "Get a set of printed tables",
-    "description": "Return osrlib's model for one set of B/X tables.\n\n- `abilities`: `AbilityTables` (modifiers, bonus languages, and literacy by ability score).\n- `combat`: `CombatTables` (attack matrices, saving throws, XP awards, undead turning, morale, and reactions).\n- `encounters`: `EncounterTables` (wandering monster tables by dungeon level and NPC party tables).\n- `treasure`: `TreasureTables` (treasure types `A` through `V`, gems, jewellery, magic item probabilities, and\n  room stocking).\n- `dungeon-design`: `DungeonDesignTables` (the SRD's d6 dungeon setting table in `settings`, and its six example\n  room traps in `room_traps`, which `POST /v1/generate/stocked-level` and `POST /v1/generate/adventure` place in\n  trap rooms).\n\nIn a session, osrlib consults these tables automatically. To roll treasure or room stocking outside a session,\ncall `POST /v1/generate/treasure` or `POST /v1/generate/room`.",
+    "description": "Return osrlib's model for one set of B/X tables.\n\n- `abilities`: `AbilityTables` (modifiers, bonus languages, and literacy by ability score).\n- `combat`: `CombatTables` (attack matrices, saving throws, XP awards, undead turning, morale, and reactions).\n- `encounters`: `EncounterTables` (wandering monster tables by dungeon level and NPC party tables). Each\n  wandering monster table is rolled on its `dice`, which is `\"1d20\"` for every built-in table, and each row covers\n  the totals from its `roll` to its `roll_max`, or its `roll` alone when `roll_max` is `null`. For the one table\n  that a dungeon level uses, call `GET /v1/rules/encounter-table`.\n- `treasure`: `TreasureTables` (treasure types `A` through `V`, gems, jewellery, magic item probabilities, and\n  room stocking).\n- `dungeon-design`: `DungeonDesignTables` (the SRD's d6 dungeon setting table in `settings`, and its six example\n  room traps in `room_traps`, which `POST /v1/generate/stocked-level` and `POST /v1/generate/adventure` place in\n  trap rooms).\n\nIn a session, osrlib consults these tables automatically. To roll treasure or room stocking outside a session,\ncall `POST /v1/generate/treasure` or `POST /v1/generate/room`.",
     "operationId": "get_table",
     "security": [
      {
@@ -2959,6 +2959,201 @@
      },
      "421": {
       "description": "- `misdirected_request`: The server runs without API keys, and the request's `Host` header isn't `localhost`, `127.0.0.1`, or `[::1]`. Call the server by one of those names, or configure API keys on the server. A server with API keys never returns this code.",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      }
+     },
+     "429": {
+      "description": "- `rate_limited`: Your client exceeded the per-minute request budget (`BXAPI_RATE_LIMIT_PER_MINUTE`, 600 by default). Wait the seconds in the `Retry-After` header and retry. Requests without a valid API key share a separate budget and receive 429 instead of 401 `unauthorized` when that budget is exhausted.",
+      "headers": {
+       "Retry-After": {
+        "description": "Whole seconds to wait before retrying, at least `1`.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "- `internal_error`: The server failed because of a bug. The response says nothing about the cause, and the server logs it. Report the request to the server's operator.",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      }
+     },
+     "503": {
+      "description": "- `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry.",
+      "headers": {
+       "Retry-After": {
+        "description": "Whole seconds to wait before retrying: `1`.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/rules/encounter-table": {
+   "get": {
+    "tags": [
+     "rules"
+    ],
+    "summary": "Get the wandering monster table for a dungeon level",
+    "description": "Return the built-in wandering monster table that osrlib rolls on for a dungeon level, as its `EncounterTable`.\n\nosrlib chooses the table with `EncounterTables.for_level`, which is the choice a session makes for a level whose\n`wandering.table` is `null`. Call this operation with the level's `number` to show a referee the rows that the\nlevel's wandering monster check rolls on. Don't work the table out from `min_level` and `max_level` in\n`GET /v1/rules/tables/encounters`. A level with a `wandering.table` of its own rolls on that table, and never on\nthe one this operation returns.\n\nThe table is one of the `tables` in `GET /v1/rules/tables/encounters`, with the same `id`. It's rolled on its\n`dice`, and each row covers the totals from its `roll` to its `roll_max`, or its `roll` alone when `roll_max` is\n`null`. `POST /v1/generate/room` and `POST /v1/generate/stocked-level` roll on the same table when the request\nhas no table of its own.",
+    "operationId": "get_encounter_table",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "level_number",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "description": "Dungeon level, counting from 1 at the top: the `number` of a level in an adventure. Every level has a table, however deep.",
+       "title": "Level Number"
+      },
+      "description": "Dungeon level, counting from 1 at the top: the `number` of a level in an adventure. Every level has a table, however deep."
+     },
+     {
+      "name": "If-None-Match",
+      "in": "header",
+      "required": false,
+      "description": "The `ETag` of a cached response for this request, such as `W/\"5f0c1b6de0a94d7f8f3f0f5b7a1c2d3e\"`, or `*`. While the content is unchanged, the server answers 304 with no body.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "osrlib's `EncounterTable` for the level.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EncounterTable"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       },
+       "Cache-Control": {
+        "description": "`private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes.",
+        "schema": {
+         "type": "string"
+        }
+       },
+       "Link": {
+        "$ref": "#/components/headers/Link"
+       },
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      }
+     },
+     "304": {
+      "description": "The response whose `ETag` you sent in `If-None-Match` is still current. The response has no body.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       },
+       "Cache-Control": {
+        "description": "`private, max-age=3600`. Rules catalogs change only when the server's osrlib version changes.",
+        "schema": {
+         "type": "string"
+        }
+       },
+       "Link": {
+        "$ref": "#/components/headers/Link"
+       },
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      }
+     },
+     "401": {
+      "description": "- `unauthorized`: The request has no API key or has an unknown key. Send `Authorization: Bearer <key>` with a key configured on the server. Retrying the same request fails.",
+      "headers": {
+       "WWW-Authenticate": {
+        "description": "`Bearer`, the authentication scheme the server accepts.",
+        "schema": {
+         "type": "string"
+        }
+       },
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "421": {
+      "description": "- `misdirected_request`: The server runs without API keys, and the request's `Host` header isn't `localhost`, `127.0.0.1`, or `[::1]`. Call the server by one of those names, or configure API keys on the server. A server with API keys never returns this code.",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      }
+     },
+     "422": {
+      "description": "- `validation_error`: A query parameter has the wrong type or is out of range. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again.",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5924,7 +6119,7 @@
       }
      },
      "422": {
-      "description": "- `validation_error`: The request doesn't match the operation's schema, or exceeds one of the server's limits. A required field is missing, a value has the wrong type or is out of range, osrlib's model for a field refuses its value, or the body isn't valid JSON. An error with the type `server_limit` states the limit. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again.\n- `content_invalid`: osrlib refuses the arguments: the encounter table lists a monster that `GET /v1/rules/monsters` doesn't have, `slide_landing.level_number` isn't greater than `level.number`, `trap_examples` has an id that isn't in `GET /v1/rules/tables/dungeon-design`, or `trap_examples` allows only `\"slide\"` and the request has no `slide_landing`. `detail` is osrlib's reason. Fix the request.\n- `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.",
+      "description": "- `validation_error`: The request doesn't match the operation's schema, or exceeds one of the server's limits. A required field is missing, a value has the wrong type or is out of range, osrlib's model for a field refuses its value, or the body isn't valid JSON. An error with the type `server_limit` states the limit. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again.\n- `content_invalid`: osrlib refuses the arguments: the encounter table lists a monster that `GET /v1/rules/monsters` doesn't have, its `dice` or a row's `count_dice` isn't a dice expression osrlib accepts, `slide_landing.level_number` isn't greater than `level.number`, `trap_examples` has an id that isn't in `GET /v1/rules/tables/dungeon-design`, or `trap_examples` allows only `\"slide\"` and the request has no `slide_landing`. `detail` is osrlib's reason. Fix the request.\n- `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -8568,7 +8763,7 @@
       }
      },
      "422": {
-      "description": "- `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again.\n- `content_invalid`: osrlib refuses the document: the envelope is malformed, `payload` fails osrlib's `Adventure` schema, a monster, item, area, or quest reference is unknown, a gameplay constraint fails (such as a treasure type letter outside `A` to `V`), a monster ability or spell effect param is one that play can't use (such as a `breath_weapon` `damage` of `\"lots\"` or a flag of `\"yes\"`), a number is past its limit (such as a trap's `fall_feet` above 9,999), two presentations of one value disagree (such as a monster's `ac` and `ac_ascending` that don't add up to 19), a `breath_weapon` covers nobody (such as a `length_feet` of 0), or the adventure's `name` contains a control character. Check `detail` and fix the document.\n- `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.",
+      "description": "- `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again.\n- `content_invalid`: osrlib refuses the document: the envelope is malformed, `payload` fails osrlib's `Adventure` schema, a monster, item, area, or quest reference is unknown, a gameplay constraint fails (such as a treasure type letter outside `A` to `V`), a monster ability or spell effect param is one that play can't use (such as a `breath_weapon` `damage` of `\"lots\"` or a flag of `\"yes\"`), a number is past its limit (such as a trap's `fall_feet` above 9,999), two presentations of one value disagree (such as a monster's `ac` and `ac_ascending` that don't add up to 19), a `breath_weapon` covers nobody (such as a `length_feet` of 0), or the adventure's `name` contains a control character. Check `detail` and fix the document. When `payload` fails the schema, `errors` lists the first 20 problems, each with a `loc` that starts at `payload`, and `error_count` is how many there are.\n- `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -8880,7 +9075,7 @@
      "adventures"
     ],
     "summary": "Check an adventure document without storing it",
-    "description": "Run every check of `POST /v1/adventures` on an adventure document without storing anything.\n\nUse this endpoint in an editor or CI pipeline before calling `POST /v1/adventures`. Always returns HTTP 200 for a\nsyntactically valid JSON object (up to `BXAPI_MAX_BODY_BYTES`): when accepted, `valid` is `true` and `adventure`\ncontains the player-safe preview with `id` and `created_at` set to `null`. When refused, `valid` is `false`,\n`code` matches the error code `POST /v1/adventures` would return (`content_invalid` or `version_unsupported`),\nand `detail` explains what failed.\n\nBoth results list the document's unknown fields in `unknown_fields`. osrlib ignores a field that its models don't\ndefine, such as `target` where a trap's field is `affects`, so the field loads without an error and has no effect\nin play. Show each warning to the author, with its `location`. A `path` starts at the document's `payload`.\n`unknown_fields` has at most 100 entries, each string step of a `path` is cut to 128 characters, and\n`unknown_field_count` is the total. A warning never changes `valid` and never changes the status. A document\nwith warnings is accepted when it has no other problem, and a refused document can have warnings too. The lists\nare empty when the envelope is malformed or of another kind, and when `schema_version` is newer than the\nserver's, because the server can't tell which fields the document should define.",
+    "description": "Run every check of `POST /v1/adventures` on an adventure document without storing anything.\n\nUse this endpoint in an editor or CI pipeline before calling `POST /v1/adventures`. Always returns HTTP 200 for a\nsyntactically valid JSON object (up to `BXAPI_MAX_BODY_BYTES`): when accepted, `valid` is `true` and `adventure`\ncontains the player-safe preview with `id` and `created_at` set to `null`. When refused, `valid` is `false`,\n`code` matches the error code `POST /v1/adventures` would return (`content_invalid` or `version_unsupported`),\nand `detail` explains what failed. When the document's `payload` doesn't fit osrlib's `Adventure` schema,\n`errors` lists the first 20 problems, each with `loc`, the path to the value from the `payload`, and\n`error_count` is how many there are. pydantic reports a list as too short when it refuses every item of the\nlist. The server leaves that problem out, because the items' problems are in the list.\n\nBoth results list the document's unknown fields in `unknown_fields`. osrlib ignores a field that its models don't\ndefine, such as `target` where a trap's field is `affects`, so the field loads without an error and has no effect\nin play. Show each warning to the author, with its `location`. A `path` starts at the document's `payload`.\n`unknown_fields` has at most 100 entries, each string step of a `path` is cut to 128 characters, and\n`unknown_field_count` is the total. A warning never changes `valid` and never changes the status. A document\nwith warnings is accepted when it has no other problem, and a refused document can have warnings too. The lists\nare empty when the envelope is malformed or of another kind, and when `schema_version` is newer than the\nserver's, because the server can't tell which fields the document should define.",
     "operationId": "validate_adventure",
     "requestBody": {
      "content": {
@@ -9779,7 +9974,7 @@
      "adventures"
     ],
     "summary": "Get an adventure document",
-    "description": "Requires a `referee` API key. Return the complete adventure document as uploaded.\n\nExposes dungeon maps, keyed monsters, treasure, triggers, and quests, so players receive 403 `referee_required`\n(use `GET /v1/adventures/{adventure_id}` for player-safe info). Returns uploaded documents verbatim, including\nany unknown fields osrlib ignores, and also exports built-in adventures such as `builtin-barrow` so you can\ninspect or adapt them in an editor and re-upload via `POST /v1/adventures`.",
+    "description": "Requires a `referee` API key. Return the complete adventure document as uploaded.\n\nExposes dungeon maps, keyed monsters, treasure, triggers, quests, and the text the author wrote for the referee\nalone (`referee_notes`, `referee_sections`, `roster`, and each level's `guidance`), so players receive 403\n`referee_required` (use `GET /v1/adventures/{adventure_id}` for player-safe info). Returns uploaded documents\nverbatim, including any unknown fields osrlib ignores, and also exports built-in adventures such as\n`builtin-barrow` so you can inspect or adapt them in an editor and re-upload via `POST /v1/adventures`.\n\nA document as uploaded has only the fields its author wrote, so a field that osrlib fills with a default can be\nmissing, like a level's `name` or a wandering table's `dice`. To read the adventure with every field, call\n`GET /v1/adventures/{adventure_id}/parsed`.",
     "operationId": "get_adventure_document",
     "security": [
      {
@@ -9905,6 +10100,224 @@
      },
      "421": {
       "description": "- `misdirected_request`: The server runs without API keys, and the request's `Host` header isn't `localhost`, `127.0.0.1`, or `[::1]`. Call the server by one of those names, or configure API keys on the server. A server with API keys never returns this code.",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      }
+     },
+     "429": {
+      "description": "- `rate_limited`: Your client exceeded the per-minute request budget (`BXAPI_RATE_LIMIT_PER_MINUTE`, 600 by default). Wait the seconds in the `Retry-After` header and retry. Requests without a valid API key share a separate budget and receive 429 instead of 401 `unauthorized` when that budget is exhausted.",
+      "headers": {
+       "Retry-After": {
+        "description": "Whole seconds to wait before retrying, at least `1`.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "- `internal_error`: The server failed because of a bug. The response says nothing about the cause, and the server logs it. Report the request to the server's operator.",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      }
+     },
+     "503": {
+      "description": "- `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry.",
+      "headers": {
+       "Retry-After": {
+        "description": "Whole seconds to wait before retrying: `1`.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/adventures/{adventure_id}/parsed": {
+   "get": {
+    "tags": [
+     "adventures"
+    ],
+    "summary": "Get an adventure as osrlib reads it",
+    "description": "Requires a `referee` API key. Return the adventure as the server's osrlib parses it, as osrlib's `Adventure`.\n\nThe response has every field of the model. Where the document leaves a field out, the response has the default\nthat osrlib plays the adventure with, like `\"\"` for a level's `name`, `[]` for `referee_sections`, and `\"1d20\"`\nfor a wandering table's `dice`. It has no envelope and none of the unknown fields that osrlib ignores. It's the\nvalue that `GET /v1/sessions/{session_id}/referee-view` returns as `adventure` for a session of this adventure,\nso one reader can show an adventure before a game starts and during it.\n\nLike the document, the response exposes dungeon maps, keyed monsters, treasure, triggers, quests, and the text\nthe author wrote for the referee alone, so players receive 403 `referee_required` (use\n`GET /v1/adventures/{adventure_id}` for player-safe info). To edit an adventure and upload it again, read\n`GET /v1/adventures/{adventure_id}/document` instead, which returns the document as uploaded.\n\nThe server parses the stored document on each request, as `POST /v1/sessions` does, so the response follows the\nserver's osrlib and not the version that the document's `engine_version` names.",
+    "operationId": "get_parsed_adventure",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "adventure_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "description": "Adventure `id`: `builtin-barrow` (or another `builtin-` id) for a built-in adventure, or `adv_` followed by 22 characters from `POST /v1/adventures` or `GET /v1/adventures`.",
+       "title": "Adventure Id"
+      },
+      "description": "Adventure `id`: `builtin-barrow` (or another `builtin-` id) for a built-in adventure, or `adv_` followed by 22 characters from `POST /v1/adventures` or `GET /v1/adventures`."
+     },
+     {
+      "name": "If-None-Match",
+      "in": "header",
+      "required": false,
+      "description": "The `ETag` of a cached response for this request, such as `W/\"5f0c1b6de0a94d7f8f3f0f5b7a1c2d3e\"`, or `*`. While the content is unchanged, the server answers 304 with no body.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "osrlib's `Adventure`, with every field.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Adventure"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       },
+       "Cache-Control": {
+        "description": "`private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy.",
+        "schema": {
+         "type": "string"
+        }
+       },
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      }
+     },
+     "304": {
+      "description": "The response whose `ETag` you sent in `If-None-Match` is still current. The response has no body.",
+      "headers": {
+       "ETag": {
+        "$ref": "#/components/headers/ETag"
+       },
+       "Cache-Control": {
+        "description": "`private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy.",
+        "schema": {
+         "type": "string"
+        }
+       },
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      }
+     },
+     "401": {
+      "description": "- `unauthorized`: The request has no API key or has an unknown key. Send `Authorization: Bearer <key>` with a key configured on the server. Retrying the same request fails.",
+      "headers": {
+       "WWW-Authenticate": {
+        "description": "`Bearer`, the authentication scheme the server accepts.",
+        "schema": {
+         "type": "string"
+        }
+       },
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "- `referee_required`: Only a referee may read a whole adventure. Send an API key with the `referee` role.",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      }
+     },
+     "404": {
+      "description": "- `not_found`: No built-in adventure and no adventure uploaded by your client has this id. `GET /v1/adventures` lists available ids.",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      }
+     },
+     "421": {
+      "description": "- `misdirected_request`: The server runs without API keys, and the request's `Host` header isn't `localhost`, `127.0.0.1`, or `[::1]`. Call the server by one of those names, or configure API keys on the server. A server with API keys never returns this code.",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      }
+     },
+     "422": {
+      "description": "- `content_invalid`: The server's osrlib refuses the stored document, which an older osrlib version accepted. `detail` has osrlib's reason, and `errors` lists the problems when the document's `payload` no longer fits osrlib's `Adventure` schema. Read the document with `GET /v1/adventures/{adventure_id}/document`, fix it, upload it with `POST /v1/adventures`, and delete this adventure.",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13205,7 +13618,7 @@
      "sessions"
     ],
     "summary": "Get the referee view",
-    "description": "Requires a `referee` API key. Return osrlib's `RefereeView` of the session.\n\nAcquires the session lock to return a consistent snapshot containing the full embedded adventure, all spawned\nmonsters with hit points and group `monster_ids`, active effects, trigger flags, `command_log`, and `event_log`.\nThe view omits the master seed, RNG state, and secret feature-handle key. `feature_handles` maps each feature to\nthe `feature:` ID the player view shows for it, keyed `\"{dungeon}:{level}:{feature id}\"` for an authored feature\nand by cache ID for a generated cache. Use the view to power a referee dashboard or choose referee commands for\n`POST /v1/sessions/{session_id}/commands`. To create a restorable snapshot or export the master seed and\nfeature-handle key, call `POST /v1/sessions/{session_id}/saves` and `GET /v1/saves/{save_id}/document` instead.\n\n`clear_member_condition_rejections` gives, for each member and each condition the member has that a referee can\nset, the rejections a `clear_member_condition` would get. An empty list means the clear ends the referee's\neffect, and `party.condition.not_set` with the `reason` `\"other_cause\"` means that only another cause, such as a\n*sleep* spell, gives the member the condition. `GET /v1/rules/commands/set_member_condition` lists the\nconditions a referee can set in its schema's `condition` enum. `dungeon_state.trap_beliefs` has what the party\nbelieves of a trap after a `set_trap_state` that it didn't witness.",
+    "description": "Requires a `referee` API key. Return osrlib's `RefereeView` of the session.\n\nAcquires the session lock to return a consistent snapshot containing the full embedded adventure (`adventure`,\nwith the `referee_notes`, `referee_sections`, and `roster` that the player view leaves out), all spawned\nmonsters with hit points and group `monster_ids`, active effects, trigger flags, `command_log`, and `event_log`.\nThe view omits the master seed, RNG state, and secret feature-handle key. `feature_handles` maps each feature to\nthe `feature:` ID the player view shows for it, keyed `\"{dungeon}:{level}:{feature id}\"` for an authored feature\nand by cache ID for a generated cache. Use the view to power a referee dashboard or choose referee commands for\n`POST /v1/sessions/{session_id}/commands`. To create a restorable snapshot or export the master seed and\nfeature-handle key, call `POST /v1/sessions/{session_id}/saves` and `GET /v1/saves/{save_id}/document` instead.\n\n`clear_member_condition_rejections` gives, for each member and each condition the member has that a referee can\nset, the rejections a `clear_member_condition` would get. An empty list means the clear ends the referee's\neffect, and `party.condition.not_set` with the `reason` `\"other_cause\"` means that only another cause, such as a\n*sleep* spell, gives the member the condition. `GET /v1/rules/commands/set_member_condition` lists the\nconditions a referee can set in its schema's `condition` enum. `dungeon_state.trap_beliefs` has what the party\nbelieves of a trap after a `set_trap_state` that it didn't witness.",
     "operationId": "get_referee_view",
     "security": [
      {
@@ -16353,6 +16766,24 @@
       ],
       "description": "The levels and number of characters the adventure is written for, or `null` when it\ndoesn't give one. osrlib never reads it. See `PartySpec`."
      },
+     "referee_sections": {
+      "items": {
+       "$ref": "#/components/schemas/RefereeSection"
+      },
+      "type": "array",
+      "title": "Referee Sections",
+      "description": "The adventure's headed sections of text for the referee, in the author's order: the\nbackground, a synopsis, notes on running it, the approach to the site, what happens afterwards,\nand any other section a module prints. See\n`RefereeSection`.\n\nosrlib never reads them, and the player view never includes them. A client finds them in the\nadventure document, or in the referee view's\n`RefereeView.adventure`. Put text the players read in\n`description` instead.",
+      "default": []
+     },
+     "roster": {
+      "items": {
+       "$ref": "#/components/schemas/RosterEntry"
+      },
+      "type": "array",
+      "title": "Roster",
+      "description": "The adventure's NPCs and factions, for the referee, each with an id that is unique in the\nroster. See `RosterEntry`.\n\nosrlib never reads it, and the player view never includes it. A client finds it in the\nadventure document, or in the referee view's\n`RefereeView.adventure`.",
+      "default": []
+     },
      "town": {
       "$ref": "#/components/schemas/TownSpec",
       "description": "The base town. There is exactly one, and the session starts there. See\n`TownSpec`."
@@ -16924,7 +17355,13 @@
      "description": {
       "type": "string",
       "title": "Description",
-      "description": "Text to show when the party walks in. Events contain the area's id, not its text, so look the\ntext up here.",
+      "description": "The room's read-aloud text: what the players read, as written, when the party walks in, like a\nprinted module's boxed text. Put what the key tells the referee alone in `referee_notes`. The\nplayer view shows this text as\n`EnteredAreaView.description` once the party has\nentered the area. Events contain the area's id, not its text, so look the text up here.",
+      "default": ""
+     },
+     "referee_notes": {
+      "type": "string",
+      "title": "Referee Notes",
+      "description": "What the key tells the referee about the room, and the players never read: what the monsters\nare doing, what a search turns up, how the room's trick works. Empty means you wrote none.\n\nosrlib never reads it, no event includes it, and no rule depends on it. It's in the adventure\ndocument, so a save and the referee view's\n`RefereeView.adventure` have it, and the player\nview never does. Write what the players may read in `description`.",
       "default": ""
      },
      "cells": {
@@ -21997,7 +22434,7 @@
      "name"
     ],
     "title": "DungeonInfo",
-    "description": "Player-visible summary of one dungeon in an adventure, omitting level counts and maps."
+    "description": "Player-visible summary of one dungeon in an adventure, omitting level counts, maps, and description.\n\nThe player view shows a dungeon's `description` only once the party has entered the dungeon."
    },
    "DungeonNameView": {
     "properties": {
@@ -22012,11 +22449,17 @@
       "title": "Name",
       "description": "The dungeon's display name.",
       "default": ""
+     },
+     "description": {
+      "type": "string",
+      "title": "Description",
+      "description": "The dungeon's `DungeonSpec.description`: text\nthe players read as written when the party arrives at the dungeon, or an empty string when the\nauthor wrote none. A client decides when to show it, such as the first time the dungeon appears\nin `PlayerView.dungeons`. A view that osrlib 2.21.0 or\nearlier built validates with this field empty.",
+      "default": ""
      }
     },
     "type": "object",
     "title": "DungeonNameView",
-    "description": "The public identity of a dungeon the party has entered."
+    "description": "The public identity of a dungeon the party has entered, and its text for the players.\n\nThe dungeon's `DungeonSpec.referee_notes` never\nappear in the player view."
    },
    "DungeonRequest": {
     "properties": {
@@ -22151,6 +22594,18 @@
       "type": "string",
       "title": "Name",
       "description": "The dungeon's name, to show the player, like `\"The Old Crypt\"`.",
+      "default": ""
+     },
+     "description": {
+      "type": "string",
+      "title": "Description",
+      "description": "Text for the players, as written, when the party arrives at the dungeon. Empty means you wrote\nnone. Put what the referee alone reads about the dungeon in `referee_notes`.\n\nosrlib never reads it, and no event includes it. The player view shows it as\n`DungeonNameView.description` for each dungeon\nthe party has entered.",
+      "default": ""
+     },
+     "referee_notes": {
+      "type": "string",
+      "title": "Referee Notes",
+      "description": "What the referee reads about the dungeon, and the players never do: a printed module's\nintroduction to the site, and what its levels share. Empty means you wrote none.\n\nosrlib never reads it, no event includes it, and no rule depends on it. It's in the adventure\ndocument, so a save and the referee view's\n`RefereeView.adventure` have it, and the player\nview never does.",
       "default": ""
      },
      "levels": {
@@ -23780,13 +24235,19 @@
       "title": "Max Level",
       "description": "The deepest dungeon level this table is for, or `null` on the last table, which is for every deeper level."
      },
+     "dice": {
+      "type": "string",
+      "title": "Dice",
+      "description": "The dice the table is rolled on, like `\"1d6\"`, `\"2d6\"`, or `\"1d100\"`. The default, `\"1d20\"`, is the die of\nevery built-in table.\n\nThe die size is one that osrlib's dice expressions accept, which\n`ALLOWED_SIDES` lists, so `\"1d7\"` is refused. The expression has no modifier\nand no multiplier, and its highest total is at most 100. The rows cover every\ntotal it can roll, from the lowest, which is the number of dice, to the highest.",
+      "default": "1d20"
+     },
      "rows": {
       "items": {
        "$ref": "#/components/schemas/EncounterTableRow"
       },
       "type": "array",
       "title": "Rows",
-      "description": "A row for each d20 result, in order, so `rows[roll - 1]` is the row for a roll."
+      "description": "The rows in order of `roll`, covering every total of `dice` from the lowest to the highest with no gap and no\noverlap.\n\nLook a total up with `row_for_roll`. On a built-in table, each row\ncovers one d20 result, so `rows[roll - 1]` is the row for a roll."
      },
      "overrides_applied": {
       "items": {
@@ -23806,16 +24267,30 @@
      "rows"
     ],
     "title": "EncounterTable",
-    "description": "The wandering monster table for one dungeon level, or for a range of levels.\n\nGet the table for a level with\n`EncounterTables.for_level`, then roll a\nd20 and read `rows[roll - 1]`. The tables for deeper levels have more dangerous monsters."
+    "description": "The wandering monster table for one dungeon level, or for a range of levels.\n\nGet the table for a level with\n`EncounterTables.for_level`, then roll a row with\n`roll_encounter_row`. It rolls the table's `dice` and returns\nthe row that `row_for_roll` gives for the total. The tables\nfor deeper levels have more dangerous monsters.\n\nEvery built-in table is rolled on a d20 and has 20 rows that cover one total each, so `rows[roll - 1]`\nis the row for a d20 roll. A table you write for\n`WanderingSpec.table` can use another die, such as the\nd6, 2d6, or d100 that printed adventures use, and a row can cover a range of totals."
    },
    "EncounterTableRow": {
     "properties": {
      "roll": {
       "type": "integer",
-      "maximum": 20,
+      "maximum": 100,
       "minimum": 1,
       "title": "Roll",
-      "description": "The d20 result this row is for, from 1 to 20. A table's rows are in this order."
+      "description": "The lowest total of the table's dice that this row covers, from 1 to 100. A table's rows are in this order.\n\nOn a built-in table, which is rolled on a d20, it's the d20 result the row is for."
+     },
+     "roll_max": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 100,
+        "minimum": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Roll Max",
+      "description": "The highest total this row covers, or `null` when the row covers `roll` alone. It can't be below `roll`.\n\nA row printed as \"2-3\" on a 2d6 table has `roll=2` and `roll_max=3`. Every row of a built-in table covers one\ntotal, so its `roll_max` is `null`."
      },
      "name": {
       "type": "string",
@@ -23876,7 +24351,7 @@
      "entry"
     ],
     "title": "EncounterTableRow",
-    "description": "One d20 result on a wandering monster table: what appears, and how many.\n\nRoll a d20 and take `rows[roll - 1]`. Roll `count_dice`, or take `count_fixed`, for how\nmany appear. For a `MonsterEncounterEntry`,\npass the entry and the count to\n`select_encounter_individuals`. For an\n`NpcPartyEncounterEntry`, pass them to\n`generate_npc_party`.\n\nA row creates at most 100 monsters or adventurers, so an adventure's own wandering monster\ntable can't spawn more at once than a\n`SpawnMonsters` command can."
+    "description": "One row of a wandering monster table: the totals it covers, what appears, and how many.\n\nRoll the table's `dice` and look the total up with\n`EncounterTable.row_for_roll`, or call\n`roll_encounter_row` to do both. The row covers the\ntotals from `roll` to `roll_max`. Roll `count_dice`, or take `count_fixed`, for how\nmany appear. For a `MonsterEncounterEntry`,\npass the entry and the count to\n`select_encounter_individuals`. For an\n`NpcPartyEncounterEntry`, pass them to\n`generate_npc_party`.\n\nA row creates at most 100 monsters or adventurers, so an adventure's own wandering monster\ntable can't spawn more at once than a\n`SpawnMonsters` command can."
    },
    "EncounterTables": {
     "properties": {
@@ -25412,6 +25887,18 @@
       "title": "Level Number",
       "description": "The 1-based level number."
      },
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "description": "The level's `LevelSpec.name`, like `\"The Catacombs\"`, or\nan empty string when the author gave none. A view that osrlib 2.21.0 or earlier built validates\nwith this field empty.",
+      "default": ""
+     },
+     "description": {
+      "type": "string",
+      "title": "Description",
+      "description": "The level's `LevelSpec.description`: text the\nplayers read as written when the party first arrives on the level, or an empty string when the\nauthor wrote none. The view shows it for every level on the party's map, so a client decides\nwhen to show it, such as the first time the level appears in\n`PlayerView.explored`. A view that osrlib 2.21.0 or\nearlier built validates with this field empty.",
+      "default": ""
+     },
      "cells": {
       "items": {
        "prefixItems": [
@@ -25507,7 +25994,7 @@
      "edges"
     ],
     "title": "ExploredLevelView",
-    "description": "One level's explored map: the cells the party knows, and the edges around them.\n\nYou get these from `PlayerView.explored`, one\nfor each level the party knows anything about. This is the map to draw. The party knows\nnothing outside it."
+    "description": "One level's explored map: the cells the party knows, and the edges around them.\n\nYou get these from `PlayerView.explored`, one\nfor each level the party knows anything about. This is the map to draw. The party knows\nnothing outside it. The level's\n`LevelSpec.referee_notes` and\n`LevelSpec.guidance` never appear in the player view."
    },
    "ExtinguishSource": {
     "properties": {
@@ -25821,17 +26308,17 @@
       },
       "type": "array",
       "title": "Loc",
-      "description": "Path to the invalid value: starts with `body`, `query`, `path`, or `header`, followed by field names and\n0-based array indices. The server truncates each string segment to at most 128 characters."
+      "description": "Path to the invalid value, as field names and 0-based array indices. On `validation_error`, it starts with\n`body`, `query`, `path`, or `header`. For an adventure document, it starts at the document's `payload`, like\n`[\"dungeons\", 0, \"levels\", 0, \"wandering\", \"table\"]`, and it's empty for a problem with the adventure as a\nwhole. The server truncates each string segment to at most 128 characters."
      },
      "msg": {
       "type": "string",
       "title": "Msg",
-      "description": "Human-readable validation failure message, at most 128 characters."
+      "description": "Human-readable validation failure message, at most 128 characters on `validation_error` and 256 for an\nadventure document. For an adventure document, it's pydantic's message, or osrlib's after `Value error, `, and\n`detail` has the same message after the location."
      },
      "type": {
       "type": "string",
       "title": "Type",
-      "description": "Machine-readable validation error identifier, such as `missing`, `extra_forbidden`, or\n`string_control_character`."
+      "description": "Machine-readable validation error identifier, such as `missing`, `extra_forbidden`,\n`string_control_character`, or `value_error` for a check that osrlib makes on a value."
      }
     },
     "type": "object",
@@ -25841,7 +26328,7 @@
      "type"
     ],
     "title": "FieldError",
-    "description": "One part of a request that failed validation."
+    "description": "One part of a request, or of an adventure document, that failed validation."
    },
    "FixedInitiative": {
     "properties": {
@@ -28115,6 +28602,19 @@
       "title": "Detail",
       "description": "Human-readable validation error details, at most 1,000 characters."
      },
+     "errors": {
+      "items": {
+       "$ref": "#/components/schemas/FieldError"
+      },
+      "type": "array",
+      "title": "Errors",
+      "description": "The first 20 problems in the document's `payload`, when the payload doesn't fit osrlib's `Adventure` schema.\nEach has `loc`, the path to the value from the `payload`, `msg`, and `type`. Show an author this list in place\nof `detail`, which has the same problems as one string. The list is empty for any other refusal, which `detail`\nalone describes: a malformed envelope, a reference to something that doesn't exist, another check that osrlib\nmakes on the adventure as a whole, a `name` with a control character, or `version_unsupported`."
+     },
+     "error_count": {
+      "type": "integer",
+      "title": "Error Count",
+      "description": "How many problems the `payload` has, which can exceed the 20 entries of `errors`. 0 when `errors` is empty."
+     },
      "unknown_fields": {
       "items": {
        "$ref": "#/components/schemas/UnknownField"
@@ -28134,6 +28634,8 @@
      "valid",
      "code",
      "detail",
+     "errors",
+     "error_count",
      "unknown_fields",
      "unknown_field_count"
     ],
@@ -30085,10 +30587,28 @@
       "title": "Entrance",
       "description": "The cell the party arrives at from town, or `null` for a level with no way in from outside.\n`EnterDungeon` puts the party here facing north, whatever\nis around the cell. The session refuses `TravelToTown`\nunless the party stands on its level's entrance. One level of every dungeon needs an entrance, and\n`validate_adventure` reports a dungeon without\none."
      },
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "description": "The level's name, to show the player, like `\"The Catacombs\"`. Empty means the level has none,\nand a client can show its number instead.\n\nosrlib never reads it. The player view shows it as\n`ExploredLevelView.name` for each level on the\nparty's map.",
+      "default": ""
+     },
+     "description": {
+      "type": "string",
+      "title": "Description",
+      "description": "Text for the players, as written, when the party first arrives on the level. Empty means you\nwrote none. Put what the referee alone reads about the level in `referee_notes`.\n\nosrlib never reads it, and no event includes it. The player view shows it as\n`ExploredLevelView.description` for each\nlevel on the party's map, so a client decides when to show it, such as the first time the\nlevel appears there.",
+      "default": ""
+     },
+     "referee_notes": {
+      "type": "string",
+      "title": "Referee Notes",
+      "description": "What the referee reads about the level, and the players never do: a printed module's\nintroduction to the level, and what its rooms share, such as the walls, the ceilings, the doors,\nand the hazards. Empty means you wrote none.\n\nosrlib never reads it, no event includes it, and no rule depends on it. It's in the adventure\ndocument, so a save and the referee view's\n`RefereeView.adventure` have it, and the player\nview never does.",
+      "default": ""
+     },
      "guidance": {
       "type": "string",
       "title": "Guidance",
-      "description": "Instructions for a narrator that uses a language model, while the party is on this level: the\nmood of the place, what to say about it, and what never to say.\n\nosrlib never reads it, no event includes it, and no rule depends on it. To use it, read it from\nthe adventure document. The player view doesn't include it, so treat it like an area's\ndescription, and don't show it to a player as written.",
+      "description": "Instructions for a narrator that uses a language model, while the party is on this level: the\nmood of the place, what to say about it, and what never to say. Put a module's own text about\nthe level in `referee_notes`, and keep this field for instructions to the narrator.\n\nosrlib never reads it, no event includes it, and no rule depends on it. To use it, read it from\nthe adventure document. The player view doesn't include it, so don't show it to a player as\nwritten.",
       "default": ""
      },
      "light": {
@@ -36586,12 +37106,12 @@
       },
       "type": "array",
       "title": "Errors",
-      "description": "Present on `validation_error`: the first 20 validation failures in the request."
+      "description": "Present on `validation_error`: the first 20 validation failures in the request. Present on `content_invalid`\nwhen the `payload` of an adventure document doesn't fit osrlib's `Adventure` schema: the first 20 problems\nin the payload."
      },
      "error_count": {
       "type": "integer",
       "title": "Error Count",
-      "description": "Present on `validation_error`: total number of validation failures, including any omitted\nfrom `errors`."
+      "description": "Present with `errors`: total number of validation failures, including any omitted from `errors`."
      },
      "resource": {
       "type": "string",
@@ -36651,7 +37171,7 @@
      "code"
     ],
     "title": "Problem",
-    "description": "RFC 9457 problem document returned in every 4xx and 5xx error response.\n\nEvery problem document includes `type`, `title`, `status`, `detail`, `code`, and `request_id`.\nThe server omits the other members unless the specific `code` adds them:\n\n- `validation_error` adds `errors` and `error_count`.\n- `not_found` adds `resource` and `id`.\n- `revision_conflict` and `session_busy` add `revision`.\n- `referee_command` adds `command_type`.\n- `character_invalid` adds `rejections` when osrlib reports them. Otherwise it adds `field`\n  and `id`, plus `index` when `field` is a list.\n- `storage_full` adds `used_bytes` and `max_bytes`.\n\nLater releases may add members, so ignore any member your client doesn't recognize."
+    "description": "RFC 9457 problem document returned in every 4xx and 5xx error response.\n\nEvery problem document includes `type`, `title`, `status`, `detail`, `code`, and `request_id`.\nThe server omits the other members unless the specific `code` adds them:\n\n- `validation_error` adds `errors` and `error_count`.\n- `content_invalid` adds `errors` and `error_count` when the `payload` of an adventure document doesn't fit\n  osrlib's `Adventure` schema.\n- `not_found` adds `resource` and `id`.\n- `revision_conflict` and `session_busy` add `revision`.\n- `referee_command` adds `command_type`.\n- `character_invalid` adds `rejections` when osrlib reports them. Otherwise it adds `field`\n  and `id`, plus `index` when `field` is a list.\n- `storage_full` adds `used_bytes` and `max_bytes`.\n\nLater releases may add members, so ignore any member your client doesn't recognize."
    },
    "ProgressionRow": {
     "properties": {
@@ -37562,6 +38082,42 @@
     ],
     "title": "RecordNote",
     "description": "Referee: write a note into the logs, with no effect on the game.\n\nThe note becomes an event at referee visibility and changes nothing else. Use it for a\nrecord from your code, like an authored consequence that was dropped, or for a\nreferee's notes. The trigger and quest interpreter issues it to record what it dropped\nand why. This command is legal in every mode, `game_over` and `victory` included.\n\nModes:\n\n`town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`\n\n**Rejections:**\n\nNone.\n\n**Events:**\n\n`NoteRecordedEvent` with the text."
+   },
+   "RefereeSection": {
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "background",
+       "synopsis",
+       "running",
+       "approach",
+       "aftermath",
+       "other"
+      ],
+      "title": "Kind",
+      "description": "Which part of a module the section is: `\"background\"` for the history behind the adventure,\n`\"synopsis\"` for a summary of the adventure or the site, `\"running\"` for notes on running it,\nincluding advice on scaling it to a stronger or weaker party, `\"approach\"` for the journey to the\nsite, `\"aftermath\"` for what happens afterwards, or `\"other\"`, the default, for any headed\nsection that fits none of these. A client can group or order the sections by kind.",
+      "default": "other"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title",
+      "description": "The section's heading, as the module prints it, like `\"Running the abbey\"`. Empty means the\nsection has none, and a client can show its kind instead.",
+      "default": ""
+     },
+     "text": {
+      "type": "string",
+      "minLength": 1,
+      "title": "Text",
+      "description": "The section's text, for the referee to read. It can't be empty."
+     }
+    },
+    "type": "object",
+    "required": [
+     "text"
+    ],
+    "title": "RefereeSection",
+    "description": "One headed section of an adventure's text for the referee, such as its background.\n\nA printed module opens and closes with sections for the referee: the background, a synopsis,\nnotes on running the adventure, the approach to the site, and what happens afterwards. Modules\nput them in no settled order, so\n`Adventure.referee_sections` is a list of\nthem in the author's order. Two sections can have the same `kind`, and a section that fits none\nof the kinds is `\"other\"`, so a converter never has to drop one or force it into the wrong\nfield.\n\nThe whole section is for the referee. osrlib never reads it, no event includes it, and no rule\ndepends on it. It's in the adventure document, so a save and the referee view's\n`RefereeView.adventure` have it, and the player view\nnever does. The adventure's reasons to go, its hooks, stay in\n`Adventure.hooks`."
    },
    "RefereeView": {
     "properties": {
@@ -38686,6 +39242,45 @@
     ],
     "title": "RoomTrapExample",
     "description": "One of the SRD's six example room traps, with its effect as data.\n\nRead one from `DungeonDesignTables.room_traps`,\nor look one up by id with\n`DungeonDesignTables.room_trap`.\n`stock_level` picks one for each trap room and turns it into a\n`TrapSpec` that springs when the party enters the room. To place\none yourself, copy `damage_dice`, `save`, `kills`, `poison`, and `fall_feet` into a\n`TrapEffect`, and set `affects` on the `TrapSpec`.\n\nThe effect fields mean what the `TrapEffect` fields of the same names mean. An example with no\neffect fields set, the mist, springs and harms no one. The slide's effect is a move to a lower\nlevel, which the example can't specify, because only the dungeon you put it in has a level below.\nYou supply that landing.\n\nThe SRD's scything blade attacks, but a trap makes no attack roll in osrlib, so its 1d8 damage is\nautomatic, under the SRD's rule that \"Damage inflicted by a triggered trap is usually automatic,\nwithout an attack roll\".\n\nThe model is frozen."
+   },
+   "RosterEntry": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "title": "Id",
+      "description": "The entry's id, like `\"gnaw-tooths\"`. It can't be empty, and it has to be unique in the roster.\nConstructing an `Adventure` with two entries that share an id\nraises an error."
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "title": "Name",
+      "description": "The NPC's or faction's name, for the referee to read, like `\"Brother Anselm\"`. It can't be\nempty."
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "npc",
+       "faction"
+      ],
+      "title": "Kind",
+      "description": "Whether the entry is one person, `\"npc\"`, the default, or a group, `\"faction\"`, such as a\ntribe, a band of rivals, or a cult.",
+      "default": "npc"
+     },
+     "referee_notes": {
+      "type": "string",
+      "title": "Referee Notes",
+      "description": "Who the entry is, what it wants, and what it knows, for the referee to read. Empty means you\nwrote none. Like every `referee_notes` field, it never reaches a player.",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "RosterEntry",
+    "description": "One NPC or faction in an adventure's roster, for the referee.\n\nA printed module often lists its NPCs, its factions, or its opposing groups in one place, with\nwho each one is, what it wants, and what it knows.\n`Adventure.roster` is that list. Each entry has an\nid that is unique in the roster, so a tool can find it.\n\nThe whole roster is for the referee. osrlib never reads it, no event includes it, and no rule\ndepends on it. Nothing else in the adventure refers to an entry. It's in the adventure document,\nso a save and the referee view's\n`RefereeView.adventure` have it, and the player view\nnever does."
    },
    "RoutineUse": {
     "type": "string",
@@ -41112,7 +41707,7 @@
         "type": "null"
        }
       ],
-      "description": "A wandering monster table to roll each monster room on, as osrlib's `EncounterTable`, such as the level's\n`wandering.table`. Every monster it lists must be in `GET /v1/rules/monsters`. `null` (the default) uses the\ntable for `level.number` from `GET /v1/rules/tables/encounters`."
+      "description": "A wandering monster table to roll each monster room on, as osrlib's `EncounterTable`, such as the level's\n`wandering.table`. Every monster it lists must be in `GET /v1/rules/monsters`. osrlib rolls the table's `dice`,\nsuch as `\"2d6\"`, and takes the row whose `roll` to `roll_max` covers the total, so the rows cover every total of\nthe dice with no gap and no overlap. `null` (the default) uses the table for `level.number` from\n`GET /v1/rules/tables/encounters`, which is rolled on a d20."
      },
      "contents_table": {
       "anyOf": [
@@ -42173,6 +42768,12 @@
       "type": "string",
       "title": "Description",
       "description": "Text to show the player while the party is in town.",
+      "default": ""
+     },
+     "referee_notes": {
+      "type": "string",
+      "title": "Referee Notes",
+      "description": "What the referee reads about the town, and the players never do: who runs it, what its people\nknow, and what a printed module tells the referee about it. Empty means you wrote none.\n\nosrlib never reads it, no event includes it, and no rule depends on it. It's in the adventure\ndocument, so a save and the referee view's\n`RefereeView.adventure` have it, and the player\nview never does.",
       "default": ""
      },
      "services": {
@@ -44510,7 +45111,7 @@
         "type": "null"
        }
       ],
-      "description": "An encounter table of your own for this level, or `null` to use the built-in table for the\nlevel's number. Your table replaces the built-in one completely, so use it to give a level\ndifferent monsters. It has the same rows as the built-in tables from\n`load_encounter_tables`, and\n`stock_area` can roll on it too."
+      "description": "An encounter table of your own for this level, or `null` to use the built-in table for the\nlevel's number. Your table replaces the built-in one completely, so use it to give a level\ndifferent monsters. It's the same `EncounterTable` model as the\nbuilt-in tables from `load_encounter_tables`, and\n`stock_area` can roll on it too.\n\nThe built-in tables are rolled on a d20, but your table can use other dice whose highest total is\n100 or less, in any die size that osrlib's dice expressions accept. Set its\n`dice`, such as `\"1d6\"` or `\"2d6\"`, and give each row the range\nof totals it covers with `roll` and `roll_max`, so a\nprinted table goes in as printed. The session rolls the table's dice on the wandering stream and takes\nthe row that covers the total."
      },
      "enabled": {
       "type": "boolean",

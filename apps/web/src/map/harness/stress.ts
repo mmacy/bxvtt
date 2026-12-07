@@ -168,6 +168,7 @@ export function stressLevel(
       id: `room-${i + 1}`,
       name: ['Hall', 'Crypt', 'Shrine', 'Barracks', 'Cistern', 'Vault', 'Gallery', 'Kennel'][i % 8] ?? 'Room',
       description: '',
+      referee_notes: '',
       cells,
       encounter:
         random() < 0.5
@@ -224,6 +225,9 @@ export function stressLevel(
   const first = rooms[0] ?? { x: 1, y: 1, w: 1, h: 1 };
   const level: LevelSpec = {
     number: 1,
+    name: '',
+    description: '',
+    referee_notes: '',
     width: size,
     height: size,
     edges,

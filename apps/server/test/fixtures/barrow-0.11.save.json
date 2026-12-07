@@ -1,0 +1,580 @@
+{
+  "kind": "save",
+  "schema_version": 4,
+  "engine_version": "2.21.0",
+  "payload": {
+    "master_seed": 7,
+    "ruleset": {
+      "hp_reroll_at_first_level": false,
+      "max_hp_at_first_level": false,
+      "ability_score_method": "3d6",
+      "encumbrance": "basic",
+      "variable_weapon_damage": true,
+      "individual_initiative": false,
+      "thac0_arithmetic": false,
+      "weapon_reload": false,
+      "hd5_counts_as_magical": false,
+      "magic_item_death_save": true,
+      "xp_award_timing": "on_return",
+      "deprivation_penalties": false,
+      "aoe_friendly_fire": true,
+      "formation_width_limit": true,
+      "failed_trap_removal_springs": true,
+      "back_stab_needs_both_skills": true
+    },
+    "party": {
+      "members": [
+        {
+          "id": "character-0001",
+          "name": "Brenna",
+          "class_id": "fighter",
+          "custom_class": null,
+          "race": "human",
+          "level": 1,
+          "xp": 0,
+          "scores": { "str": 7, "int": 11, "wis": 9, "dex": 8, "con": 17, "cha": 14 },
+          "alignment": "lawful",
+          "extra_languages": [],
+          "max_hp": 5,
+          "current_hp": 5,
+          "nonregen_damage": 0,
+          "inventory": {
+            "items": [],
+            "purse": { "pp": 0, "gp": 90, "ep": 0, "sp": 0, "cp": 0 },
+            "valuables": [],
+            "worn_armour": null,
+            "shield": null,
+            "wielded": [],
+            "rings": []
+          },
+          "carrying_treasure": false,
+          "conditions": [],
+          "stat_modifiers": [],
+          "spell_book": [],
+          "memorized_spells": []
+        }
+      ],
+      "columns": null
+    },
+    "adventure": {
+      "name": "The Barrow of the Forgotten King",
+      "description": "A plundered barrow outside town, and the idol the temple wants back.",
+      "hooks": ["The temple pays 200 gp for the Jade Idol's return."],
+      "party": null,
+      "town": {
+        "name": "Startingdale",
+        "description": "A walled market town at the edge of the moors.",
+        "services": ["equipment", "temple healing", "treasure buyers"],
+        "travel_turns": { "barrow": 2 },
+        "healing_prices": {}
+      },
+      "dungeons": [
+        {
+          "id": "barrow",
+          "name": "The Barrow",
+          "levels": [
+            {
+              "number": 1,
+              "width": 5,
+              "height": 1,
+              "edges": {
+                "1,0:west": { "kind": "open", "door": null },
+                "2,0:west": { "kind": "open", "door": null },
+                "3,0:west": { "kind": "open", "door": null },
+                "4,0:west": { "kind": "open", "door": null }
+              },
+              "areas": [
+                {
+                  "id": "guard_room",
+                  "name": "Guard room",
+                  "description": "Broken spears and gnawed bones litter the flagstones.",
+                  "cells": [
+                    [2, 0],
+                    [3, 0]
+                  ],
+                  "encounter": {
+                    "monsters": [
+                      {
+                        "template_id": "goblin",
+                        "count_dice": null,
+                        "count_fixed": 2,
+                        "hit_points": null,
+                        "leader_line": null
+                      }
+                    ],
+                    "alignment": null,
+                    "aware": false,
+                    "stance": null,
+                    "hoard": true,
+                    "carried_treasure": true,
+                    "requires": null,
+                    "party_aware": false,
+                    "stance_fixed": false,
+                    "distance_feet": null,
+                    "in_lair": false
+                  },
+                  "features": [],
+                  "trap": null,
+                  "treasure": null
+                },
+                {
+                  "id": "shrine",
+                  "name": "Shrine of the Barrow King",
+                  "description": "A toppled altar; something green glints beneath it.",
+                  "cells": [[4, 0]],
+                  "encounter": null,
+                  "features": [
+                    {
+                      "id": "idol_shrine",
+                      "kind": "treasure_cache",
+                      "description": "The idol rests in a hollow under the altar stone.",
+                      "referee_notes": "",
+                      "cell": [4, 0],
+                      "item_ids": ["jade-idol"],
+                      "magic_item_ids": [],
+                      "magic_items": [],
+                      "coins": { "pp": 0, "gp": 50, "ep": 0, "sp": 0, "cp": 0 },
+                      "valuables": [],
+                      "trap": null,
+                      "hidden": false,
+                      "guarded": true
+                    }
+                  ],
+                  "trap": null,
+                  "treasure": null
+                }
+              ],
+              "features": [],
+              "transitions": [
+                {
+                  "kind": "stairs_down",
+                  "position": [4, 0],
+                  "side": null,
+                  "to_dungeon_id": "barrow",
+                  "to_level_number": 2,
+                  "to_position": [0, 0],
+                  "to_facing": "east",
+                  "requires": null,
+                  "hidden": false
+                }
+              ],
+              "wandering": { "chance_in_six": 0, "interval_turns": 2, "table": null, "enabled": true },
+              "entrance": [0, 0],
+              "guidance": "Grave goods, not treasure: the barrow king was buried, not hoarded. Keep the goblins squalid and the shrine quiet.",
+              "light": "dark"
+            },
+            {
+              "number": 2,
+              "width": 3,
+              "height": 1,
+              "edges": {
+                "1,0:west": { "kind": "open", "door": null },
+                "2,0:west": { "kind": "open", "door": null }
+              },
+              "areas": [
+                {
+                  "id": "vault",
+                  "name": "Looted vault",
+                  "description": "Empty niches, but one flagstone sits proud of the floor.",
+                  "cells": [[2, 0]],
+                  "encounter": null,
+                  "features": [],
+                  "trap": null,
+                  "treasure": { "letters": [], "unguarded": true }
+                }
+              ],
+              "features": [],
+              "transitions": [
+                {
+                  "kind": "stairs_up",
+                  "position": [0, 0],
+                  "side": null,
+                  "to_dungeon_id": "barrow",
+                  "to_level_number": 1,
+                  "to_position": [4, 0],
+                  "to_facing": "west",
+                  "requires": null,
+                  "hidden": false
+                }
+              ],
+              "wandering": {
+                "chance_in_six": 1,
+                "interval_turns": 2,
+                "table": {
+                  "id": "barrow_rivals",
+                  "label": "Barrow halls",
+                  "min_level": 2,
+                  "max_level": null,
+                  "rows": [
+                    {
+                      "roll": 1,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 2,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 3,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 4,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 5,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 6,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 7,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 8,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 9,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 10,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 11,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 12,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 13,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 14,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 15,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 16,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 17,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 18,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 19,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    },
+                    {
+                      "roll": 20,
+                      "name": "Basic Adventurers",
+                      "entry": { "kind": "npc_party", "party_kind": "basic" },
+                      "count_dice": null,
+                      "count_fixed": 2
+                    }
+                  ],
+                  "overrides_applied": []
+                },
+                "enabled": true
+              },
+              "entrance": null,
+              "guidance": "Somebody else is always down here first. Rivals are rude, not evil.",
+              "light": "dark"
+            }
+          ]
+        }
+      ],
+      "monsters": [],
+      "items": [
+        {
+          "item_type": "gear",
+          "id": "jade-idol",
+          "name": "Jade Idol of the Barrow King",
+          "display_name": "Jade Idol of the Barrow King",
+          "display_name_plural": "Jade Idols of the Barrow King",
+          "cost_gp": 0,
+          "lot_size": 1,
+          "capacity_coins": null,
+          "combat": null,
+          "params": {},
+          "overrides_applied": []
+        }
+      ],
+      "spells": [],
+      "triggers": [],
+      "quests": [
+        {
+          "id": "the-idol",
+          "name": "The Jade Idol",
+          "activation": {
+            "pattern": { "pattern_type": "dungeon_entered", "dungeon_id": "barrow" },
+            "conditions": []
+          },
+          "objectives": [
+            {
+              "id": "recover-idol",
+              "name": "Recover the idol",
+              "when": {
+                "pattern": { "pattern_type": "item_acquired", "item_id": "jade-idol" },
+                "conditions": []
+              },
+              "hidden": false,
+              "reveal_when": null,
+              "narrative": {
+                "refusal": "",
+                "success": "",
+                "fired": "",
+                "offer": "",
+                "progress": "The idol comes up out of the hollow, cold as well-water.",
+                "completion": "",
+                "journal": "",
+                "guidance": "",
+                "speaker": ""
+              }
+            },
+            {
+              "id": "return-home",
+              "name": "Bring it home",
+              "when": {
+                "pattern": { "pattern_type": "town_entered" },
+                "conditions": [
+                  { "condition_type": "has_item", "item_id": "jade-idol", "consumes": false, "negate": false }
+                ]
+              },
+              "hidden": false,
+              "reveal_when": null,
+              "narrative": {
+                "refusal": "",
+                "success": "",
+                "fired": "",
+                "offer": "",
+                "progress": "Startingdale's gate shuts behind you with the idol inside it.",
+                "completion": "",
+                "journal": "",
+                "guidance": "",
+                "speaker": ""
+              }
+            }
+          ],
+          "rewards": [
+            {
+              "command_type": "grant_coins",
+              "source": null,
+              "character_id": "@first",
+              "coins": { "pp": 0, "gp": 200, "ep": 0, "sp": 0, "cp": 0 },
+              "coins_dice": null,
+              "denomination": "gp"
+            },
+            { "command_type": "award_xp", "source": null, "character_id": "@party", "amount": 1200 },
+            { "command_type": "set_flag", "source": null, "key": "quest.idol", "value": "recovered" }
+          ],
+          "completion": "all",
+          "concludes_adventure": true,
+          "narrative": {
+            "refusal": "",
+            "success": "",
+            "fired": "",
+            "offer": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
+            "progress": "",
+            "completion": "The almoner counts out the reward without looking up. The idol is home.",
+            "journal": "",
+            "guidance": "",
+            "speaker": "the temple almoner"
+          }
+        }
+      ],
+      "start_hour": 8,
+      "dawn_hour": 6,
+      "dusk_hour": 18
+    },
+    "mode": "exploring",
+    "clock_rounds": 120,
+    "allocator": { "counters": { "character": 1 } },
+    "ledger": { "effects": [] },
+    "player_effect_ids": {},
+    "dungeon_state": {
+      "location": {
+        "kind": "dungeon",
+        "dungeon_id": "barrow",
+        "level_number": 1,
+        "position": [0, 0],
+        "facing": "north"
+      },
+      "explored": { "barrow:1": [[0, 0]] },
+      "seen": {},
+      "doors": {},
+      "sprung_traps": [],
+      "removed_traps": [],
+      "found_traps": [],
+      "trap_doors": {},
+      "unnoticed_traps": [],
+      "reset_traps": [],
+      "trap_beliefs": {},
+      "found_tricks": [],
+      "found_caches": [],
+      "found_transitions": [],
+      "emptied_caches": [],
+      "piles": {},
+      "generated_caches": {},
+      "generated_treasure_areas": [],
+      "generated_lair_hoards": [],
+      "resolved_encounters": [],
+      "keyed_groups": {},
+      "entry_checked_area": null,
+      "entry_found_away": null,
+      "listen_attempts": {},
+      "search_attempts": {},
+      "inspect_attempts": {},
+      "removal_attempts": {},
+      "lock_failures": {}
+    },
+    "monsters": [],
+    "npcs": [],
+    "flags": {},
+    "fired_triggers": [],
+    "journal": [
+      {
+        "text": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
+        "rounds": 120,
+        "speaker": "the temple almoner"
+      }
+    ],
+    "quests": {
+      "the-idol": {
+        "status": "active",
+        "objectives": {
+          "recover-idol": { "revealed": true, "complete": false },
+          "return-home": { "revealed": true, "complete": false }
+        }
+      }
+    },
+    "listener_state": { "osrlib.interpreter": {} },
+    "death_records": {},
+    "defeated_monsters": [],
+    "deprivation": {},
+    "treasure_snapshot_cp": 9000,
+    "exploration": {
+      "odometer_thirds": 0,
+      "turns_since_rest": 0,
+      "wandering_counter": 0,
+      "noise_since_check": false,
+      "sleep_count": 0,
+      "last_prepared_sleep": {},
+      "alerted_areas": [],
+      "heard_areas": [],
+      "provisions_day": 0
+    },
+    "encounter": null,
+    "battle": null,
+    "rng_streams": {
+      "effects": {
+        "state": 323578275112908533770403587567316273018,
+        "inc": 110921974297112361420962594425958014099
+      }
+    },
+    "command_log": [
+      { "command_type": "enter_dungeon", "source": null, "dungeon_id": "barrow" },
+      { "command_type": "activate_quest", "source": "quest:the-idol", "quest_id": "the-idol" }
+    ],
+    "player_handle_key": "a88d9225e42639b68594c6f7dd5e2f20b3cbb266f7d8111178ba467c254ddc67",
+    "event_log": [
+      {
+        "code": "exploration.location.entered",
+        "visibility": "player",
+        "event_type": "location_entered",
+        "location_kind": "dungeon",
+        "location_id": "barrow",
+        "display_name": "The Barrow",
+        "area_name": "",
+        "level_number": 1,
+        "dungeon_id": null,
+        "narrative": null,
+        "via": "entrance",
+        "transition_ref": null
+      },
+      {
+        "code": "session.quest.activated",
+        "visibility": "player",
+        "event_type": "quest_activated",
+        "quest_id": "the-idol",
+        "name": "The Jade Idol",
+        "narrative": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
+        "speaker": "the temple almoner"
+      }
+    ]
+  }
+}

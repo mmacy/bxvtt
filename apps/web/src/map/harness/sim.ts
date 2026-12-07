@@ -268,6 +268,8 @@ export function playerViewFrom(
       {
         dungeon_id: dungeonId,
         level_number: level.number,
+        name: '',
+        description: '',
         cells,
         edges,
         areas: [],

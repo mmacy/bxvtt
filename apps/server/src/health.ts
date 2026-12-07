@@ -46,9 +46,21 @@ export const SERVER_VERSION = (
  * about a monster group states the group's label and count, a condition event says whether its creature is dead, a
  * player's copy of an event names an effect by the id the players know it by, a battle's players receive no condition
  * event about a group nobody sees, an item states whether a curse holds its bearer (`stuck`), each light states what
- * gives it (`light_source`), and the kind of healing in `heal_member` is `healing_source`.
+ * gives it (`light_source`), and the kind of healing in `heal_member` is `healing_source`. Since osrlib 2.22, an
+ * adventure can have text for the referee (`referee_notes` on the town, a dungeon, a level, and an area,
+ * `referee_sections`, and a `roster` of NPCs and factions), a dungeon can have a `description` and a level a `name`
+ * and a `description`, which the player view states once the party reaches the place, and a wandering monster table
+ * can be rolled on other dice than a d20 (`EncounterTable.dice`, `EncounterTableRow.roll_max`).
  */
-export const MIN_ENGINE_VERSION = '2.21.0';
+export const MIN_ENGINE_VERSION = '2.22.0';
+
+/**
+ * The oldest bxapi that bxvtt runs with. bxapi 0.12.0 and 0.13.0 both run osrlib 2.22.0, so the engine's version
+ * alone can't tell them apart. Since bxapi 0.13.0, `GET /v1/rules/encounter-table` returns the built-in wandering
+ * monster table for a level number, a refused adventure has `errors` and `error_count`, and
+ * `GET /v1/adventures/{adventure_id}/parsed` returns an adventure as osrlib reads it.
+ */
+export const MIN_BXAPI_VERSION = '0.13.0';
 
 /**
  * Whether a dotted numeric version, such as `2.10.0`, is at least another. Missing parts count as zero, so `2.8`
@@ -82,8 +94,28 @@ export function engineTooOldMessage(engineVersion: string): string | null {
 }
 
 /**
- * Checks bxapi and reports the server's health. It also records bxapi's engine version in `ctx.engine`, so the
- * game service can refuse games on an engine that is too old without asking bxapi on every command.
+ * The message for the server host when bxapi itself is older than bxvtt needs, or `null` when it is new enough.
+ *
+ * @param apiVersion - bxapi's `api_version`.
+ */
+export function bxapiTooOldMessage(apiVersion: string): string | null {
+  if (versionAtLeast(apiVersion, MIN_BXAPI_VERSION)) return null;
+  return `bxapi is version ${apiVersion}, and bxvtt needs ${MIN_BXAPI_VERSION} or later. If you host this server, update bxapi and restart it. Otherwise, ask the server host to update it.`;
+}
+
+/**
+ * The message for the server host when bxapi or its engine is older than bxvtt needs, or `null` when both are new
+ * enough. When both are too old, it is the engine's message.
+ *
+ * @param meta - bxapi's versions from `GET /v1/meta`.
+ */
+export function outdatedMessage(meta: Pick<Meta, 'api_version' | 'engine_version'>): string | null {
+  return engineTooOldMessage(meta.engine_version) ?? bxapiTooOldMessage(meta.api_version);
+}
+
+/**
+ * Checks bxapi and reports the server's health. It also records bxapi's versions in `ctx.engine`, so the game
+ * service can refuse games on a bxapi or an engine that is too old without asking bxapi on every command.
  *
  * @param ctx - The server's services.
  */
@@ -101,14 +133,16 @@ export async function checkHealth(ctx: Context): Promise<Health> {
       role: found.role,
       storage: { used_bytes: found.storage.used_bytes, max_bytes: found.storage.max_bytes ?? null },
     };
+    const tooOld = outdatedMessage(found);
     ctx.engine = {
       checked: true,
       version: found.engine_version,
-      tooOld: !versionAtLeast(found.engine_version, MIN_ENGINE_VERSION),
+      apiVersion: found.api_version,
+      tooOld: tooOld !== null,
     };
     outdated = ctx.engine.tooOld;
     if (found.role !== 'referee') error = 'The bxapi key has the player role. bxvtt needs a referee key.';
-    else error = engineTooOldMessage(found.engine_version);
+    else error = tooOld;
   } catch (caught) {
     error =
       caught instanceof BxapiProblem

@@ -52,8 +52,9 @@ export interface Context {
   };
   startedAt: number;
   /**
-   * What the server last learned of bxapi's rules engine from `/v1/meta`: whether it has read the version yet,
-   * the version, and whether it is older than `MIN_ENGINE_VERSION`. `checkHealth` updates it.
+   * What the server last learned of bxapi and its rules engine from `/v1/meta`: whether it has read the versions
+   * yet, the engine's version, bxapi's own version, and whether either is older than `MIN_ENGINE_VERSION` or
+   * `MIN_BXAPI_VERSION`. `checkHealth` updates it.
    */
-  engine: { checked: boolean; version: string | null; tooOld: boolean };
+  engine: { checked: boolean; version: string | null; apiVersion: string | null; tooOld: boolean };
 }
