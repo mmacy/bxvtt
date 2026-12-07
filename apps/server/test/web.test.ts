@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TestServer } from './helpers';
 import { startServer } from './helpers';
+import { chooseEncoding } from '../src/web';
 
 /** A script large enough to be worth compressing. */
 const BIG = Array.from({ length: 2000 }, (_, i) => `export const value${i} = ${i};`).join('\n');
@@ -27,6 +28,20 @@ function raw(
     req.end();
   });
 }
+
+describe('chooseEncoding', () => {
+  it('picks the coding with the higher q-value, and brotli on a tie', () => {
+    expect(chooseEncoding('gzip;q=1, br;q=0.1')).toBe('gzip');
+    expect(chooseEncoding('gzip;q=0.5, br;q=0.8')).toBe('br');
+    expect(chooseEncoding('gzip, deflate, br')).toBe('br');
+    expect(chooseEncoding('gzip')).toBe('gzip');
+    expect(chooseEncoding('*;q=0.5, gzip;q=0.9')).toBe('gzip');
+    expect(chooseEncoding('br;q=0, gzip;q=0')).toBeNull();
+    expect(chooseEncoding('br;q=nonsense')).toBeNull();
+    expect(chooseEncoding('identity')).toBeNull();
+    expect(chooseEncoding(undefined)).toBeNull();
+  });
+});
 
 describe('the built web client', () => {
   let server: TestServer;

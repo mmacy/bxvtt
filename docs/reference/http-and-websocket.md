@@ -161,9 +161,10 @@ Every route that answers with a `TableDetail` builds it for the caller's role af
 | `GET /catalogs/{catalog}` | `fullCatalog(catalog)` | User | `FullCatalog` (`classes`, `equipment`, `monsters`, `spells`, `magic-items`) |
 | `POST /dice/roll` | `rollDice(body)` | User | `bxapi` `DiceRollResponse` |
 | `POST /tables/{t}/generate/{kind}` | `generate(tableId, kind, body)` | Referee | `bxapi` generator output |
-| `GET /tables/{t}/adventures` | `listAdventures(tableId)` | Table member | `AdventureList`. A referee gets every adventure the table can play. A player gets no adventure before a game starts, and the adventure being played after, with only its name and each dungeon's `id` and `name`: the description, hooks, party, and town fields are empty. |
+| `GET /tables/{t}/adventures` | `listAdventures(tableId)` | Table member | `AdventureList`. A referee gets every adventure the table can play, and each one that isn't rolled has `referee_text`, the counts of its referee text (see [Reading an adventure before a game](#reading-an-adventure-before-a-game)). A player gets no adventure before a game starts, and the adventure being played after, with only its name and each dungeon's `id` and `name`: the description, hooks, party, and town fields are empty. |
 | `POST /tables/{t}/adventures/validate` | `validateAdventure(tableId, doc)` | Referee | `AdventureValidation` |
-| `POST /tables/{t}/adventures` | `uploadAdventure(tableId, doc)` | Referee | `AdventureListing` |
+| `POST /tables/{t}/adventures` | `uploadAdventure(tableId, doc)` | Referee | `AdventureListing`, with `referee_text` |
+| `GET /tables/{t}/adventures/{id}/document` | `getAdventureBook(tableId, id)` | Referee | `bxapi` `Adventure`, compressed, with a weak `ETag`. See [Reading an adventure before a game](#reading-an-adventure-before-a-game). |
 | `DELETE /tables/{t}/adventures/{id}` | `deleteAdventure(tableId, id)` | Referee | `204` |
 | `POST /tables/{t}/game` | `startGame(tableId, body)` | Referee | `GameState`. The game plays by the table's `settings.ruleset`, and the body takes no `ruleset`. |
 | `GET /tables/{t}/game` | `getGame(tableId)` | Table member | `GameState` |
@@ -172,7 +173,7 @@ Every route that answers with a `TableDetail` builds it for the caller's role af
 | `POST /tables/{t}/game/members` | `addGameMember(tableId, characterId, expectedRevision?)` | Referee | `CommandResult`. See [Adding a character to a running game](#adding-a-character-to-a-running-game). |
 | `GET /tables/{t}/game/events` | `listEvents(tableId, query?)` | Table member (`referee` visibility requires referee) | `bxapi` `EventPage` |
 | `GET /tables/{t}/game/referee` | `getRefereeState(tableId)` | Referee | `RefereeState` |
-| `GET /tables/{t}/game/adventure` | `getAdventureDocument(tableId)` | Referee | Adventure JSON with `ETag` |
+| `GET /tables/{t}/game/adventure` | `getAdventureDocument(tableId)` | Referee | `bxapi` `Adventure`, compressed, with a weak `ETag` |
 | `GET /tables/{t}/game/rules/spells/{spell_id}` | `getSessionSpell(tableId, spellId)` | Table member | `bxapi` `SpellTemplate` from the session's catalog, with `ETag` |
 | `PUT /tables/{t}/game/seats/{member_id}` | `setSeat(tableId, memberId, userId)` | Referee | `SeatList` |
 | `GET /tables/{t}/game/declarations` | `getDeclarations(tableId)` | Table member | `DeclarationsState` or `null` |
@@ -200,6 +201,19 @@ Every route that answers with a `TableDetail` builds it for the caller's role af
 `GET /api/rules/{path}` proxies `classes`, `monsters`, `spells`, `equipment`, `magic-items`, `languages`, `tables`, `commands`, and `license` (plus optional `/{id}` and query filters), caching entries in memory and revalidating with `bxapi` every 5 minutes. `GET /api/rules/license` needs no token and ignores its query string, so the app's `/license` page shows the Open Game License to a visitor who hasn't chosen a name yet. `GET /api/catalogs/{catalog}` bundles every full entry of `classes`, `equipment`, `monsters`, `spells`, or `magic-items` into a single gzip-compressed, `ETag`-cached response so the client never issues N+1 entry fetches.
 
 `GET /api/tables/{t}/game/rules/spells/{spell_id}` proxies `bxapi`'s `GET /v1/sessions/{id}/rules/spells/{spell_id}` for the table's game, so it returns a spell that the adventure bundles, which `GET /api/rules/spells/{id}` doesn't have. Any member of the table, player or referee, may read it. It answers for a spell that the player view names in `spell_names`, and answers `404 not_found` for any other spell, for an ID that no catalog has, and for an ID outside letters, digits, `_`, `.`, and `-` (at most 100 characters). A non-member gets the same `404` as for a table that doesn't exist. The response has `Cache-Control: private, no-cache` and an `ETag`, and a matching `If-None-Match` gets `304`.
+
+### Reading an adventure before a game
+
+`GET /api/tables/{t}/adventures/{id}/document` returns an adventure that the table can play, before a game starts, so a referee can read it. `{id}` is an `id` from `GET /api/tables/{t}/adventures`. The response is the adventure as `osrlib` reads it, with no envelope:
+
+- **A built-in or uploaded adventure, or a sample that a table has played:** The server returns `bxapi`'s `GET /v1/adventures/{id}/parsed`, which fills in every field that the document leaves out with its default.
+- **A sample that no table has played yet:** `bxapi` doesn't have the sample yet, so the server returns the `payload` of the sample's file. The file can leave out any field that has a default, such as `referee_sections`, `roster`, a level's `name`, an area's `referee_notes`, or a wandering table's `dice`, even though the `Adventure` type lists the field as present. Read a missing field as its default: `""`, `[]`, or `"1d20"` for `dice`.
+
+A player gets `403 referee_required`, and a non-member gets the same `404 not_found` as for a table that doesn't exist. A rolled dungeon gets `404 not_found` with `resource: "adventure document"`, because a referee reads a rolled dungeon's stocking instead, and an unread dungeon asks the referee to confirm first.
+
+A referee's listing gives each adventure that isn't rolled a `referee_text` object, which the server counts from the same document: `sections` (entries in `referee_sections`), `npcs` and `factions` (`roster` entries of each `kind`), `rooms` (areas on every level of every dungeon), and `rooms_with_notes` (areas whose `referee_notes` contains text). The field is missing when the server can't read the document, or can't read it within 2 seconds. In that case the server goes on reading it and includes the counts in a later listing, and after a failure it tries again a minute later. A player's listing never includes it.
+
+This route and `GET /api/tables/{t}/game/adventure` answer with brotli or gzip, as the request's `Accept-Encoding` allows, and set `Vary: Accept-Encoding` and `Cache-Control: private, no-cache`. A body smaller than 1 KB isn't compressed. The `ETag` is weak (`W/"..."`), and every encoding of the same document shares it, so a matching `If-None-Match` gets `304` whichever encoding the cached copy uses. For `GET /api/tables/{t}/adventures/{id}/document`, the server keeps up to 100 documents in memory, and keeps a built-in adventure's document and counts for 5 minutes, because updating `bxapi` can change them. For `GET /api/tables/{t}/game/adventure`, the server keeps the documents of up to 100 game sessions in a separate cache.
 
 ## WebSocket protocol (`/ws`)
 

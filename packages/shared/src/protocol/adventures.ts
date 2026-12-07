@@ -14,6 +14,21 @@ export const AdventureSource = z.enum(['builtin', 'sample', 'uploaded', 'rolled'
 export type AdventureSource = z.infer<typeof AdventureSource>;
 
 /**
+ * How much text an adventure's author wrote for the referee, counted from its document. `sections` counts the
+ * adventure's `referee_sections`. `npcs` and `factions` count its `roster` entries of each `kind`. `rooms` counts the
+ * areas of every level of every dungeon, and `rooms_with_notes` counts those whose `referee_notes` has text.
+ */
+export const RefereeTextCounts = z.object({
+  sections: z.number().int().nonnegative(),
+  npcs: z.number().int().nonnegative(),
+  factions: z.number().int().nonnegative(),
+  rooms: z.number().int().nonnegative(),
+  rooms_with_notes: z.number().int().nonnegative(),
+});
+/** How much text an adventure's author wrote for the referee. */
+export type RefereeTextCounts = z.infer<typeof RefereeTextCounts>;
+
+/**
  * One adventure a table can play. `id` is what `POST /api/tables/{table_id}/game` takes as `adventure_id`: a
  * bxapi ID for a built-in or uploaded adventure, and `sample:<file name>` for a sample, which the server uploads
  * to bxapi the first time a table plays it. `info` is bxapi's adventure info. A player's copy has an empty
@@ -22,6 +37,10 @@ export type AdventureSource = z.infer<typeof AdventureSource>;
  * A referee's copy of a `rolled` adventure also has `unread`, true until a referee reads its stocking or a game
  * starts on it, and `setting_name`, the rolled setting's name before any parenthesis, which is `null` while the
  * dungeon is unread. A player's copy never has either field.
+ *
+ * A referee's copy of a `builtin`, `sample`, or `uploaded` adventure also has `referee_text`, the counts of the text
+ * its author wrote for the referee. It's missing when the server couldn't read the document, and on a `rolled`
+ * adventure, which has only the stocking. A player's copy never has it.
  */
 export const AdventureListing = z.object({
   id: z.string(),
@@ -31,6 +50,7 @@ export const AdventureListing = z.object({
   uploaded_at: Timestamp.nullable(),
   unread: z.boolean().optional(),
   setting_name: z.string().nullable().optional(),
+  referee_text: RefereeTextCounts.optional(),
 });
 /** One adventure a table can play. */
 export type AdventureListing = z.infer<typeof AdventureListing>;

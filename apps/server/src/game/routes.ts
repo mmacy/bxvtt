@@ -14,6 +14,7 @@ import { callBxapi, toApiError, toProblem } from '../bxapi';
 import type { Context } from '../context';
 import { ApiError, notFound, parseBody, parseQuery } from '../errors';
 import { etagMatches } from '../rules';
+import { JsonBody, sendJsonBody } from '../web';
 import { readSeats } from './seats';
 
 /** The path parameters of a table route. */
@@ -110,19 +111,19 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
     return { stocking: ctx.adventures.stockingOf(tableId, current.record.started_on ?? null) };
   });
 
+  // The service keeps one document per session, so each one's compressed copies live as long as it does.
+  const documentBodies = new WeakMap<{ etag: string; body: string }, JsonBody>();
+
   app.get('/api/tables/:tableId/game/adventure', async (request, reply) => {
     const { tableId } = TableParams.parse(request.params);
     tables.requireReferee(tableId, ctx.auth.user(request));
     const document = await game.adventureDocument(tableId);
-    reply.header('ETag', document.etag).header('Cache-Control', 'private, no-cache');
-    const match = request.headers['if-none-match'];
-    if (
-      typeof match === 'string' &&
-      match.split(',').some((tag) => tag.trim().replace(/^W\//, '') === document.etag)
-    ) {
-      return reply.status(304).send();
+    let body = documentBodies.get(document);
+    if (body === undefined) {
+      body = new JsonBody(document.body);
+      documentBodies.set(document, body);
     }
-    return reply.type('application/json').send(document.body);
+    return sendJsonBody(request, reply, body);
   });
 
   app.get('/api/tables/:tableId/game/rules/spells/:spellId', async (request, reply) => {

@@ -1,4 +1,4 @@
-import type { BattleDeclaration } from '../bxapi';
+import type { Adventure, BattleDeclaration } from '../bxapi';
 import type {
   AbilityRoll,
   AbilityRollRequest,
@@ -752,6 +752,22 @@ export class BxvttClient {
    */
   getStocking(tableId: string, adventureId: string): Promise<RolledDungeon> {
     return this.request('GET', `/api/tables/${enc(tableId)}/adventures/${enc(adventureId)}/stocking`);
+  }
+
+  /**
+   * Reads an adventure's document before a game starts, for the adventure module: the adventure as osrlib reads
+   * it, with no envelope. Referee only. For a built-in or uploaded adventure, or a sample that a table has played,
+   * it's bxapi's parsed adventure, with every default filled in. For a sample that no table has played, it's the
+   * sample file's `payload`. That can leave out any field that has a default, although the type lists it as
+   * present: the fields that bxapi 0.12.0 and 0.13.0 added, such as `referee_sections`, `roster`, a level's `name`,
+   * a room's `referee_notes`, and a wandering table's `dice`, so read each one with osrlib's default (`""`, `[]`,
+   * and `"1d20"`). A rolled dungeon answers `not_found`: read it with {@link BxvttClient.getStocking}.
+   *
+   * @param tableId - The table ID.
+   * @param adventureId - The adventure's `id` from the list.
+   */
+  getAdventureBook(tableId: string, adventureId: string): Promise<Adventure> {
+    return this.request('GET', `/api/tables/${enc(tableId)}/adventures/${enc(adventureId)}/document`);
   }
 
   /**

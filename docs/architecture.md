@@ -76,7 +76,7 @@ Every member of the table, player or referee, receives the same declarations sta
 After every accepted command, bxvtt fetches the full outcome from `bxapi` and constructs separate projections:
 
 - **Players** receive `bxapi`'s `PlayerView`, player-visibility events, and the legal commands of kind `play`. Their `GameState.referee` is `null`.
-- **Referees** also receive dynamic `RefereeState`, referee-visibility events, pending `rejoin_requests`, and HTTP access to the cached full adventure document and full event log.
+- **Referees** also receive dynamic `RefereeState`, referee-visibility events, pending `rejoin_requests`, and HTTP access to the cached full adventure document and full event log. Before a game starts, a referee can also read any adventure that the table can play, except a rolled dungeon, from `GET /api/tables/{t}/adventures/{id}/document`, and the referee's adventure listing counts each adventure's referee text. A player's listing never includes those counts. Both adventure document routes answer compressed with brotli or gzip, with `Vary: Accept-Encoding` and a weak `ETag`.
 
 The `PlayerView` states everything the party perceives, and the server sends it to players as `bxapi` returns it, adding nothing derived from the referee view:
 
