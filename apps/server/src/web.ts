@@ -6,6 +6,7 @@ import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import type { Config } from './config';
+import { etagMatches } from './rules';
 import { requestPath, viaHttpsProxy } from './util';
 
 /** A `Host` header that is a host name or an IP address with an optional port, and nothing else. */
@@ -109,8 +110,8 @@ function cacheControl(path: string): string {
 }
 
 /**
- * Picks the encoding to send from `Accept-Encoding`: brotli when the client takes it, then gzip, else none. A
- * coding with `q=0` is refused.
+ * Picks the encoding to send from `Accept-Encoding`: the one of brotli and gzip with the higher q-value, brotli on a
+ * tie, else none. A coding with `q=0` is refused.
  *
  * @param header - The request's `Accept-Encoding`.
  */
@@ -120,12 +121,15 @@ export function chooseEncoding(header: string | string[] | undefined): 'br' | 'g
   for (const part of header.split(',')) {
     const [coding = '', ...params] = part.trim().toLowerCase().split(';');
     const q = params.map((param) => param.trim()).find((param) => param.startsWith('q='));
-    accepted.set(coding.trim(), q === undefined ? 1 : Number(q.slice(2)));
+    const weight = q === undefined ? 1 : Number(q.slice(2));
+    accepted.set(coding.trim(), Number.isFinite(weight) ? weight : 0);
   }
-  const takes = (coding: string) => (accepted.get(coding) ?? accepted.get('*') ?? 0) > 0;
-  if (takes('br')) return 'br';
-  if (takes('gzip')) return 'gzip';
-  return null;
+  const weight = (coding: string) => accepted.get(coding) ?? accepted.get('*') ?? 0;
+  const br = weight('br');
+  const gz = weight('gzip');
+  if (br <= 0 && gz <= 0) return null;
+  // The higher q-value wins, and brotli wins a tie.
+  return br >= gz ? 'br' : 'gzip';
 }
 
 /**
@@ -162,15 +166,7 @@ export class CompressedClient {
     const info = await stat(path);
     if (!info.isFile() || info.size < MIN_COMPRESS_BYTES) return null;
     const body = await readFile(path);
-    const [br, gz] = await Promise.all([
-      brotli(body, {
-        params: {
-          [zlibConstants.BROTLI_PARAM_QUALITY]: 10,
-          [zlibConstants.BROTLI_PARAM_SIZE_HINT]: body.length,
-        },
-      }),
-      gzipAsync(body, { level: 9 }),
-    ]);
+    const [br, gz] = await Promise.all([compress(body, 'br', 10), compress(body, 'gzip', 10)]);
     return { type, br, gzip: gz, etag: createHash('sha256').update(body).digest('hex').slice(0, 32) };
   }
 
@@ -201,6 +197,91 @@ export class CompressedClient {
       .send(encoding === 'br' ? file.br : file.gzip);
     return true;
   }
+}
+
+/** A coding that the server compresses a response with. */
+type Coding = 'br' | 'gzip';
+
+/**
+ * Compresses a body with brotli or gzip.
+ *
+ * @param body - The body.
+ * @param coding - The coding.
+ * @param brotliQuality - Brotli's quality, from 0 to 11.
+ */
+function compress(body: Buffer, coding: Coding, brotliQuality: number): Promise<Buffer> {
+  return coding === 'br'
+    ? brotli(body, {
+        params: {
+          [zlibConstants.BROTLI_PARAM_QUALITY]: brotliQuality,
+          [zlibConstants.BROTLI_PARAM_SIZE_HINT]: body.length,
+        },
+      })
+    : gzipAsync(body, { level: 9 });
+}
+
+/**
+ * A JSON response body that doesn't change, such as an adventure's document, which the server sends compressed.
+ * It compresses the body once per coding, on the first request that asks for that coding, and keeps the result.
+ * Its `ETag` is weak and every coding shares it, because the codings carry the same JSON.
+ */
+export class JsonBody {
+  /** The weak `ETag`, from a hash of the JSON. */
+  readonly etag: string;
+  private readonly bytes: Buffer;
+  private readonly encoded = new Map<Coding, Promise<Buffer>>();
+
+  /**
+   * @param text - The JSON text.
+   */
+  constructor(text: string) {
+    this.bytes = Buffer.from(text, 'utf8');
+    this.etag = `W/"${createHash('sha256').update(this.bytes).digest('hex').slice(0, 32)}"`;
+  }
+
+  /**
+   * Returns the body in a coding, or the uncompressed body when the coding is `null` or the body is too small to
+   * be worth compressing.
+   *
+   * @param coding - The coding the client accepts, from {@link chooseEncoding}.
+   */
+  async encode(coding: Coding | null): Promise<{ coding: Coding | null; body: Buffer }> {
+    if (coding === null || this.bytes.length < MIN_COMPRESS_BYTES) return { coding: null, body: this.bytes };
+    let entry = this.encoded.get(coding);
+    if (entry === undefined) {
+      // A request waits for this. On a 350 KB document, quality 9 took about 20 ms, and quality 10 took about
+      // 180 ms to make the body 2% smaller.
+      entry = compress(this.bytes, coding, 9);
+      this.encoded.set(coding, entry);
+      entry.catch(() => this.encoded.delete(coding));
+    }
+    return { coding, body: await entry };
+  }
+}
+
+/**
+ * Sends a JSON body that doesn't change, compressed with brotli or gzip as `Accept-Encoding` allows, with
+ * `Vary: Accept-Encoding`, the body's weak `ETag`, and `Cache-Control: private, no-cache`. A request whose
+ * `If-None-Match` names the `ETag` gets 304 with no body.
+ *
+ * @param request - The request.
+ * @param reply - The reply.
+ * @param body - The body.
+ */
+export async function sendJsonBody(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  body: JsonBody,
+): Promise<FastifyReply> {
+  reply
+    .header('Vary', 'Accept-Encoding')
+    .header('ETag', body.etag)
+    .header('Cache-Control', 'private, no-cache');
+  const match = request.headers['if-none-match'];
+  if (etagMatches(typeof match === 'string' ? match : undefined, body.etag)) return reply.status(304).send();
+  const encoded = await body.encode(chooseEncoding(request.headers['accept-encoding']));
+  if (encoded.coding !== null) reply.header('Content-Encoding', encoded.coding);
+  return reply.type('application/json; charset=utf-8').send(encoded.body);
 }
 
 /**

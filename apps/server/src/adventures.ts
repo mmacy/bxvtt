@@ -3,11 +3,12 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
-import type { DungeonDesignTables, GeneratedAdventureResponse } from '@bxvtt/shared/bxapi';
+import type { Adventure, DungeonDesignTables, GeneratedAdventureResponse } from '@bxvtt/shared/bxapi';
 import type {
   AdventureInfo,
   AdventureListing,
   AdventureValidation,
+  RefereeTextCounts,
   RolledDungeon as RolledDungeonType,
   Stocking as StockingType,
   User,
@@ -25,6 +26,7 @@ import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
 import { ApiError, notFound, parseBody } from './errors';
 import { now } from './ids';
+import { JsonBody, sendJsonBody } from './web';
 import { buildStocking, defaultDungeonName, settingName } from './stocking';
 
 /** The prefix of a sample adventure's ID in the adventure list. */
@@ -68,6 +70,103 @@ const DocumentAreas = z.object({
   }),
 });
 
+/** The envelope of an adventure file, whose `payload` is the adventure. */
+const Envelope = z.object({ payload: z.record(z.string(), z.unknown()) });
+
+/**
+ * The parts of an adventure that {@link countRefereeText} reads. A sample's file can leave out every field that
+ * bxapi 0.12.0 added, so each one takes the default that osrlib plays the adventure with.
+ */
+const CountedAdventure = z.object({
+  referee_sections: z.array(z.unknown()).default([]),
+  roster: z.array(z.object({ kind: z.string().default('npc') })).default([]),
+  dungeons: z.array(
+    z.object({
+      levels: z.array(z.object({ areas: z.array(z.object({ referee_notes: z.string().default('') })) })),
+    }),
+  ),
+});
+
+/**
+ * Counts the text an adventure's author wrote for the referee.
+ *
+ * @param adventure - The adventure, parsed or as its file has it.
+ * @returns The counts, or `null` for a value that isn't an adventure.
+ */
+export function countRefereeText(adventure: unknown): RefereeTextCounts | null {
+  const parsed = CountedAdventure.safeParse(adventure);
+  if (!parsed.success) return null;
+  const { referee_sections, roster, dungeons } = parsed.data;
+  const areas = dungeons.flatMap((dungeon) => dungeon.levels.flatMap((level) => level.areas));
+  return {
+    sections: referee_sections.length,
+    npcs: roster.filter((entry) => entry.kind === 'npc').length,
+    factions: roster.filter((entry) => entry.kind === 'faction').length,
+    rooms: areas.length,
+    rooms_with_notes: areas.filter((area) => area.referee_notes.trim() !== '').length,
+  };
+}
+
+/** The most adventure documents the server keeps in memory for the lobby. */
+const DOCUMENT_CACHE_SIZE = 100;
+/** How long the server keeps a built-in adventure's document and counts, which can change when bxapi is updated. */
+const BUILTIN_DOCUMENT_MS = 5 * 60_000;
+/**
+ * How long a listing or an upload waits for an adventure's counts. After that it answers without them, and the
+ * read goes on and fills the cache for the next listing.
+ */
+const COUNT_WAIT_MS = 2_000;
+/** How long the server remembers that it couldn't count an adventure's referee text before it tries again. */
+const COUNT_RETRY_MS = 60_000;
+
+/** The counts of an adventure's referee text, or the time the server failed to read them. */
+interface CountsEntry {
+  counts: RefereeTextCounts | null;
+  at: number;
+  expires: boolean;
+  failed: boolean;
+}
+
+/** Whether a counts entry is still good. */
+function countsFresh(entry: CountsEntry): boolean {
+  const age = Date.now() - entry.at;
+  if (entry.failed) return age < COUNT_RETRY_MS;
+  return !entry.expires || age < BUILTIN_DOCUMENT_MS;
+}
+
+/**
+ * Waits for a promise for at most `ms` milliseconds.
+ *
+ * @returns The promise's value, or `fallback` when it takes longer.
+ */
+async function within<T, F>(promise: Promise<T>, ms: number, fallback: F): Promise<T | F> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<F>((resolve) => {
+    timer = setTimeout(() => resolve(fallback), ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** An adventure's document as the server sends it before a game, with the counts of its referee text. */
+interface DocumentEntry {
+  body: JsonBody;
+  counts: RefereeTextCounts | null;
+}
+
+/** Where the server reads an adventure's document before a game. */
+interface DocumentSource {
+  /** The cache key: bxapi's adventure ID, or a sample file's content hash. */
+  key: string;
+  /** Whether the document can change, as a built-in's can when bxapi is updated. */
+  expires: boolean;
+  /** Reads the adventure. */
+  load: () => Promise<unknown>;
+}
+
 /**
  * Refuses a rolled dungeon whose stocking names a dungeon, a level, or a room that its document doesn't have, so a
  * stored stocking describes the document stored beside it.
@@ -110,7 +209,9 @@ function requireRoomsInDocument(rolled: RolledDungeonType): void {
  */
 export class AdventureCatalog {
   private builtins: { items: AdventureInfo[]; at: number } | null = null;
-  private readonly validated = new Map<string, AdventureInfo | null>();
+  private readonly validated = new Map<string, Promise<AdventureInfo | null>>();
+  private readonly documents = new Map<string, { entry: Promise<DocumentEntry>; at: number }>();
+  private readonly counts = new Map<string, CountsEntry>();
 
   /**
    * @param ctx - The server's services.
@@ -121,8 +222,9 @@ export class AdventureCatalog {
    * Lists the adventures a table can play.
    *
    * @param tableId - The table ID.
+   * @param samples - The sample files, when the caller has read them.
    */
-  async list(tableId: string): Promise<AdventureListing[]> {
+  async list(tableId: string, samples?: Sample[]): Promise<AdventureListing[]> {
     const builtins = (await this.builtinInfo()).map((info) => ({
       id: info.id ?? '',
       source: 'builtin' as const,
@@ -130,7 +232,7 @@ export class AdventureCatalog {
       uploaded_by: null,
       uploaded_at: null,
     }));
-    const samples = (await this.samples()).map((sample) => ({
+    const sampleListings = (samples ?? (await this.samples())).map((sample) => ({
       id: SAMPLE_PREFIX + sample.fileName.replace(/\.json$/, ''),
       source: 'sample' as const,
       info: sample.info,
@@ -140,7 +242,177 @@ export class AdventureCatalog {
     const uploaded = this.ctx.db
       .all(`${LISTING_SELECT} WHERE table_id = ? ORDER BY uploaded_at DESC, rowid DESC`, tableId)
       .map((row) => this.listing(row));
-    return [...builtins, ...samples, ...uploaded];
+    return [...builtins, ...sampleListings, ...uploaded];
+  }
+
+  /**
+   * Lists the adventures a table can play, for a referee: {@link AdventureCatalog.list}, with the counts of each
+   * adventure's referee text, except a rolled one's.
+   *
+   * @param tableId - The table ID.
+   */
+  async listForReferee(tableId: string): Promise<AdventureListing[]> {
+    const samples = await this.samples();
+    const listings = await this.list(tableId, samples);
+    return Promise.all(listings.map((listing) => this.withCounts(tableId, listing, samples)));
+  }
+
+  /**
+   * Adds the counts of an adventure's referee text to a referee's listing. A rolled adventure gets none. Neither
+   * does one whose document the server can't read, which it logs and doesn't read again for a minute, nor one whose
+   * document takes more than a few seconds to read.
+   *
+   * @param tableId - The table ID.
+   * @param listing - The listing.
+   * @param samples - The sample files, when the caller has read them.
+   */
+  async withCounts(
+    tableId: string,
+    listing: AdventureListing,
+    samples?: Sample[],
+  ): Promise<AdventureListing> {
+    if (listing.source === 'rolled') return listing;
+    let counts: RefereeTextCounts | null;
+    try {
+      counts = await this.countsFor(tableId, listing.id, samples);
+    } catch {
+      return listing;
+    }
+    return counts === null ? listing : { ...listing, referee_text: counts };
+  }
+
+  /** The counts of an adventure's referee text, from the cache or, within a few seconds, from its document. */
+  private async countsFor(
+    tableId: string,
+    adventureId: string,
+    samples?: Sample[],
+  ): Promise<RefereeTextCounts | null> {
+    const source = await this.documentSource(tableId, adventureId, samples);
+    const cached = this.counts.get(source.key);
+    if (cached !== undefined && countsFresh(cached)) return cached.counts;
+    const load = this.documentEntry(source).then((entry) => entry.counts);
+    load.catch((error: unknown) => {
+      const known = this.counts.get(source.key);
+      if (known?.failed === true && countsFresh(known)) return;
+      this.counts.set(source.key, { counts: null, at: Date.now(), expires: true, failed: true });
+      this.ctx.log.warn({ err: error, adventure: adventureId }, "couldn't count an adventure's referee text");
+    });
+    return within(load, COUNT_WAIT_MS, null);
+  }
+
+  /**
+   * Reads an adventure's document for a referee before a game: the adventure as osrlib reads it, with no envelope.
+   * For an adventure that bxapi stores, which is a built-in, an upload, or a sample that a table has played, it's
+   * bxapi's parsed adventure, with every default filled in. For a sample that no table has played, it's the
+   * `payload` of the sample's file, which can leave out any field with a default.
+   *
+   * @param tableId - The table ID.
+   * @param adventureId - An `id` from {@link AdventureCatalog.list}.
+   * @throws ApiError `not_found` for an adventure the table can't play, and for a rolled dungeon, whose stocking a
+   *   referee reads instead, after its unread confirmation.
+   */
+  async document(tableId: string, adventureId: string): Promise<JsonBody> {
+    return (await this.documentEntry(await this.documentSource(tableId, adventureId))).body;
+  }
+
+  /**
+   * Finds where an adventure's document comes from.
+   *
+   * @param samples - The sample files, when the caller has read them.
+   */
+  private async documentSource(
+    tableId: string,
+    adventureId: string,
+    samples?: Sample[],
+  ): Promise<DocumentSource> {
+    if (adventureId.startsWith(SAMPLE_PREFIX)) {
+      const name = `${adventureId.slice(SAMPLE_PREFIX.length)}.json`;
+      const sample = (samples ?? (await this.samples())).find((candidate) => candidate.fileName === name);
+      if (sample === undefined) notFound('adventure', adventureId);
+      const fromFile = async () => {
+        let value: unknown;
+        try {
+          value = JSON.parse(sample.text);
+        } catch {
+          value = null;
+        }
+        const envelope = Envelope.safeParse(value);
+        // bxapi validated the file, so this is a fault in the server, not in the request.
+        if (!envelope.success) throw new Error(`The sample adventure ${sample.fileName} has no payload.`);
+        return envelope.data.payload;
+      };
+      const known = this.ctx.db.get(
+        'SELECT adventure_id FROM samples WHERE file_name = ? AND content_hash = ?',
+        sample.fileName,
+        sample.hash,
+      );
+      if (known === undefined) return { key: `sample:${sample.hash}`, expires: false, load: fromFile };
+      // Once a table has played the sample, bxapi stores it, and its parsed adventure is the one a game reads. If
+      // bxapi has lost it, the next game uploads it again, and until then the file has the same adventure.
+      const bxapiId = str(known, 'adventure_id');
+      return {
+        key: bxapiId,
+        expires: false,
+        load: () =>
+          this.parsed(bxapiId).catch((error: unknown) => {
+            if (error instanceof BxapiProblem && error.code === 'not_found') return fromFile();
+            throw error;
+          }),
+      };
+    }
+    if ((await this.builtinInfo()).some((info) => info.id === adventureId)) {
+      return { key: adventureId, expires: true, load: () => this.parsedOrNotFound(adventureId) };
+    }
+    const row = this.row(tableId, adventureId);
+    // A rolled dungeon's referee reads its stocking, which keeps the confirmation before an unread one opens.
+    if (str(row, 'source') === 'rolled') notFound('adventure document', adventureId);
+    return { key: adventureId, expires: false, load: () => this.parsedOrNotFound(adventureId) };
+  }
+
+  /** Reads an adventure from bxapi as osrlib parses it. */
+  private parsed(bxapiId: string): Promise<Adventure> {
+    return this.ctx.bxapi.get<Adventure>(`/v1/adventures/${encodeURIComponent(bxapiId)}/parsed`);
+  }
+
+  /**
+   * Reads an adventure from bxapi as osrlib parses it.
+   *
+   * @throws ApiError `not_found` when bxapi doesn't have it.
+   */
+  private parsedOrNotFound(bxapiId: string): Promise<Adventure> {
+    return this.parsed(bxapiId).catch((error: unknown) => {
+      if (error instanceof BxapiProblem && error.code === 'not_found') notFound('adventure', bxapiId);
+      throw error;
+    });
+  }
+
+  /**
+   * Reads a document from the cache or its source, and counts its referee text. The cache keeps the documents read
+   * most recently, and a built-in's for a few minutes.
+   */
+  private documentEntry(source: DocumentSource): Promise<DocumentEntry> {
+    const cached = this.documents.get(source.key);
+    if (cached !== undefined && (!source.expires || Date.now() - cached.at < BUILTIN_DOCUMENT_MS)) {
+      this.documents.delete(source.key);
+      this.documents.set(source.key, cached);
+      return cached.entry;
+    }
+    const entry = callBxapi(source.load).then((adventure) => {
+      const counts = countRefereeText(adventure);
+      this.counts.set(source.key, { counts, at: Date.now(), expires: source.expires, failed: false });
+      return { body: new JsonBody(JSON.stringify(adventure)), counts };
+    });
+    // A refreshed entry goes to the newest end, so the cache doesn't evict it first.
+    this.documents.delete(source.key);
+    this.documents.set(source.key, { entry, at: Date.now() });
+    entry.catch(() => {
+      if (this.documents.get(source.key)?.entry === entry) this.documents.delete(source.key);
+    });
+    if (this.documents.size > DOCUMENT_CACHE_SIZE) {
+      const oldest = this.documents.keys().next().value;
+      if (oldest !== undefined) this.documents.delete(oldest);
+    }
+    return entry;
   }
 
   /**
@@ -536,6 +808,8 @@ export class AdventureCatalog {
     }
     await this.deleteFromBxapi(adventureId);
     this.ctx.db.run('DELETE FROM adventures WHERE id = ?', adventureId);
+    this.documents.delete(adventureId);
+    this.counts.delete(adventureId);
   }
 
   /**
@@ -545,8 +819,11 @@ export class AdventureCatalog {
    */
   async removeAll(tableId: string): Promise<void> {
     for (const row of this.ctx.db.all('SELECT id FROM adventures WHERE table_id = ?', tableId)) {
+      const id = str(row, 'id');
+      this.documents.delete(id);
+      this.counts.delete(id);
       // A deletion that fails is remembered and tried again later.
-      await this.ctx.janitor.remove('adventure', str(row, 'id'));
+      await this.ctx.janitor.remove('adventure', id);
     }
   }
 
@@ -562,10 +839,21 @@ export class AdventureCatalog {
 
   private async builtinInfo(): Promise<AdventureInfo[]> {
     if (this.builtins !== null && Date.now() - this.builtins.at < 5 * 60_000) return this.builtins.items;
-    const page = await callBxapi(() =>
-      this.ctx.bxapi.get<{ items: AdventureInfo[] }>('/v1/adventures', { limit: 200 }),
-    );
-    const items = page.items.filter((info) => info.builtin);
+    // bxapi lists its built-in adventures first, then the uploads. A page that ends with an upload, or the last
+    // page, has the last built-in.
+    const items: AdventureInfo[] = [];
+    for (let offset = 0; ;) {
+      const page = await callBxapi(() =>
+        this.ctx.bxapi.get<{ items: AdventureInfo[]; total: number }>('/v1/adventures', {
+          limit: 200,
+          offset,
+        }),
+      );
+      const builtins = page.items.filter((info) => info.builtin);
+      items.push(...builtins);
+      offset += page.items.length;
+      if (builtins.length < page.items.length || page.items.length === 0 || offset >= page.total) break;
+    }
     this.builtins = { items, at: Date.now() };
     return items;
   }
@@ -610,11 +898,14 @@ export class AdventureCatalog {
         });
         continue;
       }
-      let info = this.validated.get(hash);
-      if (info === undefined) {
-        info = await this.validateSample(path, text);
-        this.validated.set(hash, info);
+      // Two requests at once share one validation.
+      let validation = this.validated.get(hash);
+      if (validation === undefined) {
+        validation = this.validateSample(path, text);
+        this.validated.set(hash, validation);
+        validation.catch(() => this.validated.delete(hash));
       }
+      const info = await validation;
       if (info !== null) samples.push({ fileName: basename(name), hash, text, info });
     }
     return samples;
@@ -661,7 +952,9 @@ export function registerAdventureRoutes(app: FastifyInstance, ctx: Context): voi
     // The lobby shows the adventures to a referee only, so a player's answer holds only what play reads.
     return {
       items:
-        role === 'referee' ? await ctx.adventures.list(tableId) : await ctx.adventures.listForPlayer(tableId),
+        role === 'referee'
+          ? await ctx.adventures.listForReferee(tableId)
+          : await ctx.adventures.listForPlayer(tableId),
     };
   });
 
@@ -682,7 +975,10 @@ export function registerAdventureRoutes(app: FastifyInstance, ctx: Context): voi
       const { tableId } = TableParams.parse(request.params);
       const user = ctx.auth.user(request);
       ctx.tables.requireReferee(tableId, user);
-      const listing = await ctx.adventures.upload(tableId, user, parseBody(AdventureDocument, request));
+      const listing = await ctx.adventures.withCounts(
+        tableId,
+        await ctx.adventures.upload(tableId, user, parseBody(AdventureDocument, request)),
+      );
       // The name of an adventure the referee hasn't played is the referee's to share.
       ctx.feed.refereeNotice(tableId, user.id, 'adventure_uploaded', {
         adventure_id: listing.id,
@@ -733,6 +1029,12 @@ export function registerAdventureRoutes(app: FastifyInstance, ctx: Context): voi
     const { tableId, adventureId } = AdventureParams.parse(request.params);
     ctx.tables.requireReferee(tableId, ctx.auth.user(request));
     return ctx.adventures.readRolled(tableId, adventureId);
+  });
+
+  app.get('/api/tables/:tableId/adventures/:adventureId/document', async (request, reply) => {
+    const { tableId, adventureId } = AdventureParams.parse(request.params);
+    ctx.tables.requireReferee(tableId, ctx.auth.user(request));
+    return sendJsonBody(request, reply, await ctx.adventures.document(tableId, adventureId));
   });
 
   app.post('/api/tables/:tableId/adventures/:adventureId/read', async (request) => {

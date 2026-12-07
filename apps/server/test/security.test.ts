@@ -158,6 +158,7 @@ describe('authorization across tables, roles, and seats', () => {
       () => c.setMemberRole(tableId, outsider.id, 'referee'),
       () => c.removeMember(tableId, alice.id),
       () => c.listAdventures(tableId),
+      () => c.getAdventureBook(tableId, 'builtin-barrow'),
       () => c.getGame(tableId),
       () => c.endGame(tableId),
       () => c.sendCommand(tableId, { command_type: 'wait' }),
