@@ -53,9 +53,12 @@ import styles from './sections.module.css';
 /** Follows the level's heading or its muted line when the party is on the level (N-21). */
 const PARTY_HERE = ' · the party is here';
 
-/** The section's accessible name: the heading and its muted line, joined (N-20). */
+/**
+ * The section's accessible name: the heading and its muted line, joined (N-20). After the comma the line's "Level"
+ * is lower case, so the name reads as a phrase: "The Drowned Belfry, level 3". The visible line is unchanged.
+ */
 function levelAria(heading: string, muted: string | null): string {
-  return muted === null ? heading : `${heading}, ${muted}`;
+  return muted === null ? heading : `${heading}, ${muted.replace(/^Level /, 'level ')}`;
 }
 
 function stockingRoom(

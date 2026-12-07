@@ -269,6 +269,11 @@
   border-top: var(--border-hair) solid var(--color-border);
 }
 
+/* The arrival sheet, when a room's own text follows it: the two sit closer than the blocks of Now do. */
+.arrivalAbove {
+  margin-block-end: calc(var(--space-2) - var(--space-4));
+}
+
 /* A level's narration notes, in the notes block under their own label, where the level has no notes. */
 .narration {
   display: flex;

@@ -43,7 +43,7 @@ With the **Referee lens** on, select **Referee** (`Alt+4`) in the dock. A persis
 
 | Tab | Section title | What you can do |
 | --- | --- | --- |
-| **Now** | **Current location** | Answer what is here right now and act on it: read the current room's text for the players and its **Referee notes**, inspect its doors, traps, and triggers, read the level's notes and its wandering monster check and table (see [Read a level's notes](#read-a-levels-notes) and [Read a wandering monster table](#read-a-wandering-monster-table)), or manage active encounter monster HP and end the encounter with **End encounter**. In town it shows the town's text, its notes, the adventure's hooks, and the services (see [Run the town](#run-the-town)). In a rolled dungeon it adds the room's stocking badges. See [Read a rolled dungeon's stocking](#read-a-rolled-dungeons-stocking). |
+| **Now** | **Current location** | Answer what is here right now and act on it: read the current room's text for the players and its **Referee notes**, read what the players are reading on a first arrival (see [Follow the party to a new place](#follow-the-party-to-a-new-place)), inspect its doors, traps, and triggers, read the level's notes and its wandering monster check and table (see [Read a level's notes](#read-a-levels-notes) and [Read a wandering monster table](#read-a-wandering-monster-table)), or manage active encounter monster HP and end the encounter with **End encounter**. In town it shows the town's text, its notes, the adventure's hooks, and the services (see [Run the town](#run-the-town)). In a rolled dungeon it adds the room's stocking badges. See [Read a rolled dungeon's stocking](#read-a-rolled-dungeons-stocking). |
 | **Act** | **Quick actions** | Open streamlined forms grouped under **Monsters** (moved first during encounters), **Party**, **Places and time**, and **Dice and records**. |
 | **Story** | **Quests, flags, gates, and triggers** | Search the adventure's story, activate or complete quests, **Reveal** hidden objectives, **Mark complete** objectives, distribute quest rewards with **Give**, set flags to the values the adventure uses, read and test gates, and **Fire trigger** or **Mark fired** any trigger. See [Run the story](#run-the-story). |
 | **Key** | **Adventure key** | Read every room under its key number, such as "4 Chapel of Saint Corvane", use the find field to list the rooms whose name, text, notes, monsters, or badges match, open each level's block of notes and wandering monsters, see **Party**, **Monsters**/**Cleared**, **Treasure**, **Trap**, and **Unvisited** badges (and, in a rolled dungeon, **Special**, **Lair**, and **Hidden**), center the map on any room, **Place party here**, **Clear room**, **Reveal** a hidden treasure or way, and end a hold or wizard lock on a door. See [Clear a room, reveal a hidden thing, and free a door](#clear-a-room-reveal-a-hidden-thing-and-free-a-door). |
@@ -95,6 +95,16 @@ A treasure also shows **Still here** or **Emptied** beside its label and lists i
 
 The scene panel always shows what the players see, even with the **Referee lens** on, so it never shows referee notes.
 
+## Follow the party to a new place
+
+**Now** never opens by itself, because you might be in the middle of a form on another tab. When the party moves to another room, to open ground outside every room, to another level, or to town while another tab of the referee panel is open, a dot appears on the **Now** tab. A screen reader reads the tab as "Current location, party moved", or "Now, party moved" when the tabs show their labels. The dot clears when you open **Now**, and it doesn't appear while **Now** is open.
+
+When the party first enters a dungeon or a level, the players' scene panel shows the text for the players on a sheet, the dungeon's text and then the level's, each under its name. **Now** shows the same sheet above the room's key, so you read what the players read for as long as the players' panel shows it. A sheet with one text still shows its name. Each place's text that runs past eight lines shows its first eight, and **Show more** opens the rest. If the party lands in a room that has its own text, the room's text follows the sheet.
+
+When the party first enters a dungeon whose author wrote referee notes for it, the dungeon's notes show under the dungeon's name, directly above the level's block, and run to four lines before **Show more**. They have no **Referee notes** label, because the dungeon's name heads them. A dungeon with no name is headed "The dungeon".
+
+The sheet and the dungeon's notes leave **Now** when the party moves to another room or level or leaves the dungeon, and **Now** goes back to the room's text alone. The players find an arrival's text again in the feed, under the line that says the party arrived, and in their journal.
+
 ## Read a level's notes
 
 Below the room on **Now**, a block headed by the level's name, such as "The Undercroft" or "Level 2" for a level with no name, holds the level's referee notes and its wandering monsters. The notes have no **Referee notes** label, because the level's name heads them. Authors often open a level's notes with what every room on it shares, such as the walls, the doors, and the light.
@@ -125,14 +135,14 @@ The players read the entry in their journal and in the feed. The hook then shows
 
 ## Read a level's name
 
-A level is called by its name, such as "The Crypts", or by its number, such as "Level 2", when it has no name. When the adventure has two or more dungeons, the dungeon follows the level, such as "The Crypts in the priory on Corvane's Holm" or "Level 1 in the Gull Tower", so a long name that gets cut short still says which level it is. A level named the same as its dungeon is named once.
+A level is called by its name, such as "The Crypts", or by its number, such as "Level 2", when it has no name. When the adventure has two or more dungeons, the dungeon follows the level, such as "The Crypts in the priory on Corvane's Holm" or "Level 2 in the priory on Corvane's Holm", so a long name that gets cut short still says which level it is. A level named the same as its dungeon is named once.
 
 These places name a level:
 
 - **Status strip:** In a keyed room, the room's name with the level under it. Where the party isn't in a keyed area, the level's name, and **Now** says "The party isn't in a keyed area."
-- **Key:** Each level's heading is its name, with its number under it, such as "Level 2", or with its dungeon and number when the adventure has two or more dungeons, such as "The Old Saltworks, level 2". A level with no name reads "Level 1", or "The Gull Tower, level 1" with two or more dungeons.
+- **Key:** Each level's heading is its name, with its number under it, such as "Level 2", or with its dungeon and number when the adventure has two or more dungeons, such as "The priory on Corvane's Holm, level 2". A level with no name reads "Level 2", or "The priory on Corvane's Holm, level 2" with two or more dungeons.
 - **Act:** Each area in a list of areas shows its level, and a named level shows its number too, such as "The Crypts, level 2", so you can pick by number. After you pick a cell on the map, the form says where it is, such as "The Undercroft, Gatehouse stair". A square outside every keyed area reads "unkeyed square", which covers a corridor, a dead end, and open ground alike.
-- **Ways out:** A staircase, trapdoor, or passage says where it leads, such as "The Crypts, Stair foot". A way to another dungeon names that dungeon too.
+- **Ways out:** A staircase, trapdoor, or passage says where it leads, such as "The Crypts, Foot of the night stair". A way to another dungeon names that dungeon too.
 - **Story:** A gate lists its level with its dungeon, such as "The Crypts in the priory on Corvane's Holm".
 
 ## Read a wandering monster table

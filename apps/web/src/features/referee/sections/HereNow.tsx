@@ -1,11 +1,14 @@
 /**
  * Here and now: the key for where the party stands. The encounter under way comes first, then the area's
  * description and key, the doors on its walls, and the level block: the level's notes and its wandering monster
- * table. In town it is the town's text, its notes, the hooks, and the services.
+ * table. On a first arrival the texts the players are reading come first, and the dungeon's notes sit above the
+ * level block. In town it is the town's text, its notes, the hooks, and the services.
  */
 import { levelLabel } from '@bxvtt/shared/text';
-import { Banner, EmptyState, Icon, SectionLabel, Skeleton } from '@/ui';
+import { arrivalPlaces, useArrival } from '@/app';
+import { ArrivalSheet, Banner, EmptyState, Icon, SectionLabel, Skeleton } from '@/ui';
 import { doorsAround, type DungeonSpec, type LevelSpec } from '../model/adventure';
+import { dungeonLabel, type LevelNames } from '../model/levelNames';
 import type { RefereeData } from '../useReferee';
 import { AreaDetails, DoorRow } from './AreaDetails';
 import { useClampOpen } from './clampMemory';
@@ -21,6 +24,12 @@ const TOWN_CLAMP_LINES = 8;
 
 /** A level's notes, or its narration notes in their place, are clamped to this many lines on Now. */
 const LEVEL_CLAMP_LINES = 4;
+
+/** Each place's text for the players on the arrival sheet is clamped to this many lines, as the room's text is. */
+const ARRIVAL_CLAMP_LINES = 8;
+
+/** The dungeon's notes during an arrival at the dungeon are clamped to this many lines. */
+const DUNGEON_CLAMP_LINES = 4;
 
 /** The town's text for the players, clamped, with its open state kept while the party stays in town. */
 function TownSlip({ text }: { text: string }) {
@@ -56,6 +65,52 @@ function LevelBlock({ level, dungeon, data }: { level: LevelSpec; dungeon: Dunge
       <SectionLabel level={3}>{label}</SectionLabel>
       <LevelText level={level} clampLines={LEVEL_CLAMP_LINES} expanded={open} onExpandedChange={setOpen} />
       <WanderingBlock level={level} dungeon={dungeon} data={data} showCounter />
+    </section>
+  );
+}
+
+/**
+ * The texts the players are reading on a first arrival, the dungeon's and the level's, each under its place's name.
+ * It is the sheet the players' scene panel shows, so the referee reads what the players read, for as long as the
+ * server states the arrival. Nothing shows outside an arrival or for an arrival with no text.
+ *
+ * @param closeBelow - Whether a room's own text follows, which sits close under the sheet.
+ */
+function ArrivalNow({ closeBelow }: { closeBelow: boolean }) {
+  const places = arrivalPlaces(useArrival());
+  return (
+    <ArrivalSheet
+      places={places}
+      form="dock"
+      headingLevel={3}
+      showSingleHeading
+      clampLines={ARRIVAL_CLAMP_LINES}
+      className={closeBelow ? styles.arrivalAbove : undefined}
+    />
+  );
+}
+
+/**
+ * The dungeon's notes during an arrival at the dungeon, under the dungeon's name, directly above the level block.
+ * Nothing shows when the arrival isn't at a dungeon or the dungeon has no notes.
+ */
+function DungeonBlock({ dungeon, names }: { dungeon: DungeonSpec; names: LevelNames }) {
+  const arrival = useArrival();
+  const [open, setOpen] = useClampOpen('dungeon-notes');
+  const arrived = arrival?.dungeon;
+  const notes = dungeon.referee_notes ?? '';
+  if (!arrived || arrived.id !== dungeon.id || notes.trim() === '') return null;
+  const name = dungeonLabel(names, dungeon.id);
+  return (
+    <section aria-label={name} className={styles.levelBlock}>
+      <SectionLabel level={3}>{name}</SectionLabel>
+      <RefereeNotesBlock
+        text={notes}
+        marker="none"
+        clampLines={DUNGEON_CLAMP_LINES}
+        expanded={open}
+        onExpandedChange={setOpen}
+      />
     </section>
   );
 }
@@ -119,6 +174,8 @@ export function HereNow({ data }: { data: RefereeData }) {
 
       {!area && <p className={styles.secondaryLine}>The party isn&apos;t in a keyed area.</p>}
 
+      <ArrivalNow closeBelow={(area?.description ?? '').trim() !== ''} />
+
       {area ? (
         <AreaDetails
           adventure={adventure}
@@ -149,6 +206,7 @@ export function HereNow({ data }: { data: RefereeData }) {
         )
       )}
 
+      <DungeonBlock dungeon={dungeon} names={data.names} />
       <LevelBlock level={level} dungeon={dungeon} data={data} />
     </div>
   );

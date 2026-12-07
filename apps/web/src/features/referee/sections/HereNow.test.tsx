@@ -1,4 +1,5 @@
 import type { JournalEntry, PartyLocation, Rejection } from '@bxvtt/shared/bxapi';
+import type { Arrival } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import bell from '../../../../../../adventures/the-drowned-bell.json';
@@ -28,6 +29,8 @@ function renderNow(
     journal?: JournalEntry[];
     /** The hooks the referee state lists as in the journal. */
     inJournal?: number[];
+    /** The arrival the game states, as the server sets it on a first visit. */
+    arrival?: Arrival | null;
     api?: FakeApi;
   } = {},
 ) {
@@ -43,6 +46,7 @@ function renderNow(
   game.session_id = `now-${(games += 1)}`;
   referee.journal = options.journal ?? [];
   referee.hooks_in_journal = options.inJournal ?? [];
+  game.arrival = options.arrival ?? null;
   return renderWithTable(<Now />, { snapshot, api });
 }
 
@@ -461,5 +465,172 @@ describe('the four-line clamp on a level’s notes', () => {
     const block = await screen.findByRole('region', { name: 'The Undercroft' });
     expect(block.querySelector('[data-clamped]')).toBeNull();
     expect(within(block).queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
+});
+
+const PRIORY = bell.payload.dungeons[0]?.name ?? '';
+const PRIORY_TEXT = bell.payload.dungeons[0]?.description ?? '';
+const PRIORY_NOTES = bell.payload.dungeons[0]?.referee_notes ?? '';
+const UNDERCROFT_TEXT = bell.payload.dungeons[0]?.levels[0]?.description ?? '';
+
+/** The arrival of a party that has just entered the priory, as the server states it. */
+function priorArrival(fields: { dungeon?: string; level?: string; dungeonName?: string } = {}): Arrival {
+  return {
+    dungeon: {
+      id: 'priory',
+      name: fields.dungeonName ?? PRIORY,
+      description: fields.dungeon ?? PRIORY_TEXT,
+    },
+    level: {
+      dungeon_id: 'priory',
+      level_number: 1,
+      name: 'The Undercroft',
+      description: fields.level ?? UNDERCROFT_TEXT,
+    },
+    area_id: null,
+  };
+}
+
+/** The arrival sheet, which is the one place on Now that draws in the dock form. */
+const arrivalSheet = () => document.querySelector<HTMLElement>('[data-form="dock"]');
+
+describe('Now on a first arrival', () => {
+  it('shows the texts the players read, each under its place, then the room, the dungeon’s notes, and the level', async () => {
+    renderNow('exploring', { arrival: priorArrival() });
+    const level = await screen.findByRole('region', { name: 'The Undercroft' });
+    const [sheet, room] = screen.getAllByRole('group', { name: 'Players read' }) as HTMLElement[];
+    expect(
+      within(sheet as HTMLElement)
+        .getAllByRole('heading', { level: 3 })
+        .map((h) => h.textContent),
+    ).toEqual([PRIORY, 'The Undercroft']);
+    expect(sheet).toHaveTextContent(PRIORY_TEXT.slice(0, 40));
+    expect(sheet).toHaveTextContent(UNDERCROFT_TEXT.slice(0, 40));
+    // The room's own text follows the sheet as a slip with no heading.
+    expect(within(room as HTMLElement).queryByRole('heading')).toBeNull();
+    const dungeon = screen.getByRole('region', { name: PRIORY });
+    expect(within(dungeon).getByRole('heading', { level: 3, name: PRIORY })).toBeInTheDocument();
+    expect(dungeon).toHaveTextContent(PRIORY_NOTES.slice(0, 40));
+    expect(within(dungeon).queryByText('Referee notes')).toBeNull();
+    // The dungeon's block sits directly above the level's.
+    expect(inOrder(sheet as HTMLElement, room as HTMLElement, dungeon, level)).toBe(true);
+    expect(dungeon.nextElementSibling).toBe(level);
+  });
+
+  it('shows no sheet and no dungeon block outside an arrival', async () => {
+    renderNow('exploring');
+    await screen.findByRole('region', { name: 'The Undercroft' });
+    expect(arrivalSheet()).toBeNull();
+    expect(screen.queryByRole('region', { name: PRIORY })).toBeNull();
+  });
+
+  it('keeps the heading of a sheet with one place', async () => {
+    renderNow('exploring', { arrival: priorArrival({ dungeon: '  ' }) });
+    await screen.findByRole('region', { name: 'The Undercroft' });
+    const [sheet] = screen.getAllByRole('group', { name: 'Players read' }) as HTMLElement[];
+    expect(
+      within(sheet as HTMLElement).getByRole('heading', { level: 3, name: 'The Undercroft' }),
+    ).toBeInTheDocument();
+    expect(sheet).not.toHaveTextContent(PRIORY_TEXT.slice(0, 40));
+  });
+
+  it('shows no sheet when neither place has text, and still shows the dungeon’s notes', async () => {
+    renderNow('exploring', { arrival: priorArrival({ dungeon: '', level: '' }) });
+    await screen.findByRole('region', { name: 'The Undercroft' });
+    expect(arrivalSheet()).toBeNull();
+    expect(screen.getByRole('region', { name: PRIORY })).toBeInTheDocument();
+  });
+
+  it('shows no dungeon block when the dungeon has no notes, or when the arrival is at a level only', async () => {
+    const none = renderNow('exploring', {
+      arrival: priorArrival(),
+      edit: (adventure) => {
+        const dungeon = adventure.dungeons[0];
+        if (dungeon) dungeon.referee_notes = ' \n';
+      },
+    });
+    await screen.findByRole('region', { name: 'The Undercroft' });
+    expect(screen.queryByRole('region', { name: PRIORY })).toBeNull();
+    none.unmount();
+
+    renderNow('exploring', { arrival: { ...priorArrival(), dungeon: null } });
+    await screen.findByRole('region', { name: 'The Undercroft' });
+    expect(screen.queryByRole('region', { name: PRIORY })).toBeNull();
+  });
+
+  it('calls a dungeon with no name "The dungeon"', async () => {
+    renderNow('exploring', {
+      arrival: priorArrival({ dungeonName: '' }),
+      edit: (adventure) => {
+        const first = adventure.dungeons[0];
+        if (first) first.name = '';
+      },
+    });
+    const dungeon = await screen.findByRole('region', { name: 'The dungeon' });
+    expect(within(dungeon).getByRole('heading', { level: 3, name: 'The dungeon' })).toBeInTheDocument();
+  });
+
+  it('goes back to the room’s text alone when the arrival clears', async () => {
+    const { store } = renderNow('exploring', { arrival: priorArrival() });
+    await screen.findByRole('region', { name: PRIORY });
+    act(() => {
+      store.setState((state) => (state.game ? { game: { ...state.game, arrival: null } } : {}));
+    });
+    expect(arrivalSheet()).toBeNull();
+    expect(screen.queryByRole('region', { name: PRIORY })).toBeNull();
+    expect(screen.getByRole('region', { name: 'The Undercroft' })).toBeInTheDocument();
+  });
+
+  it('shows the sheet off every room, above the line that says the party is outside any keyed area', async () => {
+    const { store } = renderNow('exploring', { arrival: priorArrival() });
+    await screen.findByRole('region', { name: 'The Undercroft' });
+    // The referee's copy of the game moves with the players' view.
+    moveTo(store, { position: [30, 30] });
+    act(() => {
+      store.setState((state) => {
+        const game = state.game;
+        const referee = game?.referee;
+        if (!game || !referee) return {};
+        const location = { ...referee.dungeon_state.location, position: [30, 30] as [number, number] };
+        return {
+          game: { ...game, referee: { ...referee, dungeon_state: { ...referee.dungeon_state, location } } },
+        };
+      });
+    });
+    const sheet = arrivalSheet() as HTMLElement;
+    const line = screen.getByText(/keyed area/);
+    expect(inOrder(line, sheet as HTMLElement)).toBe(true);
+  });
+});
+
+describe('the clamps on a first arrival', () => {
+  beforeEach(fakeLayout);
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(Range.prototype, 'getClientRects');
+  });
+
+  it('clamps each place’s text to eight lines and the dungeon’s notes to four', async () => {
+    renderNow('exploring', {
+      arrival: priorArrival({ dungeon: lines(10, 'dungeon'), level: lines(10, 'level') }),
+      edit: (adventure) => {
+        const dungeon = adventure.dungeons[0];
+        if (dungeon) dungeon.referee_notes = lines(6, 'notes');
+      },
+    });
+    const dungeon = await screen.findByRole('region', { name: PRIORY });
+    const [sheet] = screen.getAllByRole('group', { name: 'Players read' }) as HTMLElement[];
+    // One "Show more" for each of the sheet's two places.
+    expect(within(sheet as HTMLElement).getAllByRole('button', { name: 'Show more' })).toHaveLength(2);
+    expect(within(dungeon).getByRole('button', { name: 'Show more' })).toBeInTheDocument();
+  });
+
+  it('shows eight lines of a place’s text whole', async () => {
+    renderNow('exploring', {
+      arrival: priorArrival({ dungeon: lines(8, 'dungeon'), level: lines(8, 'level') }),
+    });
+    await screen.findByRole('region', { name: 'The Undercroft' });
+    const [sheet] = screen.getAllByRole('group', { name: 'Players read' }) as HTMLElement[];
+    expect(within(sheet as HTMLElement).queryByRole('button', { name: 'Show more' })).toBeNull();
   });
 });

@@ -31,7 +31,7 @@ import {
 import { Button, Combobox, Select, type ComboboxOption, type SelectOption } from '@/ui';
 import { allLevels, type Adventure, type CharacterSheet } from './model/adventure';
 import { patternText, templateLabel } from './model/describe';
-import { pickerPlace, type LevelNames } from './model/levelNames';
+import { dungeonLabel, levelNamesOf, pickerPlace, type LevelNames } from './model/levelNames';
 
 /** A sentence-case name from catalog text such as `Torches (6)`. */
 function capital(text: string): string {
@@ -543,7 +543,9 @@ export function DungeonPicker({
   id?: string;
   invalid?: boolean;
 }) {
-  const options = (adventure?.dungeons ?? []).map((d) => ({ value: d.id, label: d.name }));
+  const names = useMemo(() => levelNamesOf(adventure), [adventure]);
+  // A dungeon with no name reads as "The dungeon", as everywhere else.
+  const options = (adventure?.dungeons ?? []).map((d) => ({ value: d.id, label: dungeonLabel(names, d.id) }));
   return (
     <Select
       id={id}

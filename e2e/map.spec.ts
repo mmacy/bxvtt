@@ -50,7 +50,7 @@ test.describe('the map with the keyboard', () => {
     ).toBeAttached();
     await ruth.page.keyboard.press('Enter');
     await expect(ruth.page.getByText(PLACE_PROMPT)).toHaveCount(0);
-    await expect(place.getByText(/^Level 1, Gatehouse stair/)).toBeVisible();
+    await expect(place.getByText(/^The Undercroft, Gatehouse stair$/)).toBeVisible();
     await place.getByRole('button', { name: 'Place party' }).press('Enter');
     await waitForGame(
       sam.client,

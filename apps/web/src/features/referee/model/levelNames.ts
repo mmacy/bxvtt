@@ -6,6 +6,7 @@
 import { levelIsDungeon } from '@bxvtt/shared/text';
 import { levelKey } from '@/map';
 import {
+  dungeonLabel,
   mapLevelLabel,
   qualifiedLevelLabel,
   refereeLevelNames,
@@ -14,7 +15,7 @@ import {
 } from '@/features/explore/levelNames';
 import type { Adventure } from './adventure';
 
-export { qualifiedLevelLabel };
+export { dungeonLabel, qualifiedLevelLabel };
 export type { LevelNames, LevelPlace };
 
 /** What a place with no keyed area is called in the referee's labels: a corridor, a dead end, or open ground. */
@@ -78,7 +79,7 @@ export function keyLevelHeading(
   place: LevelPlace,
 ): { heading: string; muted: string | null } {
   const dungeon = names.dungeons[place.dungeonId]?.trim() ?? '';
-  const withNumber = `${dungeon === '' ? 'The dungeon' : dungeon}, level ${place.levelNumber}`;
+  const withNumber = `${dungeonLabel(names, place.dungeonId)}, level ${place.levelNumber}`;
   const name = names.levels.get(levelKey(place.dungeonId, place.levelNumber));
   if (name === undefined) {
     return { heading: names.qualify ? withNumber : mapLevelLabel(names, place), muted: null };

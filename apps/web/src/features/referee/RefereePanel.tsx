@@ -19,6 +19,7 @@ import {
 } from '@/ui';
 import { DetailsProvider, IdMark, useDetails } from './details';
 import { EndedGuardProvider, endedSentence, useGameEnded } from './endedGuard';
+import { usePartyMoved } from './nowMark';
 import styles from './RefereePanel.module.css';
 import { AreaKey } from './sections/AreaKey';
 import { CommandConsole } from './sections/CommandConsole';
@@ -299,6 +300,7 @@ export function RefereePanel() {
   const width = useWidth(rootRef);
   const showLabels = width >= LABELS_FROM_PX;
   const current = SECTIONS.find((s) => s.value === section) ?? SECTIONS[0];
+  const partyMoved = usePartyMoved(section);
 
   if (!data.state) {
     return (
@@ -334,6 +336,7 @@ export function RefereePanel() {
                     value={s.value}
                     icon={s.icon}
                     iconOnly={!showLabels}
+                    mark={s.value === 'now' && partyMoved ? 'party moved' : undefined}
                     tooltip={showLabels ? s.tooltip : undefined}
                     className={showLabels ? undefined : styles.iconTab}
                   >

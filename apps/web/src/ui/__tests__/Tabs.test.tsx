@@ -63,6 +63,88 @@ describe('Tabs', () => {
     expect(screen.getByLabelText('3 new')).toBeInTheDocument();
   });
 
+  it('adds the mark’s words to the tab’s name after a comma, and shows no count with them', () => {
+    render(
+      <Tabs defaultValue="act">
+        <TabsList aria-label="Tools">
+          <TabsTrigger value="now" icon="eye" iconOnly mark="party moved">
+            Current location
+          </TabsTrigger>
+          <TabsTrigger value="act" icon="hand">
+            Act
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="now">Now</TabsContent>
+        <TabsContent value="act">Act</TabsContent>
+      </Tabs>,
+    );
+    const now = screen.getByRole('tab', { name: 'Current location, party moved' });
+    // The dot is a picture of those words, so a screen reader doesn't read it as well.
+    expect(now.querySelector('[aria-hidden="true"]:not(svg)')).not.toBeNull();
+    expect(screen.queryByLabelText(/new$/)).toBeNull();
+  });
+
+  it('names a tab whose label is more than text with the mark’s words too', () => {
+    render(
+      <Tabs defaultValue="now">
+        <TabsList aria-label="Tools">
+          <TabsTrigger value="now" mark="party moved">
+            <em>Now</em>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>,
+    );
+    expect(screen.getByRole('tab')).toHaveTextContent('Now, party moved');
+  });
+
+  it('draws no dot and sets no name on a tab without a mark, or with an empty one', () => {
+    render(
+      <Tabs defaultValue="now">
+        <TabsList aria-label="Tools">
+          <TabsTrigger value="now" icon="eye">
+            Now
+          </TabsTrigger>
+          <TabsTrigger value="act" icon="hand" mark="">
+            Act
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>,
+    );
+    for (const tab of screen.getAllByRole('tab')) {
+      expect(tab.querySelector('[aria-hidden="true"]:not(svg)')).toBeNull();
+      expect(tab).not.toHaveAttribute('aria-label');
+    }
+    expect(screen.getByRole('tab', { name: 'Now' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Act' })).toBeInTheDocument();
+  });
+
+  it('puts the dot after a visible label, and on the icon for an icon-only tab', () => {
+    render(
+      <Tabs defaultValue="act">
+        <TabsList aria-label="Tools">
+          <TabsTrigger value="now" icon="eye" mark="party moved">
+            Now
+          </TabsTrigger>
+          <TabsTrigger value="key" icon="book" iconOnly mark="party moved">
+            Adventure key
+          </TabsTrigger>
+          <TabsTrigger value="act" icon="hand">
+            Act
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>,
+    );
+    const labelled = screen.getByRole('tab', { name: 'Now, party moved' });
+    const dot = labelled.querySelector<HTMLElement>('[aria-hidden="true"]:not(svg)');
+    const label = screen.getByText('Now');
+    // The dot follows the label in the row, so it covers none of its letters.
+    expect(dot?.className).toMatch(/markAfter/);
+    expect(label.compareDocumentPosition(dot as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // On an icon-only tab it sits on the icon's corner.
+    const iconOnly = screen.getByRole('tab', { name: 'Adventure key, party moved' });
+    expect(iconOnly.querySelector('[aria-hidden="true"]:not(svg)')?.className).not.toMatch(/markAfter/);
+  });
+
   it('hides an inactive kept-mounted panel and keeps its state', async () => {
     const user = userEvent.setup();
     function Counter() {
