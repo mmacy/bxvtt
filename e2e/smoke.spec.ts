@@ -20,6 +20,7 @@ import {
   stepParty,
 } from './support/combat';
 import { SCREENS_DIR } from './support/env';
+import { openScene, scenePanel } from './support/map';
 
 /** The seed for each character's ability roll, chosen so each class qualifies with useful scores. */
 const ROLLS = { Flarg: 56, Clarence: 34, Mazpar: 27, Elfy: 9 } as const;
@@ -67,25 +68,13 @@ async function createWithWizard(actor: Actor, choices: WizardChoices): Promise<v
 }
 
 /**
- * Opens the scene panel's description by hand, which pins it open in this browser. The panel folds to its title
- * bar after the first read and on each step within an area, unless the player pinned it.
- */
-async function pinScene(page: Page): Promise<void> {
-  const scene = page.getByRole('region', { name: 'Current location' });
-  const hide = scene.getByRole('button', { name: 'Collapse description' });
-  // An open card that the player didn't open by hand folds by itself, so fold it first and open it again.
-  if (await hide.isVisible()) await hide.click();
-  await scene.getByRole('button', { name: 'Show description' }).click();
-  await expect(hide).toBeVisible();
-}
-
-/**
- * Opens the door on one side of the party's cell from the pinned scene panel. The click comes right after a run
- * of moves, and the client queues it behind the move in flight (D-020), so one click opens the door.
+ * Opens the door on one side of the party's cell from the scene panel. The caller's own steps inside a place fold
+ * the panel, so it opens the panel first. The click comes right after a run of moves, and the client queues it
+ * behind the move in flight (D-020), so one click opens the door.
  */
 async function openDoor(page: Page, side: 'east' | 'south' | 'north' | 'west') {
-  const row = page
-    .getByRole('region', { name: 'Current location' })
+  await openScene(page);
+  const row = scenePanel(page)
     .getByRole('listitem')
     .filter({ hasText: `A door to the ${side}` });
   await row.getByRole('button', { name: 'Door' }).click();
@@ -252,9 +241,9 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     await expect(confirm).toContainText('Your party carries light, a tinder box, rations, and rope.');
     await confirm.getByRole('button', { name: 'Set out' }).click();
     for (const page of everyone) {
-      await expect(
-        page.getByRole('region', { name: 'Current location' }).getByRole('heading', { name: 'The Kingsway' }),
-      ).toBeVisible({ timeout: 30_000 });
+      await expect(scenePanel(page).getByRole('heading', { name: 'The Kingsway' })).toBeVisible({
+        timeout: 30_000,
+      });
     }
   });
 
@@ -307,7 +296,6 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
   });
 
   await test.step('the party crosses the gate and walks the bridge to the counting room', async () => {
-    await pinScene(sam.page);
     await openDoor(sam.page, 'east');
     for (let x = 5; x <= 12; x += 1) await stepParty(sam.page, 'ArrowRight', [x, 6]);
     await stepParty(sam.page, 'ArrowUp', [12, 5]);
@@ -361,11 +349,8 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     // While the fight's summary is open, the scene card folds to its title bar, and Sam picks up from the
     // summary, which holds the same row (E-21).
     const summary = sam.page.getByRole('region', { name: /are beaten$/ });
-    const scene = sam.page.getByRole('region', { name: 'Current location' });
-    await expect(scene.getByRole('button', { name: 'Show description' })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
+    const scene = scenePanel(sam.page);
+    await expect(scene.getByRole('button', { name: 'Expand' })).toHaveAttribute('aria-expanded', 'false');
     await summary.getByRole('button', { name: 'Pick up', exact: true }).click();
     await expect(summary.getByRole('button', { name: 'Pick up', exact: true })).toHaveCount(0);
     await shot(sam.page, 'counting-room-pickup');

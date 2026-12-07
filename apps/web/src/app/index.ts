@@ -143,4 +143,6 @@ export type { LevelLight, MemberLight, PartyLight } from './light';
 export { END_GRACE_MS, END_STALL_MS, ShownModeProvider, useHeldMode, useShownMode } from './shownMode';
 export type { CombatStageState, PlaybackMemberState, PlaybackMoment } from './combatStage';
 export { lazyPart, type LazyPart } from './lazyPart';
-export { UNKEYED_PLACE_PHRASE, UNKEYED_PLACE_TITLE } from './places';
+export { UNKEYED_PLACE_PHRASE, placeKey } from './places';
+export { arrivalPlaces, useArrival, useGameEntryAt } from './arrival';
+export type { ArrivalSheetPlace } from './arrival';

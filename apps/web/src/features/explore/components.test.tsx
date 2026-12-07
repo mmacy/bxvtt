@@ -1,16 +1,31 @@
 import type { EdgeView, Rejection } from '@bxvtt/shared/bxapi';
-import type { CommandResult } from '@bxvtt/shared/protocol';
+import type { Arrival, CommandResult, GameEntry, GameState } from '@bxvtt/shared/protocol';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { useCombatStage, useMapBus } from '@/app';
+import { useLayoutEffect } from 'react';
+import {
+  ShortcutLayer,
+  useCombatStage,
+  useGameMode,
+  useMapBus,
+  usePartyLocation,
+  type TableStore,
+} from '@/app';
 import { ActionBar } from '@/ui';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
-import { addFeatureAtParty, addPileAtParty, partyCell, setRoomTrap } from '@/app/testing/views';
+import {
+  addFeatureAtParty,
+  addPileAtParty,
+  exploredLevel,
+  mapFeature,
+  partyCell,
+  setRoomTrap,
+} from '@/app/testing/views';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { ExploreActions } from './ExploreActions';
 import { useMapFeedback } from './feedback';
 import { MapStage } from './MapStage';
-import { RECEDE_MS, ScenePanel } from './ScenePanel';
+import { ScenePanel } from './ScenePanel';
 
 /** An edge's empty rejection maps. */
 const NO_MAPS = { listen_rejections: {}, pick_lock_rejections: {} };
@@ -310,39 +325,57 @@ describe('ScenePanel', () => {
   it('folds to its title bar while the fight’s summary is open, and expands above it on request (E-21)', async () => {
     const { snapshot } = exploring();
     const { user } = renderWithTable(<ScenePanel />, { snapshot });
-    expect(screen.getByRole('button', { name: 'Collapse description' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    expect(screen.getByRole('button', { name: 'Collapse' })).toHaveAttribute('aria-expanded', 'true');
     act(() => useCombatStage.getState().showAftermath(<p>The goblins are beaten</p>));
-    const show = screen.getByRole('button', { name: 'Show description' });
+    const show = screen.getByRole('button', { name: 'Expand' });
     expect(show).toHaveAttribute('aria-expanded', 'false');
     await user.click(show);
-    expect(screen.getByRole('button', { name: 'Collapse description' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
-    // Expanding by hand pins the card in this browser, which the other cases don't expect.
-    localStorage.clear();
+    expect(screen.getByRole('button', { name: 'Collapse' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('opens again after the fight’s summary only if it was open before', async () => {
+    const { snapshot } = exploring();
+    const { user } = renderWithTable(<ScenePanel />, { snapshot });
+    await user.click(screen.getByRole('button', { name: 'Collapse' }));
+    act(() => useCombatStage.getState().showAftermath(<p>The goblins are beaten</p>));
+    act(() => useCombatStage.getState().closeAftermath());
+    expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
   });
 
   it('tells the map whether the card is open, and stops when it goes', async () => {
     const { snapshot } = exploring();
     const { user, unmount } = renderWithTable(<ScenePanel />, { snapshot });
     expect(useMapFeedback.getState().sceneOpen).toBe(true);
-    await user.click(screen.getByRole('button', { name: 'Collapse description' }));
+    await user.click(screen.getByRole('button', { name: 'Collapse' }));
     expect(useMapFeedback.getState().sceneOpen).toBe(false);
     unmount();
     expect(useMapFeedback.getState().sceneOpen).toBe(false);
-    localStorage.clear();
   });
 
-  it('gives an unkeyed place a neutral name', () => {
+  it('names a square outside every room by its level, with no sentence about it', () => {
     const { snapshot } = exploring();
     const level = snapshot.game?.view.explored[0];
     if (level) level.areas = [];
     renderWithTable(<ScenePanel />, { snapshot });
-    expect(screen.getByRole('heading', { name: 'On the way' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Level 1' })).toBeInTheDocument();
+    expect(screen.queryByText(/passage between rooms/)).toBeNull();
+  });
+
+  it('names a level by its name off every room, with the dungeon when the party knows two', () => {
+    const { snapshot, game } = exploring();
+    const level = game.view.explored[0];
+    if (!level) throw new Error('The fixture has no level.');
+    level.areas = [];
+    level.name = 'The Pan Halls';
+    const { unmount } = renderWithTable(<ScenePanel />, { snapshot });
+    expect(screen.getByRole('heading', { level: 2, name: 'The Pan Halls' })).toBeInTheDocument();
+    unmount();
+    game.view.explored.push(exploredLevel({ dungeon_id: 'tower', level_number: 1 }));
+    game.view.dungeons.push({ id: 'tower', name: 'The Gull Tower', description: '' });
+    renderWithTable(<ScenePanel />, { snapshot });
+    expect(
+      screen.getByRole('heading', { level: 2, name: "The Pan Halls in the priory on Corvane's Holm" }),
+    ).toBeInTheDocument();
   });
 
   it('takes stairs and treasure from the panel', async () => {
@@ -536,24 +569,17 @@ describe('ScenePanel', () => {
   });
 
   it('keeps an emptied cache on the list with a badge and no actions, and doesn’t count it', () => {
-    vi.useFakeTimers();
-    try {
-      const { snapshot } = exploring();
-      addFeatureAtParty(snapshot, { ...CHEST, emptied: true, trap_state: 'found' });
-      renderWithTable(<ScenePanel />, { snapshot });
-      expect(screen.getByText(CHEST.description)).toBeInTheDocument();
-      expect(screen.getByText('Emptied')).toBeInTheDocument();
-      expect(screen.queryByText('Trapped')).toBeNull();
-      expect(screen.queryByRole('button', { name: /Take/ })).toBeNull();
-      expect(screen.queryByRole('button', { name: /^More for/ })).toBeNull();
-      act(() => {
-        vi.advanceTimersByTime(RECEDE_MS + 10);
-      });
-      // Only the statue counts.
-      expect(screen.getByText('1 thing here')).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
+    const { snapshot } = exploring();
+    addFeatureAtParty(snapshot, { ...CHEST, emptied: true, trap_state: 'found' });
+    renderWithTable(<ScenePanel />, { snapshot });
+    expect(screen.getByText(CHEST.description)).toBeInTheDocument();
+    expect(screen.getByText('Emptied')).toBeInTheDocument();
+    expect(screen.queryByText('Trapped')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Take/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^More for/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
+    // Only the statue counts.
+    expect(screen.getByText('1 thing here')).toBeInTheDocument();
   });
 
   it.each([
@@ -561,44 +587,30 @@ describe('ScenePanel', () => {
     ['sprung', 'Trap sprung'],
     ['removed', 'Trap disarmed'],
   ] as const)('marks the room as %s beside its name, open or folded, without a row', (state, badge) => {
-    vi.useFakeTimers();
-    try {
-      const { snapshot } = exploring();
-      setRoomTrap(snapshot, state);
-      renderWithTable(<ScenePanel />, { snapshot });
-      const header = screen.getByRole('heading', { name: 'Gatehouse stair' }).closest('header');
-      if (!header) throw new Error('The panel has no header.');
-      expect(within(header).getByText(badge)).toBeInTheDocument();
-      expect(screen.queryByText(/trap in this room/)).toBeNull();
-      act(() => {
-        vi.advanceTimersByTime(RECEDE_MS + 10);
-      });
-      expect(screen.queryByText(/A flight of worn steps/)).toBeNull();
-      expect(within(header).getByText(badge)).toBeInTheDocument();
-      // The room's trap isn't one of the things here.
-      expect(screen.getByText('1 thing here')).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
+    const { snapshot } = exploring();
+    setRoomTrap(snapshot, state);
+    renderWithTable(<ScenePanel />, { snapshot });
+    const header = screen.getByRole('heading', { name: 'Gatehouse stair' }).closest('header');
+    if (!header) throw new Error('The panel has no header.');
+    expect(within(header).getByText(badge)).toBeInTheDocument();
+    expect(screen.queryByText(/trap in this room/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
+    expect(screen.queryByText(/A flight of worn steps/)).toBeNull();
+    expect(within(header).getByText(badge)).toBeInTheDocument();
+    // The room's trap isn't one of the things here.
+    expect(screen.getByText('1 thing here')).toBeInTheDocument();
   });
 
   it('marks no trap beside the room’s name, open or folded, when the room has no trap the party knows', () => {
-    vi.useFakeTimers();
-    try {
-      const { snapshot } = exploring();
-      setRoomTrap(snapshot, null);
-      renderWithTable(<ScenePanel />, { snapshot });
-      const header = screen.getByRole('heading', { name: 'Gatehouse stair' }).closest('header');
-      if (!header) throw new Error('The panel has no header.');
-      expect(within(header).queryByText(/^Trap/)).toBeNull();
-      act(() => {
-        vi.advanceTimersByTime(RECEDE_MS + 10);
-      });
-      expect(screen.queryByText(/A flight of worn steps/)).toBeNull();
-      expect(within(header).queryByText(/^Trap/)).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
+    const { snapshot } = exploring();
+    setRoomTrap(snapshot, null);
+    renderWithTable(<ScenePanel />, { snapshot });
+    const header = screen.getByRole('heading', { name: 'Gatehouse stair' }).closest('header');
+    if (!header) throw new Error('The panel has no header.');
+    expect(within(header).queryByText(/^Trap/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
+    expect(screen.queryByText(/A flight of worn steps/)).toBeNull();
+    expect(within(header).queryByText(/^Trap/)).toBeNull();
   });
 
   it.each([
@@ -735,39 +747,731 @@ describe('ScenePanel', () => {
     expect(within(row).queryByText('Trapped')).toBeNull();
   });
 
-  it('folds to its title bar after the first read, and keeps actions one click away', () => {
+  it('stays open with no timer, and folded keeps the actions one click away', () => {
     vi.useFakeTimers();
     try {
       const { snapshot } = exploring();
       addFeatureAtParty(snapshot, CHEST);
       renderWithTable(<ScenePanel />, { snapshot });
-      expect(screen.getByText(/A flight of worn steps/)).toBeInTheDocument();
       act(() => {
-        vi.advanceTimersByTime(RECEDE_MS + 10);
+        vi.advanceTimersByTime(60_000);
       });
+      expect(screen.getByText(/A flight of worn steps/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
       expect(screen.queryByText(/A flight of worn steps/)).toBeNull();
       expect(screen.getByRole('heading', { name: 'Gatehouse stair' })).toBeInTheDocument();
       // The button keeps its full name, while a phone shows the number alone.
       const things = screen.getByRole('button', { name: '2 things here' });
       expect(things).toHaveTextContent('2 things here');
-      // Opening it by hand keeps it open, and this browser remembers.
-      fireEvent.click(screen.getByRole('button', { name: 'Show description' }));
-      act(() => {
-        vi.advanceTimersByTime(RECEDE_MS * 2);
-      });
-      expect(screen.getByText(/A flight of worn steps/)).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
-      localStorage.clear();
     }
   });
 
   it('collapses without losing its title', async () => {
     const { snapshot } = exploring();
     const { user } = renderWithTable(<ScenePanel />, { snapshot });
-    await user.click(screen.getByRole('button', { name: 'Collapse description' }));
+    await user.click(screen.getByRole('button', { name: 'Collapse' }));
     expect(screen.queryByText(/A flight of worn steps/)).toBeNull();
     expect(screen.getByRole('heading', { name: 'Gatehouse stair' })).toBeInTheDocument();
+  });
+});
+
+/** The fixture's dungeon, as the player view names it. */
+const PRIORY = "The priory on Corvane's Holm";
+const DUNGEON_TEXT = 'The priory stands on a holm in a grey lake.\n\nReeds hide the causeway.';
+const LEVEL_TEXT = 'The stair opens into a long hall of black stone.';
+/** Another player at the table, who moves the party in the cases where the reader doesn't. */
+const OTHER_USER = 'usr_other';
+
+function arrivalAt(
+  fields: {
+    dungeon?: string;
+    level?: string;
+    levelName?: string;
+    levelNumber?: number;
+    areaId?: string | null;
+  } = {},
+): Arrival {
+  return {
+    dungeon:
+      fields.dungeon === undefined ? null : { id: 'priory', name: PRIORY, description: fields.dungeon },
+    level:
+      fields.level === undefined
+        ? null
+        : {
+            dungeon_id: 'priory',
+            level_number: fields.levelNumber ?? 1,
+            name: fields.levelName ?? '',
+            description: fields.level,
+          },
+    area_id: fields.areaId ?? null,
+  };
+}
+
+/** Moves the party off every room of level 1. */
+function offTheRooms(game: GameState, position: [number, number] = [30, 30]): void {
+  if (game.view.location.kind === 'dungeon') game.view.location.position = position;
+}
+
+/** Puts the party on level 2, the Pan Halls, off every room. */
+function onThePanHalls(game: GameState): void {
+  if (!game.view.explored.some((level) => level.level_number === 2)) {
+    game.view.explored.push(
+      exploredLevel({
+        dungeon_id: 'priory',
+        level_number: 2,
+        name: 'The Pan Halls',
+        description: LEVEL_TEXT,
+      }),
+    );
+  }
+  if (game.view.location.kind === 'dungeon') {
+    game.view.location.level_number = 2;
+    game.view.location.position = [5, 5];
+  }
+}
+
+/** A `location_entered` event, as bxapi reports it. */
+function entered(
+  kind: 'dungeon' | 'level' | 'area',
+  levelNumber: number,
+  locationId: string,
+): GameEntry['events'][number] {
+  return {
+    event_type: 'location_entered',
+    code: 'exploration.location.entered',
+    visibility: 'player',
+    location_kind: kind,
+    location_id: locationId,
+    level_number: levelNumber,
+    dungeon_id: 'priory',
+    narrative: null,
+    via: kind === 'level' ? 'stairs_down' : null,
+    transition_ref: null,
+  } as unknown as GameEntry['events'][number];
+}
+
+/**
+ * A command's result as the table receives it: its feed entry, then the game state it led to, as the server sends
+ * them. `order: 'game-first'` sends the game first, as a sender's own HTTP response can arrive.
+ */
+function command(
+  store: TableStore,
+  change: (game: GameState) => void,
+  entry: Partial<GameEntry> = {},
+  order: 'entry-first' | 'game-first' | 'game-only' = 'entry-first',
+): void {
+  const state = store.getState();
+  const current = state.game;
+  if (current === null) throw new Error('The table has no game.');
+  const game = structuredClone(current);
+  game.revision += 1;
+  game.arrival = null;
+  change(game);
+  const feedEntry = {
+    seq: (state.feed.at(-1)?.seq ?? 0) + 1,
+    created_at: '2026-11-26T18:46:00Z',
+    user_id: OTHER_USER,
+    visibility: 'everyone',
+    to: [],
+    kind: 'game',
+    command_type: 'move_party',
+    revision: game.revision,
+    session_id: game.session_id,
+    events: [],
+    messages: [],
+    ...entry,
+  } as GameEntry;
+  const sendEntry = () => store.getState().receive({ type: 'feed', entry: feedEntry });
+  const sendGame = () => store.getState().receive({ type: 'game', game });
+  act(() => {
+    if (order === 'entry-first') sendEntry();
+    sendGame();
+    if (order === 'game-first') sendEntry();
+  });
+}
+
+function scene() {
+  return screen.getByRole('region', { name: 'Scene panel' });
+}
+
+function playersRead() {
+  return within(scene()).queryByRole('group', { name: 'Players read' });
+}
+
+describe('ScenePanel arrivals', () => {
+  it('shows the dungeon’s text, then the level’s, each under its name, on a first arrival off every room', () => {
+    const { snapshot, game } = exploring();
+    offTheRooms(game);
+    game.arrival = arrivalAt({ dungeon: DUNGEON_TEXT, level: LEVEL_TEXT });
+    renderWithTable(<ScenePanel />, { snapshot });
+    expect(within(scene()).getByRole('heading', { level: 2, name: 'Level 1' })).toBeInTheDocument();
+    const sheet = playersRead();
+    if (sheet === null) throw new Error('No arrival sheet.');
+    expect(
+      within(sheet)
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual([PRIORY, 'Level 1']);
+    // The author's paragraphs stay paragraphs.
+    expect(within(sheet).getByText('Reeds hide the causeway.').tagName).toBe('P');
+    expect(within(sheet).getByText(LEVEL_TEXT)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Collapse' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('prints a level’s text with no heading under a title that already names the level', () => {
+    const { snapshot, game } = exploring();
+    onThePanHalls(game);
+    game.arrival = arrivalAt({ level: LEVEL_TEXT, levelName: 'The Pan Halls', levelNumber: 2 });
+    renderWithTable(<ScenePanel />, { snapshot });
+    expect(within(scene()).getByRole('heading', { level: 2, name: 'The Pan Halls' })).toBeInTheDocument();
+    expect(within(scene()).queryByRole('heading', { level: 3 })).toBeNull();
+    expect(playersRead()).toHaveTextContent(LEVEL_TEXT);
+  });
+
+  it('heads a dungeon’s text alone with its name, because the title names the level', () => {
+    const { snapshot, game } = exploring();
+    offTheRooms(game);
+    game.arrival = arrivalAt({ dungeon: DUNGEON_TEXT, level: '' });
+    renderWithTable(<ScenePanel />, { snapshot });
+    expect(within(scene()).getByRole('heading', { level: 3, name: PRIORY })).toBeInTheDocument();
+  });
+
+  it('keeps the level’s heading over its text in the room the party landed in, above the room’s own text', () => {
+    const { snapshot, game } = exploring();
+    game.arrival = arrivalAt({ level: LEVEL_TEXT, levelName: 'The Undercroft', areaId: 'gatehouse_stair' });
+    renderWithTable(<ScenePanel />, { snapshot });
+    expect(within(scene()).getByRole('heading', { level: 2, name: 'Gatehouse stair' })).toBeInTheDocument();
+    expect(within(scene()).getByRole('heading', { level: 3, name: 'The Undercroft' })).toBeInTheDocument();
+    const text = scene().textContent ?? '';
+    expect(text.indexOf(LEVEL_TEXT)).toBeLessThan(text.indexOf('A flight of worn steps'));
+  });
+
+  it('shows the arrival sheet alone in a landing room with no text of its own', () => {
+    const { snapshot, game } = exploring();
+    const { area } = partyCell(snapshot);
+    if (area === null) throw new Error('The party is in a passage.');
+    area.description = '';
+    game.arrival = arrivalAt({ level: LEVEL_TEXT, areaId: 'gatehouse_stair' });
+    const { container } = renderWithTable(<ScenePanel />, { snapshot });
+    expect(within(scene()).getByRole('heading', { level: 3, name: 'Level 1' })).toBeInTheDocument();
+    expect(container.querySelector('[class*="sceneParchment"]')).toBeNull();
+  });
+
+  it('shows nothing for texts that are empty or only whitespace, and no fold button with nothing to fold', () => {
+    const { snapshot, game } = exploring();
+    offTheRooms(game);
+    const level = game.view.explored[0];
+    if (level) level.features = [];
+    game.arrival = arrivalAt({ dungeon: '   ', level: ' \n\n ' });
+    renderWithTable(<ScenePanel />, { snapshot });
+    expect(playersRead()).toBeNull();
+    expect(within(scene()).getByRole('heading', { level: 2, name: 'Level 1' })).toBeInTheDocument();
+    expect(within(scene()).queryByRole('button')).toBeNull();
+    expect(within(scene()).queryByText(/thing here|things here/)).toBeNull();
+  });
+
+  it('keeps the arrival while the party walks off the rooms, and drops it when the party walks into a room', () => {
+    const { snapshot, game } = exploring();
+    offTheRooms(game);
+    game.arrival = arrivalAt({ dungeon: DUNGEON_TEXT, level: LEVEL_TEXT });
+    const { store } = renderWithTable(<ScenePanel />, { snapshot });
+    command(store, (next) => {
+      offTheRooms(next, [31, 30]);
+      next.arrival = arrivalAt({ dungeon: DUNGEON_TEXT, level: LEVEL_TEXT });
+    });
+    expect(playersRead()).toHaveTextContent(LEVEL_TEXT);
+    command(store, (next) => offTheRooms(next, [14, 22]));
+    expect(playersRead()).toBeNull();
+    expect(within(scene()).getByRole('heading', { level: 2, name: 'Gatehouse stair' })).toBeInTheDocument();
+  });
+
+  it('keeps a room’s line breaks, paragraphs, and lines that start with a dash', () => {
+    const { snapshot } = exploring();
+    const { area } = partyCell(snapshot);
+    if (area === null) throw new Error('The party is in a passage.');
+    area.description =
+      'Line 1 of 3.\nLine 2 of 3.\nLine 3 of 3.\n\nA second paragraph.\n- A ladder\n- A rope';
+    const { container } = renderWithTable(<ScenePanel />, { snapshot });
+    const note = container.querySelector('[class*="sceneParchment"]');
+    if (note === null) throw new Error('No room text.');
+    const paragraphs = note.querySelectorAll('p');
+    expect(paragraphs[0]?.querySelectorAll('br')).toHaveLength(2);
+    expect(paragraphs[0]?.textContent).toBe('Line 1 of 3.Line 2 of 3.Line 3 of 3.');
+    expect(paragraphs[1]?.textContent).toBe('A second paragraph.');
+    expect(paragraphs[2]).toHaveAttribute('data-run', 'dash');
+    expect(paragraphs[2]?.textContent).toBe('- A ladder- A rope');
+  });
+});
+
+describe('ScenePanel off the stage', () => {
+  /** What the live region held at each commit while it was in the page. */
+  const commits: string[] = [];
+
+  /** The stage's rule (`Stage.tsx`): the panel is on the stage in a dungeon while the party explores. */
+  function OnTheStage() {
+    const location = usePartyLocation();
+    const mode = useGameMode();
+    useLayoutEffect(() => {
+      const region = document.querySelector('[aria-label="Scene panel"] [aria-live="polite"]');
+      if (region !== null) commits.push(region.textContent ?? '');
+    });
+    return <ScenePanel onStage={location?.kind === 'dungeon' && mode === 'exploring'} />;
+  }
+
+  function live() {
+    return scene().querySelector('[aria-live="polite"]')?.textContent ?? '';
+  }
+
+  function settles() {
+    return scene().querySelector('[class*="sceneSettle"]') !== null;
+  }
+
+  /** Takes the party from town into the dungeon, onto the fixture's gatehouse stair, as a first arrival. */
+  function enterFromTown(store: TableStore) {
+    const dungeon = exploring().game;
+    const arrival = arrivalAt({ dungeon: DUNGEON_TEXT, areaId: 'gatehouse_stair' });
+    command(
+      store,
+      (next) => {
+        next.mode = dungeon.mode;
+        next.view = structuredClone(dungeon.view);
+        next.arrival = arrival;
+      },
+      { events: [entered('dungeon', 1, 'priory'), entered('area', 1, 'gatehouse_stair')], arrival },
+    );
+  }
+
+  it('opens, announces, and settles when the party enters a dungeon from town, as for any arrival', async () => {
+    commits.length = 0;
+    const { store } = renderWithTable(<OnTheStage />, { snapshot: fixtureSnapshot('town', 'player') });
+    expect(screen.queryByRole('region', { name: 'Scene panel' })).toBeNull();
+    enterFromTown(store);
+    expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    // One place's text: the line names the dungeon, so its name isn't spoken again (A-02).
+    await waitFor(() =>
+      expect(live()).toMatch(
+        /^The party .+\. The priory stands on a holm in a grey lake\. Reeds hide the causeway\. The party enters the gatehouse stair\. A flight of worn steps/,
+      ),
+    );
+    // The region came into the page empty, so a screen reader hears the text as news.
+    expect(commits[0]).toBe('');
+    expect(settles()).toBe(true);
+  });
+
+  it('says a return when the party goes back from town to the square it left (A-04)', async () => {
+    const town = fixtureSnapshot('town', 'player').game;
+    const dungeon = exploring().game;
+    if (town === null) throw new Error('The fixture has no game.');
+    const { store } = renderWithTable(<OnTheStage />, { snapshot: exploring().snapshot });
+    expect(live()).toBe('');
+    command(store, (next) => {
+      next.mode = town.mode;
+      next.view = structuredClone(town.view);
+    });
+    expect(screen.queryByRole('region', { name: 'Scene panel' })).toBeNull();
+    command(
+      store,
+      (next) => {
+        next.mode = dungeon.mode;
+        next.view = structuredClone(dungeon.view);
+      },
+      { events: [entered('dungeon', 1, 'priory')] },
+    );
+    await waitFor(() => expect(live()).toMatch(/^The party .+\.$/));
+    expect(settles()).toBe(false);
+  });
+
+  it('opens on a real page load during an arrival, with no announcement and no settle motion', () => {
+    const { snapshot, game } = exploring();
+    game.arrival = arrivalAt({ dungeon: DUNGEON_TEXT, areaId: 'gatehouse_stair' });
+    renderWithTable(<OnTheStage />, { snapshot });
+    expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    expect(live()).toBe('');
+    expect(settles()).toBe(false);
+  });
+
+  it('settles once: Collapse then Expand, and I, don’t play it again', async () => {
+    const { store, user } = renderWithTable(
+      <>
+        <ShortcutLayer />
+        <OnTheStage />
+      </>,
+      { snapshot: fixtureSnapshot('town', 'player') },
+    );
+    enterFromTown(store);
+    expect(settles()).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Collapse' }));
+    await user.click(screen.getByRole('button', { name: 'Expand' }));
+    expect(settles()).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Collapse' }));
+    await user.keyboard('i');
+    expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    expect(settles()).toBe(false);
+  });
+
+  it('doesn’t settle when a referee with the lens on opens the arrival by hand', async () => {
+    const town = fixtureSnapshot('town', 'referee');
+    const { store, user } = renderWithTable(<OnTheStage />, {
+      snapshot: town,
+      preferences: { refereeLens: true },
+    });
+    const dungeon = exploring('referee').game;
+    const arrival = arrivalAt({ dungeon: DUNGEON_TEXT, areaId: 'gatehouse_stair' });
+    command(
+      store,
+      (next) => {
+        next.mode = dungeon.mode;
+        next.view = structuredClone(dungeon.view);
+        next.arrival = arrival;
+      },
+      { events: [entered('dungeon', 1, 'priory')], arrival },
+    );
+    await user.click(screen.getByRole('button', { name: 'Expand' }));
+    expect(playersRead()).toHaveTextContent(/The priory stands on a holm/);
+    expect(settles()).toBe(false);
+  });
+
+  it('opens after a fight that started on the step into a new room, and says the room then', async () => {
+    const { snapshot } = exploring();
+    const { store } = renderWithTable(<OnTheStage />, { snapshot });
+    command(store, (next) => offTheRooms(next));
+    // The step into the room starts a fight, so the stage takes the panel away in the same update.
+    command(
+      store,
+      (next) => {
+        offTheRooms(next, [14, 22]);
+        next.mode = 'encounter';
+      },
+      {
+        events: [entered('area', 1, 'gatehouse_stair')],
+        arrival: { dungeon: null, level: null, area_id: 'gatehouse_stair' },
+      },
+    );
+    expect(screen.queryByRole('region', { name: 'Scene panel' })).toBeNull();
+    command(store, (next) => {
+      next.mode = 'exploring';
+    });
+    expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(live()).toMatch(/^The party enters the gatehouse stair\. A flight of worn steps/),
+    );
+  });
+
+  it('comes back from a fight in a place it already showed as the reader left it', async () => {
+    const { snapshot } = exploring();
+    const { store, user } = renderWithTable(<OnTheStage />, { snapshot });
+    const fight = () => {
+      command(store, (next) => {
+        next.mode = 'encounter';
+      });
+      command(store, (next) => {
+        next.mode = 'exploring';
+      });
+    };
+    await user.click(screen.getByRole('button', { name: 'Collapse' }));
+    fight();
+    expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Expand' }));
+    fight();
+    expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    expect(live()).toBe('');
+  });
+
+  it('reads no entry from an earlier game that reached the same revision', async () => {
+    const { store } = renderWithTable(<OnTheStage />, { snapshot: exploring().snapshot });
+    const game = store.getState().game;
+    if (game === null) throw new Error('The fixture has no game.');
+    // An earlier game's entry at the revision the next command reaches, which a restore can leave in the feed.
+    act(() =>
+      store.getState().receive({
+        type: 'feed',
+        entry: {
+          seq: 500,
+          created_at: '2026-11-20T18:46:00Z',
+          user_id: OTHER_USER,
+          visibility: 'everyone',
+          to: [],
+          kind: 'game',
+          command_type: 'move_party',
+          revision: game.revision + 1,
+          session_id: 'an-earlier-session',
+          events: [entered('level', 3, 'priory:3')],
+          messages: [],
+        } as GameEntry,
+      }),
+    );
+    // The reader's own step off the rooms, whose answer arrives before its entry.
+    command(
+      store,
+      (next) => offTheRooms(next),
+      { user_id: store.getState().user?.id, seq: 501 },
+      'game-only',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(live()).toBe('');
+  });
+
+  it('moves focus to the title from the command palette, as I does', async () => {
+    const { user } = renderWithTable(
+      <>
+        <ShortcutLayer />
+        <OnTheStage />
+      </>,
+      { snapshot: exploring().snapshot },
+    );
+    await user.click(screen.getByRole('button', { name: 'Collapse' }));
+    await user.keyboard('{Control>}k{/Control}');
+    await user.keyboard('Open the scene panel');
+    await user.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(within(scene()).getByRole('heading', { level: 2, name: 'Gatehouse stair' })).toHaveFocus(),
+    );
+    expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+  });
+});
+
+describe('ScenePanel opening and folding', () => {
+  it('opens for everyone on a first arrival with text, even folded, and says the line and the text', async () => {
+    const { snapshot } = exploring();
+    const { store, user } = renderWithTable(<ScenePanel />, { snapshot });
+    await user.click(screen.getByRole('button', { name: 'Collapse' }));
+    command(
+      store,
+      (next) => {
+        onThePanHalls(next);
+        next.arrival = arrivalAt({ level: LEVEL_TEXT, levelName: 'The Pan Halls', levelNumber: 2 });
+      },
+      {
+        events: [entered('level', 2, 'priory:2')],
+        arrival: arrivalAt({ level: LEVEL_TEXT, levelName: 'The Pan Halls', levelNumber: 2 }),
+        names: {
+          members: {},
+          groups: {},
+          monsters: {},
+          items: {},
+          items_plural: {},
+          dungeons: {},
+          levels: { 'priory:2': 'The Pan Halls' },
+        },
+      },
+    );
+    expect(screen.getByRole('button', { name: 'Collapse' })).toHaveAttribute('aria-expanded', 'true');
+    expect(playersRead()).toHaveTextContent(LEVEL_TEXT);
+    const live = scene().querySelector('[aria-live="polite"]');
+    await waitFor(() =>
+      expect(live?.textContent).toMatch(/^The party .+\. The stair opens into a long hall of black stone\.$/),
+    );
+    // One place, under a title that names it: no name is spoken.
+    expect(live?.textContent).not.toMatch(/Pan Halls\. The stair/);
+  });
+
+  it('leaves the panel as the reader left it on a return, and says the line alone', async () => {
+    const { snapshot } = exploring();
+    const { store, user } = renderWithTable(<ScenePanel />, { snapshot });
+    await user.click(screen.getByRole('button', { name: 'Collapse' }));
+    // Off every room here there is nothing to read or act on, so the panel is its title bar alone.
+    command(store, (next) => offTheRooms(next));
+    expect(within(scene()).queryByRole('button')).toBeNull();
+    command(store, (next) => offTheRooms(next, [14, 22]), {
+      events: [entered('area', 1, 'gatehouse_stair')],
+    });
+    expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(scene().querySelector('[aria-live="polite"]')?.textContent).toBe(
+        'The party enters the gatehouse stair.',
+      ),
+    );
+  });
+
+  it('opens on a first visit to a room with its text, and says the room’s text after its line', async () => {
+    const { snapshot } = exploring();
+    const { store, user } = renderWithTable(<ScenePanel />, { snapshot });
+    await user.click(screen.getByRole('button', { name: 'Collapse' }));
+    // Off every room here there is nothing to read or act on, so the panel is its title bar alone.
+    command(store, (next) => offTheRooms(next));
+    expect(within(scene()).queryByRole('button')).toBeNull();
+    command(store, (next) => offTheRooms(next, [14, 22]), {
+      events: [entered('area', 1, 'gatehouse_stair')],
+      arrival: { dungeon: null, level: null, area_id: 'gatehouse_stair' },
+    });
+    expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(scene().querySelector('[aria-live="polite"]')?.textContent).toMatch(
+        /^The party enters the gatehouse stair\. A flight of worn steps/,
+      ),
+    );
+  });
+
+  it('opens on a first visit to a room with no text but a treasure, and not for a door alone', () => {
+    const { snapshot, game } = exploring();
+    const { area } = partyCell(snapshot);
+    if (area === null) throw new Error('The party is in a passage.');
+    area.description = '';
+    const level = game.view.explored[0];
+    if (level) level.features = [];
+    addNorthDoor(snapshot);
+    const { store } = renderWithTable(<ScenePanel />, { snapshot });
+    // A page load opens the panel only for text to read.
+    expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
+    command(store, (next) => offTheRooms(next));
+    command(store, (next) => offTheRooms(next, [14, 22]), {
+      arrival: { dungeon: null, level: null, area_id: 'gatehouse_stair' },
+    });
+    // A door alone isn't something new to act on.
+    expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
+    command(store, (next) => offTheRooms(next));
+    command(
+      store,
+      (next) => {
+        offTheRooms(next, [14, 22]);
+        const nextLevel = next.view.explored[0];
+        if (nextLevel) nextLevel.features = [mapFeature({ ...CHEST, cell: [14, 22] })];
+        next.view.features_here = [CHEST.id];
+      },
+      { arrival: { dungeon: null, level: null, area_id: 'gatehouse_stair' } },
+    );
+    expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+  });
+
+  it('keeps the panel open when another member steps inside the same place, with no timer', () => {
+    vi.useFakeTimers();
+    try {
+      const { snapshot, game } = exploring();
+      offTheRooms(game);
+      game.arrival = arrivalAt({ level: LEVEL_TEXT });
+      const { store } = renderWithTable(<ScenePanel />, { snapshot });
+      command(store, (next) => {
+        offTheRooms(next, [31, 30]);
+        next.arrival = arrivalAt({ level: LEVEL_TEXT });
+      });
+      act(() => {
+        vi.advanceTimersByTime(60_000);
+      });
+      expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('folds when the reader’s own step stays inside the place, once the step’s entry says who sent it', () => {
+    const { snapshot, game } = exploring();
+    offTheRooms(game);
+    game.arrival = arrivalAt({ level: LEVEL_TEXT });
+    const { store } = renderWithTable(<ScenePanel />, { snapshot });
+    const me = snapshot.user.id;
+    command(
+      store,
+      (next) => {
+        offTheRooms(next, [31, 30]);
+        next.arrival = arrivalAt({ level: LEVEL_TEXT });
+      },
+      { user_id: me },
+      'game-only',
+    );
+    // The reader's own HTTP response can arrive before the feed entry: nothing folds until the entry says who moved.
+    expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    const revision = store.getState().game?.revision ?? 0;
+    act(() =>
+      store.getState().receive({
+        type: 'feed',
+        entry: {
+          seq: 99,
+          created_at: '2026-11-26T18:46:00Z',
+          user_id: me,
+          visibility: 'everyone',
+          to: [],
+          kind: 'game',
+          command_type: 'move_party',
+          revision,
+          session_id: game.session_id,
+          events: [],
+          messages: [],
+        },
+      }),
+    );
+    expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
+  });
+
+  it('folds when the reader presses the map', () => {
+    const { snapshot } = exploring();
+    renderWithTable(<ScenePanel />, { snapshot });
+    const canvas = document.createElement('canvas');
+    canvas.setAttribute('aria-roledescription', 'map');
+    document.body.append(canvas);
+    act(() => {
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    });
+    expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
+    canvas.remove();
+  });
+
+  it('doesn’t open by itself for a referee with the lens on, and does with the lens off', async () => {
+    for (const lens of [true, false]) {
+      const { snapshot } = exploring('referee');
+      const { store, user, unmount } = renderWithTable(<ScenePanel />, {
+        snapshot,
+        preferences: { refereeLens: lens },
+      });
+      if (lens) expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
+      else await user.click(screen.getByRole('button', { name: 'Collapse' }));
+      command(
+        store,
+        (next) => {
+          onThePanHalls(next);
+          next.arrival = arrivalAt({ level: LEVEL_TEXT, levelName: 'The Pan Halls', levelNumber: 2 });
+        },
+        { arrival: arrivalAt({ level: LEVEL_TEXT, levelName: 'The Pan Halls', levelNumber: 2 }) },
+      );
+      expect(screen.getByRole('button', { name: lens ? 'Expand' : 'Collapse' })).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('opens and moves focus to the title with I', async () => {
+    const { snapshot } = exploring();
+    const { user } = renderWithTable(
+      <>
+        <ShortcutLayer />
+        <ScenePanel />
+      </>,
+      { snapshot },
+    );
+    await user.click(screen.getByRole('button', { name: 'Collapse' }));
+    await user.keyboard('i');
+    expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    expect(within(scene()).getByRole('heading', { level: 2, name: 'Gatehouse stair' })).toHaveFocus();
+  });
+
+  it('offers Show more when the text is taller than the panel, and Show less makes it its normal height', async () => {
+    const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(2000);
+    try {
+      const { snapshot } = exploring();
+      const { user } = renderWithTable(<ScenePanel />, { snapshot });
+      const more = screen.getByRole('button', { name: 'Show more' });
+      expect(more).toHaveAttribute('aria-expanded', 'false');
+      await user.click(more);
+      expect(scene()).toHaveAttribute('data-tall', 'true');
+      const less = screen.getByRole('button', { name: 'Show less' });
+      expect(less).toHaveAttribute('aria-expanded', 'true');
+      expect(less).toHaveFocus();
+      await user.click(less);
+      expect(scene()).not.toHaveAttribute('data-tall');
+      // A fold ends the tall state, and Expand opens the panel at its normal height.
+      await user.click(screen.getByRole('button', { name: 'Show more' }));
+      await user.click(screen.getByRole('button', { name: 'Collapse' }));
+      await user.click(screen.getByRole('button', { name: 'Expand' }));
+      expect(scene()).not.toHaveAttribute('data-tall');
+    } finally {
+      tall.mockRestore();
+    }
+  });
+
+  it('offers no Show more when the text fits', () => {
+    const { snapshot } = exploring();
+    renderWithTable(<ScenePanel />, { snapshot });
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
   });
 });
 

@@ -192,7 +192,7 @@ These defects were fixed and confirmed by a passing test or, where the entry had
 - F-104: After the referee restores a save, the end screen leaves out quests completed before the save.
 - F-201: The lobby and the end screen still put a stray space before a comma.
 - F-202: The end screen writes game time in engine units and dates saves with a raw timestamp.
-- F-203: An unkeyed cell is "On the way" in the scene panel, but "a corridor" to the keyboard cursor and the referee.
+- F-203: A cell outside every room is named by its level in the scene panel and to the keyboard cursor, but "on the way" in the referee's panel.
 - F-204: The feed says a member gains the whole award when bxapi caps it at one level.
 - F-205: Town tokens wear a color from the name, not the owner's color.
 - F-206: The battle composer's Sleep summary still points at text it doesn't show.

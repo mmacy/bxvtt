@@ -181,6 +181,8 @@ Three fields hold text for the players about a place:
 - **A dungeon's `description`:** What the party finds when it arrives at the dungeon.
 - **A level's `name` and `description`:** The level's name, and what the party finds when it first reaches the level.
 
+Players read each description when the party first reaches the place. The scene panel opens by itself and shows the dungeon's description, then the level's, above the text of any room the party landed in. Each description sits under its place's name, except a level's description shown alone while the party is outside every room, because the panel's title already names the level there. The descriptions stay on the panel until the party enters another room, goes to another level, or leaves the dungeon. Outside every room, the scene panel's title is the level's name, or **Level** and its number when the level has none.
+
 The player view contains each one once the party has entered the dungeon or reached the level, and never before. The journal's opening lists each dungeon the party has entered with its description, and under it each level the party has reached, with the level's name and description. A room's `description` shows in the scene panel while the party is in the room. Write a level's description so that it's true wherever the party arrives on the level, by any stair, trapdoor, or chute. Keep each passage to about four sentences, and describe what the characters sense. Don't tell the players what their characters do or feel, and leave whatever only the referee should know to `referee_notes`.
 
 ## Day, night, and open sky
@@ -309,9 +311,9 @@ Each part of an adventure document has a reader: the players, only the referee, 
 | `start_hour`, `dawn_hour`, `dusk_hour` | Referee only | Players read the hour and whether it's day from their view, so they learn the day's length by watching the clock. They never receive the three fields. |
 | `town.name`, `description`, `services` | Players | From the start of the game, on the town screen and in the Journal. |
 | `dungeons[].name` | Players | In the town's list of destinations from the start of the game, in the feed when the party enters the dungeon, and in the level switcher once the party has mapped a level in the dungeon. |
-| `dungeons[].description` | Players | The journal's opening, once the party has entered the dungeon. |
-| Level `name` | Players | The feed's lines for entering the dungeon and changing level, the detail of a room's feed line, the map's level selector, and the journal's opening, once the party has reached the level. A level with no name reads as **Level** and its number. |
-| Level `description` | Players | The journal's opening, once the party has reached the level. |
+| `dungeons[].description` | Players | The scene panel on the party's first arrival at the dungeon, and the journal's opening, once the party has entered the dungeon. |
+| Level `name` | Players | The feed's lines for entering the dungeon and changing level, the detail of a room's feed line, the map's level selector, the scene panel's title outside every room, and the journal's opening, once the party has reached the level. On the party's first arrival in a room or together with the dungeon's description, it also heads the level's description in the scene panel. A level with no name reads as **Level** and its number. |
+| Level `description` | Players | The scene panel on the party's first arrival at the level, and the journal's opening, once the party has reached the level. |
 | `referee_sections`, `roster` | Referee only | In the adventure document, which the server sends to referees alone. |
 | `referee_notes` on the town, a dungeon, and a level | Referee only | In the adventure document, which the server sends to referees alone. |
 | Level `guidance` | Referee only | The Now and Key tabs. |

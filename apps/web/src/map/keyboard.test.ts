@@ -93,6 +93,19 @@ describe('the keyboard cursor', () => {
     expect(callbacks.onPickEdge.mock.calls.at(-1)?.[0].edge.key).toBe('16,9:north');
   });
 
+  it('names a square off every room by the level label the map passes, and by the number without one', () => {
+    const named = setup({ tool: 'pick-cell', levelLabel: 'The Vaults' });
+    press(named.canvas, 'ArrowUp');
+    // Walk the cursor from the party at 16,15 to 26,8, a square outside every room.
+    for (let i = 0; i < 7; i++) press(named.canvas, 'ArrowUp');
+    for (let i = 0; i < 10; i++) press(named.canvas, 'ArrowRight');
+    expect(named.announced.at(-1)).toMatch(/^The Vaults, /);
+    renderer?.setOptions({ levelLabel: null });
+    press(named.canvas, 'ArrowLeft');
+    press(named.canvas, 'ArrowRight');
+    expect(named.announced.at(-1)).toMatch(/^Level 1, /);
+  });
+
   it('stops picking on Escape and gives the arrow keys back', () => {
     const { canvas, callbacks, parentMoves } = setup({ tool: 'pick-cell' });
     press(canvas, 'ArrowUp');

@@ -61,21 +61,19 @@ export async function expectPartyAt(page: Page, x: number, y: number): Promise<v
 
 /** The scene panel: where the party stands and what is there. */
 export function scenePanel(page: Page): Locator {
-  return page.getByRole('region', { name: 'Current location' });
+  return page.getByRole('region', { name: 'Scene panel' });
 }
 
 /**
- * Opens the scene panel's description and keeps it open. The panel folds to its title bar after the first read, on
- * a step within the same area, and on a press on the map. Opening it by hand pins it open in this browser.
+ * Opens the scene panel when it is folded. It stays open until the reader folds it: with Collapse, a press on the
+ * map, or a step the reader sends inside the same place. A referee with the lens on opens it by hand.
  */
 export async function openScene(page: Page): Promise<void> {
   const scene = scenePanel(page);
   await expect(scene).toBeVisible();
-  const hide = scene.getByRole('button', { name: 'Collapse description' });
-  // The panel opens by itself on a new area, but only a press on its button keeps it open, so fold it first.
-  if (await hide.isVisible()) await hide.click();
-  await scene.getByRole('button', { name: 'Show description' }).click();
-  await expect(hide).toBeVisible();
+  const expand = scene.getByRole('button', { name: 'Expand' });
+  if (await expand.isVisible()) await expand.click();
+  await expect(scene.getByRole('button', { name: 'Collapse' })).toBeVisible();
 }
 
 /** The action bar's toolbar of party actions. */

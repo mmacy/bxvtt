@@ -593,7 +593,17 @@
   box-shadow: var(--shadow-3);
   backdrop-filter: blur(8px);
   overflow: hidden;
-  transition: box-shadow var(--duration-slow) var(--ease-standard);
+  transition:
+    max-height var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-slow) var(--ease-standard);
+}
+
+/*
+ * "Show more" makes the panel as tall as the map less the standard inset above and below (lead rulings 84 and 88).
+ * The panel measures the stage and sets --scene-stage-height in px.
+ */
+.scene[data-tall='true'] {
+  max-height: calc(var(--scene-stage-height, 100vh) - 2 * var(--space-3));
 }
 
 .sceneFresh {
@@ -607,6 +617,10 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+}
+
+.sceneHeaderAlone {
+  padding-block: var(--space-2-5);
 }
 
 .sceneHeaderIcon {
@@ -633,7 +647,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--color-text-strong);
-  font-family: var(--font-display-plain);
+  font-family: var(--font-ui);
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
   text-overflow: ellipsis;
@@ -653,27 +667,122 @@
   font-size: var(--text-xs);
 }
 
+.sceneTitle:focus-visible {
+  outline: var(--border-thick) solid var(--color-focus);
+  outline-offset: var(--space-0-5);
+}
+
+/* What the fold button folds: the text, the "Show more" row, and the list. */
+.sceneContent {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The text the players read, which scrolls under the fixed header, above the fixed list. */
 .sceneBody {
-  display: grid;
-  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-height: 0;
   padding: 0 var(--space-3) var(--space-3);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+/* The body fades at an edge that has more text past it. */
+.sceneBody[data-more='end'] {
+  mask-image: linear-gradient(to bottom, black calc(100% - var(--space-8)), transparent);
+}
+
+.sceneBody[data-more='both'] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black var(--space-6),
+    black calc(100% - var(--space-8)),
+    transparent
+  );
+}
+
+.sceneBody[data-more='start'] {
+  mask-image: linear-gradient(to bottom, transparent, black var(--space-6));
+}
+
+/* The card's overflow would clip an outline, so a body that scrolls shows its focus inside. */
+.sceneBody:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring-inset);
+}
+
+.sceneText {
+  display: grid;
+  gap: var(--space-2);
 }
 
 .sceneParchment {
-  padding: var(--space-3);
+  padding: var(--space-3) var(--space-4);
 }
 
-.sceneDescription {
-  margin: 0;
-  font-size: var(--text-md);
-  line-height: var(--leading-relaxed);
+/* The arrival sheet settles onto the panel once, when this browser sees the arrival live. */
+.sceneSettle {
+  animation: settle var(--duration-slower) var(--ease-settle) both;
 }
 
-.sceneCorridor {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--space-2) * -1)) rotate(0deg);
+  }
+
+  to {
+    opacity: 1;
+    transform: rotate(-0.4deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='full']) .sceneSettle {
+    animation: none;
+  }
+}
+
+:root[data-motion='reduce'] .sceneSettle {
+  animation: none;
+}
+
+/* The row that holds "Show more", between the text and the list. It neither scrolls nor fades. */
+.sceneMore {
+  display: flex;
+  flex: none;
+  justify-content: flex-start;
+  padding: 0 var(--space-3) var(--space-2);
+}
+
+.sceneMoreLast {
+  padding-bottom: var(--space-3);
+}
+
+/* The list of what's here, which stays in reach however long the text is. */
+.sceneFooter {
+  flex: none;
+  max-height: 50%;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border-top: var(--border-hair) solid var(--color-border);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* A list longer than half the card scrolls, and the card's overflow would clip an outline. */
+.sceneFooter:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring-inset);
+}
+
+/* With no text above it, the list sits under the header as it always did. */
+.sceneFooterAlone {
+  padding-top: 0;
+  border-top: none;
 }
 
 .sceneList {

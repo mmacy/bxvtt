@@ -565,6 +565,11 @@ export function MapStage() {
         reducedMotion={reduceMotion}
         daylit={daylit}
         initialView="party"
+        levelLabel={
+          map === null
+            ? null
+            : qualifiedLevelLabel(levelNames, { dungeonId: map.dungeonId, levelNumber: map.levelNumber })
+        }
         showWandering={false}
         arrowKeys={canMove ? 'move' : 'pan'}
         onMoveKey={(direction) => move(direction)}
