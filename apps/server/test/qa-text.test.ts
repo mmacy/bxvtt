@@ -74,10 +74,38 @@ describe('text from the QA pass', () => {
     const [entry] = (await gameEntries(alice, tableId)).slice(-1);
     if (entry === undefined) throw new Error('no game entry');
     expect(entry.names?.dungeons).toEqual({ priory: "The priory on Corvane's Holm" });
-    // A new browser that has only the entry names the dungeon too.
-    expect(narrate(entry)[0]).toBe("The party enters the priory on Corvane's Holm, level 1.");
+    expect(entry.names?.levels).toEqual({ 'priory:1': 'The Undercroft' });
+    // A new browser that has only the entry names the dungeon and the level too.
+    expect(narrate(entry)[0]).toBe("The party enters the Undercroft in the priory on Corvane's Holm.");
     const saves = await alice.client.listSaves(tableId);
     expect(saves.items.map((save) => save.label)).toContain("Autosave: Entered the priory on Corvane's Holm");
+  });
+
+  it('names the level the party goes down and back up to, in the same words for a player and the referee (F-28, F-29)', async () => {
+    const tableId = await table('sample:the-drowned-bell');
+    await alice.client.sendCommand(tableId, { command_type: 'enter_dungeon', dungeon_id: 'priory' });
+    await referee.client.sendCommand(tableId, {
+      command_type: 'place_party',
+      location: { kind: 'dungeon', dungeon_id: 'priory', level_number: 1, position: [3, 3], facing: 'east' },
+    });
+    const down = await alice.client.sendCommand(tableId, { command_type: 'use_stairs' });
+    expect(down.accepted).toBe(true);
+    const up = await alice.client.sendCommand(tableId, { command_type: 'use_stairs' });
+    expect(up.accepted).toBe(true);
+    for (const user of [alice, referee]) {
+      const entries = await gameEntries(user, tableId);
+      const stairs = (revision: number) => {
+        const entry = entries.find((candidate) => candidate.revision === revision);
+        if (entry === undefined) throw new Error('no stairs entry');
+        return narrate(entry);
+      };
+      expect(stairs(down.revision)).toContain(
+        "The party descends to the Crypts in the priory on Corvane's Holm.",
+      );
+      expect(stairs(up.revision)).toContain(
+        "The party climbs to the Undercroft in the priory on Corvane's Holm.",
+      );
+    }
   });
 
   it('names the speaker of a talk and states one bearing (D-304)', async () => {

@@ -22,6 +22,16 @@ function param(entry: SystemEntry, key: string): string | null {
 }
 
 /**
+ * The adventure's name on a `game_started` notice, which the start divider shows as its title, or `null` when the
+ * notice names none.
+ *
+ * @param entry - The notice.
+ */
+export function startedAdventureName(entry: SystemEntry): string | null {
+  return entry.code === 'game_started' ? param(entry, 'adventure_name') : null;
+}
+
+/**
  * The sentence for a system notice, such as "Ruth saved the game: Before the crypt."
  *
  * @param entry - The notice.
@@ -44,10 +54,9 @@ export function systemSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextCont
       return param(entry, 'role') === 'referee'
         ? `${actor} made ${subject} a referee.`
         : `${actor} made ${subject} a player.`;
-    case 'game_started': {
-      const name = param(entry, 'adventure_name');
-      return name ? `${actor} started ${name}.` : `${actor} started the game.`;
-    }
+    case 'game_started':
+      // The start divider's title names the adventure above this line.
+      return `${actor} started the game.`;
     case 'game_ended':
       return `${actor} ended the game and returned the table to the lobby.`;
     case 'save_created': {

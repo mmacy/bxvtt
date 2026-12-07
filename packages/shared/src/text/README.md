@@ -47,6 +47,8 @@ Always pass the previous `TextContext` as the second argument to `contextFromPla
 
 A level's name comes only from the entry that names it. `contextFromPlayerView` never fills `levels`, so the view you hold now never changes what an older line says, and an entry with no `names.levels` leaves `levels` empty.
 
+The location lines name a level the entry recorded with `levelInSentence`, followed by `in` and the dungeon through `placeInSentence`: "The party descends to the Crypts in the priory on Corvane's Holm." A level with no recorded name, or with `""`, keeps the number: "The party descends to level 2 of the Old Saltworks." and "The party enters the Old Saltworks, level 1." The verb comes from the event's `via`: `descends`, `climbs`, `goes through a trapdoor`, `slides down a chute`, `takes a passage`, "A trap sends the party", `is moved` for `placed`, and `enters` (into a dungeon) or `goes` (to a level) for any other `via`. A room line's `detail` names its level with `levelLabel`: "The Crypts, a level of the priory on Corvane's Holm." or "Level 2 of the Old Saltworks." `humanizeMessage` words `bxapi`'s messages for entering a dungeon and reaching a level by the same rule.
+
 To format a historical `game` feed entry, call `describeGameEntry(entry, ctx, { only: 'player' })`.
 
 ## Sentence case, proper labels, items, and game time

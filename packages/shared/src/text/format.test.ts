@@ -33,6 +33,7 @@ import {
   joinList,
   languageLabel,
   levelInSentence,
+  levelIsDungeon,
   levelLabel,
   ordinal,
   pluralize,
@@ -270,6 +271,17 @@ describe('a rolled room key with a level prefix (strings W-24)', () => {
 });
 
 describe('level names (content part 2)', () => {
+  it('finds a level named the same as its dungeon, whatever the capitals, spaces, or leading "The"', () => {
+    expect(levelIsDungeon('The Old Saltworks', 'The Old Saltworks')).toBe(true);
+    expect(levelIsDungeon('  old SALTWORKS ', 'The Old Saltworks')).toBe(true);
+    expect(levelIsDungeon('The Old Saltworks', 'Old Saltworks')).toBe(true);
+    expect(levelIsDungeon('The Pan Halls', 'The Old Saltworks')).toBe(false);
+    expect(levelIsDungeon('Theatre', 'Atre')).toBe(false);
+    expect(levelIsDungeon('', '')).toBe(false);
+    expect(levelIsDungeon(undefined, 'The Old Saltworks')).toBe(false);
+    expect(levelIsDungeon('The Old Saltworks', null)).toBe(false);
+  });
+
   it('labels a named level as written and an unnamed one by its number', () => {
     expect(levelLabel('The Pan Halls', 2)).toBe('The Pan Halls');
     expect(levelLabel('Catacombs', 3)).toBe('Catacombs');

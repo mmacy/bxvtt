@@ -6,7 +6,7 @@
  * hasn't reached is never named. A referee with the lens on reads every level's name from the adventure document.
  */
 import type { PlayerView } from '@bxvtt/shared/protocol';
-import { levelInSentence, levelLabel, placeInSentence } from '@bxvtt/shared/text';
+import { levelInSentence, levelIsDungeon, levelLabel, placeInSentence } from '@bxvtt/shared/text';
 import type { MenuEntry, MenuMark } from '@/ui';
 import { levelKey } from '@/map';
 import { adventureDungeons, type LevelOption } from './levels';
@@ -104,11 +104,12 @@ export function dungeonInSentence(names: LevelNames, dungeonId: string): string 
 /**
  * The label of the map's level chip and the switcher's button (M-01, M-02): the level's label, followed by its
  * dungeon when two dungeons could be confused, such as "The Pan Halls in the Old Saltworks". The level leads, so an
- * ellipsis that cuts the label keeps it.
+ * ellipsis that cuts the label keeps it. A level named the same as its dungeon is named once.
  */
 export function qualifiedLevelLabel(names: LevelNames, place: LevelPlace): string {
   const label = mapLevelLabel(names, place);
-  return names.qualify ? `${label} in ${dungeonInSentence(names, place.dungeonId)}` : label;
+  if (!names.qualify || levelIsDungeon(nameOf(names, place), names.dungeons[place.dungeonId])) return label;
+  return `${label} in ${dungeonInSentence(names, place.dungeonId)}`;
 }
 
 /**

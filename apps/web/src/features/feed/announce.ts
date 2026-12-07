@@ -4,7 +4,7 @@ import { rollSentence } from './model/dice';
 import { markupText, parseMarkup } from './model/markup';
 import { narrateEntry } from './model/narrate';
 import { isEntryVisible } from './model/rows';
-import { systemSentence } from './model/text';
+import { startedAdventureName, systemSentence } from './model/text';
 
 const MAX_LENGTH = 280;
 
@@ -34,8 +34,13 @@ export function announcementFor(
     }
     case 'roll':
       return clip(`${entry.secret ? 'Secret roll. ' : ''}${rollSentence(name, entry)}`);
-    case 'system':
-      return systemSentence(entry, options.nameOf, options.ctx);
+    case 'system': {
+      // The start divider reads its title, the adventure's name, above the line.
+      const title = startedAdventureName(entry);
+      const sentence = systemSentence(entry, options.nameOf, options.ctx);
+      if (title === null) return sentence;
+      return /[.!?]$/.test(title) ? `${title} ${sentence}` : `${title}. ${sentence}`;
+    }
     case 'game': {
       const narration = narrateEntry(entry, options.ctx, { lens: options.lens });
       const lines = narration.items

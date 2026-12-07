@@ -259,9 +259,7 @@ describe('a trapdoor and a fatigued party (F-6, F-7)', () => {
     expect(text(level('trapdoor'))).toBe(
       'The party goes through a trapdoor to level 2 of the priory on the Holm.',
     );
-    expect(text(level('trap'))).toBe(
-      'The party is swept away by a trap to level 2 of the priory on the Holm.',
-    );
+    expect(text(level('trap'))).toBe('A trap sends the party to level 2 of the priory on the Holm.');
   });
 
   it('words a trapdoor into a dungeon the same way', () => {
