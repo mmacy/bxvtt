@@ -508,6 +508,14 @@ export function doorNow(facts: { spec: Schemas['DoorSpec']; state: Schemas['Door
 }
 
 /**
+ * A room's key label: its position in its level's `areas`, counting from 1. The map draws it, and the adventure key
+ * and the adventure module print it before the room's name, so the three always agree.
+ */
+export function areaKeyLabel(index: number): string {
+  return String(index + 1);
+}
+
+/**
  * Builds the referee's map of one level from its `LevelSpec` (in `RefereeView.adventure`) and the
  * session's `DungeonState` (`RefereeView.dungeon_state`). Every cell, door, trap, and feature is
  * on it, each marked with what the party knows.
@@ -712,7 +720,7 @@ export function fromRefereeView(level: LevelSpec, state: DungeonState, options: 
     return {
       id: area.id,
       ref: ref(area.id),
-      label: String(index + 1),
+      label: areaKeyLabel(index),
       name: area.name,
       description: area.description,
       cells: cellsForArea.map(([x, y]) => [x, y] as const),

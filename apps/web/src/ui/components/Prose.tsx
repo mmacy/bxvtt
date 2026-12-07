@@ -171,6 +171,24 @@ function Pieces({ pieces, currentMatch }: { pieces: readonly Piece[]; currentMat
   );
 }
 
+export interface MarkProps {
+  children: ReactNode;
+  /** Whether this is the current match, which the reader moves between. */
+  current?: boolean;
+}
+
+/**
+ * A find's match in a line of the interface outside `Prose`, such as a room's name, in the look `Prose` gives its own
+ * marks.
+ */
+export function Mark({ children, current = false }: MarkProps) {
+  return (
+    <mark className={styles.mark} data-current={current ? '' : undefined}>
+      {children}
+    </mark>
+  );
+}
+
 /** Measures a block's lines, or returns null where the browser can't lay it out, as in a test. */
 function measureElement(element: HTMLElement, lines: number): ClampMeasure | null {
   const rects = textLineRects(element);

@@ -3,7 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Prose } from '../components/Prose';
+import { Mark, Prose } from '../components/Prose';
 import { measureClamp } from '../lib/lineBoxes';
 import { matchesEveryTerm } from '../lib/match';
 
@@ -87,6 +87,23 @@ describe('Prose text', () => {
     const { container: cafe } = render(<Prose text="The Café Brûlé." highlight="cafe brule" />);
     expect(marks(cafe)).toEqual(['Café Brûlé']);
     expect(Array.from(container.querySelectorAll('p')).map((p) => p.dataset.match)).toEqual(['true', 'true']);
+  });
+
+  it('draws a mark outside Prose with the same look, and the current one apart', () => {
+    const { container } = render(
+      <p>
+        <Mark>Ward</Mark>en and <Mark current>ward</Mark>
+      </p>,
+    );
+    const [first, second] = Array.from(container.querySelectorAll('mark'));
+    expect(first?.className).toBe(second?.className);
+    expect(first).not.toHaveAttribute('data-current');
+    expect(second).toHaveAttribute('data-current');
+  });
+
+  it('marks a curly apostrophe from a find term typed with a straight one', () => {
+    const { container } = render(<Prose text="The Warden’s cell." highlight={["warden's"]} />);
+    expect(marks(container)).toEqual(['Warden’s']);
   });
 
   it('marks each find term anywhere in a word, ignoring case and accents', () => {

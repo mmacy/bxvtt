@@ -5,23 +5,41 @@
 import type { StockingRoom } from '@bxvtt/shared/protocol';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { checksOff, useGameStocking, type GameStocking } from '@/app';
-import { Accordion, Badge, Button, EmptyState, SearchInput, SectionLabel, Skeleton } from '@/ui';
+import { areaKeyLabel } from '@/map/model';
+import {
+  Accordion,
+  Badge,
+  Button,
+  EmptyState,
+  findTerms,
+  foldText,
+  matchesEveryTerm,
+  SearchInput,
+  SectionLabel,
+  Skeleton,
+  type FoldedText,
+} from '@/ui';
 import {
   allLevels,
   areaCenter,
   areaRef,
   areaVisited,
+  levelFeaturesOn,
+  type Adventure,
   type AreaSpec,
   type DungeonSpec,
   type LevelSpec,
+  type PlayRecord,
 } from '../model/adventure';
+import { encounterText } from '../model/describe';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import { useCommandReason } from '../useCommandReason';
 import type { RefereeData } from '../useReferee';
 import { AreaDetails, ShowOnMapButton } from './AreaDetails';
 import { ArrivalFollowUps } from './FollowUps';
 import { WanderingBlock } from './Wandering';
-import { StockingBadges, stockingWords } from './StockingBadges';
+import { stockingBadges, type RowBadge } from './StockingBadges';
+import { MarkedText, type FindTerms } from './TextMarks';
 import styles from './sections.module.css';
 
 function stockingRoom(
@@ -33,24 +51,74 @@ function stockingRoom(
   return stocking?.room(dungeonId, levelNumber, area.id) ?? null;
 }
 
-function matches(area: AreaSpec, query: string, room: StockingRoom | null = null): boolean {
-  if (query === '') return true;
-  const haystack = [
-    area.name,
-    area.id,
-    area.description,
-    ...area.features.map((f) => f.description),
-    ...(area.encounter?.monsters.map((m) => m.template_id) ?? []),
-    ...stockingWords(room),
-  ]
-    .join(' ')
-    .toLowerCase();
-  return query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((word) => haystack.includes(word));
+/** What the Key's find reads for an area, folded once per adventure so a keystroke folds nothing. */
+interface FindEntry {
+  /** The room's ID and name. A match here lists the room and marks its name, or for the ID alone marks nothing. */
+  head: FoldedText;
+  /**
+   * What the room's opened key shows with marks: the text the players read, its referee notes, its monsters as the
+   * key names them, its features' text and notes, and its example trap. Each part is on its own line, so no term
+   * matches across two of them. A match here opens the room during a find.
+   */
+  body: FoldedText;
 }
+
+function findEntry(
+  adventure: Adventure,
+  level: LevelSpec,
+  area: AreaSpec,
+  room: StockingRoom | null,
+): FindEntry {
+  const features = [...area.features, ...levelFeaturesOn(level, area.cells)];
+  const body = [
+    area.description,
+    // A save from before referee notes on rooms can lack them.
+    area.referee_notes ?? '',
+    area.encounter ? encounterText(area.encounter, adventure) : '',
+    ...features.flatMap((f) => [f.description, f.referee_notes]),
+    room?.trap_example?.name ?? '',
+  ].join('\n');
+  return { head: foldText(`${area.id}\n${area.name}`), body: foldText(body) };
+}
+
+/**
+ * The badges a room's row prints, in order, and the words the find matches them by, so the two can't differ. A
+ * match on a badge needs no mark: the badge is the reason the room is listed.
+ */
+function rowBadges(
+  record: PlayRecord,
+  dungeonId: string,
+  level: LevelSpec,
+  area: AreaSpec,
+  room: StockingRoom | null,
+  isHere: boolean,
+): RowBadge[] {
+  const ref = areaRef(dungeonId, level.number, area.id);
+  const badges: RowBadge[] = [];
+  if (isHere) badges.push({ label: 'Party', tone: 'info' });
+  if (area.encounter !== null && area.encounter !== undefined) {
+    badges.push(
+      record.resolvedEncounters.has(ref)
+        ? { label: 'Cleared', tone: 'neutral' }
+        : { label: 'Monsters', tone: 'danger' },
+    );
+  }
+  if (area.features.some((f) => f.kind === 'treasure_cache') || Boolean(area.treasure))
+    badges.push({ label: 'Treasure', tone: 'gold' });
+  if (Boolean(area.trap) || area.features.some((f) => f.trap))
+    badges.push({ label: 'Trap', tone: 'warning' });
+  badges.push(...stockingBadges(room));
+  return badges;
+}
+
+/**
+ * A find that lists more rooms than this opens none of them itself. A broad find is a list to scan, and 12 closed rows
+ * fill the dock at 1440 by 900.
+ */
+const FIND_OPENS_AT_MOST = 12;
+
+/** The text that marks a room the party hasn't seen, after its badges. The find matches it as a badge. */
+const UNVISITED = 'Unvisited';
 
 function PlaceHereButton({
   dungeonId,
@@ -139,9 +207,29 @@ export function AreaKey({ data }: { data: RefereeData }) {
   const { adventure, record, ctx, here } = data;
   const [query, setQuery] = useState('');
   const deferred = useDeferredValue(query);
+  // The find's words, in one array while the query stays the same, so the marks aren't worked out again on each render.
+  const terms: FindTerms = useMemo(() => {
+    const words = deferred.split(/\s+/).filter((word) => word !== '');
+    return words.length === 0 ? undefined : words;
+  }, [deferred]);
+  const termsKey = terms?.join(' ') ?? '';
+  // The rooms the referee opened outside a find. A find leaves them alone, and clearing it shows them again.
   const [open, setOpen] = useState<string[]>([]);
+  // The rooms open during a find, once the referee opens or closes one, for the terms they did it under.
+  const [findOpen, setFindOpen] = useState<{ terms: string; open: string[] } | null>(null);
   const levels = useMemo(() => (adventure ? allLevels(adventure) : []), [adventure]);
   const stocking = useGameStocking();
+  const entries = useMemo(() => {
+    const byArea = new Map<string, FindEntry>();
+    if (!adventure) return byArea;
+    for (const { dungeon, level } of allLevels(adventure)) {
+      for (const area of level.areas) {
+        const room = stockingRoom(stocking, dungeon.id, level.number, area);
+        byArea.set(`${dungeon.id}:${level.number}:${area.id}`, findEntry(adventure, level, area, room));
+      }
+    }
+    return byArea;
+  }, [adventure, stocking]);
   if (!adventure || !record) {
     return data.adventureError ? (
       <EmptyState
@@ -154,9 +242,52 @@ export function AreaKey({ data }: { data: RefereeData }) {
       <Skeleton lines={8} />
     );
   }
-  const found = (dungeonId: string, level: LevelSpec) =>
-    level.areas.filter((a) => matches(a, deferred, stockingRoom(stocking, dungeonId, level.number, a)));
-  const total = levels.reduce((sum, { dungeon, level }) => sum + found(dungeon.id, level).length, 0);
+  // Every room of every level with its row, its find entry, and whether the find lists it and opens it. The find,
+  // its marks, and the rooms it lists all use the kit's one matcher. A room listed for its name or a badge shows the
+  // mark or the badge in its row, and a room listed for its body opens on the mark. A room's ID alone lists it with no
+  // mark.
+  const rows = levels.map(({ dungeon, level }) => {
+    const partyHere = here?.dungeon.id === dungeon.id && here.level.number === level.number;
+    const areas = level.areas.map((area, index) => {
+      const value = `${dungeon.id}:${level.number}:${area.id}`;
+      const isHere = partyHere && here.area?.id === area.id;
+      const room = stockingRoom(stocking, dungeon.id, level.number, area);
+      const badges = rowBadges(record, dungeon.id, level, area, room, isHere);
+      const unvisited = !areaVisited(record, dungeon.id, level.number, area) && !isHere;
+      const entry = entries.get(value);
+      const words = [...badges.map((badge) => badge.label), ...(unvisited ? [UNVISITED] : [])].join('\n');
+      const listed =
+        terms === undefined ||
+        terms.every(
+          (term) =>
+            (entry !== undefined &&
+              (matchesEveryTerm(entry.head, [term]) || matchesEveryTerm(entry.body, [term]))) ||
+            matchesEveryTerm(words, [term]),
+        );
+      const bodyMatch = terms !== undefined && entry !== undefined && findTerms(entry.body, terms).length > 0;
+      return { area, value, label: areaKeyLabel(index), isHere, room, badges, unvisited, listed, bodyMatch };
+    });
+    return { dungeon, level, partyHere, areas: areas.filter((row) => row.listed) };
+  });
+  const total = rows.reduce((sum, { areas }) => sum + areas.length, 0);
+  // While a find is active, the rooms open before it stay open while it lists them, and the rooms with a match in
+  // their body open too, unless the find lists so many that it is a list to scan. Once the referee opens or closes a
+  // room, their choice stands until the terms change.
+  const listed = rows.flatMap(({ areas }) => areas);
+  const findOwnOpen =
+    listed.length > FIND_OPENS_AT_MOST ? [] : listed.filter((row) => row.bodyMatch).map((row) => row.value);
+  const shownOpen =
+    terms === undefined
+      ? open
+      : findOpen?.terms === termsKey
+        ? findOpen.open
+        : listed
+            .map((row) => row.value)
+            .filter((value) => open.includes(value) || findOwnOpen.includes(value));
+  const changeOpen = (next: string[]) => {
+    if (terms === undefined) setOpen(next);
+    else setFindOpen({ terms: termsKey, open: next });
+  };
   const stockedDungeon = stocking
     ? levels.find(({ dungeon }) => dungeon.id === stocking.stocking.dungeon_id)?.dungeon
     : undefined;
@@ -165,17 +296,16 @@ export function AreaKey({ data }: { data: RefereeData }) {
       <SearchInput
         value={query}
         onValueChange={setQuery}
-        placeholder="Search names, descriptions, and monsters"
-        aria-label="Search adventure key"
+        placeholder="Find rooms, notes, and monsters"
+        aria-label="Find in the adventure key"
+        clearLabel="Clear"
       />
       {total === 0 && <p className={styles.secondaryLine}>No matching areas.</p>}
       {stocking && stockedDungeon && (
         <p className={styles.secondaryLine}>Setting: {stocking.stocking.setting.name}</p>
       )}
-      {levels.map(({ dungeon, level }) => {
-        const areas = found(dungeon.id, level);
+      {rows.map(({ dungeon, level, partyHere, areas }) => {
         if (areas.length === 0) return null;
-        const partyHere = here?.dungeon.id === dungeon.id && here.level.number === level.number;
         return (
           <section
             key={`${dungeon.id}:${level.number}`}
@@ -188,37 +318,31 @@ export function AreaKey({ data }: { data: RefereeData }) {
             {deferred === '' && <LevelNotesBlock level={level} dungeon={dungeon} data={data} />}
             <Accordion
               type="multiple"
-              value={open}
-              onValueChange={setOpen}
-              items={areas.map((area) => {
-                const value = `${dungeon.id}:${level.number}:${area.id}`;
-                const ref = areaRef(dungeon.id, level.number, area.id);
-                const isHere = partyHere && here.area?.id === area.id;
-                const visited = areaVisited(record, dungeon.id, level.number, area);
-                const hasMonsters = area.encounter !== null && area.encounter !== undefined;
-                const resolved = record.resolvedEncounters.has(ref);
-                const hasTreasure =
-                  area.features.some((f) => f.kind === 'treasure_cache') || Boolean(area.treasure);
-                const hasTrap = Boolean(area.trap) || area.features.some((f) => f.trap);
-                const room = stockingRoom(stocking, dungeon.id, level.number, area);
+              value={shownOpen}
+              onValueChange={changeOpen}
+              items={areas.map(({ area, value, label, badges, unvisited }) => {
                 return {
                   value,
-                  title: area.name,
+                  // The key label leads the name in the heading's own type, so a screen reader reads "5 Warden's
+                  // office". A no-break space keeps the label on the line of the name's first word.
+                  title: (
+                    <>
+                      <span className={styles.keyLabel}>{label}</span>
+                      {'\u00a0'}
+                      <MarkedText text={area.name} highlight={terms} />
+                    </>
+                  ),
                   meta: (
                     <span className={styles.metaRow}>
-                      {isHere && <Badge tone="info">Party</Badge>}
-                      {hasMonsters && (
-                        <Badge tone={resolved ? 'neutral' : 'danger'}>
-                          {resolved ? 'Cleared' : 'Monsters'}
+                      {badges.map((badge) => (
+                        <Badge key={badge.label} tone={badge.tone}>
+                          {badge.label}
                         </Badge>
-                      )}
-                      {hasTreasure && <Badge tone="gold">Treasure</Badge>}
-                      {hasTrap && <Badge tone="warning">Trap</Badge>}
-                      <StockingBadges room={room} />
-                      {!visited && !isHere && <span className={styles.secondary}>Unvisited</span>}
+                      ))}
+                      {unvisited && <span className={styles.secondary}>{UNVISITED}</span>}
                     </span>
                   ),
-                  content: open.includes(value) ? (
+                  content: shownOpen.includes(value) ? (
                     <div className={styles.areaKeyBody}>
                       <PlaceHereButton dungeonId={dungeon.id} level={level} area={area} data={data} />
                       <AreaDetails
@@ -230,6 +354,8 @@ export function AreaKey({ data }: { data: RefereeData }) {
                         ctx={ctx}
                         data={data}
                         stockingBadges={false}
+                        surface="key"
+                        highlight={terms}
                       />
                     </div>
                   ) : null,

@@ -14,6 +14,8 @@
 
 .trigger {
   display: flex;
+  /* The meta wraps under the title before the title breaks inside a word. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   width: 100%;
@@ -51,11 +53,12 @@
 }
 
 .title {
-  flex: 1;
+  flex: 1 1 min-content;
   min-width: 0;
 }
 
 .meta {
+  margin-inline-start: auto;
   color: var(--color-text-subtle);
   font-family: var(--font-ui);
   font-size: var(--text-sm);

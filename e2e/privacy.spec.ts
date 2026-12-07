@@ -92,7 +92,8 @@ test('a player receives no referee data through a whole game of The Drowned Bell
     await expect(sam.page.getByRole('region', { name: 'Current location' })).toContainText('Chapel');
     // The referee reads the altar's referee notes in the area key while Sam stands at the altar.
     const now = await openRefereeSection(ruth.page, 'now');
-    await expect(now.getByRole('region', { name: 'Referee notes' }).first()).toContainText(CHAPEL_NOTE);
+    // Inside a feature the notes are a group named "Referee notes".
+    await expect(now.getByRole('group', { name: 'Referee notes' }).first()).toContainText(CHAPEL_NOTE);
     await expect(sam.page.getByText(CHAPEL_NOTE)).toHaveCount(0);
     // The game refuses a search in the dark, and the Search menu leaves the entry unavailable. This party has torches
     // and no tinder box, so the referee gives Flarg one and Flarg lights a torch.

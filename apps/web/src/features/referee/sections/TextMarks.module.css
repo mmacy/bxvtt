@@ -1,0 +1,38 @@
+/* The players' text and the referee's notes, each in one look on the Now and Key tabs. */
+
+/* The slip: plain parchment with the dock's padding. The attribute raises the rule over the paper's own padding. */
+[data-surface='paper'].slip {
+  padding: var(--space-3);
+}
+
+/* Forced colours paint the paper as the page's ground, so a transparent outline, which the system draws in its text
+   colour, keeps the slip a box. */
+.slip {
+  outline: var(--border-hair) solid transparent;
+}
+
+.notes {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.marker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--color-referee);
+  font-family: var(--font-ui);
+  font-variation-settings: normal;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+}
+
+.notesBody {
+  min-width: 0;
+  padding-left: var(--space-3);
+  border-left: var(--border-thick) solid var(--color-referee);
+  color: var(--color-text);
+}

@@ -9,13 +9,35 @@ export interface TextMatch {
 
 const COMBINING_MARKS = /\p{M}/gu;
 
-/** One character lowercased and without its accents. */
+/**
+ * Curly and other typographic apostrophes and quotation marks, each folded to its straight form, so a term typed with
+ * a straight apostrophe finds "Warden’s".
+ */
+const STRAIGHT_QUOTES: Readonly<Record<string, string>> = {
+  '\u2018': "'",
+  '\u2019': "'",
+  '\u201a': "'",
+  '\u201b': "'",
+  '\u2032': "'",
+  '\u02bc': "'",
+  '\u201c': '"',
+  '\u201d': '"',
+  '\u201e': '"',
+  '\u201f': '"',
+  '\u2033': '"',
+};
+
+/** One character lowercased, without its accents, and with a curly quotation mark made straight. */
 function foldCharacter(character: string): string {
-  return character.toLowerCase().normalize('NFD').replace(COMBINING_MARKS, '');
+  return (STRAIGHT_QUOTES[character] ?? character)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(COMBINING_MARKS, '');
 }
 
 /**
- * Lowercases a text and strips its accents, so "Édouard" and "edouard" compare equal. It folds one character at a
+ * Lowercases a text, strips its accents, and straightens its quotation marks, so "Édouard" and "edouard" compare
+ * equal, and so do "Warden’s" and "warden's". It folds one character at a
  * time, so the folded text lines up with the marks that `findTerms` returns.
  */
 export function foldForMatch(text: string): string {

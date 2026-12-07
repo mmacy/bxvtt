@@ -18,13 +18,11 @@ import { useGameStocking, useMapBus, type GameCommand } from '@/app';
 import {
   Badge,
   type BadgeTone,
-  Banner,
   breakpoints,
   Button,
   Checkbox,
   cx,
   Icon,
-  Parchment,
   SectionLabel,
   SegmentedControl,
   useCloseDock,
@@ -69,6 +67,8 @@ import type { RefereeData } from '../useReferee';
 import { RunTriggerButton, SpawnKeyedButton } from './FollowUps';
 import { RichText } from './RichText';
 import { StockingBadges } from './StockingBadges';
+import { useClampOpen } from './clampMemory';
+import { MarkedText, PlayerTextSlip, RefereeNotesBlock, type FindTerms } from './TextMarks';
 import styles from './sections.module.css';
 
 const TRAP_BADGE: Record<TrapStatus, { label: string; tone: BadgeTone }> = {
@@ -95,6 +95,7 @@ function TrapBlock({
   target,
   record,
   trapRef,
+  highlight,
 }: {
   trap: TrapSpec;
   title: string;
@@ -103,6 +104,8 @@ function TrapBlock({
   target: TrapTarget;
   record: PlayRecord;
   trapRef: string;
+  /** The terms of the Key's find, marked in the example trap's name. */
+  highlight?: FindTerms;
 }) {
   const status = trapStatus(record, trapRef);
   const state = trapState(record, trapRef);
@@ -130,7 +133,11 @@ function TrapBlock({
       </div>
       <p className={styles.prose}>{trapTriggerText(trap)}</p>
       <p className={styles.prose}>{trapText(trap)}</p>
-      {example && <p className={styles.secondaryLine}>Example trap: {example.name}</p>}
+      {example && (
+        <p className={styles.secondaryLine}>
+          Example trap: <MarkedText text={example.name} highlight={highlight} />
+        </p>
+      )}
       <SegmentedControl
         size={phone ? 'md' : 'sm'}
         aria-label={`Trap state: ${kind}`}
@@ -223,12 +230,14 @@ function FeatureBlock({
   levelNumber,
   record,
   ctx,
+  look,
 }: {
   feature: FeatureSpec;
   dungeonId: string;
   levelNumber: number;
   record: PlayRecord;
   ctx: TextContext;
+  look: TextLook;
 }) {
   const ref = featureRef(dungeonId, levelNumber, feature.id);
   const isCache = feature.kind === 'treasure_cache';
@@ -241,9 +250,9 @@ function FeatureBlock({
     <li className={styles.feature}>
       <div className={styles.rowHead}>
         <Icon name={isCache ? 'chest' : trick ? 'search' : 'info'} size={16} className={styles.rowIcon} />
-        <span className={styles.rowTitle}>
+        <look.Heading className={cx(styles.rowTitle, styles.featureTitle)}>
           {isCache ? 'Treasure' : trick ? 'Construction trick' : 'Feature'}
-        </span>
+        </look.Heading>
         <IdMark className={styles.idMark}>{feature.id}</IdMark>
         {isCache && <Badge tone={emptied ? 'neutral' : 'gold'}>{emptied ? 'Emptied' : 'Still here'}</Badge>}
         {hidden && <HiddenBadge found={foundHidden} />}
@@ -254,21 +263,8 @@ function FeatureBlock({
         )}
         {feature.cell && <IdMark className={styles.idMark}>cell {feature.cell.join(', ')}</IdMark>}
       </div>
-      {feature.description.trim() !== '' && (
-        <div className={styles.playersRead}>
-          <span className={styles.playersReadLabel}>Players read</span>
-          <Parchment variant="note" className={styles.featureParchment}>
-            <p className={styles.prose}>{feature.description}</p>
-          </Parchment>
-        </div>
-      )}
-      {feature.referee_notes.trim() !== '' && (
-        <section aria-label="Referee notes">
-          <Banner tone="referee" icon="referee" title="Referee notes" announce="none">
-            <p className={styles.notesProse}>{feature.referee_notes}</p>
-          </Banner>
-        </section>
-      )}
+      <AreaTextSlip text={feature.description} look={look} memoryKey={`feature:${ref}`} />
+      <RefereeNotesBlock text={feature.referee_notes} marker="label" highlight={look.highlight} />
       {hidden && (
         <HiddenControl
           found={foundHidden}
@@ -299,6 +295,7 @@ function FeatureBlock({
           target={{ feature_id: feature.id }}
           record={record}
           trapRef={ref}
+          highlight={look.highlight}
         />
       )}
     </li>
@@ -451,6 +448,40 @@ function transitionDestination(
   return `to level ${t.to_level_number}${dungeon}, ${area ? area.name : 'a corridor'}`;
 }
 
+/**
+ * How a surface sets an area's texts: the level of the headings directly under the area, the clamp on the text the
+ * players read, and the terms of a find to mark.
+ */
+interface TextLook {
+  Heading: 'h3' | 'h4';
+  headingLevel: 3 | 4;
+  clampLines: number | undefined;
+  highlight: FindTerms;
+}
+
+/** The text the players read is clamped to this many lines on Now, and the referee opens the rest with "Show more". */
+const NOW_CLAMP_LINES = 8;
+
+/** A clamped slip whose open state the table remembers while the party stays in its place. */
+function RememberedSlip({
+  text,
+  clampLines,
+  memoryKey,
+}: {
+  text: string;
+  clampLines: number;
+  memoryKey: string;
+}) {
+  const [open, setOpen] = useClampOpen(memoryKey);
+  return <PlayerTextSlip text={text} clampLines={clampLines} expanded={open} onExpandedChange={setOpen} />;
+}
+
+/** The text the players read in an area or a feature: clamped and remembered on Now, and whole in the Key. */
+function AreaTextSlip({ text, look, memoryKey }: { text: string; look: TextLook; memoryKey: string }) {
+  if (look.clampLines === undefined) return <PlayerTextSlip text={text} highlight={look.highlight} />;
+  return <RememberedSlip text={text} clampLines={look.clampLines} memoryKey={memoryKey} />;
+}
+
 export interface AreaDetailsProps {
   adventure: Adventure;
   dungeonId: string;
@@ -466,6 +497,14 @@ export interface AreaDetailsProps {
   data?: RefereeData;
   /** Shows a rolled room's stocking badges, which the key's row already shows. Defaults to true. */
   stockingBadges?: boolean;
+  /**
+   * Where the area shows. On `now` (the default) its headings are `h3` under the tab's title, and the text the
+   * players read is clamped to eight lines. In the `key` its headings are `h4` under the room's heading, and every
+   * text shows whole.
+   */
+  surface?: 'now' | 'key';
+  /** The terms of the Key's find, marked wherever they match. */
+  highlight?: FindTerms;
 }
 
 /** Everything the adventure keys in one area, with its state in play. */
@@ -480,7 +519,13 @@ export function AreaDetails({
   showDoors = true,
   data,
   stockingBadges = true,
+  surface = 'now',
+  highlight,
 }: AreaDetailsProps) {
+  const look: TextLook =
+    surface === 'now'
+      ? { Heading: 'h3', headingLevel: 3, clampLines: NOW_CLAMP_LINES, highlight }
+      : { Heading: 'h4', headingLevel: 4, clampLines: undefined, highlight };
   const stocked = useGameStocking()?.room(dungeonId, level.number, area.id) ?? null;
   const ref = areaRef(dungeonId, level.number, area.id);
   const encounter = area.encounter;
@@ -505,15 +550,21 @@ export function AreaDetails({
           </div>
         )}
       {stocked?.contents === 'special' && <p className={styles.secondaryLine}>You describe this room.</p>}
-      {!hideDescription && area.description.trim() !== '' && (
-        <p className={styles.description}>{area.description}</p>
-      )}
+      {!hideDescription && <AreaTextSlip text={area.description} look={look} memoryKey={`area:${ref}`} />}
+      {/* A save from before referee notes on rooms can lack them. */}
+      <RefereeNotesBlock
+        text={area.referee_notes ?? ''}
+        marker={{ heading: look.headingLevel }}
+        highlight={highlight}
+      />
 
       {encounter && (
         <section className={styles.block} aria-label="Monsters">
           <div className={styles.rowHead}>
             <Icon name="skull" size={16} className={styles.dangerIcon} />
-            <span className={styles.rowTitle}>{encounterText(encounter, adventure)}</span>
+            <span className={styles.rowTitle}>
+              <MarkedText text={encounterText(encounter, adventure)} highlight={highlight} />
+            </span>
             <Badge tone={resolved ? 'success' : 'danger'}>{resolved ? 'Resolved' : 'Unresolved'}</Badge>
             {alerted && !resolved && <Badge tone="warning">Alerted</Badge>}
           </div>
@@ -567,6 +618,7 @@ export function AreaDetails({
           target={{ area_id: area.id }}
           record={record}
           trapRef={ref}
+          highlight={highlight}
         />
       )}
 
@@ -574,12 +626,13 @@ export function AreaDetails({
         <ul className={styles.featureList} aria-label="Features and treasure">
           {features.map((feature) => (
             <FeatureBlock
-              key={feature.id}
+              key={featureRef(dungeonId, level.number, feature.id)}
               feature={feature}
               dungeonId={dungeonId}
               levelNumber={level.number}
               record={record}
               ctx={ctx}
+              look={look}
             />
           ))}
         </ul>
@@ -653,7 +706,7 @@ export function AreaDetails({
 
       {doors.length > 0 && (
         <section aria-label="Doors">
-          <SectionLabel level={4}>Doors</SectionLabel>
+          <SectionLabel level={look.headingLevel}>Doors</SectionLabel>
           <ul className={styles.doorList}>
             {doors.map((door) => (
               <DoorRow
