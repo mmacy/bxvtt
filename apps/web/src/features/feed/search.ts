@@ -3,7 +3,7 @@ import type { TextContext } from '@bxvtt/shared/text';
 import { markupText, parseMarkup } from './model/markup';
 import { narrateEntry } from './model/narrate';
 import { commandLabel } from './model/rows';
-import { systemSentence } from './model/text';
+import { startedAdventureName, systemSentence } from './model/text';
 
 const cache = new WeakMap<FeedEntry, { ctx: TextContext; lens: boolean; text: string }>();
 
@@ -21,8 +21,12 @@ export function searchText(
       return `${author} ${markupText(parseMarkup(entry.text))}`;
     case 'roll':
       return `${author} ${entry.expression} ${entry.comment} ${entry.total}`;
-    case 'system':
-      return systemSentence(entry, options.nameOf, options.ctx);
+    case 'system': {
+      // The start divider shows the adventure's name as its title, so the find matches it too.
+      const title = startedAdventureName(entry);
+      const sentence = systemSentence(entry, options.nameOf, options.ctx);
+      return title === null ? sentence : `${title} ${sentence}`;
+    }
     case 'game': {
       const cached = cache.get(entry);
       if (cached && cached.ctx === options.ctx && cached.lens === options.lens) return cached.text;

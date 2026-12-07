@@ -28,6 +28,7 @@ import {
   singularize,
   withArticle,
 } from './format';
+import { namedLevelInDungeon } from './places';
 
 const SNAKE_OR_KEBAB_TOKEN = /\b[a-z][a-z0-9]*(?:[_-][a-z0-9]+)+\b/g;
 const MONSTER_WITH_TEMPLATE = /\b(monster-\d{4,}) \(([a-z0-9_:]+)\)/g;
@@ -144,21 +145,22 @@ export function removeDashes(text: string): string {
 function tidyWording(text: string, ctx: TextContext): string {
   return (
     text
-      .replace(ENTERS_PLACE, (_match, kind: string, id: string, level: string) =>
-        kind === 'dungeon'
-          ? `The party enters ${placeInSentence(dungeonName(id, ctx))}, level ${level}.`
-          : `The party enters ${areaPlace(areaName(id, ctx))}.`,
-      )
+      .replace(ENTERS_PLACE, (_match, kind: string, id: string, level: string) => {
+        if (kind !== 'dungeon') return `The party enters ${areaPlace(areaName(id, ctx))}.`;
+        const dungeon = dungeonName(id, ctx);
+        const named = namedLevelInDungeon(id, Number(level), dungeon, ctx);
+        return `The party enters ${named ?? `${placeInSentence(dungeon)}, level ${level}`}.`;
+      })
       .replace(
         ENCOUNTER,
         (_match, list: string, feet: string) => `Encounter: ${encounterList(list, ctx)} at ${feet}'`,
       )
       .replace(ENTERS_TOWN, () => `The party arrives in ${ctx.townName ?? 'town'}.`)
-      .replace(
-        ENTERS_LEVEL,
-        (_match, dungeon: string, level: string) =>
-          `The party reaches level ${level} of ${placeInSentence(dungeonName(dungeon, ctx))}.`,
-      )
+      .replace(ENTERS_LEVEL, (_match, id: string, level: string) => {
+        const dungeon = dungeonName(id, ctx);
+        const named = namedLevelInDungeon(id, Number(level), dungeon, ctx);
+        return `The party reaches ${named ?? `level ${level} of ${placeInSentence(dungeon)}`}.`;
+      })
       .replace(MOVES_TO_CELL, (_match, facing: string) => `The party moves ${facing}.`)
       .replace(DOOR_OF_CELL, (_match, t: string, side: string) => `${t}he ${side} door`)
       // osrlib writes "leave behind ." when the fallen dropped only coins worth less than 1 gp.

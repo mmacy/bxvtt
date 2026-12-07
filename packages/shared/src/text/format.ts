@@ -128,6 +128,28 @@ export function levelInSentence(name: string | null | undefined, number: number)
 }
 
 /**
+ * Whether a level's name is its dungeon's name, so a label or a sentence that joins the two names the place once:
+ * "The party enters the Old Saltworks.", not "the Old Saltworks in the Old Saltworks". The names are compared
+ * without regard to capitals, the spaces around them, or a leading "The". A level with no name, or a dungeon with
+ * none, never matches.
+ *
+ * @param levelName - The level's name. Empty, `null`, or `undefined` means none.
+ * @param dungeonName - The dungeon's name. Empty, `null`, or `undefined` means none.
+ */
+export function levelIsDungeon(
+  levelName: string | null | undefined,
+  dungeonName: string | null | undefined,
+): boolean {
+  const key = (name: string | null | undefined) =>
+    (name ?? '')
+      .trim()
+      .replace(/^the\s+/i, '')
+      .toLowerCase();
+  const level = key(levelName);
+  return level !== '' && level === key(dungeonName);
+}
+
+/**
  * A name that is only a key, such as `12.`, `4a`, or `(5)`, as it reads inside a sentence: as written, without the period
  * that would double the sentence's own. A key with a level prefix, such as `1-4`, reads `room 1-4`. Any other name
  * gives `null`.

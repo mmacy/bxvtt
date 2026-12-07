@@ -14,6 +14,8 @@ Open the **Feed** tab (`Alt+2`) to read and post to the table's chronological lo
 
 ![The table feed showing party chat, a labeled d20 roll, and narrated combat events](../images/feed.webp)
 
+A game opens with a divider that shows the adventure's name and who started the game, such as "Ruth started the game." When the party moves, the feed names where it went. A line for entering a dungeon or changing level names the level and its dungeon, such as "The party descends to the Crypts in the priory on Corvane's Holm.", and a level with no name reads by its number, such as "The party descends to level 2 of the Old Saltworks." Each line names the level as the party knew it when the line was written, so an older line keeps its words. Expand a room's line to see which level the room is on.
+
 ### Send messages and whispers
 
 - Type in **Message the table** and press `Enter` to send, or `Shift+Enter` to insert a line break. Chat supports `**bold**`, `*italic*`, `` `code` ``, and `~~strikethrough~~`.

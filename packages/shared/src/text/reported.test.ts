@@ -708,10 +708,10 @@ describe('dungeon names for players (D-210)', () => {
 
   it('names the dungeon from the player view, as the town and the referee do', () => {
     // Reported: a player's log read "The party is placed in the priory, level 1."
-    expect(describeEvent(entered, emptyContext()).text).toBe('The party is placed in the priory, level 1.');
+    expect(describeEvent(entered, emptyContext()).text).toBe('The party is moved to the priory, level 1.');
     const ctx = contextFromPlayerView({ dungeons: [{ id: 'priory', name: "The priory on Corvane's Holm" }] });
     expect(describeEvent(entered, ctx).text).toBe(
-      "The party is placed in the priory on Corvane's Holm, level 1.",
+      "The party is moved to the priory on Corvane's Holm, level 1.",
     );
     expect(humanizeMessage('The party enters dungeon priory (level 1).', ctx)).toBe(
       "The party enters the priory on Corvane's Holm, level 1.",
@@ -954,7 +954,7 @@ describe('The Toll at Crookback Bridge read-through', () => {
     // Reported: "The party is placed in the Crookback Bridge, level 1."
     const ctx = contextFromPlayerView({ dungeons: [{ id: 'bridge', name: 'Crookback Bridge' }] });
     expect(describeEvent(placed('dungeon', 'bridge'), ctx).text).toBe(
-      'The party is placed in Crookback Bridge, level 1.',
+      'The party is moved to Crookback Bridge, level 1.',
     );
     expect(describeEvent(placed('dungeon', 'bridge', { via: 'entrance' }), ctx).text).toMatch(
       / Crookback Bridge, level 1\.$/,

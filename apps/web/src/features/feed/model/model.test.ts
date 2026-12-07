@@ -493,6 +493,14 @@ describe('save notices', () => {
       systemSentence(system('save_created', { label: 'Before the crypt', autosave: false }), nameOf, ctx),
     ).toBe('Ruth saved the game as “Before the crypt”.');
   });
+
+  it("says who started the game and leaves the adventure's name to the divider's title (F-02)", () => {
+    const nameOf = () => 'Ruth';
+    const started = (params: SystemEntry['params']) =>
+      systemSentence(system('game_started', { session_id: 'ses_one', ...params }), nameOf, ctx);
+    expect(started({ adventure_name: 'The Drowned Bell' })).toBe('Ruth started the game.');
+    expect(started({})).toBe('Ruth started the game.');
+  });
 });
 
 describe('adventure notices', () => {

@@ -221,8 +221,8 @@ test.describe('feed', () => {
       const lines = await readFeedLines(person.page);
       expect(lines.length).toBeGreaterThan(15);
       expectNoRawText(lines, `${person.name}'s feed`);
-      // The player reads the dungeon's name, as the referee does (D-210).
-      expect(lines).toContain("The party enters the priory on Corvane's Holm, level 1.");
+      // The player reads the dungeon's and the level's names, as the referee does (D-210, F-20).
+      expect(lines).toContain("The party enters the Undercroft in the priory on Corvane's Holm.");
       // A referee's placement on the level the party is on reads as the referee's (spec 218, R-26).
       expect(lines).toContain('The referee places the party, facing east.');
       // Each filter shows only its kind of entry and still reads as sentences.
@@ -236,6 +236,24 @@ test.describe('feed', () => {
     }
     await sam.page.screenshot({ path: `${SCREENS_DIR}/feed-busy-sam.png` });
     await ruth.page.screenshot({ path: `${SCREENS_DIR}/feed-busy-ruth.png` });
+  });
+
+  test('the feed names each level the party goes down and back up to', async ({ crew }) => {
+    const { sam, ruth, table } = await dungeonTable(crew, { seed: 4 });
+    await placeParty(ruth.client, table.id, { dungeon: 'priory', level: 1, x: 3, y: 3, facing: 'east' });
+    await send(sam.client, table.id, { command_type: 'use_stairs' });
+    await send(sam.client, table.id, { command_type: 'use_stairs' });
+
+    for (const person of [sam, ruth]) {
+      await openFeed(person.page);
+      await expect(
+        feed(person.page).getByText("The party climbs to the Undercroft in the priory on Corvane's Holm."),
+      ).toBeVisible();
+      const lines = await readFeedLines(person.page);
+      expect(lines).toContain("The party enters the Undercroft in the priory on Corvane's Holm.");
+      expect(lines).toContain("The party descends to the Crypts in the priory on Corvane's Holm.");
+      expectNoRawText(lines, `${person.name}'s feed`);
+    }
   });
 });
 

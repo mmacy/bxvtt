@@ -58,6 +58,8 @@ import {
   formatInteger,
   formatRealTime,
   joinList,
+  levelIsDungeon,
+  levelLabel,
   possessive,
   placeInSentence,
   areaPlace,
@@ -74,6 +76,7 @@ import {
 } from './format';
 import { advanceGroupCounts, entryGroupCounts, withGroupCounts, type GroupCounts } from './group-counts';
 import { removeDashes, humanizeMessage } from './humanize';
+import { namedLevelInDungeon, recordedLevelName } from './places';
 import {
   battleMoveVerb,
   classLabel,
@@ -3014,20 +3017,38 @@ function nonEmpty(text: string | null | undefined): string | undefined {
   return typeof text === 'string' && text.trim() !== '' ? text : undefined;
 }
 
+/**
+ * How the party reached a level or a dungeon, by the event's `via`, as the start of a sentence that a preposition
+ * and the place follow: `The party descends`, `A trap sends the party`. A `via` with no words of its own, such as
+ * `entrance`, gives `undefined`, and the caller words a plain entry.
+ */
+function movedBy(via: string): string | undefined {
+  switch (via) {
+    case 'stairs_down':
+      return 'The party descends';
+    case 'stairs_up':
+      return 'The party climbs';
+    case 'trapdoor':
+      return 'The party goes through a trapdoor';
+    case 'chute':
+      return 'The party slides down a chute';
+    case 'passage':
+      return 'The party takes a passage';
+    case 'trap':
+      return 'A trap sends the party';
+    case 'placed':
+      return 'The party is moved';
+    default:
+      return undefined;
+  }
+}
+
 function describeLocation(
   event: Extract<GameEvent, { event_type: 'location_entered' }>,
   ctx: TextContext,
 ): Parts {
   const level = event.level_number;
   const via = event.via ?? '';
-  const verbs: Record<string, string> = {
-    stairs_down: 'descends',
-    stairs_up: 'climbs',
-    trapdoor: 'goes through a trapdoor',
-    chute: 'slides down a chute',
-    passage: 'walks through a passage',
-    trap: 'is swept away by a trap',
-  };
   // Since osrlib 2.12, a level or dungeon entry names the dungeon. An older event, or a dungeon with no name, reads
   // the name the context has.
   const enteredDungeon = nonEmpty(event.display_name)?.trim() ?? dungeonName(event.location_id, ctx);
@@ -3044,13 +3065,9 @@ function describeLocation(
     }
     case 'area': {
       const name = areaPlace(areaName(event.location_id, ctx, event.dungeon_id, level));
-      const place =
-        level !== null && level !== undefined
-          ? `Level ${level}${event.dungeon_id ? ` of ${placeInSentence(dungeonName(event.dungeon_id, ctx))}` : ''}.`
-          : undefined;
       return {
         text: withNarrative(`The party enters ${name}.`, event.narrative),
-        detail: place,
+        detail: roomLevelDetail(event.dungeon_id, level, ctx),
         category: 'movement',
         tone: 'neutral',
         icon: 'step',
@@ -3058,9 +3075,10 @@ function describeLocation(
     }
     case 'level': {
       const dungeon = placeInSentence(enteredDungeon);
-      const how = verbs[via] ?? 'goes';
+      const place =
+        namedLevelInDungeon(event.location_id, level, enteredDungeon, ctx) ?? `level ${level} of ${dungeon}`;
       return {
-        text: withNarrative(`The party ${how} to level ${level} of ${dungeon}.`, event.narrative),
+        text: withNarrative(`${movedBy(via) ?? 'The party goes'} to ${place}.`, event.narrative),
         category: 'movement',
         tone: 'neutral',
         icon: 'stairs',
@@ -3069,22 +3087,39 @@ function describeLocation(
     default: {
       const dungeon = placeInSentence(enteredDungeon);
       const levelText = level !== null && level !== undefined ? `, level ${level}` : '';
+      const place =
+        namedLevelInDungeon(event.location_id, level, enteredDungeon, ctx) ?? `${dungeon}${levelText}`;
+      const moved = movedBy(via);
       const how =
-        via === 'placed'
-          ? 'is placed in'
-          : via === 'stairs_down' || via === 'stairs_up'
-            ? `${verbs[via]} into`
-            : verbs[via]
-              ? `${verbs[via]} into`
-              : 'enters';
+        moved === undefined ? 'The party enters' : via === 'placed' ? `${moved} to` : `${moved} into`;
       return {
-        text: withNarrative(`The party ${how} ${dungeon}${levelText}.`, event.narrative),
+        text: withNarrative(`${how} ${place}.`, event.narrative),
         category: 'movement',
         tone: 'neutral',
         icon: 'stairs',
       };
     }
   }
+}
+
+/**
+ * The level a room is on, for the detail of its entry line: `The Pan Halls, a level of the Old Saltworks.` for a
+ * level whose entry recorded a name, `Level 2 of the Old Saltworks.` for one with none, and the level alone when
+ * the event names no dungeon or the level has its dungeon's name.
+ */
+function roomLevelDetail(
+  dungeonId: string | null | undefined,
+  level: number | null | undefined,
+  ctx: TextContext,
+): string | undefined {
+  if (level === null || level === undefined) return undefined;
+  const name = recordedLevelName(dungeonId, level, ctx);
+  // The detail is a sentence, so it starts with a capital even when the author wrote the name in lower case.
+  const label = capitalizeFirst(levelLabel(name, level));
+  if (!dungeonId) return `${label}.`;
+  const dungeon = dungeonName(dungeonId, ctx);
+  if (name === undefined) return `${label} of ${placeInSentence(dungeon)}.`;
+  return levelIsDungeon(name, dungeon) ? `${label}.` : `${label}, a level of ${placeInSentence(dungeon)}.`;
 }
 
 // Whole outcomes ---------------------------------------------------------------------------------------------

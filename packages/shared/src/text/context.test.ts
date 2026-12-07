@@ -65,10 +65,15 @@ describe('level names in the text context', () => {
     expect(old.levels).toBeUndefined();
   });
 
-  it('leaves every feed line as it was', () => {
+  it("names a level in a feed line from the entry's names, never from the view", () => {
     const ctx = contextFromPlayerView(VIEW);
-    const lines = describeGameEntry(stairsDown({ 'kiln:2': 'The Cinder Vault' }), ctx);
-    expect(lines).toEqual(describeGameEntry(stairsDown(), ctx));
-    expect(lines.map((line) => line.text)).toEqual(['The party descends to level 2 of the Kiln Steps.']);
+    const text = (levels?: Record<string, string>) =>
+      describeGameEntry(stairsDown(levels), ctx).map((line) => line.text);
+    expect(text({ 'kiln:2': 'The Cinder Vault' })).toEqual([
+      'The party descends to the Cinder Vault in the Kiln Steps.',
+    ]);
+    // The view names level 2, but an entry that recorded no name for it reads as it was written.
+    expect(text()).toEqual(['The party descends to level 2 of the Kiln Steps.']);
+    expect(text({ 'kiln:2': '' })).toEqual(['The party descends to level 2 of the Kiln Steps.']);
   });
 });

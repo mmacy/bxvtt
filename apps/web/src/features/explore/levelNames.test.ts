@@ -74,6 +74,21 @@ describe('the level chip and the switcher button (M-01, M-02)', () => {
     expect(qualifiedLevelLabel(names, brine)).toBe('The Brine Galleries in the Old Saltworks');
     expect(qualifiedLevelLabel(names, tower)).toBe('Level 1 in the Gull Tower');
   });
+
+  it('names a level once when it has its dungeon’s name', () => {
+    const names = (level: string) =>
+      refereeLevelNames({
+        dungeons: [
+          { id: 'saltworks', name: 'The Old Saltworks', levels: [{ number: 1, name: level }] },
+          { id: 'gull_tower', name: 'The Gull Tower', levels: [{ number: 1 }] },
+        ],
+      });
+    expect(qualifiedLevelLabel(names('The Old Saltworks'), brine)).toBe('The Old Saltworks');
+    expect(qualifiedLevelLabel(names('old saltworks'), brine)).toBe('old saltworks');
+    expect(qualifiedLevelLabel(names('The Old Salt Pans'), brine)).toBe(
+      'The Old Salt Pans in the Old Saltworks',
+    );
+  });
 });
 
 describe('the off-level banner (M-08, M-09)', () => {
