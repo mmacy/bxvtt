@@ -1,12 +1,16 @@
 import type { RolledDungeon, StockingLevel } from '@bxvtt/shared/protocol';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixture, fixtureLevel } from '@/map/fixtures/fixtures';
 import { KitProvider } from '@/ui/components/KitProvider';
 import { StockingView } from './RollDungeon';
 import { fromLevelSpec } from '@/map';
+import { setApi } from '@/app';
+import { useTableUi } from '@/app';
+import { resetCatalogCache } from '@/app/rules';
+import { createFakeApi } from '@/app/testing/renderWithTable';
 import { hasStockingMap, levelSpecOf } from './stocking';
 
 const level1 = fixtureLevel(fixture('showcase-explored'), 'vault', 1);
@@ -68,8 +72,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The room the map outlines, which its outline svg names. Other icons on the page are svgs too. */
 const outlined = () =>
-  document.querySelector('svg[aria-hidden="true"]')?.getAttribute('data-outlined-area') ?? null;
+  document.querySelector('svg[class*="outline"]')?.getAttribute('data-outlined-area') ?? null;
 
 describe('levelSpecOf', () => {
   it('finds a level of the stocking’s dungeon in the document, and nothing for an unknown level', () => {
@@ -171,5 +176,146 @@ describe('the setting line', () => {
     } as RolledDungeon;
     render(<Harness dungeon={named} />);
     expect(screen.queryByText('Crypt', { exact: true })).toBeNull();
+  });
+});
+
+describe('the wandering line', () => {
+  beforeEach(() => {
+    resetCatalogCache();
+    useTableUi.getState().reset();
+  });
+
+  /** The rolled dungeon with its two levels' wandering checks replaced. */
+  function withWandering(
+    first: object,
+    second: object = { chance_in_six: 1, interval_turns: 2, table: null },
+  ) {
+    return {
+      ...rolled,
+      document: {
+        kind: 'adventure',
+        payload: {
+          name: 'The Vault',
+          dungeons: [
+            {
+              id: 'vault',
+              name: 'The Vault',
+              levels: [
+                { ...level1, wandering: first },
+                { ...level2, wandering: second },
+              ],
+            },
+          ],
+        },
+      },
+    } as RolledDungeon;
+  }
+
+  function stubStandardTable(failure = false) {
+    const api = createFakeApi();
+    api.rules.mockImplementation((path: string) =>
+      failure
+        ? Promise.reject(new Error('bxapi is down.'))
+        : Promise.resolve({ id: `table-for-${path.slice(-1)}`, label: 'Level', rows: [] }),
+    );
+    setApi(api);
+    return api;
+  }
+
+  it('says how often the level checks, and links the standard table that bxapi names for it', async () => {
+    const api = stubStandardTable();
+    const user = userEvent.setup();
+    useTableUi.getState().reset();
+    render(<Harness dungeon={withWandering({ chance_in_six: 1, interval_turns: 2, table: null })} />);
+    const link = await screen.findByRole('button', { name: 'standard table for dungeon level 1' });
+    expect(link.closest('p')).toHaveTextContent(
+      'Wandering monsters: 1 in 6 every 2 turns, from the standard table for dungeon level 1.',
+    );
+    expect(api.rules).toHaveBeenCalledWith('encounter-table?level_number=1');
+    await waitFor(() => expect(api.rules).toHaveBeenCalledTimes(1));
+    await user.click(link);
+    await waitFor(() =>
+      expect(useTableUi.getState().compendiumEntry).toEqual({
+        kind: 'tables',
+        id: 'encounters/wandering-table-for-1',
+      }),
+    );
+  });
+
+  it('follows the level that is shown, and says every turn at an interval of 1', async () => {
+    stubStandardTable();
+    const user = userEvent.setup();
+    render(
+      <Harness
+        dungeon={withWandering(
+          { chance_in_six: 1, interval_turns: 2, table: null },
+          { chance_in_six: 2, interval_turns: 1, table: null },
+        )}
+      />,
+    );
+    await user.click(screen.getByRole('radio', { name: 'Level 2' }));
+    const link = await screen.findByRole('button', { name: 'standard table for dungeon level 2' });
+    expect(link.closest('p')).toHaveTextContent(
+      'Wandering monsters: 2 in 6 every turn, from the standard table for dungeon level 2.',
+    );
+  });
+
+  it('opens the wandering tables when bxapi’s answer for the level failed', async () => {
+    stubStandardTable(true);
+    const user = userEvent.setup();
+    useTableUi.getState().reset();
+    render(<Harness dungeon={withWandering({ chance_in_six: 1, interval_turns: 2, table: null })} />);
+    await user.click(await screen.findByRole('button', { name: 'standard table for dungeon level 1' }));
+    expect(useTableUi.getState().compendiumEntry).toEqual({ kind: 'tables', id: 'encounters/wandering' });
+  });
+
+  it('says there are no wandering monsters with checks off, and links and asks for no table', async () => {
+    const api = stubStandardTable();
+    render(
+      <Harness
+        dungeon={withWandering({ chance_in_six: 1, interval_turns: 2, enabled: false, table: null })}
+      />,
+    );
+    expect(await screen.findByText('No wandering monsters on this level.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /standard table/ })).toBeNull();
+    expect(api.rules).not.toHaveBeenCalled();
+  });
+
+  it('still prints the check line for a chance of 0', async () => {
+    stubStandardTable();
+    render(<Harness dungeon={withWandering({ chance_in_six: 0, interval_turns: 2, table: null })} />);
+    const link = await screen.findByRole('button', { name: 'standard table for dungeon level 1' });
+    expect(link.closest('p')).toHaveTextContent(
+      'Wandering monsters: 0 in 6 every 2 turns, from the standard table for dungeon level 1.',
+    );
+    expect(screen.queryByText('No wandering monsters on this level.')).toBeNull();
+  });
+
+  it('says nothing about a standard table for a level with a table of its own, and asks for none', async () => {
+    const api = stubStandardTable();
+    render(
+      <Harness
+        dungeon={withWandering({
+          chance_in_six: 1,
+          interval_turns: 2,
+          table: { id: 'own', label: 'The cellars', rows: [] },
+        })}
+      />,
+    );
+    await screen.findByRole('radio', { name: 'Level 2' });
+    expect(screen.queryByText(/Wandering monsters/)).toBeNull();
+    expect(screen.queryByText('No wandering monsters on this level.')).toBeNull();
+    expect(api.rules).not.toHaveBeenCalled();
+  });
+
+  it('says nothing for a level whose document lacks the wandering settings', async () => {
+    const api = stubStandardTable();
+    const dungeon = withWandering({ chance_in_six: 1, interval_turns: 2, table: null });
+    const payload = dungeon.document['payload'] as { dungeons: { levels: Record<string, unknown>[] }[] };
+    for (const level of payload.dungeons[0]?.levels ?? []) delete level['wandering'];
+    render(<Harness dungeon={dungeon} />);
+    await screen.findByRole('radio', { name: 'Level 2' });
+    expect(screen.queryByText(/wandering monsters/i)).toBeNull();
+    expect(api.rules).not.toHaveBeenCalled();
   });
 });

@@ -158,6 +158,7 @@ Every route that answers with a `TableDetail` builds it for the caller's role af
 | Method and path | `BxvttClient` method | Authorization | Response |
 | --- | --- | --- | --- |
 | `GET /rules/{path}` | `rules(path, query?)` | User (public for `license`) | Proxied `bxapi` `/v1/rules/{path}` with `ETag` |
+| `GET /rules/encounter-table?level_number={n}` | `getEncounterTable(levelNumber)` | User | `bxapi` `EncounterTable`: the standard wandering monster table that `bxapi` rolls on for dungeon level `n`, with `ETag`. See [Standard wandering table](#standard-wandering-table) |
 | `GET /catalogs/{catalog}` | `fullCatalog(catalog)` | User | `FullCatalog` (`classes`, `equipment`, `monsters`, `spells`, `magic-items`) |
 | `POST /dice/roll` | `rollDice(body)` | User | `bxapi` `DiceRollResponse` |
 | `POST /tables/{t}/generate/{kind}` | `generate(tableId, kind, body)` | Referee | `bxapi` generator output |
@@ -214,6 +215,10 @@ A player gets `403 referee_required`, and a non-member gets the same `404 not_fo
 A referee's listing gives each adventure that isn't rolled a `referee_text` object, which the server counts from the same document: `sections` (entries in `referee_sections`), `npcs` and `factions` (`roster` entries of each `kind`), `rooms` (areas on every level of every dungeon), and `rooms_with_notes` (areas whose `referee_notes` contains text). The field is missing when the server can't read the document, or can't read it within 2 seconds. In that case the server goes on reading it and includes the counts in a later listing, and after a failure it tries again a minute later. A player's listing never includes it.
 
 This route and `GET /api/tables/{t}/game/adventure` answer with brotli or gzip, as the request's `Accept-Encoding` allows, and set `Vary: Accept-Encoding` and `Cache-Control: private, no-cache`. A body smaller than 1 KB isn't compressed. The `ETag` is weak (`W/"..."`), and every encoding of the same document shares it, so a matching `If-None-Match` gets `304` whichever encoding the cached copy uses. For `GET /api/tables/{t}/adventures/{id}/document`, the server keeps up to 100 documents in memory, and keeps a built-in adventure's document and counts for 5 minutes, because updating `bxapi` can change them. For `GET /api/tables/{t}/game/adventure`, the server keeps the documents of up to 100 game sessions in a separate cache.
+
+### Standard wandering table
+
+A level whose `wandering.table` is `null` rolls its wandering monster checks on a standard table, which `bxapi` chooses from the level's `number`. `GET /api/rules/encounter-table?level_number={n}` returns that table as `bxapi` sends it from `GET /v1/rules/encounter-table`, so a client never works out the table from the `min_level` and `max_level` of `GET /api/rules/tables/encounters`. The response has the same `id` as one entry of that catalog's `tables`, and its rows cover the totals of its `dice` (`1d20` for every standard table), each row from `roll` to `roll_max`, or `roll` alone when `roll_max` is `null`. The route passes only `level_number` to `bxapi`, and no `q`, `limit`, or `offset`. It answers `422 validation_error` for a `level_number` that is missing, empty, not a whole number, or below 1, and `404 not_found` for any sub-path. No other rules route passes `level_number`. It takes the same token, cache, and `If-None-Match` handling as every other rules route.
 
 ## WebSocket protocol (`/ws`)
 

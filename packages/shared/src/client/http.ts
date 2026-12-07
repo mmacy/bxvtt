@@ -1,4 +1,4 @@
-import type { Adventure, BattleDeclaration } from '../bxapi';
+import type { Adventure, BattleDeclaration, EncounterTable } from '../bxapi';
 import type {
   AbilityRoll,
   AbilityRollRequest,
@@ -652,6 +652,23 @@ export class BxvttClient {
    */
   rules<T = unknown>(path: string, query?: Record<string, string | number | undefined>): Promise<T> {
     return this.request('GET', `/api/rules/${path.replace(/^\//, '')}`, { query });
+  }
+
+  /**
+   * Reads the standard wandering monster table that bxapi rolls on for a dungeon level whose own `wandering.table`
+   * is `null`. The table is one of the `tables` of `rules('tables/encounters')`, with the same `id`, and it rolls on
+   * its `dice`.
+   *
+   * ```ts
+   * const table = await client.getEncounterTable(3);
+   * table.rows.map((row) => row.name);
+   * ```
+   *
+   * @param levelNumber - The level's `number`, 1 or more.
+   * @throws A `422` problem for a number below 1.
+   */
+  getEncounterTable(levelNumber: number): Promise<EncounterTable> {
+    return this.rules<EncounterTable>('encounter-table', { level_number: levelNumber });
   }
 
   /**

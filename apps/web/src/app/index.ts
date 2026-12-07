@@ -85,6 +85,8 @@ export type { TargetPlan } from './spellUsages';
 export { itemStackPhrase, itemStackPhrases, pileContents, pileContentsSentence } from './items';
 export type { ItemStack } from './items';
 export * from './rules';
+export { checksOff, levelLabelOf, ownTableLabel } from './wandering';
+export type { WanderingSettings } from './wandering';
 export { resetMyCharacters, useMyCharacters, useStoredCharacter } from './characters';
 export { useMapBus } from './mapBus';
 export type {

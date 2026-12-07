@@ -43,10 +43,10 @@ With the **Referee lens** on, select **Referee** (`Alt+4`) in the dock. A persis
 
 | Tab | Section title | What you can do |
 | --- | --- | --- |
-| **Now** | **Current location** | Answer what is here right now and act on it: inspect the current room's key, doors, traps, triggers, and wandering monster table, or manage active encounter monster HP and end the encounter with **End encounter**. In a rolled dungeon it adds the room's stocking badges. See [Read a rolled dungeon's stocking](#read-a-rolled-dungeons-stocking). |
+| **Now** | **Current location** | Answer what is here right now and act on it: inspect the current room's key, doors, traps, triggers, and the level's wandering monster check and table (see [Read a wandering monster table](#read-a-wandering-monster-table)), or manage active encounter monster HP and end the encounter with **End encounter**. In a rolled dungeon it adds the room's stocking badges. See [Read a rolled dungeon's stocking](#read-a-rolled-dungeons-stocking). |
 | **Act** | **Quick actions** | Open streamlined forms grouped under **Monsters** (moved first during encounters), **Party**, **Places and time**, and **Dice and records**. |
 | **Story** | **Quests, flags, gates, and triggers** | Search the adventure's story, activate or complete quests, **Reveal** hidden objectives, **Mark complete** objectives, distribute quest rewards with **Give**, set flags to the values the adventure uses, read and test gates, and **Fire trigger** or **Mark fired** any trigger. See [Run the story](#run-the-story). |
-| **Key** | **Adventure key** | Search every dungeon level's rooms by name, text, or monster, see **Party**, **Monsters**/**Cleared**, **Treasure**, **Trap**, and **Unvisited** badges (and, in a rolled dungeon, **Special**, **Lair**, and **Hidden**), center the map on any room, **Place party here**, **Clear room**, **Reveal** a hidden treasure or way, and end a hold or wizard lock on a door. See [Clear a room, reveal a hidden thing, and free a door](#clear-a-room-reveal-a-hidden-thing-and-free-a-door). |
+| **Key** | **Adventure key** | Search every dungeon level's rooms by name, text, or monster, open each level's block of notes and wandering monsters, see **Party**, **Monsters**/**Cleared**, **Treasure**, **Trap**, and **Unvisited** badges (and, in a rolled dungeon, **Special**, **Lair**, and **Hidden**), center the map on any room, **Place party here**, **Clear room**, **Reveal** a hidden treasure or way, and end a hold or wizard lock on a door. See [Clear a room, reveal a hidden thing, and free a door](#clear-a-room-reveal-a-hidden-thing-and-free-a-door). |
 | **Roll** | **Generators** | Roll stateless **Treasure** (types A-V), **Monsters** (hit points), **Room** stocking, and **NPCs** parties. Rolls stay out of the game until you click **Give coins**, **Give**, **Spawn these**, **Spawn these monsters**, or **Spawn a party like this**, and **Same roll** repeats any result from its seed. |
 | **Log** | **Referee log** | Inspect the referee events in the game's event log, filtered to **Referee only** or **All events**, by event category (**All categories** by default), or by search text. A flag line lists what sets and checks the flag under the line, naming at most three parts and counting the rest. |
 | **Notes** | **Private notes** | Write up to 50,000 characters of referee-only notes that save automatically 1.2 seconds after you stop typing (or immediately on `Ctrl+Enter` / `Cmd+Enter`) and persist with the table across games. |
@@ -62,6 +62,26 @@ Each treasure and feature in a room's key, under **Now** and **Key**, shows two 
 A treasure also shows **Still here** or **Emptied** beside its label and lists its contents after the notes, and a trap shows **Not found**, **Found**, **Sprung**, or **Disarmed**, which is what the players know of it. On the referee map, the tooltip of a treasure shows its description, what it holds (**Holds:**), the first 120 characters of its referee notes (**Referee notes:**), and **Unseen by the party.** until the party has seen it.
 
 The scene panel always shows what the players see, even with the **Referee lens** on, so it never shows referee notes.
+
+## Read a wandering monster table
+
+**Now** shows the wandering monster check for the level the party is on, and **Key** shows it for every level. Open a level's closed block under its heading in **Key**. It is headed **Level notes and wandering monsters** for a level with notes and checks on, **Wandering monsters** for a level with checks on and no notes, and **Level notes** for a level with notes and checks off. A level with checks off and no notes has no block.
+
+The block starts with how often the level checks, such as "Wandering monsters: 1 in 6 every 2 turns", or "every turn" when the interval is 1. On **Now**, a line under it counts the turns since the last check, such as "1 of 2 turns since the last check.", with a **Made noise** badge when the party made noise since then. A table's own name shows above the table when it says something the level's name doesn't.
+
+The table prints as its author wrote it:
+
+- **The first column** is headed by the dice the table rolls on, such as **1d20**, **2d6**, or **1d100**.
+- **Each row** shows the totals it covers, such as "31 to 55", or a single total such as "2".
+- **Number appearing** gives how many of the encounter come, as a fixed number or as dice.
+
+A table written for a d20 can list a range of totals as one row per total. The block joins neighbouring rows that hold the same encounter into one range. It never joins a row that already covers a range.
+
+A level whose author wrote no table rolls on the standard table for its dungeon level. The block then shows a link, **Standard table for dungeon level {n}**, with the standard table's rows under it. Select the link to open that table in the rules reference, in **Tables** under **Encounters**. If the rows are still loading, or the game service can't read them, the link opens the rules reference's wandering monster tables and no rows show under it.
+
+A level with checks turned off shows "No wandering monsters on this level." and no table, even when the adventure wrote one. In **Key**, that line follows the level's notes in its **Level notes** block. A level with a chance of 0 in 6 and checks on still shows its check line, the counter, and its table, because `bxapi` still brings monsters to it after noise or under bright light.
+
+The block doesn't show which row a check rolled. The encounter that opens on **Now** is the only sign.
 
 ## Read a rolled dungeon's stocking
 

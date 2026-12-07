@@ -10,8 +10,8 @@
  */
 import type { ExploredLevelView } from '@bxvtt/shared/bxapi';
 import type { FeedEntry, PlayerView, RefereeState } from '@bxvtt/shared/protocol';
-import type { TextContext } from '@bxvtt/shared/text';
-import { itemStackPhrase, pileContents } from '@/app';
+import { wanderingCheckLine, type TextContext } from '@bxvtt/shared/text';
+import { checksOff, itemStackPhrase, levelLabelOf, ownTableLabel, pileContents } from '@/app';
 import {
   edgeKey,
   fromPlayerView,
@@ -257,18 +257,30 @@ export function doorLoreKey(level: string, x: number, y: number, direction: Dire
   return `${level}:${edgeKey(x, y, direction)}`;
 }
 
-/** The name of a level's own wandering monster table in the adventure document, such as "Priory undercroft". */
-export function wanderingTableName(
+/**
+ * W-01 and W-16: the text of the map's wandering monster chip for a level, such as "Wandering monsters: 1 in 6 every
+ * 2 turns (Priory undercroft)". The table's label shows in parentheses only when it names something that the
+ * level's label and the dungeon's name don't. A level with checks off, or one the document lacks, has no chip.
+ *
+ * @param document - The adventure document.
+ * @param dungeonId - The dungeon the map shows.
+ * @param levelNumber - The level the map shows.
+ */
+export function wanderingChipText(
   document: Record<string, unknown> | null,
   dungeonId: string,
   levelNumber: number,
 ): string | null {
   const dungeon = adventureDungeons(document)?.dungeons.find((d) => d.id === dungeonId);
   const level = dungeon?.levels.find((l) => l.number === levelNumber);
-  const table = level?.wandering.table;
-  if (!table) return null;
-  const label = (table as { label?: unknown }).label;
-  return typeof label === 'string' && label.trim() !== '' ? label : null;
+  // A sample read from its file before any table plays it can lack `wandering`.
+  const wandering: NonNullable<typeof level>['wandering'] | undefined = level?.wandering;
+  if (dungeon === undefined || level === undefined || wandering === undefined || checksOff(wandering)) {
+    return null;
+  }
+  const line = wanderingCheckLine(wandering.chance_in_six, wandering.interval_turns);
+  const label = ownTableLabel(wandering.table?.label, levelLabelOf(level), dungeon.name);
+  return label === null ? line : `${line} (${label})`;
 }
 
 /** Where a referee last placed the party, from the newest `party_moved` event in the feed. */

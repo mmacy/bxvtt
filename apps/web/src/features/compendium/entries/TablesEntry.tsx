@@ -4,7 +4,7 @@ import { TABLE_ANCHORS, anchorId, tableSetInfo } from '../model';
 import styles from '../book.module.css';
 import { AbilityTables } from '../tables/AbilityTables';
 import { CombatTables } from '../tables/CombatTables';
-import { EncounterTables } from '../tables/EncounterTables';
+import { EncounterTables, WANDERING_ANCHOR } from '../tables/EncounterTables';
 import { TreasureTables } from '../tables/TreasureTables';
 import { useRuleTable } from '@/app';
 
@@ -21,7 +21,8 @@ function jumpTo(anchor: string) {
 export function TablesEntry({ id, anchor }: { id: string; anchor?: string }) {
   const info = tableSetInfo(id);
   const result = useRuleTable(id);
-  useAnchorScroll(anchor, result.data !== null);
+  // A link to one wandering table, `wandering-level_3`, scrolls to the wandering tables.
+  useAnchorScroll(anchor?.startsWith(WANDERING_ANCHOR) ? 'wandering' : anchor, result.data !== null);
   const anchors = TABLE_ANCHORS.filter((entry) => entry.set === id);
   return (
     <EntryPage kicker="Tables" title={info.label} lede={info.blurb || undefined}>
@@ -39,7 +40,7 @@ export function TablesEntry({ id, anchor }: { id: string; anchor?: string }) {
       )}
       {id === 'abilities' && <AbilityTables />}
       {id === 'combat' && <CombatTables />}
-      {id === 'encounters' && <EncounterTables />}
+      {id === 'encounters' && <EncounterTables anchor={anchor} />}
       {id === 'treasure' && <TreasureTables />}
     </EntryPage>
   );

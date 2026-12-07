@@ -303,3 +303,106 @@ describe('magic item notice', () => {
     expect(screen.queryByText('Magic item spoilers')).not.toBeInTheDocument();
   });
 });
+
+describe('the wandering monster tables', () => {
+  const monster = (id: string, name: string) => ({
+    kind: 'monster' as const,
+    monster_ids: [id],
+    variant_dice: null,
+    name,
+  });
+  const row = (roll: number, rollMax: number | null, name: string, count: string) => ({
+    roll,
+    roll_max: rollMax,
+    name,
+    entry: monster('goblin', name),
+    count_dice: count,
+    count_fixed: null,
+  });
+  const table = (id: string, label: string, min: number, max: number | null, dice: string) => ({
+    id,
+    label,
+    min_level: min,
+    max_level: max,
+    dice,
+    rows: [row(2, null, 'Acolyte', '1d8'), row(3, 5, 'Bandit', '2d4'), row(6, 12, 'Dwarf', '1d6')],
+    overrides_applied: [],
+  });
+  const encounters = {
+    tables: [
+      table('level_1', 'Level 1', 1, 1, '2d6'),
+      table('level_2_3', 'Level 2–3', 2, 3, '1d20'),
+      table('level_8_plus', 'Level 8+', 8, null, '1d20'),
+    ],
+    npc_class_levels: [],
+    npc_alignment: [{ roll_min: 1, roll_max: 2, alignment: 'lawful' }],
+    npc_compositions: [],
+  };
+
+  function setupTables(entry: CompendiumEntry) {
+    const api = createFakeApi();
+    stubRules(api, { 'tables/encounters': () => encounters });
+    return setup({ api, entry });
+  }
+
+  it('heads the first column with the table’s dice and prints each row as a range', async () => {
+    setupTables({ kind: 'tables', id: 'encounters' });
+    const grid = await screen.findByRole('table', { name: 'Wandering monsters on dungeon level 1' });
+    expect(within(grid).getByRole('columnheader', { name: '2d6' })).toBeInTheDocument();
+    expect(within(grid).getByRole('rowheader', { name: '2' })).toBeInTheDocument();
+    expect(within(grid).getByRole('rowheader', { name: '3 to 5' })).toBeInTheDocument();
+    expect(within(grid).getByRole('rowheader', { name: '6 to 12' })).toBeInTheDocument();
+    expect(screen.getByText(/^Roll on the table for the dungeon level\./)).toBeInTheDocument();
+  });
+
+  it('words the level control and the caption for a single level, a range, and the deepest levels', async () => {
+    const { user } = setupTables({ kind: 'tables', id: 'encounters' });
+    await user.click(await screen.findByRole('radio', { name: 'Levels 2 to 3' }));
+    expect(
+      screen.getByRole('table', { name: 'Wandering monsters on dungeon levels 2 to 3' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Levels 8+' }));
+    expect(
+      screen.getByRole('table', { name: 'Wandering monsters on dungeon levels 8 and deeper' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Level 1' })).toBeInTheDocument();
+  });
+
+  it('opens at the table that a link from the referee’s screens names', async () => {
+    setupTables({ kind: 'tables', id: 'encounters/wandering-level_2_3' });
+    expect(
+      await screen.findByRole('table', { name: 'Wandering monsters on dungeon levels 2 to 3' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Levels 2 to 3' })).toBeChecked();
+  });
+
+  it('turns an open book to the table that a later link names', async () => {
+    const api = createFakeApi();
+    stubRules(api, { 'tables/encounters': () => encounters });
+    const view = setup({ api, entry: { kind: 'tables', id: 'encounters' } });
+    await screen.findByRole('table', { name: 'Wandering monsters on dungeon level 1' });
+    view.rerender(
+      <Compendium
+        open
+        onOpenChange={() => {}}
+        entry={{ kind: 'tables', id: 'encounters/wandering-level_8_plus' }}
+      />,
+    );
+    expect(
+      await screen.findByRole('table', { name: 'Wandering monsters on dungeon levels 8 and deeper' }),
+    ).toBeInTheDocument();
+  });
+
+  it('opens at the first table for a link that names none, such as one that waited on a failed read', async () => {
+    setupTables({ kind: 'tables', id: 'encounters/wandering' });
+    expect(
+      await screen.findByRole('table', { name: 'Wandering monsters on dungeon level 1' }),
+    ).toBeInTheDocument();
+  });
+
+  it('prints the alignment ranges with "to"', async () => {
+    setupTables({ kind: 'tables', id: 'encounters' });
+    const grid = await screen.findByRole('table', { name: 'Alignment of a non-player party' });
+    expect(within(grid).getByRole('rowheader', { name: '1 to 2' })).toBeInTheDocument();
+  });
+});

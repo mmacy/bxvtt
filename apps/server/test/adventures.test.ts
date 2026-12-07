@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { isProblem } from '@bxvtt/shared/client';
 import type { TestServer, TestUser } from './helpers';
 import { BXAPI_URL, createCharacter, createTable, createUser, startServer } from './helpers';
@@ -188,6 +188,65 @@ describe('adventures, rules, and generators', () => {
       isProblem(error, 'not_found'),
     );
     await expect(player.client.rules('../meta')).rejects.toSatisfy((error) => isProblem(error, 'not_found'));
+  });
+
+  it("proxies the standard wandering table for a level, as bxapi's rules choose it", async () => {
+    const table = await player.client.getEncounterTable(3);
+    expect(table.id).toBe('level_3');
+    expect(table.dice).toBe('1d20');
+    expect(table.rows).toHaveLength(20);
+    // The table is one of the tables of the catalog, with the same id and rows.
+    const catalog = await player.client.rules<{ tables: { id: string; rows: unknown[] }[] }>(
+      'tables/encounters',
+    );
+    expect(catalog.tables.find((candidate) => candidate.id === table.id)?.rows).toEqual(table.rows);
+    // A deeper level takes the open-ended table, and bxapi names the table, not the client.
+    expect((await player.client.getEncounterTable(12)).id).toBe('level_8_plus');
+    // The response is cached and revalidated like the other rules.
+    const response = await fetch(`${server.url}/api/rules/encounter-table?level_number=3`, {
+      headers: { Authorization: `Bearer ${player.token}` },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('etag')).toMatch(/^W\//);
+    const again = await fetch(`${server.url}/api/rules/encounter-table?level_number=3`, {
+      headers: {
+        Authorization: `Bearer ${player.token}`,
+        'If-None-Match': response.headers.get('etag') ?? '',
+      },
+    });
+    expect(again.status).toBe(304);
+    // Anything but a level number is bxapi's refusal, and the route takes no sub-path and no token-free reads.
+    await expect(player.client.getEncounterTable(0)).rejects.toSatisfy((error) =>
+      isProblem(error, 'validation_error'),
+    );
+    for (const query of ['', '?level_number=', '?level_number=abc', '?level_number=2.5']) {
+      const refused = await fetch(`${server.url}/api/rules/encounter-table${query}`, {
+        headers: { Authorization: `Bearer ${player.token}` },
+      });
+      expect(refused.status, query).toBe(422);
+    }
+    await expect(player.client.rules('encounter-table/level_3')).rejects.toSatisfy((error) =>
+      isProblem(error, 'not_found'),
+    );
+    expect((await fetch(`${server.url}/api/rules/encounter-table?level_number=3`)).status).toBe(401);
+  });
+
+  it('passes each rules path only the query parameters that it takes', async () => {
+    const fetchRules = vi.spyOn(server.server.ctx.rules, 'fetch');
+    const get = (path: string) =>
+      fetch(`${server.url}/api/rules/${path}`, { headers: { Authorization: `Bearer ${player.token}` } });
+    try {
+      // The standard wandering table takes a level and nothing of a list's page.
+      expect((await get('encounter-table?level_number=3&q=x&limit=1&offset=2&class_id=fighter')).status).toBe(
+        200,
+      );
+      expect(fetchRules).toHaveBeenLastCalledWith('encounter-table?level_number=3');
+      // A catalog never passes a level number to bxapi, and still passes its page.
+      expect((await get('classes?level_number=3&limit=2')).status).toBe(200);
+      expect(fetchRules).toHaveBeenLastCalledWith('classes?limit=2');
+    } finally {
+      fetchRules.mockRestore();
+    }
   });
 
   it('serves the license without a token, and it matches LICENSE-OGL.md', async () => {

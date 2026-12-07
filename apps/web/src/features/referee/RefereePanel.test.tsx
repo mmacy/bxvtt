@@ -12,7 +12,7 @@ describe('RefereePanel', () => {
     renderWithTable(<RefereePanel />, { snapshot: fixtureSnapshot('exploring', 'referee'), api });
     expect(await screen.findAllByText('Gatehouse stair')).not.toHaveLength(0);
     expect(await screen.findByText(/A flight of worn steps runs down/)).toBeInTheDocument();
-    expect(screen.getAllByText(/1 in 6, checked every 2 turns/)).not.toHaveLength(0);
+    expect(screen.getAllByText('Wandering monsters: 1 in 6 every 2 turns')).not.toHaveLength(0);
   });
 
   it('names things in words, and shows IDs and cells only with Show IDs on', async () => {

@@ -107,6 +107,7 @@ export const RULES_PATHS = [
   'tables/{name}',
   'commands',
   'commands/{command_type}',
+  'encounter-table',
   'license',
 ] as const;
 
@@ -122,6 +123,12 @@ export const RULES_QUERY_PARAMETERS = [
   'limit',
   'offset',
 ] as const;
+
+/**
+ * The only query parameter the rules proxy passes to bxapi for `encounter-table`, which takes a level and no list
+ * parameters. Every other path never receives it.
+ */
+export const ENCOUNTER_TABLE_QUERY_PARAMETERS = ['level_number'] as const;
 
 /**
  * The catalogs that `GET /api/catalogs/{catalog}` serves whole: every full entry in one response, instead of one
