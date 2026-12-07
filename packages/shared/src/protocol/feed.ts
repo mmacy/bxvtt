@@ -126,9 +126,65 @@ export const EntryNames = z.object({
    * view's `dungeons`. Optional in the type so that older fixtures still compile.
    */
   dungeons: z.record(z.string(), z.string()).optional(),
+  /**
+   * Level names by `"{dungeon_id}:{level_number}"`, such as `"saltworks:2"` to `The Pan Halls`, for each level the
+   * events name that is on the party's map, from the player view's `explored[].name` after the command. A level
+   * whose author gave it no name has `""`. A level the party hasn't reached has no key, in either copy of the
+   * entry. The server never reads a level's name from the adventure.
+   *
+   * For an entry written before the server recorded level names, the server fills this in when it serves an entry
+   * of the table's current game, from the player view it holds, because a level's name never changes during a
+   * game. An entry of an earlier game has none. Optional in the type so that older fixtures and stored entries
+   * still parse.
+   */
+  levels: z.record(z.string(), z.string()).optional(),
 });
 /** The display names for the IDs in a game entry's events. */
 export type EntryNames = z.infer<typeof EntryNames>;
+
+/** A dungeon in an {@link Arrival}, with its name and its text for the players from the player view. */
+export const ArrivalDungeon = z.object({
+  id: z.string(),
+  /** The dungeon's name, or `""` when its author gave it none. */
+  name: z.string(),
+  /** The dungeon's text for the players (`DungeonNameView.description`), or `""` when its author wrote none. */
+  description: z.string(),
+});
+/** A dungeon in an arrival. */
+export type ArrivalDungeon = z.infer<typeof ArrivalDungeon>;
+
+/** A level in an {@link Arrival}, with its name and its text for the players from the player view. */
+export const ArrivalLevel = z.object({
+  dungeon_id: z.string(),
+  level_number: z.number().int(),
+  /** The level's name, or `""` when its author gave it none. */
+  name: z.string(),
+  /** The level's text for the players (`ExploredLevelView.description`), or `""` when its author wrote none. */
+  description: z.string(),
+});
+/** A level in an arrival. */
+export type ArrivalLevel = z.infer<typeof ArrivalLevel>;
+
+/**
+ * The places that one command put on the party's map for the first time, with the names and texts that the player
+ * view after the command shows for them. The server finds them by comparing the player view before and after the
+ * command: a dungeon new to `dungeons`, a level new to `explored`, and a room new to that level's `areas`, each
+ * where the party stands after the command. A place the party had reached before, which is a return, is `null`.
+ *
+ * - `dungeon`: the dungeon, on the command that first took the party into it. `level` is then set too.
+ * - `level`: the level, on the command that first took the party onto it.
+ * - `area_id`: the room the party first walked into, or `null` when the party stands outside every room or in a
+ *   room it had walked before. The room's name and text are in the player view's `explored[].areas`.
+ *
+ * Every value comes from the player view, so a player's copy and a referee's copy carry the same arrival.
+ */
+export const Arrival = z.object({
+  dungeon: ArrivalDungeon.nullable(),
+  level: ArrivalLevel.nullable(),
+  area_id: z.string().nullable(),
+});
+/** The places one command put on the party's map for the first time. */
+export type Arrival = z.infer<typeof Arrival>;
 
 /**
  * The result of an accepted command. `events` and `messages` are projected for the reader: a player's copy
@@ -177,10 +233,20 @@ export const GameEntry = FeedEntryBase.extend({
    * type so that older fixtures still compile.
    */
   xp_gained: z.record(z.string(), z.number().int()).optional(),
+  /**
+   * The places the command put on the party's map for the first time, with their names and texts as the player
+   * view after the command showed them. See {@link Arrival}. Missing on an entry whose command reached no new
+   * place, and on every entry written before the server recorded arrivals, which the server doesn't fill in. Both
+   * copies of an entry carry the same value.
+   */
+  arrival: Arrival.optional(),
 });
 
 /**
- * What a system notice reports. The client writes the sentence from `code` and `params`. During a game,
+ * What a system notice reports. The client writes the sentence from `code` and `params`. `game_started` has the
+ * `params` `session_id`, `adventure_name`, and `adventure_description`, the adventure's text for the players from
+ * the player view (`""` when its author wrote none). A notice stored before `adventure_description` existed has
+ * none. During a game,
  * `character_offered` (a player put a character on the roster), `character_withdrawn` (its owner took it off), and
  * `character_declined` (a referee took it off) have the `params` `name`, `class_id`, and `level` of the character,
  * and the entry's user is who acted. `adventure_uploaded` (referees only) has the `params` `adventure_id` and `name`

@@ -212,6 +212,20 @@ export class FeedStore {
       const names = this.ctx.game.namesFor(str(row, 'table_id'), body.session_id, body.events);
       if (names !== undefined) body.names = names;
     }
+    if (body.kind === 'game' && body.names !== undefined && body.names.levels === undefined) {
+      // An entry from before the server recorded level names. An entry of the table's current game takes them from
+      // the player view the server holds, because a level's name never changes during a game. The entry's own
+      // events choose the levels, and only the levels on the party's map have a name. An entry of an earlier game
+      // gets none, and an arrival is never filled in.
+      const levels = this.ctx.game.levelNamesFor(str(row, 'table_id'), body.session_id, body.events);
+      if (levels !== undefined) body.names.levels = levels;
+    }
+    if (body.kind === 'game' && body.names === undefined) {
+      // An entry with no names, of an earlier session of the current game, such as one a restore replaced. The
+      // server no longer knows that session's labels, but it still knows its levels' names.
+      const levels = this.ctx.game.levelNamesFor(str(row, 'table_id'), body.session_id, body.events);
+      if (levels !== undefined) body.names = { members: {}, groups: {}, monsters: {}, items: {}, levels };
+    }
     if (body.kind === 'game' && role !== 'referee') {
       // A player's copy is redacted when it's written. An entry stored before the server left out the numbers
       // behind a monster's roll still holds them, so they come out again as the entry is read.

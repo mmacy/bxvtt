@@ -161,6 +161,55 @@ export function dungeonNames(view: PlayerView): Record<string, string> {
   return names;
 }
 
+/** The key of a level in `EntryNames.levels`. */
+export function levelKey(dungeonId: string, levelNumber: number): string {
+  return `${dungeonId}:${levelNumber}`;
+}
+
+/** Adds the key of each level that a JSON value names: any object with a `dungeon_id` and a `level_number`. */
+function levelRefs(value: unknown, into: Set<string>): Set<string> {
+  if (Array.isArray(value)) {
+    for (const entry of value) levelRefs(entry, into);
+  } else if (typeof value === 'object' && value !== null) {
+    const fields = value as Record<string, unknown>;
+    if (typeof fields.dungeon_id === 'string' && typeof fields.level_number === 'number')
+      into.add(levelKey(fields.dungeon_id, fields.level_number));
+    for (const entry of Object.values(fields)) levelRefs(entry, into);
+  }
+  return into;
+}
+
+/**
+ * The names of the levels that some events name, by `"{dungeon_id}:{level_number}"`, from the player view: only
+ * the levels on the party's map (`explored`), with `""` for a level whose author gave it no name. A level the
+ * party hasn't reached has no key, whichever copy of an entry the events come from, and the adventure is never
+ * read.
+ *
+ * An event names a level with `dungeon_id` and `level_number`, as a door event and a room entry do. A level or
+ * dungeon entry (`location_entered`) names its dungeon in `location_id` instead.
+ *
+ * @param view - The player view after the command.
+ * @param events - The events of one copy of a feed entry.
+ */
+export function levelNames(view: PlayerView, events: readonly GameEvent[]): Record<string, string> {
+  const named = levelRefs(events, new Set());
+  for (const event of events) {
+    if (
+      event.event_type === 'location_entered' &&
+      (event.location_kind === 'level' || event.location_kind === 'dungeon') &&
+      typeof event.level_number === 'number'
+    ) {
+      named.add(levelKey(event.location_id, event.level_number));
+    }
+  }
+  const names: Record<string, string> = {};
+  for (const level of view.explored) {
+    const key = levelKey(level.dungeon_id, level.level_number);
+    if (named.has(key)) names[key] = level.name;
+  }
+  return names;
+}
+
 /** Every string in a JSON value. */
 function strings(value: unknown, into: Set<string>): Set<string> {
   if (typeof value === 'string') into.add(value);

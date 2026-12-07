@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { CommandOutcome, EventPage, PlayerView, RefereeView, Rejection } from '../bxapi';
 import { CharacterId, MemberId, TableId, UserId, displayString } from './common';
+import { Arrival } from './feed';
 
 export type { EventPage, PlayerView, RefereeView, Rejection };
 
@@ -150,6 +151,25 @@ export const GameState = z.object({
    * browser starts its referee lens off once for such a game. A player's copy never has the field.
    */
   started_unread: z.boolean().optional(),
+  /**
+   * The arrival whose texts the players are being shown, or `null` when there is none. Every copy has the same
+   * value, because it comes from the player view.
+   *
+   * The server sets it when it writes the feed entry for a command that first put a dungeon or a level on the
+   * party's map, to that entry's `arrival` (see {@link Arrival}; `area_id` is the room the party landed in, or
+   * `null` outside every room). It stays while the party stays in that place: on any square outside every room of
+   * that level when `area_id` is `null`, or in that room when it isn't. It clears when the party walks into a room,
+   * leaves the room it landed in, goes to another level, or leaves the dungeon. A command that doesn't move the
+   * party leaves it as it is. A first visit to a room alone never sets it.
+   *
+   * The server reads it back from the newest feed entry of the current session that moved the party, so it reads
+   * the same after a reload, a reconnect, a late join, and a server restart. A session that a save restored, before
+   * its first move, reads the entries of the session the save was made in, up to the save, so a save made during an
+   * arrival restores with it. A save the server can't place among its game's entries restores with `null`, and a
+   * new game starts with `null`. Optional in the type so that older fixtures still compile. This server always
+   * sends it.
+   */
+  arrival: Arrival.nullable().optional(),
 });
 /** The state of a table's game for one user. */
 export type GameState = z.infer<typeof GameState>;

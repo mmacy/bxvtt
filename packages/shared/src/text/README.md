@@ -41,9 +41,11 @@ Always pass the previous `TextContext` as the second argument to `contextFromPla
 | --- | --- |
 | `extendContextWithNames(ctx, names, plurals)` | Item names keyed by ID, and their plurals when you have them, normalized into nouns while keeping masked names (`potion`) and proper capitalization (`Hand of Saint Corvane`). |
 | `extendContextWithCatalog(ctx, entries)` | Rules catalog entries (`/v1/rules/equipment`, `magic-items`, `spells`, `monsters`) missing from `data/catalog.json`. |
-| `extendContextWithEntryNames(ctx, entry.names)` | Snapshot names stored on a historical feed `game` entry, including what the table called each monster (`Goblin 2`) in `names.monsters[id].name` (`describeGameEntry` applies this automatically). |
+| `extendContextWithEntryNames(ctx, entry.names)` | Snapshot names stored on a historical feed `game` entry, including what the table called each monster (`Goblin 2`) in `names.monsters[id].name`, and each level's name in `names.levels`, which goes into the context's `levels` keyed `"{dungeon_id}:{level_number}"` (`describeGameEntry` applies this automatically). |
 | `extendContextWithEvents(ctx, events)` | Newly identified items, by the event's `display_name` and `display_name_plural`, newly joined party members, and defeated monsters not already named (preserving disguised group labels). |
 | `extendContextWithReferee(ctx, refereeView)` | Referee-only monster templates, NPCs, areas, dungeons, trigger titles, and what sets and checks each flag. |
+
+A level's name comes only from the entry that names it. `contextFromPlayerView` never fills `levels`, so the view you hold now never changes what an older line says, and an entry with no `names.levels` leaves `levels` empty.
 
 To format a historical `game` feed entry, call `describeGameEntry(entry, ctx, { only: 'player' })`.
 
