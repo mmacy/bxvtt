@@ -11,6 +11,7 @@ import type { Locator, Page } from '@playwright/test';
 import { seriousViolations, describeViolations } from './support/a11y';
 import { REPO_ROOT } from './support/env';
 import { findRawText } from './support/feed-text';
+import { BELL_TEXT_MARKERS, SAMPLE_REFEREE_NOTES, findLeaks } from './support/privacy';
 import { expect, test, type Actor, type Crew, type PersonOptions } from './support/fixtures';
 import {
   DOOR_PROMPT,
@@ -94,11 +95,17 @@ test.describe('referee tools', () => {
     const { ruth, sam, tableId } = await bellTable(crew);
     const now = await openRefereeSection(ruth.page, 'now');
     await expect(now).toContainText('A flight of worn steps');
-    // The level's guidance keeps the line breaks its author wrote.
-    await expect(now.getByText(/^The Undercroft is damp, close, and lived in/)).toHaveCSS(
-      'white-space',
-      'pre-line',
-    );
+    // The level block is headed by the level's name and shows its notes, clamped to four lines with "Show more".
+    // The level has notes, so its guidance stays out of the block.
+    const level = now.getByRole('region', { name: 'The Undercroft' });
+    await expect(level.getByRole('heading', { level: 3, name: 'The Undercroft' })).toBeVisible();
+    await expect(level.getByText('What every room on this level shares:')).toBeVisible();
+    await expect(level.getByText('Narration notes')).toHaveCount(0);
+    await expect(level).not.toContainText('The Undercroft is damp, close, and lived in');
+    const more = level.getByRole('button', { name: 'Show more' });
+    await more.click();
+    await expect(level.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+    await expect(level.getByText('Two small factions share the Undercroft', { exact: false })).toBeVisible();
     // The wandering monster table has one row per entry, with its range of rolls (R-519).
     await expect(now.getByRole('row', { name: '1 to 3 Giant rats 1d6' })).toBeVisible();
     await expect(now.getByRole('row').filter({ hasText: 'Giant rats' })).toHaveCount(1);
@@ -647,7 +654,7 @@ function wanderingRow(
 
 /**
  * The Drowned Bell with its first level on a 2d6 table that has ranged rows, its second level unnamed and on the
- * standard table, and its third level with wandering checks turned off.
+ * standard table, both with no text for the referee, and its third level with wandering checks turned off.
  */
 function bellWithWanderingTables(): AdventureDocument {
   const document = JSON.parse(
@@ -655,13 +662,21 @@ function bellWithWanderingTables(): AdventureDocument {
   ) as {
     payload: {
       name: string;
-      dungeons: { levels: { name: string; guidance: string; wandering: Record<string, unknown> }[] }[];
+      dungeons: {
+        levels: {
+          name: string;
+          guidance: string;
+          referee_notes: string;
+          wandering: Record<string, unknown>;
+        }[];
+      }[];
     };
   };
   document.payload.name = 'The Drowned Bell, on other dice';
   const [first, second, third] = document.payload.dungeons[0]?.levels ?? [];
   if (!first || !second || !third) throw new Error('The Drowned Bell has changed shape.');
   first.guidance = '';
+  first.referee_notes = '';
   first.wandering.table = {
     id: 'undercroft_2d6',
     label: 'The wet undercroft',
@@ -678,6 +693,7 @@ function bellWithWanderingTables(): AdventureDocument {
   };
   second.name = '';
   second.guidance = '';
+  second.referee_notes = '';
   second.wandering.table = null;
   third.wandering.enabled = false;
   return document as unknown as AdventureDocument;
@@ -766,6 +782,101 @@ test.describe('wandering monster tables', () => {
     await level.getByText('Level notes', { exact: true }).click();
     await expect(level.getByText('No wandering monsters on this level.')).toBeVisible();
     await expect(level.getByRole('table', { name: /^Wandering monsters/ })).toHaveCount(0);
+  });
+});
+
+/** The Drowned Bell's hooks, as its file writes them. */
+function bellHooks(): string[] {
+  const document = JSON.parse(
+    readFileSync(resolve(REPO_ROOT, 'adventures/the-drowned-bell.json'), 'utf8'),
+  ) as {
+    payload: { hooks: string[] };
+  };
+  return document.payload.hooks;
+}
+
+test.describe('hooks in town', () => {
+  test('the referee adds a hook to the journal with a speaker, and the players read only that hook', async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam', { record: true });
+    const setup = await setupTable({
+      referee: ruth,
+      players: [sam],
+      party: [{ owner: sam, name: 'Flarg', classId: 'fighter' }],
+    });
+    await openTable(ruth.page, setup.path);
+    await openTable(sam.page, setup.path);
+    const hooks = bellHooks();
+    const [first, ...others] = hooks;
+    if (first === undefined) throw new Error('The Drowned Bell has no hooks.');
+
+    // Now in town: the town's text, its notes, the hooks, and the services, with no heading for the town.
+    const now = await openRefereeSection(ruth.page, 'now');
+    const slip = now.getByRole('group', { name: 'Players read' });
+    const notes = now.getByRole('region', { name: 'Referee notes' });
+    const list = now.getByRole('region', { name: 'Hooks' });
+    const services = now.getByRole('region', { name: 'Services' });
+    await expect(slip).toBeVisible();
+    await expect(notes.getByRole('heading', { level: 3, name: 'Referee notes' })).toBeVisible();
+    await expect(list.getByRole('heading', { level: 3, name: 'Hooks' })).toBeVisible();
+    await expect(services.getByRole('heading', { level: 3, name: 'Services' })).toBeVisible();
+    await expect(now.getByText('The party is in town.')).toHaveCount(0);
+    const tops = await Promise.all(
+      [slip, notes, list, services].map(async (part) => (await part.boundingBox())?.y ?? -1),
+    );
+    expect([...tops].sort((a, b) => a - b)).toEqual(tops);
+    await expect(list.getByRole('listitem')).toHaveCount(hooks.length);
+    await screenshot(ruth.page, 'referee-now-town');
+
+    // The referee gives the first hook to the players, from the keyboard, in other words and with the speaker's name.
+    const item = list.getByRole('listitem').first();
+    const add = item.getByRole('button', { name: 'Add to journal' });
+    await expect(add).toHaveAccessibleDescription(first);
+    await add.focus();
+    await ruth.page.keyboard.press('Enter');
+    const dialog = ruth.page.getByRole('dialog', { name: 'Add a journal entry' });
+    const entry = dialog.getByRole('textbox', { name: 'Entry' });
+    await expect(entry).toBeFocused();
+    await expect(entry).toHaveValue(first);
+    await entry.fill(`${first} She pays in silver.`);
+    await ruth.page.keyboard.press('Tab');
+    await expect(dialog.getByRole('textbox', { name: 'From' })).toBeFocused();
+    await ruth.page.keyboard.type('Mother Aldis');
+    await screenshot(ruth.page, 'referee-hook-dialog');
+    await ruth.page.keyboard.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(item.getByText('In journal', { exact: true })).toBeVisible();
+    await expect(item.getByRole('button')).toHaveCount(0);
+    await expect(item).toBeFocused();
+    await screenshot(ruth.page, 'referee-hook-in-journal');
+
+    // The players read the entry, with its speaker.
+    await sam.page
+      .getByRole('tablist', { name: 'Table panels' })
+      .getByRole('tab', { name: 'Journal' })
+      .click();
+    const journal = sam.page.getByRole('tabpanel', { name: 'Journal' });
+    await journal.getByRole('radio', { name: 'Journal' }).click();
+    await expect(journal.getByText(`${first} She pays in silver.`)).toBeVisible();
+    await expect(journal.getByText('From Mother Aldis')).toBeVisible();
+    await screenshot(sam.page, 'player-journal-hook');
+
+    // After a reload the reworded hook still reads "In journal", because the server lists it, and the others still
+    // offer the button.
+    await ruth.page.reload();
+    const reloaded = await openRefereeSection(ruth.page, 'now');
+    const after = reloaded.getByRole('region', { name: 'Hooks' });
+    await expect(after.getByRole('listitem').first().getByText('In journal', { exact: true })).toBeVisible();
+    await expect(after.getByRole('button', { name: 'Add to journal' })).toHaveCount(others.length);
+
+    // The player received the hook that went into the journal, and none of the others, the town's notes, or the
+    // referee's list of hooks in the journal.
+    expect(findLeaks(sam.received, [first]).map((found) => found.marker)).toEqual([first]);
+    const leaks = findLeaks(sam.received, [...others, ...BELL_TEXT_MARKERS, ...SAMPLE_REFEREE_NOTES]);
+    expect(leaks.map((leak) => `${leak.marker} … ${leak.context}`)).toEqual([]);
+    expect(findLeaks(sam.received, ['hooks_in_journal'])).toEqual([]);
   });
 });
 

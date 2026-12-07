@@ -21,6 +21,7 @@ import {
   Arrival as ArrivalSchema,
   memberTest,
   REFEREE_VIEW_OMITTED_FIELDS,
+  hooksInJournal,
   redactForPlayers,
   type IsMember,
 } from '@bxvtt/shared/protocol';
@@ -101,7 +102,8 @@ const MAX_ATTEMPTS = 4;
 export function refereeState(view: RefereeView): RefereeState {
   const copy: Partial<RefereeView> = { ...view };
   for (const field of REFEREE_VIEW_OMITTED_FIELDS) delete copy[field];
-  return copy as RefereeState;
+  const dynamic = copy as Omit<RefereeView, (typeof REFEREE_VIEW_OMITTED_FIELDS)[number]>;
+  return { ...dynamic, hooks_in_journal: hooksInJournal(view.command_log) };
 }
 
 /**

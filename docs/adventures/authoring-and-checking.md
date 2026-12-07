@@ -172,7 +172,7 @@ export const document = envelope({
 });
 ```
 
-The server sends all of this text to referees alone, in the adventure document. The referee's panel shows an area's and a feature's `referee_notes` and a level's `guidance`, and bxvtt doesn't show the other fields yet. `check.mjs` counts the text for the referee in each document it checks. The two sample adventures use every field.
+The server sends all of this text to referees alone, in the adventure document. The referee's panel shows the `referee_notes` of an area, a feature, a level, and the town. It shows a level's `guidance` under **Narration notes** only when the level has no `referee_notes`. bxvtt doesn't show a dungeon's `referee_notes`, `referee_sections`, or `roster` yet. `check.mjs` counts the text for the referee in each document it checks. The two sample adventures use every field.
 
 ## Write text for the players
 
@@ -307,7 +307,7 @@ Each part of an adventure document has a reader: the players, only the referee, 
 | Part | Who reads it | When |
 | --- | --- | --- |
 | `name`, `description` | Players | The Journal shows the description from the start of the game. The referee also reads both in the lobby's adventure picker. A player's adventure list holds the name, and only while the game plays this adventure. |
-| `hooks` | Referee only | The lobby's adventure picker and the Now tab while the party is in town. |
+| `hooks` | Referee only | The lobby's adventure picker and the Now tab while the party is in town. Players read a hook only when the referee adds it to the journal with **Add to journal**, in the words the referee confirms. |
 | `start_hour`, `dawn_hour`, `dusk_hour` | Referee only | Players read the hour and whether it's day from their view, so they learn the day's length by watching the clock. They never receive the three fields. |
 | `town.name`, `description`, `services` | Players | From the start of the game, on the town screen and in the Journal. |
 | `dungeons[].name` | Players | In the town's list of destinations from the start of the game, in the feed when the party enters the dungeon, and in the level switcher once the party has mapped a level in the dungeon. |
@@ -315,8 +315,10 @@ Each part of an adventure document has a reader: the players, only the referee, 
 | Level `name` | Players | The feed's lines for entering the dungeon and changing level, the detail of a room's feed line, the map's level selector, the scene panel's title outside every room, and the journal's opening, once the party has reached the level. On the party's first arrival in a room or together with the dungeon's description, it also heads the level's description in the scene panel. A level with no name reads as **Level** and its number. |
 | Level `description` | Players | The scene panel on the party's first arrival at the level, and the journal's opening, once the party has reached the level. |
 | `referee_sections`, `roster` | Referee only | In the adventure document, which the server sends to referees alone. |
-| `referee_notes` on the town, a dungeon, and a level | Referee only | In the adventure document, which the server sends to referees alone. |
-| Level `guidance` | Referee only | The Now and Key tabs. |
+| `referee_notes` on the town | Referee only | The Now tab while the party is in town. |
+| `referee_notes` on a level | Referee only | The level's block on the Now tab while the party is on the level, and on the Key tab. |
+| `referee_notes` on a dungeon | Referee only | In the adventure document, which the server sends to referees alone. |
+| Level `guidance` | Referee only | The level's block on the Now and Key tabs, under **Narration notes**, only when the level has no `referee_notes`. |
 | Level `light` | Players | Each explored level's `light` is in a player's view. On an `open_sky` level, the feed also says when dawn or dusk changes the light. |
 | Wandering table `label` | Referee only | The Now and Key tabs show it with the table, and the level's chip on the referee map shows it beside the level's name. Both leave it out when it repeats the level's name or the dungeon's name. Players learn only that monsters arrive. |
 | Wandering table `dice`, and each row's `name`, `roll`, and `roll_max` | Referee only | The Now and Key tabs' wandering monster table. |

@@ -43,7 +43,7 @@ With the **Referee lens** on, select **Referee** (`Alt+4`) in the dock. A persis
 
 | Tab | Section title | What you can do |
 | --- | --- | --- |
-| **Now** | **Current location** | Answer what is here right now and act on it: read the current room's text for the players and its **Referee notes**, inspect its doors, traps, triggers, and the level's wandering monster check and table (see [Read a wandering monster table](#read-a-wandering-monster-table)), or manage active encounter monster HP and end the encounter with **End encounter**. In a rolled dungeon it adds the room's stocking badges. See [Read a rolled dungeon's stocking](#read-a-rolled-dungeons-stocking). |
+| **Now** | **Current location** | Answer what is here right now and act on it: read the current room's text for the players and its **Referee notes**, inspect its doors, traps, and triggers, read the level's notes and its wandering monster check and table (see [Read a level's notes](#read-a-levels-notes) and [Read a wandering monster table](#read-a-wandering-monster-table)), or manage active encounter monster HP and end the encounter with **End encounter**. In town it shows the town's text, its notes, the adventure's hooks, and the services (see [Run the town](#run-the-town)). In a rolled dungeon it adds the room's stocking badges. See [Read a rolled dungeon's stocking](#read-a-rolled-dungeons-stocking). |
 | **Act** | **Quick actions** | Open streamlined forms grouped under **Monsters** (moved first during encounters), **Party**, **Places and time**, and **Dice and records**. |
 | **Story** | **Quests, flags, gates, and triggers** | Search the adventure's story, activate or complete quests, **Reveal** hidden objectives, **Mark complete** objectives, distribute quest rewards with **Give**, set flags to the values the adventure uses, read and test gates, and **Fire trigger** or **Mark fired** any trigger. See [Run the story](#run-the-story). |
 | **Key** | **Adventure key** | Read every room under its key number, such as "4 Chapel of Saint Corvane", use the find field to list the rooms whose name, text, notes, monsters, or badges match, open each level's block of notes and wandering monsters, see **Party**, **Monsters**/**Cleared**, **Treasure**, **Trap**, and **Unvisited** badges (and, in a rolled dungeon, **Special**, **Lair**, and **Hidden**), center the map on any room, **Place party here**, **Clear room**, **Reveal** a hidden treasure or way, and end a hold or wizard lock on a door. See [Clear a room, reveal a hidden thing, and free a door](#clear-a-room-reveal-a-hidden-thing-and-free-a-door). |
@@ -67,9 +67,37 @@ A treasure also shows **Still here** or **Emptied** beside its label and lists i
 
 The scene panel always shows what the players see, even with the **Referee lens** on, so it never shows referee notes.
 
+## Read a level's notes
+
+Below the room on **Now**, a block headed by the level's name, such as "The Undercroft" or "Level 2" for a level with no name, holds the level's referee notes and its wandering monsters. The notes have no **Referee notes** label, because the level's name heads them. Authors often open a level's notes with what every room on it shares, such as the walls, the doors, and the light.
+
+Notes that run past four lines show their first four, with the last one fading, and **Show more** opens the rest. A level with no notes shows the author's **Narration notes** in their place, if it has any, the same way. Narration notes are directions for describing the level, such as its mood, and adventures written before levels had notes keep their level text there. A level with neither shows only its wandering monsters.
+
+**Key** shows the same text, in full, in each level's closed block. See [Read a wandering monster table](#read-a-wandering-monster-table) for how the block is headed.
+
+## Run the town
+
+While the party is in town, the status strip shows the town's name and **In town**, and **Now** shows, in order:
+
+1. The town's text for the players, on parchment, clamped to eight lines with **Show more**. A text you open stays open while the party stays in town.
+2. The town's **Referee notes**, clamped to eight lines with **Show more**.
+3. **Hooks**: the adventure's reasons for the party to go, which players don't see until you give them one. See [Add a hook to the journal](#add-a-hook-to-the-journal).
+4. **Services**: the town's services as the adventure lists them.
+
+A part with no text doesn't show.
+
+### Add a hook to the journal
+
+1. On **Now** in town, select **Add to journal** under the hook.
+2. In **Add a journal entry**, edit **Entry** if you want the hook in other words, such as a speaker's.
+3. Optionally, type who gives the hook in **From**, such as "Mother Aldis". The players read "From Mother Aldis" above the entry. Leave it blank for no speaker.
+4. Select **Add to journal**. **Cancel** or `Escape` closes the dialog and adds nothing.
+
+The players read the entry in their journal and in the feed. The hook then shows **In journal** in place of its button, for every referee at the table, even when you changed its words. If you restore a save made before you added the hook, the hook offers **Add to journal** again. To write any other journal entry, use **Add a journal entry** in **Act**.
+
 ## Read a wandering monster table
 
-**Now** shows the wandering monster check for the level the party is on, and **Key** shows it for every level. Open a level's closed block under its heading in **Key**. It is headed **Level notes and wandering monsters** for a level with notes and checks on, **Wandering monsters** for a level with checks on and no notes, and **Level notes** for a level with notes and checks off. A level with checks off and no notes has no block.
+**Now** shows the wandering monster check for the level the party is on, and **Key** shows it for every level. Open a level's closed block under its heading in **Key**. It is headed **Level notes and wandering monsters** for a level with notes and checks on, **Wandering monsters** for a level with checks on and no notes, and **Level notes** for a level with notes and checks off. A level's narration notes count as its notes when it has no notes of its own. A level with checks off and no notes has no block.
 
 The block starts with how often the level checks, such as "Wandering monsters: 1 in 6 every 2 turns", or "every turn" when the interval is 1. On **Now**, a line under it counts the turns since the last check, such as "1 of 2 turns since the last check.", with a **Made noise** badge when the party made noise since then. A table's own name shows above the table when it says something the level's name doesn't.
 

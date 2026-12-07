@@ -37,6 +37,7 @@ import { useCommandReason } from '../useCommandReason';
 import type { RefereeData } from '../useReferee';
 import { AreaDetails, ShowOnMapButton } from './AreaDetails';
 import { ArrivalFollowUps } from './FollowUps';
+import { LevelText, levelNotes } from './LevelText';
 import { WanderingBlock } from './Wandering';
 import { stockingBadges, type RowBadge } from './StockingBadges';
 import { MarkedText, type FindTerms } from './TextMarks';
@@ -173,9 +174,9 @@ function PlaceHereButton({
 }
 
 /**
- * The level's closed block under its heading: its notes and its wandering monster check and table. The notes are the
- * level's `guidance`, the only level text the key shows today. A level with checks off and notes has the block with
- * the notes and then "No wandering monsters on this level." A level with checks off and no notes has no block.
+ * The level's closed block under its heading: its notes, or its narration notes when it has none, and its wandering
+ * monster check and table. A level with checks off and text has the block with the text and then "No wandering
+ * monsters on this level." A level with checks off and no text has no block.
  */
 function LevelNotesBlock({
   level,
@@ -188,15 +189,18 @@ function LevelNotesBlock({
 }) {
   // A sample read from its file before any table plays it can lack `wandering`, and then it has no checks to show.
   const wandering: LevelSpec['wandering'] | undefined = level.wandering;
-  const notes = level.guidance?.trim() ?? '';
+  const hasText = levelNotes(level) !== null;
   const hasChecks = wandering !== undefined && !checksOff(wandering);
-  if (notes === '' && !hasChecks) return null;
-  const summary =
-    notes === '' ? 'Wandering monsters' : hasChecks ? 'Level notes and wandering monsters' : 'Level notes';
+  if (!hasText && !hasChecks) return null;
+  const summary = !hasText
+    ? 'Wandering monsters'
+    : hasChecks
+      ? 'Level notes and wandering monsters'
+      : 'Level notes';
   return (
     <details className={styles.details}>
       <summary>{summary}</summary>
-      {notes !== '' && <p className={styles.guidance}>{level.guidance}</p>}
+      <LevelText level={level} />
       <WanderingBlock level={level} dungeon={dungeon} data={data} showCounter={false} />
     </details>
   );

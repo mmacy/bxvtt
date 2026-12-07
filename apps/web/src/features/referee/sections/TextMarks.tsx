@@ -66,20 +66,34 @@ export function RefereeNotesBlock({
   marker,
   variant = 'dock',
   clampLines,
+  expanded,
+  onExpandedChange,
   highlight,
   className,
 }: {
   text: string;
   marker: NotesMarker;
   variant?: ProseVariant;
+  /** Clamps the text to this many lines, with "Show more". */
   clampLines?: number;
+  /** Whether a clamped text is open, when the caller remembers it. */
+  expanded?: boolean;
+  onExpandedChange?: (expanded: boolean) => void;
   highlight?: FindTerms;
   className?: string;
 }) {
   if (text.trim() === '') return null;
   const body = (
     <div className={styles.notesBody}>
-      <Prose text={text} variant={variant} voice="notes" clampLines={clampLines} highlight={highlight} />
+      <Prose
+        text={text}
+        variant={variant}
+        voice="notes"
+        clampLines={clampLines}
+        expanded={expanded}
+        onExpandedChange={onExpandedChange}
+        highlight={highlight}
+      />
     </div>
   );
   const label = (
