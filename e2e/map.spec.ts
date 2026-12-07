@@ -235,8 +235,9 @@ test.describe('map chrome', () => {
     await expect(minimap).toBeVisible();
     await expect(sam.page.getByRole('button', { name: 'Collapse minimap' })).toBeVisible();
 
-    // Below 1100 pixels the minimap starts folded, until the user unfolds it.
-    await ruth.page.setViewportSize({ width: 1000, height: 800 });
+    // On a stage narrower than 800 pixels, here a 780 px window with the dock as a drawer, the minimap is its button
+    // whatever the browser stored, until the user unfolds it. A 1000 px window leaves a stage wide enough to open it.
+    await ruth.page.setViewportSize({ width: 780, height: 800 });
     await ruth.page.reload();
     await expect(dungeonMap(ruth.page)).toBeVisible();
     await expect(ruth.page.getByRole('button', { name: 'Show minimap' })).toBeVisible();

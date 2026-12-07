@@ -4,7 +4,7 @@
  * square. The canvas draws the same pins.
  */
 import type { PinAnnotation } from '@bxvtt/shared/protocol';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useMembers } from '@/app';
 import type { MapPin } from '@/map';
 import { Badge, Button } from '@/ui';
@@ -22,6 +22,23 @@ export interface PinsPanelProps {
   onShow: (pin: MapPin) => void;
   onOpen: (pin: MapPin) => void;
   onAddAtParty: () => void;
+  /**
+   * Opens the list from outside, as the compact map's "More map options" menu does. The list is then open while
+   * `open` is true, and it asks to close through `onOpenChange`. Without it the list opens from its own button.
+   */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Leaves out the list's own button, for a list that something else opens. */
+  button?: boolean;
+  /** Where focus goes when Escape closes a list that has no button of its own. */
+  returnFocusTo?: RefObject<HTMLElement | null>;
+  /**
+   * Where the list opens: below its button (the default), or in the flow above the compact map's controls, where the
+   * stage's bottom right corner leaves it room.
+   */
+  placement?: 'below' | 'above';
+  /** Keeps keyboard and screen reader users out of the list, as when a tall scene panel covers it. */
+  inert?: boolean;
 }
 
 export function PinsPanel({
@@ -33,11 +50,44 @@ export function PinsPanel({
   onShow,
   onOpen,
   onAddAtParty,
+  open: openProp,
+  onOpenChange,
+  button = true,
+  returnFocusTo,
+  placement = 'below',
+  inert = false,
 }: PinsPanelProps) {
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    onOpenChange?.(next);
+  };
   const members = useMembers();
   const panelId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  // A list that something else opens takes focus when it opens. The menu that opened it gives focus back to its own
+  // button after it has left the page, so the move waits for that, for up to a second.
+  useEffect(() => {
+    if (!open || button) return;
+    let frame = 0;
+    let timer = 0;
+    let frames = 0;
+    const wait = () => {
+      frames += 1;
+      if (document.querySelector('[role="menu"]') !== null && frames < 60) {
+        frame = requestAnimationFrame(wait);
+        return;
+      }
+      timer = window.setTimeout(() => panelRef.current?.focus(), 0);
+    };
+    wait();
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [open, button]);
   const authorName = (pin: MapPin) => {
     const record = records.get(pin.id);
     return members.find((member) => member.user_id === record?.author_id)?.name ?? 'Someone';
@@ -50,30 +100,36 @@ export function PinsPanel({
   };
   return (
     <div className={styles.pinsRoot}>
-      <Button
-        ref={toggleRef}
-        size="sm"
-        variant="ghost"
-        icon="flag"
-        iconEnd={open ? 'chevron-up' : 'chevron-down'}
-        aria-expanded={open}
-        aria-controls={panelId}
-        aria-label={pins.length === 1 ? 'Pins: 1 on this level' : `Pins: ${pins.length} on this level`}
-        tooltip="List the pins on this level"
-        onClick={() => setOpen(!open)}
-      >
-        {pins.length > 0 ? `Pins ${pins.length}` : 'Pins'}
-      </Button>
+      {button && (
+        <Button
+          ref={toggleRef}
+          size="sm"
+          variant="ghost"
+          icon="flag"
+          iconEnd={open ? 'chevron-up' : 'chevron-down'}
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-label={pins.length === 1 ? 'Pins: 1 on this level' : `Pins: ${pins.length} on this level`}
+          tooltip="List the pins on this level"
+          onClick={() => setOpen(!open)}
+        >
+          {pins.length > 0 ? `Pins ${pins.length}` : 'Pins'}
+        </Button>
+      )}
       {open && (
         <section
           id={panelId}
+          ref={panelRef}
+          tabIndex={button ? undefined : -1}
+          inert={inert}
           className={styles.pinsPanel}
+          data-placement={placement}
           aria-label="Pins on this level"
           onKeyDown={(event) => {
             if (event.key !== 'Escape') return;
             event.stopPropagation();
             setOpen(false);
-            toggleRef.current?.focus();
+            (returnFocusTo ?? toggleRef).current?.focus();
           }}
         >
           <h2 className={styles.pinsTitle}>Pins on this level</h2>

@@ -39,7 +39,9 @@ The module depends only on React (with no imports from `@/ui`), so it mounts ins
            onFollowPartyChange={setFollow}
            arrowKeys="move"
            onMoveKey={(direction, repeat) => !repeat && send({ command_type: 'move_party', direction })}
-           onCellClick={(cell) => cell.direction && send({ command_type: 'move_party', direction: cell.direction })}
+           onCellClick={(cell) =>
+             cell.direction && send({ command_type: 'move_party', direction: cell.direction })
+           }
            onEdgeClick={(edge) =>
              edge.direction && edge.edge.door && !edge.edge.door.open
                ? send({ command_type: 'open_door', direction: edge.direction })
@@ -50,7 +52,12 @@ The module depends only on React (with no imports from `@/ui`), so it mounts ins
            onStrokeComplete={onStroke}
            style={{ position: 'absolute', inset: 0 }}
          />
-         <Minimap map={map} target={ref} theme="torchlit" style={{ position: 'absolute', right: 12, bottom: 12 }} />
+         <Minimap
+           map={map}
+           target={ref}
+           theme="torchlit"
+           style={{ position: 'absolute', right: 12, bottom: 12 }}
+         />
        </div>
      );
    }
@@ -68,33 +75,33 @@ The module depends only on React (with no imports from `@/ui`), so it mounts ins
 
 ## Model builders
 
-| Function | Return value |
-| --- | --- |
-| `fromPlayerView(view, levelKey?, options?)` | Player `LevelMap` or `null` (`options.lightRadiusFeet`, `options.extras`, and `options.pileContents`, which names a pile's contents for its tooltip). Every feature's `refereeNotes` is `null`. |
-| `fromReferee(refereeView, levelKey?, options?)` | Referee `LevelMap` (reading active light radius from the effects ledger) or `null`. `options.itemPhrase` names the items in caches and piles. Each authored feature carries its `FeatureSpec.referee_notes` in `refereeNotes`. |
-| `fromRefereeView(levelSpec, dungeonState, { dungeonId, light, itemPhrase })` | Referee `LevelMap` from separate adventure and dungeon state objects. |
-| `refereeLight(refereeView)` | `{ radiusFeet }` from the largest active party light effect, or `null` when unlit or covered by darkness. |
-| `playerLevelKeys(view)`, `refereeLevelKeys(refereeView)` | Known `"dungeon:level"` keys, ordered with the party's current level first. |
-| `currentLevelKey(view)` | Current `"dungeon:level"` key, or `null` in town. |
+| Function                                                                     | Return value                                                                                                                                                                                                                   |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `fromPlayerView(view, levelKey?, options?)`                                  | Player `LevelMap` or `null` (`options.lightRadiusFeet`, `options.extras`, and `options.pileContents`, which names a pile's contents for its tooltip). Every feature's `refereeNotes` is `null`.                                |
+| `fromReferee(refereeView, levelKey?, options?)`                              | Referee `LevelMap` (reading active light radius from the effects ledger) or `null`. `options.itemPhrase` names the items in caches and piles. Each authored feature carries its `FeatureSpec.referee_notes` in `refereeNotes`. |
+| `fromRefereeView(levelSpec, dungeonState, { dungeonId, light, itemPhrase })` | Referee `LevelMap` from separate adventure and dungeon state objects.                                                                                                                                                          |
+| `refereeLight(refereeView)`                                                  | `{ radiusFeet }` from the largest active party light effect, or `null` when unlit or covered by darkness.                                                                                                                      |
+| `playerLevelKeys(view)`, `refereeLevelKeys(refereeView)`                     | Known `"dungeon:level"` keys, ordered with the party's current level first.                                                                                                                                                    |
+| `currentLevelKey(view)`                                                      | Current `"dungeon:level"` key, or `null` in town.                                                                                                                                                                              |
 
 ## `<DungeonMap>` props
 
-| Prop | Type | Default | Description |
-| --- | --- | --- | --- |
-| `map` | `LevelMap \| null` | required | Level to render (`null` paints solid rock). |
-| `theme` | `'blueprint' \| 'torchlit' \| 'parchment' \| MapTheme` | `'blueprint'` | Visual theme (`blueprint`, `torchlit`, `parchment`, or custom `MapTheme`). |
-| `tool` | `MapTool` | `'select'` | Active interaction tool (`select`, `pan`, `draw`, `erase`, `ruler`, `ping`, `pin`, `pick-cell`, `pick-edge`). |
-| `pings`, `strokes`, `pins`, `pointers` | Overlay arrays | `[]` | Animated pings (~2.6s pulse), freehand cell strokes, numbered pins (`refereeOnly` dashed style), and smoothed remote cursors. |
-| `strokeColor`, `strokeWidth` | `string`, `number` | `'#e76742'`, `0.09` | Color and cell-fraction width for newly drawn strokes. |
-| `rulerMetric` | `'grid' \| 'diagonal' \| 'straight'` | `'grid'` | Distance metric (`grid` counts orthogonal steps). |
-| `followParty` | `boolean` | `false` | Tracks the party token until manual panning triggers `onFollowPartyChange(false)`. |
-| `arrowKeys` | `'pan' \| 'move'` | `'pan'` | `'move'` routes arrow keys to `onMoveKey` while `Shift+Arrow` pans. |
-| `letterKeys` | `boolean` | `false` | Enables `WASD` pan, `C` center, and `F` follow on the focused canvas (kept `false` in the main app so single-key shortcuts work globally). |
-| `reducedMotion` | `boolean` | `prefers-reduced-motion` | Disables camera easing, inertia, and torch flicker. |
-| `refereeMarkers`, `areaLabels`, `showWandering` | `boolean` | `true` | Toggles referee badges, player room labels, and the wandering-monster chip. |
-| `hideErasedStrokes` | `boolean` | `true` | Optimistically hides erased strokes until `strokes` updates or `restoreErasedStrokes` runs. |
-| `zoomLimits`, `initialView` | `{ min, max }`, `'fit' \| 'party'` | `{ min: 6, max: 160 }`, `'fit'` | CSS-pixels-per-cell bounds and initial camera framing. |
-| `ariaLabel`, `className`, `style` | `string`, etc. | `'Dungeon map'` | Accessible canvas name and container styling. |
+| Prop                                            | Type                                                   | Default                         | Description                                                                                                                                |
+| ----------------------------------------------- | ------------------------------------------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `map`                                           | `LevelMap \| null`                                     | required                        | Level to render (`null` paints solid rock).                                                                                                |
+| `theme`                                         | `'blueprint' \| 'torchlit' \| 'parchment' \| MapTheme` | `'blueprint'`                   | Visual theme (`blueprint`, `torchlit`, `parchment`, or custom `MapTheme`).                                                                 |
+| `tool`                                          | `MapTool`                                              | `'select'`                      | Active interaction tool (`select`, `pan`, `draw`, `erase`, `ruler`, `ping`, `pin`, `pick-cell`, `pick-edge`).                              |
+| `pings`, `strokes`, `pins`, `pointers`          | Overlay arrays                                         | `[]`                            | Animated pings (~2.6s pulse), freehand cell strokes, numbered pins (`refereeOnly` dashed style), and smoothed remote cursors.              |
+| `strokeColor`, `strokeWidth`                    | `string`, `number`                                     | `'#e76742'`, `0.09`             | Color and cell-fraction width for newly drawn strokes.                                                                                     |
+| `rulerMetric`                                   | `'grid' \| 'diagonal' \| 'straight'`                   | `'grid'`                        | Distance metric (`grid` counts orthogonal steps).                                                                                          |
+| `followParty`                                   | `boolean`                                              | `false`                         | Tracks the party token until manual panning triggers `onFollowPartyChange(false)`.                                                         |
+| `arrowKeys`                                     | `'pan' \| 'move'`                                      | `'pan'`                         | `'move'` routes arrow keys to `onMoveKey` while `Shift+Arrow` pans.                                                                        |
+| `letterKeys`                                    | `boolean`                                              | `false`                         | Enables `WASD` pan, `C` center, and `F` follow on the focused canvas (kept `false` in the main app so single-key shortcuts work globally). |
+| `reducedMotion`                                 | `boolean`                                              | `prefers-reduced-motion`        | Disables camera easing, inertia, and torch flicker.                                                                                        |
+| `refereeMarkers`, `areaLabels`, `showWandering` | `boolean`                                              | `true`                          | Toggles referee badges, player room labels, and the wandering-monster chip.                                                                |
+| `hideErasedStrokes`                             | `boolean`                                              | `true`                          | Optimistically hides erased strokes until `strokes` updates or `restoreErasedStrokes` runs.                                                |
+| `zoomLimits`, `initialView`                     | `{ min, max }`, `'fit' \| 'party'`                     | `{ min: 6, max: 160 }`, `'fit'` | CSS-pixels-per-cell bounds and initial camera framing.                                                                                     |
+| `ariaLabel`, `className`, `style`               | `string`, etc.                                         | `'Dungeon map'`                 | Accessible canvas name and container styling.                                                                                              |
 
 ## Callbacks and imperative `DungeonMapHandle`
 
