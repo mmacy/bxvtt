@@ -1,0 +1,202 @@
+{
+  "kind": "adventure",
+  "schema_version": 4,
+  "engine_version": "2.22.0",
+  "payload": {
+    "name": "The Kiln Steps",
+    "description": "Smoke still rises from the old brick kiln on the hill, though nobody has fired it in years.",
+    "hooks": [],
+    "party": null,
+    "town": {
+      "name": "Potter's Ford",
+      "description": "A ford, a mill, and a row of potters' sheds.",
+      "services": [],
+      "travel_turns": {
+        "kiln": 1,
+        "well": 1
+      },
+      "healing_prices": {}
+    },
+    "dungeons": [
+      {
+        "id": "kiln",
+        "name": "The Kiln Steps",
+        "description": "Brick steps lead down from the kiln's cold mouth into the hill.",
+        "referee_notes": "REFEREE-ONLY-KILN-NOTES: the fire spirit sleeps below.",
+        "levels": [
+          {
+            "number": 1,
+            "name": "The Ash Gallery",
+            "description": "Grey ash lies ankle deep along a low gallery.",
+            "referee_notes": "REFEREE-ONLY-ASH-NOTES",
+            "guidance": "",
+            "light": "daylight",
+            "wandering": {
+              "chance_in_six": 0,
+              "interval_turns": 2,
+              "enabled": false
+            },
+            "width": 4,
+            "height": 1,
+            "edges": {
+              "1,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,0:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
+            "areas": [
+              {
+                "id": "ash_room",
+                "name": "Ash room",
+                "description": "Broken pots are stacked against the wall.",
+                "referee_notes": "REFEREE-ONLY-ASH-ROOM",
+                "cells": [[2, 0]],
+                "encounter": null,
+                "features": [],
+                "trap": null,
+                "treasure": null
+              }
+            ],
+            "features": [],
+            "transitions": [
+              {
+                "kind": "stairs_down",
+                "position": [3, 0],
+                "side": null,
+                "to_dungeon_id": "kiln",
+                "to_level_number": 2,
+                "to_position": [0, 0],
+                "to_facing": "east",
+                "requires": null,
+                "hidden": false
+              }
+            ],
+            "entrance": [0, 0]
+          },
+          {
+            "number": 2,
+            "name": "The Cinder Vault",
+            "description": "The air is hot, and cinders crunch underfoot.",
+            "referee_notes": "REFEREE-ONLY-VAULT-NOTES",
+            "guidance": "",
+            "light": "daylight",
+            "wandering": {
+              "chance_in_six": 0,
+              "interval_turns": 2,
+              "enabled": false
+            },
+            "width": 3,
+            "height": 1,
+            "edges": {
+              "1,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,0:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
+            "areas": [
+              {
+                "id": "vault",
+                "name": "Vault",
+                "description": "A brick dome glows dull red.",
+                "referee_notes": "REFEREE-ONLY-VAULT-ROOM",
+                "cells": [[2, 0]],
+                "encounter": null,
+                "features": [],
+                "trap": null,
+                "treasure": null
+              }
+            ],
+            "features": [],
+            "transitions": [
+              {
+                "kind": "stairs_up",
+                "position": [0, 0],
+                "side": null,
+                "to_dungeon_id": "kiln",
+                "to_level_number": 1,
+                "to_position": [3, 0],
+                "to_facing": "west",
+                "requires": null,
+                "hidden": false
+              }
+            ],
+            "entrance": null
+          },
+          {
+            "number": 3,
+            "name": "The Sealed Deep",
+            "description": "REFEREE-ONLY-DEEP-TEXT: nobody reads this.",
+            "referee_notes": "",
+            "guidance": "",
+            "light": "daylight",
+            "wandering": {
+              "chance_in_six": 0,
+              "interval_turns": 2,
+              "enabled": false
+            },
+            "width": 2,
+            "height": 1,
+            "edges": {
+              "1,0:west": {
+                "kind": "door",
+                "door": {
+                  "kind": "normal",
+                  "stuck": false,
+                  "locked": false,
+                  "starts_open": false,
+                  "requires": null,
+                  "key_item_id": null,
+                  "wizard_lock_level": null
+                }
+              }
+            },
+            "areas": [],
+            "features": [],
+            "transitions": [],
+            "entrance": null
+          }
+        ]
+      },
+      {
+        "id": "well",
+        "name": "The Dry Well",
+        "description": "A rope ladder hangs down the old well shaft.",
+        "referee_notes": "REFEREE-ONLY-WELL-NOTES",
+        "levels": [
+          {
+            "number": 1,
+            "name": "The Well Bottom",
+            "description": "Dry mud cracks under your boots.",
+            "referee_notes": "",
+            "guidance": "",
+            "light": "daylight",
+            "wandering": {
+              "chance_in_six": 0,
+              "interval_turns": 2,
+              "enabled": false
+            },
+            "width": 1,
+            "height": 1,
+            "edges": {},
+            "areas": [],
+            "features": [],
+            "transitions": [],
+            "entrance": [0, 0]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { CommandOutcome, RefereeView, SessionCommands, SessionInfo } from '@bxvtt/shared/bxapi';
 import type {
   AddMemberRequest,
+  Arrival,
   Command,
   CommandRequest,
   CommandResult,
@@ -17,6 +18,7 @@ import type {
   User,
 } from '@bxvtt/shared/protocol';
 import {
+  Arrival as ArrivalSchema,
   memberTest,
   REFEREE_VIEW_OMITTED_FIELDS,
   redactForPlayers,
@@ -35,7 +37,7 @@ import {
   toDocumentError,
 } from '../bxapi';
 import type { Context } from '../context';
-import { str } from '../db';
+import { num, str, strOrNull } from '../db';
 import { ApiError, notFound } from '../errors';
 import { checkHealth } from '../health';
 import { now } from '../ids';
@@ -55,8 +57,9 @@ import {
   unmatchedSeatNames,
   writeSeats,
 } from './seats';
+import { firstArrival, nextArrival, startsStretch, stillArriving } from './arrivals';
 import type { LabelBook } from './labels';
-import { dungeonNames, entryNames, itemNames, learnLabels, newLabelBook } from './labels';
+import { dungeonNames, entryNames, itemNames, learnLabels, levelNames, newLabelBook } from './labels';
 
 /** What the server holds in memory about a table's game, at one revision. */
 export interface LiveGame {
@@ -73,6 +76,8 @@ export interface LiveGame {
   refereeRevision: number;
   /** What the players of the session have called each member, group, and monster, for feed entries. */
   labels: LabelBook;
+  /** The arrival whose texts the players are being shown, for `GameState.arrival`. */
+  arrival: Arrival | null;
 }
 
 /** Who sent an accepted command, for the feed. */
@@ -271,6 +276,7 @@ export class GameService {
       referee: null,
       refereeRevision: -1,
       labels,
+      arrival: this.arrivalFromFeed(tableId, sessionId, view),
     };
     if (info.revision === commands.revision) {
       live.referee = refereeState(refereeView);
@@ -281,6 +287,99 @@ export class GameService {
     this.recordStartHour(tableId, sessionId, view);
     if (this.reconcileRoster(tableId, sessionId, view)) this.ctx.tables.broadcastTable(tableId);
     return live;
+  }
+
+  /**
+   * Reads a session's current arrival back from the feed, so a reload, a late join, and a server restart see what
+   * the players saw live. The arrival is the one of the newest entry of the session whose events moved the party to
+   * a place (`location_entered`), when that entry put a dungeon or a level on the map and the party still stands
+   * where it landed. Any later move into a room, onto a level, into a dungeon, or to town has its own
+   * `location_entered` event, so an older arrival never comes back.
+   *
+   * A session that a save restored and that has no such entry yet continues the session the save was made in, from
+   * the point of the save: {@link arrivalBefore} reads that session's entries up to the save's `save_created` notice.
+   * A save that the server can't place among its session's entries, or one of another game, gives none. A new game
+   * starts with none.
+   *
+   * @param tableId - The table ID.
+   * @param sessionId - The session.
+   * @param view - The session's player view now.
+   */
+  private arrivalFromFeed(tableId: string, sessionId: string, view: PlayerView): Arrival | null {
+    const game = this.ctx.tables.game(tableId);
+    // Only sessions of the table's current game count, when the game lists its sessions.
+    const sessions = game?.sessionId === sessionId ? game.record.sessions : undefined;
+    const arrival = this.arrivalBefore(tableId, sessionId, Number.MAX_SAFE_INTEGER, sessions, new Set());
+    return arrival !== null && stillArriving(arrival, view) ? arrival : null;
+  }
+
+  /**
+   * The arrival that the server would read back from the feed if it loaded the table's game now, beside the one it
+   * holds, so a test can check that a reload sees what the players saw live.
+   *
+   * @param tableId - The table ID.
+   * @returns Both arrivals, or `undefined` when the server holds no game for the table.
+   */
+  arrivals(tableId: string): { live: Arrival | null; stored: Arrival | null } | undefined {
+    const live = this.live.get(tableId);
+    if (live === undefined) return undefined;
+    return { live: live.arrival, stored: this.arrivalFromFeed(tableId, live.sessionId, live.view) };
+  }
+
+  /**
+   * The arrival of the newest feed entry of a session, before a feed `seq`, that moved the party to a place, when
+   * that entry started an arrival. When the session has no such entry and a save restored it, it reads the session
+   * the save was made in, before the save's `save_created` notice. The server writes that notice right after it makes
+   * the save, under the table's lock, so the entries before it are the commands the save contains.
+   *
+   * @param tableId - The table ID.
+   * @param sessionId - The session.
+   * @param before - The `seq` the entries come before.
+   * @param sessions - The sessions of the current game, when its record lists them.
+   * @param seen - The sessions read so far, which stops a loop in the stored restores.
+   */
+  private arrivalBefore(
+    tableId: string,
+    sessionId: string,
+    before: number,
+    sessions: readonly string[] | undefined,
+    seen: Set<string>,
+  ): Arrival | null {
+    if (seen.has(sessionId) || (sessions !== undefined && !sessions.includes(sessionId))) return null;
+    seen.add(sessionId);
+    const row = this.ctx.db.get(
+      `SELECT json_extract(f.data_json, '$.arrival') AS arrival FROM feed f
+       WHERE f.table_id = ? AND f.kind = 'game' AND f.seq < ? AND json_extract(f.data_json, '$.session_id') = ?
+         AND EXISTS (SELECT 1 FROM json_each(f.data_json, '$.events')
+           WHERE json_extract(value, '$.event_type') = 'location_entered')
+       ORDER BY f.seq DESC LIMIT 1`,
+      tableId,
+      before,
+      sessionId,
+    );
+    if (row !== undefined) {
+      const stored = strOrNull(row, 'arrival');
+      if (stored === null) return null;
+      const parsed = ArrivalSchema.safeParse(JSON.parse(stored));
+      return parsed.success && startsStretch(parsed.data) ? parsed.data : null;
+    }
+    // No move in the session yet. A restored session continues its save, at the point the save was made.
+    const save = this.ctx.db.get(
+      `SELECT s.id, s.session_id FROM table_sessions ts JOIN saves s ON s.id = ts.restored_from AND s.table_id = ts.table_id
+       WHERE ts.table_id = ? AND ts.session_id = ?`,
+      tableId,
+      sessionId,
+    );
+    if (save === undefined) return null;
+    const notice = this.ctx.db.get(
+      `SELECT seq FROM feed WHERE table_id = ? AND kind = 'system'
+         AND json_extract(data_json, '$.code') = 'save_created' AND json_extract(data_json, '$.params.save_id') = ?
+       ORDER BY seq LIMIT 1`,
+      tableId,
+      str(save, 'id'),
+    );
+    if (notice === undefined) return null;
+    return this.arrivalBefore(tableId, str(save, 'session_id'), num(notice, 'seq'), sessions, seen);
   }
 
   /**
@@ -473,6 +572,7 @@ export class GameService {
       referee: role === 'referee' ? await this.refereeFor(live) : null,
       start_hour: clockStartHour(live.view.hour, live.view.clock_rounds),
       ...(role === 'referee' ? { started_unread: game?.record.started_unread === true } : {}),
+      arrival: live.arrival,
     };
   }
 
@@ -642,6 +742,8 @@ export class GameService {
       this.ctx.feed.system(tableId, user.id, 'game_started', {
         session_id: session.id,
         adventure_name: session.adventure_name,
+        // The adventure's text for the players, from the player view, never from the adventure document.
+        adventure_description: live.view.adventure_description,
       });
       this.ctx.hub.broadcast(tableId, {
         type: 'notice',
@@ -1175,6 +1277,11 @@ export class GameService {
       if (before !== undefined && member.xp !== before.xp) xpGained[member.id] = member.xp - before.xp;
     }
     const startHour = clockStartHour(live.view.hour, live.view.clock_rounds);
+    // The places the command put on the map for the first time. Both copies carry the same value, from the player
+    // view, and the game state takes it before anyone hears of the command.
+    const arrival = firstArrival(previous, live.view);
+    live.arrival = nextArrival(live.arrival, arrival, live.view);
+    const arrivalField = arrival === null ? {} : { arrival };
     this.ctx.feed.append(live.tableId, {
       userId: meta.userId,
       visibility: hidden ? 'referees' : 'everyone',
@@ -1187,14 +1294,18 @@ export class GameService {
         messages: forPlayers.messages,
         clock_rounds: live.view.clock_rounds,
         start_hour: startHour,
-        names: entryNames(forPlayers.events, live.labels, itemNames(live.view, forPlayers.events, previous), {
-          view: live.view,
-          before: previous,
-          dungeons: dungeonNames(live.view),
-          actorId: meta.class === 'referee' ? null : meta.actorId,
-        }),
+        names: {
+          ...entryNames(forPlayers.events, live.labels, itemNames(live.view, forPlayers.events, previous), {
+            view: live.view,
+            before: previous,
+            dungeons: dungeonNames(live.view),
+            actorId: meta.class === 'referee' ? null : meta.actorId,
+          }),
+          levels: levelNames(live.view, forPlayers.events),
+        },
         actor_id: meta.class === 'referee' ? null : (meta.actorId ?? null),
         xp_gained: xpGained,
+        ...arrivalField,
       },
       referee: {
         kind: 'game',
@@ -1205,14 +1316,20 @@ export class GameService {
         messages: outcome.messages,
         clock_rounds: live.view.clock_rounds,
         start_hour: startHour,
-        names: entryNames(outcome.events, live.labels, itemNames(live.view, outcome.events, previous), {
-          view: live.view,
-          before: previous,
-          dungeons: dungeonNames(live.view),
-          actorId: meta.actorId,
-        }),
+        names: {
+          ...entryNames(outcome.events, live.labels, itemNames(live.view, outcome.events, previous), {
+            view: live.view,
+            before: previous,
+            dungeons: dungeonNames(live.view),
+            actorId: meta.actorId,
+          }),
+          // The referee's copy names the levels from the player view too, so a level the party hasn't reached has
+          // no name in either copy.
+          levels: levelNames(live.view, outcome.events),
+        },
         actor_id: meta.actorId ?? null,
         xp_gained: xpGained,
+        ...arrivalField,
       },
     });
     this.battle.afterAcceptedLocked(live, { view: previous, revision: previousRevision });
@@ -1311,9 +1428,30 @@ export class GameService {
   namesFor(tableId: string, sessionId: string, events: GameEvent[]): EntryNames | undefined {
     const live = this.live.get(tableId);
     if (live === undefined || live.sessionId !== sessionId) return undefined;
-    return entryNames(events, live.labels, itemNames(live.view, events), {
-      dungeons: dungeonNames(live.view),
-    });
+    return {
+      ...entryNames(events, live.labels, itemNames(live.view, events), {
+        dungeons: dungeonNames(live.view),
+      }),
+      levels: levelNames(live.view, events),
+    };
+  }
+
+  /**
+   * The names of the levels that the events of an older feed entry name, for an entry of the table's current game,
+   * from the player view the server holds: a level's name never changes during a game. `undefined` for an entry of
+   * an earlier game, or when the server doesn't hold the game in memory.
+   *
+   * @param tableId - The table ID.
+   * @param sessionId - The entry's session.
+   * @param events - The events of the reader's copy.
+   */
+  levelNamesFor(tableId: string, sessionId: string, events: GameEvent[]): Record<string, string> | undefined {
+    const live = this.live.get(tableId);
+    const game = this.ctx.tables.game(tableId);
+    if (live === undefined || game === null || game.sessionId !== live.sessionId) return undefined;
+    const sessions = game.record.sessions ?? [game.sessionId];
+    if (!sessions.includes(sessionId)) return undefined;
+    return levelNames(live.view, events);
   }
 
   /**

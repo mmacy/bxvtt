@@ -110,6 +110,13 @@ export interface TextContext {
   /** Dungeon names by dungeon ID. */
   dungeons: Record<string, string>;
   /**
+   * Level names by `"{dungeon_id}:{level_number}"`, with `""` for a level whose author gave it no name, from a
+   * feed entry's recorded names only. `extendContextWithEntryNames` fills it from `names.levels`, and nothing fills
+   * it from a view or the adventure, so a feed line names a level as its entry recorded it, and an entry that
+   * recorded no level names reads as it always did. A level with no key here has no known name.
+   */
+  levels?: Record<string, string>;
+  /**
    * The IDs of the living members whose movement rate in the latest player view is 0, in marching order, which is
    * how osrlib states a load over the maximum (`MemberView.movement_rate_feet`). `contextFromPlayerView` replaces
    * it with each view, so it never names a member who left or one who now carries less. The text names these
@@ -404,6 +411,9 @@ function registerItemNames(
  * The view's own names win over the built-in catalog, so a custom class, a spell the adventure bundles, and an
  * area or a dungeon of the adventure read by the names their author gave them, without the referee view. With a
  * view from an older bxapi that lacks these names, the catalog names them.
+ *
+ * It doesn't read level names. A feed line takes a level's name from its entry (`levels`, through
+ * `extendContextWithEntryNames`), so the view a reader holds now never changes what an older line says.
  */
 export function contextFromPlayerView(view: PlayerViewLike, base?: TextContext): TextContext {
   const ctx = cloneContext(base ?? emptyContext());
@@ -815,6 +825,11 @@ export interface EntryNamesLike {
   valuable_phrases?: Readonly<Record<string, string>>;
   /** Dungeon names by dungeon ID, for the dungeons the party has entered. */
   dungeons?: Readonly<Record<string, string>>;
+  /**
+   * Level names by `"{dungeon_id}:{level_number}"`, for the levels the events name that the party has reached,
+   * with `""` for a level with no name. An entry stored before the server recorded them has none.
+   */
+  levels?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -863,6 +878,9 @@ export function extendContextWithEntryNames(
   for (const [id, name] of Object.entries(names.dungeons ?? {})) {
     if (name.trim() !== '') next.dungeons[id] = name;
   }
+  // A level's name comes from the entry alone, never from a view, so an entry reads as it was recorded. An empty
+  // name is kept: it records that the level has none.
+  if (names.levels !== undefined) next.levels = { ...next.levels, ...names.levels };
   for (const [id, entry] of Object.entries(names.monsters ?? {})) {
     if (entry.label.trim() === '') continue;
     // The entry's label and table name replace the context's, and a real name the context has, such as a
@@ -1017,6 +1035,7 @@ export function cloneContext(ctx: TextContext): TextContext {
     areas: { ...ctx.areas },
     dungeons: { ...ctx.dungeons },
   };
+  if (ctx.levels !== undefined) copy.levels = { ...ctx.levels };
   if (ctx.itemsPlural !== undefined) copy.itemsPlural = { ...ctx.itemsPlural };
   if (ctx.valuablePhrases !== undefined) copy.valuablePhrases = { ...ctx.valuablePhrases };
   if (ctx.reversedSpells !== undefined) copy.reversedSpells = { ...ctx.reversedSpells };
@@ -1043,6 +1062,7 @@ export function mergeContexts(...contexts: readonly TextContext[]): TextContext 
     Object.assign(merged.spells, ctx.spells);
     Object.assign(merged.areas, ctx.areas);
     Object.assign(merged.dungeons, ctx.dungeons);
+    if (ctx.levels !== undefined) merged.levels = { ...merged.levels, ...ctx.levels };
     if (ctx.reversedSpells !== undefined)
       merged.reversedSpells = { ...merged.reversedSpells, ...ctx.reversedSpells };
     if (ctx.overloaded !== undefined) merged.overloaded = [...ctx.overloaded];
