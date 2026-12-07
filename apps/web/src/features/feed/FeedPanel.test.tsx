@@ -1,7 +1,7 @@
-import type { ChatEntry, FeedEntry, GameEntry, RollEntry } from '@bxvtt/shared/protocol';
+import type { Arrival, ChatEntry, FeedEntry, GameEntry, RollEntry } from '@bxvtt/shared/protocol';
 import { act, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { FeedPanel } from './FeedPanel';
 
@@ -31,6 +31,59 @@ beforeEach(() => {
   localStorage.clear();
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const PRIORY = "Corvane's Holm is a low island of reeds and fallen walls.\n\nGrey water fills every hollow.";
+const UNDERCROFT = 'Low vaults of grey stone run under the ruined cloister, their joints furred with green.';
+const STAIR = /^A flight of worn steps runs down from the roofless gatehouse/;
+
+/** An arrival with the priory's and the Undercroft's texts, as the server records it on an entry. */
+function arrival(dungeon: string | null, level: string | null, levelName = 'The Undercroft'): Arrival {
+  return {
+    dungeon:
+      dungeon === null ? null : { id: 'priory', name: "The priory on Corvane's Holm", description: dungeon },
+    level:
+      level === null ? null : { dungeon_id: 'priory', level_number: 1, name: levelName, description: level },
+    area_id: 'gatehouse_stair',
+  };
+}
+
+/** The exploring snapshot, with the entry that entered the dungeon recording this arrival. */
+function arrivedSnapshot(recorded: Arrival | undefined): Snapshot {
+  const snapshot = fixtureSnapshot('exploring', 'player');
+  snapshot.feed.entries = snapshot.feed.entries.map((entry) =>
+    entry.kind === 'game' && entry.command_type === 'enter_dungeon'
+      ? { ...entry, ...(recorded === undefined ? {} : { arrival: recorded }) }
+      : entry,
+  );
+  return snapshot;
+}
+
+function sheets() {
+  return within(screen.getByRole('region', { name: 'Feed entries' })).queryAllByRole('group', {
+    name: 'Players read',
+  });
+}
+
+/** Makes the window as narrow as a phone, where the feed is a drawer over the map. */
+function narrowWindow() {
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: query.includes('max-width'),
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList,
+  );
+}
+
 describe('FeedPanel', () => {
   it('reads an entry stored before the start hour as elapsed time, and a new one as the time of day', () => {
     // The fixture's entries were stored before the server recorded a start hour.
@@ -44,6 +97,11 @@ describe('FeedPanel', () => {
     renderWithTable(<FeedPanel />, { snapshot });
     expect(screen.getAllByTitle('Game time: Day 1, 08:30').length).toBeGreaterThan(0);
     expect(screen.queryByTitle('Game time: Day 1, 00:30')).toBeNull();
+  });
+
+  it('heads the panel for screen readers, so the arrival sheets’ headings sit under it', () => {
+    renderWithTable(<FeedPanel />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Feed' })).toHaveClass('visually-hidden');
   });
 
   it('narrates the game log from the snapshot', () => {
@@ -270,5 +328,175 @@ describe('FeedPanel', () => {
     });
     const live = container.querySelector('[aria-live="polite"][aria-atomic="true"]');
     expect(live?.textContent).toBe('Ruth: Roll for surprise.');
+  });
+
+  it("shows the dungeon's and the level's texts under the line for a first arrival, each under its name (F-04)", () => {
+    renderWithTable(<FeedPanel />, { snapshot: arrivedSnapshot(arrival(PRIORY, UNDERCROFT)) });
+    const [sheet, ...others] = sheets();
+    expect(others).toHaveLength(0);
+    if (sheet === undefined) throw new Error('No arrival sheet.');
+    expect(
+      within(sheet)
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(["The priory on Corvane's Holm", 'The Undercroft']);
+    expect(within(sheet).getByText(/^Grey water fills every hollow/)).toBeInTheDocument();
+    expect(within(sheet).getByText(/^Low vaults of grey stone/)).toBeInTheDocument();
+    // The sheet sits with the line for entering the dungeon, which names the place.
+    expect(sheet.closest('li')?.textContent).toMatch(/^The party enters the priory on Corvane's Holm/);
+  });
+
+  it("prints a lone place's text with no heading, because the line above names the place", () => {
+    renderWithTable(<FeedPanel />, { snapshot: arrivedSnapshot(arrival('  ', UNDERCROFT, '')) });
+    const [sheet] = sheets();
+    if (sheet === undefined) throw new Error('No arrival sheet.');
+    expect(within(sheet).queryAllByRole('heading')).toHaveLength(0);
+    expect(within(sheet).getByText(UNDERCROFT)).toBeInTheDocument();
+  });
+
+  it('shows no sheet for a return, or for an arrival whose texts are empty or whitespace (F-05)', () => {
+    const blank = renderWithTable(<FeedPanel />, { snapshot: arrivedSnapshot(arrival('', ' \n\t')) });
+    expect(sheets()).toHaveLength(0);
+    blank.unmount();
+    renderWithTable(<FeedPanel />, { snapshot: arrivedSnapshot(undefined) });
+    expect(sheets()).toHaveLength(0);
+  });
+
+  it('keeps a row as its entry recorded it, wherever the party is now and after a reload', () => {
+    const snapshot = arrivedSnapshot(arrival(PRIORY, UNDERCROFT));
+    // The players are being shown another arrival now, which belongs to the scene panel, not to this row.
+    if (snapshot.game) snapshot.game.arrival = arrival('Somewhere else entirely.', null);
+    const first = renderWithTable(<FeedPanel />, { snapshot });
+    const before = sheets().map((sheet) => sheet.textContent);
+    expect(before).toHaveLength(1);
+    expect(screen.queryByText('Somewhere else entirely.')).toBeNull();
+    first.unmount();
+    renderWithTable(<FeedPanel />, { snapshot: structuredClone(snapshot) });
+    expect(sheets().map((sheet) => sheet.textContent)).toEqual(before);
+  });
+
+  it("shows the adventure's description under the start divider, and nothing for an empty one (F-03)", () => {
+    const described = fixtureSnapshot('exploring', 'player');
+    described.feed.entries = described.feed.entries.map((entry) =>
+      entry.kind === 'system' && entry.code === 'game_started'
+        ? { ...entry, params: { ...entry.params, adventure_description: 'On still nights, a bell tolls.' } }
+        : entry,
+    );
+    const first = renderWithTable(<FeedPanel />, { snapshot: described });
+    const text = screen.getByText('On still nights, a bell tolls.');
+    expect(text.closest('[data-surface="paper"]')?.parentElement).toBe(
+      screen.getByText('The Drowned Bell').parentElement,
+    );
+    first.unmount();
+    const blank = structuredClone(described);
+    blank.feed.entries = blank.feed.entries.map((entry) =>
+      entry.kind === 'system' && entry.code === 'game_started'
+        ? { ...entry, params: { ...entry.params, adventure_description: '  ' } }
+        : entry,
+    );
+    renderWithTable(<FeedPanel />, { snapshot: blank });
+    const divider = screen.getByText('The Drowned Bell').parentElement;
+    expect(divider?.textContent).toMatch(/Ruth started the game\./);
+    expect(divider?.querySelector('[data-surface="paper"]')).toBeNull();
+  });
+
+  it("opens a room's line to its level and its text, and keeps the level alone for a room with none (F-06, F-07)", async () => {
+    const { user, unmount } = renderWithTable(<FeedPanel />);
+    const line = screen.getByRole('button', { name: /The party enters the gatehouse stair/ });
+    expect(line).toHaveAttribute('aria-expanded', 'false');
+    // A line with a room's text shows a scroll, not a die, which means dice.
+    expect(line.querySelector('.lucide-scroll')).not.toBeNull();
+    await user.click(line);
+    expect(line).toHaveAttribute('aria-expanded', 'true');
+    const detail = document.getElementById(line.getAttribute('aria-controls') ?? '');
+    expect(detail?.querySelector('p')?.textContent).toBe("Level 1 of the priory on Corvane's Holm.");
+    expect(
+      within(detail ?? document.body)
+        .getByText(STAIR)
+        .closest('[data-surface="paper"]'),
+    ).not.toBeNull();
+    unmount();
+
+    const bare = fixtureSnapshot('exploring', 'player');
+    for (const level of bare.game?.view.explored ?? []) {
+      for (const area of level.areas) area.description = '';
+    }
+    const second = renderWithTable(<FeedPanel />, { snapshot: bare });
+    const plain = screen.getByRole('button', { name: /The party enters the gatehouse stair/ });
+    expect(plain.querySelector('.lucide-chevron-down')).not.toBeNull();
+    await second.user.click(plain);
+    const plainDetail = document.getElementById(plain.getAttribute('aria-controls') ?? '');
+    expect(plainDetail?.textContent).toBe("Level 1 of the priory on Corvane's Holm.");
+    expect(plainDetail?.querySelector('[data-surface="paper"]')).toBeNull();
+  });
+
+  it("finds and marks the text on a sheet and in a room's line, which it opens", async () => {
+    const { user } = renderWithTable(<FeedPanel />, {
+      snapshot: arrivedSnapshot(arrival(PRIORY, UNDERCROFT)),
+    });
+    await user.click(screen.getByRole('button', { name: 'Search feed' }));
+    const search = screen.getByRole('searchbox', { name: 'Search loaded entries' });
+    await user.type(search, 'furred');
+    const [sheet] = sheets();
+    expect(Array.from(sheet?.querySelectorAll('mark') ?? []).map((mark) => mark.textContent)).toEqual([
+      'furred',
+    ]);
+    await user.clear(search);
+    await user.type(search, 'hooded monk');
+    const line = screen.getByRole('button', { name: /The party enters the gatehouse stair/ });
+    expect(line).toHaveAttribute('aria-expanded', 'true');
+    const detail = document.getElementById(line.getAttribute('aria-controls') ?? '');
+    expect(Array.from(detail?.querySelectorAll('mark') ?? []).map((mark) => mark.textContent)).toEqual([
+      'hooded monk',
+    ]);
+    await user.clear(search);
+    expect(screen.getByRole('button', { name: /The party enters the gatehouse stair/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+  });
+
+  it('leaves an arrival to the scene panel beside the map, and reads it when the feed covers the map', () => {
+    const arrived: GameEntry = {
+      seq: 90,
+      created_at: '2026-11-22T05:50:00Z',
+      user_id: RUTH,
+      visibility: 'everyone',
+      to: [],
+      kind: 'game',
+      command_type: 'use_stairs',
+      revision: 40,
+      session_id: 'ses_one',
+      events: [
+        {
+          code: 'exploration.location.entered',
+          visibility: 'player',
+          event_type: 'location_entered',
+          location_kind: 'level',
+          location_id: 'priory',
+          display_name: "The priory on Corvane's Holm",
+          area_name: '',
+          level_number: 2,
+          dungeon_id: null,
+          via: 'stairs_down',
+        } as unknown as GameEntry['events'][number],
+      ],
+      messages: [''],
+      names: { members: {}, groups: {}, monsters: {}, items: {}, levels: { 'priory:2': 'The Crypts' } },
+    };
+    const wide = renderWithTable(<FeedPanel />, { preferences: { dockTab: 'feed' } });
+    act(() => {
+      wide.store.getState().receive({ type: 'feed', entry: arrived });
+    });
+    const live = () => document.querySelector('[aria-live="polite"][aria-atomic="true"]');
+    expect(live()?.textContent).toBe('');
+    wide.unmount();
+
+    narrowWindow();
+    const narrow = renderWithTable(<FeedPanel />, { preferences: { dockTab: 'feed' } });
+    act(() => {
+      narrow.store.getState().receive({ type: 'feed', entry: arrived });
+    });
+    expect(live()?.textContent).toBe("The party descends to the Crypts in the priory on Corvane's Holm.");
   });
 });

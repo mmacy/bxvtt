@@ -1,4 +1,4 @@
-import type { SystemEntry } from '@bxvtt/shared/protocol';
+import type { GameEntry, SystemEntry } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
 import { announcementFor } from './announce';
@@ -21,7 +21,71 @@ const options = {
   lens: false,
   selfId: 'usr_samsamsamsamsamsamsam',
   nameOf: () => 'Ruth',
+  mapShown: true,
 };
+
+function entered(kind: string, extra: Record<string, unknown> = {}) {
+  return {
+    event_type: 'location_entered',
+    code: 'exploration.location.entered',
+    visibility: 'player',
+    location_kind: kind,
+    location_id: kind === 'area' ? 'gatehouse_stair' : 'priory',
+    display_name: kind === 'town' ? 'Hollin Ferry' : "The priory on Corvane's Holm",
+    area_name: kind === 'area' ? 'Gatehouse stair' : '',
+    level_number: kind === 'town' ? null : 1,
+    dungeon_id: kind === 'area' ? 'priory' : null,
+    ...extra,
+  };
+}
+
+function moved(events: Array<Record<string, unknown>>): GameEntry {
+  return {
+    seq: 2,
+    created_at: '2026-11-21T20:05:00Z',
+    user_id: 'usr_ruthruthruthruthruthr',
+    visibility: 'everyone',
+    to: [],
+    kind: 'game',
+    command_type: 'enter_dungeon',
+    revision: 2,
+    session_id: 'ses_one',
+    events: events as GameEntry['events'],
+    messages: events.map(() => ''),
+    names: { members: {}, groups: {}, monsters: {}, items: {}, levels: { 'priory:1': 'The Undercroft' } },
+  };
+}
+
+describe('announcing arrivals', () => {
+  const entry = moved([entered('dungeon'), entered('area')]);
+
+  it('leaves an arrival in the dungeon to the scene panel while the map is on screen (10.3)', () => {
+    expect(announcementFor(entry, options)).toBeNull();
+  });
+
+  it('reads the arrival when the map is not on screen', () => {
+    expect(announcementFor(entry, { ...options, mapShown: false })).toBe(
+      "The party enters the Undercroft in the priory on Corvane's Holm. The party enters the gatehouse stair.",
+    );
+  });
+
+  it('reads the rest of the entry when it leaves the arrival to the scene panel', () => {
+    const journal = {
+      event_type: 'journal_entry_added',
+      code: 'session.journal.entry_added',
+      visibility: 'player',
+      rounds: 0,
+      text: 'A bell tolls once.',
+    };
+    expect(announcementFor(moved([entered('dungeon'), journal]), options)).toBe(
+      'Journal entry: A bell tolls once.',
+    );
+  });
+
+  it('reads the party’s arrival in town, which has no scene panel', () => {
+    expect(announcementFor(moved([entered('town')]), options)).toBe('The party arrives in Hollin Ferry.');
+  });
+});
 
 describe('announcing the start divider', () => {
   it('reads the title, then the line, as a reader sees them (F-01, F-02)', () => {

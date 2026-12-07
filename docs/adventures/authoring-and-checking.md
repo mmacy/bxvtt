@@ -183,7 +183,7 @@ Three fields hold text for the players about a place:
 
 Players read each description when the party first reaches the place. The scene panel opens by itself and shows the dungeon's description, then the level's, above the text of any room the party landed in. Each description sits under its place's name, except a level's description shown alone while the party is outside every room, because the panel's title already names the level there. The descriptions stay on the panel until the party enters another room, goes to another level, or leaves the dungeon. Outside every room, the scene panel's title is the level's name, or **Level** and its number when the level has none.
 
-The player view contains each one once the party has entered the dungeon or reached the level, and never before. The journal's opening lists each dungeon the party has entered with its description, and under it each level the party has reached, with the level's name and description. A room's `description` shows in the scene panel while the party is in the room. Write a level's description so that it's true wherever the party arrives on the level, by any stair, trapdoor, or chute. Keep each passage to about four sentences, and describe what the characters sense. Don't tell the players what their characters do or feel, and leave whatever only the referee should know to `referee_notes`.
+The player view contains each one once the party has entered the dungeon or reached the level, and never before. The feed shows a dungeon's and a level's description under the line for the party's first arrival there, and the adventure's `description` under the line that starts the game. The journal's opening lists each dungeon the party has entered with its description, and under it each level the party has reached, with the level's name and description. A room's `description` shows in the scene panel while the party is in the room, and in the feed when a player expands the line for entering the room. Write a level's description so that it's true wherever the party arrives on the level, by any stair, trapdoor, or chute. Keep each passage to about four sentences, and describe what the characters sense. Don't tell the players what their characters do or feel, and leave whatever only the referee should know to `referee_notes`.
 
 ## Day, night, and open sky
 
@@ -306,14 +306,14 @@ Each part of an adventure document has a reader: the players, only the referee, 
 
 | Part | Who reads it | When |
 | --- | --- | --- |
-| `name`, `description` | Players | The Journal shows the description from the start of the game. The referee also reads both in the lobby's adventure picker. A player's adventure list holds the name, and only while the game plays this adventure. |
+| `name`, `description` | Players | The Journal shows the description from the start of the game, and the feed shows it under the line that starts the game. The referee also reads both in the lobby's adventure picker. A player's adventure list holds the name, and only while the game plays this adventure. |
 | `hooks` | Referee only | The lobby's adventure picker and the Now tab while the party is in town. Players read a hook only when the referee adds it to the journal with **Add to journal**, in the words the referee confirms. |
 | `start_hour`, `dawn_hour`, `dusk_hour` | Referee only | Players read the hour and whether it's day from their view, so they learn the day's length by watching the clock. They never receive the three fields. |
 | `town.name`, `description`, `services` | Players | From the start of the game, on the town screen and in the Journal. |
 | `dungeons[].name` | Players | In the town's list of destinations from the start of the game, in the feed when the party enters the dungeon, and in the level switcher once the party has mapped a level in the dungeon. |
-| `dungeons[].description` | Players | The scene panel on the party's first arrival at the dungeon, and the journal's opening, once the party has entered the dungeon. |
-| Level `name` | Players | The feed's lines for entering the dungeon and changing level, the detail of a room's feed line, the map's level selector, the scene panel's title outside every room, and the journal's opening, once the party has reached the level. On the party's first arrival in a room or together with the dungeon's description, it also heads the level's description in the scene panel. A level with no name reads as **Level** and its number. |
-| Level `description` | Players | The scene panel on the party's first arrival at the level, and the journal's opening, once the party has reached the level. |
+| `dungeons[].description` | Players | The scene panel on the party's first arrival at the dungeon, the feed under the line for that arrival, and the journal's opening, once the party has entered the dungeon. |
+| Level `name` | Players | The feed's lines for entering the dungeon and changing level, the detail of a room's feed line, the map's level selector, the scene panel's title outside every room, and the journal's opening, once the party has reached the level. On the party's first arrival in a room or together with the dungeon's description, it also heads the level's description in the scene panel, and together with the dungeon's description it heads the level's description in the feed. A level with no name reads as **Level** and its number. |
+| Level `description` | Players | The scene panel on the party's first arrival at the level, the feed under the line for that arrival, and the journal's opening, once the party has reached the level. |
 | `referee_sections`, `roster` | Referee only | In the adventure module, from the adventure document, which the server sends to referees alone. |
 | `referee_notes` on the town | Referee only | The Now tab while the party is in town, and the adventure module. |
 | `referee_notes` on a level | Referee only | The level's block on the Now tab while the party is on the level, on the Key tab, and in the adventure module. |
@@ -327,7 +327,7 @@ Each part of an adventure document has a reader: the players, only the referee, 
 
 | Part | Who reads it | When |
 | --- | --- | --- |
-| Area `name`, `description` | Players | After the party enters the area. The referee reads every area in the Key tab at any time. |
+| Area `name`, `description` | Players | After the party enters the area. A player reads the description in the scene panel and by expanding the area's line in the feed. The referee reads every area in the Key tab at any time. |
 | Feature `description` | Players | Once the party has entered the feature's area, and again after the party empties a cache. The area details on Now and Key show it on a parchment slip with no visible label. |
 | Area `referee_notes` | Referee only | The area details on Now and Key show them under "Referee notes", after the area's description. The player view never contains them. |
 | Feature `referee_notes` | Referee only | The area details on Now and Key show them under "Referee notes". The player view never contains them. |

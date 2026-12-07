@@ -189,6 +189,8 @@ export async function layoutProblems(page: Page): Promise<string[]> {
       const html = element as HTMLElement;
       const rect = html.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) continue;
+      // The kit's `visually-hidden` class clips the element to a 1 px box on purpose, for screen readers alone.
+      if (rect.width <= 1 && rect.height <= 1) continue;
       if (rect.right > window.innerWidth + 1) problems.push(`${describe(element)} runs past the right edge`);
       const style = getComputedStyle(html);
       const clips = style.overflow === 'hidden' || style.overflowX === 'hidden';

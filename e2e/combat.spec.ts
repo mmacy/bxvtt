@@ -613,8 +613,11 @@ test.describe('battle', () => {
     const feed = await openFeed(sam.page);
     await expect(feed).toContainText(/Mazpar casts magic missile/i);
     await expect(feed.getByText(/magic missile/i).first()).toBeVisible();
-    await expect(feed).toContainText(/Gashnak One-Ear/);
-    await expect(feed).not.toContainText(/the Gashnak|Gashnak One-Ears|hobgoblin/i);
+    // The lines name him by his label. The adventure's texts on the start divider, on arrival sheets, and in a
+    // room's detail are the author's words, so they don't count.
+    const lines = await feedLineTexts(feed);
+    expect(lines.some((line) => /Gashnak One-Ear/.test(line))).toBe(true);
+    expect(lines.filter((line) => /the Gashnak|Gashnak One-Ears|hobgoblin/i.test(line))).toEqual([]);
   });
 
   test('the board names a refused declaration before the round resolves, and the round waits for it', async ({
@@ -856,6 +859,20 @@ const LONG_NAMES = [
  * Brings a party with long names to round 1 of the guardroom battle, with three of them closing in, so the round's
  * move beat has three long lines. The round starts paused on its first beat.
  */
+/**
+ * The text of each line in the feed's game rows, without the adventure's texts that a line can carry: an arrival
+ * sheet, and a room's or a path's detail while it is closed.
+ */
+async function feedLineTexts(feed: Locator): Promise<string[]> {
+  return feed.locator('article li').evaluateAll((items) =>
+    items.map((item) => {
+      const copy = item.cloneNode(true) as HTMLElement;
+      for (const extra of copy.querySelectorAll('[role="group"], [hidden]')) extra.remove();
+      return (copy.textContent ?? '').trim();
+    }),
+  );
+}
+
 async function longNameBattle(crew: Crew, viewport: { width: number; height: number }) {
   const ruth = await crew.person('Ruth');
   const sam = await crew.person('Sam', { viewport, playbackSpeed: 'normal', startPaused: true });

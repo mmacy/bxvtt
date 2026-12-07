@@ -39,4 +39,12 @@ describe('finding the start divider', () => {
     expect(found([entry], 'started the game')).toHaveLength(1);
     expect(found([entry], 'Toll')).toHaveLength(0);
   });
+
+  it("keeps the divider when the find matches the adventure's description under it (F-03)", () => {
+    const entry = started({
+      adventure_name: 'The Drowned Bell',
+      adventure_description: 'On still nights...',
+    });
+    expect(found([entry], 'still nights')).toHaveLength(1);
+  });
 });

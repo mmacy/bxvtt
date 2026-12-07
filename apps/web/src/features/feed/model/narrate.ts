@@ -4,6 +4,7 @@
  * movement folded into one expandable line.
  */
 import { memberTest, redactForPlayers, type GameEntry } from '@bxvtt/shared/protocol';
+import type { RoomRef } from './arrival';
 import {
   describeGameEntry,
   extendContextWithEntryNames,
@@ -20,10 +21,20 @@ export type LineWeight = 'minor' | 'normal' | 'major' | 'milestone' | 'critical'
 
 const WEIGHT_ORDER: Record<LineWeight, number> = { minor: 0, normal: 1, major: 2, milestone: 3, critical: 4 };
 
+/** Where a `location_entered` line took the party, from its event. */
+export interface LinePlace {
+  /** `area`, `level`, `dungeon`, or `town`. */
+  kind: string;
+  /** The room, on an area line whose event names its dungeon and level. */
+  room: RoomRef | null;
+}
+
 /** One line of a game entry. */
 export interface NarratedLine extends EventLine {
   key: string;
   weight: LineWeight;
+  /** Where the line's `location_entered` event took the party. Other lines have none. */
+  place?: LinePlace;
 }
 
 /** A line, or several lines of battle movement folded into one. */
@@ -127,11 +138,11 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
   // The text layer narrates the whole entry with the names the server recorded and the member who acted. The
   // same names tell a party member from a monster when a line is weighed.
   const ctx = extendContextWithEntryNames(base, entry.names);
-  const described = describeGameEntry(
-    readerEntry(entry, options.lens, ctx),
-    base,
-    options.lens ? {} : { only: 'player' },
-  );
+  const reader = readerEntry(entry, options.lens, ctx);
+  const described = describeGameEntry(reader, base, options.lens ? {} : { only: 'player' });
+  // The text layer writes one line for each place entered among the events it describes, in their order, so the
+  // places come from the same events: a referee's event a player doesn't read would shift every later place.
+  const places = linePlaces(visibleEvents(reader, options.lens));
   let headline: string | null = null;
   const lines: NarratedLine[] = [];
   described.forEach((line, index) => {
@@ -143,7 +154,13 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
     // The cell of a step or a door is for a referee with the lens on.
     const { refereeDetail, ...rest } = line;
     const shown = options.lens && refereeDetail !== undefined ? { ...rest, refereeDetail } : rest;
-    lines.push({ ...shown, key: `${entry.seq}-${index}`, weight: lineWeight(line, ctx) });
+    const place = line.eventType === 'location_entered' ? places.shift() : undefined;
+    lines.push({
+      ...shown,
+      key: `${entry.seq}-${index}`,
+      weight: lineWeight(line, ctx),
+      ...(place === undefined ? {} : { place }),
+    });
   });
 
   const items: NarrationItem[] = [];
@@ -178,6 +195,21 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
     refereeOnly: lines.length > 0 && lines.every((line) => line.visibility === 'referee'),
     text: [headline ?? '', ...lines.map((line) => line.text)].join(' '),
   };
+}
+
+/** The place of each `location_entered` event, in order. */
+function linePlaces(events: GameEntry['events']): LinePlace[] {
+  const places: LinePlace[] = [];
+  for (const raw of events) {
+    if (raw.event_type !== 'location_entered') continue;
+    const level = raw.level_number;
+    const room =
+      raw.location_kind === 'area' && raw.dungeon_id && level !== null && level !== undefined
+        ? { dungeonId: raw.dungeon_id, level, areaId: raw.location_id }
+        : null;
+    places.push({ kind: raw.location_kind, room });
+  }
+  return places;
 }
 
 function movementSummary(run: readonly NarratedLine[]): string {
