@@ -104,11 +104,29 @@ class FakeResizeObserver {
   }
 }
 
+/** The animation frames that the strip asked for and the test hasn't run yet. */
+let frames: (FrameRequestCallback | null)[] = [];
+
+/** Runs the animation frames that are due, as the browser does before it lays out and paints the next frame. */
+function nextFrame(): void {
+  const due = frames;
+  frames = [];
+  act(() => {
+    for (const callback of due) callback?.(0);
+  });
+}
+
 /** Fires every observer once, as the browser does after the strip's box or its lines change size. */
-function resized(): void {
+function reported(): void {
   act(() => {
     for (const observer of [...FakeResizeObserver.all]) observer.fire();
   });
+}
+
+/** Reports a change of size, then runs the frame in which the strip answers it. */
+function resized(): void {
+  reported();
+  nextFrame();
 }
 
 /**
@@ -120,7 +138,12 @@ beforeEach(() => {
   box = 4 * LINE;
   boxWidth = 400;
   FakeResizeObserver.all = [];
+  frames = [];
   vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+    frames[id - 1] = null;
+  });
   const isBox = (element: Element) => element.querySelector(':scope > [role="status"]') !== null;
   Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
     configurable: true,
@@ -251,6 +274,18 @@ describe('a beat too long for the strip (#94)', () => {
     resized();
     expect(within(live).getByText('And 3 more.')).toHaveAttribute('aria-hidden', 'true');
     expect(within(live).getByText('Three.')).toHaveClass('visually-hidden');
+  });
+
+  it('folds in the frame after the observer reports, never inside its callback', () => {
+    // A change that the page makes inside a ResizeObserver callback can make the browser report an undelivered
+    // resize notification.
+    renderWatched(playingBeat(beatOf(long)));
+    const live = screen.getByRole('status');
+    box = 6 * LINE;
+    reported();
+    expect(within(live).getByText('And 3 more.')).toHaveAttribute('aria-hidden', 'true');
+    nextFrame();
+    expect(within(live).getByText('And 2 more.')).not.toHaveAttribute('aria-hidden');
   });
 
   it('unfolds when the strip grows, and folds again when it shrinks', () => {

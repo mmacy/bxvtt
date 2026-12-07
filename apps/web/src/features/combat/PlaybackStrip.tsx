@@ -313,16 +313,31 @@ function useFold(
   useLayoutEffect(() => {
     const lines = content.current;
     if (!box || !lines || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => {
+    let frame = 0;
+    // The sizes that the last fold left, so a report of the fold's own change starts nothing.
+    let settled = '';
+    const sizes = () => `${box.clientWidth}x${box.clientHeight} ${lines.offsetWidth}x${lines.offsetHeight}`;
+    const refold = () => {
+      frame = 0;
+      if (sizes() === settled) return;
       // Synchronously, so the browser never paints the full beat between the reset and the fold.
       flushSync(() => {
         setShown(natural);
         setPass((n) => n + 1);
       });
+      settled = sizes();
+    };
+    // Folding inside the observer's callback changes the lines' height there, and the browser reports "ResizeObserver
+    // loop completed with undelivered notifications". The next frame's callbacks run before it lays out and paints.
+    const observer = new ResizeObserver(() => {
+      if (frame === 0) frame = requestAnimationFrame(refold);
     });
     observer.observe(box);
     observer.observe(lines);
-    return () => observer.disconnect();
+    return () => {
+      if (frame !== 0) cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, [box, natural]);
   return { shown, content };
 }

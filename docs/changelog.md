@@ -55,6 +55,8 @@ Every other change is additive. The `@bxvtt/shared/bxapi` types for `bxapi` 0.13
 
 ### Fixed
 
+- **Gold badges read in the daylight theme (`@bxvtt/web`):** The gold text on a **Treasure** or **Still here** badge was `#8a6a12` on `#f4e9c6`, a contrast of 4.17:1. The daylight gold is now `#826411`, which reads at 4.58:1. The token test now checks every soft badge tone in both themes. It also reads the daylight rules, where it had read the dark theme's rules for the daylight checks.
+- **The playback strip no longer raises ResizeObserver errors (`@bxvtt/web`):** When the strip folded a beat's lines, it changed their height inside the browser's resize callback, and Chromium logged "ResizeObserver loop completed with undelivered notifications" about 100 times during the smoke test. The strip now folds in the next animation frame, before the browser paints it.
 - **The server's compression follows the q-values in `Accept-Encoding` (`@bxvtt/server`):** The server picked brotli whenever a request accepted it, so `Accept-Encoding: gzip;q=1, br;q=0.1` got brotli. It now picks the coding with the higher q-value, and brotli on a tie.
 - **Every built-in adventure stays in the list (`@bxvtt/server`):** The server read one page of 200 adventures from `bxapi` and kept the built-ins, so a `bxapi` with more than 200 built-in adventures lost the rest. It now reads further pages until the built-ins end.
 - **Journal entries keep their blank lines (`@bxvtt/web`):** The journal and the feed's handouts ran an entry's paragraphs and line breaks together, so a tally written on two lines read as one. Each blank line now starts a paragraph, and a single line break stays.

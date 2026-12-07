@@ -27,7 +27,7 @@ function declarations(selector: string): Map<string, string> {
 const palette = declarations(':root {');
 const scopes = {
   candlelight: declarations(":root,\n[data-theme='candlelight']"),
-  daylight: declarations("[data-theme='daylight']"),
+  daylight: declarations("\n[data-theme='daylight'] {"),
   paper: declarations("[data-surface='paper']"),
 } as const;
 
@@ -65,6 +65,19 @@ function over(color: Rgb, under: Rgb, opacity: number): Rgb {
 
 const chipTones = ['harm', 'boon', 'magic', 'neutral'] as const;
 
+/** The text and background roles of each soft `Badge` tone, as `Badge.module.css` assigns them. */
+const softBadgeTones = {
+  neutral: ['--color-text-muted', '--color-surface-3'],
+  accent: ['--color-accent-text', '--color-accent-subtle'],
+  success: ['--color-success', '--color-success-subtle'],
+  warning: ['--color-warning', '--color-warning-subtle'],
+  danger: ['--color-danger', '--color-danger-subtle'],
+  info: ['--color-info', '--color-info-subtle'],
+  magic: ['--color-magic', '--color-magic-subtle'],
+  gold: ['--color-gold', '--color-gold-subtle'],
+  referee: ['--color-referee', '--color-danger-subtle'],
+} as const;
+
 describe('token contrast', () => {
   for (const [scopeName, scope] of Object.entries(scopes)) {
     describe(scopeName, () => {
@@ -75,6 +88,14 @@ describe('token contrast', () => {
         expect(contrast(text, bg)).toBeGreaterThanOrEqual(4.5);
         expect(contrast(over(text, surface, 0.7), over(bg, surface, 0.7))).toBeGreaterThanOrEqual(4.5);
       });
+
+      // Paper's subtle backgrounds are translucent, so only the two opaque themes are checked here.
+      it.skipIf(scopeName === 'paper').each(Object.entries(softBadgeTones))(
+        'the %s soft badge reads at 4.5:1',
+        (_tone, [text, bg]) => {
+          expect(contrast(color(scope, text), color(scope, bg))).toBeGreaterThanOrEqual(4.5);
+        },
+      );
 
       it.each(['--color-text', '--color-text-muted', '--color-text-subtle'])(
         '%s reads at 4.5:1 on surface 1',
