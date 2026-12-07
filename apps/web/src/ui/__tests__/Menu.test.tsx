@@ -81,3 +81,74 @@ describe('DropdownMenu radio entries', () => {
     expect(await screen.findByRole('menuitem', { name: 'Goblin 4, fallen' })).toBeInTheDocument();
   });
 });
+
+describe('DropdownMenu checkbox entries with secondary text and marks', () => {
+  const daylight = { icon: 'sun' as const, label: 'Daylight' };
+  const unvisited = { icon: 'eye-off' as const, label: 'Unvisited' };
+
+  it('names an item by its label, its secondary text, and each mark, each after a comma and a space', async () => {
+    const user = userEvent.setup();
+    render(
+      <DropdownMenu
+        trigger={<Button>Levels</Button>}
+        items={[
+          { type: 'label', label: 'The Old Saltworks' },
+          {
+            type: 'checkbox',
+            label: 'Catacombs (party)',
+            secondary: 'Level 2',
+            checked: true,
+            onCheckedChange: () => {},
+            after: daylight,
+          },
+          {
+            type: 'checkbox',
+            label: 'Catacombs',
+            secondary: 'Level 3',
+            checked: false,
+            onCheckedChange: () => {},
+            after: [daylight, unvisited],
+          },
+          { type: 'checkbox', label: 'Level 1', checked: false, onCheckedChange: () => {} },
+        ]}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Levels' }));
+    // A string name matches the whole accessible name, so a missing comma or space fails.
+    for (const name of [
+      'Catacombs (party), Level 2, Daylight',
+      'Catacombs, Level 3, Daylight, Unvisited',
+      'Level 1',
+    ]) {
+      expect(await screen.findByRole('menuitemcheckbox', { name })).toBeInTheDocument();
+    }
+    expect(screen.getByText('Level 3')).toBeInTheDocument();
+    expect(screen.getAllByRole('img', { name: 'Unvisited' })).toHaveLength(1);
+  });
+
+  it('keeps the secondary text and the marks on an item that can’t be changed', async () => {
+    const user = userEvent.setup();
+    render(
+      <DropdownMenu
+        trigger={<Button>Levels</Button>}
+        items={[
+          {
+            type: 'checkbox',
+            label: 'Catacombs',
+            secondary: 'Level 3',
+            checked: false,
+            onCheckedChange: () => {},
+            after: unvisited,
+            disabled: true,
+            disabledReason: 'The party is in a fight.',
+          },
+        ]}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Levels' }));
+    const item = await screen.findByRole('menuitemcheckbox', { name: 'Catacombs, Level 3, Unvisited' });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText('Level 3')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Unvisited' })).toBeInTheDocument();
+  });
+});

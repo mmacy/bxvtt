@@ -51,7 +51,7 @@ export type { DialogProps, ConfirmDialogProps, DrawerProps, InitialFocus } from 
 export { Popover, Tooltip, TooltipProvider } from './components/Popover';
 export type { PopoverProps, TooltipProps } from './components/Popover';
 export { DropdownMenu, ContextMenu } from './components/Menu';
-export type { DropdownMenuProps, ContextMenuProps, MenuEntry } from './components/Menu';
+export type { DropdownMenuProps, ContextMenuProps, MenuEntry, MenuMark } from './components/Menu';
 export { toast } from './components/toastStore';
 export type { ToastOptions, ToastTone, ToastAction } from './components/toastStore';
 export { Toaster, ToastProvider } from './components/Toast';

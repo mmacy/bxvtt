@@ -74,6 +74,27 @@
   white-space: nowrap;
 }
 
+/* A checkbox item's muted text after its label, such as a level's number. It never truncates. */
+.secondary {
+  flex: none;
+  margin-inline-start: var(--space-3);
+  color: var(--color-text-subtle);
+  font-size: var(--text-sm);
+}
+
+/* An icon after an item's label that states something about the choice. */
+.mark {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-text-subtle);
+}
+
+/* On the highlight, subtle text loses contrast, so it takes the muted colour. */
+.item[data-highlighted] .secondary,
+.item[data-highlighted] .mark {
+  color: var(--color-text-muted);
+}
+
 .shortcut {
   margin-inline-start: var(--space-4);
 }

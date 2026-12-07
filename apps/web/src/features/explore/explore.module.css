@@ -53,15 +53,29 @@
 }
 
 .levelName {
+  overflow: hidden;
+  min-inline-size: 0;
   padding: 0 var(--space-2);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* The level chip and the icon for how the level is lit. */
+/*
+ * The level chip and the icon for how the level is lit. The level's label is the part of the toolbar that gives
+ * way: the chip shrinks, its label ends in an ellipsis, and every other control keeps its size.
+ */
 .levelChip {
   display: inline-flex;
+  flex: 0 1 auto;
   align-items: center;
+  min-inline-size: 0;
+}
+
+.levelButton {
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 .levelLight {
@@ -75,6 +89,7 @@
 .offLevel {
   display: inline-flex;
   align-items: center;
+  max-inline-size: 100%;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   border: var(--border-hair) solid var(--color-border-strong);
@@ -96,6 +111,8 @@
 
 .toolbarGroup {
   display: flex;
+  max-inline-size: 100%;
+  min-inline-size: 0;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-1);
@@ -107,6 +124,21 @@
   backdrop-filter: blur(6px);
   flex-wrap: nowrap;
   white-space: nowrap;
+}
+
+/* Only the level chip shrinks. */
+.toolbarGroup > :not(.levelChip) {
+  flex: none;
+}
+
+/* The banner's sentence wraps inside the stage, so "Show party" stays beside it. */
+.offLevelText {
+  min-inline-size: 0;
+  white-space: normal;
+}
+
+.offLevel > :is(svg, button) {
+  flex: none;
 }
 
 .groupDivider {

@@ -32,6 +32,8 @@ import {
   itemTypeLabel,
   joinList,
   languageLabel,
+  levelInSentence,
+  levelLabel,
   ordinal,
   pluralize,
   saveLabel,
@@ -264,5 +266,35 @@ describe('a rolled room key with a level prefix (strings W-24)', () => {
     expect(areaPlace('1-4')).toBe('room 1-4');
     expect(areaNameInSentence('2-11b')).toBe('room 2-11b');
     expect(areaPlace('12.')).toBe('12');
+  });
+});
+
+describe('level names (content part 2)', () => {
+  it('labels a named level as written and an unnamed one by its number', () => {
+    expect(levelLabel('The Pan Halls', 2)).toBe('The Pan Halls');
+    expect(levelLabel('Catacombs', 3)).toBe('Catacombs');
+    expect(levelLabel('', 1)).toBe('Level 1');
+    expect(levelLabel('   ', 4)).toBe('Level 4');
+    expect(levelLabel(undefined, 2)).toBe('Level 2');
+  });
+
+  it('lowers only a leading "The" inside a sentence, and adds no article', () => {
+    expect(levelInSentence('The Pan Halls', 2)).toBe('the Pan Halls');
+    expect(levelInSentence('Catacombs', 3)).toBe('Catacombs');
+    expect(levelInSentence('Upper Deck', 2)).toBe('Upper Deck');
+    expect(levelInSentence('', 1)).toBe('level 1');
+    expect(levelInSentence(null, 2)).toBe('level 2');
+  });
+
+  it('lowers only a whole leading word "The", and trims the name', () => {
+    expect(levelInSentence('the Pan Halls', 2)).toBe('the Pan Halls');
+    expect(levelInSentence('Theatre of Bones', 2)).toBe('Theatre of Bones');
+    expect(levelInSentence('THE VAULT', 4)).toBe('the VAULT');
+    expect(levelInSentence('  The Pan Halls  ', 2)).toBe('the Pan Halls');
+    expect(levelInSentence(' \t ', 5)).toBe('level 5');
+    expect(levelLabel('Theatre of Bones', 2)).toBe('Theatre of Bones');
+    expect(levelLabel('THE VAULT', 4)).toBe('THE VAULT');
+    expect(levelLabel('  The Pan Halls  ', 2)).toBe('The Pan Halls');
+    expect(levelLabel(' \t ', 5)).toBe('Level 5');
   });
 });

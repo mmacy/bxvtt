@@ -1,6 +1,6 @@
 /**
  * Hooks the exploration components share: the action context, the session lore, the lore tracker, and the
- * names of the adventure's dungeons.
+ * names of the adventure's dungeons and levels.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -13,10 +13,12 @@ import {
   useTableId,
   useTableStore,
   useTableStoreApi,
+  useRefereeLens,
   useTextContext,
 } from '@/app';
 import type { ActionContext } from './actions';
-import { adventureDungeons, type LevelOption } from './levels';
+import { adventureDungeons } from './levels';
+import { playerLevelNames, refereeLevelNames, type LevelNames } from './levelNames';
 import { learnFromFeed, observeLocation, useLorePart, useLoreStore, type Lore } from './lore';
 import { useExploreSend } from './useExploreSend';
 
@@ -150,17 +152,18 @@ export function useDungeonNames(): Record<string, string> {
 }
 
 /**
- * The name of a level for the switcher: `Level 2`, or with the dungeon's name when the adventure has more than
- * one dungeon.
+ * The names the map's level labels read. A referee with the lens on reads every level of the adventure document. A
+ * player, and a referee with the lens off, read the player view, so a level the party hasn't reached has no name.
  */
-export function levelLabel(
-  option: LevelOption,
-  levels: readonly LevelOption[],
-  names: Record<string, string>,
-): string {
-  const dungeons = new Set(levels.map((level) => level.dungeonId));
-  const name = names[option.dungeonId];
-  return dungeons.size > 1 && name ? `${name}, level ${option.levelNumber}` : `Level ${option.levelNumber}`;
+export function useLevelNames(): LevelNames {
+  const lens = useRefereeLens();
+  const document = useAdventureDocument().data;
+  const view = usePlayerView();
+  const listed = useDungeonNames();
+  return useMemo(() => {
+    if (lens && document !== null) return refereeLevelNames(document);
+    return playerLevelNames(view ?? { explored: [], dungeons: [] }, listed);
+  }, [lens, document, view, listed]);
 }
 
 /** Whether the party can go back to town from where it stands, as the player view states it. */

@@ -3,7 +3,7 @@
  * camera buttons, the compass, the scale note, and the minimap.
  */
 import { directionLabel } from '@bxvtt/shared/text';
-import type { RefObject } from 'react';
+import { useLayoutEffect, useState, type RefObject } from 'react';
 import type { LevelLight, MapThemeName } from '@/app';
 import { Minimap, type Direction, type DungeonMapHandle, type LevelMap } from '@/map';
 import {
@@ -15,10 +15,11 @@ import {
   SegmentedControl,
   Tooltip,
   cx,
-  type IconName,
+  type MenuMark,
   type MenuEntry,
 } from '@/ui';
 import type { LevelOption } from './levels';
+import { qualifiedLevelLabel, switcherEntries, type LevelNames } from './levelNames';
 import styles from './explore.module.css';
 
 const THEME_OPTIONS = [
@@ -31,27 +32,18 @@ function isTheme(value: string): value is MapThemeName {
   return value === 'blueprint' || value === 'torchlit' || value === 'parchment';
 }
 
-/** The icon a level's chip shows for its light, with its name. */
-export interface LevelLightMark {
-  icon: IconName;
-  label: string;
-}
-
 /**
  * The icon for how a level is lit: the sun or the moon on an open-sky level, by the view's `daytime`, and the sun on a
  * daylight level. A dark level, and an open-sky level on a view with no `daytime`, get none.
  */
-export function levelLightMark(
-  light: LevelLight,
-  daytime: boolean | null | undefined,
-): LevelLightMark | null {
+export function levelLightMark(light: LevelLight, daytime: boolean | null | undefined): MenuMark | null {
   if (light === 'daylight') return { icon: 'sun', label: 'Daylight' };
   if (light !== 'open_sky' || daytime === null || daytime === undefined) return null;
   return daytime ? { icon: 'sun', label: 'Open sky, day' } : { icon: 'moon', label: 'Open sky, night' };
 }
 
 /** A level's light icon beside its chip, named by its tooltip. */
-export function LevelLightIcon({ mark }: { mark: LevelLightMark | null }) {
+export function LevelLightIcon({ mark }: { mark: MenuMark | null }) {
   if (mark === null) return null;
   return (
     <Tooltip content={mark.label} describe={false}>
@@ -62,39 +54,97 @@ export function LevelLightIcon({ mark }: { mark: LevelLightMark | null }) {
   );
 }
 
+/** Whether an element's text is cut off at its width, so CSS shows an ellipsis. */
+export function isTextCut(element: HTMLElement | null): boolean {
+  return element !== null && element.scrollWidth > element.clientWidth + 1;
+}
+
+/** The label of a kit `Button`. */
+function buttonLabel(button: HTMLElement): HTMLElement | null {
+  return button.querySelector<HTMLElement>('[data-button-label]');
+}
+
+/** The element itself. */
+function itself(element: HTMLElement): HTMLElement {
+  return element;
+}
+
+/**
+ * Whether a label is cut off, measured from the element and kept current as the element resizes and as the label
+ * changes.
+ *
+ * @param text - The label, so a new label is measured again.
+ * @param find - The element whose text to measure, from the element `ref` is on.
+ */
+function useTextCut(
+  text: string,
+  find: (element: HTMLElement) => HTMLElement | null,
+): { ref: (element: HTMLElement | null) => void; cut: boolean } {
+  const [element, setElement] = useState<HTMLElement | null>(null);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    if (element === null) return;
+    const measure = () => setCut(isTextCut(find(element)));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [element, text, find]);
+  return { ref: setElement, cut };
+}
+
+/**
+ * The level's label when the viewer can see one level, with its light. The label gives way first when the toolbar
+ * runs out of room, and while it is cut off, hovering it shows the whole label.
+ */
+export function LevelChip({ label, light }: { label: string; light: MenuMark | null }) {
+  const { ref, cut } = useTextCut(label, itself);
+  const [open, setOpen] = useState(false);
+  return (
+    <span className={styles.levelChip}>
+      <Tooltip content={label} describe={false} open={open && cut} onOpenChange={setOpen}>
+        <span ref={ref} className={styles.levelName}>
+          {label}
+        </span>
+      </Tooltip>
+      <LevelLightIcon mark={light} />
+    </span>
+  );
+}
+
 export interface LevelSwitcherProps {
   levels: readonly LevelOption[];
   viewedKey: string | null;
-  /** The name of a level for the switcher, such as "Level 2" or "The priory, level 2". */
-  levelName: (option: LevelOption) => string;
+  /** The names the labels read. */
+  names: LevelNames;
   /** The icon for how a level is lit, or `null` for none. */
-  lightMark?: (option: LevelOption) => LevelLightMark | null;
+  lightMark?: (option: LevelOption) => MenuMark | null;
+  /** Whether a level is one the party hasn't reached and the menu marks it so. Only a referee's lens sets it. */
+  unvisited?: (option: LevelOption) => boolean;
   onSelect: (option: LevelOption) => void;
 }
 
-/** Picks the level the map shows, from every level the viewer may see. */
+/**
+ * Picks the level the map shows, from every level the viewer may see. The button names the level shown, and the
+ * menu groups the levels by dungeon. The button's label gives way first when the toolbar runs out of room.
+ */
 export function LevelSwitcher({
   levels,
   viewedKey,
-  levelName,
+  names,
   lightMark = () => null,
+  unvisited = () => false,
   onSelect,
 }: LevelSwitcherProps) {
   const current = levels.find((level) => level.key === viewedKey) ?? levels[0];
+  const label = current ? qualifiedLevelLabel(names, current) : '';
+  const { ref, cut } = useTextCut(label, buttonLabel);
   if (!current) return null;
-  const items: MenuEntry[] = [
-    { type: 'label', label: 'Dungeon level' },
-    ...levels.map((level): MenuEntry => {
-      const mark = lightMark(level);
-      return {
-        type: 'checkbox',
-        label: level.partyHere ? `${levelName(level)} (party)` : levelName(level),
-        checked: level.key === current.key,
-        onCheckedChange: () => onSelect(level),
-        ...(mark ? { after: mark } : {}),
-      };
-    }),
-  ];
+  const items = switcherEntries(levels, names, { viewedKey: current.key, lightMark, unvisited, onSelect });
   return (
     <span className={styles.levelChip}>
       <DropdownMenu
@@ -102,13 +152,16 @@ export function LevelSwitcher({
         items={items}
         trigger={
           <Button
+            ref={ref}
             size="sm"
             variant="ghost"
             icon="stairs"
             iconEnd="chevron-down"
-            tooltip="Choose which dungeon level the map shows"
+            className={styles.levelButton}
+            // While the label is cut off, the tooltip shows all of it.
+            tooltip={cut ? label : 'Choose which level the map shows'}
           >
-            {levelName(current)}
+            {label}
           </Button>
         }
       />
