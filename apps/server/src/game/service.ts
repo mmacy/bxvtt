@@ -205,12 +205,12 @@ export class GameService {
   }
 
   /**
-   * Refuses game work while bxapi's engine is older than `MIN_ENGINE_VERSION`, with `bxapi_outdated`, so no
-   * command, declaration, or game state goes through. The server reads the version at startup and whenever it
-   * checks its health. Until a check succeeds, this asks bxapi once, so a command doesn't cost a call of its own
-   * after that.
+   * Refuses game work while bxapi is older than `MIN_BXAPI_VERSION` or its engine is older than
+   * `MIN_ENGINE_VERSION`, with `bxapi_outdated`, so no command, declaration, or game state goes through. The server
+   * reads the versions at startup and whenever it checks its health. Until a check succeeds, this asks bxapi once, so
+   * a command doesn't cost a call of its own after that.
    *
-   * @throws ApiError `bxapi_outdated` (503) when the engine is too old.
+   * @throws ApiError `bxapi_outdated` (503) when bxapi or its engine is too old.
    */
   async requireEngine(): Promise<void> {
     if (!this.ctx.engine.checked) await checkHealth(this.ctx);

@@ -76,6 +76,8 @@ export function exploredLevel(
   fields: Partial<ExploredLevelView> & Pick<ExploredLevelView, 'dungeon_id' | 'level_number'>,
 ): ExploredLevelView {
   return {
+    name: '',
+    description: '',
     cells: [],
     edges: {},
     areas: [],

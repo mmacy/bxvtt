@@ -12,12 +12,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+This release needs `bxapi` 0.13.0 or later, which runs `osrlib` 2.22.0. Release 0.11.0 needed `bxapi` 0.11.0 on `osrlib` 2.21.0. It was built and tested against `bxapi` 0.13.0 (tag `v0.13.0`, commit `bf511aa`). Update and restart `bxapi` before you start this version. With an older `bxapi` or engine, the server logs an error at startup, refuses every game request, ability roll, and WebSocket snapshot with `503 bxapi_outdated`, and `GET /api/health` reports `bxapi.outdated`. `bxapi` 0.12.0 runs `osrlib` 2.22.0 too, so the server now also checks the `api_version` that `GET /v1/meta` returns. A save made on `bxapi` 0.11.0 restores on 0.13.0. `SCHEMA_VERSION` doesn't change.
+
+Changes that can break a client:
+
+- The server's minimum versions are `bxapi` 0.13.0 and `osrlib` 2.22.0. A client that runs against `bxapi` 0.12.0 or earlier, or a `bxapi` built on `osrlib` 2.21.0 or earlier, gets `503 bxapi_outdated` for every game request, where 0.11.0 played on `bxapi` 0.11.0 and `osrlib` 2.21.0.
+
+Every other change is additive. The `@bxvtt/shared/bxapi` types for `bxapi` 0.13.0 add the schemas `RefereeSection` and `RosterEntry` and remove none. They add the operations `GET /v1/rules/encounter-table` and `GET /v1/adventures/{adventure_id}/parsed`, `errors` and `error_count` on a refused adventure (`InvalidAdventure`), the adventure text fields (`referee_notes` on the town, a dungeon, a level, and an area, `referee_sections`, `roster`, a dungeon's `description`, and a level's `name` and `description`), and `dice` and `roll_max` on a wandering monster table. Each new field has a default, so the generated type lists it as present, and TypeScript code that builds one of these objects by hand, such as a test fixture of an `ExploredLevelView` or a `LevelSpec`, must set it. Nothing on screen changes.
+
 ### Added
 
 - **Delete buttons for tables and characters (`@bxvtt/web`):** The home page shows a delete button on each table you referee, and a new **Your characters** list with a delete button on each character. The lobby shows a delete button on each card under **Your other characters**. Before this change, a referee could delete a table only from the table menu, and a player could delete a character only from the character sheet. The **Delete table?** and **Delete {name}?** confirmations have new descriptions.
 
 ### Changed
 
+- **`bxapi` 0.13.0 on `osrlib` 2.22.0 (`@bxvtt/server`, `@bxvtt/shared/bxapi`):** The server's minimum engine version is 2.22.0, and its minimum `bxapi` version is 0.13.0. When both are too old, the health check and the startup log state the engine's message. The startup log entries about `bxapi` have a new `api` field with its version. The generated types and `data/codes.json` come from `bxapi` 0.13.0, `.bxapi-version` names `v0.13.0`, and CI checks out that tag.
 - **The back-stab optional rule is called Strict back-stab (`@bxvtt/web`):** The switch was labeled **Back-stab from hiding**, which read as if turning it off stopped thieves from back-stabbing from hiding. Its description now reads "Back-stabbing from hiding requires both hide in shadows and move silently to succeed, rather than just one."
 - **The Big monsters optional rule is called Monsters bypassing immunity (`@bxvtt/web`):** The old label and description didn't say that the rule is about one monster attacking another. Its description now reads "Monsters with at least 5 hit dice or immunity to mundane weapons can harm other immune monsters."
 - **Inventory section names on the character sheet (`@bxvtt/web`):** **Load** is now **Encumbrance**, **Worn and wielded** is now **Equipped**, **Pack** is now **Gear**, and **Purse** is now **Treasure**. The give, take, and drop dialog uses **Equipped** too, and an empty **Gear** section reads "No gear."

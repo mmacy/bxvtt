@@ -10,11 +10,18 @@ async function main(): Promise<void> {
   const health = await checkHealth(ctx);
   if (ctx.engine.tooOld) {
     app.log.error(
-      { bxapi: config.bxapiUrl, engine: ctx.engine.version },
-      health.bxapi.error ?? 'bxapi runs an osrlib that is too old',
+      { bxapi: config.bxapiUrl, api: ctx.engine.apiVersion, engine: ctx.engine.version },
+      health.bxapi.error ?? 'bxapi or its osrlib is too old',
     );
   } else if (health.bxapi.reachable) {
-    app.log.info({ bxapi: config.bxapiUrl, engine: health.bxapi.meta?.engine_version }, 'bxapi is reachable');
+    app.log.info(
+      {
+        bxapi: config.bxapiUrl,
+        api: health.bxapi.meta?.api_version,
+        engine: health.bxapi.meta?.engine_version,
+      },
+      'bxapi is reachable',
+    );
   } else {
     app.log.warn({ bxapi: config.bxapiUrl }, health.bxapi.error ?? 'bxapi is unreachable');
   }
