@@ -7,6 +7,8 @@
  */
 import {
   DEFAULT_ZOOM_LIMITS,
+  NO_INSET,
+  centerWithInset,
   clampZoom,
   easeInOutCubic,
   fitBounds,
@@ -19,6 +21,7 @@ import {
   zoomTo,
   type Camera,
   type Velocity,
+  type ViewInset,
   type Viewport,
   type ZoomLimits,
 } from '../camera';
@@ -136,6 +139,11 @@ export interface RendererOptions {
   strokeWidth: number;
   rulerMetric: RulerMetric;
   followParty: boolean;
+  /**
+   * The strips of the map that other things cover, such as a panel over the top. Following the party and centring on
+   * it put the party in the middle of what is left, so it stays in view.
+   */
+  viewInset: ViewInset;
   arrowKeys: 'pan' | 'move';
   reducedMotion: boolean;
   /**
@@ -185,6 +193,10 @@ export interface RendererStats {
   tilesCached: number;
 }
 
+function sameInset(a: ViewInset, b: ViewInset): boolean {
+  return a.top === b.top && a.bottom === b.bottom;
+}
+
 /** Hover changes, for the tooltip the component draws in HTML. */
 export type HoverListener = (target: MapTarget | null, screen: Point | null) => void;
 export type CameraListener = (camera: Camera, viewport: Viewport) => void;
@@ -200,6 +212,7 @@ const DEFAULT_OPTIONS: RendererOptions = {
   strokeWidth: 0.09,
   rulerMetric: 'grid',
   followParty: false,
+  viewInset: NO_INSET,
   arrowKeys: 'pan',
   reducedMotion: false,
   daylit: false,
@@ -327,6 +340,7 @@ export class MapRenderer {
     }
     if (next.strokes) this.erased.clear();
     if (next.followParty === true && !prev.followParty) this.tween = null;
+    if (next.viewInset && !sameInset(next.viewInset, prev.viewInset)) this.insetChanged();
     if (next.tool && next.tool !== prev.tool) {
       this.liveStroke = null;
       if (this.measureAnchor) this.cancelMeasure();
@@ -475,7 +489,7 @@ export class MapRenderer {
   centerOnParty(animate = true): void {
     const pose = this.partyPose(performance.now());
     if (!pose) return;
-    this.setCamera({ ...this.camera, x: pose.x, y: pose.y }, animate);
+    this.setCamera({ ...this.camera, ...this.partyTarget(pose) }, animate);
   }
 
   onCamera(listener: CameraListener): () => void {
@@ -710,9 +724,10 @@ export class MapRenderer {
     if (this.opts.followParty && !this.gestures.dragging && !this.tween) {
       const pose = this.partyPose(now);
       if (pose) {
+        const target = this.partyTarget(pose);
         const k = 1 - Math.exp(-dt / 120);
-        const dx = pose.x - this.camera.x;
-        const dy = pose.y - this.camera.y;
+        const dx = target.x - this.camera.x;
+        const dy = target.y - this.camera.y;
         if (Math.abs(dx) > 0.002 || Math.abs(dy) > 0.002) {
           this.camera = { ...this.camera, x: this.camera.x + dx * k, y: this.camera.y + dy * k };
           moving = true;
@@ -729,6 +744,24 @@ export class MapRenderer {
 
   private partyPose(now: number): PartyPose | null {
     return this.motion.sample(now);
+  }
+
+  /** Where the camera looks to put the party in the middle of the part of the map the inset leaves free. */
+  private partyTarget(pose: Point): Point {
+    return centerWithInset(pose, this.camera.zoom, this.viewport, this.opts.viewInset);
+  }
+
+  /**
+   * The covered strips changed. A followed party glides to its new place in the free part of the map, and with
+   * reduced motion it jumps there.
+   */
+  private insetChanged(): void {
+    if (!this.opts.followParty || !this.opts.reducedMotion || this.gestures.dragging) return;
+    const pose = this.partyPose(performance.now());
+    if (!pose) return;
+    this.tween = null;
+    this.camera = { ...this.camera, ...this.partyTarget(pose) };
+    this.notifyCamera();
   }
 
   /** The device-pixel origin of the world, snapped so tiles at the exact scale land on whole pixels. */

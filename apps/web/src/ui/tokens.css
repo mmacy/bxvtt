@@ -158,6 +158,8 @@
   --dock-min: 300px;
   --dock-default: 380px;
   --dock-max: 640px;
+  /* The scene panel's width on a stage wide enough for it. */
+  --scene-width: 380px;
   --measure-prose: 68ch;
   /* The widest an author's text in Prose gets: 60 to 75 characters a line in either face. It's in em, so a 14 px
      and a 16 px text get the same count. */

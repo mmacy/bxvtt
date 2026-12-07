@@ -5,7 +5,16 @@ import {
   extendContextWithEntryNames,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import {
   arrivalPlaces,
   cachesNotEmptied,
@@ -20,6 +29,7 @@ import {
   useGameEntryAt,
   useHere,
   useLegalCommand,
+  useMapBus,
   usePlayerTextContext,
   usePlayerView,
   useRefereeLens,
@@ -60,11 +70,12 @@ import {
   treasureEntries,
   type ActionContext,
 } from './actions';
-import { useMapFeedback } from './feedback';
+import { useMapFeedback, type SceneRect } from './feedback';
 import { useActionContext, useDungeonNames, useSessionDoors } from './hooks';
 import { playerLevelNames, qualifiedLevelLabel } from './levelNames';
 import { doorLoreKey } from './levels';
 import { levelKey } from '@/map';
+import { isStageCompact, sameStage, sceneMaxHeight, windowStage, type StageSize } from './sceneSize';
 import styles from './explore.module.css';
 
 /**
@@ -144,18 +155,6 @@ function locationLines(entry: GameEntry, ctx: TextContext): { arrival: string[];
   }
   return { arrival, room };
 }
-
-/**
- * Today's tallest normal panel, in px, which `.scene` in `explore.module.css` states as `min(62vh, 560px)`. The
- * panel offers "Show more" when its content is taller than this.
- */
-function normalMaxHeight(compactStageHeight: number | null): number {
-  if (compactStageHeight !== null) return compactStageHeight * 0.5;
-  return Math.min(window.innerHeight * 0.62, 560);
-}
-
-/** A stage narrower than this is compact, where the open panel stops at half the stage (`06-ui-players.md` 3). */
-const COMPACT_STAGE_PX = 800;
 
 /** Which edges of the panel's scrolling text have more text past them, for the fade. */
 type MoreEdge = 'none' | 'start' | 'end' | 'both';
@@ -468,10 +467,23 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
   const [overflow, setOverflow] = useState(false);
   const [footerScrolls, setFooterScrolls] = useState(false);
   const [more, setMore] = useState<MoreEdge>('none');
-  const [stageHeight, setStageHeight] = useState<number | null>(null);
-  const [compactStage, setCompactStage] = useState(false);
+  const [stageSize, setStageSize] = useState<StageSize | null>(null);
+  const [pickOpened, setPickOpened] = useState(false);
+  const [rect, setRect] = useState<Omit<SceneRect, 'tall'> | null>(null);
   const pendingEntry = useGameEntryAt(pending?.revision ?? null);
   const summaryOpen = useCombatStage((s) => s.aftermath !== null);
+  const picking = useMapBus((s) => s.pick !== null);
+  // The size of the map's stage sets the panel's width and height. Until it is measured, the window stands in.
+  const stageNow = stageSize ?? windowStage();
+  // The panel's height follows the stage with a transition, but the first measurement replaces the window's size
+  // with the stage's, and that correction isn't something to animate. The transition starts a frame later.
+  const [settled, setSettled] = useState(false);
+  const measured = stageSize !== null;
+  useEffect(() => {
+    if (!measured) return;
+    const frame = requestAnimationFrame(() => setSettled(true));
+    return () => cancelAnimationFrame(frame);
+  }, [measured]);
   const sectionRef = useRef<HTMLElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -592,6 +604,12 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
   if (!nextOpen && settleAt !== null) setSettleAt(null);
   // Folding ends the tall state, and Expand opens the panel at its normal height.
   if (!nextOpen && tall) setTall(false);
+  // On a compact stage the panel folds while the reader picks a square or a target, so the prompt and the map are
+  // clear. The reader's own fold and the tall state stay as they were, and the panel returns to them when the pick
+  // ends. Expand during the pick brings the panel back for that pick (lead ruling 98 keeps only the reader folding).
+  const pickFolds = picking && isStageCompact(stageNow.width);
+  if (!pickFolds && pickOpened) setPickOpened(false);
+  const expanded = nextOpen && (!pickFolds || pickOpened);
 
   useEffect(() => {
     if (!fresh) return;
@@ -607,9 +625,10 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
     }, 0);
     return () => clearTimeout(timer);
   }, [onStage, deferred]);
-  // A press on the map folds it: the reader has turned to the map. Off the stage, the map belongs to the fight.
+  // A press on the map folds it: the reader has turned to the map. Off the stage, the map belongs to the fight. A
+  // press that picks a square while the pick has folded the panel leaves the reader's own choice alone.
   useEffect(() => {
-    if (!onStage) return;
+    if (!onStage || pickFolds) return;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (target instanceof HTMLCanvasElement && target.getAttribute('aria-roledescription') === 'map')
@@ -617,7 +636,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
-  }, [onStage]);
+  }, [onStage, pickFolds]);
   // `I` opens the panel and moves focus to its title, so a screen reader starts reading at the place.
   const openAndFocus = () => {
     setOpen(true);
@@ -647,11 +666,31 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
     if (section === null) return;
     const measure = () => {
       const stage = section.offsetParent instanceof HTMLElement ? section.offsetParent.offsetParent : null;
-      const stageHeight = stage instanceof HTMLElement && stage.clientHeight > 0 ? stage.clientHeight : null;
-      const compact =
-        stage instanceof HTMLElement && stage.clientWidth > 0 && stage.clientWidth < COMPACT_STAGE_PX;
-      setStageHeight(stageHeight);
-      setCompactStage(compact);
+      const measured =
+        stage instanceof HTMLElement && stage.clientWidth > 0 && stage.clientHeight > 0
+          ? { width: stage.clientWidth, height: stage.clientHeight }
+          : null;
+      setStageSize((now) => (sameStage(now, measured) ? now : measured));
+      // Where the panel lies on the stage, for the camera and for the controls under a tall panel.
+      if (stage instanceof HTMLElement && measured !== null) {
+        const at = section.getBoundingClientRect();
+        const from = stage.getBoundingClientRect();
+        const next = {
+          x: Math.round(at.left - from.left),
+          y: Math.round(at.top - from.top),
+          width: Math.round(at.width),
+          height: Math.round(at.height),
+        };
+        setRect((now) =>
+          now !== null &&
+          now.x === next.x &&
+          now.y === next.y &&
+          now.width === next.width &&
+          now.height === next.height
+            ? now
+            : next,
+        );
+      } else setRect(null);
       const body = bodyRef.current;
       const header = headerRef.current;
       const footer = footerRef.current;
@@ -661,10 +700,11 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
         (header?.offsetHeight ?? 0) +
         (body?.scrollHeight ?? 0) +
         (footer?.offsetHeight ?? 0);
-      const over = body !== null && content > normalMaxHeight(compact ? stageHeight : null) + 1;
+      const over = body !== null && content > sceneMaxHeight(measured ?? windowStage()) + 1;
       setFooterScrolls(footer !== null && footer.scrollHeight > footer.clientHeight + 1);
       setOverflow(over);
-      if (!over) setTall(false);
+      // A panel that a pick has folded measures nothing, so it keeps the tall state it will return to.
+      if (!over && expanded) setTall(false);
       setMore(body === null ? 'none' : moreEdge(body));
     };
     measure();
@@ -689,15 +729,15 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
       window.removeEventListener('resize', later);
       observer?.disconnect();
     };
-  }, [open, place, hasBody, onStage]);
+  }, [expanded, place, hasBody, onStage]);
   // A new place's text starts at its top.
   useLayoutEffect(() => {
     bodyRef.current?.scrollTo?.({ top: 0 });
   }, [place]);
 
-  // The map puts the party's note under the party while the panel is open, because the panel covers the map above
-  // it.
-  const setSceneOpen = useMapFeedback((s) => s.setSceneOpen);
+  // While the panel is open, the map keeps the party clear of it, puts the party's note under the party, and
+  // takes the controls under a tall panel out of the tab order. It needs to know where the panel is.
+  const setSceneRect = useMapFeedback((s) => s.setSceneRect);
   const caches = here?.caches ?? [];
   const passageCount = here?.transitions.filter((transition) => transition.kind === 'passage').length ?? 0;
   const rows =
@@ -710,12 +750,18 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
     (here?.features.length ?? 0);
   // Nothing to read and nothing in the list leaves the header alone, with nothing to fold (S-08).
   const foldable = hasBody || rows > 0;
-  const shown = onStage && open && foldable && here !== null && view !== null && ctx !== null;
+  const shown = onStage && expanded && foldable && here !== null && view !== null && ctx !== null;
   useEffect(() => {
-    setSceneOpen(shown);
-    return () => setSceneOpen(false);
-  }, [shown, setSceneOpen]);
-  const toggle = () => setOpen((value) => !value);
+    // A panel that is open but can't be measured reports no extent, which covers nothing.
+    setSceneRect(shown ? { ...(rect ?? { x: 0, y: 0, width: 0, height: 0 }), tall } : null);
+  }, [shown, rect, tall, setSceneRect]);
+  useEffect(() => () => setSceneRect(null), [setSceneRect]);
+  const toggle = () => {
+    if (pickFolds && !expanded) {
+      setOpen(true);
+      setPickOpened(true);
+    } else setOpen(!expanded);
+  };
 
   if (!onStage || here === null || view === null || ctx === null) return null;
   const key = levelKey(here.dungeonId, here.levelNumber);
@@ -790,8 +836,15 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
       className={cx(styles.scene, fresh && styles.sceneFresh)}
       aria-label="Scene panel"
       data-tall={tall ? 'true' : undefined}
-      data-compact={compactStage && stageHeight !== null ? 'true' : undefined}
-      style={stageHeight === null ? undefined : { ['--scene-stage-height' as string]: `${stageHeight}px` }}
+      data-settled={settled ? 'true' : undefined}
+      data-compact={isStageCompact(stageNow.width) ? 'true' : undefined}
+      style={
+        {
+          '--scene-stage-width': `${stageNow.width}px`,
+          '--scene-stage-height': `${stageNow.height}px`,
+          '--scene-max-height': `${sceneMaxHeight(stageNow)}px`,
+        } as CSSProperties
+      }
     >
       <SceneShortcut run={openAndFocus} />
       <header ref={headerRef} className={cx(styles.sceneHeader, !foldable && styles.sceneHeaderAlone)}>
@@ -806,7 +859,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
             </Badge>
           )}
         </div>
-        {!open && quick.length > 0 && (
+        {!expanded && quick.length > 0 && (
           <DropdownMenu
             align="end"
             items={quick}
@@ -829,15 +882,15 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
             }
           />
         )}
-        {!open && quick.length === 0 && count > 0 && (
+        {!expanded && quick.length === 0 && count > 0 && (
           <span className={styles.sceneMeta}>{thingsHere(count)}</span>
         )}
         {foldable && (
           <IconButton
-            icon={open ? 'minimize' : 'maximize'}
-            label={open ? 'Collapse' : 'Expand'}
+            icon={expanded ? 'minimize' : 'maximize'}
+            label={expanded ? 'Collapse' : 'Expand'}
             size="sm"
-            aria-expanded={open}
+            aria-expanded={expanded}
             aria-controls={contentId}
             onClick={toggle}
           />
@@ -846,7 +899,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
       <div className={styles.srOnly} aria-live="polite">
         {announcement}
       </div>
-      {open && foldable && (
+      {expanded && foldable && (
         <div id={contentId} className={styles.sceneContent}>
           {hasBody && (
             <div

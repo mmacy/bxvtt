@@ -8,7 +8,7 @@ import {
   type CSSProperties,
   type Ref,
 } from 'react';
-import type { Camera, Viewport, ZoomLimits } from './camera';
+import { NO_INSET, type Camera, type ViewInset, type Viewport, type ZoomLimits } from './camera';
 import { measurementText } from './cursor';
 import { describeTarget, type TargetDescription } from './describe';
 import type { Direction, Point } from './geometry';
@@ -50,6 +50,11 @@ export interface DungeonMapProps {
   rulerMetric?: RulerMetric;
   /** Keeps the camera on the party. The map turns it off when the user pans, and reports that through `onFollowPartyChange`. */
   followParty?: boolean;
+  /**
+   * The strips of the map that something else covers, such as a panel over its top. Following the party and the
+   * centre-on-party command put the party in the middle of the part that is left. Defaults to none.
+   */
+  viewInset?: ViewInset;
   /** What the arrow keys do: pan the camera (default), or call `onMoveKey`. With `'move'`, Shift and the arrows pan. */
   arrowKeys?: 'pan' | 'move';
   /**
@@ -371,6 +376,7 @@ export function DungeonMap(props: DungeonMapProps) {
     strokeWidth = 0.09,
     rulerMetric = 'grid',
     followParty = false,
+    viewInset = NO_INSET,
     arrowKeys = 'pan',
     letterKeys = false,
     reducedMotion,
@@ -386,6 +392,8 @@ export function DungeonMap(props: DungeonMapProps) {
     initialView = 'fit',
   } = props;
   const reduced = reducedMotion ?? prefersReducedMotion();
+  const insetTop = viewInset.top;
+  const insetBottom = viewInset.bottom;
 
   useLayoutEffect(() => {
     rendererRef.current?.setOptions({
@@ -395,6 +403,7 @@ export function DungeonMap(props: DungeonMapProps) {
       strokeWidth,
       rulerMetric,
       followParty,
+      viewInset: { top: insetTop, bottom: insetBottom },
       arrowKeys,
       letterKeys,
       reducedMotion: reduced,
@@ -415,6 +424,8 @@ export function DungeonMap(props: DungeonMapProps) {
     strokeWidth,
     rulerMetric,
     followParty,
+    insetTop,
+    insetBottom,
     arrowKeys,
     letterKeys,
     reduced,

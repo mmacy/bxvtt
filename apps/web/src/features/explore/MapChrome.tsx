@@ -3,7 +3,7 @@
  * camera buttons, the compass, the scale note, and the minimap.
  */
 import { directionLabel } from '@bxvtt/shared/text';
-import { useLayoutEffect, useState, type RefObject } from 'react';
+import { useLayoutEffect, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import type { LevelLight, MapThemeName } from '@/app';
 import { Minimap, type Direction, type DungeonMapHandle, type LevelMap } from '@/map';
 import {
@@ -199,6 +199,12 @@ export interface CameraControlsProps {
   partyShown: boolean;
   /** Why the party buttons are unavailable while the party is off the level shown. */
   partyReason: string;
+  /** The controls' element, which the map measures to take them out of reach under a tall scene panel. */
+  ref?: Ref<HTMLDivElement>;
+  /** Takes the controls out of the tab order and the accessibility tree, while a tall panel covers them. */
+  inert?: boolean;
+  /** What follows the buttons after a divider, such as the compact map's "More map options". */
+  children?: ReactNode;
 }
 
 /** Zoom, fit, center on the party, and follow. */
@@ -208,9 +214,12 @@ export function CameraControls({
   onFollowChange,
   partyShown,
   partyReason,
+  ref,
+  inert,
+  children,
 }: CameraControlsProps) {
   return (
-    <div className={styles.cameraControls} role="group" aria-label="Map view">
+    <div ref={ref} inert={inert} className={styles.cameraControls} role="group" aria-label="Map view">
       <IconButton
         icon="zoom-in"
         label="Zoom in"
@@ -261,7 +270,49 @@ export function CameraControls({
         disabledReason={partyReason}
         onClick={() => onFollowChange(!follow)}
       />
+      {children !== undefined && (
+        <>
+          <span className={styles.controlDivider} aria-hidden="true" />
+          {children}
+        </>
+      )}
     </div>
+  );
+}
+
+export interface MoreMapOptionsProps {
+  theme: MapThemeName;
+  onThemeChange: (theme: MapThemeName) => void;
+  /** Opens the pins list, which the map draws above its controls. */
+  onOpenPins: () => void;
+  /** The button, so the pins list can return focus to it. */
+  ref?: Ref<HTMLButtonElement>;
+}
+
+/**
+ * The compact map's menu of what the wide map keeps in its toolbar: the map's style and the pins list.
+ */
+export function MoreMapOptions({ theme, onThemeChange, onOpenPins, ref }: MoreMapOptionsProps) {
+  const items: MenuEntry[] = [
+    { type: 'label', label: 'Map style' },
+    ...THEME_OPTIONS.map((option) => ({
+      type: 'radio' as const,
+      label: option.label,
+      checked: option.value === theme,
+      onSelect: () => {
+        if (isTheme(option.value)) onThemeChange(option.value);
+      },
+    })),
+    { type: 'separator' },
+    { label: 'Pins', icon: 'flag', onSelect: onOpenPins },
+  ];
+  return (
+    <DropdownMenu
+      side="left"
+      align="end"
+      items={items}
+      trigger={<IconButton ref={ref} icon="more" label="More map options" size="sm" tooltipSide="left" />}
+    />
   );
 }
 

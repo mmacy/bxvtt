@@ -151,10 +151,10 @@ describe('MapStage', () => {
       </>,
       { snapshot },
     );
-    expect(useMapFeedback.getState().sceneOpen).toBe(true);
+    expect(useMapFeedback.getState().sceneRect).not.toBeNull();
     act(() => useMapFeedback.getState().say('The party can’t move because Tinks carries too much.'));
     expect(screen.getAllByText(/carries too much/)[0]?.className).toMatch(/messageBelow/);
-    act(() => useMapFeedback.getState().setSceneOpen(false));
+    act(() => useMapFeedback.getState().setSceneRect(null));
     expect(screen.getAllByText(/carries too much/)[0]?.className).not.toMatch(/messageBelow/);
   });
 
@@ -175,11 +175,12 @@ describe('MapStage', () => {
     const { snapshot } = exploring();
     const { user } = renderWithTable(<MapStage />, { snapshot });
     expect(screen.getByRole('group', { name: 'Map view' })).toBeInTheDocument();
-    // A narrow screen, as jsdom reports, starts with the minimap folded, and the choice sticks.
-    await user.click(screen.getByRole('button', { name: 'Show minimap' }));
+    // A stage with no width to measure is wide, so the minimap starts open, and the user's choice sticks.
     expect(screen.getByText('1 square is 10 feet')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Collapse minimap' }));
     expect(screen.getByRole('button', { name: 'Show minimap' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show minimap' }));
+    expect(screen.getByRole('button', { name: 'Collapse minimap' })).toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: 'Parchment map' }));
     expect(screen.getByRole('radio', { name: 'Parchment map' })).toHaveAttribute('aria-checked', 'true');
   });
@@ -345,11 +346,11 @@ describe('ScenePanel', () => {
   it('tells the map whether the card is open, and stops when it goes', async () => {
     const { snapshot } = exploring();
     const { user, unmount } = renderWithTable(<ScenePanel />, { snapshot });
-    expect(useMapFeedback.getState().sceneOpen).toBe(true);
+    expect(useMapFeedback.getState().sceneRect).not.toBeNull();
     await user.click(screen.getByRole('button', { name: 'Collapse' }));
-    expect(useMapFeedback.getState().sceneOpen).toBe(false);
+    expect(useMapFeedback.getState().sceneRect).toBeNull();
     unmount();
-    expect(useMapFeedback.getState().sceneOpen).toBe(false);
+    expect(useMapFeedback.getState().sceneRect).toBeNull();
   });
 
   it('names a square outside every room by its level, with no sentence about it', () => {
@@ -1466,6 +1467,78 @@ describe('ScenePanel opening and folding', () => {
     } finally {
       tall.mockRestore();
     }
+  });
+
+  it('reports where it is, and whether it is tall, for the map to keep the party clear and the controls reachable', async () => {
+    const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(2000);
+    try {
+      const { snapshot } = exploring();
+      const { user, unmount } = renderWithTable(<ScenePanel />, { snapshot });
+      expect(useMapFeedback.getState().sceneRect?.tall).toBe(false);
+      await user.click(screen.getByRole('button', { name: 'Show more' }));
+      expect(useMapFeedback.getState().sceneRect?.tall).toBe(true);
+      await user.click(screen.getByRole('button', { name: 'Show less' }));
+      expect(useMapFeedback.getState().sceneRect?.tall).toBe(false);
+      await user.click(screen.getByRole('button', { name: 'Collapse' }));
+      expect(useMapFeedback.getState().sceneRect).toBeNull();
+      unmount();
+    } finally {
+      tall.mockRestore();
+    }
+  });
+
+  it('sets its size from the stage: a width and a cap that one function in sceneSize.ts works out', () => {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    try {
+      window.innerWidth = 338;
+      window.innerHeight = 747;
+      const { snapshot } = exploring();
+      renderWithTable(<ScenePanel />, { snapshot });
+      const panel = scene();
+      expect(panel).toHaveAttribute('data-compact', 'true');
+      expect(panel.style.getPropertyValue('--scene-stage-width')).toBe('338px');
+      expect(panel.style.getPropertyValue('--scene-max-height')).toBe('373.5px');
+    } finally {
+      window.innerWidth = width;
+      window.innerHeight = height;
+    }
+  });
+
+  it('folds for a pick on a compact stage and returns as the reader left it, tall included', async () => {
+    const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(2000);
+    const width = window.innerWidth;
+    try {
+      window.innerWidth = 338;
+      const { snapshot } = exploring();
+      const { user } = renderWithTable(<ScenePanel />, { snapshot });
+      await user.click(screen.getByRole('button', { name: 'Show more' }));
+      expect(scene()).toHaveAttribute('data-tall', 'true');
+      let pick: Promise<unknown> = Promise.resolve();
+      act(() => {
+        pick = useMapBus.getState().requestPick({ kind: 'cell', prompt: 'Pick a square' });
+      });
+      expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
+      expect(scene()).toHaveAttribute('data-tall', 'true');
+      act(() => useMapBus.getState().cancelPick());
+      await pick;
+      expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Show less' })).toBeInTheDocument();
+      expect(scene()).toHaveAttribute('data-tall', 'true');
+    } finally {
+      window.innerWidth = width;
+      tall.mockRestore();
+    }
+  });
+
+  it('keeps its place for a pick on a wide stage', () => {
+    const { snapshot } = exploring();
+    renderWithTable(<ScenePanel />, { snapshot });
+    act(() => {
+      void useMapBus.getState().requestPick({ kind: 'cell', prompt: 'Pick a square' });
+    });
+    expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    act(() => useMapBus.getState().cancelPick());
   });
 
   it('offers no Show more when the text fits', () => {

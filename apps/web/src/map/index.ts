@@ -60,7 +60,8 @@ export {
   type ParsedEdgeKey,
   type Point,
 } from './geometry';
-export type { Camera, Viewport, ZoomLimits } from './camera';
+export { NO_INSET, insetForPanel, rectsIntersect } from './camera';
+export type { Camera, Rect, ViewInset, Viewport, ZoomLimits } from './camera';
 export type {
   CellTarget,
   EdgeTarget,

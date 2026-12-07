@@ -140,6 +140,11 @@ export const breakpoints = {
   /** Below this width the table dock becomes a drawer. */
   tablet: 1100,
   phone: 640,
+  /**
+   * Below this width the map uses its compact controls. It measures the map's stage, not the window: CSS writes it
+   * as `@container stage (max-width: 800px)`.
+   */
+  stageCompact: 800,
 } as const;
 
 export const layout = {
@@ -149,4 +154,6 @@ export const layout = {
   dockMin: 300,
   dockDefault: 380,
   dockMax: 640,
+  /** The scene panel's width on a stage wide enough for it (`--scene-width`). */
+  sceneWidth: 380,
 } as const;

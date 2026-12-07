@@ -103,6 +103,81 @@ export function visibleWorld(camera: Camera, viewport: Viewport): Bounds {
   return { minX: camera.x - halfW, minY: camera.y - halfH, maxX: camera.x + halfW, maxY: camera.y + halfH };
 }
 
+/** A rectangle in screen space: CSS pixels from the top-left corner of the map element. */
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The strips of the viewport that something else covers, in CSS pixels. A followed party is centred in what is left,
+ * between `top` from the top edge and `bottom` from the bottom edge.
+ */
+export interface ViewInset {
+  top: number;
+  bottom: number;
+}
+
+/** No strip is covered: the party is centred in the whole viewport. */
+export const NO_INSET: ViewInset = { top: 0, bottom: 0 };
+
+/** Whether two rectangles share any area. Rectangles that only touch don't. */
+export function rectsIntersect(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+/** A rectangle grown by `by` pixels on every side. */
+export function growRect(rect: Rect, by: number): Rect {
+  return { x: rect.x - by, y: rect.y - by, width: rect.width + 2 * by, height: rect.height + 2 * by };
+}
+
+/**
+ * The world point the camera looks at so that `point` sits in the middle of the part of the viewport that `inset`
+ * leaves free, or, when a square one `zoom` tall is taller than that part, with its top at the free part's top.
+ * With no inset it is `point` itself.
+ */
+export function centerWithInset(point: Point, zoom: number, viewport: Viewport, inset: ViewInset): Point {
+  const middle = (inset.top + viewport.height - inset.bottom) / 2;
+  // A square taller than the free part can't sit in its middle without reaching under the covered strip above it,
+  // so its top edge goes to the strip's edge, and the extra height runs down under the bottom strip.
+  const freeMiddle = inset.top > 0 ? Math.max(middle, inset.top + zoom / 2) : middle;
+  return { x: point.x, y: point.y - (freeMiddle - viewport.height / 2) / zoom };
+}
+
+/**
+ * The inset that keeps a followed party clear of a panel that floats over the map. A party centred in the viewport
+ * sits at its middle, so the panel covers the party when it reaches the party's square, grown by `gap` on every
+ * side. Then the party goes in the part of the viewport below the panel and `gap` below it, down to `bottom`
+ * pixels from the viewport's lower edge. Otherwise the party stays centred. Deciding from the centred square, not
+ * from the square where the camera is, means the inset can't undo itself once the party has moved clear.
+ *
+ * @param panel - The panel's rectangle, or `null` when none is open.
+ * @param viewport - The map's size.
+ * @param zoom - CSS pixels per cell, which sizes the party's square.
+ * @param gap - Room to keep between the panel and the party's square.
+ * @param bottom - What covers the bottom of the viewport, such as a bar of controls, which the party also keeps
+ *   clear of while an inset applies.
+ */
+export function insetForPanel(
+  panel: Rect | null,
+  viewport: Viewport,
+  zoom: number,
+  gap: number,
+  bottom = 0,
+): ViewInset {
+  if (panel === null) return NO_INSET;
+  const square: Rect = {
+    x: (viewport.width - zoom) / 2,
+    y: (viewport.height - zoom) / 2,
+    width: zoom,
+    height: zoom,
+  };
+  if (!rectsIntersect(square, growRect(panel, gap))) return NO_INSET;
+  return { top: panel.y + panel.height + gap, bottom };
+}
+
 /** A camera that shows `bounds` whole, with `padding` screen pixels on every side. */
 export function fitBounds(
   bounds: Bounds,

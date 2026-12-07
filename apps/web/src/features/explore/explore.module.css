@@ -5,6 +5,8 @@
   inset: 0;
   overflow: hidden;
   isolation: isolate;
+  /* The map's controls measure the stage, not the window: the adventure module's pane and the dock take width from it. */
+  container: stage / size;
 }
 
 .map {
@@ -32,7 +34,12 @@
 
 /* Floating chrome. The surfaces are small and translucent so the map stays the brightest thing on screen. */
 
-.chromeTop {
+/*
+ * The bar of map controls. On a wide stage it is the toolbar at the top right, which keeps clear of the scene panel.
+ * On a compact stage, narrower than 800 px (breakpoints.stageCompact in tokens.ts), the scene panel covers the top,
+ * so the bar moves to the bottom left, clear of the camera controls and the minimap button on the right.
+ */
+.mapBar {
   position: absolute;
   top: var(--space-3);
   right: var(--space-3);
@@ -40,11 +47,22 @@
   display: grid;
   justify-items: end;
   gap: var(--space-2);
-  max-width: calc(100% - 364px);
+  max-width: calc(100% - var(--scene-width) - 3 * var(--space-3));
   pointer-events: none;
 }
 
-.chromeTop > * {
+@container stage (width < 800px) {
+  .mapBar {
+    top: auto;
+    right: auto;
+    bottom: var(--space-3);
+    left: var(--space-3);
+    justify-items: start;
+    max-width: calc(100% - 2 * var(--space-3) - 2 * var(--control-lg) - var(--space-2));
+  }
+}
+
+.mapBar > * {
   pointer-events: auto;
 }
 
@@ -307,6 +325,7 @@
   align-items: center;
   gap: var(--space-1-5);
   width: max-content;
+  max-width: 100%;
   padding: var(--space-1) var(--space-2-5);
   border: var(--border-hair) dashed var(--color-referee);
   border-radius: var(--radius-pill);
@@ -583,8 +602,10 @@
 /* The scene panel ---------------------------------------------------------------------------------------- */
 
 .scene {
-  width: min(340px, calc(100vw - 2 * var(--space-3)));
-  max-height: min(62vh, 560px);
+  /* The panel measures the stage and sets its size in px: --scene-stage-width, --scene-stage-height, and
+     --scene-max-height, which sceneMaxHeight in sceneSize.ts works out (70% of the stage, 50% on a compact one). */
+  width: min(var(--scene-width), calc(var(--scene-stage-width, 100vw) - 2 * var(--space-3)));
+  max-height: var(--scene-max-height, 50vh);
   display: flex;
   flex-direction: column;
   border: var(--border-hair) solid var(--color-border-strong);
@@ -593,19 +614,19 @@
   box-shadow: var(--shadow-3);
   backdrop-filter: blur(8px);
   overflow: hidden;
+  transition: box-shadow var(--duration-slow) var(--ease-standard);
+}
+
+/* The height animates once the panel has measured the stage, not from the window's size to the stage's. */
+.scene[data-settled='true'] {
   transition:
     max-height var(--duration-base) var(--ease-out),
     box-shadow var(--duration-slow) var(--ease-standard);
 }
 
-/* On a compact stage the open panel stops at half the stage, so the party and its notes below stay in view. */
-.scene[data-compact='true'] {
-  max-height: calc(var(--scene-stage-height) * 0.5);
-}
-
 /*
- * "Show more" makes the panel as tall as the map less the standard inset above and below (lead rulings 84 and 88).
- * The panel measures the stage and sets --scene-stage-height in px.
+ * "Show more" makes the panel as tall as the map less the standard inset above and below (lead rulings 84 and 88),
+ * on a wide stage and on a compact one alike.
  */
 .scene[data-tall='true'] {
   max-height: calc(var(--scene-stage-height, 100vh) - 2 * var(--space-3));
@@ -727,6 +748,12 @@
 
 .sceneParchment {
   padding: var(--space-3) var(--space-4);
+}
+
+/* A compact stage is narrower than 800 px (breakpoints.stageCompact in tokens.ts): the paper gives up some margin. */
+.scene[data-compact='true'] .sceneParchment,
+.scene[data-compact='true'] [data-form='card'] {
+  padding: var(--space-3);
 }
 
 /* The arrival sheet settles onto the panel once, when this browser sees the arrival live. */
@@ -921,6 +948,14 @@
   position: relative;
 }
 
+.pinsRoot:has(> .pinsPanel[data-placement='above']) {
+  display: contents;
+}
+
+.pinsRoot:empty {
+  display: none;
+}
+
 .pinsPanel {
   position: absolute;
   top: calc(100% + var(--space-2));
@@ -928,12 +963,36 @@
   z-index: var(--z-raised);
   display: grid;
   gap: var(--space-3);
-  width: min(320px, calc(100vw - 2 * var(--space-6)));
+  width: min(320px, calc(100cqw - 2 * var(--space-3)));
   padding: var(--space-3);
   border: var(--border-hair) solid var(--color-border-strong);
   border-radius: var(--radius-md);
   background: var(--color-surface-2);
   box-shadow: var(--shadow-3);
+}
+
+/*
+ * On a compact stage the list isn't under a button. It rises from just above "More map options", over the camera
+ * controls, and stops below an open scene panel. MapStage sets how far it rises and how much room it has.
+ */
+.pinsPanel[data-placement='above'] {
+  position: absolute;
+  top: auto;
+  right: 0;
+  bottom: var(--pins-bottom, 0);
+  display: flex;
+  flex-direction: column;
+  max-height: var(--pins-room, none);
+  overflow: hidden;
+}
+
+.pinsPanel[data-placement='above'] > * {
+  flex: none;
+}
+
+.pinsPanel[data-placement='above'] > .pinsList {
+  flex: 0 1 auto;
+  min-height: 0;
 }
 
 .pinsTitle {
