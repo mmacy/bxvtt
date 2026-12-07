@@ -37,6 +37,9 @@ function adventureWith(
   return document;
 }
 
+/** A level with no text for the referee: no notes and no guidance. */
+const NO_TEXT: Partial<LevelSpec> = { referee_notes: '', guidance: '' };
+
 /** A level with no name, which the panel calls by its number, such as "Level 1". */
 const UNNAMED: Partial<LevelSpec> = { name: '' };
 
@@ -267,7 +270,8 @@ describe('a level with a chance of 0', () => {
 describe('the Key tab', () => {
   it("shows a level's wandering table whether or not the level has notes", async () => {
     const adventure = structuredClone(bell.payload) as unknown as Adventure;
-    for (const level of adventure.dungeons.flatMap((dungeon) => dungeon.levels)) level.guidance = '';
+    for (const level of adventure.dungeons.flatMap((dungeon) => dungeon.levels))
+      Object.assign(level, NO_TEXT);
     const { user, view } = await renderRefereePanel(adventure, { section: 'Key' });
     const summaries = await view.findAllByText('Wandering monsters', { selector: 'summary' });
     expect(summaries).toHaveLength(3);
@@ -285,7 +289,7 @@ describe('the Key tab', () => {
   });
 
   it('holds the notes and then the line for checks off, under "Level notes"', async () => {
-    const adventure = adventureWith({ enabled: false }, { guidance: 'Water laps at every door.' });
+    const adventure = adventureWith({ enabled: false }, { referee_notes: 'Water laps at every door.' });
     const { user, view } = await renderRefereePanel(adventure, { section: 'Key' });
     const summary = await view.findByText('Level notes', { selector: 'summary' });
     await user.click(summary);
@@ -297,10 +301,33 @@ describe('the Key tab', () => {
     expect(within(block).queryByText(/in 6 every/)).toBeNull();
   });
 
+  it('shows the level’s notes, and its guidance under "Narration notes" only when it has no notes', async () => {
+    const adventure = adventureWith(
+      { enabled: false },
+      { referee_notes: 'Water laps at every door.', guidance: 'Speak of the cold.' },
+    );
+    const second = adventure.dungeons[0]?.levels[1];
+    if (!second) throw new Error('The sample has no second level.');
+    Object.assign(second, { referee_notes: '  ', guidance: 'Speak of the dust.' });
+    const { user, view } = await renderRefereePanel(adventure, { section: 'Key' });
+    const [first, other] = await view.findAllByText(/^Level notes/, { selector: 'summary' });
+    await user.click(first as HTMLElement);
+    const notes = (first as HTMLElement).closest('details') as HTMLElement;
+    expect(within(notes).getByText('Water laps at every door.')).toBeVisible();
+    expect(within(notes).queryByText('Speak of the cold.')).toBeNull();
+    expect(within(notes).queryByText('Narration notes')).toBeNull();
+    await user.click(other as HTMLElement);
+    const narration = within((other as HTMLElement).closest('details') as HTMLElement).getByRole('region', {
+      name: 'Narration notes',
+    });
+    expect(within(narration).getByRole('heading', { level: 4, name: 'Narration notes' })).toBeVisible();
+    expect(within(narration).getByText('Speak of the dust.')).toBeVisible();
+  });
+
   it('shows no block for a level with no notes and checks off', async () => {
-    const adventure = adventureWith({ enabled: false }, { guidance: '' });
+    const adventure = adventureWith({ enabled: false }, NO_TEXT);
     for (const level of adventure.dungeons.flatMap((dungeon) => dungeon.levels)) {
-      level.guidance = '';
+      Object.assign(level, NO_TEXT);
       level.wandering.enabled = false;
     }
     const { view } = await renderRefereePanel(adventure, { section: 'Key' });
@@ -309,10 +336,11 @@ describe('the Key tab', () => {
     expect(view.queryByText('No wandering monsters on this level.')).toBeNull();
   });
 
-  it('does not count a whitespace-only guidance as notes', async () => {
-    const adventure = adventureWith({ enabled: false }, { guidance: ' \n  ' });
+  it('does not count whitespace-only notes and guidance as text', async () => {
+    const blank = { referee_notes: ' \n  ', guidance: ' \n  ' };
+    const adventure = adventureWith({ enabled: false }, blank);
     for (const level of adventure.dungeons.flatMap((dungeon) => dungeon.levels)) {
-      level.guidance = ' \n  ';
+      Object.assign(level, blank);
       level.wandering.enabled = level.number !== 1;
     }
     const { view } = await renderRefereePanel(adventure, { section: 'Key' });
@@ -326,7 +354,7 @@ describe('the Key tab', () => {
   it('prints the table of a level with a chance of 0 and notes', async () => {
     const adventure = adventureWith(
       { chance_in_six: 0, table: table({ rows: [row(1, 'Rats', '1d6')] }) },
-      { guidance: 'Water laps at every door.' },
+      { referee_notes: 'Water laps at every door.' },
     );
     const { user, view } = await renderRefereePanel(adventure, { section: 'Key' });
     const summaries = await view.findAllByText('Level notes and wandering monsters', { selector: 'summary' });
@@ -337,7 +365,7 @@ describe('the Key tab', () => {
   });
 
   it('keeps the link to the standard table when the table fails to load', async () => {
-    const adventure = adventureWith({ table: null }, { guidance: '' });
+    const adventure = adventureWith({ table: null }, NO_TEXT);
     const { user, view } = await renderRefereePanel(adventure, { section: 'Key', standard: null });
     const summaries = await view.findAllByText('Wandering monsters', { selector: 'summary' });
     await user.click(summaries[0] as HTMLElement);
@@ -352,12 +380,13 @@ describe('the Key tab', () => {
 
 describe('a level with no wandering settings', () => {
   it('prints no block on Now and none in the Key', async () => {
-    const adventure = adventureWith({}, { guidance: '' });
+    const adventure = adventureWith({}, NO_TEXT);
     for (const level of adventure.dungeons.flatMap((dungeon) => dungeon.levels)) {
+      Object.assign(level, NO_TEXT);
       delete (level as { wandering?: unknown }).wandering;
     }
     const { view } = await renderRefereePanel(adventure);
-    await view.findByRole('heading', { name: 'Level 1' });
+    await view.findByRole('heading', { name: 'The Undercroft' });
     expect(view.queryByText(/wandering monsters/i)).toBeNull();
     expect(view.queryByText(/Standard table/)).toBeNull();
   });

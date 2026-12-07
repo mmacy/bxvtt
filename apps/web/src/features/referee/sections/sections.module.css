@@ -39,7 +39,6 @@
  * Text the client words has none, so the rule doesn't change it.
  */
 .prose,
-.description,
 .guidance,
 .quote {
   white-space: pre-line;
@@ -50,15 +49,6 @@
   color: var(--color-text);
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
-}
-
-.description {
-  margin: 0;
-  padding-left: var(--space-3);
-  border-left: var(--border-thick) solid var(--color-border-strong);
-  color: var(--color-text-strong);
-  font-size: var(--text-md);
-  line-height: var(--leading-relaxed);
 }
 
 .guidance {
@@ -87,38 +77,6 @@
   padding-left: var(--space-4);
   color: var(--color-text);
   font-size: var(--text-sm);
-}
-
-/* Place header ---------------------------------------------------------------------------------------- */
-
-.placeHead {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-
-.placeIcon {
-  flex: none;
-  margin-top: var(--space-1);
-  color: var(--color-text-muted);
-}
-
-.placeText {
-  flex: 1;
-  min-width: 0;
-}
-
-.placeName {
-  margin: 0;
-  color: var(--color-text-strong);
-  font-family: var(--font-display-plain);
-  font-size: var(--text-xl);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
-}
-
-.placeHead p {
-  margin: var(--space-0-5) 0 0;
 }
 
 /* Rows ------------------------------------------------------------------------------------------------ */
@@ -320,8 +278,62 @@
 /* Level ----------------------------------------------------------------------------------------------- */
 
 .levelBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   padding-top: var(--space-3);
   border-top: var(--border-hair) solid var(--color-border);
+}
+
+/* A level's narration notes, in the notes block under their own label, where the level has no notes. */
+.narration {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* Town ------------------------------------------------------------------------------------------------ */
+
+.hooks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.hookList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Each hook carries the rule the lobby draws beside an adventure's hooks. */
+.hook {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  min-width: 0;
+  padding-left: var(--space-3);
+  border-left: var(--border-thick) solid var(--color-border-strong);
+}
+
+.hook > :first-child {
+  align-self: stretch;
+  min-width: 0;
+}
+
+.hookActions {
+  display: flex;
+  align-items: center;
+}
+
+.journalForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 
 .meter {

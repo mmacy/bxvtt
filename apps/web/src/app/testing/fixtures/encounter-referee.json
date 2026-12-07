@@ -2146,7 +2146,8 @@
         "priory:3:inside_the_bell": "feature:62d25a11f3d5294ab69e46d078637e62e5936c57fa9fa8ee5e0ee125cf672db3",
         "priory:3:priors_hoard": "feature:1540b126c5ba5bb26c4793e78bb314393794ea13d95273625172c8ec551dddf7",
         "priory:3:mercy": "feature:e29b92d340d75064ab9813f41307215e186d751a3fa1a4b38c89dd7b772bad93"
-      }
+      },
+      "hooks_in_journal": []
     }
   },
   "declarations": null,

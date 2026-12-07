@@ -16,16 +16,18 @@ const memories = new WeakMap<TableStore, ClampMemory>();
 
 /**
  * Where the party is, as far as the clamps care: a room it stands in, or the square it stands on outside one, or the
- * town. A step inside one room keeps the place.
+ * town, in one game. A step inside one room keeps the place. A new game, or a restored save, which bxapi runs as a new
+ * session, is a new place, so every text starts clamped again.
  */
 export function clampPlace(state: TableState): string | null {
-  const view = state.game?.view;
-  if (!view) return null;
+  const game = state.game;
+  if (!game) return null;
+  const view = game.view;
   const location = view.location;
-  if (location.kind !== 'dungeon') return 'town';
+  if (location.kind !== 'dungeon') return `${game.session_id}:town`;
   const area = partyHere(view)?.area ?? null;
   const where = area ? `area:${area.id}` : `cell:${location.position?.join(',') ?? ''}`;
-  return `${location.dungeon_id ?? ''}:${location.level_number ?? ''}:${where}`;
+  return `${game.session_id}:${location.dungeon_id ?? ''}:${location.level_number ?? ''}:${where}`;
 }
 
 function memoryOf(store: TableStore): ClampMemory {

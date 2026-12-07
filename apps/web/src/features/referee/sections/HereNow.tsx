@@ -1,15 +1,65 @@
 /**
  * Here and now: the key for where the party stands. The encounter under way comes first, then the area's
- * description and key, the doors on its walls, and the level's guidance and wandering monster table.
+ * description and key, the doors on its walls, and the level block: the level's notes and its wandering monster
+ * table. In town it is the town's text, its notes, the hooks, and the services.
  */
+import { levelLabel } from '@bxvtt/shared/text';
 import { UNKEYED_PLACE_PHRASE } from '@/app';
 import { Banner, EmptyState, Icon, SectionLabel, Skeleton } from '@/ui';
-import { doorsAround } from '../model/adventure';
+import { doorsAround, type DungeonSpec, type LevelSpec } from '../model/adventure';
 import type { RefereeData } from '../useReferee';
 import { AreaDetails, DoorRow } from './AreaDetails';
+import { useClampOpen } from './clampMemory';
 import { EncounterNow } from './EncounterNow';
+import { Hooks } from './Hooks';
+import { LevelText } from './LevelText';
+import { PlayerTextSlip, RefereeNotesBlock } from './TextMarks';
 import { WanderingBlock } from './Wandering';
 import styles from './sections.module.css';
+
+/** The players' text and the referee's notes in town are clamped to this many lines, with "Show more". */
+const TOWN_CLAMP_LINES = 8;
+
+/** A level's notes, or its narration notes in their place, are clamped to this many lines on Now. */
+const LEVEL_CLAMP_LINES = 4;
+
+/** The town's text for the players, clamped, with its open state kept while the party stays in town. */
+function TownSlip({ text }: { text: string }) {
+  const [open, setOpen] = useClampOpen('town');
+  return (
+    <PlayerTextSlip text={text} clampLines={TOWN_CLAMP_LINES} expanded={open} onExpandedChange={setOpen} />
+  );
+}
+
+/** The town's notes for the referee, clamped, with their open state kept while the party stays in town. */
+function TownNotes({ text }: { text: string }) {
+  const [open, setOpen] = useClampOpen('town-notes');
+  return (
+    <RefereeNotesBlock
+      text={text}
+      marker={{ heading: 3 }}
+      clampLines={TOWN_CLAMP_LINES}
+      expanded={open}
+      onExpandedChange={setOpen}
+    />
+  );
+}
+
+/**
+ * The level the party is on: its name, its notes, and its wandering monsters. The notes' open state lasts while the
+ * party stays in its room or on its square.
+ */
+function LevelBlock({ level, dungeon, data }: { level: LevelSpec; dungeon: DungeonSpec; data: RefereeData }) {
+  const label = levelLabel(level.name, level.number);
+  const [open, setOpen] = useClampOpen('level-notes');
+  return (
+    <section aria-label={label} className={styles.levelBlock}>
+      <SectionLabel level={3}>{label}</SectionLabel>
+      <LevelText level={level} clampLines={LEVEL_CLAMP_LINES} expanded={open} onExpandedChange={setOpen} />
+      <WanderingBlock level={level} dungeon={dungeon} data={data} showCounter />
+    </section>
+  );
+}
 
 /** The referee's view of where the party is now. */
 export function HereNow({ data }: { data: RefereeData }) {
@@ -28,33 +78,21 @@ export function HereNow({ data }: { data: RefereeData }) {
 
   if (place.kind === 'town') {
     const town = adventure.town;
+    const services = town.services.filter((service) => service.trim() !== '');
+    // The status strip names the town and says the party is in it, so Now starts with the town's text.
     return (
       <div className={styles.section}>
         {encounter && <EncounterNow encounter={encounter} state={state} adventure={adventure} />}
-        <header className={styles.placeHead}>
-          <Icon name="town" size={20} className={styles.placeIcon} />
-          <div>
-            <h3 className={styles.placeName}>{town.name}</h3>
-            <p className={styles.secondary}>The party is in town.</p>
-          </div>
-        </header>
-        <p className={styles.description}>{town.description}</p>
-        {town.services.length > 0 && (
+        <TownSlip text={town.description} />
+        {/* A save made before towns had notes can lack them. */}
+        <TownNotes text={town.referee_notes ?? ''} />
+        <Hooks hooks={adventure.hooks} inJournal={state.hooks_in_journal} />
+        {services.length > 0 && (
           <section aria-label="Services">
-            <SectionLabel level={4}>Services</SectionLabel>
+            <SectionLabel level={3}>Services</SectionLabel>
             <ul className={styles.bullets}>
-              {town.services.map((service) => (
+              {services.map((service) => (
                 <li key={service}>{service}</li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {adventure.hooks.length > 0 && (
-          <section aria-label="Hooks">
-            <SectionLabel level={4}>Rumours and hooks</SectionLabel>
-            <ul className={styles.bullets}>
-              {adventure.hooks.map((hook) => (
-                <li key={hook}>{hook}</li>
               ))}
             </ul>
           </section>
@@ -97,7 +135,7 @@ export function HereNow({ data }: { data: RefereeData }) {
       ) : (
         cornerDoors.length > 0 && (
           <section aria-label="Doors">
-            <SectionLabel level={4}>Nearby doors</SectionLabel>
+            <SectionLabel level={3}>Nearby doors</SectionLabel>
             <ul className={styles.doorList}>
               {cornerDoors.map((door) => (
                 <DoorRow
@@ -114,11 +152,7 @@ export function HereNow({ data }: { data: RefereeData }) {
         )
       )}
 
-      <section aria-label="This level" className={styles.levelBlock}>
-        <SectionLabel level={4}>Level {level.number}</SectionLabel>
-        {level.guidance && <p className={styles.guidance}>{level.guidance}</p>}
-        <WanderingBlock level={level} dungeon={dungeon} data={data} showCounter />
-      </section>
+      <LevelBlock level={level} dungeon={dungeon} data={data} />
     </div>
   );
 }

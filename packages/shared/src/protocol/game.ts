@@ -112,8 +112,42 @@ export const REFEREE_VIEW_OMITTED_FIELDS = [
  * The dynamic part of bxapi's referee view: everything except the adventure document and the logs. A referee
  * reads the adventure from `GET /api/tables/{table_id}/game/adventure`, and events from
  * `GET /api/tables/{table_id}/game/events`.
+ *
+ * The server adds `hooks_in_journal`: the positions in the adventure's `hooks`, counting from 0, of each hook that
+ * an accepted `add_journal_entry` command came from, in ascending order. The server reads it from bxapi's
+ * `command_log`, where a command from a hook has the `source` `hook:{n}` (see {@link hookSource}). A save holds
+ * the command log, so a restored save lists only the hooks added before the save.
  */
-export type RefereeState = Omit<RefereeView, (typeof REFEREE_VIEW_OMITTED_FIELDS)[number]>;
+export type RefereeState = Omit<RefereeView, (typeof REFEREE_VIEW_OMITTED_FIELDS)[number]> & {
+  hooks_in_journal: number[];
+};
+
+/**
+ * The `source` of an `add_journal_entry` command that adds one of the adventure's hooks to the journal.
+ *
+ * @param index - The hook's position in the adventure's `hooks`, counting from 0.
+ */
+export function hookSource(index: number): string {
+  return `hook:${index}`;
+}
+
+const HOOK_SOURCE = /^hook:(0|[1-9][0-9]*)$/;
+
+/**
+ * Lists the hooks that accepted commands added to the journal.
+ *
+ * @param commands - bxapi's `command_log`, the session's accepted commands in order.
+ * @returns The position of each hook, counting from 0, once each, in ascending order.
+ */
+export function hooksInJournal(commands: readonly RefereeView['command_log'][number][]): number[] {
+  const found = new Set<number>();
+  for (const command of commands) {
+    if (command.command_type !== 'add_journal_entry' || typeof command.source !== 'string') continue;
+    const match = HOOK_SOURCE.exec(command.source);
+    if (match?.[1] !== undefined) found.add(Number(match[1]));
+  }
+  return [...found].sort((a, b) => a - b);
+}
 
 /**
  * The state of a table's game for one user. The `game` WebSocket message carries the same object, so a client
