@@ -4,7 +4,14 @@
  * same name in both places.
  */
 import type { components } from '../bxapi';
-import { capitalizeFirst, onlyAreaKey, placeInSentence, prettifyId } from './format';
+import {
+  capitalizeFirst,
+  levelIsDungeon,
+  levelLabel,
+  onlyAreaKey,
+  placeInSentence,
+  prettifyId,
+} from './format';
 
 type Schemas = components['schemas'];
 
@@ -63,6 +70,20 @@ export function refereeAreaInSentence(name: string): string {
   return placeInSentence(name);
 }
 
+/**
+ * A level named with its dungeon, for a list that spans dungeons: `The Pan Halls in the Old Saltworks`, or `Level 1
+ * in the Gull Tower` for a level with no name. The level leads, as the author wrote it, and the dungeon follows
+ * {@link placeInSentence}. A level named the same as its dungeon is named once (see {@link levelIsDungeon}).
+ *
+ * @param level - The level's `name` and 1-based `number`. An empty or missing name means none.
+ * @param dungeonName - The dungeon's name as written. An empty name reads as `the dungeon`.
+ */
+export function levelInDungeon(level: { name?: string | null; number: number }, dungeonName: string): string {
+  const label = levelLabel(level.name, level.number);
+  if (levelIsDungeon(level.name, dungeonName)) return label;
+  return `${label} in ${dungeonName.trim() === '' ? 'the dungeon' : placeInSentence(dungeonName)}`;
+}
+
 /** What the referee calls each kind of transition. */
 export const TRANSITION_KIND_LABELS: Readonly<Record<string, string>> = {
   stairs_up: 'Stairs up',
@@ -84,7 +105,7 @@ export interface AdventureGate {
   levelNumber: number;
   /** `Door to the chapel of Saint Corvane`, `Stairs down in the flooded stair`. */
   title: string;
-  /** `Level 2 of the priory on Corvane's Holm`. */
+  /** `The Pan Halls in the Old Saltworks`, or `Level 2 in the priory on Corvane's Holm` for a level with no name. */
   place: string;
   /** The door's cell (the cell its edge key is written from) or the transition's cell. */
   cell: readonly [number, number];
@@ -151,9 +172,8 @@ function distinguishTitles(gates: AdventureGate[]): AdventureGate[] {
 function buildGates(adventure: GateSource): AdventureGate[] {
   const gates: AdventureGate[] = [];
   for (const dungeon of adventure.dungeons ?? []) {
-    const dungeonPlace = dungeon.name.replace(/^The\s/, 'the ');
     for (const level of dungeon.levels ?? []) {
-      const place = `Level ${level.number} of ${dungeonPlace}`;
+      const place = levelInDungeon(level, dungeon.name);
       const keys = Object.keys(level.edges ?? {}).sort(NATURAL.compare);
       for (const key of keys) {
         const requires = level.edges[key]?.door?.requires;

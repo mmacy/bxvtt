@@ -417,9 +417,9 @@ test.describe('referee tools', () => {
     await ruth.page.keyboard.press('Enter');
     await expect(ruth.page.getByText(PLACE_PROMPT)).toHaveCount(0);
     // The pick reads in words, and "Show IDs" adds the cell.
-    await expect(place.getByText(/^Level 1, (Gatehouse stair|on the way)$/)).toBeVisible();
+    await expect(place.getByText(/^The Undercroft, (Gatehouse stair|unkeyed square)$/)).toBeVisible();
     await showIds(ruth.page, true);
-    const picked = place.getByText(/^Level 1, .+ · cell \d+, \d+$/);
+    const picked = place.getByText(/^The Undercroft, .+ · cell \d+, \d+$/);
     await expect(picked).toBeVisible();
     const [, x, y] = /cell (\d+), (\d+)/.exec((await picked.textContent()) ?? '') ?? [];
     expect([x, y]).toEqual(['14', '21']);
@@ -737,7 +737,7 @@ test.describe('wandering monster tables', () => {
 
     // Key: the first level has no notes and still has its table. The second level rolls on the standard table.
     const key = await openRefereeSection(ruth.page, 'key');
-    const levels = key.locator('section[aria-label$=", level 2"]');
+    const levels = key.locator('section[aria-label="Level 2"]');
     await levels.getByText('Wandering monsters', { exact: true }).click();
     const link = levels.getByRole('button', { name: 'Standard table for dungeon level 2' });
     await expect(link).toBeVisible();
@@ -778,7 +778,7 @@ test.describe('wandering monster tables', () => {
 
     // Key: the level has notes, so its block is "Level notes", and it holds the notes and then the same line.
     const key = await openRefereeSection(ruth.page, 'key');
-    const level = key.locator('section[aria-label$=", level 3"]');
+    const level = key.locator('section[aria-label="The Drowned Belfry, Level 3"]');
     await level.getByText('Level notes', { exact: true }).click();
     await expect(level.getByText('No wandering monsters on this level.')).toBeVisible();
     await expect(level.getByRole('table', { name: /^Wandering monsters/ })).toHaveCount(0);
@@ -1024,11 +1024,10 @@ test.describe('the story', () => {
     const quiets = triggers.getByRole('button', { name: /^Bell quiets/ });
     await expect(quiets).toContainText('Fired');
     await quiets.click();
-    await expect(triggers.getByRole('heading', { name: 'Guidance' })).toBeVisible();
-    await expect(triggers.getByText(/^Let the silence sit for a moment\./)).toHaveCSS(
-      'white-space',
-      'pre-line',
-    );
+    await expect(triggers.getByRole('heading', { name: 'Narration notes' })).toBeVisible();
+    const guidance = triggers.getByText(/^Let the silence sit for a moment\./);
+    await expect(guidance).toContainText('Then describe the water going still.');
+    await expect(guidance.locator('br')).toHaveCount(1);
     await expect(triggers.getByRole('button', { name: 'Mark fired' })).toHaveCount(0);
 
     // A value typed by hand that the adventure never uses says so.

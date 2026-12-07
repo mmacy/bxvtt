@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import bell from '../../../../adventures/the-drowned-bell.json' with { type: 'json' };
 import { emptyContext, extendContextWithReferee } from './context';
-import { adventureGates, refereeAreaInSentence, triggerTitle, triggerTitles, type GateSource } from './story';
+import {
+  adventureGates,
+  levelInDungeon,
+  refereeAreaInSentence,
+  triggerTitle,
+  triggerTitles,
+  type GateSource,
+} from './story';
 
 describe('triggerTitle', () => {
   it('reads a trigger ID in words with a capital first letter', () => {
@@ -39,13 +46,42 @@ describe('refereeAreaInSentence', () => {
   });
 });
 
+describe('levelInDungeon', () => {
+  it('leads with the level as written and follows with the dungeon in a sentence', () => {
+    expect(levelInDungeon({ name: 'The Pan Halls', number: 2 }, 'The Old Saltworks')).toBe(
+      'The Pan Halls in the Old Saltworks',
+    );
+    expect(levelInDungeon({ name: 'Catacombs', number: 3 }, 'The Old Saltworks')).toBe(
+      'Catacombs in the Old Saltworks',
+    );
+  });
+
+  it('reads an unnamed level by its number, and a dungeon with no name as the dungeon', () => {
+    expect(levelInDungeon({ name: '', number: 1 }, 'The Gull Tower')).toBe('Level 1 in the Gull Tower');
+    expect(levelInDungeon({ number: 1 }, 'The Gull Tower')).toBe('Level 1 in the Gull Tower');
+    expect(levelInDungeon({ name: null, number: 2 }, ' ')).toBe('Level 2 in the dungeon');
+  });
+
+  it('names a level once when it is named the same as its dungeon', () => {
+    expect(levelInDungeon({ name: 'The Old Saltworks', number: 1 }, 'The Old Saltworks')).toBe(
+      'The Old Saltworks',
+    );
+    expect(levelInDungeon({ name: 'old saltworks', number: 1 }, 'The Old Saltworks')).toBe('old saltworks');
+  });
+});
+
 describe('adventureGates', () => {
   it('lists every gate of The Drowned Bell in document order, titled by where it is', () => {
     const gates = adventureGates(bell.payload as unknown as GateSource);
     expect(gates.map((g) => [g.title, g.place, g.cell, g.direction])).toEqual([
-      ['Door to the chapel of Saint Corvane', "Level 1 of the priory on Corvane's Holm", [18, 15], 'north'],
-      ["Door to the prior's study", "Level 2 of the priory on Corvane's Holm", [26, 3], 'west'],
-      ['Stairs down in the flooded stair', "Level 2 of the priory on Corvane's Holm", [19, 16], null],
+      [
+        'Door to the chapel of Saint Corvane',
+        "The Undercroft in the priory on Corvane's Holm",
+        [18, 15],
+        'north',
+      ],
+      ["Door to the prior's study", "The Crypts in the priory on Corvane's Holm", [26, 3], 'west'],
+      ['Stairs down in the flooded stair', "The Crypts in the priory on Corvane's Holm", [19, 16], null],
     ]);
     expect(gates[2]?.requires.condition).toEqual({
       condition_type: 'flag_equals',

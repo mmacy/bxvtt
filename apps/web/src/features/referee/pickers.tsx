@@ -31,6 +31,7 @@ import {
 import { Button, Combobox, Select, type ComboboxOption, type SelectOption } from '@/ui';
 import { allLevels, type Adventure, type CharacterSheet } from './model/adventure';
 import { patternText, templateLabel } from './model/describe';
+import { pickerPlace, type LevelNames } from './model/levelNames';
 
 /** A sentence-case name from catalog text such as `Torches (6)`. */
 function capital(text: string): string {
@@ -556,18 +557,18 @@ export function DungeonPicker({
 }
 
 /** Every keyed area on every level, as combobox options valued `{dungeon}:{level}:{area}`. */
-export function useAreaOptions(adventure: Adventure | null): ComboboxOption[] {
+export function useAreaOptions(adventure: Adventure | null, names: LevelNames): ComboboxOption[] {
   return useMemo(() => {
     if (!adventure) return [];
     return allLevels(adventure).flatMap(({ dungeon, level }) =>
       level.areas.map((area) => ({
         value: `${dungeon.id}:${level.number}:${area.id}`,
         label: area.name,
-        description: `${dungeon.name}, level ${level.number}`,
+        description: pickerPlace(names, { dungeonId: dungeon.id, levelNumber: level.number }),
         keywords: [area.id],
       })),
     );
-  }, [adventure]);
+  }, [adventure, names]);
 }
 
 /**

@@ -331,7 +331,7 @@ describe('the Key tab', () => {
       level.wandering.enabled = false;
     }
     const { view } = await renderRefereePanel(adventure, { section: 'Key' });
-    await view.findByRole('heading', { name: /level 1/i });
+    await view.findByRole('heading', { name: 'The Undercroft' });
     expect(view.queryByText(/wandering monsters|level notes/i, { selector: 'summary' })).toBeNull();
     expect(view.queryByText('No wandering monsters on this level.')).toBeNull();
   });

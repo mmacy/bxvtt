@@ -7,6 +7,7 @@ import bell from '../../../../../../adventures/the-drowned-bell.json';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { asAdventure, type Adventure } from '../model/adventure';
+import { levelNamesOf } from '../model/levelNames';
 import type { RefereeData } from '../useReferee';
 import { BookDrawer } from './BookDrawer';
 import { buildBook, type Book } from './model';
@@ -19,6 +20,7 @@ const data: RefereeData = {
   adventureLoading: false,
   adventureError: null,
   ctx: emptyContext(),
+  names: levelNamesOf(adventure),
   record: null,
   place: null,
   here: null,

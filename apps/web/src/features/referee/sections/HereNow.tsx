@@ -4,7 +4,6 @@
  * table. In town it is the town's text, its notes, the hooks, and the services.
  */
 import { levelLabel } from '@bxvtt/shared/text';
-import { UNKEYED_PLACE_PHRASE } from '@/app';
 import { Banner, EmptyState, Icon, SectionLabel, Skeleton } from '@/ui';
 import { doorsAround, type DungeonSpec, type LevelSpec } from '../model/adventure';
 import type { RefereeData } from '../useReferee';
@@ -118,9 +117,7 @@ export function HereNow({ data }: { data: RefereeData }) {
         </section>
       )}
 
-      {!area && (
-        <p className={styles.secondaryLine}>The party is {UNKEYED_PLACE_PHRASE}, outside any keyed area.</p>
-      )}
+      {!area && <p className={styles.secondaryLine}>The party isn&apos;t in a keyed area.</p>}
 
       {area ? (
         <AreaDetails
