@@ -281,6 +281,18 @@
   color: var(--color-paper-rubric);
 }
 
+/* A level steps down from its dungeon's rubric heading by its italic ink, not by a smaller size. */
+.levelName {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-display);
+  font-variation-settings: var(--font-display-plain);
+  font-size: var(--text-md);
+  font-style: italic;
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  color: var(--color-paper-ink-muted);
+}
+
 .flourish {
   margin-top: var(--space-2);
   font-size: var(--text-xl);

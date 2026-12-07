@@ -2,10 +2,21 @@
  * The feed and the journal: chat, whispers, dice rolls, a referee's secret roll, the game log, quests, and the
  * party's shared notes. Ruth is the referee, and Sam and Pip are players.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { AdventureDocument } from '@bxvtt/shared/protocol';
 import type { Page } from '@playwright/test';
-import { SCREENS_DIR } from './support/env';
+import { REPO_ROOT, SCREENS_DIR } from './support/env';
 import { expect, expectNoRawText, readFeedLines, test, type Actor, type Crew } from './support/fixtures';
-import { dungeonTable, lightTorch, openScene, partyActions, pickFromMenu, scenePanel } from './support/map';
+import {
+  dungeonTable,
+  explorationParty,
+  lightTorch,
+  openScene,
+  partyActions,
+  pickFromMenu,
+  scenePanel,
+} from './support/map';
 import { combatTable, walkIntoGuardroom } from './support/combat';
 import { enterDungeon, openTable, placeParty, send, setupTable } from './support/table';
 
@@ -228,7 +239,81 @@ test.describe('feed', () => {
   });
 });
 
+/**
+ * The Drowned Bell with texts for the players on the priory and two of its levels, and a second dungeon, the
+ * Sunken Hulk, with one bare level and no text.
+ */
+function bellWithPlaces(): AdventureDocument {
+  const document = JSON.parse(
+    readFileSync(resolve(REPO_ROOT, 'adventures/the-drowned-bell.json'), 'utf8'),
+  ) as {
+    payload: {
+      name: string;
+      dungeons: Array<{
+        id: string;
+        name: string;
+        description?: string;
+        levels: Array<Record<string, unknown> & { number: number }>;
+      }>;
+    };
+  };
+  document.payload.name = 'The Drowned Bell, with places';
+  const priory = document.payload.dungeons[0];
+  const [first, second] = priory?.levels ?? [];
+  if (!priory || !first || !second) throw new Error('The Drowned Bell changed.');
+  priory.description =
+    'Salt-white steps climb from the landing to a gate with no door.\n\nAbove the arch, someone has chalked a bell.';
+  first.name = 'The Cloister';
+  first.description = 'Rain has pooled in the cloister walk.\nThe pool is warm.';
+  second.description = 'The air below smells of tallow and the sea.';
+  document.payload.dungeons.push({
+    id: 'hulk',
+    name: 'The Sunken Hulk',
+    description: '',
+    levels: [{ ...first, name: '', description: '', areas: [], features: [], transitions: [] }],
+  });
+  return document as unknown as AdventureDocument;
+}
+
 test.describe('journal', () => {
+  test("the opening lists the places the party has reached, in the adventure's order", async ({ crew }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const setup = await setupTable({
+      name: 'Places',
+      referee: ruth,
+      players: [sam],
+      party: explorationParty(sam, ruth),
+      start: false,
+    });
+    const tableId = setup.table.id;
+    const listing = await ruth.client.uploadAdventure(tableId, bellWithPlaces());
+    await ruth.client.startGame(tableId, { adventure_id: listing.id, seed: 7 });
+    // The party reaches the hulk first, then the priory and its second level.
+    await enterDungeon(sam.client, tableId, 'hulk');
+    await send(sam.client, tableId, { command_type: 'travel_to_town' });
+    await enterDungeon(sam.client, tableId, 'priory');
+    await placeParty(ruth.client, tableId, { dungeon: 'priory', level: 2, x: 3, y: 3, facing: 'east' });
+
+    for (const actor of [sam, ruth]) {
+      await openTable(actor.page, setup.path);
+      await openJournal(actor.page, 'Journal');
+      const opening = actor.page.getByRole('tabpanel', { name: 'Journal' }).locator('header');
+      await expect(opening.getByRole('heading')).toHaveText([
+        'The Drowned Bell, with places',
+        'Hollin Ferry',
+        "The priory on Corvane's Holm",
+        'The Cloister',
+        'Level 2',
+        'The Sunken Hulk',
+      ]);
+      await expect(opening.getByText('Above the arch, someone has chalked a bell.')).toBeVisible();
+      await expect(opening.getByText('The air below smells of tallow and the sea.')).toBeVisible();
+      await expect(opening.getByRole('heading', { name: 'Level 3' })).toHaveCount(0);
+    }
+    await sam.page.screenshot({ path: `${SCREENS_DIR}/journal-places-sam.png` });
+  });
+
   test('quests update when the party reveals an objective and the referee completes one', async ({
     crew,
   }) => {

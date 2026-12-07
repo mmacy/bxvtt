@@ -48,6 +48,10 @@ Open the **Journal** tab (`Alt+3`) to switch among three sub-tabs:
 - **Journal:** Displays the adventure's opening narrative and dated entries added by game events and the referee, sorted **Oldest first** or **Newest first** on parchment. An entry that someone in the story speaks shows **From** and the speaker's name above its text. Entries and the opening keep the paragraphs and line breaks the author wrote. A journal entry also appears in the feed as a handout on parchment, with the same paragraphs.
 - **Notes:** Provides a shared **Party notes** scratchpad (up to 50,000 characters) editable by everyone at the table. Edits save automatically 1.2 seconds after you stop typing. If another member saves while you are typing, a conflict banner lets you choose **Keep mine**, **Take theirs**, or **See both** so neither edit is lost silently.
 
+### Reread place descriptions
+
+The journal's opening lists every dungeon the party has entered, after the town, with the description the adventure gives it. The dungeons appear in the adventure's order, not the order the party reached them. Under each dungeon, every level the party has reached appears by number, with its name and its description. A level without a name shows as **Level** and its number, and a level with neither a name nor a description is left out. A place the party hasn't reached never appears, and the referee's journal lists the same places as yours.
+
 ## Look up rules in the compendium
 
 Open the B/X rules compendium at any time with the book icon at the bottom of the tool rail, **Rules reference** in the header or table menu, any linked item or spell name on a character sheet, or the `B` key.
