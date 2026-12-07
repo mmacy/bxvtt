@@ -102,6 +102,10 @@ test.describe('referee tools', () => {
     // The wandering monster table has one row per entry, with its range of rolls (R-519).
     await expect(now.getByRole('row', { name: '1 to 3 Giant rats 1d6' })).toBeVisible();
     await expect(now.getByRole('row').filter({ hasText: 'Giant rats' })).toHaveCount(1);
+    // The check line, the dice that head the table, and the count column read as the spec words them.
+    await expect(now.getByText('Wandering monsters: 1 in 6 every 2 turns')).toBeVisible();
+    await expect(now.getByRole('columnheader', { name: '1d20' })).toBeVisible();
+    await expect(now.getByRole('columnheader', { name: 'Number appearing' })).toBeVisible();
     await screenshot(ruth.page, 'referee-now');
     const dock = ruth.page.getByRole('tabpanel', { name: 'Referee', exact: true });
     await expect(dock).toContainText('Gatehouse stair');
@@ -620,12 +624,146 @@ function bellWithAWaitingTrigger(): AdventureDocument {
   return document as unknown as AdventureDocument;
 }
 
+/** A wandering table row, as an adventure writes it. */
+function wanderingRow(
+  roll: number,
+  rollMax: number | null,
+  name: string,
+  count: string | number,
+  monster: string,
+) {
+  return {
+    roll,
+    roll_max: rollMax,
+    name,
+    entry: { kind: 'monster', monster_ids: [monster], variant_dice: null },
+    count_dice: typeof count === 'string' ? count : null,
+    count_fixed: typeof count === 'number' ? count : null,
+  };
+}
+
+/**
+ * The Drowned Bell with its first level on a 2d6 table that has ranged rows, its second level on the standard
+ * table, and its third level with wandering checks turned off.
+ */
+function bellWithWanderingTables(): AdventureDocument {
+  const document = JSON.parse(
+    readFileSync(resolve(REPO_ROOT, 'adventures/the-drowned-bell.json'), 'utf8'),
+  ) as {
+    payload: {
+      name: string;
+      dungeons: { levels: { guidance: string; wandering: Record<string, unknown> }[] }[];
+    };
+  };
+  document.payload.name = 'The Drowned Bell, on other dice';
+  const [first, second, third] = document.payload.dungeons[0]?.levels ?? [];
+  if (!first || !second || !third) throw new Error('The Drowned Bell has changed shape.');
+  first.guidance = '';
+  first.wandering.table = {
+    id: 'undercroft_2d6',
+    label: 'The wet undercroft',
+    min_level: 1,
+    max_level: 1,
+    dice: '2d6',
+    rows: [
+      wanderingRow(2, null, 'A lone drowned monk', 1, 'zombie'),
+      wanderingRow(3, 4, 'Giant rats from the drain', '1d6', 'giant_rat'),
+      wanderingRow(5, 9, 'Red Thumb goblins', '2d4', 'goblin'),
+      wanderingRow(10, 11, 'Fire beetles', '1d4', 'fire_beetle'),
+      wanderingRow(12, null, 'Stirges', '1d3', 'stirge'),
+    ],
+  };
+  second.guidance = '';
+  second.wandering.table = null;
+  third.wandering.enabled = false;
+  return document as unknown as AdventureDocument;
+}
+
 /** The panel of one section of the Story tab, such as "Flags". */
 function storySection(story: Locator, name: string): Locator {
   return story
     .locator('section')
     .filter({ has: story.page().getByRole('heading', { name, level: 3, exact: true }) });
 }
+
+test.describe('wandering monster tables', () => {
+  test('a table on 2d6 prints its ranges, and a level on the standard table links its rows', async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const setup = await setupTable({
+      referee: ruth,
+      players: [sam],
+      party: [{ owner: sam, name: 'Flarg', classId: 'fighter' }],
+      start: false,
+    });
+    const tableId = setup.table.id;
+    const listing = await ruth.client.uploadAdventure(tableId, bellWithWanderingTables());
+    await ruth.client.startGame(tableId, { adventure_id: listing.id, seed: 1981 });
+    await enterDungeon(sam.client, tableId, 'priory');
+    await openTable(ruth.page, setup.path);
+
+    // Now: the table's own dice head it, and a row prints "{roll} to {roll_max}" or its single total.
+    const now = await openRefereeSection(ruth.page, 'now');
+    const grid = now.getByRole('table', { name: 'Wandering monsters: The wet undercroft' });
+    await expect(grid.getByRole('columnheader', { name: '2d6' })).toBeVisible();
+    await expect(grid.getByRole('row', { name: '2 A lone drowned monk 1' })).toBeVisible();
+    await expect(grid.getByRole('row', { name: '3 to 4 Giant rats from the drain 1d6' })).toBeVisible();
+    await expect(grid.getByRole('row', { name: '5 to 9 Red Thumb goblins 2d4' })).toBeVisible();
+    await expect(grid.getByRole('row', { name: '10 to 11 Fire beetles 1d4' })).toBeVisible();
+    await expect(grid.getByRole('row', { name: '12 Stirges 1d3' })).toBeVisible();
+    await screenshot(ruth.page, 'referee-wandering-2d6');
+
+    // Key: the first level has no notes and still has its table. The second level rolls on the standard table.
+    const key = await openRefereeSection(ruth.page, 'key');
+    const levels = key.locator('section[aria-label$=", level 2"]');
+    await levels.getByText('Wandering monsters', { exact: true }).click();
+    const link = levels.getByRole('button', { name: 'Standard table for dungeon level 2' });
+    await expect(link).toBeVisible();
+    const standard = levels.getByRole('table', { name: 'Wandering monsters: Level 2' });
+    await expect(standard.getByRole('columnheader', { name: '1d20' })).toBeVisible();
+    await expect(standard.getByRole('row')).toHaveCount(21);
+    await screenshot(ruth.page, 'referee-wandering-standard');
+
+    // The link opens that table in the rules reference.
+    await link.click();
+    const reference = ruth.page.getByRole('dialog', { name: 'Rules reference' });
+    await expect(
+      reference.getByRole('table', { name: 'Wandering monsters on dungeon level 2' }),
+    ).toBeVisible();
+    await screenshot(ruth.page, 'referee-wandering-rules-reference');
+  });
+
+  test('a level with its checks turned off shows one line and no table', async ({ crew }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const setup = await setupTable({
+      referee: ruth,
+      players: [sam],
+      party: [{ owner: sam, name: 'Flarg', classId: 'fighter' }],
+      start: false,
+    });
+    const tableId = setup.table.id;
+    const listing = await ruth.client.uploadAdventure(tableId, bellWithWanderingTables());
+    await ruth.client.startGame(tableId, { adventure_id: listing.id, seed: 1981 });
+    await enterDungeon(sam.client, tableId, 'priory');
+    await openTable(ruth.page, setup.path);
+    await openRefereeSection(ruth.page, 'now');
+    await placeParty(ruth.client, tableId, { dungeon: 'priory', level: 3, x: 19, y: 16 });
+    const now = await openRefereeSection(ruth.page, 'now');
+    await expect(now.getByText('No wandering monsters on this level.')).toBeVisible();
+    await expect(now.getByRole('table', { name: /^Wandering monsters/ })).toHaveCount(0);
+    await expect(now.getByText(/in 6 every/)).toHaveCount(0);
+
+    // Key: the level has notes, so its block is "Level notes", and it holds the notes and then the same line.
+    const key = await openRefereeSection(ruth.page, 'key');
+    const level = key.locator('section[aria-label$=", level 3"]');
+    await level.getByText('Level notes', { exact: true }).click();
+    await expect(level.getByText('No wandering monsters on this level.')).toBeVisible();
+    await expect(level.getByRole('table', { name: /^Wandering monsters/ })).toHaveCount(0);
+  });
+});
 
 test.describe('the story', () => {
   test('the referee finds a flag, sets it to the adventure’s value, and the trigger waiting on it fires', async ({

@@ -4,7 +4,7 @@
  */
 import type { StockingRoom } from '@bxvtt/shared/protocol';
 import { useDeferredValue, useMemo, useState } from 'react';
-import { useGameStocking, type GameStocking } from '@/app';
+import { checksOff, useGameStocking, type GameStocking } from '@/app';
 import { Accordion, Badge, Button, EmptyState, SearchInput, SectionLabel, Skeleton } from '@/ui';
 import {
   allLevels,
@@ -12,6 +12,7 @@ import {
   areaRef,
   areaVisited,
   type AreaSpec,
+  type DungeonSpec,
   type LevelSpec,
 } from '../model/adventure';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
@@ -19,7 +20,7 @@ import { useCommandReason } from '../useCommandReason';
 import type { RefereeData } from '../useReferee';
 import { AreaDetails, ShowOnMapButton } from './AreaDetails';
 import { ArrivalFollowUps } from './FollowUps';
-import { WanderingBlock } from './HereNow';
+import { WanderingBlock } from './Wandering';
 import { StockingBadges, stockingWords } from './StockingBadges';
 import styles from './sections.module.css';
 
@@ -103,6 +104,36 @@ function PlaceHereButton({
   );
 }
 
+/**
+ * The level's closed block under its heading: its notes and its wandering monster check and table. The notes are the
+ * level's `guidance`, the only level text the key shows today. A level with checks off and notes has the block with
+ * the notes and then "No wandering monsters on this level." A level with checks off and no notes has no block.
+ */
+function LevelNotesBlock({
+  level,
+  dungeon,
+  data,
+}: {
+  level: LevelSpec;
+  dungeon: DungeonSpec;
+  data: RefereeData;
+}) {
+  // A sample read from its file before any table plays it can lack `wandering`, and then it has no checks to show.
+  const wandering: LevelSpec['wandering'] | undefined = level.wandering;
+  const notes = level.guidance?.trim() ?? '';
+  const hasChecks = wandering !== undefined && !checksOff(wandering);
+  if (notes === '' && !hasChecks) return null;
+  const summary =
+    notes === '' ? 'Wandering monsters' : hasChecks ? 'Level notes and wandering monsters' : 'Level notes';
+  return (
+    <details className={styles.details}>
+      <summary>{summary}</summary>
+      {notes !== '' && <p className={styles.guidance}>{level.guidance}</p>}
+      <WanderingBlock level={level} dungeon={dungeon} data={data} showCounter={false} />
+    </details>
+  );
+}
+
 /** Every area of every level. */
 export function AreaKey({ data }: { data: RefereeData }) {
   const { adventure, record, ctx, here } = data;
@@ -154,13 +185,7 @@ export function AreaKey({ data }: { data: RefereeData }) {
               {dungeon.name}, level {level.number}
               {partyHere ? ' · the party is here' : ''}
             </SectionLabel>
-            {deferred === '' && level.guidance && (
-              <details className={styles.details}>
-                <summary>Level guidance and wandering monsters</summary>
-                <p className={styles.guidance}>{level.guidance}</p>
-                <WanderingBlock level={level} data={data} showCounter={false} />
-              </details>
-            )}
+            {deferred === '' && <LevelNotesBlock level={level} dungeon={dungeon} data={data} />}
             <Accordion
               type="multiple"
               value={open}

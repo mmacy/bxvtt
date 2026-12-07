@@ -10,6 +10,7 @@
 import type {
   ClassSummary,
   CommandSummary,
+  EncounterTable,
   EquipmentSummary,
   Language,
   MagicItemSummary,
@@ -218,6 +219,34 @@ export const useCommandSchema = (commandType: string | null) =>
 export const useFullEquipmentCatalog = () => useCatalog<FullCatalog<'equipment'>>(FULL_EQUIPMENT);
 /** The license of the rules content. */
 export const useRulesLicense = () => useRulesEntry<RulesLicense>('license');
+
+/**
+ * The standard wandering monster table for a dungeon level, which bxapi names and returns for the level's number. The
+ * client never works out which table a level rolls on.
+ *
+ * A failed read stays cached for the page, so a component that asks for a level after a failure asks once more, and
+ * asks once more again when the level changes to another one that failed.
+ *
+ * ```tsx
+ * const standard = useStandardEncounterTable(hasOwnTable ? null : level.number);
+ * if (standard.data) return <Rows rows={standard.data.rows} />;
+ * ```
+ *
+ * @param levelNumber - The dungeon level's number, or `null` to ask for nothing.
+ */
+export function useStandardEncounterTable(levelNumber: number | null): CatalogResult<EncounterTable> {
+  const path = levelNumber === null ? null : `encounter-table?level_number=${levelNumber}`;
+  const result = useRulesEntry<EncounterTable>(path);
+  const retriedPath = useRef<string | null>(null);
+  const failed = result.error !== null;
+  const { retry } = result;
+  useEffect(() => {
+    if (path === null || !failed || retriedPath.current === path) return;
+    retriedPath.current = path;
+    retry();
+  }, [path, failed, retry]);
+  return result;
+}
 
 /** A spell's details, from the rules catalog or from the game's own catalog. */
 export interface SpellDetailResult {

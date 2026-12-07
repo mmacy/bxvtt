@@ -9,7 +9,7 @@ import {
   levelOptions,
   refereeSource,
   viewExtras,
-  wanderingTableName,
+  wanderingChipText,
   withPlacement,
 } from './levels';
 
@@ -177,16 +177,62 @@ describe('refereeSource', () => {
   });
 });
 
-describe('wanderingTableName', () => {
-  it('names the level’s own wandering monster table from the adventure', () => {
-    const document = {
-      dungeons: [
-        { id: 'priory', levels: [{ number: 1, wandering: { table: { label: 'Priory undercroft' } } }] },
-      ],
-    };
-    expect(wanderingTableName(document, 'priory', 1)).toBe('Priory undercroft');
-    expect(wanderingTableName(document, 'priory', 2)).toBeNull();
-    expect(wanderingTableName(null, 'priory', 1)).toBeNull();
+describe('wanderingChipText', () => {
+  const document = (wandering: object, levelName?: string) => ({
+    dungeons: [
+      {
+        id: 'priory',
+        name: 'The priory',
+        levels: [{ number: 1, ...(levelName === undefined ? {} : { name: levelName }), wandering }],
+      },
+    ],
+  });
+  const own = (label: string) => ({ chance_in_six: 1, interval_turns: 2, table: { label, rows: [] } });
+
+  it('words the check as the shared check line does', () => {
+    expect(
+      wanderingChipText(document({ chance_in_six: 1, interval_turns: 2, table: null }), 'priory', 1),
+    ).toBe('Wandering monsters: 1 in 6 every 2 turns');
+    expect(
+      wanderingChipText(document({ chance_in_six: 2, interval_turns: 1, table: null }), 'priory', 1),
+    ).toBe('Wandering monsters: 2 in 6 every turn');
+  });
+
+  it('names a table whose label adds something to the level and the dungeon', () => {
+    expect(wanderingChipText(document(own('Priory undercroft')), 'priory', 1)).toBe(
+      'Wandering monsters: 1 in 6 every 2 turns (Priory undercroft)',
+    );
+  });
+
+  it('leaves out a label that repeats the level or the dungeon', () => {
+    expect(wanderingChipText(document(own('The priory')), 'priory', 1)).toBe(
+      'Wandering monsters: 1 in 6 every 2 turns',
+    );
+    expect(wanderingChipText(document(own('The cellars'), 'The cellars'), 'priory', 1)).toBe(
+      'Wandering monsters: 1 in 6 every 2 turns',
+    );
+    expect(wanderingChipText(document(own('Level 1')), 'priory', 1)).toBe(
+      'Wandering monsters: 1 in 6 every 2 turns',
+    );
+  });
+
+  it('shows no chip for a level with checks off, and still shows a chance of 0', () => {
+    expect(
+      wanderingChipText(document({ enabled: false, chance_in_six: 1, interval_turns: 2 }), 'priory', 1),
+    ).toBeNull();
+    expect(wanderingChipText(document({ chance_in_six: 0, interval_turns: 2 }), 'priory', 1)).toBe(
+      'Wandering monsters: 0 in 6 every 2 turns',
+    );
+  });
+
+  it('shows no chip for a level or document it lacks', () => {
+    const doc = document({ chance_in_six: 1, interval_turns: 2 });
+    expect(wanderingChipText(doc, 'priory', 2)).toBeNull();
+    expect(wanderingChipText(doc, 'other', 1)).toBeNull();
+    expect(wanderingChipText(null, 'priory', 1)).toBeNull();
+    expect(
+      wanderingChipText({ dungeons: [{ id: 'priory', levels: [{ number: 1 }] }] }, 'priory', 1),
+    ).toBeNull();
   });
 });
 

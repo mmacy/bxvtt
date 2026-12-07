@@ -2,29 +2,15 @@ import type { MemberView } from '@bxvtt/shared/bxapi';
 import { emptyContext } from '@bxvtt/shared/text';
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import toll from '../../../../../../adventures/the-toll-bridge.json';
 import bell from '../../../../../../adventures/the-drowned-bell.json';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
-import { asAdventure, findArea, findLevel, type Adventure, type CharacterSheet } from '../model/adventure';
+import { asAdventure, findArea, type Adventure, type CharacterSheet } from '../model/adventure';
 import { RefereePanel } from '../RefereePanel';
 import { commandResult, refereeApi } from '../testing/helpers';
 import { forMembers, keyedSpawns, triggerCommands } from './FollowUps';
-import { groupRows } from './HereNow';
 
-const tollAdventure = asAdventure(toll.payload as unknown as Record<string, unknown>) as Adventure;
 const bellAdventure = asAdventure(bell.payload as unknown as Record<string, unknown>) as Adventure;
-
-describe('groupRows', () => {
-  it('joins neighbouring die faces with the same entry into one range', () => {
-    const level = findLevel(tollAdventure, 'bridge', 1);
-    const rows = level?.wandering.table?.rows ?? [];
-    const grouped = groupRows(rows);
-    expect(grouped.length).toBeLessThan(rows.length);
-    expect(grouped[0]).toMatchObject({ from: 1, to: 6 });
-    expect(grouped.reduce((sum, g) => sum + (g.to - g.from + 1), 0)).toBe(rows.length);
-  });
-});
 
 describe('follow-ups for a placed party', () => {
   it('spawns an area’s keyed monsters as the key writes them', () => {

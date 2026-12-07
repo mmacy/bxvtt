@@ -57,7 +57,7 @@ import {
   levelOptions,
   partyOffLevelReason,
   refereeSource,
-  wanderingTableName,
+  wanderingChipText,
   withPlacement,
   type LevelOption,
 } from './levels';
@@ -522,13 +522,13 @@ export function MapStage() {
     const longest = Math.max(...partyLightNow.lights.map((entry) => entry.remainingRounds ?? Infinity));
     return { text: partyLightNow.text, short: shortTimeLeft(longest), lit: true };
   }, [partyLightNow]);
-  const wandering = useMemo(() => {
-    if (map?.layer !== 'referee' || !map.wandering) return null;
-    const { chanceInSix, intervalTurns } = map.wandering;
-    const turns = intervalTurns === 1 ? 'turn' : `${intervalTurns} turns`;
-    const table = wanderingTableName(adventure.data, map.dungeonId, map.levelNumber);
-    return `Wandering monsters: ${chanceInSix} in 6 every ${turns}${table ? ` (${table})` : ''}`;
-  }, [map, adventure.data]);
+  const wandering = useMemo(
+    () =>
+      map?.layer === 'referee' && map.wandering
+        ? wanderingChipText(adventure.data, map.dungeonId, map.levelNumber)
+        : null,
+    [map, adventure.data],
+  );
 
   if (view === null) return null;
 

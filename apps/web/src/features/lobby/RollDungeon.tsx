@@ -10,6 +10,7 @@ import type {
   StockingLevel,
   StockingRoom,
 } from '@bxvtt/shared/protocol';
+import { wanderingCheckLine } from '@bxvtt/shared/text';
 import {
   useEffect,
   useLayoutEffect,
@@ -21,14 +22,17 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  checksOff,
   describeProblem,
   getApi,
   usePreferences,
   useReduceMotion,
   useRulesEntry,
+  useStandardEncounterTable,
+  useTableUi,
   type ProblemMessage,
 } from '@/app';
-import { LevelView, levelHeightForNames, type LevelViewHandle } from '@/map';
+import { LevelView, levelHeightForNames, type LevelSpec, type LevelViewHandle } from '@/map';
 import {
   Badge,
   Banner,
@@ -39,6 +43,7 @@ import {
   Dialog,
   Field,
   FullMessage,
+  Icon,
   IconButton,
   LinkButton,
   NumberInput,
@@ -57,12 +62,14 @@ import {
   CONTENTS_TONE,
   hasSpecialRoom,
   hasStockingMap,
+  levelSpecOf,
   roomNotes,
   settingLabel,
   stockingCounts,
   stockingMap,
 } from './stocking';
 import styles from './lobby.module.css';
+import wanderingStyles from './stockingWandering.module.css';
 
 /** The value of the setting control that lets the dice choose. */
 const ROLL_SETTING = 'roll';
@@ -95,6 +102,44 @@ const START: RollValues = { town: '', name: '', size: 'small', level: 1, setting
 export function rolledName(rolled: RolledDungeon): string {
   const payload = (rolled.document as { payload?: { name?: unknown } }).payload;
   return typeof payload?.name === 'string' ? payload.name : '';
+}
+
+/**
+ * W-14 and W-13: how often the shown level checks for wandering monsters, and that it rolls on the standard table
+ * for its number. The link opens that table in the rules reference, or the wandering tables while bxapi's answer
+ * for the level is on its way or failed. A level with checks off says so, and a level with a table of its own says
+ * nothing about a standard table, so neither asks bxapi for one.
+ */
+function StockingWandering({ rolled, levelNumber }: { rolled: RolledDungeon; levelNumber: number }) {
+  const spec = levelSpecOf(rolled, levelNumber);
+  // A document that the map can't draw can lack the check, and then there is nothing to say.
+  const wandering: LevelSpec['wandering'] | undefined = spec?.wandering;
+  const standard = wandering !== undefined && !checksOff(wandering) && !wandering.table;
+  const table = useStandardEncounterTable(standard ? levelNumber : null).data;
+  const openCompendium = useTableUi((s) => s.openCompendium);
+  if (wandering === undefined) return null;
+  if (checksOff(wandering)) return <p className={styles.note}>No wandering monsters on this level.</p>;
+  if (!standard) return null;
+  return (
+    <p className={wanderingStyles.line}>
+      <Icon name="footprints" size={16} className={wanderingStyles.icon} />
+      <span>
+        {wanderingCheckLine(wandering.chance_in_six, wandering.interval_turns)}, from the{' '}
+        <LinkButton
+          className={wanderingStyles.link}
+          onClick={() =>
+            openCompendium({
+              kind: 'tables',
+              id: table ? `encounters/wandering-${table.id}` : 'encounters/wandering',
+            })
+          }
+        >
+          standard table for dungeon level {levelNumber}
+        </LinkButton>
+        .
+      </span>
+    </p>
+  );
 }
 
 /** A room's badges after its contents: treasure and hidden. */
@@ -418,6 +463,7 @@ export function StockingView({ rolled, levelIndex, onLevelChange }: StockingView
         />
       )}
       <p className={styles.note}>{stockingCounts(level)}</p>
+      <StockingWandering rolled={rolled} levelNumber={level.number} />
       {levelMap === null ? (
         rooms
       ) : phone ? (

@@ -7,6 +7,7 @@ import {
   MonstersGeneratorRequest,
   NpcPartyGeneratorRequest,
   RoomGeneratorRequest,
+  ENCOUNTER_TABLE_QUERY_PARAMETERS,
   RULES_QUERY_PARAMETERS,
   TreasureGeneratorRequest,
   CharacterRequest,
@@ -29,9 +30,12 @@ const FRESH_MS = 5 * 60_000;
 /** The most rules responses the cache holds. */
 const MAX_ENTRIES = 2000;
 
-/** The rules paths the proxy serves: a catalog, and optionally one entry of it. */
+/**
+ * The rules paths the proxy serves: a catalog, and optionally one entry of it, or the standard wandering table for a
+ * dungeon level (`encounter-table?level_number=3`), which has no entries.
+ */
 const RULES_PATH =
-  /^(classes|monsters|spells|equipment|magic-items|languages|tables|commands|license)(\/[A-Za-z0-9_.-]{1,100})?$/;
+  /^((classes|monsters|spells|equipment|magic-items|languages|tables|commands|license)(\/[A-Za-z0-9_.-]{1,100})?|encounter-table)$/;
 
 /**
  * An in-memory cache of bxapi's rules catalogs. It serves a response for five minutes, and then revalidates it
@@ -201,7 +205,10 @@ export function registerRulesRoutes(app: FastifyInstance, ctx: Context): void {
     if (!RULES_PATH.test(path)) notFound('rules path', path);
     const incoming = new URLSearchParams(rawQuery);
     const query = new URLSearchParams();
-    for (const name of RULES_QUERY_PARAMETERS) {
+    // Each path passes its own parameters: the standard wandering table takes a level, and the catalogs take a page.
+    const allowed: readonly string[] =
+      path === 'encounter-table' ? ENCOUNTER_TABLE_QUERY_PARAMETERS : RULES_QUERY_PARAMETERS;
+    for (const name of allowed) {
       const value = incoming.get(name);
       if (value !== null) query.set(name, value.slice(0, 200));
     }

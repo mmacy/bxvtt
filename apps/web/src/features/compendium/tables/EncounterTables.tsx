@@ -1,6 +1,6 @@
 import type { EncounterTables as EncounterTableSet } from '@bxvtt/shared/bxapi';
 import { useMonsterCatalog, type RuleTable } from '@/app';
-import { alignmentLabel, classLabel, formatDice } from '@bxvtt/shared/text';
+import { alignmentLabel, classLabel, formatDice, wanderingRangeText } from '@bxvtt/shared/text';
 import { SegmentedControl } from '@/ui';
 import { useState } from 'react';
 import { EntryLink, Inline } from '../Parts';
@@ -10,15 +10,39 @@ import { Figure, useTableSet } from './shared';
 
 const isEncounters = (table: RuleTable): table is EncounterTableSet => 'npc_class_levels' in table;
 
-function levelLabel(min: number, max: number | null | undefined): string {
-  if (max === null || max === undefined) return `${min}+`;
-  return min === max ? `${min}` : `${min}-${max}`;
+/** C-03: the level control's option. */
+function optionLabel(min: number, max: number | null | undefined): string {
+  if (max === null || max === undefined) return `Levels ${min}+`;
+  return min === max ? `Level ${min}` : `Levels ${min} to ${max}`;
+}
+
+/** C-04: the table's caption. */
+function captionLabel(min: number, max: number | null | undefined): string {
+  if (max === null || max === undefined) return `Wandering monsters on dungeon levels ${min} and deeper`;
+  return min === max
+    ? `Wandering monsters on dungeon level ${min}`
+    : `Wandering monsters on dungeon levels ${min} to ${max}`;
+}
+
+/** The anchor that opens the wandering tables at one table, such as `wandering-level_3`. */
+export const WANDERING_ANCHOR = 'wandering-';
+
+/** The table ID that an anchor names, or `null` for an anchor that names none. */
+function tableOfAnchor(anchor: string | undefined): string | null {
+  return anchor?.startsWith(WANDERING_ANCHOR) ? anchor.slice(WANDERING_ANCHOR.length) : null;
 }
 
 /** The wandering monster tables by dungeon level, and the tables for non-player adventurers. */
-export function EncounterTables() {
+export function EncounterTables({ anchor }: { anchor?: string }) {
   const monsters = useMonsterCatalog();
-  const [level, setLevel] = useState<string | null>(null);
+  // A link from the referee's screens names the table for a level, as `wandering-level_3`. A link that arrives
+  // while the book is open on this page turns the control to its table.
+  const [level, setLevel] = useState<string | null>(tableOfAnchor(anchor));
+  const [seenAnchor, setSeenAnchor] = useState(anchor);
+  if (anchor !== seenAnchor) {
+    setSeenAnchor(anchor);
+    setLevel(tableOfAnchor(anchor));
+  }
   const monsterName = (id: string) => monsters.data?.find((m) => m.id === id)?.name ?? titleFromId(id);
   return useTableSet('encounters', isEncounters, (t) => {
     const active = t.tables.find((table) => table.id === level) ?? t.tables[0];
@@ -27,7 +51,7 @@ export function EncounterTables() {
         <Figure
           title="Wandering monsters"
           id="wandering"
-          note="Roll a d20 on the table for the dungeon level. Use the number appearing listed here instead of the monster's stat block."
+          note="Roll on the table for the dungeon level. Use the number appearing listed here instead of the monster's stat block."
         >
           <div className={styles.tableControls}>
             <SegmentedControl
@@ -37,18 +61,18 @@ export function EncounterTables() {
               onValueChange={setLevel}
               options={t.tables.map((table) => ({
                 value: table.id,
-                label: `Level ${levelLabel(table.min_level, table.max_level)}`,
+                label: optionLabel(table.min_level, table.max_level),
               }))}
             />
           </div>
           {active && (
             <table className={styles.ruleTable}>
               <caption className="visually-hidden">
-                Wandering monsters on dungeon level {levelLabel(active.min_level, active.max_level)}
+                {captionLabel(active.min_level, active.max_level)}
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">d20</th>
+                  <th scope="col">{formatDice(active.dice)}</th>
                   <th scope="col">Encounter</th>
                   <th scope="col" className={styles.num}>
                     Number appearing
@@ -62,7 +86,7 @@ export function EncounterTables() {
                   const forms = entry.kind === 'monster' ? entry.monster_ids : [];
                   return (
                     <tr key={row.roll}>
-                      <th scope="row">{row.roll}</th>
+                      <th scope="row">{wanderingRangeText(row.roll, row.roll_max ?? row.roll)}</th>
                       <td>
                         {entry.kind === 'npc_party' ? (
                           <EntryLink kind="tables" id="encounters" anchor="npc-parties">
@@ -147,9 +171,7 @@ export function EncounterTables() {
               <tbody>
                 {t.npc_alignment.map((band) => (
                   <tr key={band.roll_min}>
-                    <th scope="row">
-                      {band.roll_min === band.roll_max ? band.roll_min : `${band.roll_min}-${band.roll_max}`}
-                    </th>
+                    <th scope="row">{wanderingRangeText(band.roll_min, band.roll_max)}</th>
                     <td>{alignmentLabel(band.alignment)}</td>
                   </tr>
                 ))}

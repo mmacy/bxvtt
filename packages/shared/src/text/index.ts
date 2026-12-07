@@ -18,3 +18,4 @@ export * from './rolls';
 export * from './story';
 export * from './template';
 export * from './types';
+export * from './wandering';
