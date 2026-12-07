@@ -598,6 +598,11 @@
     box-shadow var(--duration-slow) var(--ease-standard);
 }
 
+/* On a compact stage the open panel stops at half the stage, so the party and its notes below stay in view. */
+.scene[data-compact='true'] {
+  max-height: calc(var(--scene-stage-height) * 0.5);
+}
+
 /*
  * "Show more" makes the panel as tall as the map less the standard inset above and below (lead rulings 84 and 88).
  * The panel measures the stage and sets --scene-stage-height in px.

@@ -149,9 +149,13 @@ function locationLines(entry: GameEntry, ctx: TextContext): { arrival: string[];
  * Today's tallest normal panel, in px, which `.scene` in `explore.module.css` states as `min(62vh, 560px)`. The
  * panel offers "Show more" when its content is taller than this.
  */
-function normalMaxHeight(): number {
+function normalMaxHeight(compactStageHeight: number | null): number {
+  if (compactStageHeight !== null) return compactStageHeight * 0.5;
   return Math.min(window.innerHeight * 0.62, 560);
 }
+
+/** A stage narrower than this is compact, where the open panel stops at half the stage (`06-ui-players.md` 3). */
+const COMPACT_STAGE_PX = 800;
 
 /** Which edges of the panel's scrolling text have more text past them, for the fade. */
 type MoreEdge = 'none' | 'start' | 'end' | 'both';
@@ -465,6 +469,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
   const [footerScrolls, setFooterScrolls] = useState(false);
   const [more, setMore] = useState<MoreEdge>('none');
   const [stageHeight, setStageHeight] = useState<number | null>(null);
+  const [compactStage, setCompactStage] = useState(false);
   const pendingEntry = useGameEntryAt(pending?.revision ?? null);
   const summaryOpen = useCombatStage((s) => s.aftermath !== null);
   const sectionRef = useRef<HTMLElement>(null);
@@ -642,7 +647,11 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
     if (section === null) return;
     const measure = () => {
       const stage = section.offsetParent instanceof HTMLElement ? section.offsetParent.offsetParent : null;
-      setStageHeight(stage instanceof HTMLElement && stage.clientHeight > 0 ? stage.clientHeight : null);
+      const stageHeight = stage instanceof HTMLElement && stage.clientHeight > 0 ? stage.clientHeight : null;
+      const compact =
+        stage instanceof HTMLElement && stage.clientWidth > 0 && stage.clientWidth < COMPACT_STAGE_PX;
+      setStageHeight(stageHeight);
+      setCompactStage(compact);
       const body = bodyRef.current;
       const header = headerRef.current;
       const footer = footerRef.current;
@@ -652,7 +661,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
         (header?.offsetHeight ?? 0) +
         (body?.scrollHeight ?? 0) +
         (footer?.offsetHeight ?? 0);
-      const over = body !== null && content > normalMaxHeight() + 1;
+      const over = body !== null && content > normalMaxHeight(compact ? stageHeight : null) + 1;
       setFooterScrolls(footer !== null && footer.scrollHeight > footer.clientHeight + 1);
       setOverflow(over);
       if (!over) setTall(false);
@@ -781,6 +790,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
       className={cx(styles.scene, fresh && styles.sceneFresh)}
       aria-label="Scene panel"
       data-tall={tall ? 'true' : undefined}
+      data-compact={compactStage && stageHeight !== null ? 'true' : undefined}
       style={stageHeight === null ? undefined : { ['--scene-stage-height' as string]: `${stageHeight}px` }}
     >
       <SceneShortcut run={openAndFocus} />
