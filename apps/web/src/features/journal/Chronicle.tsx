@@ -1,5 +1,6 @@
-import { formatGameClock } from '@bxvtt/shared/text';
-import { useMemo } from 'react';
+import { formatGameClock, levelLabel } from '@bxvtt/shared/text';
+import type { PlayerView } from '@bxvtt/shared/protocol';
+import { Fragment, useMemo } from 'react';
 import { useGame, usePlayerView } from '@/app';
 import { EmptyState, Parchment, Prose, SegmentedControl } from '@/ui';
 import type { ChronicleOrder } from './model/storage';
@@ -8,6 +9,45 @@ import styles from './journal.module.css';
 interface Day {
   label: string;
   entries: Array<{ key: string; time: string; text: string; speaker: string | null }>;
+}
+
+interface PlaceLevel {
+  key: string;
+  label: string;
+  description: string;
+}
+
+interface Place {
+  id: string;
+  name: string;
+  description: string;
+  levels: PlaceLevel[];
+}
+
+function hasText(text: string): boolean {
+  return text.trim() !== '';
+}
+
+/**
+ * The places the party has reached, from the player view: each entered dungeon in the adventure's order, and under
+ * it each reached level with a name or a text, by number. A level with neither is left out.
+ */
+function reachedPlaces(dungeons: PlayerView['dungeons'], explored: PlayerView['explored']): Place[] {
+  return dungeons.map((dungeon) => ({
+    id: dungeon.id,
+    name: hasText(dungeon.name) ? dungeon.name : 'The dungeon',
+    description: dungeon.description,
+    levels: explored
+      .filter(
+        (level) => level.dungeon_id === dungeon.id && (hasText(level.name) || hasText(level.description)),
+      )
+      .sort((a, b) => a.level_number - b.level_number)
+      .map((level) => ({
+        key: `${level.dungeon_id}:${level.level_number}`,
+        label: levelLabel(level.name, level.level_number),
+        description: level.description,
+      })),
+  }));
 }
 
 function splitClock(rounds: number, startHour: number | null): { day: string; time: string } {
@@ -48,6 +88,7 @@ export function Chronicle({
     }
     return result;
   }, [view?.journal, order, startHour]);
+  const places = useMemo(() => (view === null ? [] : reachedPlaces(view.dungeons, view.explored)), [view]);
 
   if (view === null) {
     return (
@@ -70,6 +111,18 @@ export function Chronicle({
           <Prose text={view.town_description} variant="journal" />
         </>
       )}
+      {places.map((place) => (
+        <Fragment key={place.id}>
+          <h3 className={styles.townName}>{place.name}</h3>
+          <Prose text={place.description} variant="journal" />
+          {place.levels.map((level) => (
+            <Fragment key={level.key}>
+              <h4 className={styles.levelName}>{level.label}</h4>
+              <Prose text={level.description} variant="journal" />
+            </Fragment>
+          ))}
+        </Fragment>
+      ))}
       <div className={styles.flourish} aria-hidden="true">
         ❦
       </div>

@@ -1,9 +1,10 @@
 import { BxvttProblemError } from '@bxvtt/shared/client';
-import type { GameEntry, Notes } from '@bxvtt/shared/protocol';
+import type { GameEntry, Notes, PlayerView } from '@bxvtt/shared/protocol';
 import { act, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { fixtureSnapshot, type FixtureRole, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
+import { exploredLevel } from '@/app/testing/views';
 import { JournalPanel } from './JournalPanel';
 import { initialNotesState, notesReducer, type NotesState } from './model/notes';
 import { buildQuestLog, foldQuestEvents, questChange } from './model/quests';
@@ -12,6 +13,19 @@ const RUTH = 'usr_ruthruthruthruthruthr';
 
 function notes(text: string, version: number, updatedBy: string | null = null): Notes {
   return { kind: 'party', text, version, updated_by: updatedBy, updated_at: '2026-11-22T05:30:00Z' };
+}
+
+/**
+ * The exploring snapshot, with the dungeon texts that bxapi 0.13.0 always sends. The fixture was captured before
+ * the view had them.
+ */
+function exploringSnapshot(role: FixtureRole = 'player'): Snapshot {
+  const snapshot = fixtureSnapshot('exploring', role);
+  const view = snapshot.game?.view;
+  if (view === undefined) throw new Error('The fixture has no game.');
+  view.dungeons = view.dungeons.map((dungeon) => ({ ...dungeon, description: '' }));
+  view.explored = view.explored.map((level) => ({ ...level, name: '', description: '' }));
+  return snapshot;
 }
 
 beforeEach(() => {
@@ -109,7 +123,7 @@ describe('JournalPanel', () => {
   it('shows the active quests with their objectives', () => {
     const api = createFakeApi();
     api.listEvents.mockResolvedValue({ events: [], messages: [], next_after: 0, total: 0 });
-    renderWithTable(<JournalPanel />, { api });
+    renderWithTable(<JournalPanel />, { api, snapshot: exploringSnapshot() });
     expect(screen.getByRole('heading', { name: 'Break the Red Thumbs' })).toBeInTheDocument();
     expect(screen.getByText('Kill Gashnak One-Ear')).toBeInTheDocument();
     expect(screen.queryByText('Hidden from players')).not.toBeInTheDocument();
@@ -129,7 +143,7 @@ describe('JournalPanel', () => {
         ],
       },
     });
-    renderWithTable(<JournalPanel />, { api, snapshot: fixtureSnapshot('exploring', 'referee') });
+    renderWithTable(<JournalPanel />, { api, snapshot: exploringSnapshot('referee') });
     expect(await screen.findByText('Learn where the brothers hid the Hand')).toBeInTheDocument();
     expect(screen.getAllByText('Hidden from players').length).toBeGreaterThan(0);
   });
@@ -137,7 +151,7 @@ describe('JournalPanel', () => {
   it('opens the chronicle with the adventure and the town', async () => {
     const api = createFakeApi();
     api.listEvents.mockResolvedValue({ events: [], messages: [], next_after: 0, total: 0 });
-    const { user } = renderWithTable(<JournalPanel />, { api });
+    const { user } = renderWithTable(<JournalPanel />, { api, snapshot: exploringSnapshot() });
     await user.click(screen.getByRole('radio', { name: 'Journal' }));
     expect(screen.getByRole('heading', { name: 'The Drowned Bell' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Hollin Ferry' })).toBeInTheDocument();
@@ -145,7 +159,7 @@ describe('JournalPanel', () => {
   });
 
   it('names the speaker of a journal entry, and reads an entry without the field as before', async () => {
-    const snapshot = fixtureSnapshot('exploring', 'player');
+    const snapshot = exploringSnapshot();
     const game = snapshot.game;
     if (game === null) throw new Error('The fixture has no game.');
     game.view.journal = [
@@ -165,7 +179,7 @@ describe('JournalPanel', () => {
   });
 
   it('sets a finished quest’s completion text in paragraphs', async () => {
-    const snapshot = fixtureSnapshot('exploring', 'player');
+    const snapshot = exploringSnapshot();
     const sessionId = snapshot.game?.session_id ?? '';
     snapshot.feed.entries.push({
       seq: 900,
@@ -201,7 +215,7 @@ describe('JournalPanel', () => {
   });
 
   it('keeps the paragraphs and line breaks of an entry', async () => {
-    const snapshot = fixtureSnapshot('exploring', 'player');
+    const snapshot = exploringSnapshot();
     const game = snapshot.game;
     if (game === null) throw new Error('The fixture has no game.');
     game.view.journal = [
@@ -242,7 +256,7 @@ describe('JournalPanel', () => {
           } as ConstructorParameters<typeof BxvttProblemError>[0]),
         )
         .mockResolvedValueOnce(notes('Mine.', 2));
-      const { user, store } = renderWithTable(<JournalPanel />, { api });
+      const { user, store } = renderWithTable(<JournalPanel />, { api, snapshot: exploringSnapshot() });
       await user.click(screen.getByRole('radio', { name: 'Notes' }));
       await user.type(screen.getByRole('textbox', { name: 'Party notes' }), 'Mine.');
       await act(async () => {
@@ -260,5 +274,177 @@ describe('JournalPanel', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('the chronicle’s opening', () => {
+  /** Renders the journal for a snapshot whose party has reached `dungeons` and `explored`, with no entries. */
+  async function openChronicle(
+    places: Pick<PlayerView, 'dungeons' | 'explored'>,
+    role: FixtureRole = 'player',
+    api = createFakeApi(),
+  ) {
+    const snapshot = exploringSnapshot(role);
+    const view = snapshot.game?.view;
+    if (view === undefined) throw new Error('The fixture has no game.');
+    view.journal = [];
+    view.dungeons = places.dungeons;
+    view.explored = places.explored;
+    api.listEvents.mockResolvedValue({ events: [], messages: [], next_after: 0, total: 0 });
+    const rendered = renderWithTable(<JournalPanel />, { api, snapshot });
+    await rendered.user.click(screen.getByRole('radio', { name: 'Journal' }));
+    return rendered;
+  }
+
+  /** The opening's headings, as "h3 The Old Saltworks". */
+  function headings(): string[] {
+    const opening = screen.getByRole('heading', { level: 2 }).closest('header');
+    if (opening === null) throw new Error('No opening.');
+    return within(opening)
+      .getAllByRole('heading')
+      .map((heading) => `${heading.tagName.toLowerCase()} ${heading.textContent ?? ''}`);
+  }
+
+  it('lists the dungeons in the view’s order and each one’s levels by number', async () => {
+    await openChronicle({
+      dungeons: [
+        { id: 'saltworks', name: 'The Old Saltworks', description: 'A square adit is cut into the cliff.' },
+        { id: 'gull_tower', name: 'The Gull Tower', description: 'A round tower of grey stone.' },
+      ],
+      explored: [
+        exploredLevel({ dungeon_id: 'gull_tower', level_number: 1, name: 'Lamp room', description: 'Soot.' }),
+        exploredLevel({
+          dungeon_id: 'saltworks',
+          level_number: 2,
+          name: 'The Pan Halls',
+          description: 'Pans.',
+        }),
+        exploredLevel({
+          dungeon_id: 'saltworks',
+          level_number: 1,
+          name: 'The Brine Galleries',
+          description: 'Brine.',
+        }),
+      ],
+    });
+    expect(headings()).toEqual([
+      'h2 The Drowned Bell',
+      'h3 Hollin Ferry',
+      'h3 The Old Saltworks',
+      'h4 The Brine Galleries',
+      'h4 The Pan Halls',
+      'h3 The Gull Tower',
+      'h4 Lamp room',
+    ]);
+    expect(screen.getByText('A square adit is cut into the cliff.')).toBeInTheDocument();
+    expect(screen.getByText('Pans.')).toBeInTheDocument();
+  });
+
+  it('names an unnamed level with a text by its number, and leaves out a level with neither', async () => {
+    await openChronicle({
+      dungeons: [{ id: 'gull_tower', name: 'The Gull Tower', description: '' }],
+      explored: [
+        exploredLevel({
+          dungeon_id: 'gull_tower',
+          level_number: 1,
+          description: 'A spiral stair climbs the wall.',
+        }),
+        exploredLevel({ dungeon_id: 'gull_tower', level_number: 2, name: 'Upper Deck' }),
+        exploredLevel({ dungeon_id: 'gull_tower', level_number: 3, name: ' ', description: '\n  \n' }),
+      ],
+    });
+    expect(headings()).toEqual([
+      'h2 The Drowned Bell',
+      'h3 Hollin Ferry',
+      'h3 The Gull Tower',
+      'h4 Level 1',
+      'h4 Upper Deck',
+    ]);
+    expect(screen.getByText('A spiral stair climbs the wall.')).toBeInTheDocument();
+  });
+
+  it('shows a dungeon with no text by its name alone', async () => {
+    await openChronicle({
+      dungeons: [{ id: 'gull_tower', name: 'The Gull Tower', description: '  \n\n ' }],
+      explored: [exploredLevel({ dungeon_id: 'gull_tower', level_number: 1, name: 'Upper Deck' })],
+    });
+    const dungeon = screen.getByRole('heading', { name: 'The Gull Tower' });
+    expect(dungeon.nextElementSibling).toBe(screen.getByRole('heading', { name: 'Upper Deck' }));
+    expect(screen.getByRole('heading', { name: 'Upper Deck' }).nextElementSibling?.tagName).toBe('DIV');
+    expect(screen.getByRole('heading', { name: 'Upper Deck' }).nextElementSibling?.textContent).toBe('❦');
+  });
+
+  it('shows a rolled dungeon by its name, and an unnamed dungeon as the dungeon', async () => {
+    await openChronicle({
+      dungeons: [
+        { id: 'rolled', name: 'Temple', description: '' },
+        { id: 'unnamed', name: '', description: 'Wet steps go down.' },
+      ],
+      explored: [
+        exploredLevel({ dungeon_id: 'rolled', level_number: 1 }),
+        exploredLevel({ dungeon_id: 'rolled', level_number: 2 }),
+        exploredLevel({ dungeon_id: 'unnamed', level_number: 1 }),
+      ],
+    });
+    expect(headings()).toEqual(['h2 The Drowned Bell', 'h3 Hollin Ferry', 'h3 Temple', 'h3 The dungeon']);
+  });
+
+  it('shows a dungeon whose name is only whitespace as the dungeon', async () => {
+    await openChronicle({ dungeons: [{ id: 'blank', name: ' \t ', description: '' }], explored: [] });
+    expect(headings()).toEqual(['h2 The Drowned Bell', 'h3 Hollin Ferry', 'h3 The dungeon']);
+  });
+
+  it('leaves out a level whose dungeon the view doesn’t list', async () => {
+    await openChronicle({
+      dungeons: [{ id: 'saltworks', name: 'The Old Saltworks', description: '' }],
+      explored: [
+        exploredLevel({
+          dungeon_id: 'gull_tower',
+          level_number: 1,
+          name: 'Upper Deck',
+          description: 'Wind.',
+        }),
+      ],
+    });
+    expect(headings()).toEqual(['h2 The Drowned Bell', 'h3 Hollin Ferry', 'h3 The Old Saltworks']);
+    expect(screen.queryByText('Wind.')).not.toBeInTheDocument();
+  });
+
+  it('keeps the paragraphs and line breaks of a place’s text', async () => {
+    await openChronicle({
+      dungeons: [
+        {
+          id: 'saltworks',
+          name: 'The Old Saltworks',
+          description: 'A square adit.\n\nCut on the lintel:\nKEEP OUT',
+        },
+      ],
+      explored: [],
+    });
+    const text = screen.getByRole('heading', { name: 'The Old Saltworks' }).nextElementSibling;
+    expect(Array.from(text?.querySelectorAll('p') ?? []).map((p) => p.textContent)).toEqual([
+      'A square adit.',
+      'Cut on the lintel:KEEP OUT',
+    ]);
+    expect(text?.querySelectorAll('br')).toHaveLength(1);
+  });
+
+  // A guard: the chronicle reads only the player view today, so this fails only if it starts reading the
+  // referee's adventure document, which names places the party hasn't reached.
+  it('shows a referee only the places the party has reached, never the adventure’s other dungeons', async () => {
+    const api = createFakeApi();
+    api.getAdventureDocument.mockResolvedValue({
+      payload: { dungeons: [{ id: 'gull_tower', name: 'The Gull Tower', description: 'A round tower.' }] },
+    });
+    await openChronicle(
+      {
+        dungeons: [{ id: 'saltworks', name: 'The Old Saltworks', description: 'A square adit.' }],
+        explored: [],
+      },
+      'referee',
+      api,
+    );
+    expect(headings()).toEqual(['h2 The Drowned Bell', 'h3 Hollin Ferry', 'h3 The Old Saltworks']);
+    expect(screen.queryByText('A round tower.')).not.toBeInTheDocument();
   });
 });
