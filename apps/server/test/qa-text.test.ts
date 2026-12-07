@@ -62,8 +62,14 @@ describe('text from the QA pass', () => {
       command_type: 'enter_dungeon',
       dungeon_id: 'priory',
     });
+    // The player view gains the dungeon's description once the party enters it.
     expect(entered.game.view.dungeons).toEqual([
-      { id: 'priory', name: "The priory on Corvane's Holm", description: '' },
+      {
+        id: 'priory',
+        name: "The priory on Corvane's Holm",
+        description:
+          "Corvane's Holm is a low island of reeds and fallen walls, a long pull across the Grey Mere from Hollin Ferry. The priory's cloister stands roofless, and at its west end the stump of the bell tower ends in a ragged crown of stone. Grey water fills every hollow in the ground. A path of old flagstones runs up from the shore to the gatehouse.",
+      },
     ]);
     const [entry] = (await gameEntries(alice, tableId)).slice(-1);
     if (entry === undefined) throw new Error('no game entry');

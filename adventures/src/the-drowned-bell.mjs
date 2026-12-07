@@ -4,12 +4,16 @@ import {
   LevelBuilder,
   coins,
   envelope,
+  faction,
   flagEquals,
   gate,
   hasItem,
   monsters,
   narrative,
+  npc,
+  prose,
   save,
+  section,
   transition,
   trap,
   valuable,
@@ -141,6 +145,8 @@ level1
     name: 'Guardroom',
     description:
       'Straw pallets, a cookfire built from broken pews, and a war banner nailed to the wall: a red thumbprint on grey sacking. The goblins who call themselves the Red Thumbs keep a watch here, when they remember to. Doors lead north and east.',
+    referee_notes:
+      "At the far end of the passage east of this room, a secret door opens into the warden's cell. It is the goblins' bolt-hole.",
     encounter: monsters([['goblin', 2]]),
   })
   .area('H', {
@@ -148,6 +154,8 @@ level1
     name: 'Chapter house',
     description:
       'An eight-sided hall where the brothers met each morning. Stone benches run around the walls under a carved frieze, and the floor is a mosaic of a lantern shining on dark water. Doors lead north and south.',
+    referee_notes:
+      'The relief map is true. The bell tower stood at the west end of the cloister, the small cloister marked with crosses is the crypts, and the wavy lines are the drowned church. A secret door in the east wall opens into the chapel.',
     features: [
       {
         id: 'relief_map',
@@ -162,6 +170,8 @@ level1
     name: 'Chapel of Saint Corvane',
     description:
       'A narrow chapel that the looters never reached. Dust lies thick on the altar, and two silver candlesticks still stand on it. Above the altar, an empty niche in the shape of a raised hand is lined with faded blue velvet.',
+    referee_notes:
+      'The looters never found the secret door from the chapter house. The bronze doors on the south side open to any holy water poured into the font, including a vial bought in town. The empty niche above the altar held the Hand of Saint Corvane before the flood.',
     features: [
       {
         id: 'chapel_altar',
@@ -184,6 +194,7 @@ level1
     name: 'Refectory',
     description:
       'Long trestle tables have collapsed into heaps of black wood. Rats have gnawed the benches to stumps. A sour smell rises from a square trapdoor near the west wall, whose ladder rotted away long ago.',
+    referee_notes: 'The trapdoor drops into the midden in the Crypts. Nothing leads back up this way.',
     encounter: monsters([['giant_rat', '2d4']]),
   })
   .area('K', {
@@ -198,6 +209,7 @@ level1
     name: "Cellarer's store",
     description:
       "Casks and grain jars stand in rows under a low vault. Most are split and empty. The cellarer's lock has kept the goblins out, but not the damp.",
+    referee_notes: 'The goblins have tried the lock and given up, so nobody has been in since the flood.',
     treasure: { letters: [], unguarded: true },
     features: [
       {
@@ -228,6 +240,8 @@ level1
     name: "Warden's cell",
     description:
       'A cramped room with a real bed and a carved chair. Gashnak One-Ear, the hobgoblin who leads the Red Thumbs, keeps his best plunder here. An iron-bound chest stands at the foot of the bed.',
+    referee_notes:
+      "While his goblins can see him, Gashnak offers no terms. Alone and hurt, he bargains: he offers the iron key from his chest, which he can't use, for his life.",
     encounter: monsters([
       ['gashnak', 1],
       ['goblin', 2],
@@ -251,6 +265,8 @@ level1
     name: 'Scriptorium',
     description:
       'Writing desks stand in rows under a ceiling that has partly fallen in. Loose blocks hang over the room, held up by roots from the ground above. Torn pages lie pasted to the floor by damp.',
+    referee_notes:
+      "The loose blocks are the room's trap. When it springs, they fall on the first character in the marching order. The pages on the floor are the priory's accounts, ruined by damp and worth nothing.",
     trap: trap({ kind: 'room', trigger: 'enter', damage_dice: '1d6', save: save('paralysis') }),
     features: [
       {
@@ -267,6 +283,8 @@ level1
     name: 'Well chamber',
     description:
       'A round chamber built around a wide stone well. Cold air rises from the shaft, and the walls are streaked white with droppings. Leathery things hang in clusters from the vault.',
+    referee_notes:
+      "The well drops straight to the mere, and nothing climbs out of it. The stuck door in the middle of the east wall opens on a crawl to the Drain Folk's warren, and the kobolds come this way for water.",
     encounter: monsters([['stirge', 3]]),
     features: [
       {
@@ -282,6 +300,8 @@ level1
     name: 'Drain Folk warren',
     description:
       'A low cave dug out of the old drains of the priory and hung with eel traps and drying fish. Small fires smoke in clay pots. The kobolds who live here are thin and frightened, and they watch you with their spears held low.',
+    referee_notes:
+      "The Drain Folk talk to a party that doesn't attack them at once, and they trade what they know for food or for the goblins' defeat. The hoard is the tribe's savings, scraped from drowned boats over many years.",
     encounter: monsters([['kobold', 6]], { stance: 'indifferent', hoard: true }),
   })
   .area('N', {
@@ -295,6 +315,8 @@ level1
     name: 'Broken stair',
     description:
       'A narrow service stair, slick with green slime, slants steeply down. Partway along, the steps have cracked away into a dark gap where water gurgles. A leather satchel lies on a ledge just beyond the crack.',
+    referee_notes:
+      "The crack is the room's trap. If it springs and any character fails the save, the whole party falls through and lands in the cistern in the Crypts, among the giant toads. The satchel belonged to a looter who went down with the steps and never came up.",
     trap: trap({
       kind: 'room',
       trigger: 'enter',
@@ -427,6 +449,7 @@ level2
     name: "Brothers' crypt",
     description:
       'A long gallery lined from floor to vault with burial niches, three high. Many niches have been broken open from the inside and stand empty. Something rattles in the dark at the far end.',
+    referee_notes: 'The open niches hold nothing: the brothers were buried with nothing.',
     encounter: monsters([['skeleton', 3]], { stance: 'attacks' }),
   })
   .area('V', {
@@ -434,6 +457,8 @@ level2
     name: "Founders' tomb",
     description:
       "Three stone coffins stand on a dais under a ceiling painted with stars. Two of the lids have been pushed aside from within. The third coffin, carved with an abbot's crook, is still sealed.",
+    referee_notes:
+      "The abbot never rose, because lead seals his coffin. The door in the east wall leads to the prior's study, and only the prior's iron key from Gashnak's chest opens it.",
     encounter: monsters([['zombie', 2]], { stance: 'attacks' }),
     features: [
       {
@@ -452,6 +477,8 @@ level2
     name: "Prior's study",
     description:
       'A dry, close room, as if the flood never reached it. Ledgers fill the shelves, a brazier stands full of cold ash, and on the writing desk lies an unfinished letter in a cramped hand.',
+    referee_notes:
+      'The study stayed dry because its door is sealed. The letter tells the party where the Hand and the bell are. A secret door in the south wall opens into the relic vault.',
     features: [
       {
         id: 'priors_desk',
@@ -474,6 +501,8 @@ level2
     name: 'Relic vault',
     description:
       'A small vault walled in blue tile. On a marble shelf sits a casket of silver and crystal, and inside it is a withered hand wrapped in gold wire. A heavy chest stands below the shelf.',
+    referee_notes:
+      "Opening or forcing either door of the vault can spring its trap, a heavy dart from a hole between the tiles. It strikes the first character in the marching order, or the character who forced the door. Opening the casket can spring its own trap, a jet of scalding steam from the pipe in the shelf. Taking the Hand out brings three skeletons, the vault's last guardians, out of the walls. The door in the south wall isn't locked.",
     trap: trap({ kind: 'room', trigger: 'open', damage_dice: '1d8', save: save('wands') }),
     features: [
       {
@@ -501,6 +530,8 @@ level2
     name: 'Sunken flagstones',
     description:
       'The processional way dips here, and the flagstones sag toward the middle, as if the ground beneath them has washed away.',
+    referee_notes:
+      'The ground under the flagstones has washed away. When the trap springs, the floor drops the first character in the marching order into a shallow pit.',
     trap: trap({ kind: 'room', trigger: 'enter', damage_dice: '1d4', fall_feet: 10 }),
   })
   .area('X', {
@@ -508,6 +539,8 @@ level2
     name: 'Midden',
     description:
       'A reeking pit under the refectory, where the brothers threw their kitchen waste. A square of grey light shows high overhead. Long-bodied things move through the refuse.',
+    referee_notes:
+      'A party that comes down the trapdoor from the refectory lands here, in the refuse among the centipedes.',
     encounter: monsters([['centipede_giant', 2]]),
   })
   .area('Q', {
@@ -515,6 +548,8 @@ level2
     name: 'Cistern',
     description:
       'A vaulted cistern flooded knee-deep with black water. The floor is slimy underfoot, and a broken chute high in the north wall drips into the pool. Big pale shapes float at the surface, watching you.',
+    referee_notes:
+      'The chute from the broken stair drops into this pool. The locked gate in the west wall opens when the sluice runs.',
     encounter: monsters([['toad_giant', '1d3']]),
     features: [
       {
@@ -530,6 +565,8 @@ level2
     name: 'Sluice room',
     description:
       'A great wooden winch fills this room. Its chains run down through a slot in the floor, and you can hear water moving below. The iron pawl that holds the winch is rusted almost through.',
+    referee_notes:
+      "The sluice runs the moment the party walks in: the rotten pawl gives way, the flooded stair drains, and the gate to the cistern opens. The party can't stop it or undo it.",
   })
   .area('M', {
     id: 'fungus_gallery',
@@ -543,12 +580,16 @@ level2
     name: 'Flooded stair',
     description:
       'A square landing at the head of a stair that goes down into black water. The water stands level with the top step and never ripples. Tide marks on the walls show where it once stood higher, and lower.',
+    referee_notes:
+      'This is the stair to the Drowned Belfry, flooded to the roof. It stays full until the sluice runs, and nobody can swim down it.',
   })
   .area('G', {
     id: 'gnawed_niche',
     name: 'Gnawed niche',
     description:
       'A low burial chamber that stinks of rot. Bones lie cracked open and sucked clean. Coins glint among them.',
+    referee_notes:
+      "The ghoul isn't a brother of the priory. The bell doesn't call it, and it doesn't crumble when the prior falls. It came for the dead and stayed to feed.",
     encounter: monsters([['ghoul', 1]]),
     features: [
       {
@@ -566,6 +607,8 @@ level2
     name: 'Lower ossuary',
     description:
       'Bones are packed into the walls here like stones in a dry-stone wall: long bones and skulls set in patterns of crosses and wheels. A stair climbs into the dark in the east.',
+    referee_notes:
+      "The newer wheel of small skulls is where the Drain Folk bury their own dead, each with a coin for the journey. A party that takes the coins loses the kobolds' help if they hear of it.",
     treasure: { letters: ['Q', 'S'], unguarded: false },
     features: [
       {
@@ -581,6 +624,8 @@ level2
     name: 'Tilted crypt',
     description:
       'A crypt of plain coffins, all slid against the west wall in a jumble. A wide crack runs up the west wall, and cold, wet air breathes out of it.',
+    referee_notes:
+      'The crack in the west wall is a passage to the fallen gallery in the Drowned Belfry. It is the way down that needs no sluice.',
     features: [
       {
         id: 'sloping_floor',
@@ -693,6 +738,8 @@ level3
     name: 'Drowned nave',
     description:
       'The lower church of the priory, sunk when the tower fell. Water stands knee-deep between thick pillars. Pews float upside down, and robed figures stand among them in the water, motionless, facing the altar.',
+    referee_notes:
+      'The robed figures are drowned brothers. They stand facing the altar until the party comes in, then turn and wade toward the party.',
     encounter: monsters([['zombie', 3]], { stance: 'attacks' }),
   })
   .area('C', {
@@ -727,6 +774,8 @@ level3
     name: 'Last refuge',
     description:
       'A sealed room where some of the brothers hid from the flood. They are here still, seated in a row along the wall with their hands folded. Above them someone has scratched eleven names into the plaster, and a prayer.',
+    referee_notes:
+      "The brothers here walled themselves in and died waiting for the water to fall. The eleventh name on the wall is Hadric Vole's, struck through.",
     features: [
       {
         id: 'brothers_strongbox',
@@ -747,6 +796,8 @@ level3
     name: 'Fallen gallery',
     description:
       'Part of the bell tower lies along this gallery where it fell, a ramp of masonry and broken beams. The east wall is a heap of rubble, and through the gaps in it you can see up into the crypts.',
+    referee_notes:
+      'This is the way in from the tilted crypt in the Crypts, for a party that never drained the stair. It reaches the bell pit without passing through the choir.',
     features: [
       {
         id: 'key_stone',
@@ -761,6 +812,7 @@ level3
     name: 'Choir',
     description:
       'Rows of carved choir stalls lean over a floor of rotten planks, and water slaps against the boards from beneath. Great double doors in the south wall are carved with a bell and the word MERCY.',
+    referee_notes: 'The double doors in the south wall open onto the bell pit.',
     trap: trap({
       kind: 'room',
       trigger: 'enter',
@@ -773,6 +825,8 @@ level3
     name: 'The bell pit',
     description:
       'The tower fell here and drove its bell through the floor of the church. Mercy lies on her side in a pool of black water: a bronze bell as tall as two men, green with age, her tongue still hanging inside her. Robed shapes stand around her in the water, and one of them wears the silver chain of a prior.',
+    referee_notes:
+      'The prior is ready for the party when it comes in. He fights until he is destroyed, and when he falls, the bell stops for good.',
     encounter: monsters(
       [
         ['drowned_prior', 1],
@@ -844,7 +898,7 @@ level3
 // ---------------------------------------------------------------------------------------------
 // Wandering monsters.
 
-const undercroftTable = wanderingTable('priory_undercroft', 'Priory undercroft', 1, [
+const undercroftTable = wanderingTable('priory_undercroft', 'The Undercroft', 1, [
   [1, 3, 'Giant rats', 'giant_rat', '1d6'],
   [4, 6, 'Red Thumb goblins', 'goblin', '1d4'],
   [7, 8, 'Drain Folk kobolds', 'kobold', '1d6'],
@@ -856,7 +910,7 @@ const undercroftTable = wanderingTable('priory_undercroft', 'Priory undercroft',
   [19, 20, 'Wreck robbers', 'bandit', '1d4'],
 ]);
 
-const cryptTable = wanderingTable('priory_crypts', 'Priory crypts', 2, [
+const cryptTable = wanderingTable('priory_crypts', 'The Crypts', 2, [
   [1, 4, 'Skeletons', 'skeleton', '1d4'],
   [5, 7, 'Zombies', 'zombie', '1d2'],
   [8, 9, 'Giant centipedes', 'centipede_giant', '1d4'],
@@ -869,7 +923,7 @@ const cryptTable = wanderingTable('priory_crypts', 'Priory crypts', 2, [
   [20, 20, 'Giant toad', 'toad_giant', 1],
 ]);
 
-const belfryTable = wanderingTable('priory_belfry', 'Drowned belfry', 3, [
+const belfryTable = wanderingTable('priory_belfry', 'The Drowned Belfry', 3, [
   [1, 6, 'Drowned brothers', 'zombie', '1d3'],
   [7, 10, 'Skeletons', 'skeleton', '1d4'],
   [11, 13, 'Giant toads', 'toad_giant', '1d2'],
@@ -994,6 +1048,119 @@ const payload = {
     'The brothers of the priory kept a famous relic, the Hand of Saint Corvane. Nobody found it after the flood.',
   ],
   party: { min_level: 1, max_level: 1, min_size: 3, max_size: 6 },
+  referee_sections: [
+    section(
+      'background',
+      'The priory and the bell',
+      prose(
+        'The priory of Saint Corvane stood on the Holm for three hundred years. Its brothers kept a lantern burning in the bell tower to guide the ferry home, and its relic, the Hand of Saint Corvane, drew pilgrims from every shore of the Grey Mere.',
+        "Two generations ago a wet spring raised the mere higher than anyone had seen it. The water came into the Crypts first, then the Undercroft. Prior Hadric Vole sent most of the brothers ashore, but he would not leave the priory's treasure. He hid the Hand in the vault below his study, hung the great bell, Mercy, low in the tower where no thief could reach her, and wrote to the bishop that he would stay. The tower fell in the night and drove the bell through the floor of the lower church, and the mere filled the church to its roof. The prior and the brothers who stayed with him drowned there.",
+        "This summer the mere has fallen lower than anyone living remembers. A month ago the water in the drowned church dropped below the bell's lip, and on the first still night after, the bell rang. The prior rings it. He is a drowned thing now, and he calls his brothers back to the priory he would not leave. They rise from their niches and walk.",
+        'In the years after the flood, looters from across the mere stripped what they could reach in the Undercroft. They gave up after one of them went down the broken stair and never came back.',
+        "The Red Thumb goblins crossed to the Holm in the spring, before the bell, to rob the ferry and the eel traps from a den nobody would search. They have stayed, though they hate the noise. The Drain Folk kobolds lived in the priory's drains long before either.",
+      ),
+    ),
+    section(
+      'synopsis',
+      'The adventure in brief',
+      prose(
+        'The party crosses to the Holm and works down through three levels to silence the bell.',
+        [
+          'What happens, in the order most parties meet it:',
+          "In the Undercroft, the party meets the Red Thumb goblins and the Drain Folk kobolds. If the party talks with the kobolds, they tell where the Hand lies, where the prior's key is, and how to drain the flooded stair.",
+          "Killing Gashnak One-Ear earns the reeve's bounty, and his surviving goblins check morale. They flee the Holm if they fail. His chest holds the prior's iron key.",
+          "In the Crypts, the key opens the prior's study, whose letter names the prior as the one who rings the bell. The Hand lies in the relic vault below the study.",
+          'Entering the sluice room drains the flooded stair. The crack in the tilted crypt is a second way down.',
+          'In the Drowned Belfry, the prior waits in the bell pit. Destroying him silences the bell, and the tongue of the bell is the proof Mother Aldis wants.',
+        ],
+        'Each quest pays when the party comes back to Hollin Ferry with what it promised. The bell quest needs both the prior destroyed and the tongue of Mercy brought home, and completing it ends the adventure.',
+      ),
+    ),
+    section(
+      'running',
+      'Running the Holm',
+      prose(
+        'Let the bell set the pace. Mention it now and then in the Undercroft, more often in the Crypts, and every turn in the Drowned Belfry. The players should want it to stop before they know what rings it.',
+        'The kobolds are the key to the adventure. A party that kills them on sight has to find the Hand, the key, and the sluice by itself, and the adventure runs longer and harder. Give the players every chance to talk first.',
+        "The bone hall and the warden's cell are the hardest fights in the Undercroft, and the bell pit is the hardest in the adventure. A party of three, or one without a cleric, should rest in Hollin Ferry before it goes down to the Drowned Belfry.",
+      ),
+    ),
+    section(
+      'approach',
+      '',
+      'The ferryman rows the party from Hollin Ferry to the landing stage on the Holm, and back again whenever it pays him. On the way out he talks about the Hand of Saint Corvane. From the water the party sees the roofless cloister and the stump of the tower, and near the Holm the drowned causeway shows as a line of stones just under the surface.',
+    ),
+    section(
+      'aftermath',
+      'After the bell',
+      prose(
+        "With the prior destroyed, the bell is silent, and every skeleton and zombie on the Holm crumbles. Hollin Ferry's temple bell rings again that night.",
+        'If the party brings back the Hand, the temple sets it in a new niche, and the pilgrims begin to come again. If Gashnak lives, the Red Thumbs creep back into the Undercroft within a month and the ferry is robbed again. If the party spared the kobolds, they ask it to speak for them in Hollin Ferry, so that they can sell eels at the market.',
+        "The ledgers in the prior's study show that the priory owned land along the north shore. Whoever carries them to the bishop may start a quarrel over who owns it now.",
+      ),
+    ),
+  ],
+  roster: [
+    npc(
+      'mother-aldis',
+      'Mother Aldis',
+      'The priest of the temple of the Lantern in Hollin Ferry: old, stubborn, and frightened, and she hides the fright behind briskness. She wants the bell silenced and its tongue melted on her anvil, and she pays from the alms box. She believes the bell rings by itself, as a curse on the village.',
+    ),
+    npc(
+      'tamsin-hale',
+      'Reeve Tamsin Hale',
+      'Runs Hollin Ferry and its ferry. Practical, and short of money. She wants Gashnak dead because his goblins rob the ferry, and she cares about the bell only because it keeps travellers away.',
+    ),
+    npc(
+      'the-ferryman',
+      'The ferryman',
+      'Rows the party to the Holm and back, and talks the whole way. He saw the robed figures on the causeway himself, and he will not set foot on the Holm for any money.',
+    ),
+    npc(
+      'widow-marl',
+      'Widow Marl',
+      "The moneychanger. She pays fair prices for gems and jewellery and keeps her customers' business to herself. A pedlar has sold her goods that the goblins stole from the ferry, and she knows it.",
+    ),
+    npc(
+      'gashnak',
+      'Gashnak One-Ear',
+      "The hobgoblin chief of the Red Thumbs, with a ragged left ear. Cruel to his goblins and careful of his own skin. He keeps the prior's iron key in his chest because it looks important, and he has no idea what it opens.",
+    ),
+    npc(
+      'hadric-vole',
+      'Prior Hadric Vole',
+      "The last prior, drowned in the flood with the priory's gold. The players see him only as a robed corpse wearing a prior's silver chain. He rings Mercy to call his brothers home, and he cannot speak or be reasoned with.",
+    ),
+    faction(
+      'red-thumbs',
+      'The Red Thumbs',
+      'A goblin band led by Gashnak One-Ear, named for the red thumbprints they daub on walls. They rob the ferry and the eel traps and hide on the Holm, where nobody follows them. They bully the kobolds and fear the dead.',
+    ),
+    faction(
+      'drain-folk',
+      'The Drain Folk',
+      prose(
+        "A tribe of kobolds who have lived in the priory's drains since before the flood. The Drain Folk kobolds are hungry and afraid of the goblins, who steal their eels. They want the goblins gone and something to eat, and they trade what they know for either.",
+        [
+          'What they know:',
+          "The Hand lies in a vault below the prior's study.",
+          "The prior's iron key is in Gashnak's chest.",
+          'The flooded stair can be drained from the sluice room.',
+          'The "big-bell man" lives under the water and calls the dead.',
+        ],
+      ),
+    ),
+    faction(
+      'drowned-brothers',
+      'The drowned brothers',
+      "The dead of the priory, raised by the bell: skeletons in the bone hall, the brothers' crypt, and the relic vault, and zombies in the founders' tomb and the Drowned Belfry. They attack the living on sight, and they crumble when the prior falls.",
+    ),
+    faction(
+      'wreck-robbers',
+      'The wreck robbers',
+      "Bandits from across the mere who pick over the drowned boats along the Holm's shore. They come and go by boat, fight only for loot, and keep clear of the priory's lower levels.",
+    ),
+  ],
   town: {
     name: 'Hollin Ferry',
     description:
@@ -1004,6 +1171,16 @@ const payload = {
       'Widow Marl, moneychanger: buys gems, jewellery, and coin',
       'The Smoked Eel: beds, hot food, and a quiet corner to study spells',
     ],
+    referee_notes: prose(
+      'Reeve Tamsin Hale runs Hollin Ferry, and Mother Aldis keeps its temple. Both want the Holm quiet: the reeve for the sake of the ferry, and Mother Aldis because the tolling has silenced her own bell.',
+      [
+        'What the village knows, and will tell anyone who buys a drink at the Smoked Eel:',
+        'The bell began a month ago, on the first still night after the mere fell low.',
+        'Two eel-men saw robed figures walking on the drowned causeway at dusk, up to their knees in the water.',
+        'Goblins have robbed the ferry and the eel traps along the north shore since spring.',
+      ],
+      'Nobody from the village has set foot inside the priory since the flood.',
+    ),
     travel_turns: { [DUNGEON]: 3 },
     healing_prices: { cure_light_wounds: 20, raise_dead: 1000 },
   },
@@ -1011,22 +1188,77 @@ const payload = {
     {
       id: DUNGEON,
       name: "The priory on Corvane's Holm",
+      description:
+        "Corvane's Holm is a low island of reeds and fallen walls, a long pull across the Grey Mere from Hollin Ferry. The priory's cloister stands roofless, and at its west end the stump of the bell tower ends in a ragged crown of stone. Grey water fills every hollow in the ground. A path of old flagstones runs up from the shore to the gatehouse.",
+      referee_notes: prose(
+        'The priory has three levels under its ruins: the Undercroft, where the goblins and the kobolds live; the Crypts below it; and the Drowned Belfry at the bottom, where the prior rings the bell.',
+        [
+          'The ways down:',
+          'The night stair, in the north-west of the Undercroft, comes out at the foot of the night stair in the Crypts.',
+          'The stair in the bone hall comes out in the lower ossuary.',
+          'The trapdoor in the refectory drops into the midden.',
+          'When the trap at the crack in the broken stair springs, the party falls into the cistern.',
+          'The flooded stair leads to the Drowned Belfry once the sluice has run.',
+          'The crack in the tilted crypt leads to the fallen gallery in the Drowned Belfry, with no sluice needed.',
+        ],
+        "The bell is the adventure's clock. The party hears it on every level, louder the deeper it goes, and it stops for good when the prior falls.",
+      ),
       levels: [
         level1.build({
           entrance: [14, 23],
+          name: 'The Undercroft',
+          description:
+            'Low vaults of grey stone run under the ruined cloister, their joints furred with green. The floor is worn into hollows where the brothers walked, and water stands in every one.',
+          referee_notes: prose(
+            [
+              'What every room on this level shares:',
+              'Walls and vaults: grey stone, wet at the joints.',
+              'Doors: oak, swollen with damp. Several stick.',
+              "Light: none, except the goblins' cookfire in the guardroom and the glow of the fire beetles in the kitchen.",
+              'Sound: dripping water, and every few turns a single note of the bell from far below.',
+            ],
+            "Two small factions share the Undercroft. The Red Thumb goblins hold the guardroom, the dorter, and the warden's cell. The Drain Folk kobolds live in the warren in the north-east and keep out of the goblins' way.",
+          ),
           wandering: { chance_in_six: 1, interval_turns: 2, table: undercroftTable },
           guidance:
-            "The undercroft belongs to two small factions. The Red Thumb goblins are bullies who rob the ferry. They break and flee once Gashnak falls. The Drain Folk kobolds are hungry and afraid of the goblins, and they trade what they know for food or for the goblins' defeat: the Hand lies in a vault below the prior's study, the prior's key is in Gashnak's chest, and the flooded stair can be drained from the sluice. Every few turns, mention the bell, a single muffled note from below, felt through the floor more than heard.",
+            'The Undercroft is damp, close, and lived in. Wherever the Red Thumbs have been, describe their mess: fish bones, smoke, and red thumbprints at goblin height. Play the goblins as bullies who turn cowardly when hurt, and the kobolds as thin, frightened, and eager to be useful. Every few turns, mention the bell, a single muffled note from below, felt through the floor more than heard. Never say what rings it.',
         }),
         level2.build({
+          name: 'The Crypts',
+          description:
+            'These are the crypts of the priory, below the Undercroft, where the brothers were laid to rest.',
+          referee_notes: prose(
+            [
+              'What every room on this level shares:',
+              'Walls: dressed stone, cut with burial niches in the crypts and bare in the passages.',
+              'Air: cold and dry in the north. The midden reeks, and in the south water seeps through the walls and floods the cistern.',
+              "Doors: oak bound with iron. Several stick, and the door to the prior's study has no handle.",
+              'Light: none.',
+            ],
+            'The skeletons and zombies here were brothers of the priory. They rise because the bell calls them, and they crumble when the prior falls.',
+            'The sluice drains the flooded stair to the Drowned Belfry, and nothing else does.',
+          ),
           wandering: { chance_in_six: 1, interval_turns: 2, table: cryptTable },
           guidance:
-            'The crypts are quiet, cold, and dry except in the south, where water seeps in. The dead here were brothers of the priory, and they rise because the bell calls them. They are mindless and never talk. The bell is louder here, and the players should begin to feel that it is calling to someone. The sluice drains the flooded stair to the belfry, and nothing else does.',
+            'The Crypts are quiet and cold, dry in the north and wet in the south, where water seeps in. The dead here are mindless and never talk. The bell is louder here, and the players should begin to feel that it is calling to someone.',
         }),
         level3.build({
+          name: 'The Drowned Belfry',
+          description:
+            'Black water stands everywhere down here, and it hides the floor. The tolling of the bell fills the dark, slow and close, and each note trembles on the surface of the water.',
+          referee_notes: prose(
+            [
+              'What every room on this level shares:',
+              'Water: ankle-deep at the stair, knee-deep in the church, black and cold.',
+              'Walls: carved stone, slick with weed.',
+              'Light: none.',
+              'Sound: the bell tolls once each turn until the prior falls.',
+            ],
+            'This is the lower church of the priory, which sank when the bell tower fell. The prior and his drowned brothers are here, and so is the bell.',
+          ),
           wandering: { chance_in_six: 2, interval_turns: 2, table: belfryTable },
           guidance:
-            'Everything here is wet, dark, and slow. Water hides the floor, so describe every step as uncertain. The bell tolls once each turn. The prior is no thinking villain: he is a drowned miser who cannot let go of his bell and his gold. When he falls, the bell stops, and the silence afterward should feel enormous.',
+            'Everything here is wet, dark, and slow. Water hides the floor, so describe every step as uncertain. The prior is no thinking villain: he is a drowned miser who cannot let go of his bell and his gold. When he falls, the bell stops, and the silence afterward should feel enormous.',
         }),
       ],
     },
@@ -1056,7 +1288,8 @@ const payload = {
         "The ferry grounds at the landing stage of Corvane's Holm. As you step ashore, a bell tolls once, somewhere beneath your feet.",
     }),
     triggerSpec('drain_folk_talk', { pattern_type: 'area_entered', ...areaEntered(1, 'drain_warren') }, [], {
-      fired: 'The kobolds will talk if the party lets them. See the level guidance for what they know.',
+      fired:
+        "The kobolds will talk if the party lets them. They know where the Hand lies, that the prior's key is in Gashnak's chest, and how to drain the flooded stair.",
       journal:
         "The kobolds jabber in broken Common: Red Thumbs steal their eels. The big-bell man lives under the water. The brothers' shining hand sleeps under the old prior's room, and his key is in the goblin chief's box.",
     }),
@@ -1134,7 +1367,7 @@ const payload = {
       [{ command_type: 'set_flag', source: null, key: 'priory.prior', value: 'laid_to_rest' }],
       {
         fired:
-          'The prior is destroyed, and the bell falls silent for good. Any undead left on the Holm stop where they stand and crumble.',
+          "The prior is destroyed, and the bell falls silent for good. Every skeleton and zombie on the Holm crumbles where it stands, but they stay in play until you remove them. If only they are left in this fight, end it and clear the room, or the fight starts again the next time the party walks in. Then clear each room where more of them may wait: the bone hall, the brothers' crypt, the founders' tomb, the drowned nave, and the relic vault if its skeletons have come out. Monsters removed this way give no experience. The ghoul is not one of them.",
         journal:
           'The drowned prior sinks into the black water, and for the first time since you landed, the bell is silent.',
       },

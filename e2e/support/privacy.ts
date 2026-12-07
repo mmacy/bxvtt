@@ -32,15 +32,44 @@ export const STRUCTURAL_MARKERS = [
 ];
 
 /**
- * Text from referee-only fields of The Drowned Bell (`adventures/src/the-drowned-bell.mjs`): level guidance, the
- * referee's side of trigger narratives, the contents of caches, wandering monster tables, hidden objectives, and the
- * disguised monster's true name and intro.
+ * A phrase from each kind of text for the referee that The Drowned Bell (`adventures/src/the-drowned-bell.mjs`)
+ * writes: the notes on the town, the dungeon, a level, and a room, each section, and entries in the roster of NPCs
+ * and factions. The referee receives all of it in the adventure document, so the privacy test also checks that the
+ * referee's traffic has each one.
+ */
+export const BELL_TEXT_MARKERS = [
+  // The town's referee notes.
+  'will tell anyone who buys a drink at the Smoked Eel',
+  // The dungeon's referee notes.
+  "The bell is the adventure's clock",
+  // The levels' referee notes.
+  'Two small factions share the Undercroft',
+  'The sluice drains the flooded stair to the Drowned Belfry',
+  // Rooms' referee notes.
+  'The looters never found the secret door from the chapter house',
+  'While his goblins can see him, Gashnak offers no terms',
+  // The referee sections: background, synopsis, running, approach, and aftermath.
+  'Two generations ago a wet spring raised the mere',
+  'What happens, in the order most parties meet it',
+  'The kobolds are the key to the adventure',
+  'the drowned causeway shows as a line of stones',
+  'may start a quarrel over who owns it now',
+  // The roster's NPCs and factions.
+  'She believes the bell rings by itself, as a curse',
+  'he has no idea what it opens',
+  'The Drain Folk kobolds are hungry and afraid of the goblins',
+  // Level guidance.
+  'Never say what rings it',
+  'he is a drowned miser who cannot let go',
+];
+
+/**
+ * Text from referee-only fields of The Drowned Bell: the text for the referee above, the referee's side of trigger
+ * narratives, the contents of caches, wandering monster tables, hidden objectives, and the disguised monster's true
+ * name and intro.
  */
 export const BELL_MARKERS = [
-  // Level guidance.
-  'The Drain Folk kobolds are hungry and afraid of the goblins',
-  'The sluice drains the flooded stair to the belfry',
-  'he is a drowned miser who cannot let go',
+  ...BELL_TEXT_MARKERS,
   // The referee's side of trigger narratives.
   'Describe the bell: one note, felt through the soles of the feet',
   'The kobolds will talk if the party lets them',
@@ -51,16 +80,24 @@ export const BELL_MARKERS = [
   'Moonstone',
   // A trap's referee instructions.
   'drops chest-deep into the water below',
-  // Wandering monster tables.
-  'Priory undercroft',
+  // The names of wandering monster table rows.
+  'Rival adventurers',
   'Wreck robbers',
   // Objectives that stay hidden until the party learns of them.
   'Learn where the brothers hid the Hand',
   'Lay the drowned prior to rest',
   // The disguised monster's true name and intro.
   'Drowned Prior',
-  'Hadric Vole',
+  'He rings Mercy to call his brothers home',
   'who drowned with his treasure rather than leave it',
+];
+
+/**
+ * Text from The Toll at Crookback Bridge's referee sections. Every other piece of the Toll's text for the referee is a
+ * `referee_notes` string in `SAMPLE_REFEREE_NOTES`.
+ */
+export const TOLL_MARKERS = [
+  "A party that wants the miller's reward has to take the strongbox from Mag's chest",
 ];
 
 /** The sample adventure documents the server offers every table. */

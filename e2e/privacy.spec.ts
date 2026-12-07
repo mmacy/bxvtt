@@ -3,13 +3,20 @@
  * the dungeon and through two fights, while the referee writes private notes, places a referee-only pin, rolls in
  * secret, and reads a treasure's referee notes in the area key while the player stands in the same room. It
  * records every API response body and WebSocket frame the player's browser receives, and scans them for markers
- * of referee-only content, among them the referee notes of every sample adventure and the table's invite code. It scans the referee's own
+ * of referee-only content, among them every referee note in the sample adventures, The Drowned Bell's sections and roster, and the table's invite code. It scans the referee's own
  * traffic as the control, so a marker the scan can't find never passes for a guarded one. The second test does the
  * same while a returning player asks to come back in: the requests go to referees alone, and the visitor learns
  * nothing but the table's name, the offline members, and, once let in, their own new sign-in.
  */
 import { expect, sdkClient, test } from './support/fixtures';
-import { BELL_MARKERS, SAMPLE_REFEREE_NOTES, STRUCTURAL_MARKERS, findLeaks } from './support/privacy';
+import {
+  BELL_MARKERS,
+  BELL_TEXT_MARKERS,
+  SAMPLE_REFEREE_NOTES,
+  STRUCTURAL_MARKERS,
+  TOLL_MARKERS,
+  findLeaks,
+} from './support/privacy';
 import { lightTorch } from './support/map';
 import { searchFor } from './support/party-actions';
 import { clickMapOffset, openRefereeSection } from './support/referee';
@@ -173,7 +180,7 @@ test('a player receives no referee data through a whole game of The Drowned Bell
   // The control: the same scan finds the referee notes, their field, the referee view's feature handles, and the
   // invite code in what the referee's browser received, so a leak of any of them to the player would fail this
   // test.
-  expect(SAMPLE_REFEREE_NOTES, 'the sample adventures should have referee notes').toHaveLength(13);
+  expect(SAMPLE_REFEREE_NOTES, 'the sample adventures should have referee notes').toHaveLength(73);
   const refereeData = findLeaks(ruth.received, [
     '"referee_notes"',
     '"feature_handles"',
@@ -189,9 +196,16 @@ test('a player receives no referee data through a whole game of The Drowned Bell
     table.invite_code,
     '"referee":{',
   ]);
+  // The referee received the adventure's text for the referee, its notes, sections, and roster, so its absence from
+  // the player's traffic means something.
+  expect(findLeaks(ruth.received, BELL_TEXT_MARKERS).map((found) => found.marker)).toEqual([
+    ...BELL_TEXT_MARKERS,
+    '"referee":{',
+  ]);
   const leaks = findLeaks(sam.received, [
     ...STRUCTURAL_MARKERS,
     ...BELL_MARKERS,
+    ...TOLL_MARKERS,
     ...SAMPLE_REFEREE_NOTES,
     NOTES_MARKER,
     PIN_MARKER,
@@ -256,6 +270,7 @@ test('rejoin requests reach referees alone, and a visitor learns only what the j
   const patLeaks = findLeaks(pat.received, [
     ...STRUCTURAL_MARKERS,
     ...BELL_MARKERS,
+    ...TOLL_MARKERS,
     ...SAMPLE_REFEREE_NOTES,
     ...rejoinMarkers,
     '"invite_code"',
@@ -293,7 +308,12 @@ test('rejoin requests reach referees alone, and a visitor learns only what the j
 
   // Once in, the visitor is Sam, a player, and receives no referee data and no request list. The request IDs it
   // received are its own tickets.
-  const visitorLeaksAfter = findLeaks(visitor.received, [...STRUCTURAL_MARKERS, ...BELL_MARKERS, oldToken]);
+  const visitorLeaksAfter = findLeaks(visitor.received, [
+    ...STRUCTURAL_MARKERS,
+    ...BELL_MARKERS,
+    ...TOLL_MARKERS,
+    oldToken,
+  ]);
   expect(visitorLeaksAfter.map((leak) => `${leak.marker} … ${leak.context}`)).toEqual([]);
   expect(visitor.received.some((text) => text.includes('"rejoin_requests":['))).toBe(false);
 });

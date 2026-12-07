@@ -240,8 +240,8 @@ test.describe('feed', () => {
 });
 
 /**
- * The Drowned Bell with texts for the players on the priory and two of its levels, and a second dungeon, the
- * Sunken Hulk, with one bare level and no text.
+ * The Drowned Bell with texts for the players on the priory and two of its levels, the second of them unnamed, and
+ * a second dungeon, the Sunken Hulk, with one bare level and no text.
  */
 function bellWithPlaces(): AdventureDocument {
   const document = JSON.parse(
@@ -265,6 +265,7 @@ function bellWithPlaces(): AdventureDocument {
     'Salt-white steps climb from the landing to a gate with no door.\n\nAbove the arch, someone has chalked a bell.';
   first.name = 'The Cloister';
   first.description = 'Rain has pooled in the cloister walk.\nThe pool is warm.';
+  second.name = '';
   second.description = 'The air below smells of tallow and the sea.';
   document.payload.dungeons.push({
     id: 'hulk',

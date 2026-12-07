@@ -95,7 +95,7 @@ test.describe('referee tools', () => {
     const now = await openRefereeSection(ruth.page, 'now');
     await expect(now).toContainText('A flight of worn steps');
     // The level's guidance keeps the line breaks its author wrote.
-    await expect(now.getByText(/^The undercroft belongs to two small factions/)).toHaveCSS(
+    await expect(now.getByText(/^The Undercroft is damp, close, and lived in/)).toHaveCSS(
       'white-space',
       'pre-line',
     );
@@ -643,8 +643,8 @@ function wanderingRow(
 }
 
 /**
- * The Drowned Bell with its first level on a 2d6 table that has ranged rows, its second level on the standard
- * table, and its third level with wandering checks turned off.
+ * The Drowned Bell with its first level on a 2d6 table that has ranged rows, its second level unnamed and on the
+ * standard table, and its third level with wandering checks turned off.
  */
 function bellWithWanderingTables(): AdventureDocument {
   const document = JSON.parse(
@@ -652,7 +652,7 @@ function bellWithWanderingTables(): AdventureDocument {
   ) as {
     payload: {
       name: string;
-      dungeons: { levels: { guidance: string; wandering: Record<string, unknown> }[] }[];
+      dungeons: { levels: { name: string; guidance: string; wandering: Record<string, unknown> }[] }[];
     };
   };
   document.payload.name = 'The Drowned Bell, on other dice';
@@ -673,6 +673,7 @@ function bellWithWanderingTables(): AdventureDocument {
       wanderingRow(12, null, 'Stirges', '1d3', 'stirge'),
     ],
   };
+  second.name = '';
   second.guidance = '';
   second.wandering.table = null;
   third.wandering.enabled = false;

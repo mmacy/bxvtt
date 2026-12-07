@@ -85,7 +85,7 @@ Each dungeon level starts as an ASCII grid where each character represents one 1
 - Adjacent cells with the **same** character connect via open edges, while adjacent cells with **different** characters are separated by walls.
 - Characters registered with `area()` become keyed dungeon rooms; any other non-rock character becomes an unkeyed corridor cell.
 - Helper methods (`open()`, `wall()`, `door()`, `join()`, `feature()`, and `transition()`) carve doors, secret passages, treasure caches, traps, stairs, trapdoors, and chutes by `(x, y)` coordinates and cardinal direction (`north`, `east`, `south`, `west`).
-- Document helpers (`coins`, `valuable`, `monsters`, `wanderingTable`, `trap`, `gate`, `hasItem`, `flagEquals`, `narrative`, and `envelope`) assemble the complete `osrlib` schema v4 envelope.
+- Document helpers (`coins`, `valuable`, `monsters`, `wanderingTable`, `trap`, `gate`, `hasItem`, `flagEquals`, `narrative`, `section`, `npc`, `faction`, `prose`, and `envelope`) assemble the complete `osrlib` schema v4 envelope.
 
 ### Design tips for multiplayer fog of war
 
@@ -95,6 +95,93 @@ Each dungeon level starts as an ASCII grid where each character represents one 1
 - **Move referee text out of an older adventure's descriptions:** An adventure written before `referee_notes` existed might list a cache's contents or describe its trap in `description`, where every player reads it. Read every feature `description` before you run such an adventure for players, and move that text to `referee_notes`.
 - **Keep authored IDs neutral:** Players name a cache by an opaque `feature:` handle from the player view, and the server refuses a player's treasure command that names a raw `id`. Authored IDs still reach a player's browser in other places, and [Where private text reaches players](#where-private-text-reaches-players) lists them. Choose an `id` such as `altar_box` or `east_hall`, not `trapped_false_bottom` or `lich_crypt`.
 - **Set `family_id` on disguised custom monsters:** When an adventure bundles a custom monster whose template ID would give away a plot twist, set `family_id` on the template (see `drowned_prior` in `adventures/src/the-drowned-bell.mjs`) so player-visible group labels and monster names do not unmask it early. The `family_id` and the monster's categories reach the player's browser with each group, so choose a `family_id` that doesn't give the twist away either. To disguise a monster until it dies, set `appears_as` instead, as [Disguise a monster](#disguise-a-monster) describes.
+
+### Name dungeons, levels, and rooms
+
+Players read dungeon and room names in the middle of the feed's sentences, and level names on the map and in the journal, so write each one to read correctly there:
+
+- **Level names:** A level's `name` is the level's own name, such as `"The Catacombs"` or `"Hollowdeep"`. Players see it in the map's level selector and in the journal's opening once the party has reached the level. A level with no name reads as **Level 2** in both places. Write `"The "` in front of a name that takes an article. Write the name so that "{level} in {dungeon}" is true, because the level selector reads that way when the party has entered two or more dungeons, as in **The Catacombs in the Old Saltworks**.
+- **Leave the number out of a level's name:** The level's `number` already states it, so `"Level 2: The Crypts"` states the number twice. `check.mjs` warns about a level whose name starts with `Level` and a number, such as `Level 2`, `Level IV`, or `Level two`.
+- **Dungeon names:** Write `"The "` in front of a dungeon name that takes an article, such as `"The Isle of Gulls"`. bxvtt still adds `the` in front of some dungeon names without one ([#176](https://github.com/mmacy/bxvtt/issues/176)), so read a feed line that names a new dungeon before you publish the adventure. A one-word name such as `"Blackmoor"` reads as "the blackmoor", so write it with `"The "` or name the dungeon in two words.
+- **Room names:** Write a room's `name` in sentence case without `"The "`, because bxvtt adds `the` in the middle of a sentence: `"Gallery mouth"` reads "The party enters the gallery mouth."
+
+### Leave key numbers out of room names
+
+The referee map numbers a level's rooms from 1, in the order the level's `areas` lists them. Leave a printed module's key number out of `area.name`, or the number shows twice beside the map's own. In `referee_notes`, refer to another room by its name or by that number. `osrlib` has no field yet for a printed key such as `23a` ([osrlib-python#708](https://github.com/mmacy/osrlib-python/issues/708)).
+
+### Add a custom wandering monster table
+
+A level's `wandering.table` is either `null` or a table of your own. With `null`, the engine rolls the standard table for the level's `number`. Your own table can use other dice than a d20: set `dice`, and give each row the range of totals it covers, from `roll` to `roll_max`. A row that covers one total has a `roll_max` of `null`. The rows have to cover every total of the dice in order, with no gap and no overlap, and the dice can roll at most 100.
+
+`wanderingTable(id, label, levelNumber, rows, { dice })` writes a table from rows of `[lowest total, highest total, name, monster IDs or 'npc:basic', number appearing]`. It throws an error when the rows leave a gap or overlap:
+
+```js
+const deck = wanderingTable(
+  'deck',
+  'The Deck',
+  1,
+  [
+    [2, 2, 'Crab spider', 'crab_spider', 1],
+    [3, 5, 'Wolves', 'normal_wolf', '1d2'],
+    [6, 8, 'Bandits on their rounds', 'bandit', '1d4'],
+    [9, 12, 'Giant bats', 'giant_bat', '1d3'],
+  ],
+  { dice: '2d6' },
+);
+```
+
+On `1d100`, a row such as `[31, 55, ...]` covers 31 to 55. Without `dice`, the table is rolled on `1d20`. bxvtt prints a range as "31 to 55". The Toll at Crookback Bridge rolls the Deck's table on 2d6 and the Pier's on 1d6, and The Drowned Bell rolls on a d20 with ranged rows.
+
+Give a table the same `label` as its level's `name`, and bxvtt doesn't repeat it beside the level's name. Write a different label only when it tells the referee something that the level's name doesn't, such as `"Upper halls"` for one table that serves two levels.
+
+## Write text for the referee
+
+A printed module tells the referee more than it tells the players. Put that text in these fields, which `osrlib` never reads and the player view never contains:
+
+- **`referee_notes` on the town, a dungeon, a level, an area, and a feature:** What the referee needs at that place. Put the most urgent fact first. On an area, follow the order most modules use: what the referee needs to know, then what the creatures do, then the treasure. On a level, open with what every room shares, such as the walls, the doors, the light, and the hazards.
+- **`referee_sections`:** The adventure's headed sections, in your order. Each has a `kind` (`background`, `synopsis`, `running`, `approach`, `aftermath`, or `other`), a `title`, which can be empty, and a `text`, which can't.
+- **`roster`:** The adventure's NPCs and factions. Each entry has an `id` that is unique in the roster, a `name`, a `kind` (`npc` or `faction`), and `referee_notes` that say who the entry is, what it wants, and what it knows.
+
+Keep a level's `guidance` for instructions to a narrator, such as the mood of a place, and put the module's own text in `referee_notes`.
+
+`LevelBuilder.area()` and `LevelBuilder.build()` take `referee_notes`, and `section`, `npc`, `faction`, and `prose` write the rest. `prose` joins paragraphs with a blank line, and turns an array into a list of lines that start with `- ` after a lead line:
+
+```js
+level.area('S', {
+  id: 'sluice_room',
+  name: 'Sluice room',
+  description: 'A great wooden winch fills this room.',
+  referee_notes: 'The sluice runs the moment the party walks in, and the flooded stair drains.',
+});
+
+level.build({
+  entrance: [1, 1],
+  wandering,
+  name: 'The Crypts',
+  description: 'These are the crypts of the priory, below the Undercroft.',
+  referee_notes: prose(['What every room on this level shares:', 'Walls: dressed stone.', 'Light: none.']),
+});
+
+export const document = envelope({
+  // ...
+  referee_sections: [section('background', 'The priory and the bell', 'The priory stood on the Holm for three hundred years.')],
+  roster: [
+    npc('mother-aldis', 'Mother Aldis', 'The priest of the temple. She wants the bell silenced.'),
+    faction('drain-folk', 'The Drain Folk', 'Kobolds who trade what they know for food.'),
+  ],
+});
+```
+
+The server sends all of this text to referees alone, in the adventure document. The referee's panel shows a feature's `referee_notes` and a level's `guidance`, and bxvtt doesn't show the other fields yet. `check.mjs` counts the text for the referee in each document it checks. The two sample adventures use every field.
+
+## Write text for the players
+
+Three fields hold text for the players about a place:
+
+- **A dungeon's `description`:** What the party finds when it arrives at the dungeon.
+- **A level's `name` and `description`:** The level's name, and what the party finds when it first reaches the level.
+
+The player view contains each one once the party has entered the dungeon or reached the level, and never before. The journal's opening lists each dungeon the party has entered with its description, and under it each level the party has reached, with the level's name and description. A room's `description` shows in the scene panel while the party is in the room. Write a level's description so that it's true wherever the party arrives on the level, by any stair, trapdoor, or chute. Keep each passage to about four sentences, and describe what the characters sense. Don't tell the players what their characters do or feel, and leave whatever only the referee should know to `referee_notes`.
 
 ## Day, night, and open sky
 
@@ -221,10 +308,16 @@ Each part of an adventure document has a reader: the players, only the referee, 
 | `hooks` | Referee only | The lobby's adventure picker and the Now tab while the party is in town. |
 | `start_hour`, `dawn_hour`, `dusk_hour` | Referee only | Players read the hour and whether it's day from their view, so they learn the day's length by watching the clock. They never receive the three fields. |
 | `town.name`, `description`, `services` | Players | From the start of the game, on the town screen and in the Journal. |
-| `dungeons[].name` | Players | In the town's list of destinations and the level switcher from the start of the game, and in the feed when the party enters the dungeon. |
+| `dungeons[].name` | Players | In the town's list of destinations from the start of the game, in the feed when the party enters the dungeon, and in the level switcher once the party has mapped a level in the dungeon. |
+| `dungeons[].description` | Players | The journal's opening, once the party has entered the dungeon. |
+| Level `name` | Players | The map's level selector and the journal's opening, once the party has reached the level. A level with no name reads as **Level** and its number. |
+| Level `description` | Players | The journal's opening, once the party has reached the level. |
+| `referee_sections`, `roster` | Referee only | In the adventure document, which the server sends to referees alone. |
+| `referee_notes` on the town, a dungeon, and a level | Referee only | In the adventure document, which the server sends to referees alone. |
 | Level `guidance` | Referee only | The Now and Key tabs. |
 | Level `light` | Players | Each explored level's `light` is in a player's view. On an `open_sky` level, the feed also says when dawn or dusk changes the light. |
-| Wandering table `label` and each row's `name` | Referee only | The Now tab's wandering monster table. Players learn only that monsters arrive. |
+| Wandering table `label` | Referee only | The Now and Key tabs show it with the table, and the level's chip on the referee map shows it beside the level's name. Both leave it out when it repeats the level's name or the dungeon's name. Players learn only that monsters arrive. |
+| Wandering table `dice`, and each row's `name`, `roll`, and `roll_max` | Referee only | The Now and Key tabs' wandering monster table. |
 
 ### Areas, features, and traps
 
@@ -232,6 +325,7 @@ Each part of an adventure document has a reader: the players, only the referee, 
 | --- | --- | --- |
 | Area `name`, `description` | Players | After the party enters the area. The referee reads every area in the Key tab at any time. |
 | Feature `description` | Players | Once the party has entered the feature's area, and again after the party empties a cache. The area details label it "Players read". |
+| Area `referee_notes` | Referee only | In the adventure document, which the server sends to referees alone. The player view never contains them. |
 | Feature `referee_notes` | Referee only | The area details show them under "Referee notes". The player view never contains them. |
 | A cache's `coins`, `item_ids`, `magic_item_ids`, and `valuables` | Referee only until taken | The area details list them. Players learn what a cache held when the party takes it, and a valuable's `name` and `phrase` then show in lists and feed lines. |
 | Trap `kind`, `trigger`, `effect`, `manual`, `chance_in_six`, and `resets` | Referee only | The area details. Players learn that a trap exists when the party finds or springs it, and then read its effects as ordinary damage, save, and condition events. |
@@ -255,7 +349,7 @@ A treasure cache without `hidden` is in sight as soon as the party stands where 
 | Trigger and flag IDs, flag values | Referee only | The Story tab and the referee's feed. The Story tab shows an underscore in a flag value as a space ([#97](https://github.com/mmacy/bxvtt/issues/97)), so give a flag value no underscore. |
 | Trigger `name` | Referee only | The trigger's title in the Story tab and in the referee's feed line when it fires. |
 | Trigger `narrative.speaker` | Players | The `journal` entry and its feed line attribute the text to the speaker, such as "Journal entry: Sister Halda says, “…”". The referee's feed line for the trigger attributes the "For you" text the same way. |
-| `narrative.guidance` on a gate, trigger, quest, or objective | Nobody | `osrlib` never reads it and bxvtt doesn't show it anywhere ([#98](https://github.com/mmacy/bxvtt/issues/98)). |
+| `narrative.guidance` on a gate, trigger, quest, or objective | Referee only | The Story tab shows it under **Guidance**. |
 
 A trigger that fires on `area_entered` runs after the engine has opened the area's keyed encounter. In a test run, the feed showed the encounter and the monsters' attack before the trigger line. A trigger can end the encounter afterward with an `end_encounter` consequence, as `gate_surrenders` does in `adventures/src/the-toll-bridge.mjs`, but it can't stop the encounter from opening. A keyed encounter also opens again each time the party walks into its area until the party slays or drives off every monster, or a trigger resolves the area ([osrlib-python#476](https://github.com/mmacy/osrlib-python/issues/476) and [osrlib-python#483](https://github.com/mmacy/osrlib-python/issues/483)). Don't rely on a trigger to clear a room before its monsters act.
 
@@ -319,6 +413,8 @@ node adventures/tools/check.mjs path/to/my-crypt.json --party-hp 1200 --minutes 
 For each JSON file, the checker runs static graph analysis followed by automated play sessions using a temporary party of four level-8 characters with 600 hit points each, whose fighter wields a `sword_plus_1` so the party can harm a monster that only magic harms:
 
 1. **Schema validation:** Posts the document to `POST /v1/adventures/validate` and halts on any `osrlib` schema or reference error. The same response lists each unknown field, a field that `osrlib` doesn't define and ignores in play. A misspelling such as `start_hours` for `start_hour` loads without an error and does nothing. The checker prints the count and the `location` of each one, such as `dungeons[0].levels[0].light_level (LevelSpec)`, and fails the run, so you fix the document before you upload it. The list holds at most 100 entries, and the count is the total.
+   - For a valid document, the checker prints a count of the text for the referee, such as `Referee text: 5 sections, 6 NPCs, 4 factions, notes on 27 of 36 rooms.` It leaves the line out when the adventure has no sections, no roster, and no notes on its rooms. A low count of rooms with notes can mean that a conversion dropped the room keys.
+   - It prints a `warn` line for each level whose name starts with `Level` and a number in digits, Roman numerals, or words, such as `Level 2 of the Old Saltworks is named “Level 2: The Crypts”. Leave the number out of the name. bxvtt adds it where a reader needs it.` A warning doesn't fail the run.
 2. **ASCII map rendering:** Prints each level (unless `--no-maps` is passed) using these symbols: `EN` (entrance), numbers (keyed areas listed in the legend below), `D` (normal door), `K` (stuck door), `L` (locked door), `S` (secret door), `G` (gated door), `O` (open door), `P` (walk-through passage), `up` / `dn` (stairs), `td` (trapdoor), and `ch` (chute).
 3. **Entrance reachability:** Walks a breadth-first search from each entrance across open edges, doors, passages, stairs, trapdoors, and trap chutes, failing if any keyed area is unreachable and noting isolated corridor cells.
 4. **Door and transition landings:** Verifies that every level transition and trap chute arrives on a carved floor cell within map bounds rather than solid rock, and notes one-way drops.
@@ -331,7 +427,7 @@ To make a flag, an item, or a monster defeat happen, the checker plays the way a
 
 The checker leaves these decisions to `bxapi`: whether the document is valid, whether an encounter starts, whether a trigger fires, whether a quest completes, and whether a monster falls. It decides a few things itself. It reads the map to find reachable areas and the cell where each approach enters an area. It guesses that an adventure item reached the party when an inventory lists its ID, and it orders the triggers it tries by how many conditions they have. It also assumes the party can defeat a monster with a magic sword and 600 hit points each, and when `bxapi` ends no battle in 80 rounds, or the party dies, the check fails with that reason. A monster that only silver harms fails that check, as does one that deals more damage than the party's `--party-hp` before it falls.
 
-Every check prints `ok`, `note`, or `FAIL`. In a `finally` block, the tool deletes every temporary session and uploaded adventure it created on `bxapi`, then exits with status `0` if all checks passed or `1` if any check failed.
+Every check prints `ok`, `note`, `warn`, or `FAIL`. In a `finally` block, the tool deletes every temporary session and uploaded adventure it created on `bxapi`, then exits with status `0` if all checks passed or `1` if any check failed.
 
 ### Validate schema only with curl
 

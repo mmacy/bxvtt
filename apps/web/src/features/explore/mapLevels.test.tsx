@@ -72,10 +72,13 @@ describe('the level switcher and the off-level banner', () => {
       api: refereeApi(),
     });
     await screen.findByText('Referee map');
-    await user.click(await screen.findByRole('button', { name: 'Level 1' }));
+    // The referee's map names each level of The Drowned Bell as the adventure writes it.
+    await user.click(await screen.findByRole('button', { name: 'The Undercroft' }));
     const menu = await screen.findByRole('menu');
     expect(within(menu).getAllByRole('img', { name: 'Unvisited' })).toHaveLength(2);
-    expect(within(menu).getByRole('menuitemcheckbox', { name: /^Level 1 \(party\)$/ })).toBeInTheDocument();
+    expect(
+      within(menu).getByRole('menuitemcheckbox', { name: 'The Undercroft (party), Level 1' }),
+    ).toBeInTheDocument();
   });
 
   it('shows no Unvisited mark to a referee with the lens off', async () => {

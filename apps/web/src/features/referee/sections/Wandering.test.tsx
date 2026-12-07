@@ -37,6 +37,9 @@ function adventureWith(
   return document;
 }
 
+/** A level with no name, which the panel calls by its number, such as "Level 1". */
+const UNNAMED: Partial<LevelSpec> = { name: '' };
+
 function table(fields: Partial<EncounterTable> & Pick<EncounterTable, 'rows'>): EncounterTable {
   return {
     id: 'own',
@@ -143,7 +146,16 @@ describe('how a table is printed', () => {
   });
 
   it('reads a table written before dice existed as a d20, and joins its neighbouring single rows', async () => {
-    const { view } = await renderRefereePanel(structuredClone(bell.payload) as unknown as Adventure);
+    // Before bxapi 0.13, a table had no dice and one row for each face of the d20.
+    const { dice: _dice, ...legacy } = table({
+      rows: [
+        row(1, 'Giant rats', '1d6'),
+        row(2, 'Giant rats', '1d6'),
+        row(3, 'Giant rats', '1d6'),
+        row(4, 'Red Thumb goblins', '1d4'),
+      ],
+    });
+    const { view } = await renderRefereePanel(adventureWith({ table: legacy as EncounterTable }));
     const grid = await view.findByRole('table', { name: /^Wandering monsters/ });
     expect(within(grid).getByRole('columnheader', { name: '1d20' })).toBeVisible();
     expect(within(grid).getByRole('row', { name: '1 to 3 Giant rats 1d6' })).toBeVisible();
@@ -176,9 +188,10 @@ describe('the table label', () => {
   });
 
   it('hides a label that repeats the level or the dungeon, and names the level in the caption', async () => {
-    const adventure = adventureWith({
-      table: table({ label: "The priory on Corvane's Holm", rows: [row(1, 'Rats', '1d6')] }),
-    });
+    const adventure = adventureWith(
+      { table: table({ label: "The priory on Corvane's Holm", rows: [row(1, 'Rats', '1d6')] }) },
+      UNNAMED,
+    );
     const { view } = await renderRefereePanel(adventure);
     expect(await view.findByRole('table', { name: 'Wandering monsters: Level 1' })).toBeVisible();
     expect(view.queryByText("The priory on Corvane's Holm")).toBeNull();
@@ -187,7 +200,7 @@ describe('the table label', () => {
 
 describe('a level with no table of its own', () => {
   it('links to the standard table for its number and prints the rows bxapi returns', async () => {
-    const { api, user, view } = await renderRefereePanel(adventureWith({ table: null }), {
+    const { api, user, view } = await renderRefereePanel(adventureWith({ table: null }, UNNAMED), {
       standard: STANDARD,
     });
     const link = await view.findByRole('button', { name: 'Standard table for dungeon level 1' });
@@ -364,7 +377,10 @@ describe('the standard table on Now', () => {
 
   it('follows the party to another level', async () => {
     const adventure = structuredClone(bell.payload) as unknown as Adventure;
-    for (const level of adventure.dungeons.flatMap((dungeon) => dungeon.levels)) level.wandering.table = null;
+    for (const level of adventure.dungeons.flatMap((dungeon) => dungeon.levels)) {
+      level.name = '';
+      level.wandering.table = null;
+    }
     const { api, store, view } = await renderRefereePanel(adventure, { standard: standardFor });
     expect(await view.findByRole('table', { name: 'Wandering monsters: Level 1' })).toBeVisible();
     expect(view.getByText('Monsters of level 1')).toBeVisible();
@@ -388,7 +404,7 @@ describe('the standard table on Now', () => {
   });
 
   it('asks once more after a failed read, and prints the rows when that read works', async () => {
-    const { api, view } = await renderRefereePanel(adventureWith({ table: null }), {
+    const { api, view } = await renderRefereePanel(adventureWith({ table: null }, UNNAMED), {
       standard: STANDARD,
       failFirst: 1,
     });

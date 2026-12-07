@@ -4,10 +4,14 @@ import {
   LevelBuilder,
   coins,
   envelope,
+  faction,
   flagEquals,
   monsters,
   narrative,
+  npc,
+  prose,
   save,
+  section,
   trap,
   valuable,
   wanderingTable,
@@ -62,6 +66,8 @@ level
     name: 'Toll gate',
     description:
       'A squat stone arch closes the west end of Crookback Bridge, and a striped pole is lowered across the road. Under the arch, three bandits in odd pieces of armour lounge on upturned barrels with cudgels across their knees. A slate by the pole reads: ONE GOLD A HEAD. NO ARGUING.',
+    referee_notes:
+      'The collectors would rather take a bribe than fight. Once Mag Corrie is beaten, they give up the next time the party comes to the gate.',
     encounter: monsters([['bandit', 3]], { alignment: 'neutral', stance: 'indifferent' }),
   })
   .area('K', {
@@ -69,6 +75,7 @@ level
     name: 'Kennel',
     description:
       'Straw, gnawed bones, and the rank smell of animals. A lean grey wolf, bought as a cub from a trapper and kept hungry ever since, rises out of the straw with its hackles up.',
+    referee_notes: 'The wolf is starved. Meat thrown to it holds its attention for as long as it eats.',
     encounter: monsters([['normal_wolf', 1]], { stance: 'attacks' }),
   })
   .area('B', {
@@ -94,6 +101,8 @@ level
     name: 'Counting room',
     description:
       'A cramped office inside the toll tower, lit by a smoking lamp. Ledgers record every toll in a neat hand. A wizened man in an ink-stained robe sits behind the desk, and a bandit with a crossbow stands at his shoulder. Beside the desk is a square trapdoor with a rope handle, and a ladder climbs to the room above.',
+    referee_notes:
+      "The clerk is a hedge-wizard. The ledgers name every traveller who paid, and one entry, three weeks old, reads: Aske, miller, refused. Cart in river, box to the captain. The trapdoor drops to the ledge under the arch, and the ladder climbs to the captain's loft.",
     encounter: monsters(
       [
         ['toll_clerk', 1],
@@ -117,6 +126,8 @@ level
     name: "Captain's loft",
     description:
       'The top room of the toll tower, with arrow slits on four sides and a view down the whole gorge. Mag Corrie, who calls herself captain of the bridge, wears a mail shirt even in bed and has furnished it with a stolen carpet and a curtained bed. Her bodyguard, a huge bare-chested man with a meat cleaver, never leaves her side.',
+    referee_notes:
+      "Mag Corrie bargains for her life once she is hurt, and she lies about where the tolls are. Her bodyguard fights until he drops. Miller Aske's strongbox is in her chest, still locked.",
     encounter: monsters(
       [
         ['mag_corrie', 1],
@@ -143,6 +154,8 @@ level
     name: 'East gatehouse',
     description:
       'The east end of the bridge is closed by a rusted portcullis, worked from this room by a great winch. A bandit dozes by the winch with a crossbow across his knees.',
+    referee_notes:
+      'Walking into this room raises and unlocks the east portcullis at once, whatever becomes of the bandit at the winch.',
     encounter: monsters([['bandit', 1]]),
   })
   .area('F', {
@@ -156,6 +169,8 @@ level
     name: 'Ledge under the arch',
     description:
       'A narrow stone ledge runs along the inside of the arch, slick with spray. A few feet below, the river runs fast and white.',
+    referee_notes:
+      'Stepping off the ledge into the river sweeps the whole party downstream to the shingle beach, and a turn passes. The passage at the west end of the ledge leads into the Pier.',
   })
   .area('V', {
     id: 'river',
@@ -185,6 +200,8 @@ pier
     name: 'Pier undercroft',
     description:
       'A dark chamber inside the central pier of the bridge, reached by an iron ladder from the deck. The river roars somewhere below. Bats hang in the vault, and their droppings make the floor treacherous.',
+    referee_notes:
+      "Three ways lead out: the iron ladder up to the roadway, the passage in the east wall to the ledge under the arch, and a secret door in the west wall to the smugglers' hole.",
     encounter: monsters([['giant_bat', 2]]),
   })
   .area('S', {
@@ -192,6 +209,8 @@ pier
     name: "Smugglers' hole",
     description:
       'A dry niche cut into the pier behind a false wall of fitted stone. One of the bandits has been keeping things here that he did not want to share with the rest of the band.',
+    referee_notes:
+      "The bundle is one bandit's private savings, hidden from the rest of the band, and he set the crossbow behind it himself.",
     features: [
       {
         id: 'hidden_bundle',
@@ -295,14 +314,34 @@ pier
     to_facing: 'east',
   });
 
-const table = wanderingTable('crookback_bridge', 'Crookback Bridge', 1, [
-  [1, 6, 'Bandits on their rounds', 'bandit', '1d4'],
-  [7, 9, 'Giant bats', 'giant_bat', '1d3'],
-  [10, 12, 'Wolves', 'normal_wolf', '1d2'],
-  [13, 14, 'Crab spider', 'crab_spider', 1],
-  [15, 18, 'Travellers waiting to cross', 'trader', '1d4'],
-  [19, 20, 'Rock baboons', 'rock_baboon', '1d4'],
-]);
+// Rolled on 2d6, so the bandits on their rounds, in the middle of the table, come most often.
+const deckTable = wanderingTable(
+  'bridge_deck',
+  'The Deck',
+  1,
+  [
+    [2, 2, 'Crab spider', 'crab_spider', 1],
+    [3, 3, 'Rock baboons', 'rock_baboon', '1d4'],
+    [4, 5, 'Wolves', 'normal_wolf', '1d2'],
+    [6, 8, 'Bandits on their rounds', 'bandit', '1d4'],
+    [9, 10, 'Travellers waiting to cross', 'trader', '1d4'],
+    [11, 12, 'Giant bats', 'giant_bat', '1d3'],
+  ],
+  { dice: '2d6' },
+);
+
+// The bats that roost in the pier are its likeliest visitors.
+const pierTable = wanderingTable(
+  'bridge_pier',
+  'The Pier',
+  2,
+  [
+    [1, 4, 'Giant bats', 'giant_bat', '1d3'],
+    [5, 5, 'Crab spider', 'crab_spider', 1],
+    [6, 6, 'A bandit checking his hoard', 'bandit', 1],
+  ],
+  { dice: '1d6' },
+);
 
 const clause = (pattern, conditions = []) => ({ pattern, conditions });
 const areaEntered = (area_id) => ({
@@ -321,6 +360,58 @@ const payload = {
     'Miller Aske refused to pay the toll. The bandits took his strongbox and threw his cart into the river, and he wants the box back.',
   ],
   party: { min_level: 1, max_level: 2, min_size: 4, max_size: 6 },
+  referee_sections: [
+    section(
+      'background',
+      '',
+      "Crookback Bridge carries the Kingsway over the gorge between Wethercote and the lowland towns, and every cart of wool from the hill farms crosses it. The old toll keeper died in the autumn with no heir, and the tower stood empty. Three weeks ago Mag Corrie's band moved in, lowered the east portcullis, and began charging whatever they liked. No cart has come up from the lowlands since.",
+    ),
+    section(
+      'running',
+      'Running the bridge',
+      prose(
+        "The adventure fits in an hour if the party goes straight at the bridge. Let the players learn about the captain's loft from the ledgers in the counting room or from a captured bandit, so that they can plan the hardest fight.",
+        "The reeve's quest ends the adventure the moment Mag Corrie is beaten and the east portcullis is up, whichever comes second. A party that wants the miller's reward has to take the strongbox from Mag's chest before then.",
+      ),
+    ),
+    section(
+      'aftermath',
+      '',
+      "With the bridge open, carts roll again by evening, and prices in Wethercote fall within the week. If Mag Corrie escapes, she turns up with a new band at another crossing by the spring. The clerk, if the party spares him, offers to keep the reeve's tolls honestly, and does, for a while.",
+    ),
+  ],
+  roster: [
+    npc(
+      'mag-corrie',
+      'Mag Corrie',
+      "Captain of the bridge, by her own say. A former caravan guard who learned that a bridge pays better than a wagon. Clever and proud. Hurt, she offers the week's tolls for her life, then lies about where they are. She means to hold the bridge through the winter and leave rich in the spring.",
+    ),
+    npc(
+      'mags-bodyguard',
+      "Mag's bodyguard",
+      'A huge, silent man who fights in a rage and never leaves her side. He takes orders from nobody else, and if she dies he fights on until he falls.',
+    ),
+    npc(
+      'toll-clerk',
+      'The toll clerk',
+      "A wizened hedge-wizard who keeps the band's books and passes for a harmless clerk. He joined Mag for the money, and he would change sides for more.",
+    ),
+    npc(
+      'odo-pell',
+      'Reeve Odo Pell',
+      'Runs Wethercote. He wants the carts running before the winter fair, and he pays the party out of his own purse.',
+    ),
+    npc(
+      'miller-aske',
+      'Miller Aske',
+      'Refused the toll and lost his cart to the river and his strongbox to the bandits. The box holds his savings and the deeds to his mill. He wants it back unopened, and he pays the finder as he promised.',
+    ),
+    faction(
+      'corries-band',
+      "Mag Corrie's band",
+      "Caravan guards out of work and drovers' sons who followed Mag to the bridge for an easy living. They are lazy and greedy rather than cruel, and they have no stomach for a fight they might lose.",
+    ),
+  ],
   // A short winter day in a deep gorge: play starts before dawn, and the gorge is dark again at four.
   start_hour: 6,
   dawn_hour: 7,
@@ -335,6 +426,16 @@ const payload = {
       'Old Nan Colley, gem buyer: buys gems and jewellery',
       "The Drover's Rest: beds and supper",
     ],
+    referee_notes: prose(
+      "Reeve Odo Pell runs Wethercote. Miller Aske, whose strongbox the bandits took, drinks every evening at the Drover's Rest and tells anyone who will listen.",
+      [
+        'What the village knows:',
+        'The bandits came three weeks ago, after the old toll keeper died and the tower stood empty.',
+        'Their captain is a woman called Mag Corrie, who used to guard wool caravans.',
+        'The toll is a gold piece a head, and anyone who argues goes in the river.',
+        'A goat path climbs down from the road to a beach under the west end of the bridge.',
+      ],
+    ),
     travel_turns: { [DUNGEON]: 1 },
     healing_prices: { cure_light_wounds: 30, cure_serious_wounds: 120, raise_dead: 2000 },
   },
@@ -342,19 +443,43 @@ const payload = {
     {
       id: DUNGEON,
       name: 'Crookback Bridge',
+      description:
+        'Crookback Bridge crosses the gorge on three humped arches of black stone, high over a white and roaring river. A squat toll tower stands in the middle of the span, and a gatehouse closes each end.',
+      referee_notes: prose(
+        'The bridge has two levels. The Deck is open to the sky: the roadway over the bridge, its towers, the road at each end, the ledge under the arch, the river, and the shingle beach. The Pier is the dark inside of the central pier. The iron ladder from the roadway joins them, and so does the passage from the ledge under the arch.',
+        "Mag Corrie's band holds five posts: the toll gate at the west end, the bunkroom beside it, the counting room in the toll tower, the captain's loft above it, and the east gatehouse. The wolf in the kennel is theirs too.",
+        "Each post fights alone, and none goes to another's help. That is the party's best chance.",
+      ),
       levels: [
         level.build({
           light: 'open_sky',
           entrance: [1, 6],
-          wandering: { chance_in_six: 1, interval_turns: 2, table },
+          name: 'The Deck',
+          description:
+            'Wind funnels down the gorge, cold and wet with spray, and the roar of the river below fills the air.',
+          referee_notes: prose(
+            [
+              'What every place on this level shares:',
+              'Light: the sky lights the gorge from dawn at seven to dusk at four. Play starts before dawn, and the party needs its own light at any other hour.',
+              'The roadway: cobbled, wide enough for one cart, and walled by a waist-high parapet.',
+              'Doors: heavy oak. The east portcullis is down and locked.',
+              'The river: fast and deep. If the party goes into it from the ledge, the whole party is swept downstream to the shingle beach.',
+            ],
+            'The goat path from the Kingsway is the only way down to the shingle beach on foot, and the bandits never use it.',
+          ),
+          wandering: { chance_in_six: 1, interval_turns: 2, table: deckTable },
           guidance:
-            "Play the bandits as lazy and greedy rather than cruel. The toll collectors at the gate would rather take a bribe than fight, and they run when Mag Corrie falls. The clerk in the counting room is a hedge-wizard, and the players should learn that only when he casts. Mag is clever and proud. She will bargain for her life, and she will lie. The river is the bridge's real danger: anyone who steps off the ledge is swept downstream to the shingle beach. Play starts before dawn. The gorge is lit by the sky from seven in the morning to four in the afternoon, and the party needs a light at any other hour. Keep things moving, because the whole adventure should fit in an hour.",
+            'Play the bandits as lazy and greedy rather than cruel. The players should learn that the clerk is a hedge-wizard only when he casts. Mag is clever and proud. She will bargain for her life, and she will lie. Keep things moving, because the whole adventure should fit in an hour.',
         }),
         pier.build({
           light: 'dark',
-          wandering: { chance_in_six: 1, interval_turns: 2, table },
-          guidance:
+          name: 'The Pier',
+          description: 'Inside the pier the air is cold and still, and the stone sweats.',
+          referee_notes:
             'The pier is solid stone and no sky reaches it, so the party needs its own light at every hour.',
+          wandering: { chance_in_six: 1, interval_turns: 2, table: pierTable },
+          guidance:
+            'Make the pier feel close and loud: the river roars under the floor, and every sound echoes.',
         }),
       ],
     },
