@@ -163,7 +163,7 @@ Every route that answers with a `TableDetail` builds it for the caller's role af
 | `POST /dice/roll` | `rollDice(body)` | User | `bxapi` `DiceRollResponse` |
 | `POST /tables/{t}/generate/{kind}` | `generate(tableId, kind, body)` | Referee | `bxapi` generator output |
 | `GET /tables/{t}/adventures` | `listAdventures(tableId)` | Table member | `AdventureList`. A referee gets every adventure the table can play, and each one that isn't rolled has `referee_text`, the counts of its referee text (see [Reading an adventure before a game](#reading-an-adventure-before-a-game)). A player gets no adventure before a game starts, and the adventure being played after, with only its name and each dungeon's `id` and `name`: the description, hooks, party, and town fields are empty. |
-| `POST /tables/{t}/adventures/validate` | `validateAdventure(tableId, doc)` | Referee | `AdventureValidation` |
+| `POST /tables/{t}/adventures/validate` | `validateAdventure(tableId, doc)` | Referee | `AdventureValidation`. A valid file has `referee_text`. A refused file can have `problems` and `problems_more` (see [Checking an adventure file](#checking-an-adventure-file)). |
 | `POST /tables/{t}/adventures` | `uploadAdventure(tableId, doc)` | Referee | `AdventureListing`, with `referee_text` |
 | `GET /tables/{t}/adventures/{id}/document` | `getAdventureBook(tableId, id)` | Referee | `bxapi` `Adventure`, compressed, with a weak `ETag`. See [Reading an adventure before a game](#reading-an-adventure-before-a-game). |
 | `DELETE /tables/{t}/adventures/{id}` | `deleteAdventure(tableId, id)` | Referee | `204` |
@@ -220,6 +220,27 @@ This route and `GET /api/tables/{t}/game/adventure` answer with brotli or gzip, 
 
 A level whose `wandering.table` is `null` rolls its wandering monster checks on a standard table, which `bxapi` chooses from the level's `number`. `GET /api/rules/encounter-table?level_number={n}` returns that table as `bxapi` sends it from `GET /v1/rules/encounter-table`, so a client never works out the table from the `min_level` and `max_level` of `GET /api/rules/tables/encounters`. The response has the same `id` as one entry of that catalog's `tables`, and its rows cover the totals of its `dice` (`1d20` for every standard table), each row from `roll` to `roll_max`, or `roll` alone when `roll_max` is `null`. The route passes only `level_number` to `bxapi`, and no `q`, `limit`, or `offset`. It answers `422 validation_error` for a `level_number` that is missing, empty, not a whole number, or below 1, and `404 not_found` for any sub-path. No other rules route passes `level_number`. It takes the same token, cache, and `If-None-Match` handling as every other rules route.
 
+### Checking an adventure file
+
+`POST /api/tables/{t}/adventures/validate` checks an adventure document with `bxapi` and stores nothing. Only a referee of the table can call it, and a player gets `403 referee_required`.
+
+When `bxapi` accepts the file, the response has `valid: true`, the adventure's `AdventureInfo` in `adventure`, and `referee_text`, the same counts a referee's listing has, which the server counts from the `payload` of the file you sent. `POST /api/tables/{t}/adventures` returns the same counts in its listing, counted from the file it stored.
+
+When `bxapi` refuses the file with `content_invalid`, the response has `valid: false`, and:
+
+- `detail` is "This adventure file isn't valid. Fix the file, or ask its author for a corrected copy."
+- `engine_detail` is `bxapi`'s `detail` as `bxapi` sent it, at most 1,000 characters.
+- `problems` lists each problem when the file's `payload` doesn't fit the engine's `Adventure` schema. Each entry has `place`, where the problem is in the author's words, such as `The Cellar, level 1 “The Oil Store”, room “Oil store”, referee notes`, and `message`, `bxapi`'s message for it without osrlib's `Value error, ` prefix. `place` is `null`, never empty, for a problem with the adventure as a whole, such as duplicate roster IDs. The server builds `place` from each entry's `loc` in `bxapi`'s `errors` and the names in the file:
+  - A field reads as its name in plain words, such as `referee notes`, and `guidance` reads `narration notes`.
+  - A key the author wrote in a mapping reads in quotes after its field, such as `edges “1,0:west”, kind`. A key of `travel_turns` names its dungeon when the file has a dungeon with that ID, such as `Wickmoor, travel turns to the Cellar`.
+  - A position in a list that has no name of its own reads `item {n}`, such as `monster ids, item 1`.
+  - A name or key from the file loses its format characters (such as a right-to-left override or a zero-width space), has its line breaks and control characters turned into spaces, and is cut to 80 characters. The server reads only the file's own members, so a key named `constructor` prints as written. The browser shows `place` inside a `<bdi>` element.
+- `problems_more` counts the problems that the list leaves out. `bxapi` lists at most 20 problems, each message at most 256 characters, and states the total in `error_count`, so `problems_more` is `error_count` minus the length of `problems`.
+
+Any other `content_invalid` refusal, such as a monster ID that the catalog doesn't have or an envelope of another kind, has no `problems` or `problems_more`, and `engine_detail` alone describes it. A `version_unsupported` refusal, for a file made for a newer version of the game service, has the `detail` "This adventure file was made for a newer version of the game service. Ask the server host to update the game service." and `bxapi`'s message in `engine_detail`. Both kinds of refusal can have `unknown_fields` and `unknown_field_count`, as a valid file can.
+
+`POST /api/tables/{t}/adventures/rolled` refuses a rolled dungeon that `bxapi` won't load with `content_invalid` and the `detail` "The game service can't load this rolled dungeon. Roll another, or ask the server host to check that the game service is up to date.", because no one wrote the dungeon as a file.
+
 ## WebSocket protocol (`/ws`)
 
 Clients send `auth` as their first frame within 10 seconds of connecting. `TableConnection` handles heartbeats, exponential-backoff reconnection, and `feed_after` catch-up automatically.
@@ -271,7 +292,7 @@ Every HTTP error returns an RFC 9457 `application/problem+json` object containin
 - **410:** `game_missing` (`bxapi` no longer has the table's game; see [A game that can't be loaded](#a-game-that-cant-be-loaded))
 - **413:** `content_too_large`
 - **415:** `unsupported_media_type`
-- **422:** `validation_error` (includes `errors`), `unknown_command`, `content_invalid` (when `bxapi` refuses an adventure that a referee checks, uploads, or starts a game from, or a save that a referee restores, `detail` says who fixes the file, and `engine_detail` holds `bxapi`'s own message, cut to 1,000 characters; an invalid `AdventureValidation` carries the same two members), `character_invalid` (includes `rejections` or `field`/`index`/`id`), `party_invalid`
+- **422:** `validation_error` (includes `errors`), `unknown_command`, `content_invalid` (when `bxapi` refuses an adventure that a referee checks, uploads, or starts a game from, or a save that a referee restores, `detail` says who fixes the file, and `engine_detail` contains `bxapi`'s own message, cut to 1,000 characters; an invalid `AdventureValidation` has the same two members, and its list of problems is described in [Checking an adventure file](#checking-an-adventure-file)), `character_invalid` (includes `rejections` or `field`/`index`/`id`), `party_invalid`
 - **429:** `rate_limited` (with `Retry-After`)
 - **500:** `internal_error`
 - **502:** `bxapi_error`, `save_unreadable` (`bxapi` can't read the save to restore, because its rules engine was updated after the save was made), `invalid_response` (synthesized by SDK when a 2xx body is not JSON)

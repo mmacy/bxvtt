@@ -343,7 +343,7 @@ test.describe('first run and lobby', () => {
     await expect.poll(async () => (await sam.client.getGame(table.id)).caller_user_id).toBe(sam.id);
   });
 
-  test('the referee uploads an adventure, and a broken document gets a reason', async ({
+  test('the referee uploads an adventure, and a broken document lists its problems', async ({
     crew,
   }, testInfo) => {
     const ruth = await crew.person('Ruth');
@@ -358,9 +358,31 @@ test.describe('first run and lobby', () => {
     const document = JSON.parse(
       readFileSync(resolve(REPO_ROOT, 'adventures/the-toll-bridge.json'), 'utf8'),
     ) as {
-      payload: { name: string };
+      payload: {
+        name: string;
+        referee_sections?: unknown[];
+        roster?: unknown[];
+        dungeons: { levels: { areas: { referee_notes?: string }[] }[] }[];
+      };
     };
     document.payload.name = 'The Toll, our copy';
+    // The test writes all the referee text in its copy, so the count line doesn't follow the sample's text.
+    document.payload.referee_sections = [
+      { kind: 'background', title: 'The toll', text: 'The bandits took the tower in spring.' },
+      { kind: 'running', title: 'The bridge', text: 'The bandits ask a silver piece a head.' },
+    ];
+    document.payload.roster = [
+      { id: 'tollkeeper', name: 'The tollkeeper', kind: 'npc', referee_notes: 'He wants out.' },
+      { id: 'bandits', name: 'The bandits', kind: 'faction', referee_notes: 'Twelve of them.' },
+      { id: 'carters', name: 'The carters', kind: 'faction', referee_notes: 'They pay late.' },
+    ];
+    const rooms = document.payload.dungeons.flatMap((dungeon) =>
+      dungeon.levels.flatMap((level) => level.areas),
+    );
+    expect(rooms.length).toBeGreaterThan(1);
+    for (const room of rooms) room.referee_notes = '';
+    const [firstRoom] = rooms;
+    if (firstRoom !== undefined) firstRoom.referee_notes = 'The guard is asleep.';
     const good = testInfo.outputPath('good.json');
     writeFileSync(good, JSON.stringify(document));
 
@@ -371,17 +393,81 @@ test.describe('first run and lobby', () => {
     };
 
     await choose(broken);
-    await expect(ruth.page.getByText(/broken\.json:/)).toBeVisible();
-    await expect(ruth.page.getByText(/broken\.json:/)).not.toContainText(/undefined|\[object Object\]/);
+    const refused = ruth.page.getByRole('alert').filter({ hasText: "This file isn't a valid adventure" });
+    await expect(
+      refused.getByText('broken.json has problems. Fix the file, or ask its author for a corrected copy.'),
+    ).toBeVisible();
+    await expect(refused.getByRole('list', { name: 'Problems' }).getByRole('listitem')).toHaveText([
+      'Town: Field required',
+      'Dungeons: Field required',
+    ]);
+    await expect(refused.getByRole('button', { name: 'Full message' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
 
     await choose(good);
-    await expect(ruth.page.getByText('The Toll, our copy is a valid adventure')).toBeVisible();
+    const valid = ruth.page
+      .getByRole('status')
+      .filter({ hasText: 'The Toll, our copy is a valid adventure' });
+    await expect(valid).toBeVisible();
+    await expect(
+      valid.getByText(`Referee text: 2 sections, 1 NPC, 2 factions, notes on 1 of ${rooms.length} rooms.`),
+    ).toBeVisible();
     await ruth.page.getByRole('button', { name: 'Upload', exact: true }).click();
     const radio = ruth.page
       .getByRole('radiogroup', { name: 'Adventure' })
       .getByRole('radio', { name: /^The Toll, our copy/ });
     await expect(radio).toBeVisible();
     await expect(radio).toContainText('Uploaded');
+  });
+
+  test('a problem line with a long unbroken word wraps inside the banner at 1440 and 390 px', async ({
+    crew,
+  }, testInfo) => {
+    const ruth = await crew.person('Ruth', { viewport: { width: 1440, height: 900 } });
+    const table = await ruth.client.createTable({ name: 'Long words' });
+    await ruth.page.goto(`/tables/${table.id}`);
+    const document = JSON.parse(
+      readFileSync(resolve(REPO_ROOT, 'adventures/the-toll-bridge.json'), 'utf8'),
+    ) as {
+      payload: {
+        dungeons: { levels: { wandering: Record<string, unknown>; areas: Record<string, unknown>[] }[] }[];
+      };
+    };
+    const level = document.payload.dungeons[0]?.levels[0];
+    if (level === undefined) throw new Error('The sample has no level.');
+    // bxapi quotes the table's ID in its message, which it cuts at 256 characters, and the room's name prints
+    // in the place, cut at 80.
+    level.wandering = {
+      ...level.wandering,
+      table: { id: 't'.repeat(400), label: 'T', min_level: 1, rows: [] },
+    };
+    const [room] = level.areas;
+    if (room !== undefined) {
+      room.name = 'r'.repeat(200);
+      room.referee_notes = 5;
+    }
+    const path = testInfo.outputPath('long-words.json');
+    writeFileSync(path, JSON.stringify(document));
+    const chooser = ruth.page.waitForEvent('filechooser');
+    await ruth.page.getByRole('button', { name: 'Upload an adventure' }).click();
+    await (await chooser).setFiles(path);
+    const banner = ruth.page.getByRole('alert').filter({ hasText: "This file isn't a valid adventure" });
+    await expect(banner.getByRole('listitem')).toHaveCount(2);
+    for (const width of [1440, 390]) {
+      await ruth.page.setViewportSize({ width, height: 900 });
+      const fits = await banner.evaluate((node) => {
+        const container = node.parentElement;
+        if (container === null) return false;
+        const page = node.ownerDocument.documentElement;
+        return (
+          node.getBoundingClientRect().right <= container.getBoundingClientRect().right + 1 &&
+          page.scrollWidth <= page.clientWidth
+        );
+      });
+      expect(fits, `the banner fits at ${width} px`).toBe(true);
+    }
   });
 
   test('the referee continues from a save, and everyone lands in the saved game', async ({ crew }) => {

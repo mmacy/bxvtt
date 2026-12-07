@@ -1,5 +1,12 @@
-import type { AdventureListing, AdventureValidation, RolledDungeon } from '@bxvtt/shared/protocol';
+import type {
+  AdventureListing,
+  AdventureProblem,
+  AdventureValidation,
+  RefereeTextCounts,
+  RolledDungeon,
+} from '@bxvtt/shared/protocol';
 import { LIMITS } from '@bxvtt/shared/protocol';
+import { refereeTextLine } from '@bxvtt/shared/text';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { describeProblem, getApi, useApiAction } from '@/app';
 import {
@@ -16,8 +23,10 @@ import {
   cx,
   toast,
 } from '@/ui';
+import { RefusedAdventure } from './RefusedAdventure';
 import { RollDungeonDialog, StockingDialog } from './RollDungeon';
 import styles from './lobby.module.css';
+import uploadStyles from './UploadBanner.module.css';
 
 /** "For 3 to 6 characters of level 1", from an adventure's party recommendation. */
 export function partyRecommendation(info: AdventureListing['info']): string | null {
@@ -62,10 +71,26 @@ type UploadState =
       unknown?: UnknownFields | undefined;
     }
   | {
+      /** A file that the game service refused, with its problems when it listed them. */
+      kind: 'refused';
+      fileName: string;
+      engineDetail: string;
+      problems: AdventureProblem[];
+      problemsMore: number;
+      unknown?: UnknownFields | undefined;
+    }
+  | {
+      /** A file made for a newer version of the game service than the server runs. */
+      kind: 'newer';
+      fileName: string;
+      engineDetail: string;
+    }
+  | {
       kind: 'valid';
       fileName: string;
       document: { kind: string } & Record<string, unknown>;
       info: Extract<AdventureValidation, { valid: true }>['adventure'];
+      refereeText?: RefereeTextCounts | undefined;
       unknown?: UnknownFields | undefined;
     };
 
@@ -196,6 +221,18 @@ export function AdventurePicker({
           fileName,
           document: adventure,
           info: verdict.adventure,
+          refereeText: verdict.referee_text,
+          unknown: unknownFieldsOf(verdict),
+        });
+      else if (verdict.code === 'version_unsupported' && verdict.engine_detail !== undefined)
+        setUpload({ kind: 'newer', fileName, engineDetail: verdict.engine_detail });
+      else if (verdict.code === 'content_invalid' && verdict.engine_detail !== undefined)
+        setUpload({
+          kind: 'refused',
+          fileName,
+          engineDetail: verdict.engine_detail,
+          problems: verdict.problems ?? [],
+          problemsMore: verdict.problems_more ?? 0,
           unknown: unknownFieldsOf(verdict),
         });
       else
@@ -271,6 +308,11 @@ export function AdventurePicker({
     });
     if (result.ok) await onChanged();
   };
+
+  // The valid banner's party line, and its count of the referee text, which reads nothing when there's none.
+  const validParty = upload.kind === 'valid' ? partyRecommendation(upload.info) : null;
+  const validCounts =
+    upload.kind === 'valid' && upload.refereeText !== undefined ? refereeTextLine(upload.refereeText) : null;
 
   return (
     <div className={styles.adventures}>
@@ -400,6 +442,35 @@ export function AdventurePicker({
           {upload.unknown !== undefined && <UnknownFieldsBlock unknown={upload.unknown} />}
         </Banner>
       )}
+      {upload.kind === 'refused' && (
+        <Banner
+          tone="warning"
+          title="This file isn't a valid adventure"
+          onDismiss={() => setUpload({ kind: 'idle' })}
+        >
+          {unknownBadge(upload.unknown)}
+          <RefusedAdventure
+            fileName={upload.fileName}
+            problems={upload.problems}
+            problemsMore={upload.problemsMore}
+            engineDetail={upload.engineDetail}
+          />
+          {upload.unknown !== undefined && <UnknownFieldsBlock unknown={upload.unknown} />}
+        </Banner>
+      )}
+      {upload.kind === 'newer' && (
+        <Banner
+          tone="warning"
+          title="This file needs a newer game service"
+          onDismiss={() => setUpload({ kind: 'idle' })}
+        >
+          <p className={uploadStyles.sentence}>
+            {upload.fileName} was made for a newer version of the game service. Ask the server host to update
+            the game service.
+          </p>
+          <FullMessage message={upload.engineDetail} />
+        </Banner>
+      )}
       {upload.kind === 'valid' && (
         <Banner
           tone="success"
@@ -422,10 +493,8 @@ export function AdventurePicker({
           }
         >
           {unknownBadge(upload.unknown)}
-          <p className={styles.bannerLine}>
-            {partyRecommendation(upload.info) ?? 'No party size or level recommendation.'} Upload it to add it
-            to this table.
-          </p>
+          {validParty !== null && <p className={styles.bannerLine}>{validParty}</p>}
+          {validCounts !== null && <p className={uploadStyles.countLine}>{validCounts}</p>}
           {upload.unknown !== undefined && <UnknownFieldsBlock unknown={upload.unknown} />}
         </Banner>
       )}

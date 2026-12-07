@@ -70,15 +70,40 @@ export const AdventureDocument = z.looseObject({
 /** An adventure document. */
 export type AdventureDocument = z.infer<typeof AdventureDocument>;
 
+/** The most problems a refused adventure lists, which is as many as bxapi lists. */
+export const ADVENTURE_PROBLEMS_MAX = 20;
+
 /**
- * Response of `POST /api/tables/{table_id}/adventures/validate`: bxapi's verdict. `valid: false` comes with
- * the `code` and `detail` that an upload would return. For `content_invalid`, `detail` says who fixes the file,
- * and `engine_detail` holds the game service's own message, which names the field at fault.
+ * One problem in an adventure file that the game service refused. `place` names where the problem is, in the words
+ * of the file's author, such as `The Cellar, level 1 “The Oil Store”, room “Oil store”, referee notes`, and is
+ * `null` for a problem with the adventure as a whole. `message` is the game service's message for the problem.
+ */
+export const AdventureProblem = z.object({
+  place: z.string().nullable(),
+  message: z.string(),
+});
+/** One problem in an adventure file that the game service refused. */
+export type AdventureProblem = z.infer<typeof AdventureProblem>;
+
+/**
+ * Response of `POST /api/tables/{table_id}/adventures/validate`: bxapi's verdict. Only a referee can ask for it.
+ *
+ * A valid file comes with `referee_text`, the counts of the text its author wrote for the referee, as a referee's
+ * adventure listing has them.
+ *
+ * `valid: false` comes with the `code` and `detail` that an upload would return. For `content_invalid`, `detail`
+ * says who fixes the file, and `engine_detail` holds the game service's whole message as it sent it. When the file
+ * doesn't fit the game's model of an adventure, `problems` lists the first 20 problems, each with its place, and
+ * `problems_more` counts the problems the list leaves out. Any other refusal, such as a monster that the game
+ * doesn't know, has no `problems`, and `engine_detail` alone describes it. For `version_unsupported`, a file made
+ * for a newer version of the game service, `detail` says that the server host updates the game service, and
+ * `engine_detail` holds the game service's message.
  */
 export const AdventureValidation = z.union([
   z.object({
     valid: z.literal(true),
     adventure: z.custom<AdventureInfo>(),
+    referee_text: RefereeTextCounts.optional(),
     unknown_fields: z.array(z.custom<UnknownField>()).optional(),
     unknown_field_count: z.number().int().optional(),
   }),
@@ -87,6 +112,8 @@ export const AdventureValidation = z.union([
     code: z.string(),
     detail: z.string(),
     engine_detail: z.string().optional(),
+    problems: z.array(AdventureProblem).max(ADVENTURE_PROBLEMS_MAX).optional(),
+    problems_more: z.number().int().nonnegative().optional(),
     unknown_fields: z.array(z.custom<UnknownField>()).optional(),
     unknown_field_count: z.number().int().optional(),
   }),
