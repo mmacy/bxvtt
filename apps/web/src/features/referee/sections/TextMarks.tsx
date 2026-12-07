@@ -21,6 +21,7 @@ export function PlayerTextSlip({
   expanded,
   onExpandedChange,
   highlight,
+  currentMatch,
   className,
 }: {
   text: string;
@@ -31,6 +32,8 @@ export function PlayerTextSlip({
   expanded?: boolean;
   onExpandedChange?: (expanded: boolean) => void;
   highlight?: FindTerms;
+  /** The index of the match to mark as the current one, among this text's matches. */
+  currentMatch?: number;
   className?: string;
 }) {
   if (text.trim() === '') return null;
@@ -44,6 +47,7 @@ export function PlayerTextSlip({
         expanded={expanded}
         onExpandedChange={onExpandedChange}
         highlight={highlight}
+        currentMatch={currentMatch}
       />
     </Parchment>
   );
@@ -69,6 +73,7 @@ export function RefereeNotesBlock({
   expanded,
   onExpandedChange,
   highlight,
+  currentMatch,
   className,
 }: {
   text: string;
@@ -80,6 +85,8 @@ export function RefereeNotesBlock({
   expanded?: boolean;
   onExpandedChange?: (expanded: boolean) => void;
   highlight?: FindTerms;
+  /** The index of the match to mark as the current one, among this text's matches. */
+  currentMatch?: number;
   className?: string;
 }) {
   if (text.trim() === '') return null;
@@ -93,6 +100,7 @@ export function RefereeNotesBlock({
         expanded={expanded}
         onExpandedChange={onExpandedChange}
         highlight={highlight}
+        currentMatch={currentMatch}
       />
     </div>
   );
@@ -122,9 +130,19 @@ export function RefereeNotesBlock({
 
 /**
  * A short line of the referee's interface, such as a room's name, with each match of a find in the kit's `Mark`. It
- * uses the kit's matcher, so a room that the find lists shows the same marks in its name as in its text.
+ * uses the kit's matcher, so a room that the find lists shows the same marks in its name as in its text. With
+ * `currentMatch`, that match is marked as the current one, as the kit's `Prose` marks it.
  */
-export function MarkedText({ text, highlight }: { text: string; highlight?: FindTerms }) {
+export function MarkedText({
+  text,
+  highlight,
+  currentMatch,
+}: {
+  text: string;
+  highlight?: FindTerms;
+  /** The index of the match to mark as the current one, among this text's matches. */
+  currentMatch?: number;
+}) {
   const matches = useMemo(
     () => (highlight === undefined ? [] : findTerms(text, highlight)),
     [text, highlight],
@@ -134,7 +152,11 @@ export function MarkedText({ text, highlight }: { text: string; highlight?: Find
   let at = 0;
   matches.forEach((match, index) => {
     if (match.start > at) pieces.push(<Fragment key={`t${index}`}>{text.slice(at, match.start)}</Fragment>);
-    pieces.push(<Mark key={`m${index}`}>{text.slice(match.start, match.end)}</Mark>);
+    pieces.push(
+      <Mark key={`m${index}`} current={index === currentMatch}>
+        {text.slice(match.start, match.end)}
+      </Mark>,
+    );
     at = match.end;
   });
   if (at < text.length) pieces.push(<Fragment key="rest">{text.slice(at)}</Fragment>);

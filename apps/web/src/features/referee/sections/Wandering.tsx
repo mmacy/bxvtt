@@ -7,8 +7,9 @@
 import type { EncounterTable } from '@bxvtt/shared/bxapi';
 import { formatDice, timeUnitNoun, wanderingCheckLine, wanderingRangeText } from '@bxvtt/shared/text';
 import { checksOff, levelLabelOf, ownTableLabel, useStandardEncounterTable, useTableUi } from '@/app';
-import { Badge, Icon, LinkButton } from '@/ui';
-import type { DungeonSpec, LevelSpec } from '../model/adventure';
+import { Badge, Icon, LinkButton, cx } from '@/ui';
+import type { ReactNode } from 'react';
+import type { Adventure, DungeonSpec, LevelSpec } from '../model/adventure';
 import { templateLabel } from '../model/describe';
 import type { RefereeData } from '../useReferee';
 import styles from './Wandering.module.css';
@@ -54,15 +55,38 @@ export function groupRows(rows: readonly TableRow[]): GroupedRow[] {
 }
 
 /** W-08: the row's own name, or its monsters joined with "or", or "NPC party". */
-function encounterText(row: TableRow, data: RefereeData): string {
+function encounterText(row: TableRow, adventure: Adventure | null): string {
   if (row.name) return row.name;
   return row.entry.kind === 'monster'
-    ? row.entry.monster_ids.map((id) => templateLabel(id, data.adventure, 2)).join(' or ')
+    ? row.entry.monster_ids.map((id) => templateLabel(id, adventure, 2)).join(' or ')
     : 'NPC party';
 }
 
+/**
+ * The encounter column of a level's own wandering table, row by row as the block prints it, so a find can search the
+ * same words it marks. A level that rolls on the standard table has none.
+ */
+export function ownWanderingEncounters(level: LevelSpec, adventure: Adventure | null): string[] {
+  const wandering: LevelSpec['wandering'] | undefined = level.wandering;
+  if (wandering === undefined || checksOff(wandering) || !wandering.table) return [];
+  return groupRows(wandering.table.rows).map(({ row }) => encounterText(row, adventure));
+}
+
+/** Draws a row's encounter text, such as with a find's marks. */
+type RenderEncounter = (text: string, index: number) => ReactNode;
+
 /** The table itself: the dice header, a row per range, and the "Number appearing" column. */
-function RowsTable({ table, caption, data }: { table: PrintableTable; caption: string; data: RefereeData }) {
+function RowsTable({
+  table,
+  caption,
+  data,
+  renderEncounter,
+}: {
+  table: PrintableTable;
+  caption: string;
+  data: RefereeData;
+  renderEncounter?: RenderEncounter;
+}) {
   return (
     <table className={styles.table}>
       <caption className="visually-hidden">{caption}</caption>
@@ -78,10 +102,14 @@ function RowsTable({ table, caption, data }: { table: PrintableTable; caption: s
         </tr>
       </thead>
       <tbody>
-        {groupRows(table.rows).map(({ row, from, to }) => (
+        {groupRows(table.rows).map(({ row, from, to }, index) => (
           <tr key={from}>
             <td className={styles.range}>{wanderingRangeText(from, to)}</td>
-            <td>{encounterText(row, data)}</td>
+            <td>
+              {renderEncounter === undefined
+                ? encounterText(row, data.adventure)
+                : renderEncounter(encounterText(row, data.adventure), index)}
+            </td>
             <td className={styles.count}>
               {row.count_fixed ?? (row.count_dice ? formatDice(row.count_dice) : '')}
             </td>
@@ -132,11 +160,27 @@ export function WanderingBlock({
   dungeon,
   data,
   showCounter,
+  headingLevel,
+  headingClassName,
+  renderEncounter,
 }: {
   level: LevelSpec;
   dungeon: DungeonSpec;
   data: RefereeData;
   showCounter: boolean;
+  /**
+   * Makes the check line a heading of this level, for a page where the block is a section of its own, such as the
+   * adventure module's level page. Without it, the line is plain text.
+   */
+  headingLevel?: 2 | 3 | 4 | 5 | 6;
+  /**
+   * The look of the heading's line, its icon included, for a page whose other block headings it should match, such as
+   * the adventure module's "Rooms". The heading takes the page's heading face at that line's size. Applies with
+   * `headingLevel`.
+   */
+  headingClassName?: string;
+  /** Draws each row's encounter text of the level's own table, such as with a find's marks. */
+  renderEncounter?: RenderEncounter;
 }) {
   // A sample read from its file before any table plays it can lack `wandering`, and then there is nothing to say.
   const wandering: LevelSpec['wandering'] | undefined = level.wandering;
@@ -150,11 +194,22 @@ export function WanderingBlock({
   const ownLabel = ownTableLabel(own?.label, label, dungeon.name);
   const caption = `Wandering monsters: ${ownLabel ?? label}`;
   const turns = wandering.interval_turns;
+  const Title = headingLevel === undefined ? 'span' : (`h${headingLevel}` as const);
   return (
     <div className={styles.block}>
-      <div className={styles.head}>
+      <div className={cx(styles.head, headingLevel !== undefined && headingClassName)}>
         <Icon name="footprints" size={16} className={styles.icon} />
-        <span className={styles.title}>{wanderingCheckLine(wandering.chance_in_six, turns)}</span>
+        <Title
+          className={
+            headingLevel === undefined
+              ? styles.title
+              : headingClassName === undefined
+                ? cx(styles.title, styles.heading)
+                : styles.pageHeading
+          }
+        >
+          {wanderingCheckLine(wandering.chance_in_six, turns)}
+        </Title>
       </div>
       {showCounter && (
         <div className={styles.meter}>
@@ -169,7 +224,9 @@ export function WanderingBlock({
       ) : (
         <>
           {ownLabel !== null && <p className={styles.label}>{ownLabel}</p>}
-          {own.rows.length > 0 && <RowsTable table={own} caption={caption} data={data} />}
+          {own.rows.length > 0 && (
+            <RowsTable table={own} caption={caption} data={data} renderEncounter={renderEncounter} />
+          )}
         </>
       )}
     </div>

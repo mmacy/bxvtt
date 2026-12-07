@@ -3,8 +3,14 @@
  * centers the map on it, and a button that places the party there.
  */
 import type { StockingRoom } from '@bxvtt/shared/protocol';
-import { useDeferredValue, useMemo, useState } from 'react';
-import { checksOff, useGameStocking, type GameStocking } from '@/app';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import {
+  checksOff,
+  useAdventureBook,
+  useAdventureKeyRequest,
+  useGameStocking,
+  type GameStocking,
+} from '@/app';
 import { areaKeyLabel } from '@/map/model';
 import {
   Accordion,
@@ -218,11 +224,61 @@ export function AreaKey({ data }: { data: RefereeData }) {
   }, [deferred]);
   const termsKey = terms?.join(' ') ?? '';
   // The rooms the referee opened outside a find. A find leaves them alone, and clearing it shows them again.
-  const [open, setOpen] = useState<string[]>([]);
+  const [open, setOpen] = useState<string[]>(() => {
+    const pending = useAdventureKeyRequest.getState().request;
+    return pending === null ? [] : [`${pending.dungeonId}:${pending.levelNumber}:${pending.areaId}`];
+  });
   // The rooms open during a find, once the referee opens or closes one, for the terms they did it under.
   const [findOpen, setFindOpen] = useState<{ terms: string; open: string[] } | null>(null);
   const levels = useMemo(() => (adventure ? allLevels(adventure) : []), [adventure]);
   const stocking = useGameStocking();
+
+  // A request to show a room, such as from the adventure module, clears the find and opens the room. A request made
+  // before the Key mounted is still pending, so the Key starts from it. Once the module has closed, the room's
+  // heading takes focus, and the request is done only when it has.
+  const keyRequest = useAdventureKeyRequest((s) => s.request);
+  const keyRequestDone = useAdventureKeyRequest((s) => s.done);
+  const bookOpen = useAdventureBook((s) => s.open);
+  const requested =
+    keyRequest === null ? null : `${keyRequest.dungeonId}:${keyRequest.levelNumber}:${keyRequest.areaId}`;
+  const [seenRequest, setSeenRequest] = useState(keyRequest);
+  if (keyRequest !== seenRequest) {
+    setSeenRequest(keyRequest);
+    if (requested !== null) {
+      setQuery('');
+      setFindOpen(null);
+      if (!open.includes(requested)) setOpen([...open, requested]);
+    }
+  }
+  useEffect(() => {
+    if (requested === null || bookOpen) return;
+    // The room's row appears once the panel shows the Key and the adventure has loaded, so look for it on each
+    // frame for a while.
+    let frame = 0;
+    let tries = 0;
+    const attempt = () => {
+      const marker = Array.from(document.querySelectorAll<HTMLElement>('[data-area-key]')).find(
+        (element) => element.dataset['areaKey'] === requested,
+      );
+      const trigger = marker?.closest('button');
+      const visible =
+        trigger !== null &&
+        trigger !== undefined &&
+        (typeof trigger.checkVisibility !== 'function' || trigger.checkVisibility());
+      if (trigger && visible) {
+        trigger.scrollIntoView({ block: 'start' });
+        trigger.focus({ preventScroll: true });
+        if (document.activeElement === trigger) {
+          keyRequestDone();
+          return;
+        }
+      }
+      tries += 1;
+      if (tries < 120) frame = requestAnimationFrame(attempt);
+    };
+    attempt();
+    return () => cancelAnimationFrame(frame);
+  }, [requested, bookOpen, keyRequest, keyRequestDone]);
   const entries = useMemo(() => {
     const byArea = new Map<string, FindEntry>();
     if (!adventure) return byArea;
@@ -331,7 +387,9 @@ export function AreaKey({ data }: { data: RefereeData }) {
                   // office". A no-break space keeps the label on the line of the name's first word.
                   title: (
                     <>
-                      <span className={styles.keyLabel}>{label}</span>
+                      <span className={styles.keyLabel} data-area-key={value}>
+                        {label}
+                      </span>
                       {'\u00a0'}
                       <MarkedText text={area.name} highlight={terms} />
                     </>

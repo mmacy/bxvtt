@@ -23,6 +23,7 @@ import { usePhoneBattleView } from '@/features/combat';
 import { FeedPanel } from '@/features/feed';
 import { JournalPanel } from '@/features/journal';
 import { SavesDialog } from '@/features/referee';
+import { PlayAdventureBook } from '@/features/referee/book';
 import { CharacterSheet, PartyPanel } from '@/features/sheet';
 import { LoadingScreen } from './LoadingScreen';
 import { MapToolRail } from './MapToolRail';
@@ -174,7 +175,10 @@ function UnreadGameLens() {
   return null;
 }
 
-/** The overlays the shell renders for every feature: the sheet, the rules reference, and the dialogs. */
+/**
+ * The overlays the shell renders for every feature: the sheet, the rules reference, the adventure module, and the
+ * dialogs.
+ */
 function ShellOverlays() {
   const sheetMemberId = useTableUi((s) => s.sheetMemberId);
   const sheetTab = useTableUi((s) => s.sheetTab);
@@ -184,12 +188,19 @@ function ShellOverlays() {
   const setCompendiumOpen = useTableUi((s) => s.setCompendiumOpen);
   const savesOpen = useTableUi((s) => s.savesOpen);
   const setSavesOpen = useTableUi((s) => s.setSavesOpen);
+  // The adventure module loads only for a referee with the lens on, and closes when the lens turns off.
+  const lens = useRefereeLens();
   return (
     <>
       <CharacterSheet memberId={sheetMemberId} tab={sheetTab ?? undefined} onClose={closeSheet} />
       <Suspense fallback={null}>
         <Compendium open={compendiumOpen} onOpenChange={setCompendiumOpen} entry={compendiumEntry} />
       </Suspense>
+      {lens && (
+        <Suspense fallback={null}>
+          <PlayAdventureBook />
+        </Suspense>
+      )}
       <SavesDialog open={savesOpen} onOpenChange={setSavesOpen} />
       <TableSettingsDialog />
       <SeatsDialog />

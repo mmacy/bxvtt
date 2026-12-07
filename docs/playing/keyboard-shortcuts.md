@@ -17,8 +17,9 @@ Press `?` on any screen to inspect the shortcuts active right now, or press `Ctr
 | `B` | Open or close the rules reference. |
 | `Ctrl+S` | Save the game immediately. |
 | `Alt+1`, `Alt+2`, `Alt+3` | Open the **Party**, **Feed**, or **Journal** dock tab. |
-| `Alt+4` | Open the **Referee** dock tab (referee with referee lens on). |
+| `Alt+4` | Open the **Referee** dock tab (referee with the referee lens on). |
 | `Shift+L` | Turn the referee lens on or off (referee only). |
+| `Shift+M` | Open or close the adventure module (referee with the referee lens on). |
 
 ## Map tools
 

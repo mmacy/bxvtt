@@ -8,9 +8,11 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { Page, TestInfo } from '@playwright/test';
+import type { AdventureDocument } from '@bxvtt/shared/protocol';
 import { PROD, REPO_ROOT } from './support/env';
 import { expect, test } from './support/fixtures';
 import { stagedTable } from './support/states';
+import { openTable, setupTable } from './support/table';
 
 async function report(testInfo: TestInfo, name: string, value: unknown): Promise<void> {
   const body = JSON.stringify(value, null, 2);
@@ -67,6 +69,35 @@ async function frameIntervals(
     worstMs: Math.round(sorted.at(-1) ?? 0),
     medianMs: Math.round(sorted[Math.floor(sorted.length / 2)] ?? 0),
   };
+}
+
+/**
+ * The Drowned Bell with its priory copied into two more dungeons: 108 rooms with their text, more than the 96 a
+ * long published dungeon keys.
+ */
+function bellWithManyRooms(): { document: AdventureDocument; rooms: number } {
+  const document = JSON.parse(
+    readFileSync(resolve(REPO_ROOT, 'adventures/the-drowned-bell.json'), 'utf8'),
+  ) as {
+    payload: {
+      name: string;
+      dungeons: Array<{ id: string; name: string; levels: Array<{ areas: unknown[] }> }>;
+    };
+  };
+  document.payload.name = 'The Drowned Bell, three times over';
+  const priory = document.payload.dungeons[0];
+  if (!priory) throw new Error('The Drowned Bell changed.');
+  for (const [id, name] of [
+    ['priory_west', 'The west priory'],
+    ['priory_east', 'The east priory'],
+  ] as const) {
+    document.payload.dungeons.push({ ...structuredClone(priory), id, name });
+  }
+  const rooms = document.payload.dungeons.reduce(
+    (sum, dungeon) => sum + dungeon.levels.reduce((count, level) => count + level.areas.length, 0),
+    0,
+  );
+  return { document: document as unknown as AdventureDocument, rooms };
 }
 
 test.describe('performance', () => {
@@ -188,7 +219,11 @@ test.describe('performance', () => {
     expect(
       scripts
         .map((script) => script.file)
-        .filter((file) => /^(PlayShell|MapStage|RefereePanel|compendium)-/.test(file)),
+        .filter((file) =>
+          /^(PlayShell|MapStage|RefereePanel|compendium|PlayBook|LobbyBook|BookDrawer|book\.module)-/.test(
+            file,
+          ),
+        ),
     ).toEqual([]);
   });
 
@@ -333,6 +368,53 @@ test.describe('performance', () => {
     });
     expect(openMs).toBeLessThan(15_000);
     expect(panning.medianMs, 'median frame while panning, in ms').toBeLessThan(100);
+    expect(Math.max(0, ...longTasks), 'longest main-thread task, in ms').toBeLessThan(1_000);
+  });
+
+  test('the adventure module opens and finds quickly in a long adventure', async ({ crew }, testInfo) => {
+    test.setTimeout(180_000);
+    const ruth = await crew.person('Ruth');
+    const { table, path } = await setupTable({ referee: ruth, start: false });
+    const { document, rooms } = bellWithManyRooms();
+    expect(rooms).toBeGreaterThanOrEqual(96);
+    const listing = await ruth.client.uploadAdventure(table.id, document);
+    const { page } = ruth;
+    await openTable(page, path);
+    const module = page.getByRole('dialog', { name: 'Adventure module' });
+    const title = module.locator('[data-page-title]');
+
+    await watchLongTasks(page);
+    const opened = Date.now();
+    await page.getByRole('button', { name: `Read ${listing.info.name}` }).click();
+    await expect(title).toHaveText(listing.info.name, { timeout: 30_000 });
+    const openMs = Date.now() - opened;
+
+    const turned = Date.now();
+    await module
+      .getByRole('navigation', { name: 'Contents' })
+      .getByRole('link', { name: 'The Undercroft' })
+      .first()
+      .click();
+    await expect(title).toHaveText('The Undercroft');
+    const levelPageMs = Date.now() - turned;
+
+    const find = module.getByRole('combobox', { name: 'Find in the adventure module' });
+    const typed = Date.now();
+    await find.pressSequentially('drowned brother', { delay: 0 });
+    await expect(module.getByRole('listbox', { name: 'Results' }).getByRole('option').first()).toBeVisible();
+    const findMs = Date.now() - typed;
+    const longTasks = await takeLongTasks(page);
+    await report(testInfo, 'adventure-module', {
+      build: PROD ? 'production' : 'development',
+      rooms,
+      openMs,
+      levelPageMs,
+      findMs,
+      longTasksMs: longTasks,
+    });
+    expect(openMs, 'time to open the module, in ms').toBeLessThan(PROD ? 3_000 : 10_000);
+    expect(levelPageMs, 'time to turn to a level page, in ms').toBeLessThan(2_000);
+    expect(findMs, 'time to type a query and see results, in ms').toBeLessThan(3_000);
     expect(Math.max(0, ...longTasks), 'longest main-thread task, in ms').toBeLessThan(1_000);
   });
 });

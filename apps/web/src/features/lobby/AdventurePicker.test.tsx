@@ -1,4 +1,4 @@
-import type { AdventureProblem, AdventureValidation } from '@bxvtt/shared/protocol';
+import type { AdventureListing, AdventureProblem, AdventureValidation } from '@bxvtt/shared/protocol';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
@@ -233,5 +233,37 @@ describe('the banner for a valid file', () => {
     );
     const lines = Array.from(banner.querySelectorAll('p')).map((line) => line.textContent);
     expect(lines).toEqual([`${INFO.name} is a valid adventure`]);
+  });
+});
+
+describe('an adventure card', () => {
+  it('names its radio by the adventure and its badges, and describes it with the rest of the card', () => {
+    const listing: AdventureListing = {
+      id: 'cellar',
+      source: 'uploaded',
+      info: {
+        ...INFO,
+        description: 'A cellar under the lamplighter’s shop.',
+        hooks: ['The lamps went out.'],
+      },
+      uploaded_by: null,
+      uploaded_at: null,
+      unread: true,
+    };
+    renderWithTable(
+      <AdventurePicker
+        tableId="table-1"
+        adventures={[listing]}
+        error={null}
+        selectedId="cellar"
+        onSelect={vi.fn()}
+        onChanged={vi.fn(() => Promise.resolve())}
+      />,
+      { snapshot: fixtureSnapshot('lobby', 'referee') },
+    );
+    const radio = screen.getByRole('radio', { name: `${INFO.name} Uploaded Unread` });
+    expect(radio).toHaveAccessibleDescription(
+      /^For .*A cellar under the lamplighter’s shop\..*The lamps went out\.$/,
+    );
   });
 });
