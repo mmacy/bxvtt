@@ -141,6 +141,7 @@ function bellWithLevelNames(): AdventureDocument {
   const tower = { ...structuredClone(priory), id: 'gull_tower', name: 'The Gull Tower' };
   const names = ['The Undercroft', NIGHT_CELLARS, 'Bell pit'];
   priory.levels.forEach((level, index) => (level.name = names[index] ?? ''));
+  for (const level of tower.levels) level.name = '';
   document.payload.dungeons.push(tower);
   return document as unknown as AdventureDocument;
 }
@@ -648,22 +649,24 @@ test.describe('exploration', () => {
     await expect
       .poll(async () => (await sam.client.getGame(setup.table.id)).view.location)
       .toMatchObject({ level_number: 2 });
-    // The button's name is the level it shows. Its hover help says what it does.
-    const levelButton = mapOptions(sam.page).getByRole('button', { name: /level 2$/i });
+    // The button's name is the level it shows, The Drowned Bell's second level. Its hover help says what it does.
+    const levelButton = mapOptions(sam.page).getByRole('button', { name: 'The Crypts' });
     await expect(levelButton).toBeVisible();
     await levelButton.hover();
     await expect(sam.page.getByRole('tooltip')).toHaveText('Choose which level the map shows');
     await sam.page.mouse.move(0, 0);
 
-    // Looking at level 1 leaves the party where it is and offers a way back.
+    // Looking at the first level leaves the party where it is and offers a way back.
     await levelButton.click();
-    await sam.page.getByRole('menuitemcheckbox', { name: 'Level 1' }).click();
-    await expect(sam.page.getByRole('status').filter({ hasText: 'The party is on level 2.' })).toBeVisible();
+    await sam.page.getByRole('menuitemcheckbox', { name: 'The Undercroft, Level 1' }).click();
+    await expect(
+      sam.page.getByRole('status').filter({ hasText: 'The party is on another level, the Crypts.' }),
+    ).toBeVisible();
     await sam.page.getByRole('button', { name: 'Show party' }).click();
     await expect(sam.page.getByRole('status').filter({ hasText: /The party is on/ })).toHaveCount(0);
 
     // The referee's map follows the party to the new level too.
-    await expect(mapOptions(ruth.page).getByRole('button', { name: /level 2$/i })).toBeVisible();
+    await expect(mapOptions(ruth.page).getByRole('button', { name: 'The Crypts' })).toBeVisible();
     await sam.page.screenshot({ path: `${SCREENS_DIR}/explore-level-2.png` });
   });
 

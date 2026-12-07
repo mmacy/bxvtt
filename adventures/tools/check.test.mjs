@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { checkDocuments } from './check.mjs';
+import { checkDocuments, levelNameWarnings, namesItsNumber, refereeTextLine } from './check.mjs';
 import * as fixtures from './fixtures.mjs';
-import { envelope, fetchEngineVersion, setEngineVersion } from './lib.mjs';
+import { envelope, faction, fetchEngineVersion, npc, section, setEngineVersion } from './lib.mjs';
 
 const baseUrl = process.env.BXAPI_URL ?? 'http://127.0.0.1:8651';
 
@@ -114,5 +114,105 @@ describe('check.mjs settings', () => {
     setEngineVersion('1.0.0');
     const { report } = await check('old-stamp', fixtures.anyObjective());
     expect(report).toContain('is stamped osrlib 1.0.0');
+  });
+});
+
+/** An adventure with the counts of referee text given, for the count line. */
+function counted({ sections = 0, npcs = 0, factions = 0, rooms = 0, withNotes = 0 }) {
+  const areas = Array.from({ length: rooms }, (_, index) => ({
+    id: `room_${index}`,
+    referee_notes: index < withNotes ? 'A note.' : '',
+  }));
+  return {
+    referee_sections: Array.from({ length: sections }, () => section('other', '', 'Text.')),
+    roster: [
+      ...Array.from({ length: npcs }, (_, index) => npc(`npc-${index}`, 'Someone', '')),
+      ...Array.from({ length: factions }, (_, index) => faction(`faction-${index}`, 'Some band', '')),
+    ],
+    dungeons: [{ name: 'The Old Crypt', levels: [{ number: 1, name: '', areas }] }],
+  };
+}
+
+describe('the count of referee text', () => {
+  it.each([
+    [
+      { sections: 7, npcs: 12, factions: 3, rooms: 23, withNotes: 21 },
+      'Referee text: 7 sections, 12 NPCs, 3 factions, notes on 21 of 23 rooms.',
+    ],
+    [
+      { sections: 7, npcs: 12, factions: 3, rooms: 23, withNotes: 23 },
+      'Referee text: 7 sections, 12 NPCs, 3 factions, notes on all 23 rooms.',
+    ],
+    [
+      { sections: 7, npcs: 12, factions: 3, rooms: 23, withNotes: 0 },
+      'Referee text: 7 sections, 12 NPCs, 3 factions, notes on 0 of 23 rooms.',
+    ],
+    [
+      { sections: 1, npcs: 1, factions: 1, rooms: 1, withNotes: 1 },
+      'Referee text: 1 section, 1 NPC, 1 faction, notes on 1 room.',
+    ],
+    [{ sections: 1, rooms: 1 }, 'Referee text: 1 section, notes on 0 of 1 room.'],
+    [
+      { npcs: 12, factions: 3, rooms: 23, withNotes: 21 },
+      'Referee text: 12 NPCs, 3 factions, notes on 21 of 23 rooms.',
+    ],
+    [{ factions: 3, rooms: 23 }, 'Referee text: 3 factions, notes on 0 of 23 rooms.'],
+    [{ rooms: 23, withNotes: 21 }, 'Referee text: notes on 21 of 23 rooms.'],
+    [{ sections: 2 }, 'Referee text: 2 sections.'],
+  ])('reads %o as "%s"', (counts, line) => {
+    expect(refereeTextLine(counted(counts))).toBe(line);
+  });
+
+  it('is left out when the adventure has no sections, no roster, and no room notes', () => {
+    expect(refereeTextLine(counted({ rooms: 23 }))).toBeNull();
+    expect(refereeTextLine(counted({}))).toBeNull();
+  });
+});
+
+describe('the warning about a level name', () => {
+  it('names a level whose name starts with "Level" and a number', () => {
+    const adventure = counted({});
+    adventure.dungeons[0].levels.push({ number: 2, name: 'Level 2: The Crypts', areas: [] });
+    expect(levelNameWarnings(adventure)).toEqual([
+      'Level 2 of the Old Crypt is named “Level 2: The Crypts”. Leave the number out of the name. bxvtt adds it where a reader needs it.',
+    ]);
+  });
+
+  it('passes a name without a number, and a name that only starts with the word', () => {
+    const adventure = counted({});
+    adventure.dungeons[0].levels.push({ number: 2, name: 'The Crypts', areas: [] });
+    adventure.dungeons[0].levels.push({ number: 3, name: 'Levelled Halls', areas: [] });
+    expect(levelNameWarnings(adventure)).toEqual([]);
+  });
+
+  it.each(['Level 2: The Crypts', 'level2', 'Level IV: The Catacombs', 'Level II', 'Level Two', 'level ten'])(
+    'catches the number in “%s”',
+    (name) => {
+      expect(namesItsNumber(name)).toBe(true);
+    },
+  );
+
+  it.each(['Level Civic', 'Levelled Halls', 'Level iv', 'Level Tenements', 'The Crypts', ''])(
+    'passes “%s”',
+    (name) => {
+      expect(namesItsNumber(name)).toBe(false);
+    },
+  );
+});
+
+describe('check.mjs on an adventure with text for the referee', () => {
+  it('prints the count line and the level warning, and the warning fails nothing', async () => {
+    const document = fixtures.anyObjective();
+    const [level] = document.payload.dungeons[0].levels;
+    level.name = 'Level 1 - The Old Crypt';
+    level.areas[0].referee_notes = 'A rat nest under the steps.';
+    document.payload.referee_sections = [section('background', '', 'The crypt is old.')];
+    document.payload.roster = [npc('warden-pell', 'Warden Pell', 'Keeps the keys.')];
+    const { failures, report } = await check('named-with-number', document);
+    expect(failures).toBe(0);
+    expect(report).toContain('Referee text: 1 section, 1 NPC, notes on 1 of 2 rooms.');
+    expect(report).toContain(
+      'warn  Level 1 of the Old Crypt is named “Level 1 - The Old Crypt”. Leave the number out of the name.',
+    );
   });
 });

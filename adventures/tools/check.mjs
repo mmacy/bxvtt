@@ -7,7 +7,8 @@
 //
 // For each document, the tool:
 //   1. validates it with POST /v1/adventures/validate, and fails on each field that the adventure model doesn't
-//      define, which bxapi ignores in play,
+//      define, which bxapi ignores in play. It counts the text for the referee, and warns about a level whose
+//      name starts with "Level" and a number,
 //   2. draws each level as text,
 //   3. walks the map from the entrance through open edges, doors, stairs, trapdoors, passages, and
 //      trap chutes, and reports any area it can't reach or any transition that lands on rock,
@@ -18,6 +19,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { placeInSentence } from '../../packages/shared/src/text/format.ts';
 import { DIRECTIONS, edgeOf, opposite, renderLevel, step } from './lib.mjs';
 
 // The settings of the run. `checkDocuments` sets them, and the command line reads them from its arguments.
@@ -39,6 +41,10 @@ const report = {
   fail(message) {
     failures += 1;
     output(`  FAIL  ${message}`);
+  },
+  // Something the author should fix that doesn't stop the adventure from playing, so it doesn't fail the run.
+  warn(message) {
+    output(`  warn  ${message}`);
   },
   // A note that a document's run already printed isn't printed again, because each trigger's session repeats it.
   note(message) {
@@ -837,6 +843,72 @@ function reportUnknownFields({ unknown_fields: fields = [], unknown_field_count:
   if (count > fields.length) output(`          and ${count - fields.length} more`);
 }
 
+const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+
+/**
+ * The line that counts an adventure's text for the referee: its sections, its NPCs and factions, and the rooms that
+ * have referee notes, such as "Referee text: 5 sections, 9 NPCs, 3 factions, notes on 24 of 36 rooms.".
+ *
+ * @param {object} adventure - The adventure, the `payload` of its document.
+ * @returns {string | null} The line, or null when the adventure has no sections, no roster, and no room notes.
+ */
+export function refereeTextLine(adventure) {
+  const roster = adventure.roster ?? [];
+  const npcs = roster.filter((entry) => (entry.kind ?? 'npc') === 'npc').length;
+  const factions = roster.filter((entry) => entry.kind === 'faction').length;
+  const sections = (adventure.referee_sections ?? []).length;
+  const areas = (adventure.dungeons ?? []).flatMap((dungeon) =>
+    dungeon.levels.flatMap((level) => level.areas),
+  );
+  const rooms = areas.length;
+  const withNotes = areas.filter((area) => (area.referee_notes ?? '').trim() !== '').length;
+  if (sections === 0 && npcs === 0 && factions === 0 && withNotes === 0) return null;
+  const parts = [];
+  if (sections > 0) parts.push(plural(sections, 'section', 'sections'));
+  if (npcs > 0) parts.push(plural(npcs, 'NPC', 'NPCs'));
+  if (factions > 0) parts.push(plural(factions, 'faction', 'factions'));
+  if (rooms === 1) parts.push(withNotes === 1 ? 'notes on 1 room' : 'notes on 0 of 1 room');
+  else if (rooms > 1) {
+    parts.push(
+      withNotes === rooms ? `notes on all ${rooms} rooms` : `notes on ${withNotes} of ${rooms} rooms`,
+    );
+  }
+  return parts.length ? `Referee text: ${parts.join(', ')}.` : null;
+}
+
+/**
+ * A warning for each level whose name starts with "Level" and a number. bxvtt adds a level's number where a reader
+ * needs it, so a name with the number in it prints the number twice.
+ *
+ * @param {object} adventure - The adventure, the `payload` of its document.
+ * @returns {string[]} One sentence for each such level.
+ */
+// True when a level's name starts with the word Level and a number: digits, a Roman numeral in capitals, or a number
+// word from one to ten. "Level IV: The Catacombs" and "Level two" match, and "Level Civic" doesn't.
+export function namesItsNumber(name) {
+  const rest = /^level(?![a-z])\s*(.*)$/i.exec(name.trim())?.[1];
+  if (rest === undefined) return false;
+  return (
+    /^\d/.test(rest) ||
+    /^[IVXLCDM]+\b/.test(rest) ||
+    /^(one|two|three|four|five|six|seven|eight|nine|ten)\b/i.test(rest)
+  );
+}
+
+export function levelNameWarnings(adventure) {
+  const warnings = [];
+  for (const dungeon of adventure.dungeons ?? []) {
+    const where = dungeon.name?.trim() ? placeInSentence(dungeon.name) : 'the dungeon';
+    for (const level of dungeon.levels) {
+      if (!namesItsNumber(level.name ?? '')) continue;
+      warnings.push(
+        `Level ${level.number} of ${where} is named “${level.name}”. Leave the number out of the name. bxvtt adds it where a reader needs it.`,
+      );
+    }
+  }
+  return warnings;
+}
+
 async function checkFile(name, document) {
   seenNotes.clear();
   output(`\n#### ${name}`);
@@ -850,6 +922,9 @@ async function checkFile(name, document) {
     return;
   }
   report.pass(`bxapi accepts "${adventure.name}"`);
+  const counts = refereeTextLine(adventure);
+  if (counts) output(`          ${counts}`);
+  for (const warning of levelNameWarnings(adventure)) report.warn(warning);
 
   if (config.showMaps) {
     for (const dungeon of adventure.dungeons) {

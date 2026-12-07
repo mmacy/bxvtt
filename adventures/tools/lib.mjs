@@ -152,28 +152,63 @@ export function transition(spec) {
   return { side: null, requires: null, ...spec };
 }
 
-// A wandering table: `rows` lists [first roll, last roll, name, monster ids or 'npc:basic', count].
-export function wanderingTable(id, label, level, rows) {
-  const out = [];
-  for (const [from, to, name, what, count] of rows) {
-    for (let roll = from; roll <= to; roll += 1) {
-      const entry =
-        typeof what === 'string' && what.startsWith('npc:')
-          ? { kind: 'npc_party', party_kind: what.slice(4) }
-          : { kind: 'monster', monster_ids: Array.isArray(what) ? what : [what], variant_dice: null };
-      out.push({
-        roll,
-        name,
-        entry,
-        count_dice: typeof count === 'number' ? null : count,
-        count_fixed: typeof count === 'number' ? count : null,
-      });
+// A wandering table rolled on `dice` (default `1d20`), such as `2d6` or `1d100`. `rows` lists [lowest total, highest
+// total, name, monster ids or 'npc:basic', count], and each row becomes one row of the table that covers its range of
+// totals. The rows have to cover every total of the dice in order, from the number of dice to the highest total, with
+// no gap and no overlap. bxapi decides which dice it accepts.
+export function wanderingTable(id, label, level, rows, { dice = '1d20' } = {}) {
+  const parsed = /^(\d*)d(\d+)$/i.exec(dice);
+  if (!parsed) throw new Error(`wandering table ${id}: dice ${dice} must be written like 1d20 or 2d6`);
+  const count = parsed[1] === '' ? 1 : Number(parsed[1]);
+  const lowest = count;
+  const highest = count * Number(parsed[2]);
+  let next = lowest;
+  const out = rows.map(([from, to, name, what, number]) => {
+    if (to < from) {
+      throw new Error(`wandering table ${id}: the row for ${from} to ${to} ends before it starts`);
     }
+    if (from !== next) {
+      throw new Error(`wandering table ${id}: the row for ${from} to ${to} must start at ${next}`);
+    }
+    next = to + 1;
+    const entry =
+      typeof what === 'string' && what.startsWith('npc:')
+        ? { kind: 'npc_party', party_kind: what.slice(4) }
+        : { kind: 'monster', monster_ids: Array.isArray(what) ? what : [what], variant_dice: null };
+    return {
+      roll: from,
+      roll_max: to === from ? null : to,
+      name,
+      entry,
+      count_dice: typeof number === 'number' ? null : number,
+      count_fixed: typeof number === 'number' ? number : null,
+    };
+  });
+  if (next !== highest + 1) {
+    throw new Error(`wandering table ${id}: the rows must cover ${dice} from ${lowest} to ${highest}`);
   }
-  if (out.length !== 20 || out.some((row, index) => row.roll !== index + 1)) {
-    throw new Error(`wandering table ${id} must cover 1-20 in order`);
-  }
-  return { id, label, min_level: level, max_level: level, rows: out, overrides_applied: [] };
+  return { id, label, min_level: level, max_level: level, dice, rows: out, overrides_applied: [] };
+}
+
+// A headed section of text for the referee, such as the adventure's background. `kind` is `background`, `synopsis`,
+// `running`, `approach`, `aftermath`, or `other`. Leave `title` empty and a client shows the kind instead.
+export function section(kind, title, text) {
+  return { kind, title, text };
+}
+
+// An entry in the adventure's roster: one NPC, or a faction such as a tribe or a band of rivals. `id` is unique in
+// the roster, and `notes` says who the entry is, what it wants, and what it knows.
+export const npc = (id, name, notes) => ({ id, name, kind: 'npc', referee_notes: notes });
+export const faction = (id, name, notes) => ({ id, name, kind: 'faction', referee_notes: notes });
+
+// Text in paragraphs, for any text field. A string is a paragraph. An array is a list: its first string leads it,
+// and each later string becomes a line that starts with "- ", in the same paragraph.
+export function prose(...parts) {
+  return parts
+    .map((part) =>
+      Array.isArray(part) ? [part[0], ...part.slice(1).map((item) => `- ${item}`)].join('\n') : part,
+    )
+    .join('\n\n');
 }
 
 export function envelope(payload) {
@@ -234,6 +269,7 @@ export class LevelBuilder {
       id: spec.id,
       name: spec.name ?? '',
       description: spec.description ?? '',
+      referee_notes: spec.referee_notes ?? '',
       cells: this.cellsOf(symbol),
       encounter: spec.encounter ?? null,
       features: (spec.features ?? []).map(feature),
@@ -286,8 +322,17 @@ export class LevelBuilder {
     return this;
   }
 
-  // `light` is `dark`, `daylight`, or `open_sky`. Leave it out for a dark level, osrlib's default.
-  build({ entrance = null, wandering, guidance = '', light = undefined }) {
+  // `name` and `description` are for the players, and `referee_notes` for the referee alone. `guidance` is for a
+  // narrator. `light` is `dark`, `daylight`, or `open_sky`. Leave it out for a dark level, osrlib's default.
+  build({
+    entrance = null,
+    wandering,
+    name = '',
+    description = '',
+    referee_notes = '',
+    guidance = '',
+    light = undefined,
+  }) {
     const edges = {};
     for (const [cellKey, symbol] of this.symbols) {
       const cell = cellKey.split(',').map(Number);
@@ -309,6 +354,9 @@ export class LevelBuilder {
     );
     return {
       number: this.number,
+      name,
+      description,
+      referee_notes,
       width: this.width,
       height: this.height,
       edges: sorted,
