@@ -19,6 +19,7 @@ import {
 } from '@/ui';
 import { DetailsProvider, IdMark, useDetails } from './details';
 import { EndedGuardProvider, endedSentence, useGameEnded } from './endedGuard';
+import { usePartyMoved } from './nowMark';
 import styles from './RefereePanel.module.css';
 import { AreaKey } from './sections/AreaKey';
 import { CommandConsole } from './sections/CommandConsole';
@@ -28,6 +29,7 @@ import { QuickActions } from './sections/QuickActions';
 import { RefereeLog } from './sections/RefereeLog';
 import { RefereeNotes } from './sections/RefereeNotes';
 import { StoryState } from './sections/StoryState';
+import { qualifiedLevelLabel } from './model/levelNames';
 import { useRefereeData, type RefereeData } from './useReferee';
 import { StripTools } from './book/StripButton';
 
@@ -116,21 +118,22 @@ function useWidth(ref: RefObject<HTMLElement | null>): number {
 function StatusStrip({ data }: { data: RefereeData }) {
   const requestFocus = useMapBus((s) => s.requestFocus);
   const closeDock = useCloseDock();
-  const { state, here, place, ctx } = data;
+  const { state, here, place, ctx, names } = data;
   const { showIds, setShowIds } = useDetails();
   const clock = useShownClock();
   if (!state) return null;
   const encounter = state.encounter;
+  // Off a keyed area the title is the level's label (N-30), so the detail line has nothing to add (N-25). In town the
+  // title is the town's name, and the "In town" badge says the rest.
+  const level = here ? { dungeonId: here.dungeon.id, levelNumber: here.level.number } : null;
+  const levelLabel = level ? qualifiedLevelLabel(names, level) : '';
   const where =
     place?.kind === 'town'
       ? (ctx.townName ?? 'Town')
       : here
-        ? (here.area?.name ?? 'Corridor')
+        ? (here.area?.name ?? levelLabel)
         : 'In the dungeon';
-  const detail =
-    place?.kind === 'dungeon' && here
-      ? `${here.dungeon.name}, level ${here.level.number}`
-      : 'The party is in town';
+  const detail = here?.area ? levelLabel : null;
   const coords = place?.kind === 'dungeon' ? `cell ${place.x}, ${place.y}` : null;
   const monsters = encounter?.groups.reduce((sum, g) => sum + g.monster_ids.length, 0) ?? 0;
   return (
@@ -142,7 +145,7 @@ function StatusStrip({ data }: { data: RefereeData }) {
             {detail}
             {coords && (
               <IdMark className={styles.coords}>
-                {' · '}
+                {detail === null ? '' : ' · '}
                 {coords}
               </IdMark>
             )}
@@ -297,6 +300,7 @@ export function RefereePanel() {
   const width = useWidth(rootRef);
   const showLabels = width >= LABELS_FROM_PX;
   const current = SECTIONS.find((s) => s.value === section) ?? SECTIONS[0];
+  const partyMoved = usePartyMoved(section);
 
   if (!data.state) {
     return (
@@ -332,6 +336,7 @@ export function RefereePanel() {
                     value={s.value}
                     icon={s.icon}
                     iconOnly={!showLabels}
+                    mark={s.value === 'now' && partyMoved ? 'party moved' : undefined}
                     tooltip={showLabels ? s.tooltip : undefined}
                     className={showLabels ? undefined : styles.iconTab}
                   >

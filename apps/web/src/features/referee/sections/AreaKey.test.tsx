@@ -99,6 +99,16 @@ describe('the Key’s rooms', () => {
   });
 });
 
+describe('a level’s section in the Key', () => {
+  it('is named by its heading and its muted line, with the line’s "Level" in lower case after the comma', async () => {
+    const { view } = await renderKey(bellWith());
+    const section = view.getByRole('region', { name: 'The Undercroft, level 1' });
+    expect(within(section).getByRole('heading', { level: 3, name: 'The Undercroft' })).toBeInTheDocument();
+    // The visible line keeps its capital.
+    expect(within(section).getByText(/^Level 1/)).toBeInTheDocument();
+  });
+});
+
 describe('the Key tab’s find', () => {
   it('is labelled Find, with a clear button named Clear', async () => {
     const { user, field, view } = await renderKey(bellWith());

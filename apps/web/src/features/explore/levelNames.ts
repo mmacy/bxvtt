@@ -6,7 +6,7 @@
  * hasn't reached is never named. A referee with the lens on reads every level's name from the adventure document.
  */
 import type { PlayerView } from '@bxvtt/shared/protocol';
-import { levelInSentence, levelIsDungeon, levelLabel, placeInSentence } from '@bxvtt/shared/text';
+import { levelInDungeon, levelInSentence, levelLabel, placeInSentence } from '@bxvtt/shared/text';
 import type { MenuEntry, MenuMark } from '@/ui';
 import { levelKey } from '@/map';
 import { adventureDungeons, type LevelOption } from './levels';
@@ -107,9 +107,12 @@ export function dungeonInSentence(names: LevelNames, dungeonId: string): string 
  * ellipsis that cuts the label keeps it. A level named the same as its dungeon is named once.
  */
 export function qualifiedLevelLabel(names: LevelNames, place: LevelPlace): string {
-  const label = mapLevelLabel(names, place);
-  if (!names.qualify || levelIsDungeon(nameOf(names, place), names.dungeons[place.dungeonId])) return label;
-  return `${label} in ${dungeonInSentence(names, place.dungeonId)}`;
+  if (!names.qualify) return mapLevelLabel(names, place);
+  // The shared rule joins a level to its dungeon, so the referee's lists and the map name a level the same way.
+  return levelInDungeon(
+    { name: nameOf(names, place), number: place.levelNumber },
+    names.dungeons[place.dungeonId] ?? '',
+  );
 }
 
 /**

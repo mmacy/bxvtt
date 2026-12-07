@@ -4,7 +4,7 @@ import bell from '../../../../../../adventures/the-drowned-bell.json';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { RefereePanel } from '../RefereePanel';
-import { commandResult, refereeApi, withCommands } from '../testing/helpers';
+import { commandResult, fakeProseLayout, refereeApi, withCommands } from '../testing/helpers';
 
 const STORY = 'Quests, flags, gates, and triggers';
 
@@ -74,6 +74,7 @@ const watch = (id: string, key: string, value: unknown) => ({
 });
 
 afterEach(() => {
+  Reflect.deleteProperty(Range.prototype, 'getClientRects');
   vi.restoreAllMocks();
   // The open sections are saved in the browser, and one test closes a section.
   window.localStorage.clear();
@@ -156,29 +157,47 @@ describe('the Story tab', () => {
     const { panel, user } = await openStory({}, document as unknown as Record<string, unknown>);
     const triggers = section(panel, 'Triggers');
     await user.click(within(triggers).getByRole('button', { name: /^Choir toll/ }));
-    expect(within(triggers).getByRole('heading', { name: 'Guidance', level: 5 })).toBeVisible();
-    expect(within(triggers).getByText(/Keep the bell quiet/).textContent).toBe(
-      'Keep the bell quiet.\nLet the players hear it once.',
-    );
+    expect(within(triggers).getByRole('heading', { name: 'Narration notes', level: 5 })).toBeVisible();
+    const guidance = within(triggers).getByText(/Keep the bell quiet/);
+    expect(guidance.textContent).toBe('Keep the bell quiet.Let the players hear it once.');
+    expect(guidance.querySelectorAll('br')).toHaveLength(1);
     expect(within(triggers).getByRole('heading', { name: 'When it fires', level: 5 })).toBeVisible();
     expect(within(triggers).queryByText('For you')).toBeNull();
   });
 
-  it('clamps a long text with Show more, and Collapse closes it again', async () => {
-    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(160);
-    const { panel, user } = await openStory();
+  it('clamps a long narration text to eight lines with Show more, and Show less closes it again', async () => {
+    fakeProseLayout();
+    const document = structuredClone(bell.payload) as unknown as {
+      triggers: Array<{ id: string; narrative: Record<string, string> | null }>;
+    };
+    const choir = document.triggers.find((t) => t.id === 'choir_toll');
+    if (!choir?.narrative) throw new Error('no choir toll');
+    choir.narrative.guidance = Array.from(
+      { length: 12 },
+      (_, index) => `Line ${index + 1} of the notes.`,
+    ).join('\n');
+    const { panel, user } = await openStory({}, document as unknown as Record<string, unknown>);
     const triggers = section(panel, 'Triggers');
     await user.click(within(triggers).getByRole('button', { name: /^Choir toll/ }));
     const more = within(triggers).getByRole('button', { name: 'Show more' });
     expect(more).toHaveAttribute('aria-expanded', 'false');
-    const controlled = document.getElementById(more.getAttribute('aria-controls') ?? '');
-    expect(controlled).toHaveTextContent(/Each time the party crosses the choir/);
+    const controlled = globalThis.document.getElementById(more.getAttribute('aria-controls') ?? '');
+    expect(controlled).toHaveTextContent(/Line 1 of the notes/);
     await user.click(more);
-    expect(within(triggers).getByRole('button', { name: 'Collapse' })).toHaveAttribute(
+    expect(within(triggers).getByRole('button', { name: 'Show less' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
+  });
+
+  it('puts what the players read on a parchment slip with no heading over it', async () => {
+    const { panel, user } = await openStory();
+    const quests = section(panel, 'Quests');
+    await user.click(within(quests).getByRole('button', { name: /^The Hand of Saint Corvane/ }));
+    const slips = within(quests).getAllByRole('group', { name: 'Players read' });
+    expect(slips.length).toBeGreaterThan(0);
+    expect(within(quests).getAllByText('Offer').length).toBeGreaterThan(0);
+    expect(within(quests).queryByText('Players read')).toBeNull();
   });
 
   it('fires a trigger by hand from the list, and Mark fired records it without running it', async () => {
@@ -239,10 +258,10 @@ describe('the Story tab', () => {
   it('lists the gates by where they are, and sets the flag a gate needs', async () => {
     const { panel, user, api } = await openStory();
     const gates = section(panel, 'Gates');
-    expect(headers(gates).map((text) => text.replace(/Level.*$/, ''))).toEqual([
-      'Door to the chapel of Saint Corvane',
-      "Door to the prior's study",
-      'Stairs down in the flooded stair',
+    expect(headers(gates)).toEqual([
+      "Door to the chapel of Saint CorvaneThe Undercroft in the priory on Corvane's Holm",
+      "Door to the prior's studyThe Crypts in the priory on Corvane's Holm",
+      "Stairs down in the flooded stairThe Crypts in the priory on Corvane's Holm",
     ]);
     await user.click(within(gates).getByRole('button', { name: /^Stairs down in the flooded stair/ }));
     expect(within(gates).getByText('Now: not set.')).toBeVisible();

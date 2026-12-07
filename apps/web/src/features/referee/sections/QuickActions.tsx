@@ -4,7 +4,7 @@
  */
 import { directionLabel, formatDuration, formatFeet, type TimeUnitName } from '@bxvtt/shared/text';
 import { useMemo, useState, type ReactNode } from 'react';
-import { UNKEYED_PLACE_PHRASE, useLegalCommands, useParty, type GameCommand } from '@/app';
+import { useLegalCommands, useParty, type GameCommand } from '@/app';
 import {
   Accordion,
   Button,
@@ -22,6 +22,7 @@ import {
   TextInput,
 } from '@/ui';
 import { areaAt, areaCenter, findArea, findLevel, type AreaSpec } from '../model/adventure';
+import { levelAndRoom } from '../model/levelNames';
 import {
   dungeonNumberAppearing,
   MapPickButton,
@@ -405,14 +406,18 @@ function SpawnNpcPartyForm() {
 
 const FACINGS = ['north', 'east', 'south', 'west'] as const;
 
-/** A picked cell in words: `Level 1, Guardroom`, or `Level 2, a corridor`. */
+/** A picked cell in words: `The Pan Halls, Guardroom`, or `Level 2, unkeyed square`. */
 function pickedPlace(
   data: RefereeData,
   cell: { dungeon_id: string; level_number: number; x: number; y: number },
 ): string {
   const level = data.adventure ? findLevel(data.adventure, cell.dungeon_id, cell.level_number) : null;
   const area = level ? areaAt(level, cell.x, cell.y) : null;
-  return `Level ${cell.level_number}, ${area ? area.name : UNKEYED_PLACE_PHRASE}`;
+  return levelAndRoom(
+    data.names,
+    { dungeonId: cell.dungeon_id, levelNumber: cell.level_number },
+    area ? area.name : null,
+  );
 }
 
 /** Moves the party to town, to an area of the key, or to a cell picked on the map. */
@@ -424,7 +429,7 @@ function PlacePartyForm({ data }: { data: RefereeData }) {
   );
   const [facing, setFacing] = useState<string>('north');
   const [error, setError] = useState<string | null>(null);
-  const areas = useAreaOptions(data.adventure);
+  const areas = useAreaOptions(data.adventure, data.names);
   const { run, busy, outcome, clear } = useRefereeCommand();
   const { available, reason } = useCommandReason('place_party');
   const [placed, setPlaced] = useState<{ dungeonId: string; levelNumber: number; area: AreaSpec } | null>(

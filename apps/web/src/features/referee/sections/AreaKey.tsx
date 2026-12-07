@@ -38,6 +38,7 @@ import {
   type PlayRecord,
 } from '../model/adventure';
 import { encounterText } from '../model/describe';
+import { keyLevelHeading } from '../model/levelNames';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import { useCommandReason } from '../useCommandReason';
 import type { RefereeData } from '../useReferee';
@@ -48,6 +49,17 @@ import { WanderingBlock } from './Wandering';
 import { stockingBadges, type RowBadge } from './StockingBadges';
 import { MarkedText, type FindTerms } from './TextMarks';
 import styles from './sections.module.css';
+
+/** Follows the level's heading or its muted line when the party is on the level (N-21). */
+const PARTY_HERE = ' · the party is here';
+
+/**
+ * The section's accessible name: the heading and its muted line, joined (N-20). After the comma the line's "Level"
+ * is lower case, so the name reads as a phrase: "The Drowned Belfry, level 3". The visible line is unchanged.
+ */
+function levelAria(heading: string, muted: string | null): string {
+  return muted === null ? heading : `${heading}, ${muted.replace(/^Level /, 'level ')}`;
+}
 
 function stockingRoom(
   stocking: GameStocking | null,
@@ -366,15 +378,22 @@ export function AreaKey({ data }: { data: RefereeData }) {
       )}
       {rows.map(({ dungeon, level, partyHere, areas }) => {
         if (areas.length === 0) return null;
+        const { heading, muted } = keyLevelHeading(data.names, {
+          dungeonId: dungeon.id,
+          levelNumber: level.number,
+        });
         return (
-          <section
-            key={`${dungeon.id}:${level.number}`}
-            aria-label={`${dungeon.name}, level ${level.number}`}
-          >
+          <section key={`${dungeon.id}:${level.number}`} aria-label={levelAria(heading, muted)}>
             <SectionLabel level={3}>
-              {dungeon.name}, level {level.number}
-              {partyHere ? ' · the party is here' : ''}
+              {heading}
+              {muted === null && partyHere ? PARTY_HERE : ''}
             </SectionLabel>
+            {muted !== null && (
+              <p className={styles.secondaryLine}>
+                {muted}
+                {partyHere ? PARTY_HERE : ''}
+              </p>
+            )}
             {deferred === '' && <LevelNotesBlock level={level} dungeon={dungeon} data={data} />}
             <Accordion
               type="multiple"

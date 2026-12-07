@@ -8,6 +8,7 @@ import type { TextContext } from '@bxvtt/shared/text';
 import { useMemo } from 'react';
 import { useAdventureDocument, useRefereeState, useTextContext } from '@/app';
 import type { ProblemMessage } from '@/app';
+import { levelNamesOf, type LevelNames } from './model/levelNames';
 import {
   areaAt,
   asAdventure,
@@ -28,6 +29,8 @@ export interface RefereeData {
   adventureLoading: boolean;
   adventureError: ProblemMessage | null;
   ctx: TextContext;
+  /** The names of every level and dungeon, for the labels that name a level. */
+  names: LevelNames;
   record: PlayRecord | null;
   place: PartyPlace | null;
   /** The party's dungeon, level, and area, when it is in a dungeon and the adventure has loaded. */
@@ -40,6 +43,7 @@ export function useRefereeData(): RefereeData {
   const document = useAdventureDocument();
   const ctx = useTextContext();
   const adventure = useMemo(() => asAdventure(document.data), [document.data]);
+  const names = useMemo(() => levelNamesOf(adventure), [adventure]);
   const record = useMemo(() => (state ? playRecord(state) : null), [state]);
   const place = useMemo(() => (state ? partyPlace(state) : null), [state]);
   const here = useMemo(() => {
@@ -55,6 +59,7 @@ export function useRefereeData(): RefereeData {
     adventureLoading: document.loading,
     adventureError: document.error,
     ctx,
+    names,
     record,
     place,
     here,

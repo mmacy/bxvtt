@@ -39,7 +39,6 @@
  * Text the client words has none, so the rule doesn't change it.
  */
 .prose,
-.guidance,
 .quote {
   white-space: pre-line;
 }
@@ -49,16 +48,6 @@
   color: var(--color-text);
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
-}
-
-.guidance {
-  margin: 0 0 var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-sunken);
-  color: var(--color-text);
-  font-size: var(--text-sm);
-  line-height: var(--leading-relaxed);
 }
 
 .quote {
@@ -130,15 +119,10 @@
 
 .block,
 .trap,
-/* What the players read about a feature, on the parchment their scene panel uses. */
-.playersRead {
+/* What the players read about a quest, gate, or trigger, a slip for each beat. */
+.playerBeats {
   display: grid;
-  gap: var(--space-0-5);
-}
-
-.playersReadLabel {
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
+  gap: var(--space-2);
 }
 
 .feature,
@@ -283,6 +267,11 @@
   gap: var(--space-3);
   padding-top: var(--space-3);
   border-top: var(--border-hair) solid var(--color-border);
+}
+
+/* The arrival sheet, when a room's own text follows it: the two sit closer than the blocks of Now do. */
+.arrivalAbove {
+  margin-block-end: calc(var(--space-2) - var(--space-4));
 }
 
 /* A level's narration notes, in the notes block under their own label, where the level has no notes. */
@@ -862,25 +851,6 @@
   color: var(--color-text-subtle);
 }
 
-.clampText {
-  margin: 0;
-}
-
-.clamp4,
-.clamp8 {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-}
-
-.clamp4 {
-  -webkit-line-clamp: 4;
-}
-
-.clamp8 {
-  -webkit-line-clamp: 8;
-}
-
 .clampToggle {
   align-self: flex-start;
   font-size: var(--text-sm);
@@ -890,10 +860,6 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-}
-
-.authorBlock .guidance {
-  margin-bottom: var(--space-1);
 }
 
 .beat {

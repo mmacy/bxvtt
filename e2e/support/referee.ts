@@ -38,10 +38,10 @@ export async function openRefereeSection(
 ): Promise<Locator> {
   const title = REFEREE_SECTIONS[section];
   await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Referee' }).click();
-  await page
-    .getByRole('tablist', { name: 'Referee tools' })
-    .getByRole('tab', { name: title, exact: true })
-    .click();
+  // Only the Now tab carries a mark. Its name ends with ", party moved" while the party has moved and another tab is
+  // open, and any other tab with a mark would fail the lookup.
+  const name = section === 'now' ? new RegExp(`^${title}(, party moved)?$`) : title;
+  await page.getByRole('tablist', { name: 'Referee tools' }).getByRole('tab', { name, exact: true }).click();
   const panel = page.getByRole('tabpanel', { name: title, exact: true });
   await expect(panel).toBeVisible();
   return panel;

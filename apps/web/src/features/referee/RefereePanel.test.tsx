@@ -1,5 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import type { PartyLocation } from '@bxvtt/shared/bxapi';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { useAdventureKeyRequest, type TableStore } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { giveLoad } from '../town/testKit';
@@ -272,5 +274,88 @@ describe('RefereePanel', () => {
     await user.tab();
     await waitFor(() => expect(spawn).toHaveAttribute('aria-disabled', 'true'));
     expect(spawn).toHaveAccessibleDescription('Enter how far away the adventurers appear.');
+  });
+});
+
+/** Puts the party at a place, as a new game state from the server would. */
+function movePartyTo(store: TableStore, location: Partial<PartyLocation>) {
+  act(() => {
+    store.setState((state) => {
+      const game = state.game;
+      if (!game) return {};
+      return { game: { ...game, view: { ...game.view, location: { ...game.view.location, ...location } } } };
+    });
+  });
+}
+
+describe('the mark on the Now tab', () => {
+  const MARKED = 'Current location, party moved';
+
+  it('shows when the party moves to another place while another tab is open, and clears when Now opens', async () => {
+    const { user, store } = renderWithTable(<RefereePanel />, {
+      snapshot: fixtureSnapshot('exploring', 'referee'),
+      api: refereeApi(),
+    });
+    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    expect(screen.queryByRole('tab', { name: MARKED })).toBeNull();
+    movePartyTo(store, { position: [30, 30] });
+    const now = screen.getByRole('tab', { name: MARKED });
+    expect(now).toHaveAttribute('aria-selected', 'false');
+    // Another step on open ground, and the tab is still marked once.
+    movePartyTo(store, { position: [30, 31] });
+    expect(screen.getAllByRole('tab', { name: MARKED })).toHaveLength(1);
+    // Opening any other tab keeps the mark. Opening Now clears it.
+    await user.click(screen.getByRole('tab', { name: 'Adventure key' }));
+    expect(screen.getByRole('tab', { name: MARKED })).toBeInTheDocument();
+    await user.click(now);
+    expect(screen.queryByRole('tab', { name: MARKED })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Current location' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('stays off while Now is open, and for a step inside the same place', async () => {
+    const { user, store } = renderWithTable(<RefereePanel />, {
+      snapshot: fixtureSnapshot('exploring', 'referee'),
+      api: refereeApi(),
+    });
+    movePartyTo(store, { position: [30, 30] });
+    expect(screen.queryByRole('tab', { name: MARKED })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    movePartyTo(store, { position: [30, 31] });
+    expect(screen.queryByRole('tab', { name: MARKED })).toBeNull();
+  });
+
+  it('shows when the party goes back to town', async () => {
+    const { user, store } = renderWithTable(<RefereePanel />, {
+      snapshot: fixtureSnapshot('exploring', 'referee'),
+      api: refereeApi(),
+    });
+    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    movePartyTo(store, { kind: 'town', dungeon_id: null, level_number: null, position: null });
+    expect(screen.getByRole('tab', { name: MARKED })).toBeInTheDocument();
+  });
+
+  it('keeps the mark when a request to show a room turns the panel to the Key, and adds none of its own', async () => {
+    const { user, store } = renderWithTable(<RefereePanel />, {
+      snapshot: fixtureSnapshot('exploring', 'referee'),
+      api: refereeApi(),
+    });
+    const show = () =>
+      act(() =>
+        useAdventureKeyRequest.getState().show({ dungeonId: 'priory', levelNumber: 1, areaId: 'chapel' }),
+      );
+    try {
+      // A request alone turns to the Key and marks nothing.
+      show();
+      expect(screen.getByRole('tab', { name: 'Adventure key' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.queryByRole('tab', { name: MARKED })).toBeNull();
+      // The party moves while another tab is open, and a later request leaves the mark on Now.
+      await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+      movePartyTo(store, { position: [30, 30] });
+      show();
+      expect(screen.getByRole('tab', { name: 'Adventure key' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tab', { name: MARKED })).toHaveAttribute('aria-selected', 'false');
+    } finally {
+      act(() => useAdventureKeyRequest.getState().done());
+    }
   });
 });

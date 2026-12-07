@@ -89,7 +89,8 @@ import { CommandForm } from '../schema/CommandForm';
 import { useCommandReason } from '../useCommandReason';
 import type { RefereeData } from '../useReferee';
 import { RunTriggerButton, carrierOf } from './FollowUps';
-import { PlayersRead, RefereeText, RichText } from './RichText';
+import { RichText } from './RichText';
+import { PlayerBeats, RefereeText } from './StoryText';
 import styles from './sections.module.css';
 
 type QuestStates = NonNullable<RefereeData['state']>['quests'];
@@ -267,8 +268,8 @@ function ObjectiveRow({
           <LinkedRich parts={asClauseRich(clauseRich(objective.reveal_when, ctx, adventure))} />
         </p>
       )}
-      <RefereeText label="Guidance" text={objective.narrative?.guidance} lines={4} />
-      <PlayersRead
+      <RefereeText label="Narration notes" text={objective.narrative?.guidance} lines={4} />
+      <PlayerBeats
         beats={[
           { label: 'Reveal', text: objective.narrative?.offer },
           { label: 'Progress', text: objective.narrative?.progress },
@@ -418,8 +419,8 @@ function QuestBody({
           <LinkedRich parts={asClauseRich(clauseRich(quest.activation, ctx, adventure))} />
         </p>
       )}
-      <RefereeText label="Guidance" text={narrative?.guidance} />
-      <PlayersRead
+      <RefereeText label="Narration notes" text={narrative?.guidance} />
+      <PlayerBeats
         beats={[
           { label: 'Offer', text: narrative?.offer, caption: narrative?.speaker },
           { label: 'Completion', text: narrative?.completion },
@@ -871,8 +872,8 @@ function GateBody({
           </Button>
         )}
       </div>
-      <RefereeText label="Guidance" text={narrative?.guidance} />
-      <PlayersRead
+      <RefereeText label="Narration notes" text={narrative?.guidance} />
+      <PlayerBeats
         beats={[
           { label: 'Refusal', text: narrative?.refusal },
           { label: 'Success', text: narrative?.success },
@@ -1002,8 +1003,8 @@ function TriggerBody({
         </div>
       )}
       <RefereeText label="When it fires" text={narrative?.fired} />
-      <RefereeText label="Guidance" text={narrative?.guidance} />
-      <PlayersRead beats={[{ label: 'Journal entry', text: narrative?.journal }]} />
+      <RefereeText label="Narration notes" text={narrative?.guidance} />
+      <PlayerBeats beats={[{ label: 'Journal entry', text: narrative?.journal }]} />
     </div>
   );
 }

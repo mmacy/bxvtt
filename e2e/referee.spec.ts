@@ -417,9 +417,9 @@ test.describe('referee tools', () => {
     await ruth.page.keyboard.press('Enter');
     await expect(ruth.page.getByText(PLACE_PROMPT)).toHaveCount(0);
     // The pick reads in words, and "Show IDs" adds the cell.
-    await expect(place.getByText(/^Level 1, (Gatehouse stair|on the way)$/)).toBeVisible();
+    await expect(place.getByText(/^The Undercroft, (Gatehouse stair|unkeyed square)$/)).toBeVisible();
     await showIds(ruth.page, true);
-    const picked = place.getByText(/^Level 1, .+ · cell \d+, \d+$/);
+    const picked = place.getByText(/^The Undercroft, .+ · cell \d+, \d+$/);
     await expect(picked).toBeVisible();
     const [, x, y] = /cell (\d+), (\d+)/.exec((await picked.textContent()) ?? '') ?? [];
     expect([x, y]).toEqual(['14', '21']);
@@ -737,7 +737,7 @@ test.describe('wandering monster tables', () => {
 
     // Key: the first level has no notes and still has its table. The second level rolls on the standard table.
     const key = await openRefereeSection(ruth.page, 'key');
-    const levels = key.locator('section[aria-label$=", level 2"]');
+    const levels = key.locator('section[aria-label="Level 2"]');
     await levels.getByText('Wandering monsters', { exact: true }).click();
     const link = levels.getByRole('button', { name: 'Standard table for dungeon level 2' });
     await expect(link).toBeVisible();
@@ -778,7 +778,7 @@ test.describe('wandering monster tables', () => {
 
     // Key: the level has notes, so its block is "Level notes", and it holds the notes and then the same line.
     const key = await openRefereeSection(ruth.page, 'key');
-    const level = key.locator('section[aria-label$=", level 3"]');
+    const level = key.locator('section[aria-label="The Drowned Belfry, level 3"]');
     await level.getByText('Level notes', { exact: true }).click();
     await expect(level.getByText('No wandering monsters on this level.')).toBeVisible();
     await expect(level.getByRole('table', { name: /^Wandering monsters/ })).toHaveCount(0);
@@ -981,6 +981,65 @@ test.describe('room text and notes', () => {
   });
 });
 
+test.describe('Now follows the party', () => {
+  test('Now shows the arrival texts and the dungeon’s notes, and a mark says the party moved while another tab is open', async ({
+    crew,
+  }) => {
+    const { ruth, sam, tableId } = await bellTable(crew, {}, 1981);
+    const bell = JSON.parse(readFileSync(resolve(REPO_ROOT, 'adventures/the-drowned-bell.json'), 'utf8')) as {
+      payload: { dungeons: { referee_notes: string; levels: { referee_notes: string }[] }[] };
+    };
+    const dungeon = bell.payload.dungeons[0];
+    const notes = dungeon?.referee_notes.slice(0, 40) ?? '';
+    const levelNotes = dungeon?.levels[0]?.referee_notes.slice(0, 30) ?? '';
+    expect(notes).not.toBe('');
+
+    // The party has just entered the priory: Now reads what the players read, under each place's name, then the
+    // dungeon's notes above the level's.
+    const now = await openRefereeSection(ruth.page, 'now');
+    const sheet = now.getByRole('group', { name: 'Players read' }).first();
+    await expect(sheet.getByRole('heading', { level: 3 })).toHaveText([
+      "The priory on Corvane's Holm",
+      'The Undercroft',
+    ]);
+    await expect(sheet).toContainText("Corvane's Holm is a low island of reeds and fallen walls");
+    const dungeonBlock = now.getByRole('region', { name: "The priory on Corvane's Holm" });
+    await expect(dungeonBlock).toContainText(notes);
+    await expect(dungeonBlock.getByText('Referee notes')).toHaveCount(0);
+    await expect(now.getByRole('region', { name: 'The Undercroft' })).toContainText(levelNotes);
+    await screenshot(ruth.page, 'referee-now-arrival');
+    // Sam reads the same texts in his scene panel, and never the notes.
+    await expect(scenePanel(sam.page)).toContainText(
+      "Corvane's Holm is a low island of reeds and fallen walls",
+    );
+    expect(await sam.page.content()).not.toContain(notes);
+
+    // Ruth turns to another tab, and the party walks into the chapter house. Now doesn't open by itself, and its
+    // tab says why it is worth opening.
+    await openRefereeSection(ruth.page, 'actions');
+    const tabs = ruth.page.getByRole('tablist', { name: 'Referee tools' });
+    await expect(tabs.getByRole('tab', { name: 'Current location', exact: true })).toBeVisible();
+    await placeParty(ruth.client, tableId, { dungeon: 'priory', level: 1, x: 12, y: 12 });
+    const marked = tabs.getByRole('tab', { name: 'Current location, party moved', exact: true });
+    await expect(marked).toBeVisible();
+    await expect(marked).toHaveAttribute('aria-selected', 'false');
+    await screenshot(ruth.page, 'referee-now-tab-mark');
+
+    // Opening Now with the keyboard clears the mark, and the arrival texts are gone with the arrival.
+    await marked.focus();
+    await ruth.page.keyboard.press('Enter');
+    await expect(tabs.getByRole('tab', { name: 'Current location', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(tabs.getByRole('tab', { name: /party moved/ })).toHaveCount(0);
+    const moved = ruth.page.getByRole('tabpanel', { name: 'Current location', exact: true });
+    await expect(moved.getByRole('region', { name: "The priory on Corvane's Holm" })).toHaveCount(0);
+    await expect(moved.getByRole('heading', { name: "The priory on Corvane's Holm" })).toHaveCount(0);
+    await expect(moved.getByRole('group', { name: 'Players read' }).first()).toBeVisible();
+  });
+});
+
 test.describe('the story', () => {
   test('the referee finds a flag, sets it to the adventure’s value, and the trigger waiting on it fires', async ({
     crew,
@@ -1024,11 +1083,10 @@ test.describe('the story', () => {
     const quiets = triggers.getByRole('button', { name: /^Bell quiets/ });
     await expect(quiets).toContainText('Fired');
     await quiets.click();
-    await expect(triggers.getByRole('heading', { name: 'Guidance' })).toBeVisible();
-    await expect(triggers.getByText(/^Let the silence sit for a moment\./)).toHaveCSS(
-      'white-space',
-      'pre-line',
-    );
+    await expect(triggers.getByRole('heading', { name: 'Narration notes' })).toBeVisible();
+    const guidance = triggers.getByText(/^Let the silence sit for a moment\./);
+    await expect(guidance).toContainText('Then describe the water going still.');
+    await expect(guidance.locator('br')).toHaveCount(1);
     await expect(triggers.getByRole('button', { name: 'Mark fired' })).toHaveCount(0);
 
     // A value typed by hand that the adventure never uses says so.

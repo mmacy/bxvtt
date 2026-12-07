@@ -13,7 +13,7 @@ import {
   TRANSITION_KIND_LABELS,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useGameStocking, useMapBus, type GameCommand } from '@/app';
 import {
   Badge,
@@ -61,6 +61,7 @@ import {
   trapText,
   trapTriggerText,
 } from '../model/describe';
+import { levelNamesOf, wayOutPlace, type LevelNames } from '../model/levelNames';
 import { IdMark } from '../details';
 import { CommandOutcome, useRefereeCommand } from '../RefereeCommand';
 import type { RefereeData } from '../useReferee';
@@ -434,18 +435,21 @@ export function DoorRow({
   );
 }
 
-/** Where a transition leads, in words: `to level 2, Brothers' crypt`. */
+/** Where a transition leads, in words (N-28): `The Pan Halls, Stair foot`. */
 function transitionDestination(
   adventure: Adventure,
+  names: LevelNames,
   t: TransitionSpec,
   dungeonId: string,
-  ctx: TextContext,
 ): string {
   const level = findLevel(adventure, t.to_dungeon_id, t.to_level_number);
   const area = level ? areaAt(level, t.to_position[0], t.to_position[1]) : null;
-  const dungeon =
-    t.to_dungeon_id !== dungeonId ? ` of ${ctx.dungeons[t.to_dungeon_id] ?? 'another dungeon'}` : '';
-  return `to level ${t.to_level_number}${dungeon}, ${area ? area.name : 'a corridor'}`;
+  return wayOutPlace(
+    names,
+    dungeonId,
+    { dungeonId: t.to_dungeon_id, levelNumber: t.to_level_number },
+    area ? area.name : null,
+  );
 }
 
 /**
@@ -526,6 +530,7 @@ export function AreaDetails({
     surface === 'now'
       ? { Heading: 'h3', headingLevel: 3, clampLines: NOW_CLAMP_LINES, highlight }
       : { Heading: 'h4', headingLevel: 4, clampLines: undefined, highlight };
+  const names = useMemo(() => levelNamesOf(adventure), [adventure]);
   const stocked = useGameStocking()?.room(dungeonId, level.number, area.id) ?? null;
   const ref = areaRef(dungeonId, level.number, area.id);
   const encounter = area.encounter;
@@ -646,7 +651,7 @@ export function AreaDetails({
                 <Icon name="stairs" size={16} className={styles.rowIcon} />
                 <span className={styles.rowTitle}>{TRANSITION_KIND_LABELS[t.kind] ?? 'Way out'}</span>
                 <span className={styles.secondary}>
-                  {transitionDestination(adventure, t, dungeonId, ctx)}
+                  {transitionDestination(adventure, names, t, dungeonId)}
                 </span>
                 <IdMark className={styles.idMark}>cell {t.position.join(', ')}</IdMark>
                 {t.hidden && (

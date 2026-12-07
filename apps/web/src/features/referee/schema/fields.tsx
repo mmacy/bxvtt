@@ -1201,7 +1201,7 @@ export function knownFlagKeys(
 
 function AreaEditor(props: FieldEditorProps) {
   const env = useEnv();
-  const options = useAreaOptions(env.data.adventure);
+  const options = useAreaOptions(env.data.adventure, env.data.names);
   const value = str(props.value);
   const current = options.find((o) => o.value.endsWith(`:${value ?? ''}`))?.value ?? null;
   return (

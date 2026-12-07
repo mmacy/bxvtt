@@ -14,6 +14,7 @@ import {
   useTextContext,
   type ProblemMessage,
 } from '@/app';
+import { levelNamesOf } from '../model/levelNames';
 import type { RefereeData } from '../useReferee';
 import { BookDrawer } from './BookDrawer';
 import { buildBook } from './model';
@@ -70,6 +71,7 @@ export default function LobbyBook({ tableId, names }: LobbyBookProps) {
       adventureLoading: false,
       adventureError: null,
       ctx,
+      names: levelNamesOf(adventure),
       record: null,
       place: null,
       here: null,

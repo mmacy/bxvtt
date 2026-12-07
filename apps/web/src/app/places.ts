@@ -4,12 +4,6 @@
  */
 
 /**
- * What the referee panel calls a place the adventure keys no area for, inside a sentence: "Level 1, on the way".
- * The scene panel and the map's keyboard cursor name such a place by its level instead (`levelLabel`).
- */
-export const UNKEYED_PLACE_PHRASE = 'on the way';
-
-/**
  * The key of a place: a dungeon, a level, and the room the party stands in, or no room outside every room. Two
  * squares outside every room of one level are one place, and a level change between two such squares is a new
  * place. The scene panel opens and folds by it, and the feed can compare places with the same key.

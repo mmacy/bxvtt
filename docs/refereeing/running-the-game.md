@@ -37,13 +37,13 @@ One person can serve as both referee and the entire party. Create a table, roll 
 
 ## Tour the referee panel
 
-With the **Referee lens** on, select **Referee** (`Alt+4`) in the dock. A persistent status strip at the top shows the party's current location, mode, game clock, active encounter summary, a button that opens the adventure module (see [Read the adventure module](#read-the-adventure-module)), a button to center the map on the party, and a **Show IDs** toggle that reveals internal entity IDs and `(x, y)` cell coordinates across every tab.
+With the **Referee lens** on, select **Referee** (`Alt+4`) in the dock. A persistent status strip at the top shows the party's current location (a keyed room's name with its level under it, or the level's name where the party isn't in a keyed area), mode, game clock, active encounter summary, a button that opens the adventure module (see [Read the adventure module](#read-the-adventure-module)), a button to center the map on the party, and a **Show IDs** toggle that reveals internal entity IDs and `(x, y)` cell coordinates across every tab.
 
 ![The referee panel open to Quick actions beside the full referee dungeon map](../images/referee.webp)
 
 | Tab | Section title | What you can do |
 | --- | --- | --- |
-| **Now** | **Current location** | Answer what is here right now and act on it: read the current room's text for the players and its **Referee notes**, inspect its doors, traps, and triggers, read the level's notes and its wandering monster check and table (see [Read a level's notes](#read-a-levels-notes) and [Read a wandering monster table](#read-a-wandering-monster-table)), or manage active encounter monster HP and end the encounter with **End encounter**. In town it shows the town's text, its notes, the adventure's hooks, and the services (see [Run the town](#run-the-town)). In a rolled dungeon it adds the room's stocking badges. See [Read a rolled dungeon's stocking](#read-a-rolled-dungeons-stocking). |
+| **Now** | **Current location** | Answer what is here right now and act on it: read the current room's text for the players and its **Referee notes**, read what the players are reading on a first arrival (see [Follow the party to a new place](#follow-the-party-to-a-new-place)), inspect its doors, traps, and triggers, read the level's notes and its wandering monster check and table (see [Read a level's notes](#read-a-levels-notes) and [Read a wandering monster table](#read-a-wandering-monster-table)), or manage active encounter monster HP and end the encounter with **End encounter**. In town it shows the town's text, its notes, the adventure's hooks, and the services (see [Run the town](#run-the-town)). In a rolled dungeon it adds the room's stocking badges. See [Read a rolled dungeon's stocking](#read-a-rolled-dungeons-stocking). |
 | **Act** | **Quick actions** | Open streamlined forms grouped under **Monsters** (moved first during encounters), **Party**, **Places and time**, and **Dice and records**. |
 | **Story** | **Quests, flags, gates, and triggers** | Search the adventure's story, activate or complete quests, **Reveal** hidden objectives, **Mark complete** objectives, distribute quest rewards with **Give**, set flags to the values the adventure uses, read and test gates, and **Fire trigger** or **Mark fired** any trigger. See [Run the story](#run-the-story). |
 | **Key** | **Adventure key** | Read every room under its key number, such as "4 Chapel of Saint Corvane", use the find field to list the rooms whose name, text, notes, monsters, or badges match, open each level's block of notes and wandering monsters, see **Party**, **Monsters**/**Cleared**, **Treasure**, **Trap**, and **Unvisited** badges (and, in a rolled dungeon, **Special**, **Lair**, and **Hidden**), center the map on any room, **Place party here**, **Clear room**, **Reveal** a hidden treasure or way, and end a hold or wizard lock on a door. See [Clear a room, reveal a hidden thing, and free a door](#clear-a-room-reveal-a-hidden-thing-and-free-a-door). |
@@ -95,6 +95,16 @@ A treasure also shows **Still here** or **Emptied** beside its label and lists i
 
 The scene panel always shows what the players see, even with the **Referee lens** on, so it never shows referee notes.
 
+## Follow the party to a new place
+
+**Now** never opens by itself, because you might be in the middle of a form on another tab. When the party moves to another room, to open ground outside every room, to another level, or to town while another tab of the referee panel is open, a dot appears on the **Now** tab. A screen reader reads the tab as "Current location, party moved", or "Now, party moved" when the tabs show their labels. The dot clears when you open **Now**, and it doesn't appear while **Now** is open.
+
+When the party first enters a dungeon or a level, the players' scene panel shows the text for the players on a sheet, the dungeon's text and then the level's, each under its name. **Now** shows the same sheet above the room's key, so you read what the players read for as long as the players' panel shows it. A sheet with one text still shows its name. Each place's text that runs past eight lines shows its first eight, and **Show more** opens the rest. If the party lands in a room that has its own text, the room's text follows the sheet.
+
+When the party first enters a dungeon whose author wrote referee notes for it, the dungeon's notes show under the dungeon's name, directly above the level's block, and run to four lines before **Show more**. They have no **Referee notes** label, because the dungeon's name heads them. A dungeon with no name is headed "The dungeon".
+
+The sheet and the dungeon's notes leave **Now** when the party moves to another room or level or leaves the dungeon, and **Now** goes back to the room's text alone. The players find an arrival's text again in the feed, under the line that says the party arrived, and in their journal.
+
 ## Read a level's notes
 
 Below the room on **Now**, a block headed by the level's name, such as "The Undercroft" or "Level 2" for a level with no name, holds the level's referee notes and its wandering monsters. The notes have no **Referee notes** label, because the level's name heads them. Authors often open a level's notes with what every room on it shares, such as the walls, the doors, and the light.
@@ -122,6 +132,18 @@ A part with no text doesn't show.
 4. Select **Add to journal**. **Cancel** or `Escape` closes the dialog and adds nothing.
 
 The players read the entry in their journal and in the feed. The hook then shows **In journal** in place of its button, for every referee at the table, even when you changed its words. If you restore a save made before you added the hook, the hook offers **Add to journal** again. To write any other journal entry, use **Add a journal entry** in **Act**.
+
+## Read a level's name
+
+A level is called by its name, such as "The Crypts", or by its number, such as "Level 2", when it has no name. When the adventure has two or more dungeons, the dungeon follows the level, such as "The Crypts in the priory on Corvane's Holm" or "Level 2 in the priory on Corvane's Holm", so a long name that gets cut short still says which level it is. A level named the same as its dungeon is named once.
+
+These places name a level:
+
+- **Status strip:** In a keyed room, the room's name with the level under it. Where the party isn't in a keyed area, the level's name, and **Now** says "The party isn't in a keyed area."
+- **Key:** Each level's heading is its name, with its number under it, such as "Level 2", or with its dungeon and number when the adventure has two or more dungeons, such as "The priory on Corvane's Holm, level 2". A level with no name reads "Level 2", or "The priory on Corvane's Holm, level 2" with two or more dungeons.
+- **Act:** Each area in a list of areas shows its level, and a named level shows its number too, such as "The Crypts, level 2", so you can pick by number. After you pick a cell on the map, the form says where it is, such as "The Undercroft, Gatehouse stair". A square outside every keyed area reads "unkeyed square", which covers a corridor, a dead end, and open ground alike.
+- **Ways out:** A staircase, trapdoor, or passage says where it leads, such as "The Crypts, Foot of the night stair". A way to another dungeon names that dungeon too.
+- **Story:** A gate lists its level with its dungeon, such as "The Crypts in the priory on Corvane's Holm".
 
 ## Read a wandering monster table
 
@@ -204,10 +226,10 @@ Each of these sits where you read the thing in **Key**, or in **Now** for the ro
 
 **Story** lists the adventure's quests, flags, gates, and triggers in four sections that you can collapse. The search field at the top stays in view while you scroll. Type a name, a flag key, or any words from the author's text, and each section shows its matches and how many of its parts match, such as **1 of 4**. A search opens each section that has a match, even one you collapsed. You can close it again until you change the search, and the search doesn't change the sections you saved as open or closed.
 
-- **Quests:** Each quest shows when it starts, the author's **Guidance** for you, what the players read (**Offer** and **Completion**), and its objectives, rewards, and controls. Each objective shows its own **Guidance** and the **Reveal** and **Progress** text the players read.
+- **Quests:** Each quest shows when it starts, the author's **Narration notes** for you, what the players read (**Offer** and **Completion**), and its objectives, rewards, and controls. Each objective shows its own **Narration notes** and the **Reveal** and **Progress** text the players read.
 - **Flags:** Each flag is listed by its key, exactly as the adventure writes it, such as `priory.sluice`, with its current value or **Not set**. Expand a flag to see every value the adventure uses, what sets or checks each one, and a **Set** button for each value. **Set** sends the value exactly as the adventure writes it, so a trigger or gate that checks it matches. **Set another value** opens a form for any other value, and the form offers the adventure's values as buttons. When a flag holds a value that the adventure never uses, its row shows **No match**. When the adventure reads a flag as a count, the flag also has an amount field and **Add**, which adds that amount to the count. The game refuses to add to a flag that holds text or true or false.
-- **Gates:** Each door or way out that only opens on a condition is listed by where it is, such as "Stairs down in the flooded stair". Expand a gate to see what it needs, the flag's current value when it needs a flag, **Show on map**, a button that sets that flag, your **Guidance**, and the **Refusal** and **Success** text the players read.
-- **Triggers:** Each trigger is titled by the name the author gave it, or by its ID in words when it has no name, such as **Gashnak falls** for `gashnak_falls`, with what fires it on the line below. The search finds a trigger by its name and by its ID. Expand a trigger to fire it by hand with **Fire trigger**, record it as fired without running it with **Mark fired**, and read what it does, **When it fires** (your text), its **Guidance**, and the **Journal entry** the players read.
+- **Gates:** Each door or way out that only opens on a condition is listed by where it is, such as "Stairs down in the flooded stair". Expand a gate to see what it needs, the flag's current value when it needs a flag, **Show on map**, a button that sets that flag, your **Narration notes**, and the **Refusal** and **Success** text the players read.
+- **Triggers:** Each trigger is titled by the name the author gave it, or by its ID in words when it has no name, such as **Gashnak falls** for `gashnak_falls`, with what fires it on the line below. The search finds a trigger by its name and by its ID. Expand a trigger to fire it by hand with **Fire trigger**, record it as fired without running it with **Mark fired**, and read what it does, **When it fires** (your text), its **Narration notes**, and the **Journal entry** the players read.
 
 A name inside one part, such as a flag key in a trigger's consequences or a trigger in a flag's uses, is a link. Select it to open that part and move to it. Long author text shows its first lines with **Show more**. **Show IDs** adds each trigger's, quest's, and objective's ID and each gate's cell. Two triggers whose IDs read the same in words, such as `dup_x` and `dup.x`, always show their IDs after the title, and two gates with the same title show their cells. On a phone, **Show on map** closes the table panels so the map you moved is in view.
 
