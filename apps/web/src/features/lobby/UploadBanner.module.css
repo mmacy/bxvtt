@@ -1,0 +1,40 @@
+.list {
+  display: grid;
+  gap: var(--space-1-5);
+  margin: var(--space-2) 0 var(--space-1);
+  padding-left: var(--space-5);
+  list-style: decimal;
+  overflow-wrap: anywhere;
+}
+
+.list li::marker {
+  font-family: var(--font-numeric);
+  color: var(--color-text-subtle);
+}
+
+.place {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-strong);
+}
+
+/* The count of problems the list leaves out reads as the list's last line, without a number. */
+.more {
+  margin: 0 0 var(--space-1);
+  padding-left: var(--space-5);
+  overflow-wrap: anywhere;
+}
+
+.toggle {
+  margin-left: var(--space-5);
+}
+
+.countLine {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.sentence {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

@@ -3,10 +3,18 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
-import type { Adventure, DungeonDesignTables, GeneratedAdventureResponse } from '@bxvtt/shared/bxapi';
+import type {
+  Adventure,
+  DungeonDesignTables,
+  FieldError,
+  GeneratedAdventureResponse,
+  InvalidAdventure,
+  ValidAdventure,
+} from '@bxvtt/shared/bxapi';
 import type {
   AdventureInfo,
   AdventureListing,
+  AdventureProblem,
   AdventureValidation,
   RefereeTextCounts,
   RolledDungeon as RolledDungeonType,
@@ -14,6 +22,7 @@ import type {
   User,
 } from '@bxvtt/shared/protocol';
 import {
+  ADVENTURE_PROBLEMS_MAX,
   AdventureDocument,
   LIMITS,
   RollDungeonRequest,
@@ -28,6 +37,7 @@ import { ApiError, notFound, parseBody } from './errors';
 import { now } from './ids';
 import { JsonBody, sendJsonBody } from './web';
 import { buildStocking, defaultDungeonName, settingName } from './stocking';
+import { placeInSentence } from '@bxvtt/shared/text';
 
 /** The prefix of a sample adventure's ID in the adventure list. */
 const SAMPLE_PREFIX = 'sample:';
@@ -105,6 +115,211 @@ export function countRefereeText(adventure: unknown): RefereeTextCounts | null {
     rooms: areas.length,
     rooms_with_notes: areas.filter((area) => area.referee_notes.trim() !== '').length,
   };
+}
+
+/** The most characters of a name from an uploaded file that the place of a problem prints. */
+const PLACE_NAME_MAX = 80;
+/** The most characters of the game service's message for one problem, which is bxapi's own limit. */
+const PROBLEM_MESSAGE_MAX = 256;
+/** The plain words for a field of an adventure whose name isn't its name with spaces. */
+const FIELD_WORDS = new Map([
+  ['referee_notes', 'referee notes'],
+  ['guidance', 'narration notes'],
+]);
+/** The fields of an adventure whose value is a mapping, so the step after one is a key that the author wrote. */
+const MAPPING_FIELDS = new Set(['travel_turns', 'edges', 'healing_prices', 'energy', 'params', 'dimensions']);
+
+/**
+ * A member of a value from an uploaded file: an item of a list, or an object's own property, never an inherited one
+ * such as `constructor`.
+ *
+ * @returns The member, or `undefined` when the value has none by that key.
+ */
+function member(value: unknown, key: string | number): unknown {
+  if (typeof key === 'number') return Array.isArray(value) ? (value[key] as unknown) : undefined;
+  return typeof value === 'object' && value !== null && !Array.isArray(value) && Object.hasOwn(value, key)
+    ? (value as Record<string, unknown>)[key]
+    : undefined;
+}
+
+/**
+ * A name or a key from an uploaded file, made fit for one line: format characters, such as a right-to-left override
+ * or a zero-width space, are removed, control characters and runs of whitespace become one space, and a name longer
+ * than {@link PLACE_NAME_MAX} characters is cut with an ellipsis.
+ *
+ * @returns The name, or `null` when the value isn't a string or is blank.
+ */
+function printedName(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const text = value
+    .replace(/\p{Cf}/gu, '')
+    .replace(/[\p{Cc}\s]+/gu, ' ')
+    .trim();
+  if (text === '') return null;
+  const characters = Array.from(text);
+  return characters.length > PLACE_NAME_MAX
+    ? `${characters
+        .slice(0, PLACE_NAME_MAX - 1)
+        .join('')
+        .trimEnd()}…`
+    : text;
+}
+
+/** `{label} “{name}”`, or the label alone when the name is blank or isn't a string. */
+function named(label: string, name: unknown): string {
+  const printed = printedName(name);
+  return printed === null ? label : `${label} “${printed}”`;
+}
+
+/** A field's name in plain words: its own words for a few fields, and otherwise its name with spaces. */
+function fieldWords(step: string): string {
+  return FIELD_WORDS.get(step) ?? printedName(step.replaceAll('_', ' ')) ?? '';
+}
+
+/**
+ * The steps of a problem's location after the part that names a place, in plain words. A field reads as its name, a
+ * key the author wrote in a mapping reads in quotes after its field, and a position in a list reads "item {n}". A
+ * key of `travel_turns` names its dungeon when the document has a dungeon with that ID.
+ */
+function plainSteps(steps: readonly (string | number)[], adventure: unknown): string[] {
+  const parts: string[] = [];
+  for (let index = 0; index < steps.length; index += 1) {
+    const step = steps[index];
+    if (step === undefined) continue;
+    if (typeof step === 'number') {
+      parts.push(`item ${step + 1}`);
+      continue;
+    }
+    // pydantic marks a problem with a mapping's key, not its value, with this step after the key.
+    if (step === '[key]') continue;
+    const key = steps[index + 1];
+    if (!MAPPING_FIELDS.has(step) || typeof key !== 'string') {
+      parts.push(fieldWords(step));
+      continue;
+    }
+    index += 1;
+    const printedKey = printedName(key);
+    const dungeons = member(adventure, 'dungeons');
+    const dungeon =
+      step === 'travel_turns' && Array.isArray(dungeons)
+        ? dungeons.find((candidate) => member(candidate, 'id') === key)
+        : undefined;
+    const dungeonName = printedName(member(dungeon, 'name'));
+    if (dungeonName !== null) parts.push(`${fieldWords(step)} to ${placeInSentence(dungeonName)}`);
+    else parts.push(printedKey === null ? fieldWords(step) : `${fieldWords(step)} “${printedKey}”`);
+  }
+  return parts;
+}
+
+/**
+ * Names the place of a problem in an adventure that the game service refused, by `final/content.md` part 5.2: in
+ * the author's words, outermost first, with the names that the uploaded file gives each part.
+ *
+ * @param loc - bxapi's location of the problem, which starts inside the document's `payload`.
+ * @param adventure - The uploaded document's `payload`, which can be anything.
+ * @returns The place, or `null` for a problem with the adventure as a whole.
+ */
+export function problemPlace(loc: readonly (string | number)[], adventure: unknown): string | null {
+  if (loc.length === 0) return null;
+  const isIndex = (step: string | number | undefined): step is number =>
+    typeof step === 'number' && Number.isInteger(step) && step >= 0;
+  const [head, second] = loc;
+  const parts: string[] = [];
+  let next = 1;
+  if (head === 'referee_sections' && isIndex(second)) {
+    const section = member(member(adventure, head), second);
+    parts.push(named(`Section ${second + 1}`, member(section, 'title')));
+    next = 2;
+  } else if (head === 'roster' && isIndex(second)) {
+    const entry = member(member(adventure, head), second);
+    parts.push(named(`NPCs and factions, entry ${second + 1}`, member(entry, 'name')));
+    next = 2;
+  } else if (head === 'hooks' && isIndex(second)) {
+    parts.push(`Hook ${second + 1}`);
+    next = 2;
+  } else if (head === 'town') {
+    parts.push(printedName(member(member(adventure, 'town'), 'name')) ?? 'Town');
+  } else if (head === 'dungeons' && isIndex(second)) {
+    const dungeon = member(member(adventure, head), second);
+    parts.push(printedName(member(dungeon, 'name')) ?? `Dungeon ${second + 1}`);
+    next = 2;
+    const levelIndex = loc[3];
+    if (loc[2] === 'levels' && isIndex(levelIndex)) {
+      const level = member(member(dungeon, 'levels'), levelIndex);
+      const number = member(level, 'number');
+      const shown =
+        typeof number === 'number' && Number.isInteger(number) && number >= 1 ? number : levelIndex + 1;
+      parts.push(named(`level ${shown}`, member(level, 'name')));
+      next = 4;
+      const areaIndex = loc[5];
+      if (loc[4] === 'areas' && isIndex(areaIndex)) {
+        const area = member(member(level, 'areas'), areaIndex);
+        const name = printedName(member(area, 'name'));
+        parts.push(name === null ? `room ${areaIndex + 1}` : `room “${name}”`);
+        next = 6;
+      }
+      const featureIndex = loc[next + 1];
+      if (loc[next] === 'features' && isIndex(featureIndex)) {
+        parts.push(`feature ${featureIndex + 1}`);
+        next += 2;
+      } else if (loc[next] === 'wandering' && loc[next + 1] === 'table') {
+        const rowIndex = loc[next + 3];
+        if (loc[next + 2] === 'rows' && isIndex(rowIndex)) {
+          parts.push(`wandering table, row ${rowIndex + 1}`);
+          next += 4;
+        } else {
+          parts.push('wandering table');
+          next += 2;
+        }
+      }
+    }
+  } else if (head === 'quests' && isIndex(second)) {
+    const quest = member(member(adventure, head), second);
+    parts.push(named(`Quest ${second + 1}`, member(quest, 'name')));
+    next = 2;
+    const objectiveIndex = loc[3];
+    if (loc[2] === 'objectives' && isIndex(objectiveIndex)) {
+      parts.push(`objective ${objectiveIndex + 1}`);
+      next = 4;
+    }
+  } else if (head === 'triggers' && isIndex(second)) {
+    const trigger = member(member(adventure, head), second);
+    parts.push(named(`Trigger ${second + 1}`, member(trigger, 'name')));
+    next = 2;
+  } else {
+    next = 0;
+  }
+  parts.push(...plainSteps(loc.slice(next), adventure));
+  const place = parts.filter((part) => part !== '').join(', ');
+  if (place === '') return null;
+  // A place made of fields alone starts with a capital. A name from the file keeps the author's case.
+  return next === 0 ? place.charAt(0).toUpperCase() + place.slice(1) : place;
+}
+
+/**
+ * The problems of a refused adventure, from the list that bxapi sends, with each place named from the uploaded
+ * document. The message is bxapi's, without osrlib's `Value error, ` prefix.
+ *
+ * @param errors - bxapi's `errors`.
+ * @param errorCount - bxapi's `error_count`, which can exceed the number of `errors`.
+ * @param document - The uploaded document.
+ * @returns The problems, at most {@link ADVENTURE_PROBLEMS_MAX}, and how many more there are.
+ */
+export function adventureProblems(
+  errors: readonly FieldError[],
+  errorCount: number,
+  document: unknown,
+): { problems: AdventureProblem[]; problems_more: number } {
+  const adventure = member(document, 'payload');
+  const problems = errors.slice(0, ADVENTURE_PROBLEMS_MAX).map((error) => {
+    const message = error.msg.replace(/^Value error, /, '');
+    return {
+      place: problemPlace(error.loc, adventure),
+      message:
+        message.length > PROBLEM_MESSAGE_MAX ? `${message.slice(0, PROBLEM_MESSAGE_MAX - 1)}…` : message,
+    };
+  });
+  return { problems, problems_more: Math.max(0, errorCount - problems.length) };
 }
 
 /** The most adventure documents the server keeps in memory for the lobby. */
@@ -536,29 +751,54 @@ export class AdventureCatalog {
   }
 
   /**
-   * Validates an adventure document with bxapi, storing nothing.
+   * Validates an adventure document with bxapi, storing nothing. A valid document comes with the counts of its
+   * referee text. A refused one comes with its problems, each with its place in the document, when bxapi lists them.
    *
    * @param document - The document.
    */
   async validate(document: unknown): Promise<AdventureValidation> {
     const result = await callBxapi(() =>
-      this.ctx.bxapi.post<AdventureValidation>('/v1/adventures/validate', document),
+      this.ctx.bxapi.post<ValidAdventure | InvalidAdventure>('/v1/adventures/validate', document),
     );
-    if (result.valid || result.code !== 'content_invalid') return result;
-    return {
-      valid: false,
-      code: result.code,
-      detail: REFUSED_DOCUMENT.adventureFile,
-      engine_detail: engineDetail(result.detail),
+    const unknown = {
       ...(result.unknown_fields === undefined ? {} : { unknown_fields: result.unknown_fields }),
       ...(result.unknown_field_count === undefined
         ? {}
         : { unknown_field_count: result.unknown_field_count }),
     };
+    if (result.valid) {
+      const counts = countRefereeText(member(document, 'payload'));
+      return {
+        valid: true,
+        adventure: result.adventure,
+        ...(counts === null ? {} : { referee_text: counts }),
+        ...unknown,
+      };
+    }
+    if (result.code !== 'content_invalid') {
+      return {
+        valid: false,
+        code: result.code,
+        detail: REFUSED_DOCUMENT.newerAdventureFile,
+        engine_detail: engineDetail(result.detail),
+        ...unknown,
+      };
+    }
+    const errors = result.errors ?? [];
+    return {
+      valid: false,
+      code: result.code,
+      detail: REFUSED_DOCUMENT.adventureFile,
+      engine_detail: engineDetail(result.detail),
+      ...(errors.length === 0
+        ? {}
+        : adventureProblems(errors, result.error_count ?? errors.length, document)),
+      ...unknown,
+    };
   }
 
   /**
-   * Uploads an adventure document for a table.
+   * Uploads an adventure document for a table, and returns its listing with the counts of its referee text.
    *
    * @param tableId - The table ID.
    * @param user - The referee who uploads it.
@@ -570,7 +810,12 @@ export class AdventureCatalog {
       () => this.ctx.bxapi.post<AdventureInfo>('/v1/adventures', document),
       REFUSED_DOCUMENT.adventureFile,
     );
-    return this.store(tableId, user, info, null);
+    const listing = this.store(tableId, user, info, null);
+    // bxapi accepted the document, so its counts are the ones the listing would read back from bxapi.
+    const counts = countRefereeText(member(document, 'payload'));
+    if (counts === null) return this.withCounts(tableId, listing);
+    this.counts.set(listing.id, { counts, at: Date.now(), expires: false, failed: false });
+    return { ...listing, referee_text: counts };
   }
 
   /** Refuses another adventure when the table has as many as its quota allows. */
@@ -683,7 +928,7 @@ export class AdventureCatalog {
     requireRoomsInDocument(rolled);
     const info = await callBxapiWithDocument(
       () => this.ctx.bxapi.post<AdventureInfo>('/v1/adventures', rolled.document),
-      REFUSED_DOCUMENT.adventureFile,
+      REFUSED_DOCUMENT.rolledDungeon,
     );
     return this.store(tableId, user, info, { stocking: rolled.stocking, unread: false });
   }
@@ -975,10 +1220,7 @@ export function registerAdventureRoutes(app: FastifyInstance, ctx: Context): voi
       const { tableId } = TableParams.parse(request.params);
       const user = ctx.auth.user(request);
       ctx.tables.requireReferee(tableId, user);
-      const listing = await ctx.adventures.withCounts(
-        tableId,
-        await ctx.adventures.upload(tableId, user, parseBody(AdventureDocument, request)),
-      );
+      const listing = await ctx.adventures.upload(tableId, user, parseBody(AdventureDocument, request));
       // The name of an adventure the referee hasn't played is the referee's to share.
       ctx.feed.refereeNotice(tableId, user.id, 'adventure_uploaded', {
         adventure_id: listing.id,

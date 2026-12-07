@@ -279,8 +279,13 @@ export const ENGINE_DETAIL_MAX_CHARS = 1000;
  */
 export const REFUSED_DOCUMENT = {
   /** An adventure file that a referee checks or uploads. */
-  adventureFile:
-    'The game service found a problem in this adventure file. Fix it in the editor that made it, or ask its author for a corrected copy.',
+  adventureFile: "This adventure file isn't valid. Fix the file, or ask its author for a corrected copy.",
+  /** An adventure file made for a newer version of the game service than the server runs. */
+  newerAdventureFile:
+    'This adventure file was made for a newer version of the game service. Ask the server host to update the game service.',
+  /** A dungeon that a referee rolled and read, which no one wrote as a file. */
+  rolledDungeon:
+    "The game service can't load this rolled dungeon. Roll another, or ask the server host to check that the game service is up to date.",
   /** A game that starts from an adventure a referee uploaded. */
   uploadedAdventure:
     "The game service can't load this adventure, so the game can't start. Ask the adventure's author for a copy that works with this server, or choose another adventure.",

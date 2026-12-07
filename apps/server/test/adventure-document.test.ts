@@ -420,12 +420,17 @@ describe('the adventure counts when bxapi is slow, fails, or changes', () => {
     expect(listed).not.toHaveProperty('referee_text');
   });
 
-  it('uploads and lists without counts when bxapi fails, and logs the failure once', async () => {
+  it('counts an upload from its document, and lists without counts when bxapi fails, logging it once', async () => {
+    const counts = { sections: 2, npcs: 2, factions: 1, rooms: 3, rooms_with_notes: 2 };
+    const catalog = server.server.ctx.adventures;
     const warn = vi.spyOn(server.server.ctx.log, 'warn');
     uploads = 'fail';
     const upload = await referee.client.uploadAdventure(tableId, counted);
     expect(upload.source).toBe('uploaded');
-    expect(upload).not.toHaveProperty('referee_text');
+    expect(upload.referee_text).toEqual(counts);
+    // A server that restarts has no counts, and reads them from bxapi's parsed copy.
+    catalog['counts'].delete(upload.id);
+    catalog['documents'].delete(upload.id);
     for (let i = 0; i < 2; i += 1) {
       const listed = (await referee.client.listAdventures(tableId)).items.find(
         (item) => item.id === upload.id,
@@ -440,17 +445,22 @@ describe('the adventure counts when bxapi is slow, fails, or changes', () => {
   });
 
   it('stops waiting for a slow count, and fills it in for the next listing', async () => {
+    const counts = { sections: 2, npcs: 2, factions: 1, rooms: 3, rooms_with_notes: 2 };
+    const catalog = server.server.ctx.adventures;
     uploads = 'slow';
     released = new Promise((resolve) => {
       release = resolve;
     });
-    const started = Date.now();
     const upload = await referee.client.uploadAdventure(tableId, counted);
+    expect(upload.referee_text).toEqual(counts);
+    catalog['counts'].delete(upload.id);
+    catalog['documents'].delete(upload.id);
+    const started = Date.now();
+    const slow = (await referee.client.listAdventures(tableId)).items.find((item) => item.id === upload.id);
     expect(Date.now() - started).toBeLessThan(5_000);
-    expect(upload).not.toHaveProperty('referee_text');
+    expect(slow).not.toHaveProperty('referee_text');
     release();
     uploads = 'pass';
-    const counts = { sections: 2, npcs: 2, factions: 1, rooms: 3, rooms_with_notes: 2 };
     await expect
       .poll(
         async () =>
@@ -459,7 +469,6 @@ describe('the adventure counts when bxapi is slow, fails, or changes', () => {
       )
       .toEqual(counts);
     // Deleting the table forgets its uploads' documents and counts.
-    const catalog = server.server.ctx.adventures;
     expect(catalog['counts'].has(upload.id)).toBe(true);
     const other = await createTable(referee, [], 'Short-lived');
     const theirs = await referee.client.uploadAdventure(other.id, counted);
