@@ -172,7 +172,7 @@ export const document = envelope({
 });
 ```
 
-The server sends all of this text to referees alone, in the adventure document. The referee's panel shows a feature's `referee_notes` and a level's `guidance`, and bxvtt doesn't show the other fields yet. `check.mjs` counts the text for the referee in each document it checks. The two sample adventures use every field.
+The server sends all of this text to referees alone, in the adventure document. The referee's panel shows an area's and a feature's `referee_notes` and a level's `guidance`, and bxvtt doesn't show the other fields yet. `check.mjs` counts the text for the referee in each document it checks. The two sample adventures use every field.
 
 ## Write text for the players
 
@@ -298,7 +298,7 @@ Players never see either field. They see the monsters stand and fight or turn an
 
 Each part of an adventure document has a reader: the players, only the referee, or nobody. This section lists them. Each row comes from the `osrlib` views, the bxvtt server's player projection (`packages/shared/src/protocol/redact.ts` and the routes in `apps/server/src`), and a played test game of an adventure whose every text was a unique marker, which showed which markers the server sent to a player.
 
-"Players" means every member of the table, and a player's browser shows the text when the row says so. "Referee only" means the server sends it to referees alone. "Nobody" means no part of bxvtt shows the text, though it stays in the adventure document. The referee's panel has Now, Story, Key, and Log tabs. Now shows the party's current place and Key shows every area, each with the same area details: the description, features, traps, gates, and triggers.
+"Players" means every member of the table, and a player's browser shows the text when the row says so. "Referee only" means the server sends it to referees alone. "Nobody" means no part of bxvtt shows the text, though it stays in the adventure document. The referee's panel has Now, Story, Key, and Log tabs. Now shows the party's current place and Key shows every area, each with the same area details: the description, the area's referee notes, features, traps, gates, and triggers.
 
 ### Adventure, town, and dungeon
 
@@ -324,9 +324,9 @@ Each part of an adventure document has a reader: the players, only the referee, 
 | Part | Who reads it | When |
 | --- | --- | --- |
 | Area `name`, `description` | Players | After the party enters the area. The referee reads every area in the Key tab at any time. |
-| Feature `description` | Players | Once the party has entered the feature's area, and again after the party empties a cache. The area details label it "Players read". |
-| Area `referee_notes` | Referee only | In the adventure document, which the server sends to referees alone. The player view never contains them. |
-| Feature `referee_notes` | Referee only | The area details show them under "Referee notes". The player view never contains them. |
+| Feature `description` | Players | Once the party has entered the feature's area, and again after the party empties a cache. The area details on Now and Key show it on a parchment slip with no visible label. |
+| Area `referee_notes` | Referee only | The area details on Now and Key show them under "Referee notes", after the area's description. The player view never contains them. |
+| Feature `referee_notes` | Referee only | The area details on Now and Key show them under "Referee notes". The player view never contains them. |
 | A cache's `coins`, `item_ids`, `magic_item_ids`, and `valuables` | Referee only until taken | The area details list them. Players learn what a cache held when the party takes it, and a valuable's `name` and `phrase` then show in lists and feed lines. |
 | Trap `kind`, `trigger`, `effect`, `manual`, `chance_in_six`, and `resets` | Referee only | The area details. Players learn that a trap exists when the party finds or springs it, and then read its effects as ordinary damage, save, and condition events. |
 | A feature with `hidden: true` | Referee only until found | The player view leaves the cache out until a member's `secret_doors` search on its cell finds it or the referee reveals it. The feed then reads "finds hidden treasure". |

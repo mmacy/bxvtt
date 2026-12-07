@@ -3,7 +3,10 @@
 
 .prose {
   display: grid;
+  /* One column no wider than the block, so a long unbroken word, such as a pasted address, wraps inside it. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
+  min-width: 0;
   max-width: var(--measure-reading);
   margin: 0;
   font-size: var(--text-md);
@@ -38,6 +41,7 @@
 
 /* Runs of spaces inside a line stay, so a tally such as "IIII IIII" keeps its gaps. */
 .prose > p {
+  min-width: 0;
   margin: 0;
   white-space: pre-wrap;
   text-wrap: pretty;
@@ -57,7 +61,9 @@
   white-space: pre;
 }
 
-.prose mark {
+/* A find's match: in Prose, and in a line outside it through the kit's Mark. */
+.prose mark,
+.mark {
   padding: 0 var(--space-px);
   border-radius: var(--radius-xs);
   background: var(--color-warning-subtle);
@@ -65,7 +71,8 @@
   color: var(--color-text-strong);
 }
 
-.prose mark[data-current] {
+.prose mark[data-current],
+.mark[data-current] {
   background: var(--color-warning);
   box-shadow: none;
   color: var(--color-on-accent);

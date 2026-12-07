@@ -36,6 +36,20 @@ describe('the find matcher', () => {
     ]);
   });
 
+  it('matches a straight apostrophe or quotation mark to a curly one, and marks the right letters', () => {
+    const text = 'The Warden’s “cell” and the warden\'s "key"';
+    expect(foldForMatch('Warden’s “cell”')).toBe('warden\'s "cell"');
+    expect(foldText(text).folded).toHaveLength(text.length);
+    expect(findTerms(text, ["warden's"]).map(({ start, end }) => text.slice(start, end))).toEqual([
+      'Warden’s',
+      "warden's",
+    ]);
+    expect(findTerms(text, ['“key”']).map(({ start, end }) => text.slice(start, end))).toEqual(['"key"']);
+    expect(findTerms(text, ['"cell"']).map(({ start, end }) => text.slice(start, end))).toEqual(['“cell”']);
+    expect(matchesEveryTerm('Warden’s cell', ["warden's"])).toBe(true);
+    expect(findQuery(text, "warden's")).toHaveLength(2);
+  });
+
   it('matches a text folded once in advance as it matches the text', () => {
     const text = 'Le Café brûlé';
     const once = foldText(text);

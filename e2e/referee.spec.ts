@@ -122,7 +122,7 @@ test.describe('referee tools', () => {
     expect(await rawLines(now), 'Here and now should read in words').toEqual([]);
     await expect(dock).not.toContainText('cell 12, 12');
     const key = await openRefereeSection(ruth.page, 'key');
-    await expect(key.getByRole('heading', { name: /^Chapter house.*Party/ })).toBeVisible();
+    await expect(key.getByRole('heading', { name: /^3 Chapter house.*Party/ })).toBeVisible();
     await screenshot(ruth.page, 'referee-key');
     const story = await openRefereeSection(ruth.page, 'story');
     await expect(story).toContainText('Report to Reeve Tamsin Hale');
@@ -169,10 +169,11 @@ test.describe('referee tools', () => {
     await expect(now).toContainText('A narrow chapel that the looters never reached');
     const treasure = now
       .getByRole('listitem')
-      .filter({ hasText: 'Players read' })
+      .filter({ has: ruth.page.getByRole('heading', { name: 'Treasure', level: 3 }) })
       .filter({ hasText: description });
     await expect(treasure).toBeVisible();
-    const notes = treasure.getByRole('region', { name: 'Referee notes' });
+    await expect(treasure.getByRole('group', { name: 'Players read' })).toContainText(description);
+    const notes = treasure.getByRole('group', { name: 'Referee notes' });
     await expect(notes).toContainText(note);
     await expect(treasure.getByText('Still here', { exact: true })).toBeVisible();
     // The scene panel is the players' view for everyone, so even the referee's copy has no notes.
@@ -766,6 +767,107 @@ test.describe('wandering monster tables', () => {
   });
 });
 
+/** The referee notes that the chapel has in `bellWithRoomNotes`. A player never receives them. */
+const CHAPEL_ROOM_NOTE = 'Brother Édouard keeps the chapel key under the third pew, wrapped in sacking.';
+
+/** The text the players read in the chapel in `bellWithRoomNotes`: long enough to clamp on Now. */
+const CHAPEL_LONG_TEXT = [
+  'A narrow chapel that the looters never reached. Salt-stained pews face an altar of grey stone, and the air smells of old wax and seawater.',
+  'Two tall windows let in a grey light. One still holds its glass, a saint with a lantern; the other is boarded with driftwood, and the wind hums through the gaps.',
+  'The floor slopes toward the altar, and a thin line of water runs along the north wall, pooling under the last pew.',
+  'Above the altar hangs a wooden bell, its clapper long gone. Someone has cut fresh tally marks into the wall beside it, five and five and three.',
+].join('\n\n');
+
+/** The Drowned Bell with referee notes and a long text for the players on its chapel, the fourth room of level 1. */
+function bellWithRoomNotes(): AdventureDocument {
+  const document = JSON.parse(
+    readFileSync(resolve(REPO_ROOT, 'adventures/the-drowned-bell.json'), 'utf8'),
+  ) as {
+    payload: {
+      name: string;
+      dungeons: { levels: { areas: { id: string; description: string; referee_notes?: string }[] }[] }[];
+    };
+  };
+  document.payload.name = 'The Drowned Bell, with room notes';
+  const chapel = document.payload.dungeons[0]?.levels[0]?.areas.find((area) => area.id === 'chapel');
+  if (!chapel) throw new Error('The Drowned Bell has changed shape.');
+  chapel.description = CHAPEL_LONG_TEXT;
+  chapel.referee_notes = CHAPEL_ROOM_NOTE;
+  return document as unknown as AdventureDocument;
+}
+
+test.describe('room text and notes', () => {
+  test('Now and the Key show the players’ text on parchment and the room’s referee notes, and Find reads the notes', async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const setup = await setupTable({
+      referee: ruth,
+      players: [sam],
+      party: [{ owner: sam, name: 'Flarg', classId: 'fighter' }],
+      start: false,
+    });
+    const tableId = setup.table.id;
+    const listing = await ruth.client.uploadAdventure(tableId, bellWithRoomNotes());
+    await ruth.client.startGame(tableId, { adventure_id: listing.id, seed: 1981 });
+    await enterDungeon(sam.client, tableId, 'priory');
+    await openTable(ruth.page, setup.path);
+    await openTable(sam.page, setup.path);
+    await placeParty(ruth.client, tableId, { dungeon: 'priory', level: 1, x: 17, y: 12 });
+
+    // Now: the room's text on parchment, clamped to eight lines, then its notes under "Referee notes".
+    const now = await openRefereeSection(ruth.page, 'now');
+    const slip = now.getByRole('group', { name: 'Players read' }).first();
+    await expect(slip).toContainText('A narrow chapel that the looters never reached.');
+    await expect(now.getByText('Players read', { exact: true })).toHaveCount(0);
+    const more = slip.getByRole('button', { name: 'Show more' });
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await screenshot(ruth.page, 'referee-room-notes-now');
+    await more.press('Enter');
+    await expect(slip.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+    const notes = now.getByRole('region', { name: 'Referee notes' });
+    await expect(notes.getByRole('heading', { name: 'Referee notes', level: 3 })).toBeVisible();
+    await expect(notes).toContainText(CHAPEL_ROOM_NOTE);
+
+    // Key: the room's heading leads with its key label, and the find reads its notes, ignoring case and accents, and
+    // opens the room on its marks.
+    const key = await openRefereeSection(ruth.page, 'key');
+    const field = key.getByRole('searchbox', { name: 'Find in the adventure key' });
+    await expect(field).toHaveAttribute('placeholder', 'Find rooms, notes, and monsters');
+    await field.fill('EDOUARD pew');
+    const rooms = key.getByRole('heading', { level: 3 }).filter({ has: ruth.page.getByRole('button') });
+    await expect(rooms).toHaveCount(1);
+    // A no-break space joins the key label to the name.
+    await expect(rooms.first()).toHaveText(/^4\u00a0Chapel of Saint Corvane/);
+    await expect(rooms.first().getByRole('button')).toHaveAttribute('aria-expanded', 'true');
+    const keyNotes = key.getByRole('region', { name: 'Referee notes' });
+    await expect(keyNotes.getByRole('heading', { name: 'Referee notes', level: 4 })).toBeVisible();
+    await expect(keyNotes.locator('mark')).toHaveText(['Édouard', 'pew']);
+    // The Key shows the players' text whole.
+    await expect(key.getByRole('group', { name: 'Players read' }).first()).toContainText(
+      'five and five and three',
+    );
+    await expect(key.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+    await screenshot(ruth.page, 'referee-room-notes-key');
+    await field.fill('zzyzx');
+    await expect(key.getByText('No matching areas.')).toBeVisible();
+
+    // The text Ruth opened on Now is still open when she comes back, since the party hasn't moved.
+    const nowAgain = await openRefereeSection(ruth.page, 'now');
+    await expect(
+      nowAgain
+        .getByRole('group', { name: 'Players read' })
+        .first()
+        .getByRole('button', { name: 'Show less' }),
+    ).toHaveAttribute('aria-expanded', 'true');
+
+    // Sam stands in the chapel and reads its text, but never receives its notes.
+    await expect(sam.page.getByRole('region', { name: 'Current location' })).toContainText('A narrow chapel');
+    expect(await sam.page.content()).not.toContain('keeps the chapel key under the third pew');
+  });
+});
+
 test.describe('the story', () => {
   test('the referee finds a flag, sets it to the adventure’s value, and the trigger waiting on it fires', async ({
     crew,
@@ -981,7 +1083,8 @@ async function hiddenThingsTable(crew: Crew): Promise<Table> {
 /** The accordion section of the adventure key for one area, opened. */
 async function openKeyArea(page: Page, area: string): Promise<Locator> {
   const key = await openRefereeSection(page, 'key');
-  const header = key.getByRole('button', { name: new RegExp(`^${area}`) }).first();
+  // A room's heading leads with its key label, such as "4 Chapel of Saint Corvane".
+  const header = key.getByRole('button', { name: new RegExp(`^\\d+ ${area}`) }).first();
   if ((await header.getAttribute('aria-expanded')) !== 'true') await header.click();
   const region = page.locator(`[id="${(await header.getAttribute('aria-controls')) ?? ''}"]`);
   await expect(region).toBeVisible();
