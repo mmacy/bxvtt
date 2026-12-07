@@ -44,6 +44,8 @@
   line-height: var(--leading-snug);
   color: var(--color-paper-rubric);
   text-wrap: balance;
+  /* A long name with no break wraps inside the sheet instead of widening it. */
+  overflow-wrap: anywhere;
 }
 
 /* The first place's name on a sheet with two places is the sheet's title. */

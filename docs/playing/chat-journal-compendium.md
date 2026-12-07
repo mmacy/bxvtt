@@ -14,7 +14,11 @@ Open the **Feed** tab (`Alt+2`) to read and post to the table's chronological lo
 
 ![The table feed showing party chat, a labeled d20 roll, and narrated combat events](../images/feed.webp)
 
-A game opens with a divider that shows the adventure's name and who started the game, such as "Ruth started the game." When the party moves, the feed names where it went. A line for entering a dungeon or changing level names the level and its dungeon, such as "The party descends to the Crypts in the priory on Corvane's Holm.", and a level with no name reads by its number, such as "The party descends to level 2 of the Old Saltworks." Each line names the level as the party knew it when the line was written, so an older line keeps its words. Expand a room's line to see which level the room is on.
+A game opens with a divider that shows the adventure's name and who started the game, such as "Ruth started the game." The adventure's description follows on parchment, when the adventure has one. When the party moves, the feed names where it went. A line for entering a dungeon or changing level names the level and its dungeon, such as "The party descends to the Crypts in the priory on Corvane's Holm.", and a level with no name reads by its number, such as "The party descends to level 2 of the Old Saltworks." Each line names the level as the party knew it when the line was written, so an older line keeps its words.
+
+The first time the party reaches a dungeon or a level, the parchment under that line shows the text the adventure gives the place. On entering a dungeon you read the dungeon's text and then the first level's, each under its name when both have text. On reaching a new level you read the level's text alone, because the line above already names the level. A place without text shows no parchment, and a return to a place shows the line alone.
+
+Select a room's line, or focus it and press `Enter`, to see which level the room is on and, during the current game, the room's description. A line with a description shows a scroll icon at its end. The feed's search finds words in these texts too, and a match inside a room's description opens its line.
 
 ### Send messages and whispers
 
@@ -52,7 +56,7 @@ Open the **Journal** tab (`Alt+3`) to switch among three sub-tabs:
 
 ### Reread place descriptions
 
-The journal's opening lists every dungeon the party has entered, after the town, with the description the adventure gives it. The dungeons appear in the adventure's order, not the order the party reached them. Under each dungeon, every level the party has reached appears by number, with its name and its description. A level without a name shows as **Level** and its number, and a level with neither a name nor a description is left out. A place the party hasn't reached never appears, and the referee's journal lists the same places as yours.
+The journal's opening lists every dungeon the party has entered, after the town, with the description the adventure gives it. The dungeons appear in the adventure's order, not the order the party reached them. Under each dungeon, every level the party has reached appears by number, with its name and its description. A level without a name shows as **Level** and its number, and a level with neither a name nor a description is left out. A place the party hasn't reached never appears, and the referee's journal lists the same places as yours. The feed shows the same texts: each first arrival's under its line, and each room's description when you expand the room's line.
 
 ## Look up rules in the compendium
 

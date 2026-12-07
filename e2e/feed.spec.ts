@@ -255,6 +255,64 @@ test.describe('feed', () => {
       expectNoRawText(lines, `${person.name}'s feed`);
     }
   });
+
+  test("the feed shows a first arrival's texts under its line, a room's text in its line, and none on a return", async ({
+    crew,
+  }) => {
+    const { sam, ruth, table } = await dungeonTable(crew, { seed: 4 });
+    await placeParty(ruth.client, table.id, { dungeon: 'priory', level: 1, x: 3, y: 3, facing: 'east' });
+    await send(sam.client, table.id, { command_type: 'use_stairs' });
+    await send(sam.client, table.id, { command_type: 'use_stairs' });
+
+    for (const person of [sam, ruth]) {
+      await openFeed(person.page);
+      const list = feed(person.page);
+      await expect(
+        list.getByText("The party climbs to the Undercroft in the priory on Corvane's Holm."),
+      ).toBeVisible();
+      // The adventure's description shows once, under the start divider (F-03).
+      await expect(list.getByText(/^On still nights, the people of Hollin Ferry/)).toHaveCount(1);
+      // Entering the dungeon shows the dungeon's and the level's texts, each under its name, and going down shows
+      // the new level's text with no heading, because its line names it. Climbing back up is a return (F-04, F-05).
+      const sheets = list.getByRole('group', { name: 'Players read' });
+      await expect(sheets).toHaveCount(2);
+      await expect(sheets.first().getByRole('heading', { level: 3 })).toHaveText([
+        "The priory on Corvane's Holm",
+        'The Undercroft',
+      ]);
+      await expect(sheets.first()).toContainText('Low vaults of grey stone run under the ruined cloister');
+      await expect(sheets.nth(1).getByRole('heading')).toHaveCount(0);
+      await expect(sheets.nth(1)).toContainText('These are the crypts of the priory');
+
+      // A room's line opens to the room's level and its text (F-06, F-07).
+      const room = list.getByRole('button', { name: 'The party enters the gatehouse stair.' });
+      await room.click();
+      await expect(room).toHaveAttribute('aria-expanded', 'true');
+      // The detail is the region the line's button controls.
+      const detail = person.page.locator(`[id="${await room.getAttribute('aria-controls')}"]`);
+      await expect(
+        detail.getByText("The Undercroft, a level of the priory on Corvane's Holm."),
+      ).toBeVisible();
+      await expect(
+        detail.getByText(/^A flight of worn steps runs down from the roofless gatehouse/),
+      ).toBeVisible();
+    }
+
+    // The find matches the text on a sheet and marks it.
+    await sam.page.getByRole('button', { name: 'Search feed' }).click();
+    await sam.page.getByRole('searchbox', { name: 'Search loaded entries' }).fill('laid to rest');
+    const sheet = feed(sam.page).getByRole('group', { name: 'Players read' });
+    await expect(sheet).toHaveCount(1);
+    await expect(sheet.locator('mark')).toHaveText('laid to rest');
+
+    // A reload shows the same rows.
+    await sam.page.reload();
+    await openFeed(sam.page);
+    const reloaded = feed(sam.page).getByRole('group', { name: 'Players read' });
+    await expect(reloaded).toHaveCount(2);
+    await expect(reloaded.nth(1)).toContainText('These are the crypts of the priory');
+    expectNoRawText(await readFeedLines(sam.page), "Sam's feed");
+  });
 });
 
 /**

@@ -288,6 +288,14 @@
   color: var(--color-text-subtle);
 }
 
+/* The adventure's description under the start divider, left aligned under the centred title (F-03). */
+.sessionPaper {
+  justify-self: stretch;
+  margin-top: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  text-align: start;
+}
+
 .system {
   display: flex;
   align-items: center;
@@ -304,6 +312,8 @@
 .systemText {
   flex: 1;
   min-width: 0;
+  /* A save named after a long place wraps instead of running past the feed. */
+  overflow-wrap: anywhere;
 }
 
 /* Messages */
@@ -548,7 +558,8 @@
 
 .clusterList[hidden],
 .path[hidden],
-.detail[hidden] {
+.detail[hidden],
+.detailText[hidden] {
   display: none;
 }
 
@@ -617,6 +628,11 @@
   opacity: 1;
 }
 
+/* A line whose detail is a room's text keeps its cue in view, because a touch screen has no hover. */
+.detailCue.textCue {
+  opacity: 1;
+}
+
 .hiddenMark {
   color: var(--color-referee);
 }
@@ -642,6 +658,34 @@
   font-size: var(--text-sm);
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* The arrival sheet under a first-arrival line, in line with the line's text past its icon (F-04). */
+.arrival {
+  margin: var(--space-1) 0 var(--space-2) calc(var(--space-4) + var(--space-2) + var(--space-1-5));
+}
+
+/* A room line's detail with the room's text: the level as a muted line, then the text on paper (F-06, F-07). */
+.detailText {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-0-5) 0 var(--space-2) calc(var(--space-4) + var(--space-2) + var(--space-1-5));
+}
+
+.detailPlace {
+  margin: 0;
+  padding-inline: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.detailText .refereeDetail {
+  padding-inline: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.detailPaper {
+  padding: var(--space-3) var(--space-4);
 }
 
 /* Icon colors by what a line is about */

@@ -15,6 +15,10 @@ function clip(text: string): string {
 /**
  * What a screen reader hears when an entry arrives from someone else, or `null` for an entry the reader doesn't
  * see. A game entry reads its important lines, so a run of steps stays quiet.
+ *
+ * While the map is on screen, the scene panel announces each arrival in a dungeon, a level, or a room, with the
+ * text the players read there, so the feed leaves those lines to it. A reader whose map isn't showing hears them
+ * from the feed. The town has no scene panel, so the feed always reads the party's arrival in town.
  */
 export function announcementFor(
   entry: FeedEntry,
@@ -23,6 +27,8 @@ export function announcementFor(
     lens: boolean;
     selfId: string | null;
     nameOf: (userId: string | null | undefined) => string;
+    /** Whether the reader's map is on screen beside the feed. */
+    mapShown: boolean;
   },
 ): string | null {
   if (!isEntryVisible(entry, options.selfId, options.lens)) return null;
@@ -45,7 +51,8 @@ export function announcementFor(
       const narration = narrateEntry(entry, options.ctx, { lens: options.lens });
       const lines = narration.items
         .flatMap((item) => (item.kind === 'line' ? [item.line] : []))
-        .filter((line) => line.weight !== 'minor');
+        .filter((line) => line.weight !== 'minor')
+        .filter((line) => !(options.mapShown && line.place !== undefined && line.place.kind !== 'town'));
       if (lines.length === 0) return null;
       return clip(lines.map((line) => line.text).join(' '));
     }

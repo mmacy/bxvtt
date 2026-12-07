@@ -1,4 +1,4 @@
-import type { FeedEntry } from '@bxvtt/shared/protocol';
+import type { FeedEntry, GameEntry } from '@bxvtt/shared/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   useGame,
@@ -7,6 +7,7 @@ import {
   useFeed,
   useMembers,
   useOlderFeed,
+  usePlayerView,
   useRefereeLens,
   useTableId,
   useTableStoreApi,
@@ -27,7 +28,16 @@ import {
   useMediaQuery,
   type SegmentedOption,
 } from '@/ui';
-import { buildRows, estimateRowHeight, RowCache, type FeedFilter, type FeedRow } from './model/rows';
+import {
+  buildRows,
+  estimateRowHeight,
+  foldText,
+  RowCache,
+  type FeedFilter,
+  type FeedRow,
+} from './model/rows';
+import { currentGameStart, roomTextLookup } from './model/arrival';
+import { narrateEntry } from './model/narrate';
 import { rollLister, type RollsWhose } from './model/rolls';
 import { readLastSeen, writeLastSeen } from './model/storage';
 import { announcementFor } from './announce';
@@ -65,6 +75,7 @@ const WHOSE_OPTIONS: SegmentedOption[] = [
 ];
 
 const getKey = (row: FeedRow) => row.key;
+const estimateClosed = (row: FeedRow) => estimateRowHeight(row);
 const renderRow = (row: FeedRow) => <FeedRowView row={row} />;
 
 /** The feed tab of the dock: chat, whispers, dice rolls, and the game log, with a message box. */
@@ -147,9 +158,14 @@ export function FeedPanel() {
     [opened.last, store],
   );
 
+  // A room line's detail reads the room's text from the player view, for the entries of the current game.
+  const playerView = usePlayerView();
+  const gameStart = useMemo(() => currentGameStart(feed), [feed]);
+  const roomText = useMemo(() => roomTextLookup(playerView, gameStart), [playerView, gameStart]);
+
   const textOf = useCallback(
-    (entry: FeedEntry) => searchText(entry, { ctx, lens, nameOf }),
-    [ctx, lens, nameOf],
+    (entry: FeedEntry) => searchText(entry, { ctx, lens, nameOf, roomText }),
+    [ctx, lens, nameOf, roomText],
   );
   // The engine rolls of each game entry, worked out once per entry while the reader stays the same.
   const rollsOf = useMemo(
@@ -183,11 +199,38 @@ export function FeedPanel() {
       hiddenOnly: activeFilter === 'hidden',
       rollsOf: showRolls ? rollsOf : null,
       nameOf,
+      roomText,
       memberOf,
       animate,
     }),
-    [selfId, lens, ctx, searchOpen, query, activeFilter, showRolls, rollsOf, nameOf, memberOf, animate],
+    [
+      selfId,
+      lens,
+      ctx,
+      searchOpen,
+      query,
+      activeFilter,
+      showRolls,
+      rollsOf,
+      nameOf,
+      roomText,
+      memberOf,
+      animate,
+    ],
   );
+
+  // A search opens each room text it matches, so the list counts those texts in a row's height.
+  const searchNeedle = searchOpen ? foldText(query.trim()) : '';
+  const estimateSize = useMemo(() => {
+    if (searchNeedle === '') return estimateClosed;
+    const openRoomTexts = (entry: GameEntry) =>
+      narrateEntry(entry, ctx, { lens }).items.flatMap((item) => {
+        const room = item.kind === 'line' ? item.line.place?.room : undefined;
+        const text = room ? roomText(room, entry.seq) : null;
+        return text !== null && foldText(text).includes(searchNeedle) ? [text] : [];
+      });
+    return (row: FeedRow) => estimateRowHeight(row, { openRoomTexts });
+  }, [searchNeedle, ctx, lens, roomText]);
 
   // Start at the unread divider when there is one, and go back to it when the feed is shown again.
   const startedAtUnread = useRef(false);
@@ -208,7 +251,9 @@ export function FeedPanel() {
     [hasOlder, loading, loadOlder],
   );
 
-  // Announce entries from others to screen readers, without moving focus.
+  // Announce entries from others to screen readers, without moving focus. Beside the map, the scene panel
+  // announces arrivals in the dungeon. In the compact layout the feed is a drawer over the map, so it reads them.
+  const mapShown = !compact;
   const [announcement, setAnnouncement] = useState('');
   const announced = useRef(lastSeq);
   useEffect(() => {
@@ -218,10 +263,10 @@ export function FeedPanel() {
     if (!shown) return;
     const lines = fresh
       .filter((entry) => entry.user_id !== selfId)
-      .map((entry) => announcementFor(entry, { ctx, lens, selfId, nameOf }))
+      .map((entry) => announcementFor(entry, { ctx, lens, selfId, nameOf, mapShown }))
       .filter((line): line is string => line !== null);
     if (lines.length > 0) setAnnouncement(lines.slice(-3).join(' '));
-  }, [feed, lastSeq, selfId, ctx, lens, nameOf, shown]);
+  }, [feed, lastSeq, selfId, ctx, lens, nameOf, shown, mapShown]);
 
   useFeedSounds(feed, selfId);
 
@@ -291,6 +336,8 @@ export function FeedPanel() {
   return (
     <FeedViewProvider value={view}>
       <div className={styles.panel}>
+        {/* The panel's heading, named as its tab, so the headings on the feed's arrival sheets sit under it. */}
+        <h2 className="visually-hidden">Feed</h2>
         <div className={styles.toolbar}>
           <SegmentedControl
             aria-label="Filter feed"
@@ -375,7 +422,7 @@ export function FeedPanel() {
               className={styles.list}
               items={rows}
               getKey={getKey}
-              estimateSize={estimateRowHeight}
+              estimateSize={estimateSize}
               renderItem={renderRow}
               followOutput
               onScrollStateChange={onScrollStateChange}

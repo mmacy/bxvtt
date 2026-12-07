@@ -1,12 +1,14 @@
 import type { ChatEntry, GameEntry, SystemEntry } from '@bxvtt/shared/protocol';
 import { formatGameClock, joinList } from '@bxvtt/shared/text';
 import { memo, useId, useMemo, useState } from 'react';
-import { Avatar, Icon, Parchment, Prose, cx } from '@/ui';
+import { ArrivalSheet, Avatar, Icon, Parchment, Prose, cx } from '@/ui';
+import { arrivalPlaces, startDescription, type SheetPlace } from './model/arrival';
 import { parseMarkup } from './model/markup';
 import { movementRunText, narrateEntry, type NarratedLine, type NarrationItem } from './model/narrate';
 import {
   commandLabel,
   isRefereeCommand,
+  foldText,
   matchingRolls,
   type CommandPart,
   type FeedRow,
@@ -74,16 +76,26 @@ function SessionDivider({ entry }: { entry: SystemEntry | null }) {
     title = 'Game ended';
     icon = 'flag';
   }
+  // The adventure's description shows once, under the line for the start of the game (F-03).
+  const description = entry === null ? null : startDescription(entry);
   return (
     <div className={styles.session}>
       <div className={styles.sessionRule} aria-hidden="true">
         <Icon name={icon} size={14} />
       </div>
-      <p className={styles.sessionTitle}>{title}</p>
+      <p className={styles.sessionTitle}>
+        <Highlight text={title} query={view.query} />
+      </p>
       {entry !== null && (
         <p className={styles.sessionMeta}>
-          {systemSentence(entry, view.nameOf, view.ctx)} <Time iso={entry.created_at} />
+          <Highlight text={systemSentence(entry, view.nameOf, view.ctx)} query={view.query} />{' '}
+          <Time iso={entry.created_at} />
         </p>
+      )}
+      {description !== null && (
+        <Parchment variant="plain" className={styles.sessionPaper}>
+          <Prose text={description} variant="feed" highlight={view.query} />
+        </Parchment>
       )}
     </div>
   );
@@ -187,9 +199,25 @@ const MessageGroup = memo(function MessageGroup({ entries }: { entries: MessageE
 
 // Game entries -------------------------------------------------------------------------------------------------
 
-function LineView({ line }: { line: NarratedLine }) {
+/**
+ * One line of a game entry. An arrival line carries the sheet of the places its entry reached for the first time
+ * (F-04), and a room's line opens to show the room's level and the room's text (F-06, F-07).
+ */
+function LineView({
+  line,
+  seq,
+  sheet = [],
+}: {
+  line: NarratedLine;
+  /** The `seq` of the line's entry. A line without it shows no room text. */
+  seq?: number;
+  sheet?: readonly SheetPlace[];
+}) {
   const view = useFeedView();
   const [open, setOpen] = useState(false);
+  // While a search matches a room's text, the detail shows open so the match is in view. Closing it then lasts
+  // until the search changes, and clearing the search brings back the reader's own choice.
+  const [searchChoice, setSearchChoice] = useState<{ query: string; open: boolean } | null>(null);
   const detailId = useId();
   const hidden = line.visibility === 'referee';
   const journal = line.eventType === 'journal_entry_added';
@@ -216,7 +244,36 @@ function LineView({ line }: { line: NarratedLine }) {
       </li>
     );
   }
-  const hasDetail = line.detail !== undefined || line.refereeDetail !== undefined;
+  const room = line.place?.room;
+  const roomText = room && seq !== undefined ? view.roomText(room, seq) : null;
+  const needle = foldText(view.query.trim());
+  const searchOpen = roomText !== null && needle !== '' && foldText(roomText).includes(needle);
+  const shownOpen = searchOpen ? (searchChoice?.query === needle ? searchChoice.open : true) : open;
+  const toggle = () => {
+    if (searchOpen) setSearchChoice({ query: needle, open: !shownOpen });
+    else setOpen((value) => !value);
+  };
+  const hasDetail = line.detail !== undefined || line.refereeDetail !== undefined || roomText !== null;
+  // A room's text is the one way to read it again, so its cue always shows. A room's line holds no dice, so a room
+  // with no text opens with the chevron that the feed's other details without dice use.
+  const cue = shownOpen
+    ? 'chevron-up'
+    : roomText !== null
+      ? 'scroll'
+      : line.place?.kind === 'area'
+        ? 'chevron-down'
+        : 'dice';
+  const sheetView =
+    sheet.length === 0 ? null : (
+      <ArrivalSheet
+        places={sheet}
+        form="feed"
+        headingLevel={3}
+        showSingleHeading={false}
+        highlight={view.query}
+        className={styles.arrival}
+      />
+    );
   const body = (
     <>
       <span className={styles.lineIcon} aria-hidden="true">
@@ -235,8 +292,8 @@ function LineView({ line }: { line: NarratedLine }) {
         </span>
       )}
       {hasDetail && (
-        <span className={styles.detailCue} aria-hidden="true">
-          <Icon name={open ? 'chevron-up' : 'dice'} size={12} />
+        <span className={cx(styles.detailCue, roomText !== null && styles.textCue)} aria-hidden="true">
+          <Icon name={cue} size={12} />
         </span>
       )}
     </>
@@ -245,30 +302,44 @@ function LineView({ line }: { line: NarratedLine }) {
     return (
       <li className={className}>
         <div className={styles.lineRow}>{body}</div>
+        {sheetView}
       </li>
     );
   }
+  const refereeDetail = line.refereeDetail !== undefined && (
+    <p className={styles.refereeDetail}>
+      <Icon name="eye-off" size={12} />
+      <span className="visually-hidden">Hidden from players. </span>
+      {line.refereeDetail}
+    </p>
+  );
   return (
     <li className={className}>
       <button
         type="button"
         className={cx(styles.lineRow, styles.lineButton)}
-        aria-expanded={open}
+        aria-expanded={shownOpen}
         aria-controls={detailId}
-        onClick={() => setOpen((value) => !value)}
+        onClick={toggle}
       >
         {body}
       </button>
-      <div id={detailId} className={styles.detail} hidden={!open}>
-        {line.detail !== undefined && <p>{line.detail}</p>}
-        {line.refereeDetail !== undefined && (
-          <p className={styles.refereeDetail}>
-            <Icon name="eye-off" size={12} />
-            <span className="visually-hidden">Hidden from players. </span>
-            {line.refereeDetail}
-          </p>
-        )}
-      </div>
+      {roomText !== null ? (
+        // The room's text sits on paper of its own, so it isn't boxed twice.
+        <div id={detailId} className={styles.detailText} hidden={!shownOpen}>
+          {line.detail !== undefined && <p className={styles.detailPlace}>{line.detail}</p>}
+          {refereeDetail}
+          <Parchment variant="plain" className={styles.detailPaper}>
+            <Prose text={roomText} variant="feed" highlight={view.query} />
+          </Parchment>
+        </div>
+      ) : (
+        <div id={detailId} className={styles.detail} hidden={!shownOpen}>
+          {line.detail !== undefined && <p>{line.detail}</p>}
+          {refereeDetail}
+        </div>
+      )}
+      {sheetView}
     </li>
   );
 }
@@ -419,11 +490,23 @@ function EntryLines({ entry }: { entry: GameEntry }) {
   const items = view.hiddenOnly
     ? narration.items.filter((item) => item.kind === 'line' && item.line.visibility === 'referee')
     : narration.items;
+  // The arrival sheet sits under the line for entering the dungeon or the level, which names the place.
+  const sheet = useMemo(() => arrivalPlaces(entry), [entry]);
+  const arrivalKey = items.find(
+    (item) =>
+      item.kind === 'line' && (item.line.place?.kind === 'dungeon' || item.line.place?.kind === 'level'),
+  );
+  const sheetLine = arrivalKey?.kind === 'line' ? arrivalKey.line.key : null;
   return (
     <>
       {items.map((item) =>
         item.kind === 'line' ? (
-          <LineView key={item.line.key} line={item.line} />
+          <LineView
+            key={item.line.key}
+            line={item.line}
+            seq={entry.seq}
+            {...(item.line.key === sheetLine ? { sheet } : {})}
+          />
         ) : (
           <Cluster key={item.key} item={item} />
         ),

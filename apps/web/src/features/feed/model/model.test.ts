@@ -1,11 +1,20 @@
-import type { ChatEntry, FeedEntry, GameEntry, RollEntry, SystemEntry } from '@bxvtt/shared/protocol';
+import type {
+  Arrival,
+  ChatEntry,
+  FeedEntry,
+  GameEntry,
+  PlayerView,
+  RollEntry,
+  SystemEntry,
+} from '@bxvtt/shared/protocol';
 import { emptyContext, type TextContext } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
 import { parseComposer, matchSlashCommands, type Recipient } from './commands';
+import { arrivalPlaces, currentGameStart, roomTextLookup, startDescription } from './arrival';
 import { addDie, EMPTY_TRAY, parseDiceExpression, rollSentence, rollView, trayExpression } from './dice';
 import { markupText, parseMarkup } from './markup';
 import { movementRunText, movementSteps, narrateEntry } from './narrate';
-import { buildRows, isEntryVisible, type FeedRow, type RowOptions } from './rows';
+import { buildRows, estimateRowHeight, isEntryVisible, type FeedRow, type RowOptions } from './rows';
 import { systemSentence } from './text';
 import { soundFor } from '../sounds';
 
@@ -620,5 +629,192 @@ describe('entries without player events', () => {
     expect(narrateEntry(award, ctx, { lens: false }).text).toContain(
       'Brenna gains 2,399 of the 5,000 experience points awarded.',
     );
+  });
+});
+
+// Arrivals -----------------------------------------------------------------------------------------------------
+
+const PRIORY = "Corvane's Holm is a low island of reeds and fallen walls.";
+const UNDERCROFT = 'Low vaults of grey stone run under the ruined cloister.';
+
+function arrival(
+  dungeon: { name?: string; description: string } | null,
+  level: { name?: string; number?: number; description: string } | null,
+  areaId: string | null = null,
+): Arrival {
+  return {
+    dungeon:
+      dungeon === null
+        ? null
+        : {
+            id: 'priory',
+            name: dungeon.name ?? "The priory on Corvane's Holm",
+            description: dungeon.description,
+          },
+    level:
+      level === null
+        ? null
+        : {
+            dungeon_id: 'priory',
+            level_number: level.number ?? 1,
+            name: level.name ?? 'The Undercroft',
+            description: level.description,
+          },
+    area_id: areaId,
+  };
+}
+
+function entered(kind: string, extra: Record<string, unknown> = {}) {
+  return {
+    event_type: 'location_entered',
+    code: 'exploration.location.entered',
+    visibility: 'player',
+    location_kind: kind,
+    location_id: kind === 'area' ? 'gatehouse_stair' : 'priory',
+    display_name: kind === 'area' ? '' : "The priory on Corvane's Holm",
+    area_name: kind === 'area' ? 'Gatehouse stair' : '',
+    level_number: 1,
+    dungeon_id: kind === 'area' ? 'priory' : null,
+    ...extra,
+  };
+}
+
+describe('arrival sheets', () => {
+  it("lists the dungeon's and the level's texts, outermost first (F-04)", () => {
+    const entry = game(SAM, 'enter_dungeon', [entered('dungeon')], {
+      arrival: arrival({ description: PRIORY }, { description: UNDERCROFT }),
+    });
+    expect(arrivalPlaces(entry)).toEqual([
+      { name: "The priory on Corvane's Holm", text: PRIORY },
+      { name: 'The Undercroft', text: UNDERCROFT },
+    ]);
+  });
+
+  it('lists only the places that have text, and names an unnamed place', () => {
+    const levelOnly = game(SAM, 'use_stairs', [entered('level')], {
+      arrival: arrival(null, { name: '', number: 2, description: 'The air smells of tallow.' }),
+    });
+    expect(arrivalPlaces(levelOnly)).toEqual([{ name: 'Level 2', text: 'The air smells of tallow.' }]);
+    const unnamedDungeon = game(SAM, 'enter_dungeon', [entered('dungeon')], {
+      arrival: arrival({ name: '', description: PRIORY }, { description: '' }),
+    });
+    expect(arrivalPlaces(unnamedDungeon)).toEqual([{ name: 'The dungeon', text: PRIORY }]);
+  });
+
+  it('has no sheet for empty or whitespace texts, or for a return (F-05)', () => {
+    const blank = game(SAM, 'enter_dungeon', [entered('dungeon')], {
+      arrival: arrival({ description: '' }, { description: '  \n\t ' }, 'gatehouse_stair'),
+    });
+    expect(arrivalPlaces(blank)).toEqual([]);
+    expect(arrivalPlaces(game(SAM, 'use_stairs', [entered('level')]))).toEqual([]);
+  });
+
+  it('counts a sheet in the height it guesses for a row', () => {
+    const plain = game(SAM, 'enter_dungeon', [entered('dungeon')]);
+    const first = game(SAM, 'enter_dungeon', [entered('dungeon')], {
+      arrival: arrival({ description: PRIORY.repeat(8) }, { description: UNDERCROFT.repeat(4) }),
+    });
+    const height = (entry: GameEntry) => {
+      const row = rows([entry]).find((candidate) => candidate.type === 'command');
+      return row === undefined ? 0 : estimateRowHeight(row);
+    };
+    // About 13 lines of text, two headings, and the paper around them.
+    expect(height(first) - height(plain)).toBeGreaterThan(300);
+  });
+
+  it('names the room each line of a room entry is about', () => {
+    const entry = game(SAM, 'enter_dungeon', [entered('dungeon'), entered('area')]);
+    const lines = narrateEntry(entry, ctx, { lens: false }).items.flatMap((item) =>
+      item.kind === 'line' ? [item.line.place] : [],
+    );
+    expect(lines).toEqual([
+      { kind: 'dungeon', room: null },
+      { kind: 'area', room: { dungeonId: 'priory', level: 1, areaId: 'gatehouse_stair' } },
+    ]);
+  });
+
+  it("names the right room when a referee's place sits between a player's two places", () => {
+    const hidden = entered('area', {
+      visibility: 'referee',
+      location_id: 'secret_vault',
+      area_name: 'Secret vault',
+    });
+    const entry = game(SAM, 'enter_dungeon', [entered('dungeon'), hidden, entered('area')]);
+    const places = (lens: boolean) =>
+      narrateEntry(entry, ctx, { lens }).items.flatMap((item) =>
+        item.kind === 'line' ? [item.line.place] : [],
+      );
+    expect(places(false)).toEqual([
+      { kind: 'dungeon', room: null },
+      { kind: 'area', room: { dungeonId: 'priory', level: 1, areaId: 'gatehouse_stair' } },
+    ]);
+    expect(places(true)).toEqual([
+      { kind: 'dungeon', room: null },
+      { kind: 'area', room: { dungeonId: 'priory', level: 1, areaId: 'secret_vault' } },
+      { kind: 'area', room: { dungeonId: 'priory', level: 1, areaId: 'gatehouse_stair' } },
+    ]);
+  });
+});
+
+describe('room texts', () => {
+  const view = {
+    explored: [
+      {
+        dungeon_id: 'priory',
+        level_number: 1,
+        name: 'The Undercroft',
+        description: '',
+        areas: [
+          { id: 'gatehouse_stair', name: 'Gatehouse stair', description: 'Steps lead down.' },
+          { id: 'guardroom', name: 'Guardroom', description: ' ' },
+        ],
+      },
+    ],
+  } as unknown as PlayerView;
+  const room = (areaId: string) => ({ dungeonId: 'priory', level: 1, areaId });
+
+  it("reads a room's text from the player view for an entry of the current game (F-07)", () => {
+    const lookup = roomTextLookup(view, 10);
+    expect(lookup(room('gatehouse_stair'), 11)).toBe('Steps lead down.');
+    expect(lookup(room('guardroom'), 11)).toBeNull();
+    expect(lookup({ ...room('gatehouse_stair'), level: 2 }, 11)).toBeNull();
+  });
+
+  it('reads no text for an entry of an earlier game', () => {
+    expect(roomTextLookup(view, 10)(room('gatehouse_stair'), 9)).toBeNull();
+    expect(roomTextLookup(null, 0)(room('gatehouse_stair'), 9)).toBeNull();
+  });
+
+  it('starts the current game at the newest start or end notice', () => {
+    expect(currentGameStart([chat(SAM, 'hello')])).toBe(0);
+    const started = system('game_started');
+    expect(currentGameStart([system('game_ended'), started, chat(SAM, 'hello')])).toBe(started.seq);
+  });
+
+  it('starts the current game again at a restore, because the restored game explored other rooms', () => {
+    const restored = system('save_restored');
+    expect(currentGameStart([system('game_started'), chat(SAM, 'hello'), restored, chat(SAM, 'back')])).toBe(
+      restored.seq,
+    );
+  });
+});
+
+describe('the start divider', () => {
+  it("shows the adventure's description, and nothing for an empty one (F-03)", () => {
+    expect(startDescription(system('game_started', { adventure_description: 'On still nights...' }))).toBe(
+      'On still nights...',
+    );
+    expect(startDescription(system('game_started', { adventure_description: ' \n ' }))).toBeNull();
+    expect(startDescription(system('game_started'))).toBeNull();
+    expect(startDescription(system('game_ended', { adventure_description: 'x' }))).toBeNull();
+  });
+
+  it('counts the description in the height it guesses for the divider', () => {
+    const plain: FeedRow = { type: 'session', key: 's', entry: system('game_started'), sessionId: null };
+    const described: FeedRow = {
+      ...plain,
+      entry: system('game_started', { adventure_description: PRIORY.repeat(6) }),
+    };
+    expect(estimateRowHeight(described) - estimateRowHeight(plain)).toBeGreaterThan(200);
   });
 });

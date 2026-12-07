@@ -5,6 +5,7 @@
  */
 import type { ChatEntry, FeedEntry, GameEntry, RollEntry, SystemEntry } from '@bxvtt/shared/protocol';
 import { commandInfo } from '@bxvtt/shared/text';
+import { proseHeight, roomDetailHeight, sheetHeight, startDescription } from './arrival';
 import { movementSteps, visibleEvents, type PartyStep } from './narrate';
 import type { EngineRoll, RollsWhose } from './rolls';
 
@@ -319,13 +320,24 @@ export function buildRows(entries: readonly FeedEntry[], options: RowOptions): F
   return rows;
 }
 
-/** A guess at a row's height in pixels before the list measures it. */
-export function estimateRowHeight(row: FeedRow): number {
+/** What {@link estimateRowHeight} needs to know beyond the row. */
+export interface EstimateOptions {
+  /** The room texts that show open in an entry's room lines, such as those a search opens. */
+  openRoomTexts?: (entry: GameEntry) => readonly string[];
+}
+
+/**
+ * A guess at a row's height in pixels before the list measures it. An arrival sheet, the start divider's
+ * description, and an opened room text are much taller than a line, so they count by the length of their text.
+ */
+export function estimateRowHeight(row: FeedRow, options: EstimateOptions = {}): number {
   switch (row.type) {
     case 'day':
       return 40;
-    case 'session':
-      return 64;
+    case 'session': {
+      const description = row.entry === null ? null : startDescription(row.entry);
+      return 64 + (description === null ? 0 : 44 + proseHeight(description));
+    }
     case 'unread':
       return 32;
     case 'system':
@@ -335,11 +347,15 @@ export function estimateRowHeight(row: FeedRow): number {
     case 'command':
       return (
         34 +
-        row.parts.reduce(
-          (sum, part) =>
-            sum + (part.kind === 'steps' ? 26 : Math.max(1, Math.ceil(part.entry.events.length * 0.7)) * 24),
-          0,
-        )
+        row.parts.reduce((sum, part) => {
+          if (part.kind === 'steps') return sum + 26;
+          const lines = Math.max(1, Math.ceil(part.entry.events.length * 0.7)) * 24;
+          const rooms = (options.openRoomTexts?.(part.entry) ?? []).reduce(
+            (total, text) => total + roomDetailHeight(text),
+            0,
+          );
+          return sum + lines + sheetHeight(part.entry) + rooms;
+        }, 0)
       );
   }
 }

@@ -1,6 +1,7 @@
 import type { GameEntry, Member } from '@bxvtt/shared/protocol';
 import type { TextContext } from '@bxvtt/shared/text';
 import { createContext, useContext, type ReactNode } from 'react';
+import type { RoomTextOf } from './model/arrival';
 import type { MarkupNode } from './model/markup';
 import type { EngineRoll } from './model/rolls';
 import styles from './feed.module.css';
@@ -21,6 +22,8 @@ export interface FeedView {
    */
   rollsOf: ((entry: GameEntry) => readonly EngineRoll[]) | null;
   nameOf: (userId: string | null | undefined) => string;
+  /** The text the players read in the room of a room's line, for its detail. */
+  roomText: RoomTextOf;
   memberOf: (userId: string | null | undefined) => Member | null;
   /** Whether a roll arrived while the reader watched, so it should tumble. */
   animate: (seq: number) => boolean;
