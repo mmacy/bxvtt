@@ -1,0 +1,99 @@
+/* An author's text. Every block is a direct child of the grid, so the grid's gap alone spaces paragraphs and dash
+   runs, once between any two blocks. */
+
+.prose {
+  display: grid;
+  gap: var(--space-3);
+  max-width: var(--measure-reading);
+  margin: 0;
+  font-size: var(--text-md);
+  font-style: normal;
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-relaxed);
+  color: inherit;
+  text-align: start;
+  overflow-wrap: break-word;
+}
+
+.prose[data-voice='read-aloud'] {
+  font-family: var(--font-display);
+  font-variation-settings: var(--font-display-plain);
+  font-optical-sizing: auto;
+}
+
+.prose[data-voice='notes'] {
+  font-family: var(--font-ui);
+  font-variation-settings: normal;
+}
+
+.prose[data-variant='book'] {
+  gap: var(--space-4);
+  font-size: var(--text-lg);
+}
+
+.prose[data-variant='inherit'] {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+/* Runs of spaces inside a line stay, so a tally such as "IIII IIII" keeps its gaps. */
+.prose > p {
+  margin: 0;
+  white-space: pre-wrap;
+  text-wrap: pretty;
+}
+
+/* A line of a dash run: a wrapped line starts under the first letter of its text, not under the hyphen. */
+.line {
+  display: block;
+  padding-inline-start: var(--space-4);
+  text-indent: calc(-1 * var(--space-4));
+}
+
+.dash {
+  display: inline-block;
+  width: var(--space-4);
+  text-indent: 0;
+  white-space: pre;
+}
+
+.prose mark {
+  padding: 0 var(--space-px);
+  border-radius: var(--radius-xs);
+  background: var(--color-warning-subtle);
+  box-shadow: 0 0 0 var(--border-hair) var(--color-warning-strong);
+  color: var(--color-text-strong);
+}
+
+.prose mark[data-current] {
+  background: var(--color-warning);
+  box-shadow: none;
+  color: var(--color-on-accent);
+}
+
+/* A clamped block ends on the bottom edge of its last line, which Prose measures and sets as max-height. Until the
+   first measure, the line height stands in. The last line fades to nothing, with no ellipsis. */
+.prose[data-clamped='true'] {
+  max-height: calc(var(--prose-lines) * 1lh);
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, black calc(100% - 1lh), transparent);
+}
+
+/* Forced colours don't override a mask, so the faded line would fall below the contrast the reader chose. The last
+   line shows whole, and the toggle alone says more follows. */
+@media (forced-colors: active) {
+  .prose[data-clamped='true'] {
+    mask-image: none;
+  }
+}
+
+.clamp {
+  display: grid;
+}
+
+/* The toggle's chevron sits on the text's left edge, so the button is pulled left by its own inline padding. */
+.toggle {
+  justify-self: start;
+  margin-top: var(--space-1);
+  margin-inline-start: calc(-1 * var(--space-2));
+}

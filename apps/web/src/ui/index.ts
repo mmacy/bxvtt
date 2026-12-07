@@ -5,6 +5,8 @@ export { cx } from './lib/cx';
 export { colorIdForName, hashString, initialsForName } from './lib/identity';
 export { useControllableState, useMediaQuery, useReducedMotion } from './lib/hooks';
 export { MotionProvider, useKitReducedMotion } from './lib/motion';
+export { findQuery, findTerms, foldForMatch, foldText, matchesEveryTerm } from './lib/match';
+export type { FoldedText, TextMatch } from './lib/match';
 export type { MotionProviderProps } from './lib/motion';
 
 // Icons
@@ -71,6 +73,10 @@ export { Avatar, AvatarStack, resolveColor } from './components/Avatar';
 export type { AvatarProps, AvatarStackProps, AvatarSize, Presence } from './components/Avatar';
 export { Card, Panel, Parchment, ScrollArea } from './components/Surfaces';
 export type { CardProps, PanelProps, ParchmentProps, ScrollAreaProps } from './components/Surfaces';
+export { Prose } from './components/Prose';
+export type { ProseProps, ProseVariant, ProseVoice } from './components/Prose';
+export { ArrivalSheet } from './components/ArrivalSheet';
+export type { ArrivalPlace, ArrivalSheetProps } from './components/ArrivalSheet';
 export { DataTable } from './components/DataTable';
 export type { DataTableProps, DataColumn, SortDirection } from './components/DataTable';
 export { List, ListItem } from './components/List';

@@ -811,16 +811,6 @@
   color: var(--color-paper-ink-subtle);
 }
 
-.handoutText {
-  margin: 0;
-  font-family: var(--font-display);
-  font-variation-settings: var(--font-display-plain);
-  font-style: italic;
-  font-size: var(--text-md);
-  line-height: var(--leading-normal);
-  color: var(--color-paper-ink);
-}
-
 .hiddenLine > .lineRow {
   border-left: var(--border-thick) dashed var(--color-referee);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;

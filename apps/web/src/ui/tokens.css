@@ -159,6 +159,9 @@
   --dock-default: 380px;
   --dock-max: 640px;
   --measure-prose: 68ch;
+  /* The widest an author's text in Prose gets: 60 to 75 characters a line in either face. It's in em, so a 14 px
+     and a 16 px text get the same count. */
+  --measure-reading: 33em;
   --page-max: 1120px;
 
   /* Radii grow with the size of the surface. */

@@ -5,7 +5,7 @@ import { Button } from '@/ui';
 import { useEntry, useFullCatalog } from '../catalogs';
 import { EntryFrame } from '../Frame';
 import { useIndexState } from '../indexState';
-import { Block, EntryLink, EntryPage, Inline, Prose, Stat } from '../Parts';
+import { Block, EntryLink, EntryPage, Inline, CatalogProse, Stat } from '../Parts';
 import { useNavigation } from '../navigation';
 import { spellListLabel } from '../search';
 import styles from '../book.module.css';
@@ -17,7 +17,7 @@ function Modes({ modes }: { modes: readonly SpellMode[] }) {
     <ol className={styles.modeList}>
       {modes.map((mode, index) => (
         <li key={`${mode.key}-${index}`}>
-          <Prose text={mode.prose} />
+          <CatalogProse text={mode.prose} />
         </li>
       ))}
     </ol>
@@ -101,9 +101,9 @@ export function SpellEntry({ id }: { id: string }) {
             </section>
 
             <div className={styles.spellText}>
-              {body.intro.length > 0 && <Prose lines={body.intro} />}
+              {body.intro.length > 0 && <CatalogProse lines={body.intro} />}
               {body.modes.length === 1 && body.modes[0] ? (
-                <Prose text={body.modes[0].prose} />
+                <CatalogProse text={body.modes[0].prose} />
               ) : (
                 <Modes modes={body.modes} />
               )}
@@ -114,10 +114,10 @@ export function SpellEntry({ id }: { id: string }) {
                 {reversed.modes.length > 1 ? (
                   <Modes modes={reversed.modes} />
                 ) : (
-                  <Prose text={reversed.prose} />
+                  <CatalogProse text={reversed.prose} />
                 )}
                 {reversed.duration && (
-                  <Prose lines={[`Duration: ${reversed.duration}`]} className={styles.afterProse} />
+                  <CatalogProse lines={[`Duration: ${reversed.duration}`]} className={styles.afterProse} />
                 )}
               </Block>
             )}

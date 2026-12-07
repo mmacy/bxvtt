@@ -16,6 +16,7 @@ import { Icon } from '../icons/Icon';
 import { AcShield, HpBar } from '../game/StatBlock';
 import { TokenPortrait } from '../game/TokenPortrait';
 import { Caption, Grid, Row, Section, Specimen, Stack } from './parts';
+import { ProseSpecimens } from './ProseSpecimens';
 import { monsters, party, people, type SampleMonster } from './sampleData';
 import styles from './Gallery.module.css';
 
@@ -384,6 +385,7 @@ export function DisplaySection() {
           )}
         </Specimen>
       </Grid>
+      <ProseSpecimens />
     </Section>
   );
 }

@@ -12,7 +12,7 @@ import { Button, Icon, classIconNames } from '@/ui';
 import { useEntry } from '../catalogs';
 import { EntryFrame } from '../Frame';
 import { useIndexState } from '../indexState';
-import { Block, EntryLink, EntryPage, Inline, Nothing, Prose, ScrollTable, Stat } from '../Parts';
+import { Block, EntryLink, EntryPage, Inline, Nothing, CatalogProse, ScrollTable, Stat } from '../Parts';
 import { useNavigation } from '../navigation';
 import { spellListLabel } from '../search';
 import { TurningTable } from '../tables/CombatTables';
@@ -316,7 +316,7 @@ export function ClassEntry({ id }: { id: string }) {
                       <div key={ability.tag} className={styles.ability}>
                         <dt>{stripMarkup(ability.name)}</dt>
                         <dd>
-                          <Prose text={ability.prose} />
+                          <CatalogProse text={ability.prose} />
                           {typeof list === 'string' && (
                             <Button
                               size="sm"

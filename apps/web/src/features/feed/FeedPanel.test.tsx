@@ -207,6 +207,43 @@ describe('FeedPanel', () => {
     expect(line).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('shows a journal handout with its paragraphs, and marks a search in it', async () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const handout: GameEntry = {
+      seq: 70,
+      created_at: '2026-11-22T05:45:00Z',
+      user_id: RUTH,
+      visibility: 'everyone',
+      to: [],
+      kind: 'game',
+      command_type: 'add_journal_entry',
+      revision: 31,
+      session_id: snapshot.game?.session_id ?? '',
+      events: [
+        {
+          event_type: 'journal_entry_added',
+          code: 'session.journal.entry_added',
+          visibility: 'player',
+          rounds: 0,
+          text: 'Scratched on the wall of the Café:\n\nIIII IIII\nIIII I\n\nThe last stroke is fresh.',
+        } as unknown as GameEntry['events'][number],
+      ],
+      messages: [],
+    };
+    snapshot.feed.entries.push(handout);
+    const { user } = renderWithTable(<FeedPanel />, { snapshot });
+    const paper = screen.getByText('The last stroke is fresh.').closest('[data-surface="paper"]');
+    expect(Array.from(paper?.querySelectorAll('[data-variant] > p') ?? []).map((p) => p.textContent)).toEqual(
+      ['Scratched on the wall of the Café:', 'IIII IIIIIIII I', 'The last stroke is fresh.'],
+    );
+    await user.click(screen.getByRole('button', { name: 'Search feed' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Search loaded entries' }), 'cafe');
+    const listed = screen.getByText('The last stroke is fresh.').closest('[data-surface="paper"]');
+    expect(Array.from(listed?.querySelectorAll('mark') ?? []).map((mark) => mark.textContent)).toEqual([
+      'Café',
+    ]);
+  });
+
   it('filters to chat', async () => {
     const snapshot = fixtureSnapshot('exploring', 'player');
     snapshot.feed.entries.push(chat(60, RUTH, 'Roll for initiative, please.'));
