@@ -1,0 +1,58 @@
+/* The arrival sheet: one piece of paper with a section for each place the players reached. */
+
+.sheet {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.sheet[data-form='card'] {
+  padding: var(--space-4);
+}
+
+/* A compact stage is narrower than 800 px (breakpoints.stageCompact in tokens.ts). */
+@container stage (max-width: 800px) {
+  .sheet[data-form='card'] {
+    padding: var(--space-3);
+  }
+}
+
+.sheet[data-form='feed'] {
+  padding: var(--space-3) var(--space-4);
+}
+
+.sheet[data-form='dock'] {
+  padding: var(--space-3);
+}
+
+.place {
+  display: grid;
+  gap: var(--space-1-5);
+}
+
+.place + .place {
+  padding-top: var(--space-3);
+  border-top: var(--border-hair) solid var(--color-paper-rule);
+}
+
+/* A heading in the second place, or the only one. */
+.heading {
+  margin: 0;
+  font-family: var(--font-display);
+  font-variation-settings: var(--font-display-plain);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  color: var(--color-paper-rubric);
+  text-wrap: balance;
+}
+
+/* The first place's name on a sheet with two places is the sheet's title. */
+.title {
+  font-variation-settings: var(--font-display-soft);
+  font-size: var(--text-lg);
+  line-height: var(--leading-tight);
+}
+
+.sheet[data-form='card'] .title {
+  font-size: var(--text-xl);
+}

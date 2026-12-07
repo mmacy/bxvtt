@@ -1,7 +1,7 @@
 import { formatGameClock } from '@bxvtt/shared/text';
 import { useMemo } from 'react';
 import { useGame, usePlayerView } from '@/app';
-import { EmptyState, Parchment, SegmentedControl } from '@/ui';
+import { EmptyState, Parchment, Prose, SegmentedControl } from '@/ui';
 import type { ChronicleOrder } from './model/storage';
 import styles from './journal.module.css';
 
@@ -63,13 +63,11 @@ export function Chronicle({
   const opening = (
     <header className={styles.opening}>
       <h2 className={styles.adventureName}>{view.adventure_name}</h2>
-      {view.adventure_description !== '' && (
-        <p className={styles.adventureText}>{view.adventure_description}</p>
-      )}
+      <Prose text={view.adventure_description} variant="journal" />
       {view.town_name !== '' && (
         <>
           <h3 className={styles.townName}>{view.town_name}</h3>
-          {view.town_description !== '' && <p className={styles.adventureText}>{view.town_description}</p>}
+          <Prose text={view.town_description} variant="journal" />
         </>
       )}
       <div className={styles.flourish} aria-hidden="true">
@@ -114,7 +112,7 @@ export function Chronicle({
                   <li key={entry.key} className={styles.entry}>
                     {entry.time !== '' && <span className={styles.entryTime}>{entry.time}</span>}
                     {entry.speaker !== null && <p className={styles.speaker}>From {entry.speaker}</p>}
-                    <p className={styles.entryText}>{entry.text}</p>
+                    <Prose text={entry.text} variant="journal" />
                   </li>
                 ))}
               </ol>

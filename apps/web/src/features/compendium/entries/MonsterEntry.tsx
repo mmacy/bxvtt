@@ -4,7 +4,7 @@ import { Badge } from '@/ui';
 import { useEntry } from '../catalogs';
 import { EntryFrame } from '../Frame';
 import { titleFromId } from '../model';
-import { Block, EntryLink, EntryPage, Inline, Prose, Stat } from '../Parts';
+import { Block, EntryLink, EntryPage, Inline, CatalogProse, Stat } from '../Parts';
 import styles from '../book.module.css';
 import {
   defenceLines,
@@ -172,7 +172,7 @@ export function MonsterBody({ monster }: { monster: MonsterDetail }) {
               <div key={`${ability.tag}-${index}`} className={styles.ability}>
                 <dt>{stripMarkup(ability.name)}</dt>
                 <dd>
-                  <Prose text={ability.prose} />
+                  <CatalogProse text={ability.prose} />
                 </dd>
               </div>
             ))}

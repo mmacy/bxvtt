@@ -12,7 +12,7 @@ import {
 import { useState } from 'react';
 import type { ClassDetail } from '@/app';
 import { Badge, Checkbox, IconButton, Popover, RadioGroup, Skeleton, cx } from '@/ui';
-import { Prose } from '../compendium/Parts';
+import { CatalogProse } from '../compendium/Parts';
 import { spellDuration, spellRange } from '../sheet/spellText';
 import { spellLines, spellTexts } from '../sheet/SpellProse';
 import { ALIGNMENTS, type Alignment } from './draft';
@@ -84,7 +84,7 @@ function SpellCard({
           <Skeleton lines={4} />
         ) : (
           <div className={styles.spellProse}>
-            <Prose compact lines={spellLines(spellTexts(detail.data))} />
+            <CatalogProse compact lines={spellLines(spellTexts(detail.data))} />
             <p>
               <RuleLink entry={{ kind: 'spells', id: spell.id }}>{spell.name}</RuleLink>
             </p>

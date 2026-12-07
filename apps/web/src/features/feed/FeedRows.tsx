@@ -1,7 +1,7 @@
 import type { ChatEntry, GameEntry, SystemEntry } from '@bxvtt/shared/protocol';
 import { formatGameClock, joinList } from '@bxvtt/shared/text';
 import { memo, useId, useMemo, useState } from 'react';
-import { Avatar, Icon, Parchment, cx } from '@/ui';
+import { Avatar, Icon, Parchment, Prose, cx } from '@/ui';
 import { parseMarkup } from './model/markup';
 import { movementRunText, narrateEntry, type NarratedLine, type NarrationItem } from './model/narrate';
 import {
@@ -211,9 +211,7 @@ function LineView({ line }: { line: NarratedLine }) {
             <span className={styles.handoutKind}>Journal</span>
             {line.detail !== undefined && <span>{line.detail}</span>}
           </p>
-          <p className={styles.handoutText}>
-            <Highlight text={text} query={view.query} />
-          </p>
+          <Prose text={text} variant="feed" highlight={view.query} />
         </Parchment>
       </li>
     );

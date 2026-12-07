@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAdventureDocument, useGame, usePlayerView, useRefereeState } from '@/app';
-import { Badge, Button, EmptyState, Icon, SectionLabel, cx } from '@/ui';
+import { Badge, EmptyState, Icon, Prose, SectionLabel, cx } from '@/ui';
 import {
   adventureQuests,
   buildQuestLog,
@@ -13,12 +13,11 @@ import { readSeenQuests, writeSeenQuests } from './model/storage';
 import { useQuestHistory } from './useQuestHistory';
 import styles from './journal.module.css';
 
-const LONG_NARRATIVE = 180;
+/** A quest's offer shows this many lines in the list, so the list stays quick to scan. */
+const NARRATIVE_LINES = 3;
 
 function QuestItem({ quest, seen }: { quest: QuestCard; seen: SeenQuests | null }) {
-  const [expanded, setExpanded] = useState(false);
   const { change, objectives: changed } = questChange(quest, seen);
-  const long = quest.narrative.length > LONG_NARRATIVE;
   const headingId = `quest-${quest.id}`;
   const done = quest.objectives.filter((o) => o.complete && !o.hidden).length;
   const shown = quest.objectives.filter((o) => !o.hidden).length;
@@ -57,20 +56,12 @@ function QuestItem({ quest, seen }: { quest: QuestCard; seen: SeenQuests | null 
       </header>
       {quest.speaker !== '' && <p className={styles.speaker}>From {quest.speaker}</p>}
       {quest.narrative !== '' && (
-        <>
-          <p className={cx(styles.narrative, long && !expanded && styles.clamped)}>{quest.narrative}</p>
-          {long && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className={styles.more}
-              onClick={() => setExpanded((value) => !value)}
-              aria-expanded={expanded}
-            >
-              {expanded ? 'Show less' : 'Read more'}
-            </Button>
-          )}
-        </>
+        <Prose
+          text={quest.narrative}
+          variant="journal"
+          clampLines={NARRATIVE_LINES}
+          className={styles.narrative}
+        />
       )}
       {quest.objectives.length > 0 && (
         <>
@@ -109,7 +100,9 @@ function QuestItem({ quest, seen }: { quest: QuestCard; seen: SeenQuests | null 
         </>
       )}
       {quest.completion !== null && quest.completion !== '' && (
-        <p className={styles.completion}>{quest.completion}</p>
+        <div className={styles.completion}>
+          <Prose text={quest.completion} variant="journal" />
+        </div>
       )}
     </article>
   );

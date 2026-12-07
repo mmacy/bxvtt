@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { Prose } from '../compendium/Parts';
+import { CatalogProse } from '../compendium/Parts';
 import { linesBeforeTable, proseLines } from '../compendium/typeset';
 import { RuleLink, RuleLinksContext } from './RuleLink';
 import { withoutPointers } from './spellText';
@@ -49,7 +49,7 @@ export function SpellProse({
   const { lines, cut } = linesBeforeTable(spellLines(texts));
   return (
     <>
-      {lines.length > 0 && <Prose lines={lines} compact />}
+      {lines.length > 0 && <CatalogProse lines={lines} compact />}
       {cut && links && inCatalog && (
         <p>
           <RuleLink entry={{ kind: 'spells', id: spellId }} tone="inline">

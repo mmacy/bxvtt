@@ -3,7 +3,7 @@ import { classLabel, formatDice, joinList, signed } from '@bxvtt/shared/text';
 import { Badge } from '@/ui';
 import { useEntry } from '../catalogs';
 import { EntryFrame } from '../Frame';
-import { Block, EntryLink, EntryPage, Inline, Prose, Stat } from '../Parts';
+import { Block, EntryLink, EntryPage, Inline, CatalogProse, Stat } from '../Parts';
 import { TreasureLines } from '../tables/TreasureTables';
 import styles from '../book.module.css';
 import { titleFromId } from '../model';
@@ -102,7 +102,7 @@ export function MagicItemEntry({ id }: { id: string }) {
 
             {item.manual.length > 0 && (
               <Block title="Description">
-                <Prose lines={item.manual} />
+                <CatalogProse lines={item.manual} />
               </Block>
             )}
 
@@ -142,7 +142,7 @@ export function MagicItemEntry({ id }: { id: string }) {
                     <div key={curse.id} className={styles.ability}>
                       <dt>{curse.name}</dt>
                       <dd>
-                        <Prose text={curse.prose} />
+                        <CatalogProse text={curse.prose} />
                       </dd>
                     </div>
                   ))}

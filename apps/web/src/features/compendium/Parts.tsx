@@ -98,7 +98,7 @@ function ProseTable({ header, rows }: { header: readonly string[]; rows: readonl
  * Catalog prose: one paragraph per line, with a `Label:` at the start of a line set as a run-in head, and each run
  * of pipe-table lines as a table. The compendium, the character sheet, and the wizard all show spell text with it.
  */
-export function Prose({
+export function CatalogProse({
   text,
   lines,
   className,

@@ -1,6 +1,6 @@
 import { BxvttProblemError } from '@bxvtt/shared/client';
-import type { Notes } from '@bxvtt/shared/protocol';
-import { act, screen } from '@testing-library/react';
+import type { GameEntry, Notes } from '@bxvtt/shared/protocol';
+import { act, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
@@ -162,6 +162,65 @@ describe('JournalPanel', () => {
     expect(screen.getAllByText(/^From /).map((element) => element.textContent)).toEqual([
       'From Sister Halda',
     ]);
+  });
+
+  it('sets a finished quest’s completion text in paragraphs', async () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const sessionId = snapshot.game?.session_id ?? '';
+    snapshot.feed.entries.push({
+      seq: 900,
+      created_at: '2026-11-22T05:40:00Z',
+      user_id: snapshot.user.id,
+      visibility: 'everyone',
+      to: [],
+      kind: 'game',
+      command_type: 'complete_quest',
+      revision: 40,
+      session_id: sessionId,
+      events: [
+        { event_type: 'quest_activated', quest_id: 'ferry', name: 'Clear the ferry', narrative: 'A bounty.' },
+        {
+          event_type: 'quest_completed',
+          quest_id: 'ferry',
+          name: 'Clear the ferry',
+          narrative: 'The reeve pays in full.\n\nThe ferry runs again.',
+        },
+      ] as unknown as GameEntry['events'],
+      messages: [],
+    });
+    const api = createFakeApi();
+    api.listEvents.mockResolvedValue({ events: [], messages: [], next_after: 0, total: 0 });
+    const { user } = renderWithTable(<JournalPanel />, { api, snapshot });
+    await user.click(screen.getByRole('radio', { name: 'Quests' }));
+    const quest = await screen.findByRole('article', { name: 'Clear the ferry' });
+    const completion = within(quest).getByText('The ferry runs again.').closest('div');
+    expect(Array.from(completion?.querySelectorAll('p') ?? []).map((p) => p.textContent)).toEqual([
+      'The reeve pays in full.',
+      'The ferry runs again.',
+    ]);
+  });
+
+  it('keeps the paragraphs and line breaks of an entry', async () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const game = snapshot.game;
+    if (game === null) throw new Error('The fixture has no game.');
+    game.view.journal = [
+      {
+        text: 'Scratched into the wall, in rows of five:\n\nIIII IIII\nIIII I\n\nThe last stroke is fresh.',
+        rounds: 10,
+      },
+    ];
+    const api = createFakeApi();
+    api.listEvents.mockResolvedValue({ events: [], messages: [], next_after: 0, total: 0 });
+    const { user } = renderWithTable(<JournalPanel />, { api, snapshot });
+    await user.click(screen.getByRole('radio', { name: 'Journal' }));
+    const entry = screen.getByText('The last stroke is fresh.').closest('li');
+    expect(Array.from(entry?.querySelectorAll('p') ?? []).map((p) => p.textContent)).toEqual([
+      'Scratched into the wall, in rows of five:',
+      'IIII IIIIIIII I',
+      'The last stroke is fresh.',
+    ]);
+    expect(entry?.querySelectorAll('br')).toHaveLength(1);
   });
 
   it('autosaves the notes and offers a choice when someone saved first', async () => {
