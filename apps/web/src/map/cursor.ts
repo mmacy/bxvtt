@@ -9,7 +9,7 @@ import type { CellTarget, EdgeTarget } from './hit';
 import type { MapParty, MapEdge } from './model';
 import type { MapTool, Measurement } from './overlays';
 import type { Scene } from './scene';
-import { UNKEYED_PLACE_TITLE } from '@/app/places';
+import { levelLabel } from '@bxvtt/shared/text';
 
 /** The tools that show a keyboard cursor while the map has keyboard focus. */
 export type CursorTool = 'pick-cell' | 'pick-edge' | 'pin' | 'ping' | 'ruler';
@@ -100,12 +100,21 @@ export function positionPhrase(x: number, y: number, party: MapParty | null): st
   return `${parts.join(' and ')} of the party`;
 }
 
-/** What a cell is: an area's name, the name for an unkeyed place, or unexplored. */
-function placePhrase(scene: Scene, x: number, y: number): string {
+/** What the cursor's sentence needs beyond the scene. */
+export interface CursorOptions extends DescribeOptions {
+  /**
+   * The label of the level the map shows, such as "The Pan Halls" or "Level 2", which names a floor cell outside
+   * every keyed area as the scene panel's title does (S-11). Without it, the cell reads "Level {n}".
+   */
+  levelLabel?: string;
+}
+
+/** What a cell is: an area's name, the level's label for an unkeyed cell, or unexplored. */
+function placePhrase(scene: Scene, x: number, y: number, unkeyed: string): string {
   const referee = scene.map.layer === 'referee';
   if (!scene.isFloor(x, y)) return referee ? 'Solid rock' : 'Unexplored';
   const area = scene.map.areas[scene.areaAt(x, y)];
-  const name = area ? area.name || 'Unnamed area' : UNKEYED_PLACE_TITLE;
+  const name = area ? area.name || 'Unnamed area' : unkeyed;
   return referee && !scene.isKnown(x, y) ? `${name}, not yet seen by the party` : name;
 }
 
@@ -164,11 +173,13 @@ export function describeCursor(
   cursor: KeyboardCursor,
   tool: CursorTool,
   measurement: Measurement | null = null,
-  options: DescribeOptions = {},
+  options: CursorOptions = {},
 ): string {
   const party = scene.map.party;
-  const contents = cellContents(scene, cursor.x, cursor.y, options);
-  const where = `${placePhrase(scene, cursor.x, cursor.y)}, ${positionPhrase(cursor.x, cursor.y, party)}.${contents ? ` ${contents}` : ''}`;
+  const { levelLabel: label, ...describe } = options;
+  const unkeyed = label ?? levelLabel(null, scene.map.levelNumber);
+  const contents = cellContents(scene, cursor.x, cursor.y, describe);
+  const where = `${placePhrase(scene, cursor.x, cursor.y, unkeyed)}, ${positionPhrase(cursor.x, cursor.y, party)}.${contents ? ` ${contents}` : ''}`;
   switch (tool) {
     case 'pick-cell':
       return `${where} Press Enter to choose this square, or Escape to cancel.`;

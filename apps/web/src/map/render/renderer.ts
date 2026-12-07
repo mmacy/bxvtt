@@ -161,6 +161,11 @@ export interface RendererOptions {
   hoverMarker: boolean;
   /** The level isn't in play yet, as in the stocking step, so the cursor's words call no trap not yet found. */
   beforePlay: boolean;
+  /**
+   * The level's label in the names the map's level chip uses, such as "The Pan Halls", for the keyboard cursor's
+   * words on a square off every room. `null` reads the level by its number.
+   */
+  levelLabel: string | null;
   /** Handles W, A, S, and D (pan), C (centre on the party), and F (follow) on the focused map. */
   letterKeys: boolean;
   /** Hides a stroke the eraser touched until the caller passes a new `strokes` list. */
@@ -203,6 +208,7 @@ const DEFAULT_OPTIONS: RendererOptions = {
   areaNamesInside: null,
   hoverMarker: true,
   beforePlay: false,
+  levelLabel: null,
   letterKeys: false,
   hideErasedStrokes: true,
   zoomLimits: DEFAULT_ZOOM_LIMITS,
@@ -1728,6 +1734,7 @@ export class MapRenderer {
     if (!scene || !cursor || !isCursorTool(tool)) return;
     const text = describeCursor(scene, cursor, tool, this.measureAnchor ? this.measurement : null, {
       beforePlay: this.opts.beforePlay,
+      levelLabel: this.opts.levelLabel ?? undefined,
     });
     const target = tool === 'pick-edge' ? cursorEdge(scene, cursor) : cursorCell(scene, cursor);
     this.callbacks.onCursorChange?.(target, text);

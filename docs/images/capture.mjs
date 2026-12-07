@@ -285,14 +285,13 @@ async function closeAftermath(page) {
   await sleep(600);
 }
 
-/** Opens the scene panel's description and keeps it open. */
+/** Opens the scene panel when it is folded. It stays open until the reader folds it. */
 async function openScene(page) {
-  const scene = page.getByRole('region', { name: 'Current location' });
+  const scene = page.getByRole('region', { name: 'Scene panel' });
   await scene.waitFor();
-  const hide = scene.getByRole('button', { name: 'Collapse description' });
-  if (await hide.isVisible()) await hide.click();
-  await scene.getByRole('button', { name: 'Show description' }).click();
-  await hide.waitFor();
+  const expand = scene.getByRole('button', { name: 'Expand' });
+  if (await expand.isVisible()) await expand.click();
+  await scene.getByRole('button', { name: 'Collapse' }).waitFor();
 }
 
 /**
@@ -560,7 +559,7 @@ async function main() {
 
   // Sam picks up what the goblins dropped, from the scene panel.
   await openScene(samPage);
-  const scene = samPage.getByRole('region', { name: 'Current location' });
+  const scene = samPage.getByRole('region', { name: 'Scene panel' });
   const pickUp = scene.getByRole('button', { name: 'Pick up dropped goods' });
   if ((await pickUp.count()) > 0) {
     await pickUp.click();

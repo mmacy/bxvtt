@@ -43,6 +43,7 @@ Press `?` on any screen to inspect the shortcuts active right now, or press `Ctr
 | `Alt+Arrow keys` | While exploring: turn to face that direction without moving. |
 | `S`, `L`, `T`, `Z` | While exploring: **Search**, **Listen**, **Light**, or **Rest**. |
 | `G`, `U`, `M` | While exploring: **Treasure**, use stairs/transitions, or open **Other**. |
+| `I` | While exploring: open the scene panel and move focus to it. |
 
 ## Encounters and battle
 

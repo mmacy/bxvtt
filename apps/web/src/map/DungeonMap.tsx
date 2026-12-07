@@ -87,6 +87,8 @@ export interface DungeonMapProps {
   hoverMarker?: boolean;
   /** The level isn't in play yet, as in the stocking step, so the keyboard cursor calls no trap not yet found. */
   beforePlay?: boolean;
+  /** The level's label for the keyboard cursor's words off every room, such as "The Pan Halls". */
+  levelLabel?: string | null;
   /** Describes a target for the hover tooltip. Defaults to `describeTarget`. */
   describe?: (target: MapTarget, map: LevelMap) => TargetDescription | null;
   /** Whether the help text calls the map explored, as on the play map. Defaults to true. */
@@ -378,6 +380,7 @@ export function DungeonMap(props: DungeonMapProps) {
     areaNamesInside = null,
     hoverMarker = true,
     beforePlay = false,
+    levelLabel = null,
     hideErasedStrokes = true,
     zoomLimits,
     initialView = 'fit',
@@ -401,6 +404,7 @@ export function DungeonMap(props: DungeonMapProps) {
       areaNamesInside,
       hoverMarker,
       beforePlay,
+      levelLabel,
       hideErasedStrokes,
       initialView,
     });
@@ -420,6 +424,7 @@ export function DungeonMap(props: DungeonMapProps) {
     areaNamesInside,
     hoverMarker,
     beforePlay,
+    levelLabel,
     hideErasedStrokes,
     initialView,
   ]);

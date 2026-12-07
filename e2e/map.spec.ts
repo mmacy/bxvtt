@@ -247,23 +247,35 @@ test.describe('map chrome', () => {
     await ruth.page.screenshot({ path: `${SCREENS_DIR}/map-narrow-minimap-open.png` });
   });
 
-  test('the scene panel folds to its title bar, and its menu offers what is there', async ({ crew }) => {
+  test('the scene panel opens on a first visit, folds on a press on the map, and its menu offers what is there', async ({
+    crew,
+  }) => {
     const { sam, ruth, table } = await dungeonTable(crew, { seed: 1981 });
     const scene = scenePanel(sam.page);
 
-    // A new area opens the card and announces the area as a sentence (D-203).
+    // The party has just entered The Drowned Bell, so the panel shows the server's arrival: the dungeon's text, then
+    // the level's, each under its name.
+    const arrival = scene.getByRole('group', { name: 'Players read' });
+    await expect(arrival.getByRole('heading', { name: "The priory on Corvane's Holm" })).toBeVisible();
+    await expect(arrival).toContainText("Corvane's Holm is a low island of reeds and fallen walls");
+    await expect(arrival.getByRole('heading', { name: 'The Undercroft' })).toBeVisible();
+
+    // A first visit to a room with text opens the panel and announces the room's line and its text (D-203).
     await placeParty(ruth.client, table.id, { dungeon: 'priory', level: 1, x: 12, y: 12, facing: 'north' });
     await expect(scene.getByRole('heading', { name: 'Chapter house' })).toBeVisible();
-    await expect(scene.getByRole('button', { name: 'Collapse description' })).toBeVisible();
-    await expect(scene.getByText('The party enters the chapter house.')).toBeAttached();
+    await expect(scene.getByRole('button', { name: 'Collapse' })).toBeVisible();
+    await expect(scene.locator('[aria-live="polite"]')).toHaveText(
+      /^The party enters the chapter house\. \S/,
+    );
 
     // A press on the map folds it: the user has turned to the map.
     await clickSquare(sam.page, 4, 4);
-    await expect(scene.getByRole('button', { name: 'Show description' })).toBeVisible();
+    await expect(scene.getByRole('button', { name: 'Expand' })).toBeVisible();
 
-    // In a corridor below the chapter house, the folded bar's menu opens the door.
+    // Off every room below the chapter house, the title is the level's name, the panel stays folded, and the folded
+    // bar's menu opens the door.
     await placeParty(ruth.client, table.id, { dungeon: 'priory', level: 1, x: 12, y: 15, facing: 'north' });
-    await expect(scene.getByRole('heading', { name: 'On the way' })).toBeVisible();
+    await expect(scene.getByRole('heading', { name: 'The Undercroft' })).toBeVisible();
     const things = scene.getByRole('button', { name: /^\d+ things? here$/ });
     await expect(things).toBeVisible();
     await sam.page.screenshot({ path: `${SCREENS_DIR}/scene-folded.png` });

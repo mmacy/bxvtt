@@ -176,13 +176,15 @@ test.describe('referee tools', () => {
     const notes = treasure.getByRole('group', { name: 'Referee notes' });
     await expect(notes).toContainText(note);
     await expect(treasure.getByText('Still here', { exact: true })).toBeVisible();
-    // The scene panel is the players' view for everyone, so even the referee's copy has no notes.
-    const ruthScene = ruth.page.getByRole('region', { name: 'Current location', exact: true });
+    // The scene panel is the players' view for everyone, so even the referee's copy has no notes. With the lens on,
+    // it doesn't open by itself, so Ruth opens it.
+    const ruthScene = scenePanel(ruth.page);
+    await openScene(ruth.page);
     await expect(ruthScene.getByText(new RegExp(description))).toBeVisible();
     await expect(ruthScene.getByText(note)).toHaveCount(0);
 
     // Sam stands in the same room and reads the altar's description, but not the notes.
-    const scene = sam.page.getByRole('region', { name: 'Current location' });
+    const scene = sam.page.getByRole('region', { name: 'Scene panel' });
     await expect(scene.getByRole('heading', { name: 'Chapel of Saint Corvane' })).toBeVisible();
     await expect(scene.getByText(new RegExp(description))).toBeVisible();
     await expect(sam.page.getByText(note)).toHaveCount(0);
@@ -555,7 +557,7 @@ test.describe('referee tools', () => {
     );
     // Sam's open page follows the table to the restored game.
     await expect(sam.page.getByText('The party is at 14, 23')).toBeAttached();
-    await expect(sam.page.getByRole('region', { name: 'Current location' })).toContainText('Gatehouse stair');
+    await expect(sam.page.getByRole('region', { name: 'Scene panel' })).toContainText('Gatehouse stair');
   });
 
   test('a seat and the caller change for the player at once', async ({ crew }) => {
@@ -863,7 +865,7 @@ test.describe('room text and notes', () => {
     ).toHaveAttribute('aria-expanded', 'true');
 
     // Sam stands in the chapel and reads its text, but never receives its notes.
-    await expect(sam.page.getByRole('region', { name: 'Current location' })).toContainText('A narrow chapel');
+    await expect(sam.page.getByRole('region', { name: 'Scene panel' })).toContainText('A narrow chapel');
     expect(await sam.page.content()).not.toContain('keeps the chapel key under the third pew');
   });
 });

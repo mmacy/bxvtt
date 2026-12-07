@@ -86,7 +86,7 @@ test.describe('resilience', () => {
     await expect(modeBadge(sam.page, 'Exploring')).toBeVisible();
     await reload(sam.page);
     await expect(modeBadge(sam.page, 'Exploring')).toBeVisible();
-    await expect(sam.page.getByRole('region', { name: 'Current location' })).toContainText('Gatehouse stair');
+    await expect(sam.page.getByRole('region', { name: 'Scene panel' })).toContainText('Gatehouse stair');
 
     // An encounter, then a battle with a declaration saved.
     await placeParty(ruth.client, tableId, { dungeon: 'priory', level: 1, x: 14, y: 21 });
@@ -224,7 +224,7 @@ test.describe('resilience', () => {
     await expect(pat.page.getByRole('tab', { name: 'Referee', exact: true })).toHaveCount(0);
     await expect(pat.page.getByRole('switch', { name: 'Referee lens' })).toHaveCount(0);
     await expect(pat.page.getByText('Referee map')).toHaveCount(0);
-    await expect(pat.page.getByRole('region', { name: 'Current location' })).toContainText('Gatehouse stair');
+    await expect(pat.page.getByRole('region', { name: 'Scene panel' })).toContainText('Gatehouse stair');
     // Nothing referee-only stays on screen from before.
     await expect(pat.page.getByText(/The Drain Folk kobolds are hungry/)).toHaveCount(0);
     await reload(pat.page);

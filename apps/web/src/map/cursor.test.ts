@@ -67,7 +67,7 @@ describe('cursor announcements', () => {
       'Guard post, 12 squares north and 1 square west of the party. Press Enter to choose this square, or Escape to cancel.',
     );
     expect(describeCursor(referee, { x: 26, y: 8, side: 'north' }, 'pick-edge')).toMatch(
-      /^North side: a door, closed, locked, stuck\. On the way, .* Press E for the next side, Enter to choose this edge, or Escape to cancel\.$/,
+      /^North side: a door, closed, locked, stuck\. Level 1, .* Press E for the next side, Enter to choose this edge, or Escape to cancel\.$/,
     );
     expect(describeCursor(referee, { x: 24, y: 17, side: 'west' }, 'pick-edge')).toMatch(
       /^West side: a secret door, undiscovered\./,
@@ -75,6 +75,14 @@ describe('cursor announcements', () => {
     expect(describeCursor(player, { x: 30, y: 2, side: 'north' }, 'pin')).toMatch(
       /^Unexplored, .* Press Enter to place a pin here\.$/,
     );
+  });
+
+  it('names a floor cell outside every keyed area by the level’s label, as the scene panel’s title does', () => {
+    expect(
+      describeCursor(referee, { x: 26, y: 8, side: 'north' }, 'pick-cell', null, {
+        levelLabel: 'The Pan Halls',
+      }),
+    ).toMatch(/^The Pan Halls, .* Press Enter to choose this square, or Escape to cancel\.$/);
   });
 
   it('says the measurement in words while the ruler runs', () => {

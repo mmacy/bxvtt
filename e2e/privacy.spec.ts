@@ -68,7 +68,7 @@ test('a player receives no referee data through a whole game of The Drowned Bell
     const setOut = sam.page.getByRole('dialog', { name: /^Set out for/ });
     await setOut.getByRole('button', { name: 'Set out' }).click();
     await expect(sam.page.getByRole('banner').getByText('Exploring', { exact: true })).toBeVisible();
-    await expect(sam.page.getByRole('region', { name: 'Current location' })).toContainText('Gatehouse stair');
+    await expect(sam.page.getByRole('region', { name: 'Scene panel' })).toContainText('Gatehouse stair');
 
     await ruth.page
       .getByRole('toolbar', { name: 'Map tools' })
@@ -89,7 +89,7 @@ test('a player receives no referee data through a whole game of The Drowned Bell
 
   await test.step('the party searches the chapel and meets the guardroom goblins', async () => {
     await placeParty(ruth.client, tableId, { dungeon: 'priory', level: 1, x: 17, y: 12 });
-    await expect(sam.page.getByRole('region', { name: 'Current location' })).toContainText('Chapel');
+    await expect(sam.page.getByRole('region', { name: 'Scene panel' })).toContainText('Chapel');
     // The referee reads the altar's referee notes in the area key while Sam stands at the altar.
     const now = await openRefereeSection(ruth.page, 'now');
     // Inside a feature the notes are a group named "Referee notes".

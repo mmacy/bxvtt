@@ -570,6 +570,9 @@ test.describe('exploration', () => {
     await expect(partyActions(sam.page).getByRole('button', { name: /^Treasure/ })).toHaveCount(0);
 
     await stepParty(sam.page, 'ArrowLeft', [1, 7]);
+    // Sam's own step inside the room folds his panel, so he opens it again.
+    await expect(scene.getByRole('button', { name: 'Expand' })).toBeVisible();
+    await openScene(sam.page);
     await expect(satchel.getByText('Step closer to reach it.')).toHaveCount(0);
     await expect(satchel.getByRole('button', { name: 'Take', exact: true })).toBeVisible();
     await expect(partyActions(sam.page).getByRole('button', { name: /^Treasure/ })).toBeVisible();
@@ -594,9 +597,9 @@ test.describe('exploration', () => {
       scene.getByRole('list', { name: 'Things here' }).getByText('Trap sprung', { exact: true }),
     ).toHaveCount(0);
     await expect(scene.getByText(/trap in this room/i)).toHaveCount(0);
-    // It stays in the header when the description folds.
-    await scene.getByRole('button', { name: 'Collapse description' }).click();
-    await expect(scene.getByRole('button', { name: 'Show description' })).toBeVisible();
+    // It stays in the header when the panel folds.
+    await scene.getByRole('button', { name: 'Collapse' }).click();
+    await expect(scene.getByRole('button', { name: 'Expand' })).toBeVisible();
     await expect(badge).toBeVisible();
   });
 
