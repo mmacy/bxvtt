@@ -102,6 +102,20 @@ export type {
   PickTarget,
 } from './mapBus';
 export { useTableUi } from './ui';
+export {
+  adventureBookEntry,
+  adventureBookPage,
+  holdAdventureBook,
+  useAdventureBook,
+  useAdventureKeyRequest,
+} from './adventureBook';
+export type {
+  AdventureBookFocus,
+  AdventureBookPlace,
+  AdventureBookState,
+  AdventureKeyRequestState,
+  AdventureKeyTarget,
+} from './adventureBook';
 export type { CompendiumEntry, SheetTab, TableUiState } from './ui';
 export {
   ShortcutLayer,

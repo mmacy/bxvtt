@@ -264,6 +264,16 @@ export interface DrawerProps {
   dimmed?: boolean;
   /** Which element takes focus on open. Defaults to the first focusable element. */
   initialFocus?: InitialFocus;
+  /**
+   * The close button's accessible name and tooltip, such as "Close the adventure module" when "Close" alone would
+   * be unclear beside other controls. Defaults to "Close".
+   */
+  closeLabel?: string;
+  /**
+   * Runs as the drawer closes, before focus returns to the element that opened it. Call `event.preventDefault()`
+   * when the action that closed the drawer moves focus somewhere else itself.
+   */
+  onCloseAutoFocus?: (event: Event) => void;
   className?: string;
 }
 
@@ -283,6 +293,8 @@ export function Drawer({
   flush = false,
   dimmed = true,
   initialFocus,
+  closeLabel = 'Close',
+  onCloseAutoFocus,
   className,
 }: DrawerProps) {
   const focus = useOpenFocus(!trigger, initialFocus);
@@ -295,7 +307,10 @@ export function Drawer({
           className={cx(styles.drawer, styles[`drawer-${side}`], className)}
           style={width ? { width } : undefined}
           onOpenAutoFocus={focus.onOpenAutoFocus}
-          onCloseAutoFocus={focus.onCloseAutoFocus}
+          onCloseAutoFocus={(event) => {
+            onCloseAutoFocus?.(event);
+            if (!event.defaultPrevented) focus.onCloseAutoFocus(event);
+          }}
           {...(description ? {} : { 'aria-describedby': undefined })}
         >
           <header className={cx(styles.header, styles.drawerHeader, hideTitle && styles.headerHidden)}>
@@ -307,8 +322,8 @@ export function Drawer({
                 </DialogPrimitive.Description>
               )}
             </div>
-            <Tooltip content="Close" describe={false}>
-              <DialogPrimitive.Close className={styles.close} aria-label="Close">
+            <Tooltip content={closeLabel} describe={false}>
+              <DialogPrimitive.Close className={styles.close} aria-label={closeLabel}>
                 <Icon name="close" size={18} />
               </DialogPrimitive.Close>
             </Tooltip>

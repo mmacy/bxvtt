@@ -37,7 +37,7 @@ One person can serve as both referee and the entire party. Create a table, roll 
 
 ## Tour the referee panel
 
-With the **Referee lens** on, select **Referee** (`Alt+4`) in the dock. A persistent status strip at the top shows the party's current location, mode, game clock, active encounter summary, a button to center the map on the party, and a **Show IDs** toggle that reveals internal entity IDs and `(x, y)` cell coordinates across every tab.
+With the **Referee lens** on, select **Referee** (`Alt+4`) in the dock. A persistent status strip at the top shows the party's current location, mode, game clock, active encounter summary, a button that opens the adventure module (see [Read the adventure module](#read-the-adventure-module)), a button to center the map on the party, and a **Show IDs** toggle that reveals internal entity IDs and `(x, y)` cell coordinates across every tab.
 
 ![The referee panel open to Quick actions beside the full referee dungeon map](../images/referee.webp)
 
@@ -51,6 +51,34 @@ With the **Referee lens** on, select **Referee** (`Alt+4`) in the dock. A persis
 | **Log** | **Referee log** | Inspect the referee events in the game's event log, filtered to **Referee only** or **All events**, by event category (**All categories** by default), or by search text. A flag line lists what sets and checks the flag under the line, naming at most three parts and counting the rest. |
 | **Notes** | **Private notes** | Write up to 50,000 characters of referee-only notes that save automatically 1.2 seconds after you stop typing (or immediately on `Ctrl+Enter` / `Cmd+Enter`) and persist with the table across games. |
 | **All** | **Every referee command** | Search and submit schema-driven forms for every `bxapi` referee command, sorted with currently legal commands first. |
+
+## Read the adventure module
+
+The adventure module is your copy of the adventure's text, laid out as a book. With the **Referee lens** on, open it in any of these ways:
+
+- Select the book button in the referee panel's status strip, before the button that centers the map on the party. The button stays pressed while the module is open, and selecting it again closes the module.
+- Press `Shift+M` to open or close it.
+- Open the command palette (`Ctrl+K`) and run **Open the adventure module**. The palette also lists each of the author's sections, each NPC and faction, each dungeon, and each level under **Adventure module**, and running one opens the module at that page.
+
+An adventure with no text for the referee, such as a rolled dungeon, has no module, so none of these appear. Players never receive the module or the adventure's text.
+
+The module's pages follow the adventure's order:
+
+1. **Overview:** The adventure's name, its recommended party, the text the players read, and its **Hooks**.
+2. Each of the author's sections, under its title, or under its kind, such as **Background** or **Getting there**, when it has no title.
+3. **NPCs and factions:** Each entry with an **NPC** or **Faction** badge and its notes.
+4. The town, with its text, its **Referee notes**, and its **Services**.
+5. Each dungeon, and under it each level. A level's page shows its text, its **Referee notes**, its wandering monster table, its **Narration notes** (closed until you open them), and its **Rooms**, each under its key number. The links under **Rooms** jump to each room on the page. During play, each room also has **Show in adventure key**, which closes the module, opens the room in the referee panel's **Key** tab, and moves focus to the room.
+
+A page with no text is left out of the module, but each dungeon keeps its page so that its levels have a place in the contents. The contents list every page, with the levels under their dungeon and each level's number of rooms after its name, and the names of the NPCs and factions under **NPCs and factions** while that page is open. The contents sit beside the page when the module is at least 656 pixels wide, and on a narrower module they open from the **Contents** button. Each page ends with links to the previous and next page.
+
+**Back** (`Alt+Left`) and **Forward** (`Alt+Right`) move through the pages you opened since you opened the module. During play the module remembers the page you were reading and how far down it, for each table in this browser, so it opens there again, even after a reload. A game of another adventure opens at the overview.
+
+### Find in the adventure module
+
+Type in **Find in this adventure** to list the pages, rooms, NPCs, and factions where every word you type matches, ignoring capitals and accents. A room also matches by its ID. The list shows pages and entries whose name matches first, then NPCs and factions, then the rest in the order of the contents, and shows a count of all of them above the first 50. Use the arrow keys to move through the list, and press `Enter` to open the one you chose. The module opens at that entry, with every match on the page marked and a count such as "2 of 5 on this page". Select **Previous match** or **Next match** beside the count, or press `Enter` or `Shift+Enter` in the find field, to move between the matches. Typing again shows the list again. Press `Esc` or select **Clear** to clear the find and return to the find field, and press `Esc` again to close the module. The find also covers the town's services and the rows of a level's own wandering monster table.
+
+The module opens as a drawer at every window width. In a window 1440 pixels wide, with the dock at its default width, the drawer is 900 pixels wide and covers the dock and about half of the map. Selecting outside the drawer closes it.
 
 ## Read what the players read and what only you read
 

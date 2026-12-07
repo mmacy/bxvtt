@@ -50,6 +50,12 @@ When a file is valid, the banner names the adventure and shows its recommended p
 
 When the game service refuses an adventure you start a game from, a banner titled **The game service can't load this file** says who fixes it: the adventure's author for an uploaded adventure, and the server host for an adventure that came with the server. Open **Full message** in the banner to read the game service's own message, which names the field at fault. See [Included and custom adventures](../adventures/included-adventures.md).
 
+### Read the adventure module before play
+
+An adventure card with text for the referee shows a book button. Select it, or focus it and press `Enter`, to open the adventure module. Its accessible name is "Read" and the adventure's name, such as "Read The Drowned Bell". The adventure module is the referee's copy of the adventure's text: the overview with its hooks, the author's sections, the NPCs and factions, the town, and each dungeon and level with its rooms. It opens at the overview every time you open it in the lobby. A rolled dungeon has no adventure module, so its card keeps the button that reads its stocking.
+
+The module opens as a drawer over the lobby at every window width. Press `Esc`, select **Close the adventure module** (the X in its corner), or select outside it to close it. To read and find in the module, see [Read the adventure module](running-the-game.md#read-the-adventure-module).
+
 ### Check a file for unknown fields
 
 An uploaded file can have fields that the game doesn't know, such as a misspelled field name or a field from a newer editor. The game ignores them, so the adventure plays without whatever they were meant to do. When the file you check has any, the banner shows a badge that counts them, such as **2 unknown fields**, and an **Unknown fields** section. Expand the section to read where each one sits in the file. A long list ends with "and" followed by the number left. The banner still lets you select **Upload**, so you decide whether to fix the file first. To check a file from the command line, see [Author and validate adventures](../adventures/authoring-and-checking.md#validate-and-play-test-with-checkmjs).

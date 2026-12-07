@@ -1,6 +1,6 @@
 import { formatGameClock, sessionModeLabel } from '@bxvtt/shared/text';
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { useAction, usePreferences, useMapBus, useTableUi } from '@/app';
+import { useAction, useAdventureKeyRequest, usePreferences, useMapBus, useTableUi } from '@/app';
 import { useShownClock } from '@/features/table/clock';
 import {
   Badge,
@@ -29,6 +29,7 @@ import { RefereeLog } from './sections/RefereeLog';
 import { RefereeNotes } from './sections/RefereeNotes';
 import { StoryState } from './sections/StoryState';
 import { useRefereeData, type RefereeData } from './useReferee';
+import { StripTools } from './book/StripButton';
 
 /** The sections of the referee panel. */
 export type RefereeSection = 'now' | 'actions' | 'story' | 'key' | 'tables' | 'commands' | 'log' | 'notes';
@@ -147,18 +148,20 @@ function StatusStrip({ data }: { data: RefereeData }) {
             )}
           </span>
         </div>
-        {place?.kind === 'dungeon' && (
-          <IconButton
-            icon="target"
-            label="Center map on party"
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              requestFocus({ kind: 'party' });
-              closeDock();
-            }}
-          />
-        )}
+        <StripTools data={data}>
+          {place?.kind === 'dungeon' && (
+            <IconButton
+              icon="target"
+              label="Center map on party"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                requestFocus({ kind: 'party' });
+                closeDock();
+              }}
+            />
+          )}
+        </StripTools>
       </div>
       <div className={styles.stripMeta}>
         <Badge tone={state.battle ? 'danger' : encounter ? 'warning' : 'neutral'}>
@@ -281,7 +284,15 @@ function SectionActions({ onOpen }: { onOpen: (section: RefereeSection) => void 
  */
 export function RefereePanel() {
   const data = useRefereeData();
-  const [section, setSection] = useState<RefereeSection>('now');
+  // A request to show a room in the adventure key, such as from the adventure module, turns to the Key. A request
+  // made while the panel was hidden is still pending when it mounts, so the panel opens on the Key.
+  const keyRequest = useAdventureKeyRequest((s) => s.request);
+  const [section, setSection] = useState<RefereeSection>(keyRequest === null ? 'now' : 'key');
+  const [seenKeyRequest, setSeenKeyRequest] = useState(keyRequest);
+  if (keyRequest !== seenKeyRequest) {
+    setSeenKeyRequest(keyRequest);
+    if (keyRequest !== null) setSection('key');
+  }
   const rootRef = useRef<HTMLDivElement>(null);
   const width = useWidth(rootRef);
   const showLabels = width >= LABELS_FROM_PX;

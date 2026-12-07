@@ -7,8 +7,9 @@ import type {
 } from '@bxvtt/shared/protocol';
 import { LIMITS } from '@bxvtt/shared/protocol';
 import { refereeTextLine } from '@bxvtt/shared/text';
-import { useRef, useState, type ChangeEvent } from 'react';
-import { describeProblem, getApi, useApiAction } from '@/app';
+import { Suspense, useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { describeProblem, getApi, useAdventureBook, useApiAction } from '@/app';
+import { ADVENTURE_MODULE_ICON, LobbyAdventureBook, listingHasBook } from '@/features/referee/book';
 import {
   Accordion,
   Badge,
@@ -165,8 +166,15 @@ export function AdventurePicker({
 }: AdventurePickerProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const rollEntry = useRef<HTMLButtonElement>(null);
+  const cardIds = useId();
   const [upload, setUpload] = useState<UploadState>({ kind: 'idle' });
   const [toDelete, setToDelete] = useState<AdventureListing | null>(null);
+  const openBook = useAdventureBook((s) => s.openInLobby);
+  const bookOpen = useAdventureBook((s) => s.open && s.screen === 'lobby');
+  const adventureNames = useMemo(
+    () => new Map((adventures ?? []).map((adventure) => [adventure.id, adventure.info.name])),
+    [adventures],
+  );
   const [rollOpen, setRollOpen] = useState(false);
   const [toRead, setToRead] = useState<AdventureListing | null>(null);
   const [reading, setReading] = useState<RolledDungeon | null>(null);
@@ -337,30 +345,52 @@ export function AdventurePicker({
       )}
       {adventures !== null && adventures.length > 0 && (
         <div className={styles.adventureList} role="radiogroup" aria-label="Adventure">
-          {adventures.map((adventure) => {
+          {adventures.map((adventure, index) => {
             const selected = adventure.id === selectedId;
             const recommendation = partyRecommendation(adventure.info);
+            // The radio is named by the adventure's name and its badges, and described by the rest of the card.
+            const cardId = `${cardIds}-${index}`;
+            const hooksShown = selected && adventure.info.hooks.length > 0;
+            const describedBy = [
+              recommendation ? `${cardId}-party` : null,
+              adventure.info.description ? `${cardId}-description` : null,
+              hooksShown ? `${cardId}-hooks` : null,
+            ].filter((id) => id !== null);
+            const hasBook = listingHasBook(adventure);
+            const actions =
+              (hasBook ? 1 : 0) +
+              (adventure.source === 'rolled' ? 1 : 0) +
+              (adventure.source === 'uploaded' || adventure.source === 'rolled' ? 1 : 0);
             return (
               <div
                 key={adventure.id}
                 className={cx(
                   styles.adventure,
                   selected && styles.adventureSelected,
-                  adventure.source === 'rolled' && styles.adventureTwoActions,
+                  actions > 1 && styles.adventureTwoActions,
                 )}
               >
                 <button
                   type="button"
                   role="radio"
                   aria-checked={selected}
+                  aria-labelledby={[
+                    `${cardId}-name`,
+                    `${cardId}-source`,
+                    ...(adventure.unread === true ? [`${cardId}-unread`] : []),
+                  ].join(' ')}
+                  aria-describedby={describedBy.length > 0 ? describedBy.join(' ') : undefined}
                   className={styles.adventureButton}
                   onClick={() => onSelect(adventure.id)}
                 >
                   <span className={styles.radioDot} aria-hidden="true" />
                   <span className={styles.adventureBody}>
                     <span className={styles.adventureHead}>
-                      <span className={styles.adventureName}>{adventure.info.name}</span>
+                      <span id={`${cardId}-name`} className={styles.adventureName}>
+                        {adventure.info.name}
+                      </span>
                       <Badge
+                        id={`${cardId}-source`}
                         tone={
                           adventure.source === 'uploaded' || adventure.source === 'rolled'
                             ? 'info'
@@ -369,9 +399,17 @@ export function AdventurePicker({
                       >
                         {SOURCE_LABEL[adventure.source]}
                       </Badge>
-                      {adventure.unread === true && <Badge tone="referee">Unread</Badge>}
+                      {adventure.unread === true && (
+                        <Badge id={`${cardId}-unread`} tone="referee">
+                          Unread
+                        </Badge>
+                      )}
                     </span>
-                    {recommendation && <span className={styles.adventureMeta}>{recommendation}</span>}
+                    {recommendation && (
+                      <span id={`${cardId}-party`} className={styles.adventureMeta}>
+                        {recommendation}
+                      </span>
+                    )}
                     {adventure.source === 'rolled' &&
                       adventure.setting_name !== null &&
                       adventure.setting_name !== undefined &&
@@ -379,12 +417,15 @@ export function AdventurePicker({
                         <span className={styles.adventureDescription}>{adventure.setting_name}</span>
                       )}
                     {adventure.info.description && (
-                      <span className={cx(styles.adventureDescription, !selected && styles.clamp)}>
+                      <span
+                        id={`${cardId}-description`}
+                        className={cx(styles.adventureDescription, !selected && styles.clamp)}
+                      >
                         {adventure.info.description}
                       </span>
                     )}
-                    {selected && adventure.info.hooks.length > 0 && (
-                      <span className={styles.hooks}>
+                    {hooksShown && (
+                      <span id={`${cardId}-hooks`} className={styles.hooks}>
                         <span className={styles.hooksTitle}>Hooks</span>
                         <span className={styles.hookList}>
                           {adventure.info.hooks.map((hook) => (
@@ -397,8 +438,18 @@ export function AdventurePicker({
                     )}
                   </span>
                 </button>
-                {(adventure.source === 'uploaded' || adventure.source === 'rolled') && (
+                {actions > 0 && (
                   <span className={styles.adventureDelete}>
+                    {hasBook && (
+                      <IconButton
+                        icon={ADVENTURE_MODULE_ICON}
+                        label={`Read ${adventure.info.name}`}
+                        tooltip="Adventure module"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openBook(adventure.id)}
+                      />
+                    )}
                     {adventure.source === 'rolled' && (
                       <IconButton
                         icon="book"
@@ -408,13 +459,15 @@ export function AdventurePicker({
                         onClick={() => void openStocking(adventure)}
                       />
                     )}
-                    <IconButton
-                      icon="trash"
-                      label={`Delete ${adventure.info.name}`}
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setToDelete(adventure)}
-                    />
+                    {(adventure.source === 'uploaded' || adventure.source === 'rolled') && (
+                      <IconButton
+                        icon="trash"
+                        label={`Delete ${adventure.info.name}`}
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setToDelete(adventure)}
+                      />
+                    )}
                   </span>
                 )}
               </div>
@@ -538,6 +591,11 @@ export function AdventurePicker({
         confirmLabel="Read the stocking"
         onConfirm={confirmRead}
       />
+      {bookOpen && (
+        <Suspense fallback={null}>
+          <LobbyAdventureBook tableId={tableId} names={adventureNames} />
+        </Suspense>
+      )}
       <RollDungeonDialog
         tableId={tableId}
         open={rollOpen}

@@ -24,6 +24,17 @@
   font-weight: var(--weight-semibold);
 }
 
+.heading {
+  font-family: var(--font-ui);
+  font-variation-settings: normal;
+  line-height: var(--leading-snug);
+}
+
+.pageHeading {
+  font-size: inherit;
+  letter-spacing: inherit;
+}
+
 .meter {
   display: flex;
   flex-wrap: wrap;

@@ -101,7 +101,7 @@ Each dungeon level starts as an ASCII grid where each character represents one 1
 Players read dungeon, level, and room names in the middle of the feed's sentences, so write each one to read correctly there:
 
 - **Level names:** A level's `name` is the level's own name, such as `"The Catacombs"` or `"Hollowdeep"`. Players see it in the feed, the map's level selector, and the journal's opening once the party has reached the level. In a feed sentence the name prints as you wrote it, with only a leading `The` lowered: "The party descends to the Catacombs in the Old Saltworks." bxvtt adds no article to a level's name, so write `"The "` in front of a name that takes one. Don't end a name with a full stop or a question mark, because the name prints inside a sentence. A level with no name reads as **Level 2** on the map, and in the journal when it has a description. The journal leaves out an unnamed level with no description. In the feed, a level with no name reads as "level 2": "The party descends to level 2 of the Old Saltworks." Write the name so that "{level} in {dungeon}" is true, because the feed always reads that way, and the level selector does too when the party has entered two or more dungeons, as in **The Catacombs in the Old Saltworks**. A level named the same as its dungeon is named once: "The party enters the Old Saltworks."
-- **Leave the number out of a level's name:** The level's `number` already states it, so `"Level 2: The Crypts"` states the number twice. `check.mjs` warns about a level whose name starts with `Level` and a number, such as `Level 2`, `Level IV`, or `Level two`.
+- **Leave the number out of a level's name:** The level's `number` already states it, so `"Level 2: The Crypts"` states the number twice. bxvtt adds the number where a reader needs it, such as in the adventure module's heading over a level's page. `check.mjs` warns about a level whose name starts with `Level` and a number, such as `Level 2`, `Level IV`, or `Level two`.
 - **Dungeon names:** Write `"The "` in front of a dungeon name that takes an article, such as `"The Isle of Gulls"`. bxvtt still adds `the` in front of some dungeon names without one ([#176](https://github.com/mmacy/bxvtt/issues/176)), so read a feed line that names a new dungeon before you publish the adventure. A one-word name such as `"Blackmoor"` reads as "the blackmoor", so write it with `"The "` or name the dungeon in two words.
 - **Room names:** Write a room's `name` in sentence case without `"The "`, because bxvtt adds `the` in the middle of a sentence: `"Gallery mouth"` reads "The party enters the gallery mouth."
 
@@ -172,7 +172,7 @@ export const document = envelope({
 });
 ```
 
-The server sends all of this text to referees alone, in the adventure document. The referee's panel shows the `referee_notes` of an area, a feature, a level, and the town. It shows a level's `guidance` under **Narration notes** only when the level has no `referee_notes`. bxvtt doesn't show a dungeon's `referee_notes`, `referee_sections`, or `roster` yet. `check.mjs` counts the text for the referee in each document it checks. The two sample adventures use every field.
+The server sends all of this text to referees alone, in the adventure document. The referee's panel shows the `referee_notes` of an area, a feature, a level, and the town. It shows a level's `guidance` under **Narration notes** only when the level has no `referee_notes`. The adventure module shows every field, a dungeon's `referee_notes`, `referee_sections`, and `roster` included, and a referee can read it in the lobby before a game starts. `check.mjs` counts the text for the referee in each document it checks. The two sample adventures use every field.
 
 ## Write text for the players
 
@@ -314,11 +314,11 @@ Each part of an adventure document has a reader: the players, only the referee, 
 | `dungeons[].description` | Players | The scene panel on the party's first arrival at the dungeon, and the journal's opening, once the party has entered the dungeon. |
 | Level `name` | Players | The feed's lines for entering the dungeon and changing level, the detail of a room's feed line, the map's level selector, the scene panel's title outside every room, and the journal's opening, once the party has reached the level. On the party's first arrival in a room or together with the dungeon's description, it also heads the level's description in the scene panel. A level with no name reads as **Level** and its number. |
 | Level `description` | Players | The scene panel on the party's first arrival at the level, and the journal's opening, once the party has reached the level. |
-| `referee_sections`, `roster` | Referee only | In the adventure document, which the server sends to referees alone. |
-| `referee_notes` on the town | Referee only | The Now tab while the party is in town. |
-| `referee_notes` on a level | Referee only | The level's block on the Now tab while the party is on the level, and on the Key tab. |
-| `referee_notes` on a dungeon | Referee only | In the adventure document, which the server sends to referees alone. |
-| Level `guidance` | Referee only | The level's block on the Now and Key tabs, under **Narration notes**, only when the level has no `referee_notes`. |
+| `referee_sections`, `roster` | Referee only | In the adventure module, from the adventure document, which the server sends to referees alone. |
+| `referee_notes` on the town | Referee only | The Now tab while the party is in town, and the adventure module. |
+| `referee_notes` on a level | Referee only | The level's block on the Now tab while the party is on the level, on the Key tab, and in the adventure module. |
+| `referee_notes` on a dungeon | Referee only | In the adventure module, from the adventure document, which the server sends to referees alone. |
+| Level `guidance` | Referee only | The level's block on the Now and Key tabs, under **Narration notes**, only when the level has no `referee_notes`, and the adventure module. |
 | Level `light` | Players | Each explored level's `light` is in a player's view. On an `open_sky` level, the feed also says when dawn or dusk changes the light. |
 | Wandering table `label` | Referee only | The Now and Key tabs show it with the table, and the level's chip on the referee map shows it beside the level's name. Both leave it out when it repeats the level's name or the dungeon's name. Players learn only that monsters arrive. |
 | Wandering table `dice`, and each row's `name`, `roll`, and `roll_max` | Referee only | The Now and Key tabs' wandering monster table. |
