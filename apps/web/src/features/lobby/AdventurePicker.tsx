@@ -170,7 +170,9 @@ export function AdventurePicker({
   const [upload, setUpload] = useState<UploadState>({ kind: 'idle' });
   const [toDelete, setToDelete] = useState<AdventureListing | null>(null);
   const openBook = useAdventureBook((s) => s.openInLobby);
+  const closeBook = useAdventureBook((s) => s.close);
   const bookOpen = useAdventureBook((s) => s.open && s.screen === 'lobby');
+  const bookAdventure = useAdventureBook((s) => s.adventureId);
   const adventureNames = useMemo(
     () => new Map((adventures ?? []).map((adventure) => [adventure.id, adventure.info.name])),
     [adventures],
@@ -447,7 +449,10 @@ export function AdventurePicker({
                         tooltip="Adventure module"
                         variant="ghost"
                         size="sm"
-                        onClick={() => openBook(adventure.id)}
+                        pressed={bookOpen && bookAdventure === adventure.id}
+                        onClick={() =>
+                          bookOpen && bookAdventure === adventure.id ? closeBook() : openBook(adventure.id)
+                        }
                       />
                     )}
                     {adventure.source === 'rolled' && (

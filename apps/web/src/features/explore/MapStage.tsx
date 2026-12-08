@@ -58,7 +58,7 @@ import {
   type Rect,
   type ViewInset,
 } from '@/map';
-import { Button, Icon, IconButton, cx, type MenuEntry } from '@/ui';
+import { Button, Icon, IconButton, StageLiveRegion, cx, type MenuEntry } from '@/ui';
 import { lightEntries } from './actions';
 import { useShownClock } from '../table/clock';
 import { Darkness } from './Darkness';
@@ -852,9 +852,7 @@ export function MapStage() {
         {message?.text ?? ''}
       </div>
       {/* And what other people do on the map: pings, pins, and drawings. */}
-      <div className={styles.srOnly} aria-live="polite">
-        {announcement}
-      </div>
+      <StageLiveRegion className={styles.srOnly}>{announcement}</StageLiveRegion>
 
       <div ref={barRef} className={styles.mapBar} inert={covered.bar}>
         {/* On a compact stage the bar sits at the bottom left, so the toolbar comes last and what it stacks above it

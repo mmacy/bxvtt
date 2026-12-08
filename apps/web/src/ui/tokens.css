@@ -158,6 +158,17 @@
   --dock-min: 300px;
   --dock-default: 380px;
   --dock-max: 640px;
+  /* The adventure module's pane: its narrowest and its default width, and the pane width from which the contents
+     sit in a column beside the page. */
+  --book-min: 360px;
+  --book-default: 520px;
+  --book-contents-min: 656px;
+  --book-contents-width: 200px;
+  /* The narrowest stage the compact map controls are drawn for. A pane that would leave less covers the map. */
+  --stage-min: 338px;
+  /* The narrowest the lobby's content gets beside the pane. A pane that would leave less covers the lobby. */
+  --lobby-min: 390px;
+  --page-header-height: 56px;
   /* The scene panel's width on a stage wide enough for it. */
   --scene-width: 380px;
   --measure-prose: 68ch;

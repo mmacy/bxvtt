@@ -92,6 +92,7 @@ import { RunTriggerButton, carrierOf } from './FollowUps';
 import { RichText } from './RichText';
 import { PlayerBeats, RefereeText } from './StoryText';
 import styles from './sections.module.css';
+import { useShowMap } from '../book/pane';
 
 type QuestStates = NonNullable<RefereeData['state']>['quests'];
 type Kind = StoryTarget['kind'];
@@ -824,6 +825,7 @@ function GateBody({
   const { run, busy, outcome, clear } = useRefereeCommand();
   const requestFocus = useMapBus((s) => s.requestFocus);
   const closeDock = useCloseDock();
+  const showMap = useShowMap();
   const condition = gate.requires.condition;
   const narrative = gate.requires.narrative;
   const flag = condition.condition_type === 'flag_equals' ? condition : null;
@@ -849,6 +851,7 @@ function GateBody({
           variant="ghost"
           icon="target"
           onClick={() => {
+            showMap();
             requestFocus({
               kind: 'cell',
               dungeon_id: gate.dungeonId,

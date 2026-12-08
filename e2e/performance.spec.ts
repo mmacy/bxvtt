@@ -380,7 +380,8 @@ test.describe('performance', () => {
     const listing = await ruth.client.uploadAdventure(table.id, document);
     const { page } = ruth;
     await openTable(page, path);
-    const module = page.getByRole('dialog', { name: 'Adventure module' });
+    // At the suite's 1440 px window the module is a pane.
+    const module = page.getByRole('complementary', { name: 'Adventure module' });
     const title = module.locator('[data-page-title]');
 
     await watchLongTasks(page);
@@ -389,6 +390,8 @@ test.describe('performance', () => {
     await expect(title).toHaveText(listing.info.name, { timeout: 30_000 });
     const openMs = Date.now() - opened;
 
+    // The pane at its default width keeps the contents behind a button.
+    await module.getByRole('button', { name: 'Contents' }).click();
     const turned = Date.now();
     await module
       .getByRole('navigation', { name: 'Contents' })

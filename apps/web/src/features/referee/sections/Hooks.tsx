@@ -36,15 +36,46 @@ export function Hooks({ hooks, inJournal }: { hooks: readonly string[]; inJourna
 function HookItem({ text, index, inJournal }: { text: string; index: number; inJournal: boolean }) {
   const textId = useId();
   const item = useRef<HTMLLIElement>(null);
-  const [open, setOpen] = useState(false);
-  // Each opening starts a fresh form, filled with the hook as the adventure writes it.
-  const [opening, setOpening] = useState(0);
   return (
     // Focus lands on the item when the hook's button leaves for the badge, so the item takes focus from script only.
     <li ref={item} tabIndex={-1} className={styles.hook}>
       <div id={textId}>
         <Prose text={text} variant="dock" voice="notes" />
       </div>
+      <HookActions text={text} index={index} inJournal={inJournal} textId={textId} returnFocus={item} />
+    </li>
+  );
+}
+
+/**
+ * One hook's "Add to journal" button, or its "In journal" badge once the hook is there, with the dialog that the
+ * button opens. The adventure module's overview uses it too, beside the hook's text.
+ *
+ * @param text - The hook as the adventure writes it, which fills the entry.
+ * @param index - The hook's position in the adventure's `hooks`, including hooks with no text, which names the hook
+ * in the journal command's source.
+ * @param inJournal - Whether the hook is in the journal, from the referee state.
+ * @param textId - The id of the element that holds the hook's text, which describes the button.
+ * @param returnFocus - The element that takes focus when the dialog closes and when the button leaves for the badge.
+ */
+export function HookActions({
+  text,
+  index,
+  inJournal,
+  textId,
+  returnFocus,
+}: {
+  text: string;
+  index: number;
+  inJournal: boolean;
+  textId: string;
+  returnFocus: RefObject<HTMLElement | null>;
+}) {
+  const [open, setOpen] = useState(false);
+  // Each opening starts a fresh form, filled with the hook as the adventure writes it.
+  const [opening, setOpening] = useState(0);
+  return (
+    <>
       <div className={styles.hookActions}>
         {inJournal ? (
           <Badge tone="success">In journal</Badge>
@@ -69,9 +100,9 @@ function HookItem({ text, index, inJournal }: { text: string; index: number; inJ
         onOpenChange={setOpen}
         hook={text}
         index={index}
-        returnFocus={item}
+        returnFocus={returnFocus}
       />
-    </li>
+    </>
   );
 }
 

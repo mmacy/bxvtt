@@ -10,3 +10,5 @@ export const PlayAdventureBook = lazyPart(() => import('./PlayBook').then((modul
 export const LobbyAdventureBook = lazyPart(() => import('./LobbyBook').then((module) => module.default));
 export { adventureHasBook, listingHasBook } from './offered';
 export { ADVENTURE_MODULE_ICON } from './icon';
+export { BookSlot } from './host';
+export { usePlayPane, useShowMap, type PlayPane } from './pane';

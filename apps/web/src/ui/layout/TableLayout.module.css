@@ -72,6 +72,37 @@
   grid-area: split;
 }
 
+/* The adventure module's pane, and the bar between it and the stage. */
+.book {
+  grid-area: book;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-surface-1);
+}
+
+.bookSplitter {
+  grid-area: bsplit;
+}
+
+/*
+ * While the pane covers the stage, its splitter sits against the dock's. The pane's line is the stronger one so they
+ * read as two lines, and each bar's hit area reaches only into its own pane, so neither takes the other's clicks.
+ */
+.table .bookSplitter.bookTouching:not(:hover):not(:focus-visible):not([data-dragging]) {
+  background: var(--color-border-strong);
+}
+
+.table .bookSplitter.bookTouching::before {
+  inset: 0 0 0 calc(-1 * var(--space-1));
+}
+
+.table .splitter.dockTouching::before {
+  inset: 0 calc(-1 * var(--space-1)) 0 0;
+}
+
 .dock {
   grid-area: dock;
   display: flex;

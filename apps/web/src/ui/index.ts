@@ -145,6 +145,7 @@ export {
   ActionBarMenu,
   Dock,
   useCloseDock,
+  StageLiveRegion,
 } from './layout/TableLayout';
 export type {
   TableLayoutProps,

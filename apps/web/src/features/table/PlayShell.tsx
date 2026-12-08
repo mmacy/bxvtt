@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 're
 import {
   getApi,
   useAction,
+  useAdventureBook,
   useApiAction,
   ShownModeProvider,
   useFeed,
@@ -23,7 +24,7 @@ import { usePhoneBattleView } from '@/features/combat';
 import { FeedPanel } from '@/features/feed';
 import { JournalPanel } from '@/features/journal';
 import { SavesDialog } from '@/features/referee';
-import { PlayAdventureBook } from '@/features/referee/book';
+import { BookSlot, PlayAdventureBook, usePlayPane } from '@/features/referee/book';
 import { CharacterSheet, PartyPanel } from '@/features/sheet';
 import { LoadingScreen } from './LoadingScreen';
 import { MapToolRail } from './MapToolRail';
@@ -226,8 +227,12 @@ export function PlayShell() {
   const lens = useRefereeLens();
   const dockWidth = usePreferences((s) => s.dockWidth);
   const dockCollapsed = usePreferences((s) => s.dockCollapsed);
+  const bookWidth = usePreferences((s) => s.bookWidth);
+  const bookCovered = usePreferences((s) => s.bookCovered);
   const storedTab = usePreferences((s) => s.dockTab);
   const setPreference = usePreferences((s) => s.set);
+  const pane = usePlayPane();
+  const closeBook = useAdventureBook((s) => s.close);
   const tab: DockTabId = storedTab === 'referee' && !lens ? 'party' : storedTab;
   const unread = useUnreadFeed(tab === 'feed' && !dockCollapsed);
   const ended = mode === 'game_over' || mode === 'victory';
@@ -283,6 +288,13 @@ export function PlayShell() {
         onDockWidthChange={(width) => setPreference('dockWidth', width)}
         dockCollapsed={dockCollapsed}
         onDockCollapsedChange={(collapsed) => setPreference('dockCollapsed', collapsed)}
+        // The adventure module is a pane beside the map where the window has room, and a drawer elsewhere.
+        book={lens && pane.form === 'pane' ? <BookSlot /> : undefined}
+        bookWidth={bookWidth}
+        onBookWidthChange={(width) => setPreference('bookWidth', width)}
+        bookCovered={bookCovered}
+        onBookCoveredChange={(covered) => setPreference('bookCovered', covered)}
+        onBookClose={closeBook}
       />
       {(['party', 'feed', 'journal', ...(lens ? ['referee'] : [])] as DockTabId[]).map((id) => (
         <DockTabShortcut key={id} tab={id} onSelect={selectTab} />
