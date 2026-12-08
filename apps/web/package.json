@@ -1,7 +1,7 @@
 {
   "name": "@bxvtt/web",
   "private": true,
-  "version": "0.11.0",
+  "version": "0.12.0",
   "license": "SEE LICENSE IN LICENSE AND LICENSE-OGL.md",
   "type": "module",
   "sideEffects": [
