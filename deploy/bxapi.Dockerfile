@@ -13,7 +13,7 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never \
     UV_PROJECT_ENVIRONMENT=/opt/bxapi
 WORKDIR /src
-RUN test -n "$BXAPI_REF" || { echo "Pass --build-arg BXAPI_REF, such as v0.11.0." >&2; exit 1; }
+RUN test -n "$BXAPI_REF" || { echo "Pass --build-arg BXAPI_REF, such as v0.13.0." >&2; exit 1; }
 RUN python -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], '/tmp/bxapi.tar.gz')" \
       "https://github.com/mmacy/bxapi/archive/refs/tags/${BXAPI_REF}.tar.gz" \
  && tar -xzf /tmp/bxapi.tar.gz --strip-components=1 -C /src \
