@@ -638,6 +638,38 @@ test.describe('exploration', () => {
     expectNoRawText(lines, "Sam's feed after the pick-up");
   });
 
+  test('a scene panel the player expanded stays open through a press on the map, a step, and a new room', async ({
+    crew,
+  }) => {
+    const setup = await dungeonTable(crew, { seed: 1981 });
+    const { sam } = setup;
+    const scene = scenePanel(sam.page);
+    await expectPartyAt(sam.page, 14, 23);
+
+    // Sam folds the panel and expands it again, so it is his to close.
+    await scene.getByRole('button', { name: 'Collapse' }).click();
+    await scene.getByRole('button', { name: 'Expand' }).click();
+    await expect(scene.getByRole('heading', { name: 'Gatehouse stair' })).toBeVisible();
+    const collapse = scene.getByRole('button', { name: 'Collapse' });
+    await expect(collapse).toBeVisible();
+
+    // A step with the keyboard, and then a press on the map that sends the party one square west.
+    await stepParty(sam.page, 'ArrowUp', [14, 22]);
+    await expect(collapse).toBeVisible();
+    await clickSquare(sam.page, -1, 0);
+    await expectPartyAt(sam.page, 13, 22);
+    await expect(collapse).toBeVisible();
+
+    // The referee puts the party in another room: the title and text change and the panel stays open.
+    await placer(setup)(2, 7, 'west');
+    await expect(scene.getByRole('heading', { name: 'Broken stair' })).toBeVisible();
+    await expect(collapse).toBeVisible();
+
+    // Collapse is the only thing that closes it.
+    await collapse.click();
+    await expect(scene.getByRole('button', { name: 'Expand' })).toBeVisible();
+  });
+
   test('stairs take the party to the next level, and a player can look back at the first', async ({
     crew,
   }) => {

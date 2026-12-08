@@ -1,7 +1,7 @@
 import type { EdgeView, Rejection } from '@bxvtt/shared/bxapi';
 import type { Arrival, CommandResult, GameEntry, GameState } from '@bxvtt/shared/protocol';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLayoutEffect } from 'react';
 import {
   ShortcutLayer,
@@ -16,6 +16,7 @@ import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import {
   addFeatureAtParty,
   addPileAtParty,
+  enteredArea,
   exploredLevel,
   mapFeature,
   partyCell,
@@ -26,6 +27,11 @@ import { ExploreActions } from './ExploreActions';
 import { useMapFeedback } from './feedback';
 import { MapStage } from './MapStage';
 import { ScenePanel } from './ScenePanel';
+
+// The panel remembers a hold in this browser, so each test starts without one.
+beforeEach(() => {
+  localStorage.clear();
+});
 
 /** An edge's empty rejection maps. */
 const NO_MAPS = { listen_rejections: {}, pick_lock_rejections: {} };
@@ -1006,6 +1012,12 @@ describe('ScenePanel arrivals', () => {
   });
 });
 
+/** Folds the panel and opens it again by hand, so the reader holds it. */
+async function holdByHand(user: ReturnType<typeof renderWithTable>['user']) {
+  await user.click(screen.getByRole('button', { name: 'Collapse' }));
+  await user.click(screen.getByRole('button', { name: 'Expand' }));
+}
+
 describe('ScenePanel off the stage', () => {
   /** What the live region held at each commit while it was in the page. */
   const commits: string[] = [];
@@ -1059,6 +1071,51 @@ describe('ScenePanel off the stage', () => {
     // The region came into the page empty, so a screen reader hears the text as news.
     expect(commits[0]).toBe('');
     expect(settles()).toBe(true);
+  });
+
+  it('keeps a held panel open after a reload in town and a return, and a panel that opens by itself after it isn’t held', async () => {
+    const first = renderWithTable(<OnTheStage />, { snapshot: exploring().snapshot });
+    await holdByHand(first.user);
+    first.unmount();
+    const dungeon = exploring().game;
+    const { store, user } = renderWithTable(<OnTheStage />, {
+      snapshot: fixtureSnapshot('town', 'player'),
+    });
+    expect(screen.queryByRole('region', { name: 'Scene panel' })).toBeNull();
+    // The party returns to a room whose text the reader has read, so nothing opens the panel by rule.
+    command(
+      store,
+      (next) => {
+        next.mode = dungeon.mode;
+        next.view = structuredClone(dungeon.view);
+        const room = next.view.explored[0]?.areas[0];
+        if (room) room.description = '';
+      },
+      { events: [entered('dungeon', 1, 'priory')] },
+    );
+    expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    // Collapse ends the hold, so the next arrival's panel opens by rule and folds on the reader's own step.
+    await user.click(screen.getByRole('button', { name: 'Collapse' }));
+    const level2 = arrivalAt({ level: LEVEL_TEXT, levelName: 'The Pan Halls', levelNumber: 2 });
+    command(
+      store,
+      (next) => {
+        onThePanHalls(next);
+        next.arrival = level2;
+      },
+      { arrival: level2, events: [entered('level', 2, 'priory:2')] },
+    );
+    expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    command(
+      store,
+      (next) => {
+        onThePanHalls(next);
+        offTheRooms(next, [6, 5]);
+        next.arrival = level2;
+      },
+      { user_id: store.getState().user?.id },
+    );
+    expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
   });
 
   it('says a return when the party goes back from town to the square it left (A-04)', async () => {
@@ -1406,6 +1463,218 @@ describe('ScenePanel opening and folding', () => {
     });
     expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
     canvas.remove();
+  });
+
+  describe('a panel the reader opened', () => {
+    /** Folds the panel and opens it again by hand, so the reader holds it. */
+    async function hold(user: ReturnType<typeof renderWithTable>['user']) {
+      await user.click(screen.getByRole('button', { name: 'Collapse' }));
+      await user.click(screen.getByRole('button', { name: 'Expand' }));
+      expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    }
+
+    /** The reader's own step inside the place, once the step's entry says who sent it. */
+    function readerStep(store: TableStore, position: [number, number]) {
+      command(
+        store,
+        (next) => {
+          offTheRooms(next, position);
+          next.arrival = arrivalAt({ level: LEVEL_TEXT });
+        },
+        { user_id: store.getState().user?.id },
+      );
+    }
+
+    function offTheRoomsWithText() {
+      const { snapshot, game } = exploring();
+      offTheRooms(game);
+      game.arrival = arrivalAt({ level: LEVEL_TEXT });
+      return snapshot;
+    }
+
+    it('stays open through the reader’s own step inside the place', async () => {
+      const { store, user } = renderWithTable(<ScenePanel />, { snapshot: offTheRoomsWithText() });
+      await hold(user);
+      readerStep(store, [31, 30]);
+      expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    });
+
+    it('stays open when the reader presses the map', async () => {
+      const { user } = renderWithTable(<ScenePanel />, { snapshot: exploring().snapshot });
+      await hold(user);
+      const canvas = document.createElement('canvas');
+      canvas.setAttribute('aria-roledescription', 'map');
+      document.body.append(canvas);
+      act(() => {
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      });
+      expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+      canvas.remove();
+    });
+
+    it('stays open in a new place, whose title and text replace the old ones', async () => {
+      const { store, user } = renderWithTable(<ScenePanel />, { snapshot: exploring().snapshot });
+      await hold(user);
+      expect(screen.getByRole('heading', { level: 2, name: 'Gatehouse stair' })).toBeInTheDocument();
+      // The reader's own step into another room, which the party has visited before, so nothing opens it by rule.
+      command(
+        store,
+        (next) => {
+          next.view.explored[0]?.areas.push(
+            enteredArea({
+              id: 'chapel',
+              name: 'Chapel',
+              description: 'Cold air smells of old wax.',
+              cells: [[40, 40]],
+            }),
+          );
+          offTheRooms(next, [40, 40]);
+        },
+        { user_id: store.getState().user?.id, events: [entered('area', 1, 'chapel')] },
+      );
+      expect(screen.getByRole('heading', { level: 2, name: 'Chapel' })).toBeInTheDocument();
+      expect(screen.getByText(/Cold air smells of old wax/)).toBeInTheDocument();
+      expect(screen.queryByText(/A flight of worn steps runs down/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    });
+
+    it('returns to its normal height on the reader’s own step and stays open', async () => {
+      const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(2000);
+      try {
+        const { store, user } = renderWithTable(<ScenePanel />, { snapshot: offTheRoomsWithText() });
+        await hold(user);
+        await user.click(screen.getByRole('button', { name: 'Show more' }));
+        expect(scene()).toHaveAttribute('data-tall', 'true');
+        readerStep(store, [31, 30]);
+        expect(scene()).not.toHaveAttribute('data-tall');
+        expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Show more' })).toBeInTheDocument();
+      } finally {
+        tall.mockRestore();
+      }
+    });
+
+    it('returns to its normal height in a new place, whoever moved the party', async () => {
+      const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(2000);
+      try {
+        const { store, user } = renderWithTable(<ScenePanel />, { snapshot: exploring().snapshot });
+        await hold(user);
+        await user.click(screen.getByRole('button', { name: 'Show more' }));
+        expect(scene()).toHaveAttribute('data-tall', 'true');
+        command(
+          store,
+          (next) => {
+            next.view.explored[0]?.areas.push(
+              enteredArea({
+                id: 'chapel',
+                name: 'Chapel',
+                description: 'Cold air smells of old wax.',
+                cells: [[40, 40]],
+              }),
+            );
+            offTheRooms(next, [40, 40]);
+          },
+          { events: [entered('area', 1, 'chapel')] },
+        );
+        expect(screen.getByRole('heading', { level: 2, name: 'Chapel' })).toBeInTheDocument();
+        expect(scene()).not.toHaveAttribute('data-tall');
+        expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+      } finally {
+        tall.mockRestore();
+      }
+    });
+
+    it('ends the hold when the reader presses Collapse, so the next arrival opens it by rule and a step folds it', async () => {
+      const { store, user } = renderWithTable(<ScenePanel />, { snapshot: offTheRoomsWithText() });
+      await hold(user);
+      await user.click(screen.getByRole('button', { name: 'Collapse' }));
+      expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
+      const level2 = arrivalAt({ level: LEVEL_TEXT, levelName: 'The Pan Halls', levelNumber: 2 });
+      command(
+        store,
+        (next) => {
+          onThePanHalls(next);
+          next.arrival = level2;
+        },
+        { arrival: level2, events: [entered('level', 2, 'priory:2')] },
+      );
+      expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+      command(
+        store,
+        (next) => {
+          onThePanHalls(next);
+          offTheRooms(next, [6, 5]);
+          next.arrival = level2;
+        },
+        { user_id: store.getState().user?.id },
+      );
+      expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
+    });
+
+    it('is what I makes of a panel that opened by itself', async () => {
+      const { store, user } = renderWithTable(
+        <>
+          <ShortcutLayer />
+          <ScenePanel />
+        </>,
+        { snapshot: offTheRoomsWithText() },
+      );
+      // Opened by rule on the page load, so the reader's step would fold it.
+      expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+      await user.keyboard('i');
+      readerStep(store, [31, 30]);
+      expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    });
+
+    it('isn’t held by an Expand during the fight’s summary that the summary’s close undoes', async () => {
+      const { store, user } = renderWithTable(<ScenePanel />, { snapshot: offTheRoomsWithText() });
+      await user.click(screen.getByRole('button', { name: 'Collapse' }));
+      act(() => useCombatStage.getState().showAftermath(<p>The goblins are beaten</p>));
+      await user.click(screen.getByRole('button', { name: 'Expand' }));
+      act(() => useCombatStage.getState().closeAftermath());
+      // The summary closed and the panel is as it was before it: folded, and not held.
+      expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
+      expect(localStorage.length).toBe(0);
+      expect(store.getState().game).not.toBeNull();
+    });
+
+    it('comes back after the fight’s summary, still held', async () => {
+      const { store, user } = renderWithTable(<ScenePanel />, { snapshot: offTheRoomsWithText() });
+      await hold(user);
+      act(() => useCombatStage.getState().showAftermath(<p>The goblins are beaten</p>));
+      expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
+      act(() => useCombatStage.getState().closeAftermath());
+      expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+      readerStep(store, [31, 30]);
+      expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    });
+
+    it('survives a reload, even where the place has nothing to open it by rule', async () => {
+      const first = renderWithTable(<ScenePanel />, { snapshot: exploring().snapshot });
+      await hold(first.user);
+      first.unmount();
+      const { snapshot } = exploring();
+      const { area } = partyCell(snapshot);
+      if (area === null) throw new Error('The party is in a passage.');
+      area.description = '';
+      addNorthDoor(snapshot);
+      renderWithTable(<ScenePanel />, { snapshot });
+      expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    });
+
+    it('doesn’t carry over to another user of the same browser', async () => {
+      const first = renderWithTable(<ScenePanel />, { snapshot: exploring().snapshot });
+      await hold(first.user);
+      first.unmount();
+      const { snapshot } = exploring();
+      snapshot.user = { ...snapshot.user, id: 'usr_second' };
+      const { area } = partyCell(snapshot);
+      if (area === null) throw new Error('The party is in a passage.');
+      area.description = '';
+      addNorthDoor(snapshot);
+      renderWithTable(<ScenePanel />, { snapshot });
+      expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
+    });
   });
 
   it('doesn’t open by itself for a referee with the lens on, and does with the lens off', async () => {

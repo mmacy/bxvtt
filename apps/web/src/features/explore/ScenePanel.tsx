@@ -21,6 +21,7 @@ import {
   pileContentsSentence,
   placeKey,
   rolledTreasureNumbers,
+  scopedStorage,
   treasureRowText,
   useAction,
   useArrival,
@@ -35,6 +36,7 @@ import {
   useRefereeLens,
   useRevision,
   useShortcut,
+  useTableId,
   useTableUser,
   type ArrivalSheetPlace,
   type Here,
@@ -78,6 +80,8 @@ import { doorLoreKey } from './levels';
 import { levelKey } from '@/map';
 import { isStageCompact, sameStage, sceneMaxHeight, windowStage, type StageSize } from './sceneSize';
 import styles from './explore.module.css';
+
+const prefs = scopedStorage('explore');
 
 /**
  * The sentence the feed uses for entering an area, such as "The party enters the kitchen.", from the text layer.
@@ -397,6 +401,11 @@ function TreasureRow({
   );
 }
 
+/** The browser-storage name of the hold on a table's scene panel for one user. */
+function heldStorageKey(tableId: string, userId: string): string {
+  return `scene.held.${tableId}.${userId}`;
+}
+
 /** `I` and the palette's entry for the scene panel, registered only while the panel is on the stage. */
 function SceneShortcut({ run }: { run: () => void }) {
   useShortcut({ id: 'explore.scene', keys: 'i', label: 'Open the scene panel', group: 'Party', run });
@@ -418,9 +427,11 @@ function SceneShortcut({ run }: { run: () => void }) {
  *
  * On a first arrival at a dungeon or a level, an arrival sheet shows the dungeon's text, then the level's, from
  * `GameState.arrival`, above the room's text. The panel opens by itself on a first visit to a place with text or
- * with something new to act on, and never with the referee lens on. Only the reader folds it: with Collapse, a press
- * on the map, or a step the reader sent inside the same place. Nothing folds it on a timer, and another member's
- * step changes nothing. It announces each new place to screen readers without moving focus.
+ * with something new to act on, and never with the referee lens on. Only the reader folds it. A panel the reader
+ * opened (Expand, `I`, or the palette) stays open until the reader presses Collapse, through the reader's own steps,
+ * presses on the map, and new places (lead ruling 102). A panel that opened by itself folds on a step the reader
+ * sent inside the same place or on a press on the map. Nothing folds it on a timer, and another member's step
+ * changes nothing. It announces each new place to screen readers without moving focus.
  *
  * The stage keeps the panel mounted for the whole game and passes `onStage` false while the party is in town, in a
  * fight, or behind the fight's summary on a phone. The panel then renders nothing but keeps following the party, so
@@ -438,6 +449,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
   const takePermission = useCanSend('take_treasure');
   const lens = useRefereeLens();
   const me = useTableUser()?.id ?? null;
+  const tableId = useTableId();
   const arrival = useArrival();
   const revision = useRevision();
   const listed = useDungeonNames();
@@ -447,6 +459,20 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
     [view, listed],
   );
   const [open, setOpen] = useState(false);
+  // A panel the reader opened is held open until the reader collapses it (lead ruling 102). A panel that opened by
+  // itself on a first arrival isn't held. The hold is remembered per table and user in this browser.
+  const heldKey = me === null ? null : heldStorageKey(tableId, me);
+  const [held, setHeld] = useState(() => heldKey !== null && prefs.read(heldKey) === true);
+  const [heldFor, setHeldFor] = useState(heldKey);
+  if (heldFor !== heldKey) {
+    setHeldFor(heldKey);
+    setHeld(heldKey !== null && prefs.read(heldKey) === true);
+  }
+  useEffect(() => {
+    if (heldKey === null) return;
+    if (held) prefs.write(heldKey, true);
+    else prefs.remove(heldKey);
+  }, [held, heldKey]);
   const [tall, setTall] = useState(false);
   const [fresh, setFresh] = useState(false);
   const [announcement, setAnnouncement] = useState('');
@@ -464,6 +490,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
   const [pending, setPending] = useState<PendingChange | null>(null);
   const [summaryWas, setSummaryWas] = useState(false);
   const [openBeforeSummary, setOpenBeforeSummary] = useState(false);
+  const [heldBeforeSummary, setHeldBeforeSummary] = useState(false);
   const [focusTitle, setFocusTitle] = useState(0);
   const [overflow, setOverflow] = useState(false);
   const [footerScrolls, setFooterScrolls] = useState(false);
@@ -531,6 +558,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
   // the party's square waits for its command's feed entry, which says whether the place is new to the party and who
   // sent the step.
   let nextOpen = open;
+  let nextHeld = held;
   // In town the panel remembers the town as the last place, so the next dungeon square it sees is news: an arrival,
   // or a return to the square the party left (A-04), never a page load.
   if (here === null && revision !== null && seen?.place !== 'town') {
@@ -554,6 +582,8 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
                 entry.arrival.level !== null ||
                 (entry.arrival.area_id !== null && entry.arrival.area_id === waiting.areaId)));
           setFresh(true);
+          // A new place ends the tall state, so the panel never covers the map while the party walks on.
+          setTall(false);
           if (first && (hasBody || somethingToActOn) && !lens) nextOpen = true;
           if (entry !== null) {
             const lines = locationLines(entry, ctxText);
@@ -577,8 +607,10 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
             say(enteredText(area.id, here, ctxText));
           }
         } else if (entry !== null && me !== null && entry.user_id === me) {
-          // The reader moved the party inside the place, so the reader has turned to the map.
-          nextOpen = false;
+          // The reader moved the party inside the place, so the reader has turned to the map, unless the reader
+          // opened the panel and holds it open. Either way the panel returns to its normal height.
+          if (!held) nextOpen = false;
+          setTall(false);
         }
         waiting = null;
         setPending(null);
@@ -595,11 +627,17 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
     setSummaryWas(summaryOpen);
     if (summaryOpen) {
       setOpenBeforeSummary(nextOpen);
+      setHeldBeforeSummary(held);
       nextOpen = false;
     } else {
       nextOpen = openBeforeSummary;
+      nextHeld = heldBeforeSummary;
     }
   }
+  // A held panel is open whenever the reader can see it, so it is open on a page load anywhere, after town, and
+  // after a fight. Only the fight's summary folds it, and the hold waits until the summary closes.
+  if (nextHeld && !summaryOpen) nextOpen = true;
+  if (nextHeld !== held) setHeld(nextHeld);
   if (nextOpen !== open) setOpen(nextOpen);
   // Folding ends the settle motion for good, so Expand, I, or a referee's own first open doesn't replay it.
   if (!nextOpen && settleAt !== null) setSettleAt(null);
@@ -626,10 +664,11 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
     }, 0);
     return () => clearTimeout(timer);
   }, [onStage, deferred]);
-  // A press on the map folds it: the reader has turned to the map. Off the stage, the map belongs to the fight. A
-  // press that picks a square while the pick has folded the panel leaves the reader's own choice alone.
+  // A press on the map folds a panel that opened by itself: the reader has turned to the map. A held panel stays.
+  // Off the stage, the map belongs to the fight. A press that picks a square while the pick has folded the panel
+  // leaves the reader's own choice alone.
   useEffect(() => {
-    if (!onStage || pickFolds) return;
+    if (!onStage || pickFolds || held) return;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (target instanceof HTMLCanvasElement && target.getAttribute('aria-roledescription') === 'map')
@@ -637,10 +676,11 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
-  }, [onStage, pickFolds]);
+  }, [onStage, pickFolds, held]);
   // `I` opens the panel and moves focus to its title, so a screen reader starts reading at the place.
   const openAndFocus = () => {
     setOpen(true);
+    setHeld(true);
     setFocusTitle((n) => n + 1);
   };
   useEffect(() => {
@@ -757,11 +797,16 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
     setSceneRect(shown ? { ...(rect ?? { x: 0, y: 0, width: 0, height: 0 }), tall } : null);
   }, [shown, rect, tall, setSceneRect]);
   useEffect(() => () => setSceneRect(null), [setSceneRect]);
+  // Expand holds the panel open and Collapse ends the hold.
   const toggle = () => {
     if (pickFolds && !expanded) {
       setOpen(true);
+      setHeld(true);
       setPickOpened(true);
-    } else setOpen(!expanded);
+    } else {
+      setOpen(!expanded);
+      setHeld(!expanded);
+    }
   };
 
   if (!onStage || here === null || view === null || ctx === null) return null;

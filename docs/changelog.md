@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **A scene panel you opened stays open (`@bxvtt/web`):** After you selected **Expand**, or pressed `I` or chose the palette entry, the panel folded when you clicked the map or moved the party. It now stays open until you select **Collapse**, through your own steps, clicks on the map, and new places, and a reload, a trip to town, or a fight keeps it open at that table. A panel that opened by itself on a first arrival still folds when you click the map or move the party yourself. A panel made tall with **Show more** returns to its usual height when you move the party yourself or the party enters a new place, so it no longer covers the map while the party walks.
+
 ## [0.12.0] - 2026-12-07
 
 This release needs `bxapi` 0.13.0 or later, which runs `osrlib` 2.22.0. Release 0.11.0 needed `bxapi` 0.11.0 on `osrlib` 2.21.0. It was built and tested against `bxapi` 0.13.0 (tag `v0.13.0`, commit `bf511aa`). Update and restart `bxapi` before you start this version. With an older `bxapi` or engine, the server logs an error at startup, refuses every game request, ability roll, and WebSocket snapshot with `503 bxapi_outdated`, and `GET /api/health` reports `bxapi.outdated`. `bxapi` 0.12.0 runs `osrlib` 2.22.0 too, so the server now also checks the `api_version` that `GET /v1/meta` returns. A save made on `bxapi` 0.11.0 restores on 0.13.0. `SCHEMA_VERSION` doesn't change.
