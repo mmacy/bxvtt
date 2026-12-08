@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-07
+
+This release needs the same `bxapi` as 0.12.0: `bxapi` 0.13.0 or later, built on `osrlib` 2.22.0.
+
 ### Fixed
 
 - **A scene panel you opened stays open (`@bxvtt/web`):** After you selected **Expand**, or pressed `I` or chose the palette entry, the panel folded when you clicked the map or moved the party. It now stays open until you select **Collapse**, through your own steps, clicks on the map, and new places, and a reload, a trip to town, or a fight keeps it open at that table. A panel that opened by itself on a first arrival still folds when you click the map or move the party yourself. A panel made tall with **Show more** returns to its usual height when you move the party yourself or the party enters a new place, so it no longer covers the map while the party walks.
@@ -639,7 +643,8 @@ This release needs a `bxapi` built on `osrlib` 2.8, which is `bxapi` `main` from
 - **Bundled adventures, authoring builder, and automated verifier (`adventures/`):** Every server offers two original `osrlib` modules compiled from `adventures/src/*.mjs` (*The Drowned Bell*, a 3-level, 36-area campaign dungeon, and *The Toll at Crookback Bridge*, a 1-level, 13-area single-session module) alongside `bxapi`'s built-in *The Barrow of the Forgotten King*, plus per-table custom `.json` upload validation (up to 8 MiB) and live `adventures/` directory scanning. Zero-dependency scripts in `adventures/tools/` provide an ASCII grid compiler (`LevelBuilder` in `build.mjs`) and an automated static and live `bxapi` verifier (`check.mjs`) that checks schema validity, entrance reachability, level transitions, keyed encounters, triggers, and quests. See [Included and custom adventures](adventures/included-adventures.md) and [Author and validate adventures](adventures/authoring-and-checking.md).
 - **Design system, verification suites, and documentation site:** `@bxvtt/web` builds on a token-driven UI kit (`apps/web/src/ui`, with component galleries at `/kit` and `/kit/table`) using Radix UI primitives, self-hosted Fraunces, Atkinson Hyperlegible Next, and Rokkitt variable fonts, custom B/X class, equipment, and die SVGs, full keyboard navigation, code-split client bundles, and in-memory Brotli and gzip asset serving. Automated checks cover TypeScript, ESLint, Prettier, Vitest unit and live-`bxapi` server integration suites (including scans ensuring player responses never include referee data), multi-browser Playwright end-to-end game and `axe-core` accessibility suites (`e2e/`), GitHub Actions CI against production bundles, and a Docusaurus 3.10 documentation site (`website/` and `docs/`) with light and dark torch-ember themes.
 
-[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/mmacy/bxvtt/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/mmacy/bxvtt/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/mmacy/bxvtt/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/mmacy/bxvtt/compare/v0.9.0...v0.10.0
