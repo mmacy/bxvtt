@@ -65,8 +65,9 @@ export function scenePanel(page: Page): Locator {
 }
 
 /**
- * Opens the scene panel when it is folded. It stays open until the reader folds it: with Collapse, a press on the
- * map, or a step the reader sends inside the same place. A referee with the lens on opens it by hand.
+ * Opens the scene panel when it is folded. Expand holds it open until the reader presses Collapse. A panel that is
+ * already open because it opened by itself isn't held, and it folds on a step the reader sends inside the same place
+ * or on a press on the map. A referee with the lens on opens it by hand.
  */
 export async function openScene(page: Page): Promise<void> {
   const scene = scenePanel(page);
