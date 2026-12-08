@@ -24,6 +24,11 @@
   background: var(--color-surface-1);
 }
 
+/* In the pane the close button is the header's own, so the header needs no room for the drawer's. */
+.paneHead {
+  padding-right: var(--space-2);
+}
+
 .running {
   display: flex;
   align-items: center;
@@ -49,6 +54,13 @@
   font-weight: var(--weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.runningEnd {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
 }
 
 .tools {
@@ -101,8 +113,7 @@
 
 .contents {
   flex: none;
-  /* 200 px. Pull request 9c brings the module's own width tokens. */
-  width: calc(2 * var(--space-24) + var(--space-2));
+  width: var(--book-contents-width);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--space-3) var(--space-2) var(--space-6);
@@ -327,8 +338,18 @@
 }
 
 .hook {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  min-width: 0;
   padding-left: var(--space-3);
   border-left: var(--border-thick) solid var(--color-border-strong);
+}
+
+.hook > :first-child {
+  align-self: stretch;
+  min-width: 0;
 }
 
 .collapse > summary {

@@ -3,6 +3,7 @@
  * on parchment, the referee's notes beside the referee's rule, and nothing for a field the author left empty.
  */
 import type { AdventureBookPlace, AdventureKeyTarget } from '@/app';
+import { useId, useRef } from 'react';
 import { Badge, Icon, LinkButton, Prose } from '@/ui';
 import { partyRecommendation } from '@/features/lobby';
 import {
@@ -12,11 +13,12 @@ import {
   type FindTerms,
   type NotesMarker,
 } from '../sections/TextMarks';
+import { HookActions } from '../sections/Hooks';
 import { WanderingBlock } from '../sections/Wandering';
 import type { RefereeData } from '../useReferee';
 import type { AreaSpec } from '../model/adventure';
 import { list, text, written } from './offered';
-import { entryId, featureLabel, headingId, neighbours, pageName, type Book, type BookPage } from './model';
+import { entryId, featureLabel, headingId, neighbours, type Book, type BookPage } from './model';
 import { areaKeyLabel } from '@/map/model';
 import { MatchOwner, useCurrentMatch } from './matches';
 import styles from './book.module.css';
@@ -118,15 +120,18 @@ function PageLinks({ book, page, onGo }: { book: Book; page: BookPage; onGo: Pag
     <a
       href={`#${target.id}`}
       className={direction === 'Next' ? styles.next : undefined}
-      aria-label={`${direction} page: ${pageName(target)}`}
       onClick={(event) => {
         event.preventDefault();
         onGo({ page: target.id });
       }}
     >
-      <span className={styles.pagerLabel}>{direction}</span>
-      {target.label}
-      {target.secondary !== null && <span className={styles.pagerSecondary}>{target.secondary}</span>}
+      <span className={styles.pagerLabel}>{direction}</span> {target.label}
+      {target.secondary !== null && (
+        <>
+          {' '}
+          <span className={styles.pagerSecondary}>{target.secondary}</span>
+        </>
+      )}
     </a>
   );
   return (
@@ -137,7 +142,15 @@ function PageLinks({ book, page, onGo }: { book: Book; page: BookPage; onGo: Pag
   );
 }
 
-function Overview({ book, terms }: { book: Book; terms: FindTerms }) {
+function Overview({
+  book,
+  terms,
+  inJournal,
+}: {
+  book: Book;
+  terms: FindTerms;
+  inJournal: readonly number[] | null;
+}) {
   const { adventure } = book;
   // `partyRecommendation` reads only `party`; the rest of the listing's shape comes from the document.
   const party = partyRecommendation({
@@ -151,7 +164,7 @@ function Overview({ book, terms }: { book: Book; terms: FindTerms }) {
     builtin: false,
     created_at: null,
   });
-  const hooks = list(adventure.hooks).filter(written);
+  const hooks = list(adventure.hooks).flatMap((hook, index) => (written(hook) ? [{ hook, index }] : []));
   return (
     <>
       {party !== null && <p className={styles.lede}>{party}</p>}
@@ -164,15 +177,58 @@ function Overview({ book, terms }: { book: Book; terms: FindTerms }) {
             Hooks
           </h3>
           <ul className={styles.hooks}>
-            {hooks.map((hook, index) => (
-              <li key={index} className={styles.hook}>
-                <OwnedProse owner={`hook:${index}`} text={hook} terms={terms} />
-              </li>
+            {hooks.map(({ hook, index }, shown) => (
+              <Hook
+                key={index}
+                text={hook}
+                index={index}
+                owner={`hook:${shown}`}
+                terms={terms}
+                inJournal={inJournal}
+              />
             ))}
           </ul>
         </section>
       )}
     </>
+  );
+}
+
+/**
+ * A hook, with "Add to journal" while a game is running. `inJournal` is `null` in the lobby, where no game has a
+ * journal, so the hook has no button there.
+ */
+function Hook({
+  text: hook,
+  index,
+  owner,
+  terms,
+  inJournal,
+}: {
+  text: string;
+  index: number;
+  owner: string;
+  terms: FindTerms;
+  inJournal: readonly number[] | null;
+}) {
+  const textId = useId();
+  const item = useRef<HTMLLIElement>(null);
+  return (
+    // Focus lands on the item when the button leaves for the badge, so the item takes focus from script only.
+    <li ref={item} tabIndex={inJournal === null ? undefined : -1} className={styles.hook}>
+      <div id={textId}>
+        <OwnedProse owner={owner} text={hook} terms={terms} />
+      </div>
+      {inJournal !== null && (
+        <HookActions
+          text={hook}
+          index={index}
+          inJournal={inJournal.includes(index)}
+          textId={textId}
+          returnFocus={item}
+        />
+      )}
+    </li>
   );
 }
 
@@ -376,7 +432,7 @@ export function BookPageView({ book, page, terms, data, onGo, onJump, onShowInKe
   let content;
   switch (page.kind) {
     case 'overview':
-      content = <Overview book={book} terms={terms} />;
+      content = <Overview book={book} terms={terms} inJournal={data.state?.hooks_in_journal ?? null} />;
       break;
     case 'section':
       content = <OwnedProse owner="section" text={text(page.section.text)} terms={terms} />;

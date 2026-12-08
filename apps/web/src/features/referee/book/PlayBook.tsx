@@ -3,7 +3,8 @@
  * player's browser never loads it and never receives the document. It owns the module's shortcut and its command
  * palette entries, and it reopens the module where the referee left it at this table.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   adventureBookPage,
   useAction,
@@ -21,12 +22,25 @@ import {
 } from '@/app';
 import { useRefereeData } from '../useReferee';
 import { BookDrawer } from './BookDrawer';
+import { BookReader } from './BookReader';
+import { bookHost, BookSlot, focusInBook, useBookHostAttached } from './host';
 import { ADVENTURE_MODULE_ICON } from './icon';
+import { usePlayPane } from './pane';
+import type { BookChrome } from './Running';
 import { buildBook, findPage, qualifiedLevelLabel, type Book, type BookPage } from './model';
 import { adventureHasBook, text } from './offered';
 import { readPlace, writePlace, type StoredPlace } from './place';
 
 const GROUP = 'Adventure module';
+
+/** Puts focus on the dock's selected tab, for a referee whose lens turned off while focus was in the module. */
+function focusDock(): void {
+  document
+    .querySelector<HTMLElement>(
+      '[role="tablist"][aria-label="Table panels"] [role="tab"][aria-selected="true"]',
+    )
+    ?.focus();
+}
 
 /** A command palette entry that opens one page or entry of the module. */
 function PageAction({
@@ -124,7 +138,7 @@ function BookCommands() {
 
 export default function PlayBook() {
   const data = useRefereeData();
-  const { retry } = useAdventureDocument();
+  const { retry, error: loadError } = useAdventureDocument({ retryControl: true });
   const tableId = useTableId();
   const userId = useCurrentUser()?.id ?? null;
   const adventureKey = useTableStore((s) => s.game?.adventure_id ?? s.game?.adventure_name ?? null);
@@ -179,14 +193,83 @@ export default function PlayBook() {
     },
     [setPreference, showInKey, closeForHandoff],
   );
-  const onCloseAutoFocus = useCallback(
+  const pane = usePlayPane();
+  const handingOff = useAdventureBook((s) => s.handingOff);
+  const shown = open && offered;
+  const attached = useBookHostAttached();
+
+  // Where focus goes when the module closes: the element that had it when the module opened, such as the strip's
+  // button, or whatever the referee was on when Shift+M opened it. A handoff to the Key tab places focus itself.
+  const opener = useRef<HTMLElement | null>(null);
+  const wasShown = useRef(false);
+  const lastForm = useRef(pane.form);
+  useLayoutEffect(() => {
+    if (shown && !wasShown.current) {
+      const active = document.activeElement;
+      opener.current = active instanceof HTMLElement && active !== document.body ? active : null;
+    }
+    if (!shown && wasShown.current && lastForm.current === 'pane') {
+      if (handingOff) endHandoff();
+      else if (opener.current?.isConnected === true) opener.current.focus();
+    }
+    if (shown) lastForm.current = pane.form;
+    wasShown.current = shown;
+  }, [shown, pane.form, handingOff, endHandoff]);
+
+  // The drawer also closes when the window grows and the module becomes a pane. The module is still open then, and
+  // focus is already in its new place.
+  const stillShown = useRef(shown);
+  useLayoutEffect(() => {
+    stillShown.current = shown;
+  }, [shown]);
+  const restoreOpener = useCallback(
     (event: Event) => {
-      if (!useAdventureBook.getState().handingOff) return;
       event.preventDefault();
-      endHandoff();
+      if (stillShown.current) return;
+      if (useAdventureBook.getState().handingOff) {
+        endHandoff();
+        return;
+      }
+      if (opener.current?.isConnected === true) opener.current.focus();
     },
     [endHandoff],
   );
+
+  // Crossing the wide breakpoint with the pane open turns it into the drawer, and focus stays where it is. With focus
+  // outside the module the module closes instead, and opens where the referee left it.
+  const fits = useRef(pane.fits);
+  useLayoutEffect(() => {
+    const crossed = fits.current !== pane.fits;
+    fits.current = pane.fits;
+    if (crossed && shown && !pane.fits && !focusInBook()) close();
+  }, [pane.fits, shown, close]);
+
+  // Turning off the lens with focus in the module sends focus to the dock.
+  useLayoutEffect(
+    () => () => {
+      if (bookHost().contains(document.activeElement)) queueMicrotask(focusDock);
+    },
+    [],
+  );
+
+  const uncover = useCallback(() => {
+    // The button leaves the header, so focus moves to the pane's splitter.
+    const splitter = bookHost().closest('aside')?.nextElementSibling;
+    if (splitter instanceof HTMLElement) splitter.focus();
+    setPreference('bookCovered', false);
+  }, [setPreference]);
+  const chrome = useMemo<BookChrome>(
+    () =>
+      pane.form === 'pane'
+        ? {
+            form: 'pane',
+            onClose: close,
+            uncover: pane.covered ? { label: 'Show map', icon: 'map', onPress: uncover } : undefined,
+          }
+        : { form: 'drawer' },
+    [pane.form, pane.covered, close, uncover],
+  );
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const remember = useCallback(
     (at: AdventureBookPlace, scroll: number) => {
@@ -200,22 +283,29 @@ export default function PlayBook() {
     <>
       {offered && <BookCommands />}
       {book !== null && <PageActions book={book} />}
-      <BookDrawer
-        open={open && offered}
-        onClose={close}
-        book={book}
-        name={book?.name ?? gameName}
-        error={data.adventureError}
-        onRetry={retry}
-        data={data}
-        start={start}
-        startScroll={startScroll}
-        focus={focus}
-        request={{ place, count: request }}
-        onPlace={remember}
-        onShowInKey={showRoomInKey}
-        onCloseAutoFocus={onCloseAutoFocus}
-      />
+      <BookDrawer open={shown && pane.form === 'drawer'} onClose={close} onCloseAutoFocus={restoreOpener}>
+        <BookSlot />
+      </BookDrawer>
+      {shown &&
+        attached &&
+        createPortal(
+          <BookReader
+            book={book}
+            name={book?.name ?? gameName}
+            error={loadError}
+            onRetry={retry}
+            data={data}
+            start={start}
+            startScroll={startScroll}
+            focus={focus}
+            request={{ place, count: request }}
+            inputRef={inputRef}
+            chrome={chrome}
+            onPlace={remember}
+            onShowInKey={showRoomInKey}
+          />,
+          bookHost(),
+        )}
     </>
   );
 }

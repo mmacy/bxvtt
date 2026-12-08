@@ -17,7 +17,7 @@ import {
   type RefObject,
 } from 'react';
 import type { AdventureBookFocus, AdventureBookPlace, AdventureKeyTarget } from '@/app';
-import { Button, Icon, IconButton, SearchInput, cx, useMediaQuery } from '@/ui';
+import { Button, IconButton, SearchInput, cx, layout, useMediaQuery } from '@/ui';
 import type { RefereeData } from '../useReferee';
 import { Contents } from './Contents';
 import { find, findEntries, queryTerms, type FindResult } from './find';
@@ -25,13 +25,47 @@ import { useBookHistory } from './history';
 import { findPage, headingId, type Book } from './model';
 import { BookPageView } from './Pages';
 import { RESULTS_ID, Results, countText, resultId } from './Results';
-import { ADVENTURE_MODULE_ICON } from './icon';
+import { BookRunning, type BookChrome } from './Running';
 import { CurrentMatchProvider, drawnMatches, type CurrentMatch } from './matches';
 import styles from './book.module.css';
 
-/** Below this width the contents move from a column beside the page into a sheet behind a button. */
-const CONTENTS_COLUMN_MIN_WIDTH = 656;
 const CONTENTS_ID = 'adventure-module-contents';
+
+/**
+ * Puts focus back on a heading that the module just focused, if something takes it away. A dialog that closed just
+ * before the module opened, such as the command palette, gives focus back to what had it, and that happens after the
+ * module has focused its heading. The module checks at 100, 300, and 600 ms, and stops once it has pulled focus back
+ * once, or as soon as the referee presses a key or a pointer, so it never fights a choice the referee makes. It leaves no timers or listeners after the last check.
+ *
+ * @returns A function that stops the checks.
+ */
+function reclaimFocus(heading: HTMLElement, root: RefObject<HTMLElement | null>): () => void {
+  const timers: number[] = [];
+  const stop = () => {
+    for (const timer of timers) window.clearTimeout(timer);
+    timers.length = 0;
+    document.removeEventListener('keydown', stop, true);
+    document.removeEventListener('pointerdown', stop, true);
+  };
+  document.addEventListener('keydown', stop, true);
+  document.addEventListener('pointerdown', stop, true);
+  for (const delay of [100, 300, 600]) {
+    timers.push(
+      window.setTimeout(() => {
+        const active = document.activeElement;
+        const lost = active === null || active === document.body || !root.current?.contains(active);
+        // A dialog that is still open keeps focus.
+        const elsewhere = active instanceof HTMLElement && active.closest('[role="dialog"]') !== null;
+        if (!heading.isConnected) stop();
+        else if (lost && !elsewhere) {
+          heading.focus({ preventScroll: true });
+          stop();
+        } else if (delay === 600) stop();
+      }, delay),
+    );
+  }
+  return stop;
+}
 
 export interface BookViewProps {
   book: Book;
@@ -55,7 +89,11 @@ export interface BookViewProps {
   onShowInKey?: (target: AdventureKeyTarget) => void;
   /** Called when the place or its scroll changes, so play can reopen the module there. */
   onPlace?: (place: AdventureBookPlace, scroll: number) => void;
+  /** Whether the module is a pane or a drawer, and the buttons only the pane has. A drawer is the default. */
+  chrome?: BookChrome;
 }
+
+const DRAWER: BookChrome = { form: 'drawer' };
 
 export function BookView({
   book,
@@ -68,6 +106,7 @@ export function BookView({
   claimFocus = false,
   onShowInKey,
   onPlace,
+  chrome = DRAWER,
 }: BookViewProps) {
   const history = useBookHistory(start);
   const { place, index: historyIndex, go, back, forward } = history;
@@ -88,6 +127,7 @@ export function BookView({
   const phone = useMediaQuery('(max-width: 639px)');
 
   const rootRef = useRef<HTMLDivElement>(null);
+  const reclaim = useRef<(() => void) | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const sheetButtonRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
@@ -139,7 +179,7 @@ export function BookView({
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (root === null) return;
-    const measure = () => setNarrow(root.getBoundingClientRect().width < CONTENTS_COLUMN_MIN_WIDTH);
+    const measure = () => setNarrow(root.getBoundingClientRect().width < layout.bookContentsMin);
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
@@ -177,7 +217,13 @@ export function BookView({
       (scroller.contains(document.activeElement) && !document.activeElement.isConnected);
     const asked = focusToken !== focusedToken.current;
     focusedToken.current = focusToken;
-    if (heading !== null && (asked || (!first && lost))) heading.focus({ preventScroll: true });
+    if (heading !== null && (asked || (!first && lost))) {
+      heading.focus({ preventScroll: true });
+      if (asked) {
+        reclaim.current?.();
+        reclaim.current = reclaimFocus(heading, rootRef);
+      }
+    }
   }, [results, historyIndex, place.page, place.entry, focusToken, startScroll]);
 
   // Read the matches the page draws, to count them and to name the current one. The page draws the current match
@@ -352,13 +398,8 @@ export function BookView({
 
   return (
     <div ref={rootRef} className={cx(styles.book, narrow && styles.narrow)} onKeyDown={onBookKeyDown}>
-      <div className={styles.head}>
-        <div className={styles.running}>
-          <Icon name={ADVENTURE_MODULE_ICON} size={18} className={styles.runningIcon} />
-          <p className={styles.runningText} title={running}>
-            {running}
-          </p>
-        </div>
+      <div className={cx(styles.head, chrome.form === 'pane' && styles.paneHead)}>
+        <BookRunning title={running} chrome={chrome} />
         <div className={styles.tools}>
           <IconButton
             icon="arrow-left"
@@ -481,6 +522,7 @@ export function BookView({
           <div
             ref={scrollRef}
             className={styles.scroll}
+            data-keep-scroll=""
             tabIndex={-1}
             onScroll={(event) => {
               const top = event.currentTarget.scrollTop;

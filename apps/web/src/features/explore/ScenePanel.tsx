@@ -50,6 +50,7 @@ import {
   IconButton,
   Parchment,
   Prose,
+  StageLiveRegion,
   cx,
   type BadgeTone,
   type IconName,
@@ -896,9 +897,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
           />
         )}
       </header>
-      <div className={styles.srOnly} aria-live="polite">
-        {announcement}
-      </div>
+      <StageLiveRegion className={styles.srOnly}>{announcement}</StageLiveRegion>
       {expanded && foldable && (
         <div id={contentId} className={styles.sceneContent}>
           {hasBody && (

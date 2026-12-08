@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import { formatShortcut, SiteInfo, useMapBus, useShortcut, useTableUi, type MapToolId } from '@/app';
+import { useShowMap } from '@/features/referee/book';
 import { ToolRail, ToolRailButton, ToolRailDivider, type IconName } from '@/ui';
 import styles from './table.module.css';
 
@@ -40,7 +41,17 @@ export const MAP_TOOLS: ReadonlyArray<{
 
 function ToolShortcut({ id, label, keys }: { id: MapToolId; label: string; keys: string }) {
   const setTool = useMapBus((s) => s.setTool);
-  useShortcut({ id: `map.tool.${id}`, keys, label, group: 'Map', run: () => setTool(id) });
+  const showMap = useShowMap();
+  useShortcut({
+    id: `map.tool.${id}`,
+    keys,
+    label,
+    group: 'Map',
+    run: () => {
+      showMap();
+      setTool(id);
+    },
+  });
   return null;
 }
 
@@ -53,6 +64,7 @@ export function MapToolRail({ mapTools = true }: { mapTools?: boolean }) {
   const tool = useMapBus((s) => s.tool);
   const setTool = useMapBus((s) => s.setTool);
   const openCompendium = useTableUi((s) => s.openCompendium);
+  const showMap = useShowMap();
   return (
     <div className={styles.rail}>
       <ToolRail
@@ -78,7 +90,10 @@ export function MapToolRail({ mapTools = true }: { mapTools?: boolean }) {
                 tooltip={t.tooltip}
                 shortcut={formatShortcut(t.keys)[0]}
                 active={tool === t.id}
-                onClick={() => setTool(t.id)}
+                onClick={() => {
+                  showMap();
+                  setTool(t.id);
+                }}
               />
             </Fragment>
           ))}

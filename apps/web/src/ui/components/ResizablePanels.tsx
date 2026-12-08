@@ -24,6 +24,14 @@ export interface SplitterProps {
   onToggle?: () => void;
   /** Called with the final size when a drag ends. */
   onResizeEnd?: (size: number) => void;
+  /**
+   * Sizes the pane skips: none strictly between `from` and `to`. A drag that lands in the gap goes to the end it is
+   * nearer to. A key press from inside the range that would land in the gap goes to `from`, and the next press goes
+   * to `to`. Arrow-shrink from `to` stops at `from`. Without it, every size from `min` to `max` is allowed.
+   */
+  skip?: { from: number; to: number };
+  /** What a screen reader hears in place of the size, such as "Map covered". Without it, it hears the size. */
+  valueText?: string;
   className?: string;
 }
 
@@ -41,12 +49,21 @@ export function Splitter({
   controls,
   onToggle,
   onResizeEnd,
+  skip,
+  valueText,
   className,
 }: SplitterProps) {
   const drag = useRef<{ start: number; size: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const clamp = (value: number) => Math.round(Math.min(max, Math.max(min, value)));
   const sign = paneSide === 'start' ? 1 : -1;
+  const inGap = (value: number) => skip !== undefined && value > skip.from && value < skip.to;
+  /** A dragged size, moved out of the gap to the end that it is nearer to. */
+  const settle = (value: number) => {
+    const clamped = clamp(value);
+    if (skip === undefined || !inGap(clamped)) return clamped;
+    return clamped < (skip.from + skip.to) / 2 ? skip.from : skip.to;
+  };
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -58,7 +75,7 @@ export function Splitter({
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (!drag.current) return;
     const position = orientation === 'vertical' ? event.clientX : event.clientY;
-    onSizeChange(clamp(drag.current.size + (position - drag.current.start) * sign));
+    onSizeChange(settle(drag.current.size + (position - drag.current.start) * sign));
   };
 
   const endDrag = (event: PointerEvent<HTMLDivElement>) => {
@@ -88,9 +105,15 @@ export function Splitter({
           : 'ArrowDown';
     const step = event.shiftKey ? KEY_STEP * 4 : KEY_STEP;
     let next: number | null = null;
-    if (event.key === grow) next = size + step;
-    else if (event.key === shrink) next = size - step;
-    else if (event.key === 'Home') next = min;
+    if (event.key === grow) {
+      next = size + step;
+      // A press that would land in the gap goes to the near end from inside the range, and across the gap from its
+      // far end, so the covering size is one press away.
+      if (skip !== undefined && inGap(clamp(next))) next = size < skip.from ? skip.from : skip.to;
+    } else if (event.key === shrink) {
+      next = size - step;
+      if (skip !== undefined && inGap(clamp(next))) next = skip.from;
+    } else if (event.key === 'Home') next = min;
     else if (event.key === 'End') next = max;
     else if (event.key === 'Enter' && onToggle) {
       event.preventDefault();
@@ -113,8 +136,10 @@ export function Splitter({
       aria-orientation={orientation}
       aria-controls={controls}
       aria-valuenow={size}
+      aria-valuetext={valueText}
       aria-valuemin={min}
       aria-valuemax={max}
+      data-dragging={dragging ? '' : undefined}
       className={cx(styles.splitter, styles[orientation], dragging && styles.dragging, className)}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

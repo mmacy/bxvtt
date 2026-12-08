@@ -64,7 +64,7 @@ An adventure with no text for the referee, such as a rolled dungeon, has no modu
 
 The module's pages follow the adventure's order:
 
-1. **Overview:** The adventure's name, its recommended party, the text the players read, and its **Hooks**.
+1. **Overview:** The adventure's name, its recommended party, the text the players read, and its **Hooks**. During play, each hook has **Add to journal**, which opens the same entry form as the hooks on the referee panel's **Now** tab, and a hook that is in the journal shows an **In journal** badge. The lobby's overview has no such buttons.
 2. Each of the author's sections, under its title, or under its kind, such as **Background** or **Getting there**, when it has no title.
 3. **NPCs and factions:** Each entry with an **NPC** or **Faction** badge and its notes.
 4. The town, with its text, its **Referee notes**, and its **Services**.
@@ -78,7 +78,24 @@ A page with no text is left out of the module, but each dungeon keeps its page s
 
 Type in **Find in this adventure** to list the pages, rooms, NPCs, and factions where every word you type matches, ignoring capitals and accents. A room also matches by its ID. The list shows pages and entries whose name matches first, then NPCs and factions, then the rest in the order of the contents, and shows a count of all of them above the first 50. Use the arrow keys to move through the list, and press `Enter` to open the one you chose. The module opens at that entry, with every match on the page marked and a count such as "2 of 5 on this page". Select **Previous match** or **Next match** beside the count, or press `Enter` or `Shift+Enter` in the find field, to move between the matches. Typing again shows the list again. Press `Esc` or select **Clear** to clear the find and return to the find field, and press `Esc` again to close the module. The find also covers the town's services and the rows of a level's own wandering monster table.
 
-The module opens as a drawer at every window width. In a window 1440 pixels wide, with the dock at its default width, the drawer is 900 pixels wide and covers the dock and about half of the map. Selecting outside the drawer closes it.
+### Place the adventure module beside the map
+
+In a window 1280 pixels wide or wider, the module opens as a pane beside the map, between the tool rail and the dock. The map, the dock, and the action bar stay usable, and selecting outside the pane doesn't close it. The pane makes the map narrower, and a narrow map shows less: the minimap folds into a **Show minimap** button, the level and light controls move to a bar at the bottom left, and the action bar shows fewer actions and puts the rest under **More**. In a window narrower than 1280 pixels, the module opens as a drawer over the page instead, and selecting outside the drawer closes it.
+
+Close the pane with `Esc` while focus is in it, with **Close the adventure module** in its header, or with `Shift+M`. Focus returns to what had it when you opened the module, such as the status strip's button. If you resize the window across 1280 pixels while the module is open, it keeps its page, your find, and your place on the page. If focus is outside the module when the window gets narrower, the module closes, and it opens at the same page next time.
+
+**Resize the adventure module** is the bar between the pane and the map. Drag it, or focus it and use the keyboard:
+
+- `Right Arrow` widens the pane by 16 pixels and `Left Arrow` narrows it by 16, or by 64 with `Shift`.
+- `Home` makes the pane its narrowest, 360 pixels.
+- `End` makes the pane cover the map.
+- `Enter` closes the pane.
+
+The pane never leaves the map narrower than 338 pixels. A width between that limit and the width that covers the map isn't available, so the bar jumps from the widest pane that leaves the map to the pane that covers it. While the pane covers the map, the map stays running behind it, the bar reads "Map covered" to a screen reader, and the header has **Show map**, which shows the map again at the width you had before. The pane opens covering the map again after you close and reopen it. The browser stores the width and whether the pane covers the map, and the lobby has its own.
+
+Nothing uncovers the map on its own: an encounter, the party moving, or a ping leaves it covered, and the referee panel's **Now** tab and status strip show them. A screen reader still announces the party's arrival while the pane covers the map. When you act on the map yourself, the map shows first, at the width **Show map** gives. Choosing a map tool on the rail (measure, draw, erase, and the others), **Center map on party**, and a **Show on map** button each do this.
+
+The pane starts 520 pixels wide. With the dock at its default width in a window 1440 pixels wide, that leaves the map 486 pixels. If you made the window narrower than the width you chose, the pane takes the widest width that leaves room and doesn't change what the browser stored.
 
 ## Read what the players read and what only you read
 

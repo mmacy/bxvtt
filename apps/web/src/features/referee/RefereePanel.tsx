@@ -31,6 +31,7 @@ import { RefereeNotes } from './sections/RefereeNotes';
 import { StoryState } from './sections/StoryState';
 import { qualifiedLevelLabel } from './model/levelNames';
 import { useRefereeData, type RefereeData } from './useReferee';
+import { useShowMap } from './book/pane';
 import { StripTools } from './book/StripButton';
 
 /** The sections of the referee panel. */
@@ -118,6 +119,7 @@ function useWidth(ref: RefObject<HTMLElement | null>): number {
 function StatusStrip({ data }: { data: RefereeData }) {
   const requestFocus = useMapBus((s) => s.requestFocus);
   const closeDock = useCloseDock();
+  const showMap = useShowMap();
   const { state, here, place, ctx, names } = data;
   const { showIds, setShowIds } = useDetails();
   const clock = useShownClock();
@@ -159,6 +161,7 @@ function StatusStrip({ data }: { data: RefereeData }) {
               size="sm"
               variant="ghost"
               onClick={() => {
+                showMap();
                 requestFocus({ kind: 'party' });
                 closeDock();
               }}

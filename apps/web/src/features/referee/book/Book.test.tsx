@@ -1,6 +1,7 @@
 import { emptyContext } from '@bxvtt/shared/text';
 import { screen, waitFor, within } from '@testing-library/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { describe, expect, it, vi } from 'vitest';
 import type { AdventureKeyTarget } from '@/app';
 import bell from '../../../../../../adventures/the-drowned-bell.json';
@@ -10,6 +11,8 @@ import { asAdventure, type Adventure } from '../model/adventure';
 import { levelNamesOf } from '../model/levelNames';
 import type { RefereeData } from '../useReferee';
 import { BookDrawer } from './BookDrawer';
+import { BookReader } from './BookReader';
+import { bookHost, BookSlot, useBookHostAttached } from './host';
 import { buildBook, type Book } from './model';
 
 const adventure = asAdventure(bell.payload as unknown as Record<string, unknown>) as Adventure;
@@ -26,13 +29,59 @@ const data: RefereeData = {
   here: null,
 };
 
+/** The module as the play screen mounts it: a drawer with a slot, and the reader drawn into the module's element. */
+function Module({
+  open,
+  onClose,
+  shown,
+  name,
+  onShowInKey,
+  readData = data,
+}: {
+  open: boolean;
+  onClose: () => void;
+  shown: Book | null;
+  name: string;
+  onShowInKey?: (target: AdventureKeyTarget) => void;
+  readData?: RefereeData;
+}) {
+  const attached = useBookHostAttached();
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <BookDrawer open={open} onClose={onClose}>
+        <BookSlot />
+      </BookDrawer>
+      {open &&
+        attached &&
+        createPortal(
+          <BookReader
+            book={shown}
+            name={name}
+            error={null}
+            onRetry={() => undefined}
+            data={readData}
+            start={{ page: 'overview' }}
+            focus="find"
+            inputRef={inputRef}
+            chrome={{ form: 'drawer' }}
+            onShowInKey={onShowInKey}
+          />,
+          bookHost(),
+        )}
+    </>
+  );
+}
+
 /** A button that opens the module, so the test can see where focus returns. */
 function Harness({
   onShowInKey,
   shown = book,
+  readData,
 }: {
   onShowInKey?: (target: AdventureKeyTarget) => void;
   shown?: Book;
+  readData?: RefereeData;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -40,24 +89,24 @@ function Harness({
       <button type="button" onClick={() => setOpen(true)}>
         Read The Drowned Bell
       </button>
-      <BookDrawer
+      <Module
         open={open}
         onClose={() => setOpen(false)}
-        book={shown}
+        shown={shown}
         name={shown.name}
-        error={null}
-        onRetry={() => undefined}
-        data={data}
-        start={{ page: 'overview' }}
-        focus="find"
         onShowInKey={onShowInKey}
+        readData={readData}
       />
     </>
   );
 }
 
-async function setup(onShowInKey?: (target: AdventureKeyTarget) => void, shown?: Book) {
-  const view = renderWithTable(<Harness onShowInKey={onShowInKey} shown={shown} />, {
+async function setup(
+  onShowInKey?: (target: AdventureKeyTarget) => void,
+  shown?: Book,
+  readData?: RefereeData,
+) {
+  const view = renderWithTable(<Harness onShowInKey={onShowInKey} shown={shown} readData={readData} />, {
     snapshot: fixtureSnapshot('exploring', 'referee'),
   });
   await view.user.click(screen.getByRole('button', { name: 'Read The Drowned Bell' }));
@@ -93,7 +142,7 @@ describe('the adventure module drawer', () => {
     expect(pageTitle()).toHaveFocus();
     // Choosing a page closes the sheet.
     expect(within(dialog).queryByRole('navigation', { name: 'Contents' })).not.toBeInTheDocument();
-    await user.click(within(dialog).getByRole('link', { name: "Next page: The priory on Corvane's Holm" }));
+    await user.click(within(dialog).getByRole('link', { name: "Next The priory on Corvane's Holm" }));
     expect(pageTitle()).toHaveTextContent("The priory on Corvane's Holm");
     await user.click(back);
     expect(pageTitle()).toHaveTextContent('Hollin Ferry');
@@ -222,25 +271,51 @@ describe('the adventure module drawer', () => {
 });
 
 describe('the adventure module while its adventure loads', () => {
-  it('shows its header with the find, Back, and Forward unavailable', () => {
-    renderWithTable(
-      <BookDrawer
-        open
-        onClose={() => undefined}
-        book={null}
-        name="The Drowned Bell"
-        error={null}
-        onRetry={() => undefined}
-        data={data}
-        start={{ page: 'overview' }}
-        focus="find"
-      />,
-      { snapshot: fixtureSnapshot('exploring', 'referee') },
-    );
+  it('shows its header with the find, Back, and Forward unavailable', async () => {
+    renderWithTable(<Module open onClose={() => undefined} shown={null} name="The Drowned Bell" />, {
+      snapshot: fixtureSnapshot('exploring', 'referee'),
+    });
     const dialog = screen.getByRole('dialog', { name: 'Adventure module' });
+    await within(dialog).findByRole('searchbox', { name: 'Find in the adventure module' });
     expect(within(dialog).getByRole('searchbox', { name: 'Find in the adventure module' })).toBeDisabled();
     expect(within(dialog).getByRole('button', { name: 'Back' })).toBeDisabled();
     expect(within(dialog).getByRole('button', { name: 'Forward' })).toBeDisabled();
     expect(within(dialog).getByRole('status', { name: 'Loading the adventure module' })).toBeInTheDocument();
+  });
+});
+
+describe('the hooks on the overview', () => {
+  const playing = (inJournal: number[]): RefereeData => {
+    const referee = fixtureSnapshot('exploring', 'referee').game?.referee;
+    if (!referee) throw new Error('The snapshot has no referee state.');
+    return { ...data, state: { ...referee, hooks_in_journal: inJournal } };
+  };
+
+  it('offers "Add to journal" for each hook during play, and "In journal" for one that is there', async () => {
+    const { dialog } = await setup(undefined, undefined, playing([1]));
+    const hooks = within(dialog).getByRole('region', { name: 'Hooks' });
+    const items = within(hooks).getAllByRole('listitem');
+    expect(items).toHaveLength(3);
+    expect(within(items[0] as HTMLElement).getByRole('button', { name: 'Add to journal' })).toBeVisible();
+    expect(within(items[1] as HTMLElement).queryByRole('button')).toBeNull();
+    expect(within(items[1] as HTMLElement).getByText('In journal')).toBeVisible();
+    expect(within(items[2] as HTMLElement).getByRole('button', { name: 'Add to journal' })).toBeVisible();
+  });
+
+  it('opens the entry form filled with the hook', async () => {
+    const { user, dialog } = await setup(undefined, undefined, playing([]));
+    const hooks = within(dialog).getByRole('region', { name: 'Hooks' });
+    await user.click(within(hooks).getAllByRole('button', { name: 'Add to journal' })[0] as HTMLElement);
+    const form = await screen.findByRole('dialog', { name: 'Add a journal entry' });
+    expect(within(form).getByRole('textbox', { name: 'Entry' })).toHaveValue(
+      (adventure.hooks[0] as string).trim(),
+    );
+  });
+
+  it('offers no button before a game, in the lobby', async () => {
+    const { dialog } = await setup();
+    const hooks = within(dialog).getByRole('region', { name: 'Hooks' });
+    expect(within(hooks).queryByRole('button')).toBeNull();
+    expect(within(hooks).queryByText('In journal')).toBeNull();
   });
 });

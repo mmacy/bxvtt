@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { describeProblem, getApi, type ProblemMessage } from '../api';
 import { useTableStore } from './context';
@@ -19,8 +19,11 @@ const useAttempts = create<{ attempts: Record<string, number>; bump: (key: strin
  * The full adventure document of the current game, with its map and key, for a referee with the lens on. It
  * loads once per session from `GET /api/tables/{t}/game/adventure` and is shared by every caller. For a player,
  * and for a referee with the lens off, it is `null` and nothing loads. After a failure, `retry` asks again.
+ *
+ * @param options - `retryControl` is `true` for a caller that shows a "Try again" button beside the error, so the
+ * error's text doesn't say "Try again" too.
  */
-export function useAdventureDocument(): {
+export function useAdventureDocument(options: { retryControl?: boolean } = {}): {
   data: Record<string, unknown> | null;
   loading: boolean;
   error: ProblemMessage | null;
@@ -34,8 +37,9 @@ export function useAdventureDocument(): {
     key: string | null;
     attempt: number;
     data: Record<string, unknown> | null;
-    error: ProblemMessage | null;
-  }>({ key: null, attempt: 0, data: null, error: null });
+    failure: unknown;
+    failed: boolean;
+  }>({ key: null, attempt: 0, data: null, failure: null, failed: false });
   // A failed request leaves the shared map, so a new attempt asks the server again.
   const attempt = useAttempts((s) => (key === null ? 0 : (s.attempts[key] ?? 0)));
   const bump = useAttempts((s) => s.bump);
@@ -54,10 +58,10 @@ export function useAdventureDocument(): {
     }
     request.then(
       (data) => {
-        if (!cancelled) setState({ key, attempt, data, error: null });
+        if (!cancelled) setState({ key, attempt, data, failure: null, failed: false });
       },
       (error: unknown) => {
-        if (!cancelled) setState({ key, attempt, data: null, error: describeProblem(error) });
+        if (!cancelled) setState({ key, attempt, data: null, failure: error, failed: true });
       },
     );
     return () => {
@@ -65,8 +69,13 @@ export function useAdventureDocument(): {
     };
   }, [key, tableId, attempt]);
 
+  const retryControl = options.retryControl === true;
+  const error = useMemo(
+    () => (state.failed ? describeProblem(state.failure, { retryControl }) : null),
+    [state.failed, state.failure, retryControl],
+  );
   if (key === null) return { data: null, loading: false, error: null, retry };
   if (state.key !== key || state.attempt !== attempt)
     return { data: null, loading: true, error: null, retry };
-  return { data: state.data, loading: false, error: state.error, retry };
+  return { data: state.data, loading: false, error, retry };
 }

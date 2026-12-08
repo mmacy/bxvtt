@@ -1,11 +1,12 @@
 import type { AdventureListing } from '@bxvtt/shared/protocol';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
   describeProblem,
   getApi,
   SiteInfo,
   useCaller,
+  useAdventureBook,
   useIsReferee,
   useMembers,
   useTableDetail,
@@ -22,6 +23,7 @@ import {
   useMediaQuery,
   Wordmark,
 } from '@/ui';
+import { lobbyBookRoom, useWindowSize } from '@/ui/layout/bookRoom';
 import { ProfileMenu, RulesReference } from '@/features/home';
 import { AdventurePicker } from './AdventurePicker';
 import { InvitePanel } from './InvitePanel';
@@ -38,7 +40,8 @@ import styles from './lobby.module.css';
 /** Below the phone breakpoint the party comes right after the start button. */
 const PHONE_QUERY = `(max-width: ${breakpoints.phone - 1}px)`;
 /** The width where the lobby becomes one column, the same as in `lobby.module.css`. */
-const ONE_COLUMN_QUERY = '(max-width: 860px)';
+const ONE_COLUMN_WIDTH = 860;
+const ONE_COLUMN_QUERY = `(max-width: ${ONE_COLUMN_WIDTH}px)`;
 
 /** The default adventure to suggest: the first sample, or else the first adventure. */
 function suggested(adventures: AdventureListing[]): string | null {
@@ -110,7 +113,27 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
   const tableId = table?.id ?? null;
   const exit = useTableExit();
   const phone = useMediaQuery(PHONE_QUERY);
-  const oneColumn = useMediaQuery(ONE_COLUMN_QUERY);
+  const windowOneColumn = useMediaQuery(ONE_COLUMN_QUERY);
+  // `PageLayout` reports the width of the column that the container queries in `lobby.module.css` measure. Each
+  // report records whether the pane was open when it was taken, so a report from before the pane opened or closed is
+  // known to be out of date.
+  const [measured, setMeasured] = useState<{ width: number; paneOpen: boolean } | null>(null);
+  const paneNow = useRef(false);
+  const reportColumn = useCallback((width: number) => setMeasured({ width, paneOpen: paneNow.current }), []);
+  const bookOpen = useAdventureBook((s) => s.open && s.screen === 'lobby');
+  const paneFits = useWindowSize((w) => lobbyBookRoom(w).fits);
+  const paneOpen = bookOpen && paneFits;
+  useLayoutEffect(() => {
+    paneNow.current = paneOpen;
+  });
+  const fresh = measured !== null && measured.paneOpen === paneOpen;
+  const oneColumn = fresh ? measured.width <= ONE_COLUMN_WIDTH : windowOneColumn;
+  // How the blocks were last laid out. When the pane opens or closes, the column's width changes a moment later, and a
+  // block that moves in the page loses focus, so the blocks keep their layout until the new width is in.
+  const [held, setHeld] = useState<'one' | 'two' | null>(null);
+  const wantedLayout = oneColumn && !paneOpen ? 'one' : 'two';
+  if ((fresh || held === null) && held !== wantedLayout) setHeld(wantedLayout);
+  const layoutNow = fresh || held === null ? wantedLayout : held;
 
   const [reload, setReload] = useState(0);
   const loadAdventures = useCallback(async () => setReload((n) => n + 1), []);
@@ -206,13 +229,14 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
   // so the referee doesn't scroll past the settings to reach it.
   const order: (keyof typeof blocks)[] = phone
     ? ['start', 'main', 'rest']
-    : oneColumn
+    : layoutNow === 'one'
       ? ['start', 'rest', 'main']
       : ['main', 'start', 'rest'];
 
   return (
     <PageLayout
       width="default"
+      onColumnWidth={reportColumn}
       brand={
         <RouterLink to="/" aria-label="bxvtt home" className={styles.brand}>
           <Wordmark size="sm" />

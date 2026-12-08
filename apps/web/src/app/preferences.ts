@@ -1,7 +1,7 @@
 /**
- * Display preferences, kept in `localStorage` for this browser: the map theme, the dock, the referee lens,
- * sound, motion, combat playback, and battle suggestions. They change only how this browser shows the table, never
- * what the server sends.
+ * Display preferences, kept in `localStorage` for this browser: the map theme, the dock, the adventure module's pane,
+ * the referee lens, sound, motion, combat playback, and battle suggestions. They change only how this browser shows
+ * the table, never what the server sends.
  */
 import { create } from 'zustand';
 import { useReducedMotion } from '@/ui';
@@ -26,6 +26,17 @@ export interface Preferences {
   dockWidth: number;
   dockCollapsed: boolean;
   dockTab: DockTabId;
+  /**
+   * The adventure module's width in pixels, as the referee last left it beside the map on the play screen. The pane
+   * keeps it from the narrowest width the layout allows up to the widest that leaves the map its minimum.
+   */
+  bookWidth: number;
+  /** Whether the adventure module covers the map on the play screen. The pane opens covering it again. */
+  bookCovered: boolean;
+  /** The adventure module's width beside the lobby, kept apart from `bookWidth` so a width set before a game stays out of the play screen. */
+  lobbyBookWidth: number;
+  /** Whether the adventure module covers the lobby. */
+  lobbyBookCovered: boolean;
   /**
    * Whether a referee sees referee data. With the lens off, every referee-only hook returns nothing, so a
    * referee who also plays can avoid spoilers. Players never have referee data, whatever this says.
@@ -59,6 +70,10 @@ export const DEFAULT_PREFERENCES: Preferences = {
   dockWidth: 380,
   dockCollapsed: false,
   dockTab: 'party',
+  bookWidth: 520,
+  bookCovered: false,
+  lobbyBookWidth: 520,
+  lobbyBookCovered: false,
   refereeLens: true,
   sound: false,
   motion: 'system',
@@ -73,6 +88,10 @@ const VALIDATORS: { [K in keyof Preferences]: (value: unknown) => value is Prefe
   dockWidth: (v): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 200 && v <= 1000,
   dockCollapsed: (v): v is boolean => typeof v === 'boolean',
   dockTab: (v): v is DockTabId => v === 'party' || v === 'feed' || v === 'journal' || v === 'referee',
+  bookWidth: (v): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 360 && v <= 10000,
+  bookCovered: (v): v is boolean => typeof v === 'boolean',
+  lobbyBookWidth: (v): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 360 && v <= 10000,
+  lobbyBookCovered: (v): v is boolean => typeof v === 'boolean',
   refereeLens: (v): v is boolean => typeof v === 'boolean',
   sound: (v): v is boolean => typeof v === 'boolean',
   motion: (v): v is MotionPreference => v === 'system' || v === 'reduce' || v === 'full',

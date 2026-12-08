@@ -71,6 +71,7 @@ import { StockingBadges } from './StockingBadges';
 import { useClampOpen } from './clampMemory';
 import { MarkedText, PlayerTextSlip, RefereeNotesBlock, type FindTerms } from './TextMarks';
 import styles from './sections.module.css';
+import { useShowMap } from '../book/pane';
 
 const TRAP_BADGE: Record<TrapStatus, { label: string; tone: BadgeTone }> = {
   hidden: { label: 'Not found', tone: 'neutral' },
@@ -744,6 +745,7 @@ export function ShowOnMapButton({
 }) {
   const requestFocus = useMapBus((s) => s.requestFocus);
   const closeDock = useCloseDock();
+  const showMap = useShowMap();
   const [x, y] = areaCenter(area);
   return (
     <Button
@@ -751,6 +753,7 @@ export function ShowOnMapButton({
       variant="ghost"
       icon="target"
       onClick={() => {
+        showMap();
         requestFocus({ kind: 'cell', dungeon_id: dungeonId, level_number: levelNumber, x, y });
         closeDock();
       }}

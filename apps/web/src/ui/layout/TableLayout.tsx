@@ -1,5 +1,6 @@
 import { Toolbar } from 'radix-ui';
 import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { IconButton } from '../components/Button';
 import { Drawer } from '../components/Dialog';
 import type { ControlHelpProps } from '../components/ControlHelp';
@@ -10,6 +11,7 @@ import { Icon, type IconName } from '../icons/Icon';
 import { cx } from '../lib/cx';
 import { useControllableState, useMediaQuery } from '../lib/hooks';
 import { breakpoints, layout } from '../tokens';
+import { bookPaneWidth, playBookRoom, useEscapeToClose, useWindowSize } from './bookRoom';
 import { Wordmark } from './Wordmark';
 import styles from './TableLayout.module.css';
 
@@ -17,6 +19,25 @@ export { ActionBar, ActionBarDivider, ActionBarItem, ActionBarMenu } from './Act
 export type { ActionBarMenuProps, ActionBarProps } from './ActionBar';
 
 const DockDrawerContext = createContext<() => void>(() => {});
+
+/** The element that holds the stage's live regions while the adventure module covers the stage. */
+const AnnouncerContext = createContext<HTMLElement | null>(null);
+
+/**
+ * A polite live region for the stage. While the adventure module covers the stage, the stage is `hidden`, and a live
+ * region inside a hidden element is silent, so the region goes into a visually hidden element outside the stage and
+ * the referee still hears it. At any other time it stays where it is. The stage's own announcers use it in place of a
+ * bare `aria-live` element.
+ */
+export function StageLiveRegion({ className, children }: { className?: string; children?: ReactNode }) {
+  const host = useContext(AnnouncerContext);
+  const region = (
+    <div className={className} aria-live="polite">
+      {children}
+    </div>
+  );
+  return host === null ? region : createPortal(region, host);
+}
 
 /**
  * Closes the drawer that holds the dock on a narrow screen. Call it from a control in the dock that acts on the stage
@@ -46,6 +67,23 @@ export interface TableLayoutProps {
   dockCollapsed?: boolean;
   defaultDockCollapsed?: boolean;
   onDockCollapsedChange?: (collapsed: boolean) => void;
+  /**
+   * The adventure module as a pane between the tool rail and the stage. Pass it only while the pane is open and
+   * `playBookRoom(...).fits` says the window has room for it. Below that the feature shows the module as a drawer
+   * and passes nothing here. The pane has no header of its own: the module draws its own.
+   */
+  book?: ReactNode;
+  /** The pane's landmark name. Defaults to "Adventure module". */
+  bookLabel?: string;
+  /** The width in pixels that the referee last left beside the stage. The pane keeps it from `layout.bookMin` up. */
+  bookWidth?: number;
+  defaultBookWidth?: number;
+  onBookWidthChange?: (width: number) => void;
+  /** Whether the pane covers the stage whole. The stage stays mounted and has no width. */
+  bookCovered?: boolean;
+  onBookCoveredChange?: (covered: boolean) => void;
+  /** Called when the referee presses Escape in the pane, or Enter on its splitter. */
+  onBookClose?: () => void;
   className?: string;
 }
 
@@ -66,6 +104,14 @@ export function TableLayout({
   dockCollapsed,
   defaultDockCollapsed = false,
   onDockCollapsedChange,
+  book,
+  bookLabel = 'Adventure module',
+  bookWidth,
+  defaultBookWidth = layout.bookDefault,
+  onBookWidthChange,
+  bookCovered,
+  onBookCoveredChange,
+  onBookClose,
   className,
 }: TableLayoutProps) {
   const compact = useMediaQuery(`(max-width: ${breakpoints.tablet - 1}px)`);
@@ -77,9 +123,45 @@ export function TableLayout({
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const dockId = useId();
+  const bookId = useId();
+  const bookRef = useEscapeToClose(onBookClose);
+  const [storedBookWidth, setBookWidth] = useControllableState(
+    bookWidth,
+    defaultBookWidth,
+    onBookWidthChange,
+  );
+  const [covered, setCovered] = useControllableState(bookCovered, false, onBookCoveredChange);
+  // The width the pane has while the pointer is down, before it is stored.
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const [announcer, setAnnouncer] = useState<HTMLElement | null>(null);
+  // A table with no module to hold doesn't follow the window's width.
+  const windowWidth = useWindowSize((value) => (book === undefined ? breakpoints.wide : value));
   const closeDrawer = useMemo(() => () => setDrawerOpen(false), []);
   const hasDock = dock !== undefined;
   const dockVisible = hasDock && !compact && !collapsed;
+  const room = playBookRoom(windowWidth, Boolean(toolRail), dockVisible ? width : 0);
+  const paneShown = book !== undefined && room.fits;
+  const paneCovered = paneShown && covered;
+  const paneWidth = dragWidth ?? bookPaneWidth(room, storedBookWidth, paneCovered);
+  const paneCoversNow = paneShown && paneWidth >= room.space;
+  const dockParts = dockVisible ? `1px ${width}px` : '0 0';
+  const columns = paneShown
+    ? `${toolRail ? 'var(--rail-width) ' : ''}${paneCoversNow ? 'minmax(0, 1fr)' : `${paneWidth}px`} 1px ${paneCoversNow ? '0' : 'minmax(0, 1fr)'} ${dockParts}`
+    : `${toolRail ? 'var(--rail-width) ' : ''}minmax(0, 1fr) ${dockParts}`;
+  const areas = paneShown
+    ? toolRail
+      ? `'top top top top top top' 'rail book bsplit stage split dock' 'rail book bsplit action split dock'`
+      : `'top top top top top' 'book bsplit stage split dock' 'book bsplit action split dock'`
+    : undefined;
+  const endBookResize = (size: number) => {
+    setDragWidth(null);
+    if (size >= room.space) {
+      setCovered(true);
+    } else {
+      setCovered(false);
+      setBookWidth(size);
+    }
+  };
 
   const toggleLabel = compact
     ? `Open ${dockLabel.toLowerCase()}`
@@ -101,17 +183,47 @@ export function TableLayout({
     <div
       data-table-layout=""
       className={cx(styles.table, !toolRail && styles.noRail, className)}
-      style={{
-        gridTemplateColumns: `${toolRail ? 'var(--rail-width) ' : ''}minmax(0, 1fr) ${dockVisible ? `1px ${width}px` : '0 0'}`,
-      }}
+      style={{ gridTemplateColumns: columns, gridTemplateAreas: areas }}
     >
       <header className={styles.top}>
         <div className={styles.topContent}>{topBar}</div>
         {hasDock && <div className={styles.topEnd}>{toggle}</div>}
       </header>
       {toolRail && <div className={styles.rail}>{toolRail}</div>}
-      <main className={styles.stage}>{stage}</main>
-      {actionBar && <div className={styles.action}>{actionBar}</div>}
+      {paneShown && (
+        <>
+          <aside id={bookId} ref={bookRef} className={styles.book} aria-label={bookLabel}>
+            {book}
+          </aside>
+          <Splitter
+            orientation="vertical"
+            size={paneWidth}
+            min={layout.bookMin}
+            max={room.space}
+            skip={{ from: room.besideMax, to: room.space }}
+            label={`Resize the ${bookLabel.toLowerCase()}`}
+            valueText={paneCoversNow ? 'Map covered' : undefined}
+            controls={bookId}
+            onSizeChange={setDragWidth}
+            onResizeEnd={endBookResize}
+            onToggle={() => onBookClose?.()}
+            className={cx(styles.bookSplitter, paneCoversNow && styles.bookTouching)}
+          />
+        </>
+      )}
+      {/* A covered stage keeps its place in the page and loses its width, so the map, the scene panel, and the
+          minimap keep their state, and nothing in it takes focus. */}
+      <main className={styles.stage} hidden={paneCoversNow}>
+        <AnnouncerContext.Provider value={paneCoversNow ? announcer : null}>
+          {stage}
+        </AnnouncerContext.Provider>
+      </main>
+      {paneShown && <div ref={setAnnouncer} className="visually-hidden" data-stage-announcer="" />}
+      {actionBar && (
+        <div className={styles.action} hidden={paneCoversNow}>
+          {actionBar}
+        </div>
+      )}
       {dockVisible && (
         <>
           <Splitter
@@ -124,7 +236,7 @@ export function TableLayout({
             label={`Resize ${dockLabel.toLowerCase()}`}
             controls={dockId}
             onToggle={() => setCollapsed(true)}
-            className={styles.splitter}
+            className={cx(styles.splitter, paneCoversNow && styles.dockTouching)}
           />
           <aside id={dockId} className={styles.dock} aria-label={dockLabel}>
             {dock}

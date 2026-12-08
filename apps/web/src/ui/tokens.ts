@@ -141,6 +141,11 @@ export const breakpoints = {
   tablet: 1100,
   phone: 640,
   /**
+   * At this window width and wider the adventure module opens as a pane beside the map, and below it as a drawer. It
+   * measures the window.
+   */
+  wide: 1280,
+  /**
    * Below this width the map uses its compact controls. It measures the map's stage, not the window: CSS writes it
    * as `@container stage (max-width: 800px)`.
    */
@@ -154,6 +159,16 @@ export const layout = {
   dockMin: 300,
   dockDefault: 380,
   dockMax: 640,
+  /** The adventure module's pane: its narrowest and default width (`--book-min`, `--book-default`). */
+  bookMin: 360,
+  bookDefault: 520,
+  /** The pane width from which the contents sit beside the page (`--book-contents-min`). */
+  bookContentsMin: 656,
+  bookContentsWidth: 200,
+  /** The narrowest stage beside the pane (`--stage-min`), and the narrowest lobby (`--lobby-min`). */
+  stageMin: 338,
+  lobbyMin: 390,
+  pageHeaderHeight: 56,
   /** The scene panel's width on a stage wide enough for it (`--scene-width`). */
   sceneWidth: 380,
 } as const;

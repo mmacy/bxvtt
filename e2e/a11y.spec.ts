@@ -482,3 +482,59 @@ test.describe('reduced motion', () => {
     expect([...new Set(long)], 'animations longer than 200 ms under reduced motion').toEqual([]);
   });
 });
+
+test.describe('axe with the adventure module open', () => {
+  /** Opens the module with Shift+M, which works once the module's chunk has loaded. */
+  async function openModule(page: Page) {
+    const module = page.getByRole('complementary', { name: 'Adventure module' });
+    await expect(async () => {
+      if (!(await module.isVisible())) await page.locator('body').press('Shift+M');
+      await expect(module).toBeVisible({ timeout: 1_000 });
+    }).toPass();
+    await expect(module.locator('[data-page-title]')).toBeVisible();
+    return module;
+  }
+
+  test('the pane beside the map, then covering it, in play', async ({ crew }, testInfo) => {
+    const staged = await stagedTable(crew, 'exploring');
+    const { page } = staged.ruth;
+    await openTable(page, staged.path);
+    await settle(page, 'exploring');
+    const module = await openModule(page);
+    const bar = page.getByRole('separator', { name: 'Resize the adventure module' });
+    await bar.focus();
+    await page.keyboard.press('Home');
+    await page.waitForTimeout(400);
+    await shoot(page, 'module-pane');
+    const found = describeViolations(await seriousViolations(page, testInfo, 'module-pane'));
+    // The page links show "Previous" or "Next" and a title, and their names are that text.
+    const next = module.getByRole('navigation', { name: 'Previous and next page' }).getByRole('link').last();
+    await expect(next).toHaveAccessibleName(/^Next \S/);
+
+    await page.keyboard.press('End');
+    await expect(module.getByRole('button', { name: 'Show map' })).toBeVisible();
+    await page.waitForTimeout(400);
+    await shoot(page, 'module-pane-covering');
+    found.push(...describeViolations(await seriousViolations(page, testInfo, 'module-pane-covering')));
+    expect(found).toEqual([]);
+  });
+
+  test('the pane beside the lobby, then covering it', async ({ crew }, testInfo) => {
+    const staged = await stagedTable(crew, 'lobby');
+    const { page } = staged.ruth;
+    await openTable(page, staged.path);
+    await settle(page, 'lobby');
+    await page.getByRole('button', { name: 'Read The Drowned Bell' }).click();
+    const module = page.getByRole('complementary', { name: 'Adventure module' });
+    await expect(module.locator('[data-page-title]')).toBeVisible();
+    await page.waitForTimeout(400);
+    await shoot(page, 'module-lobby-pane');
+    const found = describeViolations(await seriousViolations(page, testInfo, 'module-lobby-pane'));
+    await page.getByRole('separator', { name: 'Resize the adventure module' }).focus();
+    await page.keyboard.press('End');
+    await expect(module.getByRole('button', { name: 'Show lobby' })).toBeVisible();
+    await page.waitForTimeout(400);
+    found.push(...describeViolations(await seriousViolations(page, testInfo, 'module-lobby-covering')));
+    expect(found).toEqual([]);
+  });
+});

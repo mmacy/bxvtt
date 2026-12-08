@@ -108,6 +108,7 @@ export const Contents = forwardRef<HTMLElement, ContentsProps>(function Contents
       aria-labelledby={titleId}
       className={cx(styles.contents, sheet && styles.contentsSheet)}
       data-testid="adventure-module-contents"
+      data-keep-scroll=""
     >
       <p id={titleId} className={styles.contentsTitle}>
         Contents
