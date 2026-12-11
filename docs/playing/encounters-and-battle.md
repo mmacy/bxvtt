@@ -156,10 +156,10 @@ At any width under 1100 pixels, a battle on a grid fills the screen between the 
 
 A **Battle** sheet slides up over the board and holds what the **Battle** tab holds. The board stays usable beside it:
 
-- **Peek:** About 120 pixels tall, it shows the round's heading, the selected character's name and status, and one line: the first line of the monsters' account, the move hint, or what the table is waiting for. It opens to peek when a character you control starts a turn.
+- **Peek:** About 120 pixels tall, it shows the selected character's name and status, and one line: the first line of the monsters' account, the move hint, or what the table is waiting for. The order strip names the round, so the sheet doesn't, except to read **The monsters are acting** while the monsters play. It opens to peek when a character you control starts a turn.
 - **Expanded:** Select **Expand** on its handle to fill up to 70 percent of the screen, and **Collapse** to return to peek. Between rounds, it opens expanded for a player who has something to declare, and it stays at peek for a player whose characters have only a guard against a gaze to choose.
 
-![A battle on a grid at 390 pixels wide: the board fills the screen with the squares Flarg can move to, and the Battle sheet at its short height shows Round 1, Flarg with Eyes averted, and the move hint](../images/grid-phone.webp)
+![A battle on a grid at 390 pixels wide: the order strip names Round 1, the board fills the screen with the squares Flarg can move to, and the Battle sheet at its short height shows Flarg with Eyes averted and the move hint](../images/grid-phone.webp)
 
 The **Feed**, **Journal**, and **Referee** tabs open from **Open table panels** in the top bar.
 

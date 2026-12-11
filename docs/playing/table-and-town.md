@@ -42,7 +42,7 @@ When a referee removes a member from the game, the character stays on the table'
 
 ## Prepare in town
 
-Between trips into the dungeon, each player buys and equips gear for their characters and prepares any spells, then the caller selects **Set out** (`G`) to travel to the dungeon. Navigate town services with the five stage tabs or the action bar shortcuts: **Town square**, **Outfitter** (`O`), **Temple** (`T`), **Treasure buyers** (`M`), and **Rest and prepare** (`Shift+R` opens the rest menu).
+Between trips into the dungeon, each player buys and equips gear for their characters and prepares any spells, then the caller selects **Set out** (`G`) to travel to the dungeon. Navigate town services with the five stage tabs or the action bar shortcuts: **Town square**, **Outfitter** (`O`), **Temple** (`T`), **Treasure buyers** (`M`), and **Rest and prepare** (`Shift+R` opens the rest menu). On the town square, the **Town services** card lists the places the adventure names in town. A place that matches one of the tabs has a button named after that tab, and the card doesn't show when the adventure names no place.
 
 ![The town outfitter showing Tinks's shopping cart beside the dungeon readiness checklist](../images/town.webp)
 
