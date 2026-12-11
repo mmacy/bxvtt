@@ -13,6 +13,7 @@ import {
   useLegalCommands,
   useParty,
   usePlayerView,
+  useRefereeLens,
   useSendCommand,
   useTableUi,
   useTextContext,
@@ -206,7 +207,11 @@ function SheetPanel() {
 
 function OtherPanel() {
   const commands = useLegalCommands();
-  const others = commands.filter((command) => !HANDLED.has(command.command_type));
+  // With the lens off, a referee plays like a player, so the panel lists no referee command.
+  const lens = useRefereeLens();
+  const others = commands.filter(
+    (command) => !HANDLED.has(command.command_type) && (lens || command.kind === 'play'),
+  );
   return (
     <Panel title="Other town actions" meta={count(others.length, 'action')}>
       {others.length === 0 ? (

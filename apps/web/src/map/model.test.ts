@@ -183,6 +183,24 @@ describe('fromRefereeView', () => {
     expect(map.width).toBe(32);
   });
 
+  it('names an encounter’s monsters from the catalog, with plurals', () => {
+    const level = structuredClone(fixtureLevel(explored, 'vault', 1));
+    const encounter = level.areas.find((a) => a.id === 'guard_post')?.encounter;
+    if (!encounter) throw new Error('No encounter at guard_post.');
+    const [first] = encounter.monsters;
+    if (!first) throw new Error('No monsters at guard_post.');
+    encounter.monsters = [
+      { ...first, template_id: 'giant_shrew', count_fixed: 10, count_dice: null },
+      { ...first, template_id: 'ogre', count_fixed: 1, count_dice: null },
+      { ...first, template_id: 'giant_toad', count_fixed: null, count_dice: '1d3' },
+      { ...first, template_id: 'robed_corpse', count_fixed: 2, count_dice: null },
+    ];
+    const map = fromRefereeView(level, explored.referee.dungeon_state, { dungeonId: 'vault' });
+    expect(map.areas.find((a) => a.id === 'guard_post')?.encounter?.summary).toBe(
+      '10 giant shrews, 1 ogre, 1d3 giant toads, 2 robed corpses',
+    );
+  });
+
   it('reads every door variant from the adventure and the dungeon state', () => {
     const map = referee();
     expect(edge(map, '24,17:west')?.door).toMatchObject({ secret: true, discovered: false, open: false });
@@ -251,7 +269,7 @@ describe('fromRefereeView', () => {
       trigger: 'enter',
     });
     expect(area('guard_post')?.encounter).toMatchObject({
-      summary: '4 goblin',
+      summary: '4 goblins',
       resolved: false,
       hoard: false,
     });
