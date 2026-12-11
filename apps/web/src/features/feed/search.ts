@@ -53,7 +53,7 @@ export function searchText(
       });
       const text = [
         author,
-        commandLabel(entry) ?? '',
+        commandLabel(entry, ctx) ?? '',
         narration.text,
         arrivalSheetText(entry),
         ...rooms,

@@ -10,8 +10,9 @@ import { Badge, IconButton, useMediaQuery, breakpoints } from '@/ui';
 import { conditionLabel } from '@bxvtt/shared/text';
 import { BattleBody, BattleHeading } from './BattleTab';
 import { useFrame } from './frame';
+import { usePartyInPhases } from './frameHooks';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
-import { hasSomethingToDeclare, memberStatus, STATUS_LABELS } from './model';
+import { hasSomethingToDeclare, listedStatus, memberStatus, STATUS_LABELS } from './model';
 import { useStatusSentence } from './statusSentence';
 import { useTacticalUi } from './state';
 import styles from './frame.module.css';
@@ -28,9 +29,10 @@ function Peek() {
   const selected = useTacticalUi((s) => s.selected);
   const monstersActing = useTacticalUi((s) => s.monstersActing);
   const line = useStatusSentence();
+  const inPhases = usePartyInPhases();
   if (view === null || monstersActing) return null;
   const member = party.find((entry) => entry.id === selected);
-  const status = member ? memberStatus(view, member.id) : null;
+  const status = member ? listedStatus(memberStatus(view, member.id), inPhases) : null;
   const condition = member?.conditions.find((entry) => entry !== 'dead');
   return (
     <div className={styles.peek}>
@@ -86,7 +88,10 @@ export function BattleSheet() {
   return (
     <section className={styles.sheet} aria-label="Battle" data-expanded={expanded || undefined}>
       <div className={styles.sheetHead}>
-        <BattleHeading />
+        <div className={styles.sheetMain}>
+          <BattleHeading withRound={false} />
+          {!expanded && <Peek />}
+        </div>
         <IconButton
           icon={expanded ? 'chevron-down' : 'chevron-up'}
           label={expanded ? 'Collapse' : 'Expand'}
@@ -95,12 +100,10 @@ export function BattleSheet() {
           onClick={() => setExpanded(!expanded)}
         />
       </div>
-      {expanded ? (
+      {expanded && (
         <div className={styles.sheetBody}>
           <BattleBody />
         </div>
-      ) : (
-        <Peek />
       )}
     </section>
   );

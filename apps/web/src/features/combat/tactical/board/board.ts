@@ -33,6 +33,7 @@ import {
 import { hitTest, tokenBox } from './hit';
 import { TILE_H, TILE_W } from './metrics';
 import { drawUnseenMark, drawUnseenShade } from './lens';
+import { barTop, NAME_ABOVE_HEAD, NAME_BELOW_FEET, nameSide } from './labels';
 import { fieldOf, planScenery, type SceneField, type ScenePlan } from './plan';
 import { buildScenery, flames, pixelArt, type Scenery } from './scenery';
 import type {
@@ -1550,9 +1551,10 @@ export class Board {
     if (!hp) return;
     const box = tokenBox(token, field.origin);
     const x = Math.round(box.feetX + token.offset[0]);
-    const y = Math.round(box.head) - 5;
+    const y = barTop(box.feetY + token.offset[1]);
     scene.globalAlpha = token.alpha * (token.unseen ? 0.6 : 1);
-    // A bar over every head hides the figures behind, so a whole figure shows its bar only when it's picked out.
+    // The bar stands against the figure's own feet. Over the head it would sit on the feet of the figure above.
+    // A bar on every figure hides the floor behind, so a whole figure shows its bar only when it's picked out.
     const noted = token.selected || token.target || keyOfSquare(token.square) === this.pointed;
     if (noted || token.showHp || hp.current < hp.max) {
       const fraction = Math.max(0, Math.min(1, hp.current / Math.max(1, hp.max)));
@@ -1574,7 +1576,11 @@ export class Board {
     if (!token.unseen) return;
     const box = tokenBox(token, field.origin);
     scene.globalAlpha = token.alpha * 0.9;
-    drawUnseenMark(scene, Math.round(box.feetX + token.offset[0]) + 9, Math.round(box.head) - 9);
+    drawUnseenMark(
+      scene,
+      Math.round(box.feetX + token.offset[0]) + 9,
+      barTop(box.feetY + token.offset[1]) - 4,
+    );
     scene.globalAlpha = 1;
   }
 
@@ -1665,23 +1671,33 @@ export class Board {
     const size = Math.max(11, Math.min(14, Math.round(scale * 4.4)));
     const [ox, oy] = field.origin;
     const sideColour: Record<Side, string> = { party: '#eef3f8', monsters: '#ffd9d4' };
+    // The figures on the board that a name could cover: every other figure that shows.
+    const showing = (token: Placed): boolean => {
+      const x = Math.round(token.pos[0]) - ox;
+      const y = Math.round(token.pos[1]) - oy;
+      return !this.plan || (this.plan.inside(x, y) && this.plan.seen(x, y));
+    };
+    const others = (self: Placed): Placed[] =>
+      [...this.placed.values()].filter((token) => token !== self && showing(token));
     for (const token of this.placed.values()) {
       // A creature that left the battlefield, such as one that fled, or stands where the party hasn't seen has no
       // figure on the board, so its badge would float over nothing.
-      const lx = Math.round(token.pos[0]) - ox;
-      const ly = Math.round(token.pos[1]) - oy;
-      if (this.plan && !(this.plan.inside(lx, ly) && this.plan.seen(lx, ly))) continue;
+      if (!showing(token)) continue;
       const named = keyOfSquare(token.square) === this.pointed;
       main.globalAlpha = token.alpha * (token.unseen ? 0.6 : 1);
       main.strokeStyle = 'rgba(8, 7, 13, 0.92)';
       main.fillStyle = sideColour[token.side];
       if (named && token.name) {
-        // The name goes over the head and the hit points, where it covers only the feet of a figure behind.
+        // The name goes over the head, where it covers only the feet of a figure behind. When a figure stands in the
+        // square above, it goes under the feet instead, so it never covers that figure.
         const box = tokenBox(token, field.origin);
-        const [x, y] = place(box.feetX + token.offset[0], box.head - 6.5);
+        const below = nameSide(token.pos, others(token)) === 'below';
+        const [x, y] = below
+          ? place(box.feetX + token.offset[0], box.feetY + token.offset[1] + NAME_BELOW_FEET)
+          : place(box.feetX + token.offset[0], box.head - NAME_ABOVE_HEAD);
         main.font = `600 ${size}px ${FONT}`;
         main.textAlign = 'center';
-        main.textBaseline = 'bottom';
+        main.textBaseline = below ? 'top' : 'bottom';
         main.lineWidth = 3.5;
         main.strokeText(token.name, x, y);
         main.fillText(token.name, x, y);

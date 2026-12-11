@@ -71,6 +71,33 @@ export interface StripInput {
 /** A combatant that isn't a party member is on the monsters' side, as an NPC adventurer is. */
 const sideOf = (id: string): 'party' | 'monsters' => (id.startsWith('character-') ? 'party' : 'monsters');
 
+/** How the strip is clipped: whether it scrolls, which edges hide places, and how wide the sticky label is. */
+export interface Clip {
+  scrolls: boolean;
+  start: boolean;
+  end: boolean;
+  labelWidth: number;
+}
+
+export const NOT_CLIPPED: Clip = { scrolls: false, start: false, end: false, labelWidth: 0 };
+
+/** Where the strip is clipped, from its scroll position and size. Places under the sticky label count as clipped. */
+export function clipOf(
+  scrollLeft: number,
+  clientWidth: number,
+  scrollWidth: number,
+  labelWidth: number,
+): Clip {
+  const scrolls = scrollWidth > clientWidth + 1;
+  if (!scrolls) return NOT_CLIPPED;
+  return {
+    scrolls,
+    start: scrollLeft > 1,
+    end: scrollLeft + clientWidth < scrollWidth - 1,
+    labelWidth,
+  };
+}
+
 /** The label over the strip: the round in progress, or the one that starts next. */
 export function stripLabel(view: TacticalView): string {
   return view.round_open ? `Round ${view.round}` : `Before round ${view.round + 1}`;

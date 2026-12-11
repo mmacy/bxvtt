@@ -4,7 +4,13 @@
  * unread dividers. Everything here is pure, so the list can rebuild it on every change.
  */
 import type { ChatEntry, FeedEntry, GameEntry, RollEntry, SystemEntry } from '@bxvtt/shared/protocol';
-import { commandInfo } from '@bxvtt/shared/text';
+import {
+  commandInfo,
+  extendContextWithEntryNames,
+  memberName,
+  possessive,
+  type TextContext,
+} from '@bxvtt/shared/text';
 import { proseHeight, roomDetailHeight, sheetHeight, startDescription } from './arrival';
 import { movementSteps, visibleEvents, type PartyStep } from './narrate';
 import type { EngineRoll, RollsWhose } from './rolls';
@@ -84,9 +90,14 @@ const GROUP_WINDOW_MS = 5 * 60 * 1000;
 const COMMAND_WINDOW_MS = 3 * 60 * 1000;
 const MOVEMENT_COMMANDS = new Set(['move_party', 'turn_party']);
 
+/** Whether a command opens a battle round: the one that resolves a round, or the one that starts a round on a grid. */
+function isRound(entry: GameEntry): boolean {
+  return entry.command_type === 'resolve_battle_round' || entry.command_type === 'declare_tactical_round';
+}
+
 /** Which commands share a heading: party movement together, each battle round alone, and otherwise one command type. */
 function commandGroup(entry: GameEntry): string {
-  if (entry.command_type === 'resolve_battle_round') return 'round';
+  if (isRound(entry)) return 'round';
   if (entry.command_type !== null && MOVEMENT_COMMANDS.has(entry.command_type)) return 'movement';
   return entry.command_type ?? 'referee';
 }
@@ -360,10 +371,21 @@ export function estimateRowHeight(row: FeedRow, options: EstimateOptions = {}): 
   }
 }
 
-/** The command's label for a game entry's heading, such as "Open a door". */
-export function commandLabel(entry: GameEntry): string | null {
+/**
+ * The command's label for a game entry's heading, such as "Open a door". The end of a turn on a grid names the member
+ * whose turn ended, or the party when the command ended every member's turn.
+ *
+ * @param entry - The game entry.
+ * @param ctx - The text context, which names the member from the entry's own recorded names first.
+ */
+export function commandLabel(entry: GameEntry, ctx: TextContext): string | null {
   if (entry.command_type === null) return null;
-  if (entry.command_type === 'resolve_battle_round') return 'Battle round';
+  if (isRound(entry)) return 'Battle round';
+  if (entry.command_type === 'end_tactical_turn') {
+    return entry.actor_id
+      ? `End ${possessive(memberName(entry.actor_id, extendContextWithEntryNames(ctx, entry.names)))} turn`
+      : "End the party's turn";
+  }
   if (MOVEMENT_COMMANDS.has(entry.command_type)) return commandInfo('move_party').label;
   return commandInfo(entry.command_type).label;
 }

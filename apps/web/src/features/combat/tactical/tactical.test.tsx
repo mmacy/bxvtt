@@ -212,7 +212,8 @@ describe('a round', () => {
     screenOf(snapshot);
     const list = within(screen.getByRole('region', { name: 'Party' }));
     expect(list.queryByText('Asleep')).not.toBeInTheDocument();
-    expect(list.getAllByText(/^(Acting|Done|Waiting)$/).length).toBeGreaterThan(0);
+    // In phases every member can act, so the list shows no status for a member who has not finished.
+    expect(list.queryByText(/^(Acting|Waiting)$/)).not.toBeInTheDocument();
   });
 
   it("tells the referee who the table waits for when only a player's members are left to act", () => {
