@@ -1,7 +1,8 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
+import type { Snapshot } from '@/app/testing/fixtures';
 import { CommandFormDialog } from './CommandForm';
 
 const USE_ITEM = {
@@ -43,5 +44,227 @@ describe('the exploring command form', () => {
     await user.click(target as HTMLElement);
     const options = within(await screen.findByRole('listbox')).getAllByRole('option');
     expect(options.map((option) => option.textContent)).toContain(first.name);
+  });
+});
+
+/** A pair of whole numbers, as bxapi's schemas state a square. */
+const SQUARE = {
+  maxItems: 2,
+  minItems: 2,
+  prefixItems: [{ type: 'integer' }, { type: 'integer' }],
+  type: 'array',
+};
+
+/** The schemas bxapi serves for the three tactical commands that a member sends, without their descriptions. */
+const TACTICAL_SCHEMAS = {
+  take_tactical_action: {
+    command_type: 'take_tactical_action',
+    json_schema: {
+      $defs: {
+        Direction: { enum: ['north', 'east', 'south', 'west'], type: 'string' },
+        TacticalAction: {
+          properties: {
+            character_id: { minLength: 1, type: 'string' },
+            action: {
+              enum: ['attack', 'hide', 'hold', 'open_door', 'close_door', 'cast', 'use_item', 'wake'],
+              type: 'string',
+            },
+            targets: { default: [], items: { type: 'string' }, maxItems: 64, type: 'array' },
+            weapon_id: { anyOf: [{ type: 'string' }, { type: 'null' }], default: null },
+            back_stab: { default: false, type: 'boolean' },
+            door_side: { anyOf: [{ $ref: '#/$defs/Direction' }, { type: 'null' }], default: null },
+            spell_id: { anyOf: [{ type: 'string' }, { type: 'null' }], default: null },
+            item_id: { anyOf: [{ type: 'string' }, { type: 'null' }], default: null },
+            aim: { anyOf: [SQUARE, { type: 'null' }], default: null },
+          },
+          required: ['character_id', 'action'],
+          type: 'object',
+        },
+      },
+      properties: {
+        command_type: { const: 'take_tactical_action', type: 'string' },
+        source: { anyOf: [{ minLength: 1, type: 'string' }, { type: 'null' }], default: null },
+        action: { $ref: '#/$defs/TacticalAction' },
+      },
+      required: ['action'],
+      type: 'object',
+    },
+  },
+  move_combatant: {
+    command_type: 'move_combatant',
+    json_schema: {
+      properties: {
+        command_type: { const: 'move_combatant', type: 'string' },
+        character_id: { minLength: 1, type: 'string' },
+        path: { items: SQUARE, maxItems: 512, minItems: 1, type: 'array' },
+        exit: { anyOf: [{ type: 'string' }, { type: 'null' }], default: null },
+      },
+      required: ['character_id', 'path'],
+      type: 'object',
+    },
+  },
+  end_tactical_turn: {
+    command_type: 'end_tactical_turn',
+    json_schema: {
+      properties: {
+        command_type: { const: 'end_tactical_turn', type: 'string' },
+        character_id: { anyOf: [{ minLength: 1, type: 'string' }, { type: 'null' }], default: null },
+        delay: { default: false, type: 'boolean' },
+      },
+      type: 'object',
+    },
+  },
+};
+
+type TacticalCommand = keyof typeof TACTICAL_SCHEMAS;
+
+/**
+ * The captured snapshot of a battle on a grid, whose legal commands state each member field as bxapi does:
+ * `character_id`, and `action.character_id` for `take_tactical_action`.
+ */
+function tacticalSnapshot(role: 'referee' | 'player'): Snapshot {
+  return fixtureSnapshot('tactical-round', role);
+}
+
+function tacticalApi(commandType: TacticalCommand) {
+  const api = apiFor(TACTICAL_SCHEMAS[commandType]);
+  api.sendCommand.mockResolvedValue({ accepted: true, rejections: [], events: [], messages: [] } as never);
+  return api;
+}
+
+describe('the form for a command whose member sits inside an object', () => {
+  it('offers the members for the acting field and puts the chosen member inside the action', async () => {
+    const snapshot = tacticalSnapshot('referee');
+    const [first] = snapshot.game?.view.party ?? [];
+    if (!first) throw new Error('No party.');
+    const api = tacticalApi('take_tactical_action');
+    const { user } = renderWithTable(
+      <CommandFormDialog commandType="take_tactical_action" onClose={() => {}} />,
+      {
+        snapshot,
+        api,
+      },
+    );
+    const dialog = await screen.findByRole('dialog');
+    // The field's own words come from the text for the action, not from the command's own `action` field.
+    await user.click(await within(dialog).findByRole('combobox', { name: /Who acts/ }));
+    await user.click(await screen.findByRole('option', { name: first.name }));
+    await user.click(within(dialog).getByRole('combobox', { name: /^Action/ }));
+    await user.click(await screen.findByRole('option', { name: 'Attack' }));
+    expect(within(dialog).getByText('What the member does. Taking it ends their turn.')).toBeVisible();
+    await user.type(within(dialog).getByRole('textbox', { name: /Targets/ }), 'goblin-1');
+    await user.click(within(dialog).getByRole('button', { name: 'Act' }));
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        {
+          command_type: 'take_tactical_action',
+          action: { character_id: first.id, action: 'attack', targets: ['goblin-1'] },
+        },
+        expect.any(Number),
+      ),
+    );
+  });
+
+  it('starts with the one member who can act chosen, inside the action', async () => {
+    const snapshot = tacticalSnapshot('player');
+    // Wren's seat is empty, so Brenna is the one member the player can act for.
+    for (const seat of snapshot.game?.seats ?? [])
+      if (seat.member_id === 'character-0002') seat.user_id = null;
+    const api = tacticalApi('take_tactical_action');
+    const { user } = renderWithTable(
+      <CommandFormDialog commandType="take_tactical_action" onClose={() => {}} />,
+      {
+        snapshot,
+        api,
+      },
+    );
+    const dialog = await screen.findByRole('dialog');
+    const who = await within(dialog).findByRole('combobox', { name: /Who acts/ });
+    // One member can act, so the form has already chosen them.
+    expect(who).toHaveTextContent('Brenna');
+    await user.click(within(dialog).getByRole('combobox', { name: /^Action/ }));
+    await user.click(await screen.findByRole('option', { name: 'Hold' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Act' }));
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        {
+          command_type: 'take_tactical_action',
+          action: { character_id: 'character-0001', action: 'hold' },
+        },
+        expect.any(Number),
+      ),
+    );
+  });
+
+  it('keeps the send button off until the action names its member', async () => {
+    const snapshot = tacticalSnapshot('referee');
+    renderWithTable(<CommandFormDialog commandType="take_tactical_action" onClose={() => {}} />, {
+      snapshot,
+      api: tacticalApi('take_tactical_action'),
+    });
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('combobox', { name: /Who acts/ });
+    expect(within(dialog).getByRole('button', { name: 'Act' })).toHaveAttribute('aria-disabled', 'true');
+  });
+});
+
+describe('the forms for the other tactical commands', () => {
+  it('sends a move with the member, the squares, and no exit', async () => {
+    const snapshot = tacticalSnapshot('referee');
+    const [first] = snapshot.game?.view.party ?? [];
+    if (!first) throw new Error('No party.');
+    const api = tacticalApi('move_combatant');
+    const { user } = renderWithTable(<CommandFormDialog commandType="move_combatant" onClose={() => {}} />, {
+      snapshot,
+      api,
+    });
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByRole('combobox', { name: /Who moves/ }));
+    await user.click(await screen.findByRole('option', { name: first.name }));
+    await user.click(within(dialog).getByRole('textbox', { name: /Path/ }));
+    await user.paste('[[1,1],[2,1]]');
+    await user.click(within(dialog).getByRole('button', { name: 'Move' }));
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        {
+          command_type: 'move_combatant',
+          character_id: first.id,
+          path: [
+            [1, 1],
+            [2, 1],
+          ],
+        },
+        expect.any(Number),
+      ),
+    );
+  });
+
+  it('ends the turn of whoever can act when no member is chosen, and delays a chosen one', async () => {
+    const snapshot = tacticalSnapshot('referee');
+    const [first] = snapshot.game?.view.party ?? [];
+    if (!first) throw new Error('No party.');
+    const api = tacticalApi('end_tactical_turn');
+    const { user } = renderWithTable(
+      <CommandFormDialog commandType="end_tactical_turn" onClose={() => {}} />,
+      {
+        snapshot,
+        api,
+      },
+    );
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByRole('combobox', { name: /Member/ }));
+    await user.click(await screen.findByRole('option', { name: first.name }));
+    await user.click(within(dialog).getByRole('checkbox', { name: /Delay/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'End turn' }));
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        { command_type: 'end_tactical_turn', character_id: first.id, delay: true },
+        expect.any(Number),
+      ),
+    );
   });
 });

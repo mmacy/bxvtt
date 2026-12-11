@@ -106,7 +106,7 @@ function textFor(commandType: string, parentName: string | null, name: string): 
   if (parentName?.startsWith('__tuple:')) return { label: parentName.slice('__tuple:'.length), help: '' };
   if (parentName === 'coins' && COIN_FIELD_TEXT[name]) return COIN_FIELD_TEXT[name];
   if (parentName === 'location' && LOCATION_FIELD_TEXT[name]) return LOCATION_FIELD_TEXT[name];
-  return commandFieldText(commandType, name);
+  return commandFieldText(commandType, name, parentName);
 }
 
 export interface FieldEditorProps {

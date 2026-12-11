@@ -11,7 +11,7 @@ import type {
   StartingRulesetId,
   TableSettings,
 } from '@bxvtt/shared/protocol';
-import { RULESET_FIELDS } from '@bxvtt/shared/protocol';
+import { RULESET_FIELDS, rulesetValues } from '@bxvtt/shared/protocol';
 
 /** The name of each starting ruleset. */
 export const STARTING_RULESET_NAMES: Record<StartingRulesetId, string> = {
@@ -109,7 +109,7 @@ export interface BooleanPlayRule {
   description: string;
 }
 
-type SelectRule = 'encumbrance' | 'xp_award_timing';
+type SelectRule = 'encumbrance' | 'xp_award_timing' | 'combat_mode' | 'tactical_side_turns';
 
 /** A rule for play with named values, each value one that bxapi's `Ruleset` allows for the rule. */
 export type SelectPlayRule = {
@@ -139,6 +139,14 @@ export function selectRulePatch(rule: SelectPlayRule, value: string): Partial<Ru
       const option = rule.options.find((o) => o.value === value);
       return option === undefined ? null : { xp_award_timing: option.value };
     }
+    case 'combat_mode': {
+      const option = rule.options.find((o) => o.value === value);
+      return option === undefined ? null : { combat_mode: option.value };
+    }
+    case 'tactical_side_turns': {
+      const option = rule.options.find((o) => o.value === value);
+      return option === undefined ? null : { tactical_side_turns: option.value };
+    }
   }
 }
 
@@ -152,6 +160,45 @@ export function booleanRulePatch(rule: BooleanPlayRule, checked: boolean): Parti
   const patch: Partial<Ruleset> = {};
   patch[rule.key] = checked;
   return patch;
+}
+
+/**
+ * The options of a rule with named values: one for each value that bxapi's `Ruleset` schema allows, in the
+ * schema's order. The text is keyed by value, so a value that bxapi adds fails the type check until it has text.
+ */
+function optionsOf<K extends SelectRule>(
+  key: K,
+  text: Record<Ruleset[K], { label: string; description: string }>,
+): Array<{ value: Ruleset[K]; label: string; description: string }> {
+  return rulesetValues(key).map((value) => ({ value, ...text[value] }));
+}
+
+/** The rules that matter only in a battle on a grid. The summary lists them apart from the optional rules. */
+export const GRID_RULE_KEYS: ReadonlyArray<keyof Ruleset> = [
+  'combat_mode',
+  'tactical_side_turns',
+  'back_stab_engaged_foe',
+];
+
+/** The hints that say why a rule doesn't apply. */
+const NOT_ON_GRID = 'Applies only to battles on a grid.';
+const NOT_WITH_INDIVIDUAL =
+  "Doesn't apply with individual initiative, where each combatant takes a whole turn.";
+
+/**
+ * Why a rule for play doesn't apply to the table's ruleset, or `null` when it does. The referee still sees the
+ * rule and keeps its stored value. bxapi decides what each rule does. This only says which rules the grid uses.
+ *
+ * @param key - The rule's key.
+ * @param ruleset - The table's ruleset.
+ */
+export function playRuleHint(key: keyof Ruleset, ruleset: Ruleset): string | null {
+  if (key === 'tactical_side_turns') {
+    if (ruleset.combat_mode !== 'tactical') return NOT_ON_GRID;
+    return ruleset.individual_initiative ? NOT_WITH_INDIVIDUAL : null;
+  }
+  if (key === 'back_stab_engaged_foe') return ruleset.combat_mode === 'tactical' ? null : NOT_ON_GRID;
+  return null;
 }
 
 /**
@@ -208,6 +255,46 @@ export const RULES_FOR_PLAY: Array<BooleanPlayRule | SelectPlayRule> = [
     key: 'individual_initiative',
     label: 'Individual initiative',
     description: 'Every combatant rolls their own initiative, instead of one roll for each side.',
+  },
+  {
+    kind: 'select',
+    key: 'combat_mode',
+    label: 'Battles in dungeons',
+    description: 'How a battle in a dungeon is fought.',
+    options: optionsOf('combat_mode', {
+      abstract: {
+        label: 'Without a map',
+        description: 'Distances are kept in feet, and the party fights in ranks.',
+      },
+      tactical: {
+        label: 'On a grid',
+        description:
+          'Each combatant has a square on a map of the room, moves along a path, and acts on their own turn.',
+      },
+    }),
+  },
+  {
+    kind: 'select',
+    key: 'tactical_side_turns',
+    label: 'Turns on the grid',
+    description: "How the party's members share the party's turn under side initiative.",
+    options: optionsOf('tactical_side_turns', {
+      phases: {
+        label: 'In phases',
+        description:
+          'The party moves, then shoots, then casts spells, then fights in melee. Within each phase, members act in any order.',
+      },
+      combatants: {
+        label: 'One member at a time',
+        description: 'Each member takes a whole turn before the next one starts, in the order you choose.',
+      },
+    }),
+  },
+  {
+    kind: 'boolean',
+    key: 'back_stab_engaged_foe',
+    label: 'Back-stab in melee',
+    description: 'A thief can back-stab a monster that someone else is fighting in melee, from behind it.',
   },
   {
     kind: 'boolean',

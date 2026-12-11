@@ -240,6 +240,19 @@
   font-weight: var(--weight-bold);
 }
 
+/* A bulleted list inside rules prose. */
+.ruleList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-6);
+  list-style: disc;
+}
+
+.ruleList li::marker {
+  color: var(--color-accent-text);
+}
+
 .abilityList {
   display: flex;
   flex-direction: column;

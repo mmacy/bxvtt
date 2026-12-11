@@ -16,6 +16,7 @@ import {
   STARTING_RULESET_NAMES,
   booleanRulePatch,
   matchStartingRuleset,
+  playRuleHint,
   selectRulePatch,
 } from './rules';
 import { useStartingRulesets } from './startingRulesets';
@@ -316,40 +317,57 @@ export function TableRulesForm() {
         title="Rules for play"
         hint={table.phase === 'playing' ? 'Changes apply to the next new game.' : undefined}
       >
-        {RULES_FOR_PLAY.map((rule) => (
-          <li key={rule.key} className={styles.rule}>
-            {rule.kind === 'boolean' ? (
-              <Switch
-                label={rule.label}
-                description={rule.description}
-                labelPosition="start"
-                readOnly={switchesReadOnly}
-                checked={ruleset[rule.key]}
-                onCheckedChange={(checked) => void save({ ruleset: booleanRulePatch(rule, checked) })}
-              />
-            ) : (
-              <div className={styles.ruleSelect}>
-                <div>
-                  <p className={styles.ruleLabel}>{rule.label}</p>
-                  <p className={styles.ruleDescription}>
-                    {rule.options.find((option) => option.value === ruleset[rule.key])?.description ??
-                      rule.description}
-                  </p>
-                </div>
-                <Select
-                  aria-label={rule.label}
-                  readOnly={readOnly}
-                  value={ruleset[rule.key]}
-                  options={rule.options.map((option) => ({ value: option.value, label: option.label }))}
-                  onValueChange={(value) => {
-                    const patch = selectRulePatch(rule, value);
-                    if (patch !== null) void save({ ruleset: patch });
-                  }}
+        {RULES_FOR_PLAY.map((rule) => {
+          // A rule that doesn't apply stays on screen with its stored value, and says why.
+          const hint = playRuleHint(rule.key, ruleset);
+          return (
+            <li key={rule.key} className={styles.rule}>
+              {rule.kind === 'boolean' ? (
+                <Switch
+                  label={rule.label}
+                  description={
+                    hint === null ? (
+                      rule.description
+                    ) : (
+                      <>
+                        {rule.description}
+                        <span className={styles.ruleHint}>{hint}</span>
+                      </>
+                    )
+                  }
+                  labelPosition="start"
+                  disabled={hint !== null}
+                  readOnly={switchesReadOnly}
+                  checked={ruleset[rule.key]}
+                  onCheckedChange={(checked) => void save({ ruleset: booleanRulePatch(rule, checked) })}
                 />
-              </div>
-            )}
-          </li>
-        ))}
+              ) : (
+                <div className={styles.ruleSelect}>
+                  <div>
+                    <p className={styles.ruleLabel}>{rule.label}</p>
+                    <p className={styles.ruleDescription}>
+                      {rule.options.find((option) => option.value === ruleset[rule.key])?.description ??
+                        rule.description}
+                    </p>
+                    {hint !== null && <p className={styles.ruleHint}>{hint}</p>}
+                  </div>
+                  <Select
+                    aria-label={rule.label}
+                    readOnly={readOnly}
+                    disabled={hint !== null}
+                    disabledReason={hint}
+                    value={ruleset[rule.key]}
+                    options={rule.options.map((option) => ({ value: option.value, label: option.label }))}
+                    onValueChange={(value) => {
+                      const patch = selectRulePatch(rule, value);
+                      if (patch !== null) void save({ ruleset: patch });
+                    }}
+                  />
+                </div>
+              )}
+            </li>
+          );
+        })}
       </RulesSection>
 
       {confirm !== null && (

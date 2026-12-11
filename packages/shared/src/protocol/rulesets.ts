@@ -25,6 +25,16 @@ const FIELDS: Record<string, RulesetFieldSpec> = rulesetSchema.fields;
 export const RULESET_FIELDS = Object.keys(FIELDS) as RulesetField[];
 
 /**
+ * The values a named `Ruleset` field allows, in bxapi's order, from `bxapi/ruleset.json`. A boolean field has none.
+ *
+ * @param name - The field name.
+ */
+export function rulesetValues<K extends RulesetField>(name: K): Array<Ruleset[K]> {
+  // The schema's enum for a field is the type that `Ruleset[K]` generates from, so each value fits.
+  return (FIELDS[name]?.enum ?? []) as Array<Ruleset[K]>;
+}
+
+/**
  * Checks one `Ruleset` value.
  *
  * @param name - The field name.

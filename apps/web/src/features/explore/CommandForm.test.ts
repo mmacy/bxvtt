@@ -154,3 +154,43 @@ describe('spell choices', () => {
     });
   });
 });
+
+describe('a member field inside an object', () => {
+  const takeAction = {
+    $defs: {
+      TacticalAction: {
+        properties: {
+          character_id: { type: 'string' },
+          action: { enum: ['attack', 'hold'], type: 'string' },
+        },
+        required: ['character_id', 'action'],
+        type: 'object',
+      },
+    },
+    properties: {
+      action: { $ref: '#/$defs/TacticalAction' },
+      character_id: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+    },
+    required: ['action'],
+  };
+
+  it('marks as acting only the field at the dotted path, not a field of the same name elsewhere', () => {
+    const [group, top] = fieldsFromSchema(takeAction, 'action.character_id');
+    if (group?.kind !== 'group') throw new Error('Expected a group.');
+    expect(group.fields[0]).toEqual({ name: 'character_id', kind: 'member', required: true, acting: true });
+    expect(top).toEqual({ name: 'character_id', kind: 'member', required: false, acting: false });
+  });
+
+  it('builds the command with the member inside the object', () => {
+    const fields = fieldsFromSchema(takeAction, 'action.character_id');
+    expect(
+      commandFromValues('take_tactical_action', fields, {
+        action: { character_id: 'character-0001', action: 'hold' },
+      }),
+    ).toEqual({
+      command_type: 'take_tactical_action',
+      action: { character_id: 'character-0001', action: 'hold' },
+    });
+    expect(firstMissingField(fields, { action: { action: 'hold' } })?.name).toBe('character_id');
+  });
+});

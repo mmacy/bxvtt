@@ -19,6 +19,7 @@ import { LanguageEntry } from './entries/LanguageEntry';
 import { LicenseEntry } from './entries/LicenseEntry';
 import { MagicItemEntry } from './entries/MagicItemEntry';
 import { MonsterEntry } from './entries/MonsterEntry';
+import { RuleEntry } from './entries/RuleEntry';
 import { SpellEntry } from './entries/SpellEntry';
 import { TablesEntry } from './entries/TablesEntry';
 import { Home } from './Home';
@@ -43,6 +44,7 @@ import { EquipmentSection } from './sections/EquipmentSection';
 import { LanguagesSection } from './sections/LanguagesSection';
 import { MagicItemsSection } from './sections/MagicItemsSection';
 import { MonstersSection } from './sections/MonstersSection';
+import { RulesSection } from './sections/RulesSection';
 import { SpellsSection } from './sections/SpellsSection';
 import { TablesSection } from './sections/TablesSection';
 import { SpoilerGate, useSpoilerLocked } from './SpoilerGate';
@@ -117,6 +119,8 @@ function PageView({ route }: { route: Route }) {
           return <TablesSection />;
         case 'commands':
           return <CommandsSection />;
+        case 'rules':
+          return <RulesSection />;
       }
       return null;
     case 'entry':
@@ -145,6 +149,8 @@ function PageView({ route }: { route: Route }) {
           );
         case 'commands':
           return <CommandEntry id={route.id} />;
+        case 'rules':
+          return <RuleEntry id={route.id} />;
       }
   }
 }

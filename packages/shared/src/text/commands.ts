@@ -276,7 +276,7 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Take an action',
     'Act',
     'take an action',
-    'Have a party member attack, cast a spell, use an item, open or close a door, or take another action.',
+    'Have a party member attack, cast a spell, use an item, open or close a door, or take another action. The action ends their turn.',
   ),
   end_tactical_turn: play(
     'End a turn',
@@ -1157,7 +1157,7 @@ export const TACTICAL_DECLARATION_FIELD_TEXT: Record<string, FieldText> = {
 /** Text for the fields of an action, the `action` of `take_tactical_action`. */
 export const TACTICAL_ACTION_FIELD_TEXT: Record<string, FieldText> = {
   character_id: field('Who acts', 'The party member who acts.'),
-  action: field('Action', 'What the member does.'),
+  action: field('Action', 'What the member does. Taking it ends their turn.'),
   targets: field('Targets', 'Who the action is aimed at.'),
   weapon_id: field('Weapon', 'Leave it blank to use the first wielded weapon that reaches the target.'),
   ammunition_id: field(
@@ -1211,8 +1211,26 @@ export const COIN_FIELD_TEXT: Record<string, FieldText> = {
   cp: field('Copper pieces', 'A hundred make a gold piece.'),
 };
 
-/** Label and help text for one field of a command. Fields that no table lists read as their own words. */
-export function commandFieldText(command: string, fieldName: string): FieldText {
+/** The text for the fields of an object field of a command, by command and then by the object field's name. */
+const NESTED_FIELD_TEXT: Record<string, Record<string, Record<string, FieldText>>> = {
+  take_tactical_action: { action: TACTICAL_ACTION_FIELD_TEXT },
+  set_battlefield: { battlefield: BATTLEFIELD_FIELD_TEXT },
+};
+
+/**
+ * Label and help text for one field of a command. Fields that no table lists read as their own words.
+ *
+ * @param command - The command's type.
+ * @param fieldName - The field's name.
+ * @param parent - The name of the object field that holds this field, such as `action` for the `character_id` of
+ * `take_tactical_action`'s `action`. A field of an object takes the text the command keeps for that object first.
+ */
+export function commandFieldText(command: string, fieldName: string, parent?: string | null): FieldText {
+  const nested = parent == null ? undefined : NESTED_FIELD_TEXT[command]?.[parent];
+  if (nested && Object.hasOwn(nested, fieldName)) {
+    const text = nested[fieldName];
+    if (text) return text;
+  }
   const specific = COMMAND_FIELD_TEXT[command];
   if (specific && Object.hasOwn(specific, fieldName))
     return specific[fieldName] ?? DEFAULT_FIELD_TEXT[fieldName] ?? fallbackField(fieldName);

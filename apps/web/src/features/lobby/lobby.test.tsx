@@ -1,6 +1,14 @@
-import type { AdventureListing, CreationRules, StartingRuleset, TableDetail } from '@bxvtt/shared/protocol';
+import {
+  osrlibDefaultRuleset,
+  rulesetValues,
+  type AdventureListing,
+  type CreationRules,
+  type Ruleset,
+  type StartingRuleset,
+  type TableDetail,
+} from '@bxvtt/shared/protocol';
 import { BxvttProblemError } from '@bxvtt/shared/client';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetMyCharacters } from '@/app';
 import { draftKey, emptyDraft } from '@/features/wizard/draft';
@@ -8,7 +16,14 @@ import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { LobbyPage } from './LobbyPage';
 import { moveItem } from './RosterPanel';
-import { RULES_FOR_PLAY, creationRuleDifferences, matchStartingRuleset, rosterMark } from './rules';
+import {
+  RULES_FOR_PLAY,
+  creationRuleDifferences,
+  matchStartingRuleset,
+  playRuleHint,
+  rosterMark,
+  selectRulePatch,
+} from './rules';
 import { startChecks } from './StartGamePanel';
 import { resetStartingRulesets } from './startingRulesets';
 
@@ -112,6 +127,53 @@ describe('the roster mark', () => {
       lines: ["Wren's ability scores were rolled at another table, with:", 'Ability score rerolls: 3'],
     });
     expect(rosterMark({ ...entry, creation_rules: null }, TABLE_RULES)?.label).toBe('Rules unknown');
+  });
+});
+
+describe('the rules for a battle on a grid', () => {
+  const rule = (key: string) => {
+    const found = RULES_FOR_PLAY.find((candidate) => candidate.key === key);
+    if (found === undefined) throw new Error(`No rule ${key}.`);
+    return found;
+  };
+
+  it('lists the three after individual initiative, with the values bxapi allows and its defaults', () => {
+    const keys = RULES_FOR_PLAY.map((candidate) => candidate.key);
+    expect(
+      keys.slice(keys.indexOf('individual_initiative'), keys.indexOf('individual_initiative') + 4),
+    ).toEqual(['individual_initiative', 'combat_mode', 'tactical_side_turns', 'back_stab_engaged_foe']);
+    for (const key of ['combat_mode', 'tactical_side_turns'] as const) {
+      const select = rule(key);
+      if (select.kind !== 'select') throw new Error(`${key} is a select.`);
+      expect(select.options.map((option) => option.value)).toEqual(rulesetValues(key));
+    }
+    const defaults = osrlibDefaultRuleset();
+    expect(defaults.combat_mode).toBe('abstract');
+    expect(defaults.tactical_side_turns).toBe('phases');
+    expect(rule('back_stab_engaged_foe').kind).toBe('boolean');
+  });
+
+  it('changes a select rule by value, and refuses a value the rule does not list', () => {
+    expect(selectRulePatch(rule('combat_mode') as never, 'tactical')).toEqual({ combat_mode: 'tactical' });
+    expect(selectRulePatch(rule('tactical_side_turns') as never, 'combatants')).toEqual({
+      tactical_side_turns: 'combatants',
+    });
+    expect(selectRulePatch(rule('combat_mode') as never, 'phases')).toBeNull();
+  });
+
+  it('says why a rule does not apply, and nothing when it does', () => {
+    const base = osrlibDefaultRuleset();
+    const grid: Ruleset = { ...base, combat_mode: 'tactical' };
+    expect(playRuleHint('tactical_side_turns', base)).toBe('Applies only to battles on a grid.');
+    expect(playRuleHint('back_stab_engaged_foe', base)).toBe('Applies only to battles on a grid.');
+    expect(playRuleHint('tactical_side_turns', grid)).toBeNull();
+    expect(playRuleHint('back_stab_engaged_foe', grid)).toBeNull();
+    expect(playRuleHint('tactical_side_turns', { ...grid, individual_initiative: true })).toBe(
+      "Doesn't apply with individual initiative, where each combatant takes a whole turn.",
+    );
+    // Back-stab does not depend on how the party shares its turn.
+    expect(playRuleHint('back_stab_engaged_foe', { ...grid, individual_initiative: true })).toBeNull();
+    expect(playRuleHint('combat_mode', base)).toBeNull();
   });
 });
 
@@ -301,6 +363,47 @@ describe('LobbyPage', () => {
     expect(fake.updateTable).not.toHaveBeenCalled();
   });
 
+  it('names the three rules for a battle on a grid, with why one does not apply', async () => {
+    const snapshot = fixtureSnapshot('lobby', 'player');
+    const table = (ruleset: Ruleset): TableDetail => ({
+      ...snapshot.table,
+      settings: { ...snapshot.table.settings, ruleset },
+    });
+    const fake = createFakeApi();
+    fake.listRulesets.mockResolvedValue({ items: STARTING });
+    fake.listCharacters.mockResolvedValue({ items: [] });
+    const abstract = { ...osrlibDefaultRuleset(), ...NO_OPTIONAL_RULES, back_stab_engaged_foe: true };
+    const { store } = renderWithTable(<LobbyPage />, {
+      snapshot: { ...snapshot, table: table(abstract) },
+      api: fake,
+    });
+    const playing = within(await screen.findByRole('region', { name: 'Playing' }));
+    expect(playing.getByText('Battles in dungeons').nextSibling).toHaveTextContent('Without a map');
+    expect(playing.getByText('Turns on the grid').nextSibling).toHaveTextContent(
+      'In phasesApplies only to battles on a grid.',
+    );
+    expect(playing.getByText('Back-stab in melee').nextSibling).toHaveTextContent(
+      'OnApplies only to battles on a grid.',
+    );
+    // They have rows of their own, so the optional rules do not repeat the back-stab rule.
+    expect(playing.getByText('Optional rules').nextSibling).toHaveTextContent('None');
+    act(() =>
+      store.getState().receiveTable(
+        table({
+          ...abstract,
+          combat_mode: 'tactical',
+          tactical_side_turns: 'combatants',
+          back_stab_engaged_foe: false,
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(playing.getByText('Battles in dungeons').nextSibling).toHaveTextContent('On a grid'),
+    );
+    expect(playing.getByText('Turns on the grid').nextSibling).toHaveTextContent(/^One member at a time$/);
+    expect(playing.getByText('Back-stab in melee').nextSibling).toHaveTextContent(/^Off$/);
+  });
+
   it('says none when no optional rule is on, and names the standard starting rules', async () => {
     const snapshot = fixtureSnapshot('lobby', 'player');
     const table: TableDetail = {
@@ -414,6 +517,85 @@ describe('LobbyPage', () => {
     expect(api.updateTable).toHaveBeenLastCalledWith(snapshot.table.id, {
       settings: { ability_score_rerolls: null },
     });
+  });
+
+  it('keeps the rules that need a grid in view and disabled, with the reason, until the table fights on one', async () => {
+    const snapshot = fixtureSnapshot('lobby', 'referee');
+    const fake = createFakeApi();
+    fake.listRulesets.mockResolvedValue({ items: STARTING });
+    fake.listAdventures.mockResolvedValue({ items: [] });
+    fake.listCharacters.mockResolvedValue({ items: [] });
+    const abstract: TableDetail = {
+      ...snapshot.table,
+      settings: {
+        ...snapshot.table.settings,
+        ruleset: { ...osrlibDefaultRuleset(), combat_mode: 'abstract' },
+      },
+    };
+    const { api, user } = renderWithTable(<LobbyPage />, {
+      snapshot: { ...snapshot, table: abstract },
+      api: fake,
+    });
+    api.updateTable.mockResolvedValue(abstract);
+    await user.click(changeRules());
+    const mode = await screen.findByRole('combobox', { name: 'Battles in dungeons' });
+    expect(mode).toHaveTextContent('Without a map');
+    expect(mode).not.toHaveAttribute('aria-disabled', 'true');
+    expect(
+      screen.getByText('Distances are kept in feet, and the party fights in ranks.'),
+    ).toBeInTheDocument();
+    const turns = screen.getByRole('combobox', { name: 'Turns on the grid' });
+    expect(turns).toHaveAttribute('aria-disabled', 'true');
+    expect(turns).toHaveTextContent('In phases');
+    const backStab = screen.getByRole('switch', { name: 'Back-stab in melee' });
+    expect(backStab).toBeDisabled();
+    expect(backStab).toBeChecked();
+    // The hint sits under each control, and the switch names it as its description.
+    expect(screen.getAllByText('Applies only to battles on a grid.').length).toBeGreaterThanOrEqual(2);
+    expect(backStab).toHaveAccessibleDescription(/Applies only to battles on a grid\./);
+    await user.click(mode);
+    await user.click(await screen.findByRole('option', { name: 'On a grid' }));
+    expect(api.updateTable).toHaveBeenCalledWith(abstract.id, {
+      settings: { ruleset: { combat_mode: 'tactical' } },
+    });
+  });
+
+  it('enables the grid rules on a grid, and disables the turn rule under individual initiative', async () => {
+    const snapshot = fixtureSnapshot('lobby', 'referee');
+    const fake = createFakeApi();
+    fake.listRulesets.mockResolvedValue({ items: STARTING });
+    fake.listAdventures.mockResolvedValue({ items: [] });
+    fake.listCharacters.mockResolvedValue({ items: [] });
+    const withRules = (ruleset: Ruleset): TableDetail => ({
+      ...snapshot.table,
+      settings: { ...snapshot.table.settings, ruleset },
+    });
+    const grid = { ...osrlibDefaultRuleset(), combat_mode: 'tactical' } as const;
+    const { user, store } = renderWithTable(<LobbyPage />, {
+      snapshot: { ...snapshot, table: withRules(grid) },
+      api: fake,
+    });
+    await user.click(changeRules());
+    expect(await screen.findByRole('combobox', { name: 'Turns on the grid' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(screen.getByRole('switch', { name: 'Back-stab in melee' })).toBeEnabled();
+    expect(screen.queryByText('Applies only to battles on a grid.')).toBeNull();
+    // The same table turns on individual initiative.
+    act(() => store.getState().receiveTable(withRules({ ...grid, individual_initiative: true })));
+    const turns = await screen.findByRole('combobox', { name: 'Turns on the grid' });
+    await waitFor(() => expect(turns).toHaveAttribute('aria-disabled', 'true'));
+    // The select also names the reason as its description, so the text can appear twice.
+    expect(
+      screen.getAllByText(
+        "Doesn't apply with individual initiative, where each combatant takes a whole turn.",
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(turns).toHaveAccessibleDescription(
+      "Doesn't apply with individual initiative, where each combatant takes a whole turn.",
+    );
+    expect(screen.getByRole('switch', { name: 'Back-stab in melee' })).toBeEnabled();
   });
 
   it("adds one of the user's characters to the party", async () => {

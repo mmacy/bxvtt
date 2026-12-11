@@ -23,6 +23,7 @@ import {
   weaponQualityLabel,
 } from '@bxvtt/shared/text';
 import { SECTIONS, TABLE_ANCHORS, tableSetInfo, type Route, type SectionId } from './model';
+import { RULE_PAGES, rulePageText } from './rulesText';
 import {
   formatArmourClass,
   formatCost,
@@ -242,6 +243,19 @@ export function buildSearchItems(catalogs: Catalogs): SearchItem[] {
         route: { page: 'entry', kind: 'commands', id: command.command_type },
         tags: 'action command',
         body: info.description,
+      }),
+    );
+  }
+  for (const page of RULE_PAGES) {
+    items.push(
+      item({
+        kind: 'rules',
+        id: page.id,
+        name: page.title,
+        subtitle: 'Rules',
+        route: { page: 'entry', kind: 'rules', id: page.id },
+        tags: 'rules battle tactical combat map squares',
+        body: rulePageText(page),
       }),
     );
   }
