@@ -2,7 +2,17 @@ import type { TacticalMagicOption } from '@bxvtt/shared/bxapi';
 import type { TacticalAreaResult } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
-import { actionKey, areaAction, areaSentence, spaceEffect, togglePick, type Pick } from './pick';
+import {
+  actionKey,
+  areaAction,
+  areaAnswer,
+  areaSentence,
+  pickCommit,
+  spaceEffect,
+  stillOffered,
+  togglePick,
+  type Pick,
+} from './pick';
 
 const option = { action: 'cast', spell_id: 'sleep' } as unknown as TacticalMagicOption;
 
@@ -72,11 +82,99 @@ describe('the action the area preview is asked about', () => {
     expect(areaAction(started, [3, 4])).toMatchObject({ aim: [1, 1], toward: [3, 4] });
   });
 
-  it('keys the same action the same way', () => {
-    expect(actionKey(null)).toBeNull();
-    expect(actionKey(areaAction(pickOf({ kind: 'aim', aimKind: 'point' }), [1, 2]))).toBe(
-      actionKey(areaAction(pickOf({ kind: 'aim', aimKind: 'point' }), [1, 2])),
-    );
+  it('keys the same action at the same revision the same way, and a new revision another way', () => {
+    const point = pickOf({ kind: 'aim', aimKind: 'point' });
+    const action = areaAction(point, [1, 2]);
+    expect(actionKey(null, 4)).toBeNull();
+    expect(actionKey(action, 4)).toBe(actionKey(areaAction(point, [1, 2]), 4));
+    expect(actionKey(action, 4)).not.toBe(actionKey(action, 5));
+  });
+});
+
+describe('the area answer', () => {
+  const point = pickOf({ kind: 'aim', aimKind: 'point', candidates: [] });
+  const result = (patch: Partial<TacticalAreaResult> = {}): TacticalAreaResult => ({
+    revision: 4,
+    rejections: [],
+    squares: [],
+    affected: ['monster-0001'],
+    unavailable: false,
+    ...patch,
+  });
+  const key = (revision: number) => actionKey(areaAction(point, [1, 2]), revision) ?? '';
+
+  it('is the answer only for this action at this revision', () => {
+    const area = { key: key(4), result: result(), failed: false };
+    expect(areaAnswer(point, [1, 2], area, 4).result?.affected).toEqual(['monster-0001']);
+    // Another person's member stepped into the area: the revision moved on, and the old answer no longer counts.
+    expect(areaAnswer(point, [1, 2], area, 5)).toEqual({ result: null, failed: false, asked: true });
+    expect(areaAnswer(point, [2, 2], area, 4).result).toBeNull();
+    expect(areaAnswer(point, null, area, 4).asked).toBe(false);
+  });
+
+  it('says it failed when the preview failed or could not tell', () => {
+    expect(areaAnswer(point, [1, 2], { key: key(4), result: null, failed: true }, 4).failed).toBe(true);
+    const unavailable = { key: key(4), result: result({ unavailable: true }), failed: false };
+    expect(areaAnswer(point, [1, 2], unavailable, 4)).toEqual({ result: null, failed: true, asked: true });
+  });
+});
+
+describe('what a pick may send', () => {
+  const ctx = emptyContext();
+  const party = new Set<string>();
+  const answered = (patch: Partial<TacticalAreaResult> = {}) => ({
+    result: { revision: 1, rejections: [], squares: [], affected: [], unavailable: false, ...patch },
+    failed: false,
+    asked: true,
+  });
+
+  it('waits for the answer to this aim, and sends the aim of a point', () => {
+    const point = pickOf({ kind: 'aim', aimKind: 'point', candidates: [] });
+    const none = { result: null, failed: false, asked: true };
+    expect(pickCommit(point, [3, 4], none, party, ctx).ready).toBe(false);
+    const sent = pickCommit(point, [3, 4], answered(), party, ctx);
+    expect(sent.ready).toBe(true);
+    expect(sent.action).toMatchObject({ aim: [3, 4] });
+  });
+
+  it('sends a line from its start toward the aim', () => {
+    const line = pickOf({ kind: 'aim', aimKind: 'line', candidates: [], start: [1, 1] });
+    expect(pickCommit(line, [4, 1], answered(), party, ctx).action).toMatchObject({
+      aim: [1, 1],
+      toward: [4, 1],
+    });
+  });
+
+  it('does not send what the preview refuses', () => {
+    const point = pickOf({ kind: 'aim', aimKind: 'point', candidates: [] });
+    const refused = answered({ rejections: [{ code: 'tactical.area.out_of_sight', params: {} }] });
+    expect(pickCommit(point, [3, 4], refused, party, ctx).ready).toBe(false);
+  });
+
+  it('sends several targets once the count is met and the answer is in', () => {
+    const one = pickOf({ picks: ['monster-0001'] });
+    expect(pickCommit(one, null, answered(), party, ctx).ready).toBe(false);
+    const two = pickOf({ picks: ['monster-0001', 'monster-0002'] });
+    const sent = pickCommit(two, null, answered(), party, ctx);
+    expect(sent.ready).toBe(true);
+    expect(sent.action).toMatchObject({ targets: ['monster-0001', 'monster-0002'] });
+    expect(pickCommit(two, null, { result: null, failed: false, asked: true }, party, ctx).ready).toBe(false);
+  });
+});
+
+describe('whether the turn still offers the option', () => {
+  const turn = (magic: unknown[]) => ({ magic }) as never;
+  const listed = { action: 'cast', spell_id: 'sleep', spell_mode: null, reversed: false, item_id: null };
+
+  it('is true while the option is listed and usable, and false once it is gone or refused', () => {
+    const pick = pickOf({ option: listed as unknown as TacticalMagicOption });
+    expect(
+      stillOffered(pick, turn([{ ...listed, targets: ['monster-0001'], accepted_untargeted: false }])),
+    ).toBe(true);
+    expect(stillOffered(pick, turn([]))).toBe(false);
+    expect(stillOffered(pick, undefined)).toBe(false);
+    const casting = { ...listed, targets: [], rejection: { code: 'tactical.action.casting', params: {} } };
+    expect(stillOffered(pick, turn([casting]))).toBe(false);
   });
 });
 

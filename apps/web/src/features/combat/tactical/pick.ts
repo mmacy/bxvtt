@@ -3,7 +3,7 @@
  * spell or an item. The pick, the menu of choices at a square, and the confirmation that waits for a yes live here,
  * apart from the battle's own interface state, because they belong to this browser and to this one member's turn.
  */
-import type { TacticalMagicOption } from '@bxvtt/shared/bxapi';
+import type { TacticalMagicOption, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
 import type { TacticalActionBody, TacticalAreaResult } from '@bxvtt/shared/protocol';
 import { joinList, entityName, type TextContext } from '@bxvtt/shared/text';
 import { create } from 'zustand';
@@ -11,6 +11,7 @@ import { why } from './actions';
 import type { Square } from './board';
 import { keyOfSquare } from './board/util';
 import type { Confirmation } from './confirm';
+import { usable } from './tactics';
 
 export type PickKind = 'target' | 'multi' | 'aim';
 
@@ -104,9 +105,75 @@ export function areaAction(pick: Pick | null, aim: Square | null): TacticalActio
   return aim ? { ...pick.base, aim: [aim[0], aim[1]] } : null;
 }
 
-/** A stable key for an action, so the same question is asked once. */
-export function actionKey(action: TacticalActionBody | null): string | null {
-  return action === null ? null : JSON.stringify(action);
+/**
+ * A stable key for an action at a revision of the battle, so the same question is asked once, and an answer from an
+ * earlier revision is never taken for the current one.
+ */
+export function actionKey(action: TacticalActionBody | null, revision: number | null): string | null {
+  return action === null ? null : `${revision ?? ''}|${JSON.stringify(action)}`;
+}
+
+/** What the area preview has said about the pick's current action. */
+export interface AreaAnswer {
+  result: TacticalAreaResult | null;
+  /** Whether the preview failed or said it couldn't tell, so the pick waits and the question is asked again. */
+  failed: boolean;
+  /** Whether the pick has an action to ask about. */
+  asked: boolean;
+}
+
+/** The answer for the action the pick and the aim give at the revision, or an empty answer while it isn't in. */
+export function areaAnswer(
+  pick: Pick | null,
+  aim: Square | null,
+  area: PickState['area'],
+  revision: number | null,
+): AreaAnswer {
+  const key = actionKey(areaAction(pick, aim), revision);
+  if (key === null) return { result: null, failed: false, asked: false };
+  if (area?.key !== key) return { result: null, failed: false, asked: true };
+  if (area.failed || area.result?.unavailable === true) return { result: null, failed: true, asked: true };
+  return { result: area.result, failed: false, asked: true };
+}
+
+/** The sentence a pick shows while the area preview hasn't loaded. */
+export const CHOICES_DIDNT_LOAD = "This turn's choices didn't load. Trying again.";
+
+/**
+ * What a pick sends with Cast, Enter, or a second tap, and whether it may go now: it has what it needs, and the area
+ * preview has answered for this action at this revision and doesn't refuse it.
+ */
+export function pickCommit(
+  pick: Pick,
+  aim: Square | null,
+  answer: AreaAnswer,
+  partyIds: ReadonlySet<string>,
+  ctx: TextContext,
+): { action: TacticalActionBody | null; ready: boolean; sentence: AreaSentence | null } {
+  const action = pick.kind === 'target' ? null : areaAction(pick, aim);
+  const sentence = answer.result ? areaSentence(answer.result, partyIds, ctx) : null;
+  const counted = pick.kind !== 'multi' || pick.want === null || pick.picks.length === pick.want;
+  return {
+    action,
+    sentence,
+    ready: action !== null && counted && sentence !== null && !sentence.refused,
+  };
+}
+
+/** Whether the member's turn still offers the option the pick came from. */
+export function stillOffered(pick: Pick, preview: TacticalTurnPreview | undefined): boolean {
+  const wanted = pick.option;
+  return (
+    preview?.magic.some(
+      (option) =>
+        option.action === wanted.action &&
+        (option.spell_id ?? null) === (wanted.spell_id ?? null) &&
+        (option.spell_mode ?? null) === (wanted.spell_mode ?? null) &&
+        Boolean(option.reversed) === Boolean(wanted.reversed) &&
+        (option.item_id ?? null) === (wanted.item_id ?? null) &&
+        usable(option),
+    ) ?? false
+  );
 }
 
 /** Adds a creature to a multi-target pick, or takes one out. Returns the new list. */

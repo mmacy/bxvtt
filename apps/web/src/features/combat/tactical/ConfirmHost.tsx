@@ -18,7 +18,8 @@ export function ConfirmHost() {
     <ConfirmDialog
       open={confirmation !== null}
       onOpenChange={(open) => {
-        if (!open) ask(null);
+        // A confirmation that run() asked for is the next one waiting, and it stays. Only the one that closed goes.
+        if (!open && usePickState.getState().confirmation === shown) ask(null);
       }}
       title={shown.title}
       description={shown.body}

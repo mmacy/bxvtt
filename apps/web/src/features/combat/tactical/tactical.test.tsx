@@ -345,3 +345,29 @@ describe('the battle keys', () => {
     expect(text).not.toMatch(/:on/);
   });
 });
+
+describe('starting a round with someone undecided', () => {
+  function declareOf(role: 'player' | 'referee') {
+    const api = createFakeApi();
+    const snapshot = fixtureSnapshot('tactical-declare', role);
+    for (const option of snapshot.tactical?.options?.members ?? []) option.moves = ['withdrawal'] as never;
+    return screenOf(snapshot, api);
+  }
+
+  it("asks a referee, since every member is another person's, and names who hasn't decided", async () => {
+    const { user, api } = declareOf('referee');
+    await user.click(screen.getByRole('button', { name: /^Start round 1/ }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Start round 1?' });
+    expect(within(dialog).getByText(/hasn't decided for .* yet\./)).toBeInTheDocument();
+    expect(api.openTacticalRound).not.toHaveBeenCalled();
+  });
+
+  it('asks a player only about the members of other people', async () => {
+    const { user } = declareOf('player');
+    await user.click(screen.getByRole('button', { name: /^Start round 1/ }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Start round 1?' });
+    const text = dialog.textContent ?? '';
+    expect(text).toMatch(/Osric|Tamsin/);
+    expect(text).not.toMatch(/Brenna|Wren/);
+  });
+});

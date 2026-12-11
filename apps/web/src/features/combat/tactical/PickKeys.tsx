@@ -1,11 +1,11 @@
 /**
  * The keys and the upkeep of a pick: Escape cancels it, the pick ends when its member is no longer the one shown or no
- * longer acts, and the area preview is asked while an area is aimed. It renders nothing.
+ * longer acts, or its option is gone from the turn's choices, and the area preview is asked while an area is aimed. It renders nothing.
  */
 import { useEffect } from 'react';
 import { useShortcut } from '@/app';
-import { useTacticalView } from './hooks';
-import { usePickState } from './pick';
+import { useTacticalSlice, useTacticalView } from './hooks';
+import { stillOffered, usePickState } from './pick';
 import { useTacticalUi } from './state';
 import { useAreaDriver } from './useActions';
 
@@ -18,6 +18,7 @@ export function PickKeys() {
   const openMenu = usePickState((s) => s.openMenu);
   const selected = useTacticalUi((s) => s.selected);
   const view = useTacticalView();
+  const { state } = useTacticalSlice();
   useAreaDriver();
 
   useShortcut({
@@ -34,6 +35,11 @@ export function PickKeys() {
   useEffect(() => {
     if (pick && (pick.memberId !== selected || !acting)) cancel();
   }, [pick, selected, acting, cancel]);
+  // The pick came from a turn preview. When a newer state no longer offers its option, the pick ends.
+  const preview = pick ? state?.turns[pick.memberId] : undefined;
+  useEffect(() => {
+    if (pick && state !== null && !stillOffered(pick, preview)) cancel();
+  }, [pick, state, preview, cancel]);
   useEffect(() => {
     if (view === null) {
       cancel();

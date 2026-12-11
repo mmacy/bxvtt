@@ -108,7 +108,14 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
         option,
         name: spell ?? (option.spell_id ? spellFormName(option.spell_id, option.reversed, ctx) : itemWord),
         base,
-        candidates: option.targets,
+        // osrlib lists targets only for creatures it accepts alone. A spell that takes several has none listed, so
+        // the pick offers every monster in the battle and the server's preview refuses a wrong choice.
+        candidates:
+          option.targets.length > 0
+            ? option.targets
+            : (view?.combatants ?? [])
+                .filter((combatant) => combatant.side === 'monsters')
+                .map((combatant) => combatant.id),
         want: plan.kind === 'multi' ? plan.want : null,
         repeat: plan.kind === 'multi' ? plan.repeat : false,
         picks: [],

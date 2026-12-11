@@ -6,8 +6,8 @@
 import { entityName } from '@bxvtt/shared/text';
 import { useTextContext } from '@/app';
 import { Button, Tag } from '@/ui';
-import { areaSentence, usePickState, type Pick } from './pick';
-import { useActionCommands, useAreaAnswer, usePartyIds } from './useActions';
+import { CHOICES_DIDNT_LOAD, pickCommit, usePickState, type Pick } from './pick';
+import { useActionCommands, useAreaAnswer, usePartyIds, usePickCommit } from './useActions';
 import styles from './actions.module.css';
 import tactical from './tactical.module.css';
 
@@ -21,28 +21,14 @@ export function pickHeading(pick: Pick): string {
   return `Choose a target for ${pick.name}`;
 }
 
-/** Whether the pick has what it needs to commit with the Cast button, and the action to send. */
+/** Whether the pick may commit with the Cast button, and the area preview's sentence. */
 export function useCommit(pick: Pick) {
   const answer = useAreaAnswer();
   const aim = usePickState((s) => s.aim);
   const ctx = useTextContext();
   const party = usePartyIds();
-  const sentence = answer.result ? areaSentence(answer.result, party, ctx) : null;
-  const lineReady = pick.aimKind !== 'line' || pick.start !== null;
-  let ready = false;
-  if (pick.kind === 'multi')
-    ready =
-      pick.picks.length > 0 &&
-      (pick.want === null || pick.picks.length === pick.want) &&
-      sentence !== null &&
-      !sentence.refused;
-  else if (pick.kind === 'aim')
-    ready =
-      aim !== null &&
-      lineReady &&
-      (pick.aimKind !== 'line' || answer.result !== null) &&
-      !(sentence?.refused ?? false);
-  return { ready, sentence, loading: answer.asked && answer.result === null && !answer.failed };
+  const { ready, sentence } = pickCommit(pick, aim, answer, party, ctx);
+  return { ready, sentence, failed: answer.failed };
 }
 
 /** The pick's panel. */
@@ -51,18 +37,11 @@ export function PickPanel({ pick }: { pick: Pick }) {
   const actions = useActionCommands();
   const cancel = usePickState((s) => s.cancelPick);
   const setPicks = usePickState((s) => s.setPicks);
-  const aim = usePickState((s) => s.aim);
-  const { ready, sentence } = useCommit(pick);
+  const { commit } = usePickCommit();
+  const { ready, sentence, failed } = useCommit(pick);
 
   const cast = () => {
-    if (!ready) return;
-    if (pick.kind === 'multi') void actions.act({ ...pick.base, targets: [...pick.picks] });
-    else if (pick.kind === 'aim' && aim)
-      void actions.act(
-        pick.aimKind === 'line' && pick.start
-          ? { ...pick.base, aim: [pick.start[0], pick.start[1]], toward: [aim[0], aim[1]] }
-          : { ...pick.base, aim: [aim[0], aim[1]] },
-      );
+    if (ready) commit();
   };
 
   return (
@@ -81,6 +60,7 @@ export function PickPanel({ pick }: { pick: Pick }) {
           ))}
         </div>
       )}
+      {failed && <p className={styles.sentence}>{CHOICES_DIDNT_LOAD}</p>}
       {(pick.kind === 'aim' || sentence?.refused === true) && sentence && sentence.text !== '' && (
         <p
           className={[

@@ -126,7 +126,8 @@ export function TacticalShortcuts() {
     },
   });
   const step = (direction: 1 | -1) => {
-    if (!view || !state || selected === null || !board) return;
+    // Another person's member has no targets to step through.
+    if (!view || !state || selected === null || !board || !mine.includes(selected)) return;
     const preview = state.turns[selected];
     const pick = usePickState.getState().pick;
     const ids = pick ? (pick.kind === 'aim' ? [] : [...pick.candidates]) : attackTargetIds(preview);

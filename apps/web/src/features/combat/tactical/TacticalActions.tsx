@@ -118,11 +118,11 @@ export function TacticalActions() {
 
   const startReason = state && state.refusals.length > 0 ? DECLARATION_REFUSED : null;
   // C1 names the other people who haven't decided for a member with something to declare. A starter's own members
-  // never count, and a referee's own members are every member.
+  // never count: their own seats, and the empty seats too for a referee.
   const undecided = (() => {
     const byOwner = new Map<string, string[]>();
     for (const member of state?.options?.members ?? []) {
-      if (mine.includes(member.character_id) || !hasSomethingToDeclare(member)) continue;
+      if (people.isMine(member.character_id) || !hasSomethingToDeclare(member)) continue;
       if (declarationState(state?.declarations[member.character_id]) !== 'undecided') continue;
       const owner = people.ownerOf(member.character_id)?.name ?? 'The referee';
       byOwner.set(owner, [...(byOwner.get(owner) ?? []), memberName(member.character_id, ctx)]);

@@ -6,7 +6,7 @@ import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { Stage } from '../../table/Stage';
 import { installCanvas } from './board/testSupport';
-import { resetPickState } from './pick';
+import { resetPickState, usePickState } from './pick';
 import { resetTacticalUi, useTacticalUi } from './state';
 import { TacticalStage } from './TacticalStage';
 
@@ -137,6 +137,61 @@ describe('the board in a round', () => {
     const { api, snapshot } = round('referee');
     renderWithTable(<TacticalStage />, { snapshot, api, preferences: { refereeLens: true } });
     expect(useTacticalUi.getState().board?.tokens.get('monster-0001')?.hp ?? null).not.toBeNull();
+  });
+});
+
+describe('an area aimed on the board', () => {
+  const bolt = {
+    action: 'use_item',
+    spell_id: null,
+    spell_mode: null,
+    reversed: false,
+    item_id: 'wand_of_fire_balls',
+    accepted_untargeted: false,
+    targets: [],
+    aim: { kind: 'point', range_feet: 240 },
+    rejection: null,
+  };
+
+  it('sets the aim with the cursor, and sends it with Enter only once the answer for that aim is in', async () => {
+    const { api, snapshot } = round();
+    const preview = snapshot.tactical?.turns['character-0001'];
+    if (!preview) throw new Error('The fixture has no preview.');
+    preview.magic = [bolt] as never;
+    let resolve: (result: unknown) => void = () => undefined;
+    api.previewTacticalArea.mockImplementation(() => new Promise((done) => (resolve = done)) as never);
+    renderWithTable(<TacticalStage />, { snapshot, api });
+    act(() =>
+      usePickState.getState().startPick({
+        kind: 'aim',
+        memberId: 'character-0001',
+        option: bolt as never,
+        name: 'wand of fire balls',
+        base: { character_id: 'character-0001', action: 'use_item', item_id: 'wand_of_fire_balls' },
+        candidates: [],
+        want: null,
+        repeat: false,
+        picks: [],
+        start: null,
+        aimKind: 'point',
+      }),
+    );
+    chooseSquare([16, 22]);
+    expect(usePickState.getState().aim).toEqual([16, 22]);
+    await waitFor(() => expect(api.previewTacticalArea).toHaveBeenCalled());
+    // The answer is not in, so Enter sets the aim and sends nothing.
+    chooseSquare([16, 22]);
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    await act(async () => {
+      resolve({ revision: 1, rejections: [], squares: [], affected: [], unavailable: false });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(usePickState.getState().area?.result).not.toBeNull());
+    chooseSquare([16, 22]);
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({
+      action: { action: 'use_item', item_id: 'wand_of_fire_balls', aim: [16, 22] },
+    });
   });
 });
 

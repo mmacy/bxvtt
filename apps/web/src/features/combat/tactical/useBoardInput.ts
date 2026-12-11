@@ -10,7 +10,7 @@ import { memberName } from '@bxvtt/shared/text';
 import { useCallback, useMemo, useState } from 'react';
 import { useTextContext } from '@/app';
 import type { MenuEntry } from '@/ui';
-import { actionKey, areaAction, areaSentence, spaceEffect, togglePick, usePickState } from './pick';
+import { areaAnswer, areaSentence, spaceEffect, togglePick, usePickState } from './pick';
 import type { BoardClick, BoardContext, BoardCursor, BoardHighlights, BoardHit, Square } from './board';
 import { keyOfSquare } from './board/util';
 import {
@@ -26,7 +26,7 @@ import { useTacticalCommands } from './hooks';
 import { moveHighlights, pathTo } from './model';
 import { useTacticalUi } from './state';
 import type { Scene } from './usePlayback';
-import { useActionCommands, useAreaAnswer } from './useActions';
+import { useAreaAnswer, useAreaRevision, usePickCommit } from './useActions';
 import { useTurnActions } from './useTurnActions';
 
 /** Where the pointer or a finger is, for the tip. */
@@ -89,7 +89,8 @@ export function useBoardInput({
 }): BoardInput {
   const ctx = useTextContext();
   const commands = useTacticalCommands();
-  const actions = useActionCommands();
+  const { send, commit } = usePickCommit();
+  const revision = useAreaRevision();
   const turnActions = useTurnActions(selected ?? '', turn);
   const setSelected = useTacticalUi((s) => s.setSelected);
   const pick = usePickState((s) => s.pick);
@@ -196,26 +197,6 @@ export function useBoardInput({
     [pick],
   );
 
-  const commitAim = useCallback(
-    (square: Square) => {
-      if (!pick || pick.kind !== 'aim') return;
-      const action =
-        pick.aimKind === 'line' && pick.start
-          ? {
-              ...pick.base,
-              aim: [pick.start[0], pick.start[1]] as [number, number],
-              toward: [square[0], square[1]] as [number, number],
-            }
-          : { ...pick.base, aim: [square[0], square[1]] as [number, number] };
-      // The area preview already says the session would refuse this square, and the sentence shows why.
-      const asked = actionKey(areaAction(pick, square));
-      const known = usePickState.getState().area;
-      if (known?.key === asked && known.result && known.result.rejections.length > 0) return;
-      void actions.act(action);
-    },
-    [pick, actions],
-  );
-
   const clickInPick = useCallback(
     (click: BoardClick) => {
       if (!pick) return;
@@ -229,14 +210,13 @@ export function useBoardInput({
           return;
         }
         setArmed(null);
-        void actions.act({ ...pick.base, targets: [creature] });
+        send(pick, { ...pick.base, targets: [creature] });
         return;
       }
       if (pick.kind === 'multi') {
         // Enter commits what is chosen, as the Cast button does. A click or a tap chooses or unchooses.
         if (click.keyboard) {
-          if (pick.picks.length > 0 && (pick.want === null || pick.picks.length === pick.want))
-            void actions.act({ ...pick.base, targets: [...pick.picks] });
+          commit();
           return;
         }
         if (creature !== null) setPicks(togglePick(pick, creature));
@@ -244,20 +224,28 @@ export function useBoardInput({
       }
       const square = aimSquare(place);
       if (square === null) return;
-      if (click.touch && (armed !== placeKey(place) || aim === null)) {
-        setArmed(placeKey(place));
-        setAim(square);
-        return;
-      }
-      setArmed(null);
       if (pick.aimKind === 'line' && !pick.start) {
+        setArmed(null);
         setStart(square);
         return;
       }
+      // A click only sets the aim. Enter, the Cast button, or a second tap on the same square sends it, once the area
+      // preview has answered for this aim.
+      const key = placeKey(place);
+      const same = aim !== null && keyOfSquare(aim) === keyOfSquare(square);
       setAim(square);
-      commitAim(square);
+      if (click.keyboard) {
+        if (same) commit();
+        return;
+      }
+      if (armed === key && same) {
+        setArmed(null);
+        commit();
+        return;
+      }
+      setArmed(key);
     },
-    [pick, creatureAt, aimSquare, armed, aim, actions, setPicks, setAim, setStart, commitAim],
+    [pick, creatureAt, aimSquare, armed, aim, send, commit, setPicks, setAim, setStart],
   );
 
   // Pointer and keyboard --------------------------------------------------------------------------------------
@@ -388,9 +376,8 @@ export function useBoardInput({
         if (pick.kind === 'aim') {
           const square = aimSquare(place);
           if (square === null) return undefined;
-          const known = usePickState.getState().area;
-          const asked = actionKey(areaAction(pick, square));
-          if (known?.key === asked && known.result) {
+          const known = areaAnswer(pick, square, usePickState.getState().area, revision);
+          if (known.result) {
             const said = areaSentence(known.result, partyIds, ctx);
             if (said.refused) return said.text;
             return `Enter casts here. ${said.text}`;
@@ -409,7 +396,19 @@ export function useBoardInput({
       if (own && place.cell && keyOfSquare(own) === keyOfSquare(place.cell)) return undefined;
       return `Out of ${name}'s reach.`;
     },
-    [pick, creatureAt, aimSquare, partyIds, ctx, turn, selected, choices, name, scene.view.combatants],
+    [
+      pick,
+      creatureAt,
+      aimSquare,
+      partyIds,
+      ctx,
+      revision,
+      turn,
+      selected,
+      choices,
+      name,
+      scene.view.combatants,
+    ],
   );
 
   const aiming = pick?.kind === 'aim' && pointer?.place.square ? (sentence ? sentence.text : '') : null;
