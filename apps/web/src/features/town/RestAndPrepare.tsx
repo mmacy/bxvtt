@@ -3,6 +3,7 @@ import type { MemberView, PlayerView } from '@bxvtt/shared/bxapi';
 import {
   clockStartHour,
   describeEvents,
+  formatElapsed,
   formatGameClock,
   restKindDescription,
   restKindLabel,
@@ -43,9 +44,13 @@ export function describeChanges(before: PlayerView | null, after: PlayerView): s
   const changes: string[] = [];
   if (before !== null && after.clock_rounds > before.clock_rounds) {
     const startHour = clockStartHour(after.hour, after.clock_rounds);
-    changes.push(
-      `Game time moved from ${formatGameClock(before.clock_rounds, { startHour })} to ${formatGameClock(after.clock_rounds, { startHour })}.`,
-    );
+    // With no start hour, a reading is the time since the start, such as `8 hours in`, or `the start` (162).
+    const at = (rounds: number) => {
+      if (startHour !== null) return formatGameClock(rounds, { startHour });
+      const elapsed = formatElapsed(rounds);
+      return elapsed === null ? 'the start' : `${elapsed} in`;
+    };
+    changes.push(`Game time moved from ${at(before.clock_rounds)} to ${at(after.clock_rounds)}.`);
   }
   for (const member of after.party) {
     const was = before?.party.find((candidate) => candidate.id === member.id);

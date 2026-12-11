@@ -177,6 +177,21 @@ describe('counted words', () => {
       `Wren recovered 1 hit point and has ${wren.max_hp} of ${wren.max_hp}.`,
     ]);
   });
+
+  it('reads the game time a rest took as the time of day, or as the time since the start with no hour (162)', () => {
+    const before = structuredClone(fixtureSnapshot('town', 'player').game?.view) as PlayerView;
+    before.clock_rounds = 0;
+    const after = { ...structuredClone(before), clock_rounds: 2880 };
+    expect(describeChanges(before, { ...after, hour: 16 })[0]).toBe(
+      'Game time moved from Day 1, 08:00 to Day 1, 16:00.',
+    );
+    expect(describeChanges(before, { ...after, hour: null })[0]).toBe(
+      'Game time moved from the start to 8 hours in.',
+    );
+    expect(
+      describeChanges({ ...before, clock_rounds: 2880 }, { ...after, clock_rounds: 5760, hour: null })[0],
+    ).toBe('Game time moved from 8 hours in to 16 hours in.');
+  });
 });
 
 describe('members', () => {

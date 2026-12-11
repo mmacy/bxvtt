@@ -86,7 +86,6 @@ describe('a rolled room named only by its key (165)', () => {
         {
           dungeon_id: 'rolled',
           level_number: 1,
-          name: '',
           areas: [
             { id: 'area-4', name: '4' },
             { id: 'area-5', name: 'Guard post 4' },

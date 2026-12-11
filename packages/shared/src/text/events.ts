@@ -293,7 +293,7 @@ function clockNowText(rounds: number, ctx: TextContext): string {
   if (startHour !== null)
     return `The clock now reads ${formatGameClock(rounds, { startHour })}, round ${round}.`;
   const elapsed = formatElapsed(rounds);
-  return elapsed === null ? `At the start, round ${round}.` : `${elapsed} since the start, round ${round}.`;
+  return `${elapsed ?? 'Under a minute'} since the start, round ${round}.`;
 }
 
 function isParty(id: string | null | undefined, ctx: TextContext): boolean {

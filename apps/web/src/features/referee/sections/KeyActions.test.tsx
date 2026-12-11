@@ -1,4 +1,4 @@
-import { emptyContext, formatGameClock } from '@bxvtt/shared/text';
+import { emptyContext } from '@bxvtt/shared/text';
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import bell from '../../../../../../adventures/the-drowned-bell.json';
@@ -306,7 +306,8 @@ describe('a door held or wizard locked', () => {
   it('shows Held with the time it ends, and End hold sends held_turns of 0', async () => {
     const { user, api } = renderDoor({ held_until_round: 600, hold_caster_level: 3, known_held: true });
     expect(screen.getByText('Held')).toBeVisible();
-    expect(screen.getByText(`Held until ${formatGameClock(600)}.`)).toBeVisible();
+    // The context knows no start hour, so the hold reads the time since the start (162).
+    expect(screen.getByText('Held until 1 hour 40 minutes in.')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'End hold' }));
     await waitFor(() =>
       expect(api.sendCommand).toHaveBeenCalledWith(

@@ -7,8 +7,10 @@ import {
   capitalizeFirst,
   directionLabel,
   formatCoins,
+  formatElapsed,
   formatGameClock,
   itemList,
+  roomName,
   stripArticle,
   TRANSITION_KIND_LABELS,
   type TextContext,
@@ -306,7 +308,7 @@ function FeatureBlock({
 
 function doorLabel(door: DoorFacts): string {
   const where = directionLabel(door.direction).toLowerCase();
-  const beyond = door.beyond ? `to ${door.beyond.name}` : 'to a corridor';
+  const beyond = door.beyond ? `to ${roomName(door.beyond.name)}` : 'to a corridor';
   return `${capitalize(where)} wall, ${beyond}`;
 }
 
@@ -419,7 +421,11 @@ export function DoorRow({
       </div>
       {now.heldUntilRound !== null && (
         <p className={styles.secondaryLine}>
-          Held until {formatGameClock(now.heldUntilRound, { startHour: ctx.startHour })}.
+          Held until{' '}
+          {ctx.startHour === null || ctx.startHour === undefined
+            ? (formatElapsed(now.heldUntilRound)?.concat(' in') ?? 'the start')
+            : formatGameClock(now.heldUntilRound, { startHour: ctx.startHour })}
+          .
         </p>
       )}
       {gate && (

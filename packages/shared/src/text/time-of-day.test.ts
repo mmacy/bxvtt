@@ -63,6 +63,11 @@ describe('clocks in the feed text', () => {
     expect(describeEvent(advanced, withStart(null)).detail).toBe(
       '1 day 3 hours since the start, round 9,720.',
     );
+    // A few rounds forward from the start is under a minute, which still isn't the start itself.
+    expect(
+      describeEvent({ ...advanced, n: 3, unit: 'round', rounds_total: 3 } as LooseEvent, withStart(null))
+        .detail,
+    ).toBe('Under a minute since the start, round 3.');
     expect(describeEvent(advanced, withStart(6)).detail).toBe(
       'The clock now reads Day 2, 09:00, round 9,720.',
     );
