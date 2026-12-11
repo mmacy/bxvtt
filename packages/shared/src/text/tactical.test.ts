@@ -219,7 +219,8 @@ describe('the feed lines of a tactical battle', () => {
             event_type: 'tactical_initiative_rolled',
             code: 'combat.initiative.rolled',
             mode: 'side',
-            entries: [{ key: 'party', rolls: [4], modifier: 0, total: 4 }],
+            // A player's copy: no total for the monsters, and the unseen monsters are out of `order`.
+            entries: [{ key: 'party', rolls: [4], modifier: 0, total: 4 }, { key: 'monsters' }],
             order: ['character-0001', 'character-0002'],
             fixed: [],
             unseen: [],
@@ -244,7 +245,7 @@ describe('the feed lines of a tactical battle', () => {
       ),
     ).toEqual([
       'Round 2 begins.',
-      'The party wins initiative and acts first.',
+      'The party rolls initiative.',
       'Wren walks into a wall and stops.',
       'Wren leaves the battle.',
     ]);
@@ -313,5 +314,51 @@ describe('the wording of a battle on the grid', () => {
     expect(describeRejection({ code: 'battle.declaration.hide_in_front_rank', params }, context())).toBe(
       "Wren will be in the front rank this round and can't hide there.",
     );
+  });
+});
+
+describe('the line of a side initiative roll', () => {
+  const roll = (fields: Record<string, unknown>) =>
+    describeEvents(
+      [
+        event({
+          event_type: 'tactical_initiative_rolled',
+          code: 'combat.initiative.rolled',
+          mode: 'side',
+          fixed: [],
+          unseen: [],
+          ...fields,
+        }),
+      ],
+      context(),
+    )[0];
+  const party = (total: number) => ({ key: 'party', rolls: [total], modifier: 0, total });
+  const monsters = (total: number) => ({ key: 'monsters', rolls: [total], modifier: 0, total });
+
+  it('names the winner from the totals of the referee copy, even when a slow weapon puts the monsters first', () => {
+    const slow = roll({
+      entries: [party(5), monsters(2)],
+      order: ['monster-0001', 'character-0001', 'character-0002'],
+    });
+    expect(slow?.text).toBe('The party wins initiative.');
+    const monstersWin = roll({
+      entries: [party(2), monsters(5)],
+      order: ['monster-0001', 'character-0001'],
+    });
+    expect(monstersWin?.text).toBe('The monsters win initiative and act first.');
+  });
+
+  it('reads the order of a player copy that holds a member and a monster', () => {
+    const copy = roll({
+      entries: [party(5), { key: 'monsters' }],
+      order: ['character-0001', 'monster-0001'],
+    });
+    expect(copy?.text).toBe('The party wins initiative and acts first.');
+  });
+
+  it('names no winner when a player copy holds only members, and keeps the party roll in the detail', () => {
+    const copy = roll({ entries: [party(5), { key: 'monsters' }], order: ['character-0001'] });
+    expect(copy?.text).toBe('The party rolls initiative.');
+    expect(copy?.detail).toBe('Party rolled 5.');
   });
 });

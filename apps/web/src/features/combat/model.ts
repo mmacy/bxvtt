@@ -265,7 +265,11 @@ export function liveGroups(encounter: EncounterView | null): EncounterGroupView[
   return (encounter?.groups ?? []).filter((group) => !group.fled && group.count > 0);
 }
 
-/** The member's distance to a group: the battle's per-member distance, or the group's distance outside battle. */
+/**
+ * The member's distance to a group: the battle's per-member distance, or the group's distance outside battle. It runs
+ * only for an abstract battle's declarations. A tactical battle has no per-member distance, and its group distance can
+ * be `null`, so the fallback to 0 never shows there.
+ */
 export function memberDistance(group: EncounterGroupView, memberId: string): number {
   return group.member_distance_feet[memberId] ?? group.distance_feet ?? 0;
 }

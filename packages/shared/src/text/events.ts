@@ -29,7 +29,6 @@ import {
   isUnnamedReference,
   idKind,
   initiativeWinner,
-  winnerActsFirst,
   isPluralGroup,
   itemList,
   itemName,
@@ -804,20 +803,52 @@ function withEventGroup(typed: GameEvent | LooseEvent, ctx: TextContext): TextCo
   return { ...ctx, groups: { ...ctx.groups, [groupId]: group } };
 }
 
+type SideRoll = Extract<GameEvent, { event_type: 'initiative_rolled' | 'tactical_initiative_rolled' }>;
+
+/**
+ * The side that won a side initiative roll, or `null` when the event doesn't say. Under side initiative `entries` are
+ * keyed by side, while `order` and `unseen` hold combatant ids. The referee's copy has both sides' totals, and the
+ * higher one wins, even when a slow weapon puts the monsters first in `order`. A player's copy has no total for the
+ * monsters, and in a tactical battle it leaves the monsters the party couldn't see out of `order`, so there `order`
+ * names the winner only when it holds a member and a monster that aren't fixed. An abstract battle's `order` is whole.
+ * Otherwise nobody is named.
+ */
+function sideWinner(event: SideRoll, ctx: TextContext): 'party' | 'monsters' | null {
+  const total = (key: string) => event.entries.find((entry) => entry.key === key)?.total;
+  const party = total('party');
+  const monsters = total('monsters');
+  if (typeof party === 'number' && typeof monsters === 'number' && party !== monsters)
+    return party > monsters ? 'party' : 'monsters';
+  const fixed = new Set((event.fixed ?? []).map((entry) => entry.key));
+  const open = event.order.filter((key) => !fixed.has(key));
+  // An abstract battle's `order` is whole. A tactical player's copy leaves out the monsters the party couldn't see.
+  const sides = new Set(open.map((key) => isParty(key, ctx)));
+  if (event.event_type === 'tactical_initiative_rolled' ? sides.size < 2 : open.length === 0) return null;
+  const first = initiativeWinner(event);
+  return first !== undefined && isParty(first, ctx) ? 'party' : 'monsters';
+}
+
+/** Whether the side that won a side initiative roll holds the first place in `order`. */
+function sideActsFirst(event: SideRoll, winner: 'party' | 'monsters', ctx: TextContext): boolean {
+  const lead = event.order[0];
+  return lead !== undefined && isParty(lead, ctx) === (winner === 'party');
+}
+
 function describeKnown(event: GameEvent, ctx: TextContext): Parts {
   switch (event.event_type) {
     // Combat ----------------------------------------------------------------------------------------------------
     case 'initiative_rolled':
     case 'tactical_initiative_rolled': {
-      const first = initiativeWinner(event);
-      const partyFirst = first !== undefined && isParty(first, ctx);
+      const winner = event.mode === 'side' ? sideWinner(event, ctx) : null;
       // A group with a fixed first place acts before the side that won the roll, so the win alone is stated then.
-      const acts = winnerActsFirst(event);
+      const acts = winner === null ? false : sideActsFirst(event, winner, ctx);
       const text =
         event.mode === 'side'
-          ? partyFirst
-            ? `The party wins initiative${acts ? ' and acts first' : ''}.`
-            : `The monsters win initiative${acts ? ' and act first' : ''}.`
+          ? winner === null
+            ? 'The party rolls initiative.'
+            : winner === 'party'
+              ? `The party wins initiative${acts ? ' and acts first' : ''}.`
+              : `The monsters win initiative${acts ? ' and act first' : ''}.`
           : `Initiative order: ${joinList(event.order.map((id) => entityName(id, ctx)))}.`;
       // osrlib 2.18.0 lists each group with a fixed place in the order, such as zombies, which always act last.
       const fixed = (event.fixed ?? []).map(
