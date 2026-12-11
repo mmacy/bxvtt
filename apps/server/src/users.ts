@@ -177,6 +177,7 @@ function replaceUserReferences(db: Database, userId: string): ReplacedReferences
     `SELECT table_id FROM feed WHERE user_id = :id OR instr(to_json, :quoted) > 0 OR instr(data_json, :quoted) > 0
        OR instr(coalesce(referee_json, ''), :quoted) > 0
      UNION SELECT table_id FROM declarations WHERE user_id = :id
+     UNION SELECT table_id FROM tactical_declarations WHERE user_id = :id
      UNION SELECT table_id FROM saves WHERE created_by = :id
      UNION SELECT table_id FROM annotations WHERE author_id = :id OR instr(data_json, :quoted) > 0
      UNION SELECT table_id FROM notes WHERE updated_by = :id
@@ -199,13 +200,16 @@ function replaceUserReferences(db: Database, userId: string): ReplacedReferences
          OR instr(coalesce(referee_json, ''), :quoted) > 0)`,
       texts,
     );
-    if (
+    const declared =
       db.runNamed(
         'UPDATE declarations SET user_id = :former WHERE table_id = :table AND user_id = :id',
         ids,
-      ) > 0
-    )
-      declarations.push(table);
+      ) +
+      db.runNamed(
+        'UPDATE tactical_declarations SET user_id = :former WHERE table_id = :table AND user_id = :id',
+        ids,
+      );
+    if (declared > 0) declarations.push(table);
     db.runNamed('UPDATE saves SET created_by = :former WHERE table_id = :table AND created_by = :id', ids);
     db.runNamed(
       'UPDATE annotations SET author_id = :former WHERE table_id = :table AND author_id = :id',

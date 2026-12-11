@@ -96,6 +96,25 @@ describe('reduceServerMessage', () => {
     state = apply(state, { type: 'declarations', declarations: null });
     expect(state.declarations).toBeNull();
 
+    expect(state.tactical).toBeNull();
+    const tactical = {
+      active: true,
+      revision: 7,
+      round: 1,
+      round_open: false,
+      options: null,
+      declarations: {},
+      declared_by: {},
+      refusals: [],
+      previous: {},
+      turns: {},
+      unavailable: false,
+    };
+    state = apply(state, { type: 'tactical', tactical });
+    expect(state.tactical).toEqual(tactical);
+    state = apply(state, { type: 'tactical', tactical: null });
+    expect(state.tactical).toBeNull();
+
     const party = { ...snapshot.notes.party, text: 'Bring rope.', version: 2 };
     state = apply(state, { type: 'notes', notes: party });
     expect(state.notes.party?.text).toBe('Bring rope.');

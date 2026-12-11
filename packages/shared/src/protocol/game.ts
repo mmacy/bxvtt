@@ -70,9 +70,11 @@ export type GameEvent = BxapiEvent extends infer Event
  * - `member`: the command names an acting party member (`member_field`). The user in that member's seat, or a
  *   referee, may send it.
  * - `party`: the command moves or speaks for the whole party. A referee or the caller may send it, or any
- *   member with a seat when `party_control` is `anyone`.
+ *   member with a seat when `party_control` is `anyone`. A `party` command with a `member_field` may name a member
+ *   there instead (`end_tactical_turn` with a `character_id`), and then it is a `member` command for that member.
  * - `referee`: a referee command. Only a referee may send it.
- * - `battle`: `resolve_battle_round`. Nobody sends it directly. Use the declarations routes.
+ * - `battle`: `resolve_battle_round` and `declare_tactical_round`. Nobody sends them directly. Use the declarations
+ *   routes, or the tactical routes for a tactical battle.
  */
 export const CommandClass = z.enum(['member', 'party', 'referee', 'battle']);
 /** How the server decides who may send a command. */
@@ -84,7 +86,12 @@ export const LegalCommand = z.object({
   /** bxapi's command kind: `play` or `referee`. */
   kind: z.enum(['play', 'referee']),
   class: CommandClass,
-  /** For a `member` command, the field that names the acting member, such as `character_id`. Otherwise `null`. */
+  /**
+   * The field that names the acting member, such as `character_id`, or `null` when the command names none. A
+   * dotted path reaches into a field that is an object: `take_tactical_action` names its member in
+   * `action.character_id`. It is set for every `member` command, and for a `party` command that may name a member
+   * (`end_tactical_turn`'s `character_id`, which ends the party's turn when left out).
+   */
   member_field: z.string().nullable(),
 });
 /** A command that is legal in the current mode. */

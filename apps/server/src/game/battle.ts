@@ -30,6 +30,7 @@ import { ApiError, parseBody } from '../errors';
 import { now } from '../ids';
 import { RESOLVE_ROUND } from './classify';
 import { readSeats } from './seats';
+import { inTactical } from './tactical';
 import { attributeRefusals, previewRefusals } from './refusals';
 import type { GameService, LiveGame } from './service';
 
@@ -340,7 +341,8 @@ export class BattleService {
    * @param before - The player view and the revision before the command.
    */
   afterAcceptedLocked(live: LiveGame, before?: { view: PlayerView; revision: number }): void {
-    if (before?.view.encounter?.in_battle === true && !inBattle(live)) {
+    // A tactical battle that goes on is still a battle, so only a command that leaves both kinds ends one.
+    if (before?.view.encounter?.in_battle === true && !inBattle(live) && !inTactical(live)) {
       this.ends.set(live.tableId, {
         sessionId: live.sessionId,
         end_revision: live.revision,

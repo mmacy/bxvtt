@@ -7,8 +7,13 @@ import { USER_COLORS } from '@bxvtt/shared/protocol';
 import { Database, SCHEMA_VERSION } from './db';
 import { standardRuleset } from './rulesets';
 
+/** Takes a new database back to layout version 12, before a tactical battle's declarations. */
+const UNDO_VERSION_13 = `
+  DROP TABLE tactical_declarations;
+`;
+
 /** Takes a new database back to layout version 11, before rolled dungeons. */
-const UNDO_VERSION_12 = `
+const UNDO_VERSION_12 = `${UNDO_VERSION_13}
   ALTER TABLE adventures DROP COLUMN source;
   ALTER TABLE adventures DROP COLUMN unread;
   ALTER TABLE adventures DROP COLUMN stocking_json;
@@ -287,6 +292,30 @@ describe('the database layout', () => {
       unread: 0,
       stocking_json: null,
     });
+    db.close();
+  });
+
+  it("adds the table of a tactical battle's declarations to a version 12 database and keeps its other rows", () => {
+    new Database(dir).close();
+    const raw = new DatabaseSync(join(dir, 'bxvtt.db'));
+    raw.exec(`${UNDO_VERSION_13}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
+      INSERT INTO tables (id, name, invite_code, party_control, auto_resolve, autosave, created_by, created_at)
+        VALUES ('tbl_1', 'T', 'code', 'caller', 1, 1, 'usr_1', 'now');
+      INSERT INTO declarations (table_id, session_id, member_id, round, declaration_json, user_id, updated_at)
+        VALUES ('tbl_1', 'ses_1', 'character-0001', 2, '{"action":"hold"}', 'usr_1', 'now');
+      PRAGMA user_version = 12;`);
+    raw.close();
+    const db = new Database(dir);
+    expect(db.get('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION });
+    expect(db.get('SELECT count(*) AS n FROM declarations')).toEqual({ n: 1 });
+    expect(db.get('SELECT count(*) AS n FROM tactical_declarations')).toEqual({ n: 0 });
+    db.run(
+      `INSERT INTO tactical_declarations (table_id, session_id, member_id, kind, round, declaration_json, user_id, updated_at)
+       VALUES ('tbl_1', 'ses_1', 'character-0001', 'stored', 0, '{}', 'usr_1', 'now')`,
+    );
+    db.run("DELETE FROM tables WHERE id = 'tbl_1'");
+    expect(db.get('SELECT count(*) AS n FROM tactical_declarations')).toEqual({ n: 0 });
     db.close();
   });
 

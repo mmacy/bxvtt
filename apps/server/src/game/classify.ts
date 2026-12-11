@@ -7,7 +7,11 @@ export interface CommandInfo {
   commandType: string;
   kind: 'play' | 'referee';
   class: CommandClass;
-  /** The field that names the acting member of a `member` command, or `null`. */
+  /**
+   * The field that names the acting member, or `null`. A dotted path reaches into an object field, as
+   * `action.character_id` does. A `party` command that has one may name a member there, and then the member's
+   * rule applies.
+   */
   memberField: string | null;
 }
 
@@ -20,15 +24,55 @@ const PARTY_OVERRIDES: ReadonlySet<string> = new Set(['search', 'parley']);
 /** The command that resolves a battle round, which goes through the declarations routes. */
 export const RESOLVE_ROUND = 'resolve_battle_round';
 
+/** The command that opens a tactical round, which goes through the tactical round route. */
+export const OPEN_TACTICAL_ROUND = 'declare_tactical_round';
+
+/**
+ * Commands whose member sits in a field that the schema doesn't state at the top level, with the path to it.
+ * `take_tactical_action` takes the member as `action.character_id`.
+ */
+const NESTED_MEMBER_FIELDS: Readonly<Record<string, string>> = {
+  take_tactical_action: 'action.character_id',
+};
+
+/**
+ * Commands that act for the whole party but may name one member instead, with the field that names it.
+ * `end_tactical_turn` ends the turn of every member who may act, or of the member in `character_id`.
+ */
+const OPTIONAL_MEMBER_FIELDS: Readonly<Record<string, string>> = {
+  end_tactical_turn: 'character_id',
+};
+
+/**
+ * Reads the party member that a command names, from the field a {@link CommandInfo} gives.
+ *
+ * @param command - The command.
+ * @param field - The field, possibly a dotted path such as `action.character_id`.
+ * @returns The member ID, or `undefined` when the command doesn't name one.
+ */
+export function memberOf(
+  command: Readonly<Record<string, unknown>>,
+  field: string | null,
+): string | undefined {
+  if (field === null) return undefined;
+  let value: unknown = command;
+  for (const key of field.split('.')) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+    value = (value as Record<string, unknown>)[key];
+  }
+  return typeof value === 'string' ? value : undefined;
+}
+
 /** The property names that name the acting member of a command. */
 const MEMBER_FIELDS = ['character_id', 'member_id', 'actor_id'];
 
 /**
  * Classifies one command from its catalog entry and JSON schema.
  *
- * A referee command is `referee`. `resolve_battle_round` is `battle`. A command whose schema requires a string
- * property that names a member, such as `character_id`, is `member`, unless {@link PARTY_OVERRIDES} lists it.
- * Every other command is `party`.
+ * A referee command is `referee`. `resolve_battle_round` and `declare_tactical_round` are `battle`. A command whose
+ * schema requires a string property that names a member, such as `character_id`, is `member`, unless
+ * {@link PARTY_OVERRIDES} lists it. `take_tactical_action` is `member` with the path of its nested field, and
+ * `end_tactical_turn` is `party` with the field that may name a member. Every other command is `party`.
  *
  * @param detail - bxapi's command detail, with `json_schema`.
  */
@@ -39,7 +83,13 @@ export function classifyCommand(detail: CommandDetail): CommandInfo {
   };
   const base = { commandType: detail.command_type, kind: detail.kind };
   if (detail.kind === 'referee') return { ...base, class: 'referee', memberField: null };
-  if (detail.command_type === RESOLVE_ROUND) return { ...base, class: 'battle', memberField: null };
+  if (detail.command_type === RESOLVE_ROUND || detail.command_type === OPEN_TACTICAL_ROUND) {
+    return { ...base, class: 'battle', memberField: null };
+  }
+  const nested = NESTED_MEMBER_FIELDS[detail.command_type];
+  if (nested !== undefined) return { ...base, class: 'member', memberField: nested };
+  const optional = OPTIONAL_MEMBER_FIELDS[detail.command_type];
+  if (optional !== undefined) return { ...base, class: 'party', memberField: optional };
   if (PARTY_OVERRIDES.has(detail.command_type)) return { ...base, class: 'party', memberField: null };
   const required = Array.isArray(schema.required) ? (schema.required as unknown[]) : [];
   const field = MEMBER_FIELDS.find(

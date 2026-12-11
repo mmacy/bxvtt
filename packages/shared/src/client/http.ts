@@ -25,6 +25,11 @@ import type {
   DeclarationCheck,
   BattleEnd,
   DeclarationsState,
+  OpenTacticalRoundResult,
+  TacticalActionBody,
+  TacticalAreaResult,
+  TacticalDeclarationBody,
+  TacticalState,
   PreviewCandidate,
   PreviewCandidatesResult,
   DiceRollRequest,
@@ -1052,6 +1057,67 @@ export class BxvttClient {
   resolveRound(tableId: string, fillWithHold = false): Promise<ResolveRoundResult> {
     return this.request('POST', `/api/tables/${enc(tableId)}/game/declarations/resolve`, {
       body: { fill_with_hold: fillWithHold },
+    });
+  }
+
+  // Tactical battles.
+
+  /**
+   * Reads the tactical battle's state, or `null` outside a tactical battle.
+   *
+   * @param tableId - The table ID.
+   */
+  getTactical(tableId: string): Promise<TacticalState | null> {
+    return this.request('GET', `/api/tables/${enc(tableId)}/game/tactical`);
+  }
+
+  /**
+   * Stores what one member declares for the next round, between rounds. `{}` stores that the member declares
+   * nothing, which differs from storing no declaration.
+   *
+   * @param tableId - The table ID.
+   * @param memberId - The party member ID.
+   * @param declaration - The declaration, without `character_id`.
+   */
+  declareTactical(
+    tableId: string,
+    memberId: string,
+    declaration: TacticalDeclarationBody,
+  ): Promise<TacticalState> {
+    return this.request('PUT', `/api/tables/${enc(tableId)}/game/tactical/declarations/${enc(memberId)}`, {
+      body: { declaration },
+    });
+  }
+
+  /**
+   * Clears one member's stored declaration, so the member has decided nothing.
+   *
+   * @param tableId - The table ID.
+   * @param memberId - The party member ID.
+   */
+  clearTacticalDeclaration(tableId: string, memberId: string): Promise<TacticalState> {
+    return this.request('DELETE', `/api/tables/${enc(tableId)}/game/tactical/declarations/${enc(memberId)}`);
+  }
+
+  /**
+   * Opens the next round with the stored declarations. The caller, a referee, or any seated player when
+   * `party_control` is `anyone` may open it.
+   *
+   * @param tableId - The table ID.
+   */
+  openTacticalRound(tableId: string): Promise<OpenTacticalRoundResult> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/game/tactical/round`, { body: {} });
+  }
+
+  /**
+   * Asks bxapi which squares an aimed action would cover and which creatures it would take, without sending it.
+   *
+   * @param tableId - The table ID.
+   * @param action - The action, as `take_tactical_action` takes it, with `aim` and `toward`.
+   */
+  previewTacticalArea(tableId: string, action: TacticalActionBody): Promise<TacticalAreaResult> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/game/tactical/area-preview`, {
+      body: action,
     });
   }
 

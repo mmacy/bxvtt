@@ -19,6 +19,7 @@ export * from './rejoin';
 export * from './rules';
 export * from './rulesets';
 export * from './saves';
+export * from './tactical';
 export * from './tables';
 export * from './users';
 export * from './ws';

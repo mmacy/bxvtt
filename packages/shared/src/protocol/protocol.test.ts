@@ -8,6 +8,8 @@ import {
   ClientMessage,
   CreateUserRequest,
   DeclarationBody,
+  TacticalActionBody,
+  TacticalDeclarationBody,
   parseRollCommand,
   PostFeedRequest,
   USER_COLORS,
@@ -174,5 +176,26 @@ describe('the ruleset check', () => {
       encumbrance: 'none',
     });
     expect(completeRuleset(null)).toEqual(osrlibDefaultRuleset());
+  });
+});
+
+describe('a tactical declaration', () => {
+  it('keeps only the fields of bxapi’s TacticalDeclaration and accepts an empty one', () => {
+    expect(TacticalDeclarationBody.parse({})).toEqual({});
+    expect(
+      TacticalDeclarationBody.parse({
+        gaze_defense: 'mirror',
+        action: 'hold',
+        target_group_id: 'group-0001',
+      }),
+    ).toEqual({ gaze_defense: 'mirror' });
+    expect(TacticalDeclarationBody.safeParse({ move: 'close' }).success).toBe(false);
+  });
+
+  it('takes an action as bxapi defines it and nothing more', () => {
+    const action = { character_id: 'character-0001', action: 'cast', spell_id: 'sleep', aim: [4, 2] };
+    expect(TacticalActionBody.parse(action)).toEqual(action);
+    expect(TacticalActionBody.safeParse({ ...action, extra: true }).success).toBe(false);
+    expect(TacticalActionBody.safeParse({ ...action, aim: [1.5, 2] }).success).toBe(false);
   });
 });
