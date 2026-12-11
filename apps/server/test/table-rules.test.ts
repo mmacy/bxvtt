@@ -58,7 +58,7 @@ describe('the table ruleset', () => {
       await readFile(join(findRepoRoot(), 'apps/server/rulesets/creation_house_rules.json'), 'utf8'),
     ) as Ruleset;
     expect(example).toMatchObject({ ability_score_method: '4d6_drop_lowest', max_hp_at_first_level: true });
-    expect(house?.ruleset).toEqual({ ...example, hp_reroll_at_first_level: true });
+    expect(house?.ruleset).toEqual({ ...OSRLIB_DEFAULTS, ...example, hp_reroll_at_first_level: true });
     const anonymous = await fetch(`${server.url}/api/rulesets`);
     expect(anonymous.status).toBe(401);
   });

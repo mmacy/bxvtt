@@ -120,7 +120,7 @@ See [HTTP API, WebSocket, and SDK](reference/http-and-websocket.md) for the comp
 
 1. **Home (`/` and `/join/:code`):** Users create a browser identity, create or join tables, or request to rejoin an existing table seat after a tunnel URL or browser change.
 2. **Lobby:** Players roll or attach stored characters; the referee picks or uploads an adventure, adjusts optional B/X rules, orders the roster, and starts a new `bxapi` session (or restores an existing save).
-3. **Active session:** The play shell adapts to `game.mode`: `town`, `exploring`, `encounter`, `battle`, `game_over`, and `victory`.
+3. **Active session:** The play shell adapts to `game.mode`: `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, and `victory`.
 4. **Saves and lobby return:** Manual saves and automatic milestone saves (`autosave`) persist in `bxapi`. Each save also records the table's seats, so restoring a save creates a fresh `bxapi` session from that snapshot and puts the recorded seats back by member ID; ending a game returns the table to its lobby while retaining all saves.
 
 ## Web client layout

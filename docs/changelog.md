@@ -12,6 +12,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+This version needs `bxapi` 0.15.0 or later, built on `osrlib` 2.25.0. If you host a server, update `bxapi` to 0.15.0 (the file `.bxapi-version` names it) and restart it before you start this version. With an older `bxapi` or engine, the server logs an error at startup, refuses every game request, ability roll, and WebSocket snapshot with `503 bxapi_outdated`, and `GET /api/health` reports `bxapi.outdated`. A save made on `bxapi` 0.13.0 restores on 0.15.0. `SCHEMA_VERSION` doesn't change.
+
+Changes that can break a client:
+
+- The server's minimum versions are `bxapi` 0.15.0 and `osrlib` 2.25.0, where 0.12.1 needed `bxapi` 0.13.0 and `osrlib` 2.22.0.
+
+### Added
+
+- **Text for a battle on a grid (`@bxvtt/shared`):** The text layer words the `tactical` session mode, the five commands of a tactical battle (`declare_tactical_round`, `move_combatant`, `take_tactical_action`, `end_tactical_turn`, and `set_battlefield`) with their fields, the nine new event types, and the `tactical.*` refusals. Two refusals of a battle declaration read differently when the text context's `mode` is `tactical`. The feed leaves out the events that the board will show: a placement, a move, a facing, a turn, the battlefield, and the end of a round.
+- **A player's copy of a tactical event (`@bxvtt/shared`):** A monster's move lists only the squares where a member could see it, a roll of initiative leaves out the monsters the party couldn't see, and a battlefield built from the map states no size, as bxapi's own player copy has them. The numbers behind a monster's initiative roll stay out, as for an abstract battle.
+
+### Changed
+
+- **Group distance in a tactical battle (`@bxvtt/web`):** `encounter.groups[].distance_feet` is `null` while no member sees a monster of the group. The encounter panel says "Out of sight" for such a group. Abstract battles are unchanged.
+
 ## [0.12.1] - 2026-12-07
 
 This release needs the same `bxapi` as 0.12.0: `bxapi` 0.13.0 or later, built on `osrlib` 2.22.0.

@@ -63,9 +63,23 @@
       "type": "boolean",
       "default": true
     },
+    "back_stab_engaged_foe": {
+      "type": "boolean",
+      "default": true
+    },
     "back_stab_needs_both_skills": {
       "type": "boolean",
       "default": true
+    },
+    "combat_mode": {
+      "type": "string",
+      "enum": ["abstract", "tactical"],
+      "default": "abstract"
+    },
+    "tactical_side_turns": {
+      "type": "string",
+      "enum": ["phases", "combatants"],
+      "default": "phases"
     }
   }
 }

@@ -1519,6 +1519,22 @@ export interface paths {
          *       An afraid member can only retreat, and osrlib refuses their other declarations with
          *       `battle.declaration.member_afraid`. Declare `action` `"wake"` with the sleeper as the one ID in `targets` to
          *       shake awake a member whom a *sleep* spell put to sleep.
+         *     - **Battles on a grid (`declare_tactical_round`, `move_combatant`, `take_tactical_action`,
+         *       `end_tactical_turn`):** In `tactical` mode, a round opens with `declare_tactical_round`. Its `declarations`
+         *       has an entry only for a member who declares a fighting withdrawal or a retreat from melee, a weapon, a spell,
+         *       a scroll, or a gaze defense, and `GET /v1/sessions/{session_id}/tactical-round/preview` lists those choices.
+         *       Each member in `encounter.tactical.acting` of the player view then moves with `move_combatant` and acts with
+         *       `take_tactical_action`, and `GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview` lists the
+         *       squares, targets, and magic the session accepts for a member now. A `move_combatant` `path` starts with the
+         *       member's own square, and each later square is one of the eight squares next to the one before it. A straight
+         *       step costs 2 movement points and a diagonal step 3. On a battlefield the session builds from the map, a path
+         *       can cross ground the party hasn't seen: the member stops before the first step the terrain refuses and pays
+         *       for that step, and a `combatant_blocked` event has the `square`, the `problem`, and the `cost`.
+         *       `end_tactical_turn` ends the turn of the member in `character_id`, or of every member who can act now when
+         *       you leave it out. The monsters take their turns inside these commands, and when every turn of the round is
+         *       over, the next command is a new `declare_tactical_round`. A referee's `set_battlefield` replaces the
+         *       battlefield the session builds from the map with one the referee supplies. Send it in `encounter` mode, or in
+         *       `tactical` mode before the first round is declared.
          *     - **Treasure caches (`inspect_treasure`, `remove_treasure_trap`, `take_treasure`):** Pass a handle from the
          *       player view's `features_here` as `feature_id`. The list has the `explored[i].features[j].id` of each treasure
          *       cache the party can reach from where it stands. osrlib refuses a cache whose `guarded` is `true` with
@@ -1633,6 +1649,10 @@ export interface paths {
          * Preview a battle round
          * @description Judge the declarations planned so far for a battle round, and show where they would leave the party.
          *
+         *     This operation is for a battle in `battle` mode, which osrlib fights without a map, one `resolve_battle_round`
+         *     command for each round. A battle on a grid of squares, in `tactical` mode, has its own previews, which start
+         *     at `GET /v1/sessions/{session_id}/tactical-round/preview`.
+         *
          *     Call this after each choice on a battle screen, with every declaration made so far, to learn which declarations
          *     the session would refuse and whose they are. `rejections` has one entry for each declaration you sent, keyed by
          *     the declaring member's ID, with the same `code` and `params` that `resolve_battle_round` returns on
@@ -1640,10 +1660,10 @@ export interface paths {
          *     you send one declaration for each member in `encounter.declarers` and every list in `rejections` is empty,
          *     `resolve_battle_round` accepts the same declarations.
          *
-         *     `advance_feet` gives each living member's projected place on the range track once the planned moves are made,
-         *     `front_rank` gives each group's projected front rank, keyed by group ID, and `ranks` gives the party's projected
-         *     rows toward the nearest group, nearest row first. The projection leaves out what the monsters do, because the
-         *     session decides that after it rolls initiative.
+         *     `advance_feet` gives how far forward of the party line each living member would stand once the planned moves
+         *     are made, in feet. `front_rank` gives each group's projected front rank, keyed by group ID, and `ranks` gives
+         *     the party's projected rows toward the nearest group, nearest row first. The projection leaves out what the
+         *     monsters do, because the session decides that after it rolls initiative.
          *
          *     `can_hide` lists the declarers who could declare `hide` beside the other planned declarations, and
          *     `can_back_stab` lists the declarers who could declare an `attack` with `back_stab`. Use them to offer those two
@@ -1699,6 +1719,202 @@ export interface paths {
          *     same, so the request takes no `expected_revision` and needs no `Idempotency-Key`.
          */
         post: operations["preview_battle_round"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sessions/{session_id}/tactical-round/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview what each member may declare for a tactical round
+         * @description List what each party member may declare before a round of a tactical battle opens.
+         *
+         *     A tactical battle is a fight on a grid of 5-foot squares, in `tactical` mode. Each of its rounds opens with a
+         *     `declare_tactical_round` command, which states what the members declare before initiative is rolled. Call this
+         *     operation between rounds, while `encounter.tactical.round_open` in the player view is `false`, to build that
+         *     command from choices the session accepts.
+         *
+         *     `members` has one osrlib `TacticalDeclarationOption` for each living member on the field who can act, in
+         *     marching order. Build one `TacticalDeclaration` for each member who declares something, and leave out a member
+         *     who declares nothing:
+         *
+         *     - `moves` lists `"fighting_withdrawal"` and `"retreat"` for a member who stands next to an enemy the party
+         *       sees. Send the choice as the declaration's `move`. A member next to an enemy can move this round only by the
+         *       move they declare.
+         *     - `weapons` lists the weapons the member wields, and `slow_weapons` the ones among them that are slow, such as
+         *       a two-handed sword. Send a slow weapon as `weapon_id` to attack with it this round. The member's turn then
+         *       comes after everyone who isn't slow.
+         *     - `spells` lists the memorized spells the member may declare, each in the forms they can cast. Send a choice's
+         *       `spell_id` and `reversed`. The member names the spell's target later, with the `cast` action.
+         *     - `scrolls` lists the instance IDs of the spell scrolls the member may declare to read. Send one as `item_id`.
+         *     - `gaze_defenses` lists the guards against a petrifying gaze: `"avert_eyes"` for every member, and `"mirror"`
+         *       for a member who carries one. Send one as `gaze_defense`, beside any other choice. The list is the same
+         *       whether or not a creature with such a gaze is on the field.
+         *
+         *     Each choice is one that `declare_tactical_round` accepts for that member alone. While a round is in progress,
+         *     `rejection` is `tactical.round.already_open` and `members` is empty. Call
+         *     `GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview` then.
+         *
+         *     The preview takes the session lock, rolls no dice, and changes nothing, so `revision` stays the same.
+         */
+        get: operations["preview_tactical_round"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sessions/{session_id}/tactical-turns/{character_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview a member's turn in a tactical battle
+         * @description List what a party member may do now in a tactical battle: move, leave, attack, hide, use a door, or use magic.
+         *
+         *     Call this operation for each member in `encounter.tactical.acting` of the player view, and again after each
+         *     command, to offer the player only choices the session accepts. Every option in the response is a command that
+         *     `POST /v1/sessions/{session_id}/commands` accepts now.
+         *
+         *     When the member can't act now, `rejection` has the rejection that every tactical command for them would get,
+         *     and the lists are empty. Its code is `tactical.round.not_open` between rounds, `tactical.turn.not_yours` or
+         *     `tactical.turn.finished` when it isn't the member's turn, and a `tactical.actor` code for a member who is off
+         *     the field or can't act, such as `tactical.actor.left_field`. That answer is a 200, because it's what a client
+         *     needs to grey out the member.
+         *
+         *     **Moves.** `moves` has one `TacticalMoveOption` for each square the member can stop on, with its `cost` in
+         *     movement points (2 for a straight step, 3 for a diagonal one) and the `movement_left` after it. To build the
+         *     path that `move_combatant` takes, start a list with the option's `square`, then add its `via`, the square before
+         *     it on the planned path. Find the entry whose `square` equals that `via`, in `moves` or as the first square of a
+         *     pair in `pass_through`, add that entry's `via`, and repeat until no entry has the square, which is the member's
+         *     own square. Reverse the list and send it as `path`. `pass_through` lists the squares a planned path crosses
+         *     where no move can end, such as another member's square. An option whose `ends_move` is `true` stops the move
+         *     there, next to an enemy or in a *web*. `hazards` lists the webs and pools of burning oil that the planned path
+         *     can't avoid. `move_rejection` says why the member can't move at all, such as `tactical.move.in_melee`.
+         *
+         *     **Exits.** `exits` lists the exits the member can leave the battle by. Build the path to an option's `square`
+         *     as for a move, or send that square alone when the member stands on it, and send the option's `exit` as
+         *     `move_combatant`'s `exit`.
+         *
+         *     **Attacks.** `attacks` has one `TacticalAttackOption` for each monster the party sees and each weapon the member
+         *     wields that can attack it. Send `take_tactical_action` with an `action` of `"attack"`, the option's `target_id`
+         *     as the one ID in `targets`, and its `weapon_id` and `ammunition_id`. Set `back_stab` to `true` only when the
+         *     option's `back_stab` isn't `null`. `body_attacks` lists the same for the bodies of fallen creatures, such as a
+         *     troll's.
+         *
+         *     **Other actions.** `can_hide` says whether the session accepts a `hide`. `doors` lists the doors the member
+         *     can open or close, each with the `action` and `door_side` to send. `magic` has one `TacticalMagicOption` for
+         *     each magic action the member has the means for: the declared cast, each item, the turning, each item to hand
+         *     over, and the wake. Send its `action`, `spell_id`, `spell_mode`, `reversed`, and `item_id`, and then nothing
+         *     more when `accepted_untargeted` is `true`, one ID from its `targets`, or an `aim` that meets the rule in its
+         *     `aim`. An option whose `rejection` is set is refused whatever it names. To show the squares and creatures an
+         *     aimed area would cover, call `POST /v1/sessions/{session_id}/tactical-area/preview`.
+         *
+         *     The preview is the players': it plans moves only over squares the party has seen, and lists attacks only at
+         *     monsters a member sees. A path the preview doesn't offer can still be legal, such as one across ground the
+         *     party hasn't seen. To judge a path the player draws, send its `move_combatant` to
+         *     `POST /v1/sessions/{session_id}/commands/preview`.
+         *
+         *     The preview takes the session lock, rolls no dice, and changes nothing, so `revision` stays the same.
+         */
+        get: operations["preview_tactical_turn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sessions/{session_id}/tactical-area/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview the area of an action in a tactical battle
+         * @description Show where a member's area spell or device would fall in a tactical battle, and which creatures it would take.
+         *
+         *     Call this operation as the player points an action at a square, for a magic option whose `aim` is set in
+         *     `GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview`, to draw the area and mark the creatures
+         *     before the player commits. The body is the osrlib `TacticalAction` that `take_tactical_action` takes: the
+         *     option's `action`, `spell_id`, `spell_mode`, `reversed`, and `item_id`, the member as `character_id`, the
+         *     square as `aim`, and `toward` for a line such as *lightning bolt*'s.
+         *
+         *     `rejections` lists the rejections that `take_tactical_action` would return for the action now, such as
+         *     `tactical.turn.not_yours` or a rejection of the aim. When it's empty, the session would accept the action, and
+         *     the other two members describe it:
+         *
+         *     - `squares` lists the squares the area covers that the party has seen, ordered by `y`, then `x`. It's empty
+         *       for an action that places no area.
+         *     - `affected` lists the IDs of the creatures the party sees that the action would take, members included when
+         *       the session's `aoe_friendly_fire` ruleset option is on. For a usage that takes a count or spends a Hit Dice
+         *       budget, such as *sleep*'s, it lists the candidates in the order the dice would take them.
+         *
+         *     The preview is the players': a creature the party can't see is never listed, and neither is a square it hasn't
+         *     seen. An action that names its targets instead of placing an area gets no squares, and `affected` has the
+         *     creatures it names. An accepted action that isn't magic, such as an attack, and the use of an item the party
+         *     hasn't identified, get neither.
+         *
+         *     The preview takes the session lock, rolls no dice, and changes nothing, so `revision` stays the same.
+         */
+        post: operations["preview_tactical_area"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sessions/{session_id}/commands/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a command
+         * @description Return the rejections that `POST /v1/sessions/{session_id}/commands` would return for a command now.
+         *
+         *     Send the command as you would send it to `POST /v1/sessions/{session_id}/commands`. An empty `rejections` means
+         *     the session would accept the command now. Use this operation for a command the player is about to send that no
+         *     narrower preview covers, such as a `move_combatant` with a path the player drew by hand. In a tactical battle,
+         *     `GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview` lists the accepted choices at a lower
+         *     cost, and in `battle` mode `POST /v1/sessions/{session_id}/battle-round/preview` judges a round's declarations.
+         *
+         *     osrlib runs the command on a copy of the session, which it makes with a save and a load, and discards the copy.
+         *     The session, its `revision`, and its event log stay as they are, and the response has no events. The copy runs
+         *     the whole command, including the monsters' turns that a tactical command sets off, so a preview takes as long as
+         *     the command itself, plus the save and the load, and holds the session lock for that time. Call it once for a
+         *     command, not on every cursor move.
+         *
+         *     The role checks are the ones `POST /v1/sessions/{session_id}/commands` makes: a player who previews a referee
+         *     command gets 403 `referee_command`, and a player who sets `source` gets 403 `referee_required`. The answer is
+         *     for the session at the response's `revision`. Pass that as `expected_revision` when you send the command, and
+         *     a 409 `revision_conflict` then means the session changed after the preview.
+         *
+         *     The request takes no `expected_revision`, `visibility`, or `include`, and needs no `Idempotency-Key`, because
+         *     it changes nothing.
+         */
+        post: operations["preview_command"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1780,6 +1996,15 @@ export interface paths {
          *       `exploration.lock.wizard_locked`.
          *       The codes also include `session.command.member_confused` for a confused member and
          *       `session.command.member_weakened` for a weakened thief's pick, inspection, or removal.
+         *     - `encounter.tactical`: osrlib's `TacticalView` of a battle on a grid, and `null` in every other mode. It has
+         *       the battlefield as the party knows it, each combatant the party sees with its `square` and `facing`,
+         *       `round_open`, the members who can act now in `acting`, and each member's `movement_left` in movement points.
+         *       A square is 5 feet across and is an `[x, y]` pair, where `x` grows to the east and `y` to the south. When the
+         *       session builds the field from the map, the squares are numbered on the dungeon level, two to a 10-foot cell,
+         *       `seen` lists the squares the party has seen, and `width`, `height`, and `origin` are `null`. When a referee
+         *       supplies the field with `set_battlefield`, the view shows it whole and `seen` is `null`. While it's set,
+         *       each group's `distance_feet` in `encounter.groups` is the distance on the grid from the nearest member to the
+         *       nearest monster of the group that a member sees, and `null` while no member sees one.
          *     - `take_items_rejections`: the rejections a `take_items` would get now, keyed by the member whose goods are
          *       taken and then by the member who takes them. Offer a member's goods to another member when the list is
          *       empty. The taker has to be able to act, and the source has to be dead, paralysed, or asleep.
@@ -2569,7 +2794,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -2785,7 +3010,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -3025,7 +3250,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -4190,7 +4415,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -4416,7 +4641,7 @@ export interface components {
          *       to strike a fallen creature, as
          *       `targets` describes.
          *     - `advance_feet` on the encounter view,
-         *       each member's place on the range track. Two members reach each other when their advances
+         *       how far each member stands forward of the party line. Two members reach each other when their advances
          *       differ by 5' or less. A member needs to reach another to hand them an item, to give them a
          *       potion to drink, or to touch them with a staff of healing or a touch spell, like *cure
          *       light wounds*.
@@ -4568,7 +4793,7 @@ export interface components {
              *     These declarations need it: an `attack`, a `close`, a thrown item, and a wand, staff, or rod
              *     that strikes or covers an area. A use of the staff of power or wizardry without it is one of the
              *     staff's other powers, not a strike. An area spell aimed at a group isn't placed at a point,
-             *     because the range track has no positions inside a group. It covers the group's living members
+             *     because an abstract battle has no positions inside a group. It covers the group's living members
              *     in the order they were spawned, as many as its size and the party's rank width allow. An area
              *     that deals damage also covers each of the group's fallen creatures that the damage still counts
              *     against, such as a troll's body under a *fire ball*, and never an ordinary corpse.
@@ -4879,7 +5104,7 @@ export interface components {
              * @description Which movement this member makes this round, with a `move` action or, for `close` only, with an
              *     `attack`.
              *
-             *     A battle measures distance on the range track. Each group stands at a distance from the party
+             *     In an abstract battle, each group stands at a distance from the party
              *     line, where the party stood when the encounter opened. Each member stands at an advance forward
              *     of that line, in `EncounterView.advance_feet`,
              *     and starts the battle on it. A member's distance to a group is the group's distance minus their
@@ -5633,7 +5858,7 @@ export interface components {
             };
             /**
              * Advance Feet
-             * @description Each party member's place on the range track, in feet forward of the party line, keyed by member id.
+             * @description How far each party member stands forward of the party line, in feet, keyed by member id.
              *
              *     The party line is where the party stood when the encounter opened. Each group's
              *     `distance_feet` is measured from it. A member
@@ -5705,6 +5930,158 @@ export interface components {
             hiding: {
                 [key: string]: boolean;
             };
+            /**
+             * @description The grid of a tactical battle, or `null` for an abstract battle.
+             *
+             *     The session fights a battle on a grid of 5-foot squares when the ruleset's
+             *     `combat_mode` is `"tactical"` and the party is in a dungeon, and the
+             *     session is then in `tactical` mode. The `TacticalBattle` holds the
+             *     battlefield, each combatant's square and facing, who has left the field, who waits to enter it, and the round in
+             *     progress. The rest of this model holds the bookkeeping both kinds of battle share, such as `morale` and
+             *     `hiding`, and in a tactical battle `advance_feet` and `arrived_round` stay empty. A save from before tactical
+             *     battles existed loads with it `null`.
+             */
+            grid?: components["schemas"]["TacticalBattle"] | null;
+        };
+        /**
+         * Battlefield
+         * @description The map of a tactical battle: a rectangle of 5-foot squares, its blocked squares, its walls, and its exits.
+         *
+         *     Between two squares that are on the map and not blocked, the way is open unless `walls` lists the edge between
+         *     them. That's the reverse of a dungeon level's `LevelSpec`, where every edge is
+         *     a wall until you open it, because a room on a 5-foot grid is mostly open floor. The map's boundary is always a
+         *     wall, so nothing moves off the map or sees past it. An exit is an edge a combatant leaves the battle by crossing,
+         *     like the open side of a room that a corridor joins, and the movement functions don't cross one. Call
+         *     `exits_from` to find the exits beside a square.
+         *
+         *     The model is frozen, and it round-trips through JSON, so a saved game can store it. To change the map in the
+         *     middle of a battle, such as when a door opens, make a changed copy with
+         *     `without_wall`,
+         *     `with_wall`,
+         *     `with_exit`, and
+         *     `without_exit`, or with `model_copy(update=...)`, which validates
+         *     the copy as building the model does.
+         *
+         *     The squares are numbered from `origin`, the map's northwest square, which is `(0, 0)` unless you set it. A map
+         *     built from a dungeon level sets it so that its squares are numbered on the level, two to a 10-foot cell, and every
+         *     function here works in those numbers as it does from `(0, 0)`.
+         *
+         *     Building one raises `pydantic.ValidationError` when:
+         *
+         *     - `width` or `height` is below 1 or above `MAX_BATTLEFIELD_SIDE`.
+         *     - `origin` isn't a pair of whole numbers of 0 or more.
+         *     - A blocked square is off the map, or listed twice.
+         *     - A wall or an exit isn't an edge key in the spelling `edge_key` gives, isn't
+         *       an edge of the map, or is listed twice.
+         *     - A wall is on the boundary, which is already a wall.
+         *     - An exit is neither on the boundary nor a listed wall, or neither of its sides is a square a combatant can
+         *       stand on.
+         */
+        Battlefield: {
+            /**
+             * Width
+             * @description How many squares the map has from west to east, from 1 to `MAX_BATTLEFIELD_SIDE`.
+             */
+            width: number;
+            /**
+             * Height
+             * @description How many squares the map has from north to south, from 1 to `MAX_BATTLEFIELD_SIDE`.
+             */
+            height: number;
+            /**
+             * Origin
+             * @description The map's northwest square, where its numbering starts. The map's squares run from `origin` to
+             *     `(origin[0] + width - 1, origin[1] + height - 1)`. Neither coordinate is negative, so every square has an
+             *     `edge_key`.
+             * @default [
+             *       0,
+             *       0
+             *     ]
+             */
+            origin: [
+                number,
+                number
+            ];
+            /**
+             * Blocked
+             * @description The squares nobody can stand in, move through, or see through, like a pillar or solid rock.
+             *
+             *     Each is on the map and listed once, and each coordinate is an `int`. A blocked square is a wall on all four sides,
+             *     and an area never covers one. The model stores them ordered by `y`, then by `x`, whatever order you give them in,
+             *     so two maps with the same squares are equal and dump the same JSON.
+             * @default []
+             */
+            blocked: [
+                number,
+                number
+            ][];
+            /**
+             * Walls
+             * @description The edges that block movement and sight, as keys from `edge_key`.
+             *
+             *     Each is an edge inside the map, listed once. The boundary is a wall without being listed. A closed door is a wall
+             *     until it opens. The model stores them ordered by the `y` in the key, then by its `x`, with `north` before `west`,
+             *     whatever order you give them in, so a door that opens and closes again leaves a map equal to the one before.
+             * @default []
+             */
+            walls: string[];
+            /**
+             * Exits
+             * @description The edges a combatant leaves the battle by crossing, as keys from `edge_key`.
+             *
+             *     Each is listed once, and is on the boundary or is one of `walls`, so no move inside the battle crosses it. At
+             *     least one of its two sides is a square on the map that isn't blocked, where a combatant stands to leave. The model
+             *     stores them in the same order as `walls`.
+             * @default []
+             */
+            exits: string[];
+        };
+        /**
+         * BattlefieldSetEvent
+         * @description A tactical battle's battlefield was built or supplied.
+         *
+         *     The codes:
+         *
+         *     - `tactical.field.derived` when a tactical battle opens on a battlefield the session built from the dungeon map.
+         *     - `tactical.field.supplied` when a tactical battle opens on a battlefield a referee supplied, and when a
+         *       `SetBattlefield` replaces the battlefield of a battle that hasn't
+         *       declared its first round.
+         *     - `tactical.field.stored` when a `SetBattlefield` in `encounter` stores a battlefield for the battle that follows.
+         *
+         *     The battlefield itself, and where everyone stands, are in the player view's
+         *     `EncounterView.tactical`. In the players' copy from
+         *     `player_copy` of a `tactical.field.derived` event, `width` and `height` are
+         *     `null`, because the size of a field built from the map would tell the players how far the map runs beyond what
+         *     they have seen.
+         */
+        BattlefieldSetEvent: {
+            /**
+             * Code
+             * @description The message code, for a battlefield built, supplied, or stored.
+             * @default tactical.field.derived
+             */
+            code: string;
+            /**
+             * @description Player visibility: the party sees the ground it fights on.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `battlefield_set`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "battlefield_set";
+            /**
+             * Width
+             * @description How many squares the battlefield has from west to east, or `null` in the players' copy of a derived field.
+             */
+            width: number | null;
+            /**
+             * Height
+             * @description How many squares the battlefield has from north to south, or `null` in the players' copy of a derived
+             *     field.
+             */
+            height: number | null;
         };
         /**
          * CarryingTreasureSetEvent
@@ -6632,7 +7009,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -6942,6 +7319,358 @@ export interface components {
             reaction: components["schemas"]["ReactionTable"];
         };
         /**
+         * CombatantBlockedEvent
+         * @description Something the mover's side couldn't see stood in the way, and the move stopped short of it.
+         *
+         *     Emitted by `MoveCombatant`, and in the monsters' turns, when a path
+         *     steps onto the square of a creature the mover's side can't see, such as an invisible monster. Emitted by
+         *     `MoveCombatant` too when a member's path, on a battlefield built from the dungeon map, crosses ground the party
+         *     hasn't seen and the terrain there refuses a step: the field ends, the square is solid, a wall stands in the way,
+         *     or a diagonal step would cut a corner. `problem` identifies which.
+         *
+         *     The mover stops on the square before the one it couldn't enter, spends the movement up to there, and doesn't
+         *     cross any exit the move named. A step the terrain refuses costs its movement as well, in `cost`. The
+         *     `CombatantMovedEvent` for the part it walked, if any, comes first.
+         */
+        CombatantBlockedEvent: {
+            /**
+             * Code
+             * @description The message code, always `tactical.combatant.blocked`.
+             * @default tactical.combatant.blocked
+             */
+            code: string;
+            /**
+             * @description Player visibility for a member, and for a monster the party can see. Referee visibility otherwise.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `combatant_blocked`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "combatant_blocked";
+            /**
+             * Combatant Id
+             * @description The id of the party member or monster whose move stopped.
+             */
+            combatant_id: string;
+            /**
+             * Group Id
+             * @description The id of the monster's encounter group, or `null` for a party member.
+             */
+            group_id?: string | null;
+            /**
+             * Label
+             * @description What to call the monster, such as `"goblin"`. Empty for a party member.
+             * @default
+             */
+            label: string;
+            /**
+             * Square
+             * @description The square the mover couldn't enter, `(x, y)`. It's off the battlefield when `problem` is `"out_of_bounds"`.
+             */
+            square: [
+                number,
+                number
+            ];
+            /**
+             * Problem
+             * @description Why the mover couldn't enter the square, as a `MoveProblem` value:
+             *     `"occupied"` for a creature the mover's side can't see, or `"out_of_bounds"`, `"blocked"`, `"wall"`, or
+             *     `"cut_corner"` for the terrain of ground the party hasn't seen.
+             * @default occupied
+             */
+            problem: string;
+            /**
+             * Cost
+             * @description The movement points the mover spent on the step it couldn't take: the step's cost, 2 straight or 3 diagonal,
+             *     when the terrain refused it, and 0 when a creature stopped the move. The
+             *     `CombatantMovedEvent`'s `cost` counts only the squares walked.
+             * @default 0
+             */
+            cost: number;
+        };
+        /**
+         * CombatantFacedEvent
+         * @description A combatant turned to face another, without moving, in a tactical battle.
+         *
+         *     Emitted by `TakeTacticalAction`, and in the monsters' turns, when an
+         *     attacker turns to face its target, and when a melee attack turns its target to face the attacker. A turn that is
+         *     part of a move shows in the move's `CombatantMovedEvent` instead.
+         */
+        CombatantFacedEvent: {
+            /**
+             * Code
+             * @description The message code, always `tactical.combatant.faced`.
+             * @default tactical.combatant.faced
+             */
+            code: string;
+            /**
+             * @description Player visibility for a member, and for a monster the party can see. Referee visibility otherwise.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `combatant_faced`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "combatant_faced";
+            /**
+             * Combatant Id
+             * @description The id of the party member or monster that turned.
+             */
+            combatant_id: string;
+            /**
+             * Group Id
+             * @description The id of the monster's encounter group, or `null` for a party member.
+             */
+            group_id?: string | null;
+            /**
+             * Label
+             * @description What to call the monster, such as `"goblin"`. Empty for a party member.
+             * @default
+             */
+            label: string;
+            /**
+             * Facing
+             * @description The way the combatant faces now, a `Facing` value such as `"north"`.
+             */
+            facing: string;
+            /**
+             * Toward Id
+             * @description The id of the combatant it turned toward.
+             */
+            toward_id: string;
+        };
+        /**
+         * CombatantLeftEvent
+         * @description A combatant left a tactical battle by crossing an exit of the battlefield.
+         *
+         *     Emitted by `MoveCombatant` after the move's
+         *     `CombatantMovedEvent`. A member who left takes no further part in the
+         *     battle. When every member who can still move has left, the party flees, and a
+         *     `BattleEndedEvent` with `battle.ended.fled` follows.
+         */
+        CombatantLeftEvent: {
+            /**
+             * Code
+             * @description The message code, always `tactical.combatant.left`.
+             * @default tactical.combatant.left
+             */
+            code: string;
+            /**
+             * @description Player visibility for a member, and for a monster the party can see. Referee visibility otherwise.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `combatant_left`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "combatant_left";
+            /**
+             * Combatant Id
+             * @description The id of the party member or monster that left.
+             */
+            combatant_id: string;
+            /**
+             * Group Id
+             * @description The id of the monster's encounter group, or `null` for a party member.
+             */
+            group_id?: string | null;
+            /**
+             * Label
+             * @description What to call the monster, such as `"goblin"`. Empty for a party member.
+             * @default
+             */
+            label: string;
+            /**
+             * Exit
+             * @description The exit it crossed, as a key from `edge_key`.
+             */
+            exit: string;
+        };
+        /**
+         * CombatantMovedEvent
+         * @description A combatant moved along a path of squares in a tactical battle.
+         *
+         *     Emitted by `MoveCombatant` for a party member, and for each monster that
+         *     moves in the monsters' turns, which any tactical command can run. The path starts with the square the combatant
+         *     left and ends with the square it stands on, so a battle screen can animate each step. The combatant faces the
+         *     way of its last step. A move that ends by crossing an exit is followed by a
+         *     `CombatantLeftEvent`, and a move that an unseen creature cut short is
+         *     followed by a `CombatantBlockedEvent`.
+         *
+         *     In the players' copy from `player_copy`, a monster's `path` lists only the
+         *     squares where a member could see the monster as it stood there, by line of sight and the light at the time of the
+         *     move, in the order the monster crossed them. A square the party remembers but couldn't see then is left out. Its
+         *     `cost` counts only the steps between two such squares, and its `facing` is `null` unless the monster ends its
+         *     move on one of them. A move on which the party saw the monster on no square has referee visibility, so the players
+         *     get no copy of it.
+         */
+        CombatantMovedEvent: {
+            /**
+             * Code
+             * @description The message code, always `tactical.combatant.moved`.
+             * @default tactical.combatant.moved
+             */
+            code: string;
+            /**
+             * @description Player visibility for a member, and for a monster the party can see before or after the move. Referee
+             *     visibility for a monster the party can see at neither end.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `combatant_moved`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "combatant_moved";
+            /**
+             * Combatant Id
+             * @description The id of the party member or monster that moved.
+             */
+            combatant_id: string;
+            /**
+             * Group Id
+             * @description The id of the monster's encounter group, or `null` for a party member.
+             */
+            group_id?: string | null;
+            /**
+             * Label
+             * @description What to call the monster, such as `"goblin"`. Empty for a party member.
+             * @default
+             */
+            label: string;
+            /**
+             * Path
+             * @description The squares of the move, `(x, y)` on the battlefield, from the square the combatant left to the one it stands
+             *     on.
+             */
+            path: [
+                number,
+                number
+            ][];
+            /**
+             * Player Path
+             * @description The squares of `path` where a member could see the monster, for the players' copy, or `null` when the party
+             *     saw it on them all. The players' copy puts these in `path` and sets this to `null`.
+             */
+            player_path?: [
+                number,
+                number
+            ][] | null;
+            /**
+             * Player Cost
+             * @description The movement points of the steps of `path` between two squares in `player_path`, for the players' copy, or
+             *     `null` when `player_path` is. The players' copy puts it in `cost` and sets this to `null`.
+             */
+            player_cost?: number | null;
+            /**
+             * Facing
+             * @description The way the combatant faces after the move, as a `Facing` value such as
+             *     `"east"`. `null` only in the players' copy of a monster's move that ends where no member could see it.
+             */
+            facing: string | null;
+            /**
+             * Cost
+             * @description The movement points the move spent: 2 for each straight step and 3 for each diagonal one, with the straight
+             *     step across the exit for a member who leaves the field.
+             */
+            cost: number;
+            /**
+             * Movement Left
+             * @description The movement points the member has left this round, or `null` for a monster.
+             */
+            movement_left?: number | null;
+            /**
+             * Move
+             * @description `fighting_withdrawal` or `retreat` when the member moved by the melee movement they declared, or `null`.
+             */
+            move?: string | null;
+        };
+        /**
+         * CombatantPlacedEvent
+         * @description A combatant took its place on the battlefield of a tactical battle.
+         *
+         *     Emitted with `tactical.combatant.placed` for each combatant placed as the battle opens, and for each combatant
+         *     placed again when a `SetBattlefield` replaces the battlefield, and for a
+         *     fallen monster that gets up while another combatant stands on its body, on the free square it moves to. Emitted
+         *     with `tactical.combatant.entered` by `DeclareTacticalRound` for a
+         *     combatant that was waiting off the field and enters it at the start of the round. An event about a monster the
+         *     party can't see on its square has referee visibility.
+         */
+        CombatantPlacedEvent: {
+            /**
+             * Code
+             * @description The message code: `tactical.combatant.placed` as the battle opens, or `tactical.combatant.entered` for a
+             *     combatant that enters later.
+             * @default tactical.combatant.placed
+             */
+            code: string;
+            /**
+             * @description Player visibility for a member, and for a monster the party can see. Referee visibility otherwise.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `combatant_placed`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "combatant_placed";
+            /**
+             * Combatant Id
+             * @description The id of the party member or monster.
+             */
+            combatant_id: string;
+            /**
+             * Group Id
+             * @description The id of the monster's encounter group, or `null` for a party member.
+             */
+            group_id?: string | null;
+            /**
+             * Label
+             * @description What to call the monster, such as `"goblin"`. Empty for a party member.
+             * @default
+             */
+            label: string;
+            /**
+             * Square
+             * @description The combatant's square, `(x, y)` on the battlefield.
+             */
+            square: [
+                number,
+                number
+            ];
+            /**
+             * Facing
+             * @description The way the combatant faces, as a `Facing` value.
+             */
+            facing: string;
+        };
+        /**
+         * CombatantSquare
+         * @description Where one combatant stands on the battlefield of a tactical battle, and which way it faces.
+         *
+         *     `TacticalBattle.positions` holds one for each combatant on the
+         *     field. The model is frozen: a move replaces it.
+         */
+        CombatantSquare: {
+            /**
+             * Square
+             * @description The combatant's square, `(x, y)` on the battlefield.
+             */
+            square: [
+                number,
+                number
+            ];
+            /**
+             * @description The way the combatant faces. A combatant faces the way of its last step, and starts the battle facing the
+             *     other side.
+             */
+            facing: components["schemas"]["Facing"];
+        };
+        /**
          * Command
          * @description The base class of every command.
          *
@@ -7065,7 +7794,7 @@ export interface components {
              *     `monster_defeated` event's `template_id` and `xp`. For `referee`, each is the event as osrlib
              *     emitted it.
              */
-            events: (components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["MirrorImageDestroyedEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"] | components["schemas"]["HitEffectDueEvent"] | components["schemas"]["HiddenStateSetEvent"] | components["schemas"]["AreaResolvedEvent"] | components["schemas"]["ParleyUnansweredEvent"] | components["schemas"]["MonsterDisintegratedEvent"] | components["schemas"]["GroupMoraleSetEvent"] | components["schemas"]["JointSpellEvent"] | components["schemas"]["SleeperWokenEvent"] | components["schemas"]["MonsterRevealedEvent"] | components["schemas"]["DawnDuskEvent"])[];
+            events: (components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["MirrorImageDestroyedEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"] | components["schemas"]["HitEffectDueEvent"] | components["schemas"]["HiddenStateSetEvent"] | components["schemas"]["AreaResolvedEvent"] | components["schemas"]["ParleyUnansweredEvent"] | components["schemas"]["MonsterDisintegratedEvent"] | components["schemas"]["GroupMoraleSetEvent"] | components["schemas"]["JointSpellEvent"] | components["schemas"]["SleeperWokenEvent"] | components["schemas"]["MonsterRevealedEvent"] | components["schemas"]["DawnDuskEvent"] | components["schemas"]["TacticalRoundEvent"] | components["schemas"]["TacticalTurnEvent"] | components["schemas"]["TacticalInitiativeRolledEvent"] | components["schemas"]["CombatantBlockedEvent"] | components["schemas"]["CombatantFacedEvent"] | components["schemas"]["CombatantMovedEvent"] | components["schemas"]["CombatantPlacedEvent"] | components["schemas"]["CombatantLeftEvent"] | components["schemas"]["BattlefieldSetEvent"])[];
             /**
              * Messages
              * @description Human-readable English summary line for each entry in `events`, in matching order, formatted
@@ -7091,6 +7820,25 @@ export interface components {
              *     `include=view`.
              */
             view?: components["schemas"]["PlayerView"];
+        };
+        /**
+         * CommandPreview
+         * @description What a session would answer for a command now, from `POST /v1/sessions/{session_id}/commands/preview`.
+         */
+        CommandPreview: {
+            /**
+             * Rejections
+             * @description The rejections (`code` and `params`) that `POST /v1/sessions/{session_id}/commands` would return for the
+             *     command now, in the same order. An empty list means the session would accept the command.
+             */
+            rejections: components["schemas"]["Rejection"][];
+            /**
+             * Revision
+             * @description Session revision that the preview judged the command at. The preview leaves it unchanged. Pass it as
+             *     `expected_revision` when you send the command, so the command runs only if nothing has changed since the
+             *     preview.
+             */
+            revision: number;
         };
         /**
          * CommandSummary
@@ -7136,7 +7884,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -7228,7 +7976,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -7603,7 +8351,9 @@ export interface components {
             name?: string | null;
             /**
              * @description Optional B/X house-rule overrides as osrlib's `Ruleset`. Any omitted field uses the standard
-             *     1981 B/X rule as written.
+             *     1981 B/X rule as written. `combat_mode` is `"abstract"` by default. Set it to `"tactical"` to fight each
+             *     battle in a dungeon on a grid of 5-foot squares, in `tactical` mode. `tactical_side_turns` and
+             *     `back_stab_engaged_foe` change only such a battle.
              */
             ruleset?: components["schemas"]["Ruleset"] | null;
             /**
@@ -7858,6 +8608,12 @@ export interface components {
          *     damage leaves nobody standing, a `BattleEndedEvent` with the code
          *     `battle.ended.defeat` comes before the `GameOverEvent`.
          *
+         *     In a tactical battle with a round open, the session settles the turn order after this command, as it does
+         *     after every accepted command. When the damage kills the member whose turn it is, the turn passes on, and the
+         *     monsters' turns that follow run inside this command. When nobody left in the round can act, the round ends
+         *     inside this command: the clock advances a round, and the end-of-round rules run. The events of those turns
+         *     and of the round's end follow the command's own.
+         *
          *     The command takes no time. It draws nothing, except that `amount_dice` draws its dice from
          *     `ADJUDICATION_STREAM`, and that when a destructive source kills a
          *     member who carries magic items and the ruleset's
@@ -7868,7 +8624,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -8358,6 +9114,95 @@ export interface components {
             };
         };
         /**
+         * DeclareTacticalRound
+         * @description Open a round of a tactical battle with the party's declarations, and roll initiative.
+         *
+         *     A tactical battle is a battle the session fights on a grid of 5-foot squares, because the ruleset's
+         *     `combat_mode` is `"tactical"`. Each round starts with this command.
+         *     The session posts the declarations, rolls initiative with
+         *     `roll_initiative` for every party member and monster on the field, and
+         *     then hands out the turns:
+         *
+         *     - Under side initiative, the side that wins takes its turn first. The party's members share the party's turn as
+         *       the ruleset's `tactical_side_turns` says.
+         *     - Under individual initiative, each combatant takes a whole turn in the rolled order.
+         *     - A combatant whose stat block fixes its place, such as a zombie's "Always lose (no roll).", takes its turn first or
+         *       last whatever the roll.
+         *
+         *     When the monsters' turns come first, they run inside this command, so the result already holds their moves. The
+         *     party then plays its turns with `MoveCombatant` and
+         *     `EndTacticalTurn`. When every turn of the round is over, the round ends,
+         *     and the next command for the battle is a new `DeclareTacticalRound`.
+         *
+         *     When the party surprised the monsters, the monsters take no turn in the first round, as the SRD's Encounters page
+         *     says: "The surprised side cannot act that round." Before the order is rolled, each combatant waiting off the
+         *     field enters it when there's room (see `TacticalBattle.waiting`).
+         *
+         *     Modes:
+         *
+         *     `tactical`
+         *
+         *     **Rejections:**
+         *
+         *     Each rejection of one member's declaration, every code below but the first two, has that member's id in its
+         *     `character` param, so you can tell whose declaration was refused.
+         *
+         *     - `session.command.wrong_mode` - no tactical battle is underway.
+         *     - `tactical.round.already_open` - a round is open and has turns left. Finish it with `EndTacticalTurn`.
+         *     - `tactical.declaration.unknown_member` - a declaration names no member standing on the battlefield.
+         *     - `tactical.declaration.duplicate` - two declarations name the same member.
+         *     - `magic.cast.caster_incapacitated` - a spell or a scroll is declared for a member who is asleep, paralysed, or
+         *       turned to stone, and so can't act. Its params give the `condition`.
+         *     - `combat.attack.attacker_incapacitated` - a `weapon_id` is declared for a member who can't act, as above.
+         *     - `tactical.actor.cannot_act` - a `gaze_defense` is declared for a member who can't act, as above.
+         *     - `battle.declaration.weapon_not_wielded` - `weapon_id` names a weapon the member doesn't wield. Its params
+         *       give the `item`.
+         *     - `battle.declaration.no_mirror` - a `gaze_defense` of `mirror` is declared for a member who carries no
+         *       mirror.
+         *     - `tactical.declaration.not_in_melee` - a `move` is declared for a member who stands next to no able enemy the
+         *       party can see.
+         *     - `tactical.declaration.cannot_move` - a `move` is declared for a member who can't move, because they are
+         *       paralysed, turned to stone, asleep, or caught in a *web*.
+         *     - `battle.declaration.cast_cannot_move` - a declaration names a spell or a scroll and a `move`.
+         *     - `tactical.declaration.cast_with_weapon` - a declaration names a spell or a scroll and a `weapon_id`, because
+         *       casting is the caster's sole action.
+         *     - `magic.cast.unknown_spell` - `spell_id` names no spell of the session's catalog.
+         *     - `magic.cast.not_reversible` - `reversed` is set for a spell with no reversed form.
+         *     - `magic.cast.not_memorized` - the member has no memorized copy of the declared spell in that form.
+         *     - `tactical.declaration.not_a_scroll` - `item_id` names no magic scroll the member carries.
+         *
+         *     **Events:**
+         *
+         *     A `TacticalRoundEvent` that opens the round, a
+         *     `SpellDeclaredEvent` for each spell declared from memory, a
+         *     `CombatantPlacedEvent` for each combatant that enters the field,
+         *     and the `TacticalInitiativeRolledEvent`. Then a
+         *     `TacticalTurnEvent` for each turn that starts or ends, and, when
+         *     the monsters act first, each monster's
+         *     `CombatantMovedEvent`. When the round ends inside the command, a
+         *     `TacticalRoundEvent` ends it, after the clock's round, and the battle's end can follow, with a
+         *     `BattleEndedEvent`.
+         */
+        DeclareTacticalRound: {
+            /**
+             * @description Always `"declare_tactical_round"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "declare_tactical_round";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Declarations
+             * @description One `TacticalDeclaration` for each member who declares something
+             *     this round, in any order, and none for a member who declares nothing.
+             * @default []
+             */
+            declarations: components["schemas"]["TacticalDeclaration"][];
+        };
+        /**
          * DefeatedMonsterRecord
          * @description One defeated creature, kept until the session awards its experience.
          *
@@ -8463,6 +9308,67 @@ export interface components {
              * @default 0
              */
             water_days: number;
+        };
+        /**
+         * DerivedField
+         * @description A battlefield built from a dungeon level, with what ties its squares back to the level's cells.
+         *
+         *     `derive_field` returns one. Each cell of the level becomes 2 squares by 2,
+         *     numbered on the level: cell `(x, y)` covers the squares from `(2 * x, 2 * y)` to `(2 * x + 1, 2 * y + 1)`, so the
+         *     battlefield's `origin` is twice the field's northwest cell. A cell
+         *     inside the field's
+         *     rectangle that the flood didn't reach is 4 blocked squares, and every other cell in it has all 4 squares open. Call
+         *     `cell_of` and
+         *     `squares_of` to go between squares and cells.
+         *
+         *     The model is frozen and round-trips through JSON, so a saved battle can store it. Loading one checks that its
+         *     records agree with its battlefield, so a field edited by hand can't put a door or an exit where there is none.
+         */
+        DerivedField: {
+            /**
+             * @description The map the battle is fought on, numbered on the level. Its width, its height, and its origin's coordinates are
+             *     even, two squares to each cell.
+             */
+            battlefield: components["schemas"]["Battlefield"];
+            /**
+             * Dungeon Id
+             * @description The id of the dungeon the level belongs to, as the door references name it.
+             */
+            dungeon_id: string;
+            /**
+             * Level Number
+             * @description The number of the level the field was built from.
+             */
+            level_number: number;
+            /**
+             * Exits
+             * @description The ways off the field across open floor or an open door, ordered by cell, `y` then `x`, then by direction:
+             *     north, east, south, west. Their square edges are exactly the battlefield's `exits`.
+             * @default []
+             */
+            exits: components["schemas"]["FieldExit"][];
+            /**
+             * Door Exits
+             * @description The closed doors on the field's edge, with the field on one side only, in the order of `exits`. Each is a wall
+             *     on the battlefield, and not one of its exits, until it opens. A door exit opens by becoming an exit, as
+             *     `FieldDoor` describes.
+             * @default []
+             */
+            door_exits: components["schemas"]["FieldDoor"][];
+            /**
+             * Closed Doors
+             * @description The closed doors with field cells on both sides, each a wall on the battlefield, in the order of `exits` by the
+             *     cell that names the door.
+             * @default []
+             */
+            closed_doors: components["schemas"]["FieldDoor"][];
+            /**
+             * Open Doors
+             * @description The open doors with field cells on both sides, each open floor on the battlefield, in the order of
+             *     `closed_doors`.
+             * @default []
+             */
+            open_doors: components["schemas"]["FieldDoor"][];
         };
         /**
          * DerivedValues
@@ -8774,11 +9680,38 @@ export interface components {
          */
         Direction: "north" | "east" | "south" | "west";
         /**
+         * Disengagement
+         * @description Where a member who declared a fighting withdrawal or a retreat stood at their first move of the round.
+         *
+         *     `TacticalRound.disengaging` keeps one for each such member who
+         *     has moved. For the rest of the round, no step of the member's comes nearer, in movement points, to any of
+         *     `enemies` than the step before, and every move ends out of their reach. The model is frozen.
+         */
+        Disengagement: {
+            /**
+             * Square
+             * @description The square the member stood on at their first move of the round.
+             */
+            square: [
+                number,
+                number
+            ];
+            /**
+             * Enemies
+             * @description The ids of the able enemies the member's side could see next to that square, in the order of
+             *     `TacticalBattle.positions`.
+             * @default []
+             */
+            enemies: string[];
+        };
+        /**
          * DoorEvent
          * @description A door changed state. The event identifies the door by a cell and the side of the cell it's on.
          *
          *     Emitted by the door commands,
          *     `OpenDoor`,
+         *     `TakeTacticalAction` with a door action in a tactical battle, a
+         *     monster opening a door in a tactical battle,
          *     `CloseDoor`,
          *     `ForceDoor`,
          *     `PickLock`, and
@@ -8807,8 +9740,9 @@ export interface components {
              */
             code: string;
             /**
-             * @description Player visibility, except on an event from the referee's `SetDoorState` and on a pursuer's `.hold_broken`,
-             *     which are referee.
+             * @description Player visibility, except on an event from the referee's `SetDoorState`, on a pursuer's `.hold_broken`, and on
+             *     a door a monster opens in a tactical battle where the party sees neither the monster nor a square beside the
+             *     door, which are referee.
              * @default player
              */
             visibility: components["schemas"]["Visibility"];
@@ -8821,7 +9755,8 @@ export interface components {
              * X
              * @description The column of the cell the door is named from. For a door command it's the party's cell,
              *     for `SetDoorState` it's the cell given in the command, and for a door swinging shut it's the cell
-             *     on the door's south or east side.
+             *     on the door's south or east side. For a tactical battle's door action it's the cell under the member's square,
+             *     and for a door a monster opens in a tactical battle it's the cell the field's door record names.
              */
             x: number;
             /**
@@ -8839,8 +9774,9 @@ export interface components {
              * Character Id
              * @description The member who forced the door, failed to force it, picked its lock, failed to pick it, or found it had none,
              *     who unlocked it with its key, who cast the spell at it, who passed its wizard lock, or who broke its hold. On a
-             *     referee `.hold_broken` from a chase, it's the id of the monster or NPC adventurer who broke the hold. `null` for
-             *     the other codes, where the party acts as one or nobody acts.
+             *     referee `.hold_broken` from a chase, it's the id of the monster or NPC adventurer who broke the hold. On an
+             *     `.opened` or `.closed` from a tactical battle's door action, it's the member who opened or closed the door.
+             *     `null` for the other codes, where the party acts as one or nobody acts, and for a door a monster opens.
              */
             character_id?: string | null;
             /**
@@ -10777,6 +11713,10 @@ export interface components {
              *     the line moves back to the foremost of them, and every group's distance grows by the same amount,
              *     as `BattleState.advance_feet` describes.
              *
+             *     In a tactical battle, this stays the distance the encounter opened at, and the combatants' positions are on the
+             *     grid in `BattleState.grid`. The player view measures each group's distance
+             *     there instead, in `EncounterGroupView.distance_feet`.
+             *
              *     During a pursuit, the party runs as one body, and this is the group's distance from the party. A
              *     pursuing group's distance changes each round as
              *     `PursuitState.gap_feet` describes. A group that
@@ -11009,9 +11949,20 @@ export interface components {
             count: number;
             /**
              * Distance Feet
-             * @description How far away the group is on the range track, in feet.
+             * @description How far away the group is, in feet, or `null` in a tactical battle while no member sees the group.
+             *
+             *     In an encounter before a battle, in an abstract battle, and during a chase, it's the group's distance from the party
+             *     line, as in `EncounterGroup.distance_feet`, and it's always
+             *     a number. In a tactical battle, while `EncounterView.tactical` is
+             *     set, it's measured on the grid and changes as the combatants move: the straight-line distance, as
+             *     `distance_feet` measures it, from the nearest member on the field to the
+             *     nearest monster of the group that a member sees. Those monsters are the ones
+             *     `TacticalView.combatants` lists, so the number shows nothing that the
+             *     battlefield doesn't. It's `null` while no member sees a monster of the group on the field, which covers a group in
+             *     the dark beyond every member's light and infravision, a group whose monsters are all dead or gone, and a battle
+             *     with no member on the field.
              */
-            distance_feet: number;
+            distance_feet: number | null;
             /**
              * Visible Conditions
              * @description The conditions visible on the living members of the group, as
@@ -11109,7 +12060,8 @@ export interface components {
             /**
              * Member Distance Feet
              * @description Each living party member's distance to this group, in feet, keyed by member id. Empty outside a
-             *     battle.
+             *     battle, and in a tactical battle, while `EncounterView.tactical`
+             *     is set.
              *
              *     A battle measures each group's `distance_feet` from the party line, where the party stood when
              *     the encounter opened or where the line has moved back to since, and each member stands at their
@@ -11127,8 +12079,9 @@ export interface components {
             /**
              * Front Rank
              * @description The members who can make a melee attack on this group this round without moving, and whom this
-             *     group's melee reaches, in marching order. Empty outside a battle, and empty while nobody stands
-             *     within 5' of the group.
+             *     group's melee reaches, in marching order. Empty outside a battle, empty while nobody stands
+             *     within 5' of the group, and empty in a tactical battle, while
+             *     `EncounterView.tactical` is set.
              *
              *     These are the members in the party's front rank toward this group who stand within 5' of it. The
              *     ranks toward a group are the living members sorted by their distance to it, nearest first, and cut
@@ -11485,6 +12438,15 @@ export interface components {
              *     then stands where the flight began. An encounter saved before the field existed loads with it None.
              */
             fled_through?: components["schemas"]["Direction"] | null;
+            /**
+             * @description The battlefield a referee supplied for the encounter's tactical battles with
+             *     `SetBattlefield`, or None.
+             *
+             *     While it's set, a tactical battle the encounter opens is fought on it instead of on a battlefield built from the
+             *     dungeon map, and a battle that opens again after a pursuit catches the party is fought on it too. It ends with the
+             *     encounter. An encounter saved before tactical battles existed loads with it None.
+             */
+            supplied_field?: components["schemas"]["SuppliedField"] | null;
         };
         /**
          * EncounterTable
@@ -11659,8 +12621,8 @@ export interface components {
          *     You get one from `PlayerView.encounter`, which
          *     is `null` when the party isn't in an encounter.
          *
-         *     In a battle, each party member stands at their own place on the range track, the
-         *     one-dimensional measure of distance a battle uses. `advance_feet` gives each member's place, and
+         *     In an abstract battle, each party member stands at their own distance from the monsters.
+         *     `advance_feet` gives how far each member stands forward of the party line, and
          *     each group in `groups` gives every member's distance to it and the members who can reach it in
          *     melee. Read those to draw the fight and to offer each member the moves and attacks they can make.
          *
@@ -11716,13 +12678,14 @@ export interface components {
              * @description Every member who has to declare this round, in marching order: the ones living and
              *     able to act. A `ResolveBattleRound` with any
              *     other roster, a slept or paralysed member included, is rejected whole with
-             *     `battle.declaration.roster_mismatch`.
+             *     `battle.declaration.roster_mismatch`. Empty in a tactical battle, while `tactical` is set.
              * @default []
              */
             declarers: string[];
             /**
              * Front Rank
-             * @description The first row of the party's ranks toward the nearest group, in marching order.
+             * @description The first row of the party's ranks toward the nearest group, in marching order. Empty in a tactical battle,
+             *     while `tactical` is set.
              *
              *     The nearest group is the group that hasn't fled and has a living member, and that stands closest
              *     to any living member. When two are equally near, it's the one that comes first in `groups`. The
@@ -11764,7 +12727,8 @@ export interface components {
              * @description The declarers who can declare `hide` this round, in marching order: those whose class has
              *     thief skills, as the thief's does, who aren't afraid, and who don't stand in the party's front
              *     rank, the first row of the ranks toward any group that hasn't fled and has a living member. Empty
-             *     outside a battle. It comes from the checks the round runs on a `hide`.
+             *     outside a battle, and in a tactical battle, while `tactical` is set. It comes from the checks the round runs on a
+             *     `hide`.
              *
              *     It reads the battle as it stands, as each group's `front_rank` does. The session judges a
              *     `hide` where the members will stand once the round's declared moves are made, so a member in
@@ -11802,7 +12766,7 @@ export interface components {
              *     `BattleDeclaration.back_stab` this round, in
              *     marching order: those whose class has the `back_stab` ability, as the thief's does, who aren't
              *     afraid, in the party's free round (see `party_free_round`) or while they're in `hiding`. Empty
-             *     outside a battle.
+             *     outside a battle, and in a tactical battle, while `tactical` is set.
              *
              *     The session refuses a back-stab by any other declarer with `battle.declaration.member_afraid`,
              *     `battle.declaration.back_stab_no_ability`, or `battle.declaration.back_stab_target_aware`, and
@@ -11828,7 +12792,8 @@ export interface components {
             /**
              * Ranks
              * @description Every row of the party's ranks toward the nearest group, nearest first, each row in marching
-             *     order. The first row is `front_rank`, and the two come from the same code, so they always agree.
+             *     order. The first row is `front_rank`, and the two come from the same code, so they always agree. Empty in a
+             *     tactical battle, while `tactical` is set.
              *
              *     The nearest group is the one `front_rank` measures toward. The rows are the living members sorted
              *     by their distance to that group, and cut into rows of at most
@@ -11862,8 +12827,8 @@ export interface components {
             ranks: string[][];
             /**
              * Advance Feet
-             * @description Each living member's place on the range track, keyed by member id, in feet forward of the party
-             *     line. Empty outside a battle.
+             * @description How far each living member stands forward of the party line, in feet, keyed by member id. Empty outside a battle,
+             *     and in a tactical battle, while `tactical` is set.
              *
              *     The party line is where the party stood when the encounter opened. Each group's `distance_feet`
              *     is measured from it. Every member starts a battle on the line, at zero. A member who closes on a
@@ -11916,7 +12881,8 @@ export interface components {
              *     rounds, only the members in `hiding` can back-stab. `can_back_stab` lists the members who can
              *     back-stab in this round, in either case. It's true while
              *     `BattleState.monsters_hold_rounds` is above
-             *     zero.
+             *     zero, and in a tactical battle also while the open round is the one the monsters are held in, as
+             *     `TacticalRound.monsters_held` says.
              * @default false
              */
             party_free_round: boolean;
@@ -12023,6 +12989,14 @@ export interface components {
              * @default []
              */
             engage_rejections: components["schemas"]["Rejection"][];
+            /**
+             * @description The battle on the grid, while the session is in `tactical` mode, or `null` in any other mode, an abstract
+             *     battle included. While it's set, `declarers`, `front_rank`, `ranks`, `can_hide`, `can_back_stab`, and
+             *     `advance_feet`, and each group's `member_distance_feet` and `front_rank`, are empty, and each group's
+             *     `distance_feet` is measured on the grid, or `null` when no
+             *     member sees the group.
+             */
+            tactical?: components["schemas"]["TacticalView"] | null;
         };
         /**
          * EncumbranceBandView
@@ -12173,7 +13147,7 @@ export interface components {
          *     - Effects on the encounter's monsters end.
          *     - The clock advances, so the encounter costs at least one turn.
          *
-         *     In `battle`, the command closes the battle too, so `session.battle` is `null` afterward. It
+         *     In `battle` and `tactical`, the command closes the battle too, so `session.battle` is `null` afterward. It
          *     emits no `BattleEndedEvent`, because the
          *     `EncounterEndedEvent` closes both. To know the fight is over, check the session's mode.
          *
@@ -12193,7 +13167,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `encounter`, `battle`
+         *     `encounter`, `battle`, `tactical`
          *
          *     **Rejections:**
          *
@@ -12242,6 +13216,72 @@ export interface components {
              * @default false
              */
             resolve_area: boolean;
+        };
+        /**
+         * EndTacticalTurn
+         * @description End a party member's turn in a tactical battle, or put it off to the end of the round.
+         *
+         *     With `character_id`, the command ends that member's turn. With no `character_id`, it ends the turn of every party
+         *     member who may act now, which passes the rest of the party's part of the order. When the party's part of the
+         *     order is over, the monsters' turns that follow run inside this command, until a party member's turn comes up or
+         *     the round ends.
+         *
+         *     With `delay`, the member doesn't end their turn but moves to the end of the round's order, to act after everyone
+         *     who comes later now. Only individual initiative allows a delay. A member can delay once a round, and only before
+         *     doing anything in their turn. Delaying needs a `character_id`.
+         *
+         *     Modes:
+         *
+         *     `tactical`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.wrong_mode` - no tactical battle is underway.
+         *     - `tactical.round.not_open` - no round is open. Send `DeclareTacticalRound` first.
+         *     - `tactical.turn.delay_side_initiative` - `delay` is set under side initiative.
+         *     - `tactical.turn.delay_needs_actor` - `delay` is set with no `character_id`.
+         *     - `tactical.turn.nobody_acting` - there's no `character_id` and no party member may act now.
+         *     - `tactical.actor.unknown` - `character_id` names nobody in the battle.
+         *     - `tactical.actor.monster` - `character_id` names a monster.
+         *     - `tactical.actor.cannot_act` - the member is dead, or paralysed, turned to stone, or asleep.
+         *     - `tactical.actor.left_field` - the member left the battle by an exit.
+         *     - `tactical.actor.waiting` - the member is waiting off the field to enter it.
+         *     - `tactical.actor.not_on_field` - the member has no square on the field and isn't waiting or gone.
+         *     - `tactical.turn.not_yours` - it isn't the member's turn.
+         *     - `tactical.turn.finished` - the member's turn is over for this round.
+         *     - `tactical.turn.already_delayed` - the member has delayed once this round.
+         *     - `tactical.turn.already_acting` - the member has moved or acted this turn, so it's too late to delay.
+         *
+         *     **Events:**
+         *
+         *     A `TacticalTurnEvent` for each turn that ends or is delayed, and for
+         *     each turn that starts after it. Then the monsters' turns that follow, each with its
+         *     `CombatantMovedEvent`. When the round ends, the clock's round and a
+         *     `TacticalRoundEvent`, and when the battle ends, a
+         *     `BattleEndedEvent` and the encounter's end.
+         */
+        EndTacticalTurn: {
+            /**
+             * @description Always `"end_tactical_turn"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "end_tactical_turn";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Character Id
+             * @description The id of the party member whose turn ends, or `null` to end the turn of every member who may act now.
+             */
+            character_id?: string | null;
+            /**
+             * Delay
+             * @description Whether to move the member to the end of the round's order instead of ending their turn.
+             * @default false
+             */
+            delay: boolean;
         };
         /**
          * EnergyDefense
@@ -12968,7 +14008,7 @@ export interface components {
              *     `referee`, each is the event as logged, and an event without a local model class is the raw JSON
              *     object.
              */
-            events: ((components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["MirrorImageDestroyedEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"] | components["schemas"]["HitEffectDueEvent"] | components["schemas"]["HiddenStateSetEvent"] | components["schemas"]["AreaResolvedEvent"] | components["schemas"]["ParleyUnansweredEvent"] | components["schemas"]["MonsterDisintegratedEvent"] | components["schemas"]["GroupMoraleSetEvent"] | components["schemas"]["JointSpellEvent"] | components["schemas"]["SleeperWokenEvent"] | components["schemas"]["MonsterRevealedEvent"] | components["schemas"]["DawnDuskEvent"]) | components["schemas"]["JsonObject"])[];
+            events: ((components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["MirrorImageDestroyedEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"] | components["schemas"]["HitEffectDueEvent"] | components["schemas"]["HiddenStateSetEvent"] | components["schemas"]["AreaResolvedEvent"] | components["schemas"]["ParleyUnansweredEvent"] | components["schemas"]["MonsterDisintegratedEvent"] | components["schemas"]["GroupMoraleSetEvent"] | components["schemas"]["JointSpellEvent"] | components["schemas"]["SleeperWokenEvent"] | components["schemas"]["MonsterRevealedEvent"] | components["schemas"]["DawnDuskEvent"] | components["schemas"]["TacticalRoundEvent"] | components["schemas"]["TacticalTurnEvent"] | components["schemas"]["TacticalInitiativeRolledEvent"] | components["schemas"]["CombatantBlockedEvent"] | components["schemas"]["CombatantFacedEvent"] | components["schemas"]["CombatantMovedEvent"] | components["schemas"]["CombatantPlacedEvent"] | components["schemas"]["CombatantLeftEvent"] | components["schemas"]["BattlefieldSetEvent"]) | components["schemas"]["JsonObject"])[];
             /**
              * Messages
              * @description Human-readable English line for each entry in `events` (or the event's `code` for unrecognized
@@ -13314,6 +14354,20 @@ export interface components {
             character_id: string;
         };
         /**
+         * Facing
+         * @description The eight compass directions a combatant faces and steps in, clockwise from north.
+         *
+         *     Iterating the enum gives the directions in that order: `NORTH`, `NORTHEAST`, `EAST`, `SOUTHEAST`, `SOUTH`,
+         *     `SOUTHWEST`, `WEST`, and `NORTHWEST`. The functions of this module use the order to break ties, so the same call
+         *     always gives the same answer. The values are lowercase strings, like `"northeast"`, and they're what a save or an
+         *     event shows.
+         *
+         *     The four straight directions also name the sides of a square, for
+         *     `edge_key`.
+         * @enum {string}
+         */
+        Facing: "north" | "northeast" | "east" | "southeast" | "south" | "southwest" | "west" | "northwest";
+        /**
          * FallenStruckEvent
          * @description A party member struck a fallen creature with a weapon, a bare hand, or a thrown flask.
          *
@@ -13650,6 +14704,61 @@ export interface components {
             guarded: boolean;
         };
         /**
+         * FieldDoor
+         * @description A door on a derived battlefield, recorded so that the field can open or close it.
+         *
+         *     Call `DerivedField.open_door` and
+         *     `DerivedField.close_door` with the door's `edge_ref` for a copy
+         *     of the field with the door changed. `DerivedField.door_on` names
+         *     the door on a side of a square, and
+         *     `DerivedField.door_squares` lists the squares that touch it.
+         *     How a door opens and closes on the battlefield depends on where it stands:
+         *
+         *     - A door with field cells on both sides, in
+         *       `DerivedField.closed_doors` or
+         *       `DerivedField.open_doors`, is a wall while it's closed and open
+         *       floor while it's open. Opening it removes both of its square edges from the battlefield's walls, and closing it
+         *       adds them back.
+         *     - A door exit, in `DerivedField.door_exits`, has the field on one
+         *       side only, and the squares beyond it are blocked or off the map. Opening it makes it an exit, a
+         *       `FieldExit` whose `door_ref` names the door: both of its square edges join the
+         *       battlefield's `exits`, and they stay walls where the kernel needs a listed wall under an exit, which is every
+         *       edge not on the battlefield's boundary. Closing it takes them out of `exits`. Removing its walls would open it
+         *       onto blocked squares, and an edge on the boundary has no wall to remove.
+         */
+        FieldDoor: {
+            /**
+             * Edge Ref
+             * @description The door's `edge_ref`, the key of its
+             *     `DoorState` in `DungeonState.doors`.
+             */
+            edge_ref: string;
+            /**
+             * Cell
+             * @description A level cell on the field beside the door. For a door with the field on one side only, it's the cell on the
+             *     field. For a door with field cells on both sides, it's the cell whose north or west side the door is, as
+             *     `edge_ref` names it.
+             */
+            cell: [
+                number,
+                number
+            ];
+            /**
+             * @description The side of `cell` the door stands on. For a door with the field on one side only, it points off the field. For
+             *     a door with field cells on both sides, it's `north` or `west`.
+             */
+            direction: components["schemas"]["Direction"];
+            /**
+             * Square Edges
+             * @description The door's two square edges on the battlefield, as keys from `edge_key`, in
+             *     the battlefield's edge order.
+             */
+            square_edges: [
+                string,
+                string
+            ];
+        };
+        /**
          * FieldError
          * @description One part of a request, or of an adventure document, that failed validation.
          */
@@ -13675,6 +14784,44 @@ export interface components {
              *     `string_control_character`, or `value_error` for a check that osrlib makes on a value.
              */
             type: string;
+        };
+        /**
+         * FieldExit
+         * @description A way off a derived battlefield: an edge where the flood that built the field stopped at open floor.
+         *
+         *     The `derive_field` flood stops along a corridor at the distance it was asked
+         *     to cover, and at the edge of the largest field that fits. Where it stops at an open edge or an open door, the edge
+         *     between the last cell it took and the next cell becomes an exit. A combatant leaves the battle by crossing either of
+         *     the exit's two square edges, which are in the battlefield's `exits`.
+         */
+        FieldExit: {
+            /**
+             * Cell
+             * @description The level cell on the field beside the exit, `(x, y)` on the level's grid.
+             */
+            cell: [
+                number,
+                number
+            ];
+            /** @description The direction from `cell` across the exit, off the field. Fleeing through this exit leaves the cell this way. */
+            direction: components["schemas"]["Direction"];
+            /**
+             * Square Edges
+             * @description The exit's two square edges on the battlefield, as keys from `edge_key`,
+             *     in the battlefield's edge order.
+             */
+            square_edges: [
+                string,
+                string
+            ];
+            /**
+             * Door Ref
+             * @description The `edge_ref` of the open door the exit crosses, or `null` for an exit across
+             *     open floor. `DerivedField.close_door` with this reference takes
+             *     the exit's edges out of the battlefield's `exits` and turns the exit back into a door exit (see
+             *     `FieldDoor`).
+             */
+            door_ref?: string | null;
         };
         /**
          * FixedInitiative
@@ -14679,7 +15826,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -14760,7 +15907,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -14863,7 +16010,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -15155,7 +16302,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -15745,7 +16892,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -15803,7 +16950,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -17875,6 +19022,25 @@ export interface components {
             spell_id: string;
         };
         /**
+         * LeftField
+         * @description A combatant that has left a tactical battle by crossing an exit.
+         *
+         *     `TacticalBattle.left` lists one for each, in the order they left.
+         *     The model is frozen.
+         */
+        LeftField: {
+            /**
+             * Id
+             * @description The id of the party member or monster that left.
+             */
+            id: string;
+            /**
+             * Exit
+             * @description The exit it crossed, as a key from `edge_key`.
+             */
+            exit: string;
+        };
+        /**
          * LevelDrainedEvent
          * @description An undead creature's touch has taken levels, or killed its victim.
          *
@@ -19657,7 +20823,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -19833,9 +20999,9 @@ export interface components {
         };
         /**
          * MemberMovedEvent
-         * @description A party member moved by themselves on the range track, closing on a group or falling back.
+         * @description A party member moved by themselves in an abstract battle, closing on a group or falling back.
          *
-         *     The range track is how a battle measures distance. Each group stands at a distance from the
+         *     In an abstract battle, each group stands at a distance from the
          *     party line, the place where the party stood when the encounter opened. Each member stands at
          *     an advance, in feet, forward of that line toward the monsters. Every member starts the battle
          *     on the line, at an advance of zero.
@@ -20645,7 +21811,7 @@ export interface components {
          *     A member who makes a fighting withdrawal or a retreat alone can name another member in
          *     `replacement_id`. The two then
          *     trade places in the marching order, and the session emits this event. The trade moves
-         *     nobody on the range track. It decides who stands in front among members at the same
+         *     nobody forward or back. It decides who stands in front among members at the same
          *     distance from a group who got there in the same round, and it's the marching order the
          *     party keeps after the battle.
          *
@@ -22648,6 +23814,152 @@ export interface components {
             };
         };
         /**
+         * MoveCombatant
+         * @description Move a party member along a path of squares in a tactical battle, and leave the field by an exit if you like.
+         *
+         *     The path lists the squares the member moves through, starting with the square they stand on. Each step goes to
+         *     one of the eight neighbouring squares: a straight step costs 2 movement points and a diagonal step 3, as
+         *     `check_path` counts them. A member's budget for the round is
+         *     `movement_points` of their encounter movement rate, doubled under
+         *     *haste*, and a member can spend it over several moves. The move follows these rules:
+         *
+         *     - A diagonal step can't cut the corner of a wall or a blocked square.
+         *     - The member can cross a living ally's square but can't stop in it. The square of an enemy the party can see
+         *       blocks the way.
+         *     - The move ends when the member steps next to an able enemy the party can see, one who isn't dead, paralysed,
+         *       turned to stone, or asleep. The SRD's Combat page says "When in melee with a foe, only the following forms of
+         *       movement are possible", so a member who stands next to such an enemy can move only by the fighting withdrawal
+         *       or the retreat they declared in `DeclareTacticalRound`.
+         *     - At the first move of the round of a member who declared a fighting withdrawal or a retreat, the session
+         *       records the square the member stands on and the able enemies the party can see next to it. For the rest of the
+         *       round, no step of the member's comes nearer, in movement points, to any of those enemies' current squares than
+         *       the step before, and every move ends out of their reach, on a square next to none of them. A member who can't
+         *       end out of reach has no clear space to move into, which the SRD's "There must be clear space behind the
+         *       combatant." requires, and the move is refused. A fighting withdrawal spends half the member's rate, and a
+         *       retreat the full rate.
+         *     - An enemy the party can't see, such as an invisible one, doesn't count in these rules. When the path steps onto
+         *       its square, the member stops on the last square before it where nobody stands, spends the movement up to
+         *       there, and crosses no exit, and a `CombatantBlockedEvent` says
+         *       so. No rejection names a creature the party can't see.
+         *     - On a battlefield derived from the dungeon map, the session checks the terrain of a path only up to its first
+         *       step into ground the party hasn't seen: a square the party hasn't seen, or, for a diagonal step, an unseen
+         *       square the step passes between. From that step on, the check reads no terrain, shown or not, so a refusal
+         *       never reveals ground the player view doesn't show. The session still refuses a step that isn't to a
+         *       neighbouring square, a step onto the square of an enemy the party sees, a path that goes on past a square
+         *       next to such an enemy, and a path that ends on an ally's square. A square there counts as next to an enemy
+         *       whatever walls stand between them. The member walks until the terrain refuses a step: the field ends, the
+         *       square is solid, a wall stands in the way, or the step would cut a corner. The member then stops on the
+         *       square before it, spends the movement up to there and the cost of the refused step, and crosses no exit, and
+         *       a `CombatantBlockedEvent` gives the square, the problem, and
+         *       the cost of the refused step. The path's cost was checked against the member's budget, so the member can
+         *       always pay for the refused step. On a
+         *       battlefield the referee supplied, the party sees every square, so the session checks the whole path.
+         *     - The member ends the move facing the way of their last step.
+         *     - On a battlefield derived from the dungeon map, each square lies in one of the map's 10-foot cells, and a
+         *       member who steps into a cell meets what lies on it, as when the party walks into it: a burning-oil pool deals
+         *       its 1d8, and a *web* that fills the cell catches the member, who stops on the first square of it they step on
+         *       and crosses no exit.
+         *     - A move releases the spell the member concentrates on, as a move does in an abstract battle.
+         *     - With `exit`, the member then crosses an exit beside the last square and leaves the battle. Crossing costs a
+         *       straight step. When every party member who can still move has left, the party flees the battle, and a pursuit
+         *       can follow, as when an abstract battle ends in a retreat.
+         *
+         *     The session checks the path before it moves anyone. A refused move costs nothing, and its rejection states
+         *     which step failed and why. Whose turn it is decides who may move:
+         *
+         *     - Under side initiative and the ruleset's `tactical_side_turns` of `"phases"`, any member of the party's run in
+         *       the order whose turn isn't over may move, in any order.
+         *     - Under `"combatants"`, the first command for a member starts their turn, and nobody else on the side may act
+         *       until it ends.
+         *     - Under individual initiative, only the member whose turn it is may move.
+         *
+         *     Modes:
+         *
+         *     `tactical`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.wrong_mode` - no tactical battle is underway.
+         *     - `tactical.round.not_open` - no round is open. Send `DeclareTacticalRound` first.
+         *     - `tactical.actor.unknown` - `character_id` names nobody in the battle.
+         *     - `tactical.actor.monster` - `character_id` names a monster.
+         *     - `tactical.actor.cannot_act` - the member is dead, or paralysed, turned to stone, or asleep.
+         *     - `tactical.actor.left_field` - the member left the battle by an exit.
+         *     - `tactical.actor.waiting` - the member is waiting off the field to enter it.
+         *     - `tactical.actor.not_on_field` - the member has no square on the field and isn't waiting or gone.
+         *     - `tactical.turn.not_yours` - it isn't the member's turn: the other side is acting, the member's place in
+         *       the order hasn't come, or under `"combatants"` another member's turn has started.
+         *     - `tactical.turn.finished` - the member's turn is over for this round.
+         *     - `tactical.move.cannot_move` - the member is caught in a *web*.
+         *     - `tactical.move.casting` - the member declared a spell or a scroll read for the round. The SRD's Combat page
+         *       says "The spell caster cannot move and cast a spell in the same round."
+         *     - `tactical.move.in_melee` - the member stands next to an able enemy the party can see and declared no
+         *       fighting withdrawal or retreat this round.
+         *     - `tactical.move.wrong_start` - the path doesn't start on the member's square.
+         *     - `tactical.move.no_steps` - the path has only the member's square and `exit` is `null`.
+         *     - `tactical.move.illegal_step` - a step isn't allowed. The `step` param is the position in the path of the
+         *       square the step would enter, counting the start as 0, and `problem` is a
+         *       `MoveProblem` value, such as `wall` or `occupied`.
+         *     - `tactical.move.over_budget` - the path costs more than the member has left. The `step` param is the
+         *       position in the path of the first square the member can't pay for, counting the start as 0, or the length
+         *       of the path when the member can pay for every square but not the exit crossing. `left` is the points the
+         *       member has left.
+         *     - `tactical.move.nearer_enemy` - a fighting withdrawal or retreat takes a step nearer an enemy the member
+         *       stood next to at their first move of the round. The `step` param is the position in the path of the
+         *       square the step enters, and `enemy` the enemy's id.
+         *     - `tactical.move.no_clear_path` - a fighting withdrawal or retreat ends next to an enemy the member stood
+         *       next to at their first move of the round. The `enemy` param is the enemy's id.
+         *     - `tactical.move.no_exit` - `exit` isn't an exit beside the path's last square, or the party hasn't seen
+         *       that square. A member who walks onto the square sees it, and can leave by its exit with their next move.
+         *
+         *     **Events:**
+         *
+         *     A `TacticalTurnEvent` when the move starts the member's turn, then
+         *     a `CombatantMovedEvent` unless the member stopped before their
+         *     first step, and a `CombatantBlockedEvent` when an unseen
+         *     creature or the terrain of unseen ground stopped the move. Then the damage of a burning-oil pool and the
+         *     entanglement of a *web* the member stepped into, and the end of any spell the member concentrated on. With
+         *     `exit`, a
+         *     `CombatantLeftEvent` and the `TacticalTurnEvent` that ends the
+         *     member's turn, then the turns that follow. When the last member who can move has left, the flight's events:
+         *     a `BattleEndedEvent`, then an
+         *     `EvasionEvent` and the encounter's end, or a pursuit.
+         */
+        MoveCombatant: {
+            /**
+             * @description Always `"move_combatant"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "move_combatant";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Character Id
+             * @description The id of the party member who moves.
+             */
+            character_id: string;
+            /**
+             * Path
+             * @description The squares of the move, `(x, y)` on the battlefield, starting with the square the member stands on. To leave
+             *     the field from where the member stands, give that square alone and set `exit`. A path lists at most 512
+             *     squares, which is far more than any budget covers in a round.
+             */
+            path: [
+                number,
+                number
+            ][];
+            /**
+             * Exit
+             * @description An exit beside the path's last square, as a key from `edge_key`, which the
+             *     member crosses to leave the battle, or `null` to stay on the field.
+             *     `exits_from` lists the exits beside a square.
+             */
+            exit?: string | null;
+        };
+        /**
          * MoveParty
          * @description Move the party one cell, turning to face the way it goes.
          *
@@ -22963,6 +24275,48 @@ export interface components {
              *     the enum member: `Alignment("lawful")`.
              */
             alignment: string;
+        };
+        /**
+         * NpcCast
+         * @description A spell an NPC adventurer declared before a tactical round's initiative, which it casts on its turn.
+         *
+         *     `TacticalRound.npc_casts` keeps one for each NPC adventurer
+         *     that declared a cast this round. The NPC's policy chose it as the round opened, with the targets or the aim the
+         *     grid gave it, and a hit or a failed saving throw before its turn disrupts it, as it does a member's. The model is
+         *     frozen.
+         */
+        NpcCast: {
+            /**
+             * Spell Id
+             * @description The spell, one the NPC holds a memorized copy of in its normal form.
+             */
+            spell_id: string;
+            /**
+             * Spell Mode
+             * @description The key of the spell's mode to use.
+             */
+            spell_mode: string;
+            /**
+             * Target Id
+             * @description The creature a spell with one target, or a helping spell, is cast at, or `null` for an area spell.
+             */
+            target_id?: string | null;
+            /**
+             * Aim
+             * @description The square an area spell is centred on or goes off at, or `null` for a spell with no area.
+             */
+            aim?: [
+                number,
+                number
+            ] | null;
+            /**
+             * Toward
+             * @description The square a line from `aim` runs toward, or `null` for any other shape.
+             */
+            toward?: [
+                number,
+                number
+            ] | null;
         };
         /**
          * NpcClassLevelRow
@@ -26048,7 +27402,7 @@ export interface components {
              * @description The distance between the party and its nearest pursuer, in feet. It starts at the distance of the
              *     nearest pursuing group. When the pursuit follows a retreat from a battle, it starts at the smallest
              *     distance from any living member to any group that can follow, after the retreat's move, because
-             *     members can stand at different places on the battle's range track. That retreat also sets each
+             *     members can stand at different distances from the monsters. That retreat also sets each
              *     group's `distance_feet` to its distance from
              *     the nearest standing member, because the party runs as one body from then on.
              *
@@ -26552,7 +27906,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -26967,7 +28321,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -27039,7 +28393,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -27413,7 +28767,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -27898,7 +29252,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -28054,7 +29408,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -28528,6 +29882,22 @@ export interface components {
              */
             failed_trap_removal_springs: boolean;
             /**
+             * Back Stab Engaged Foe
+             * @description Let a thief back-stab a foe that another combatant is fighting, from its rear arc, in a tactical battle. An
+             *     adaptation, on by default.
+             *
+             *     The thief's class page says "When attacking an unaware opponent from behind, a thief receives a +4 bonus to hit
+             *     and doubles any damage dealt." On the grid, a thief's melee attack from the target's rear arc (see
+             *     `in_rear_arc`) counts as one on an unaware opponent when another combatant
+             *     has attacked the target in melee since the target's last turn, hit or miss, so its attention is on that foe.
+             *     The attack still needs `back_stab` set on the
+             *     `TacticalAction`. Turn the flag off and a back-stab on the grid needs the
+             *     party's free round or a hiding thief, as in an abstract battle. It matters only when `combat_mode` is
+             *     `"tactical"`. [The adaptations register](https://mmacy.github.io/osrlib-python/adaptations/) has the reasoning.
+             * @default true
+             */
+            back_stab_engaged_foe: boolean;
+            /**
              * Back Stab Needs Both Skills
              * @description Require both of a hiding thief's skill rolls for a back-stab. An adaptation, on by default.
              *
@@ -28547,6 +29917,51 @@ export interface components {
              * @default true
              */
             back_stab_needs_both_skills: boolean;
+            /**
+             * Combat Mode
+             * @description How a battle in a dungeon is fought: as an abstract battle, or on a grid of 5-foot squares. An adaptation.
+             *
+             *     `"abstract"`, the default, fights every battle as an abstract battle: combat without a map, which tabletop
+             *     players call theatre of the mind. osrlib tracks the party's ranks and each monster group's distance from the
+             *     party in feet, as `osrlib.crawl.battle` describes, and takes one
+             *     `ResolveBattleRound` a round. `"tactical"` fights a battle in a
+             *     dungeon on a grid built from the dungeon map, in the style of SSI's Gold Box games: each combatant has a square
+             *     and a facing, moves by a path of squares, and acts on its own turn. The session is then in
+             *     `SessionMode.TACTICAL` instead of `battle`, and the battle takes
+             *     `DeclareTacticalRound`,
+             *     `MoveCombatant`,
+             *     `TakeTacticalAction`, and
+             *     `EndTacticalTurn` instead of `ResolveBattleRound`.
+             *     [Tactical combat](https://mmacy.github.io/osrlib-python/guides/tactical-combat/) describes the mode.
+             *
+             *     A battle the party fights outside a dungeon is an abstract battle whatever this says, because osrlib builds a
+             *     grid only from a dungeon level. The SRD's combat rules are the same in both modes: the grid measures on a map
+             *     the distances that an abstract battle keeps as numbers of feet.
+             *     [The adaptations register](https://mmacy.github.io/osrlib-python/adaptations/) has the reasoning.
+             * @default abstract
+             * @enum {string}
+             */
+            combat_mode: "abstract" | "tactical";
+            /**
+             * Tactical Side Turns
+             * @description How a side's members share its turn in a tactical battle under side initiative. An adaptation.
+             *
+             *     It matters only when `combat_mode` is `"tactical"` and `individual_initiative` is off. Side initiative decides
+             *     which side acts first, and this decides how the side's members take the side's turn:
+             *
+             *     - `"phases"`, the default, runs the side's turn in the SRD's phases: movement, missile attacks, spell casting,
+             *       then melee attacks. Within a phase any member who hasn't finished may act, in any order, and a member's
+             *       command of a later phase closes the earlier ones.
+             *     - `"combatants"` gives each member a whole turn before the next member starts, in the order the player chooses.
+             *       A member's first command starts their turn, and nobody else on the side may act until
+             *       `EndTacticalTurn` ends it.
+             *
+             *     Under individual initiative every combatant takes a whole turn in the rolled order, whatever this says.
+             *     [The adaptations register](https://mmacy.github.io/osrlib-python/adaptations/) has the reasoning.
+             * @default phases
+             * @enum {string}
+             */
+            tactical_side_turns: "phases" | "combatants";
         };
         /**
          * SaveCategory
@@ -29097,8 +30512,9 @@ export interface components {
              */
             adventure_name: string;
             /**
-             * @description Current session mode (`town`, `exploring`, `encounter`, `battle`, `game_over`, or `victory`)
-             *     after the last accepted command.
+             * @description Current session mode (`town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, or
+             *     `victory`) after the last accepted command. A fight is in `battle` mode, or in `tactical` mode when the
+             *     session's ruleset has `combat_mode` set to `"tactical"` and the party is in a dungeon.
              */
             mode: components["schemas"]["SessionMode"];
             /**
@@ -29148,8 +30564,8 @@ export interface components {
          *     `session.command.wrong_mode`.
          *
          *     The values are lowercase strings, and saves contain them, so a value never changes
-         *     within one `schema_version`. `town`, `exploring`, `encounter`, and `battle` are the modes of
-         *     a game in progress.
+         *     within one `schema_version`. `town`, `exploring`, `encounter`, `battle`, and `tactical` are the
+         *     modes of a game in progress.
          *
          *     A play command is an action the players choose, like
          *     `MoveParty`. A referee command is an action game logic
@@ -29174,7 +30590,74 @@ export interface components {
          *     `game_over`, and no command leaves `victory`.
          * @enum {string}
          */
-        SessionMode: "town" | "exploring" | "encounter" | "battle" | "game_over" | "victory";
+        SessionMode: "town" | "exploring" | "encounter" | "battle" | "game_over" | "victory" | "tactical";
+        /**
+         * SetBattlefield
+         * @description Referee: give the fight a battlefield of your own, instead of the one the session builds from the map.
+         *
+         *     In a tactical battle the session builds the battlefield from the dungeon level around the party, as
+         *     `derive_field` does. Send this command to fight on a map you supply, such
+         *     as a set piece your game draws, with the square the party forms up on and the square the monsters gather round.
+         *     Positions are placed as `place_combatants` places them, which takes
+         *     no draws.
+         *
+         *     - In `encounter`, the battlefield is stored on the encounter, and the next tactical battle of the encounter is
+         *       fought on it. The ruleset's `combat_mode` has to be `"tactical"`.
+         *     - In `tactical`, before the first round is declared, the battlefield replaces the one the battle opened on, and
+         *       everyone is placed again. It's refused once a round has been declared, or after the monsters' free round.
+         *
+         *     A supplied battlefield has no cells of the dungeon level under it. So when the party flees from it through an
+         *     exit, the flight has no direction, and the party stays on its cell.
+         *
+         *     Modes:
+         *
+         *     `encounter`, `tactical`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.wrong_mode` - no encounter or tactical battle is open.
+         *     - `tactical.field.abstract` - in `encounter`, the ruleset's `combat_mode` isn't `"tactical"`.
+         *     - `tactical.field.round_declared` - in `tactical`, a round has been declared, or the monsters had a free
+         *       round.
+         *     - `tactical.field.bad_anchor` - an anchor is off the battlefield or on a blocked square. The `anchor` param
+         *       says which: `party` or `monsters`.
+         *     - `tactical.field.same_anchors` - the two anchors are the same square.
+         *
+         *     **Events:**
+         *
+         *     A `BattlefieldSetEvent`. In `tactical`, a
+         *     `CombatantPlacedEvent` for each combatant placed on it.
+         */
+        SetBattlefield: {
+            /**
+             * @description Always `"set_battlefield"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "set_battlefield";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /** @description The map, a `Battlefield`. */
+            battlefield: components["schemas"]["Battlefield"];
+            /**
+             * Party Anchor
+             * @description The square the party forms up on, `(x, y)` on the battlefield, facing `monster_anchor`.
+             */
+            party_anchor: [
+                number,
+                number
+            ];
+            /**
+             * Monster Anchor
+             * @description The square the monsters gather round, `(x, y)` on the battlefield. It isn't `party_anchor`.
+             */
+            monster_anchor: [
+                number,
+                number
+            ];
+        };
         /**
          * SetCarryingTreasure
          * @description Referee: record whether a member is carrying a significant amount of treasure, for basic encumbrance.
@@ -29195,7 +30678,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -29242,7 +30725,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -29365,7 +30848,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -29430,7 +30913,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `encounter`, `battle`
+         *     `encounter`, `battle`, `tactical`
          *
          *     **Rejections:**
          *
@@ -29491,7 +30974,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -29607,9 +31090,16 @@ export interface components {
          *     stays paralysed when either effect ends. The events don't say whether the member still has the condition, so
          *     read that from the member's `conditions` in the view after the command.
          *
+         *     In a tactical battle with a round open, the session settles the turn order after this command, as it does
+         *     after every accepted command. When the condition leaves the member whose turn it is unable to act, as
+         *     `paralysed`, `asleep`, and `petrified` do, the turn passes on, and the monsters' turns that follow run inside
+         *     this command. When nobody left in the round can act, the round ends inside this command: the clock advances a
+         *     round, and the end-of-round rules run. The events of those turns and of the round's end follow the command's
+         *     own.
+         *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -29789,7 +31279,7 @@ export interface components {
          *
          *     Modes:
          *
-         *     `town`, `exploring`, `encounter`, `battle`, `game_over`, `victory`
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
          *
          *     **Rejections:**
          *
@@ -29956,13 +31446,16 @@ export interface components {
          *       monsters already there, and they can't act for a round, the new group can't act either.
          *     - The command takes no time and runs no round. The group first acts in the next round,
          *       when the monster side acts.
+         *     - In `tactical`, the group's monsters wait off the field and enter it at the start of the next round, on the
+         *       squares nearest the monsters' anchor, as
+         *       `TacticalBattle.waiting` describes.
          *     - The session refuses the command during a pursuit. The SRD's pursuit rules give no way
          *       for a new group to join a chase, so a chase keeps the groups the encounter had when it
          *       started.
          *
          *     Modes:
          *
-         *     `exploring`, `encounter`, `battle`
+         *     `exploring`, `encounter`, `battle`, `tactical`
          *
          *     **Rejections:**
          *
@@ -31436,6 +32929,33 @@ export interface components {
             open_doors: number;
         };
         /**
+         * SuppliedField
+         * @description A battlefield a referee supplied with `SetBattlefield`.
+         *
+         *     `EncounterState.supplied_field` keeps one for the
+         *     encounter's next tactical battle. The model is frozen.
+         */
+        SuppliedField: {
+            /** @description The map. */
+            battlefield: components["schemas"]["Battlefield"];
+            /**
+             * Party Anchor
+             * @description The square the party forms up on.
+             */
+            party_anchor: [
+                number,
+                number
+            ];
+            /**
+             * Monster Anchor
+             * @description The square the monsters gather round.
+             */
+            monster_anchor: [
+                number,
+                number
+            ];
+        };
+        /**
          * SuppliesView
          * @description How long the party's light and food will last, and who has no water, counted from what the living members carry.
          *
@@ -31727,6 +33247,1593 @@ export interface components {
          */
         TableSet: components["schemas"]["AbilityTables"] | components["schemas"]["CombatTables"] | components["schemas"]["EncounterTables"] | components["schemas"]["TreasureTables"] | components["schemas"]["DungeonDesignTables"];
         /**
+         * TacticalAction
+         * @description One party member's action on their turn in a tactical battle.
+         *
+         *     Send one in a `TakeTacticalAction`. The fields have the names and the
+         *     meanings of `BattleDeclaration`'s, and the session judges the action
+         *     with the same checks, measured on the grid. Two fields are the grid's own: `aim` and `toward` place an area. The
+         *     model is frozen.
+         */
+        TacticalAction: {
+            /**
+             * Character Id
+             * @description The id of the party member who acts.
+             */
+            character_id: string;
+            /**
+             * Action
+             * @description What the member does:
+             *
+             *     - `"attack"`: attack the creature in `targets` with a weapon, in melee or with a missile. A melee attack needs
+             *       the target on one of the eight squares next to the member, with no wall between them and no corner cut. A
+             *       missile attack needs the target farther than 5', within the weapon's long range, and in the member's line of
+             *       sight. A blow or a shot at a fallen monster's body makes no attack roll.
+             *     - `"hide"`: hide in shadows, for a member whose class has thief skills and who stands next to no able enemy the
+             *       party can see.
+             *     - `"hold"`: take no action, and end the turn.
+             *     - `"open_door"`: open the closed door on the `door_side` side of the member's square, as an
+             *       `OpenDoor` would open it.
+             *     - `"close_door"`: close the open door on the `door_side` side of the member's square, as a
+             *       `CloseDoor` would close it.
+             *     - `"cast"`: cast the spell the member declared for the round in
+             *       `TacticalDeclaration.spell_id`, with `spell_id`,
+             *       `spell_mode`, `reversed`, `targets`, `aim`, and `toward`.
+             *     - `"turn_undead"`: present a holy symbol. It reaches the living monsters on the field that the member sees.
+             *     - `"use_item"`: use the item `item_id` names. A member reads the scroll they declared in
+             *       `TacticalDeclaration.item_id` with the spell fields, as a
+             *       cast. A member drinks a potion, or gives it to the member in `targets` to drink. A member uses a wand, staff, or
+             *       rod: one whose power covers an area takes `aim`, and `toward` for a line from a point, and the staff of healing
+             *       touches the creature in `targets`. A staff of power, striking, or wizardry strikes the creature in `targets` for
+             *       a charge. A member throws a flask of oil or holy water at the creature or the body in `targets`.
+             *     - `"give_item"`: hand the item `item_id` names to the member in `targets`, who stands next to the giver.
+             *     - `"wake"`: shake awake the member in `targets`, whom a *sleep* spell put to sleep, who stands next to the waker.
+             * @enum {string}
+             */
+            action: "attack" | "hide" | "hold" | "open_door" | "close_door" | "cast" | "turn_undead" | "use_item" | "give_item" | "wake";
+            /**
+             * Targets
+             * @description The ids of the creatures the action is aimed at. An `attack`, a thrown flask, and a staff's strike name exactly
+             *     one: a living monster on the field that the party can see. An `attack` and a thrown flask can name a fallen
+             *     monster's body instead, on a square the party sees, as
+             *     `TacticalView.bodies` lists them, such as to put fire to a fallen troll:
+             *     a blow from a square next to the body, and a shot or a throw from within the weapon's or the flask's range and in
+             *     the member's line of sight. A spell names the creatures its usage takes, each a member on the field or a living
+             *     monster the party can see, in the caster's line of sight. A *sleep* names one creature, and takes that creature's
+             *     group (see `TakeTacticalAction`). A potion given to another member,
+             *     a hand-over, and a wake name the other member. A `hide`, a `hold`, or a door action names none, and the session
+             *     ignores any it names.
+             * @default []
+             */
+            targets: string[];
+            /**
+             * Weapon Id
+             * @description The instance id of the wielded weapon an `attack` uses, or `null` for the member's first wielded weapon that
+             *     suits the target's distance.
+             */
+            weapon_id?: string | null;
+            /**
+             * Ammunition Id
+             * @description The ammunition a missile `attack` fires: an enchanted stack's instance id, or the catalog id of plain
+             *     ammunition the member carries, such as `"silver_tipped_arrow"`. `null` fires plain ammunition.
+             *     `TacticalAttackOption.ammunition_id` gives the value
+             *     for each stack the weapon can fire.
+             */
+            ammunition_id?: string | null;
+            /**
+             * Back Stab
+             * @description Whether an `attack` is a thief's back-stab. The session accepts one in three cases: in the free round after
+             *     the party surprised the monsters, from hiding, and on a target that another combatant has attacked in melee
+             *     since the target's last turn, from the target's rear arc, while the ruleset's
+             *     `back_stab_engaged_foe` is on.
+             * @default false
+             */
+            back_stab: boolean;
+            /**
+             * @description For `"open_door"` and `"close_door"`, the side of the member's square that the door is on: `north`, `east`,
+             *     `south`, or `west`. The member stands on one of the squares that touch the door (see
+             *     `DerivedField.door_squares`), so the door's edge is this side
+             *     of their square. The other actions ignore it.
+             */
+            door_side?: components["schemas"]["Direction"] | null;
+            /**
+             * Spell Id
+             * @description The spell a `cast` casts, or a scroll read reads, as
+             *     `BattleDeclaration.spell_id` gives it. A `cast` has to name the
+             *     spell its member declared for the round.
+             */
+            spell_id?: string | null;
+            /**
+             * Spell Mode
+             * @description The key of the spell's usage, as
+             *     `BattleDeclaration.spell_mode` gives it.
+             */
+            spell_mode?: string | null;
+            /**
+             * Reversed
+             * @description Whether the spell is its reversed form. A `cast` has to name the form its member declared.
+             * @default false
+             */
+            reversed: boolean;
+            /**
+             * Item Id
+             * @description The instance id of the item a `use_item` uses, or a `give_item` hands over. A thrown flask and a hand-over of
+             *     gear name the gear's catalog id, as in an abstract battle.
+             */
+            item_id?: string | null;
+            /**
+             * Aim
+             * @description The square an area is placed on, `(x, y)`, for a spell or a device whose usage covers an area.
+             *
+             *     An area that goes off at a point, such as *fire ball*'s sphere or *web*'s cube, is centred on this square, which
+             *     has to be open, within the usage's range, and in the user's line of sight. A cone from a wand, such as a wand of
+             *     cold's, starts at the user's square and points toward this square, which can be any square other than the user's
+             *     own, on the field or off it. An area centred on its caster, such as *protection from evil 10' radius*'s, takes no
+             *     aim. A *confusion* or a *haste* takes its creatures from the sphere centred here.
+             */
+            aim?: [
+                number,
+                number
+            ] | null;
+            /**
+             * Toward
+             * @description For a line that goes off at a point, such as *lightning bolt*'s, the square it runs toward from `aim`. Any square
+             *     other than `aim` works, on the field or off it. Every other usage ignores it.
+             */
+            toward?: [
+                number,
+                number
+            ] | null;
+        };
+        /**
+         * TacticalAimRule
+         * @description What the `aim` of an area must be.
+         *
+         *     You get one from `TacticalMagicOption.aim`. A front end can check a
+         *     square against the rule itself, with `has_line_of_sight` and
+         *     `distance_feet` from the member's square, and then ask
+         *     `preview_tactical_area` for the squares the area covers and the
+         *     creatures it takes. The model is frozen.
+         */
+        TacticalAimRule: {
+            /**
+             * Kind
+             * @description How the area is placed:
+             *
+             *     - `point`: it goes off at `aim`, a square the party has seen, on the field and not blocked, in the member's line
+             *       of sight, and no farther than `range_feet` from the member.
+             *     - `line`: it goes off at `aim`, a square as for `point`, and runs toward
+             *       `TacticalAction.toward`, any square other than `aim`.
+             *     - `direction`: it starts at the member and points toward `aim`, any square other than the member's own, on the
+             *       field or off it.
+             * @enum {string}
+             */
+            kind: "point" | "line" | "direction";
+            /**
+             * Range Feet
+             * @description For `point` and `line`, the farthest the aim can be from the member, in feet, or `null` when the action has no
+             *     range to check. `null` for `direction`.
+             */
+            range_feet?: number | null;
+        };
+        /**
+         * TacticalAreaPreview
+         * @description Where an area would fall and whom it would take.
+         *
+         *     You get one from `preview_tactical_area`. The model is frozen.
+         */
+        TacticalAreaPreview: {
+            /**
+             * Rejections
+             * @description The rejections the action would get, in the order `execute` gives them. Empty when the session accepts it,
+             *     and then the other fields describe it.
+             * @default []
+             */
+            rejections: components["schemas"]["Rejection"][];
+            /**
+             * Squares
+             * @description The squares the area covers that the party has seen, ordered by `y`, then `x`. Empty for an action that
+             *     places no area, and when `rejections` isn't empty.
+             * @default []
+             */
+            squares: [
+                number,
+                number
+            ][];
+            /**
+             * Affected
+             * @description The ids of the creatures the party sees that the action would take, in the order it takes them: those on the
+             *     area's squares that the action's scope takes under the ruleset's `aoe_friendly_fire`, or the creatures it names.
+             *     For a usage that takes a count, such as *confusion*'s, or spends a Hit Dice budget, such as *sleep*'s, these are
+             *     the candidates in the order the count or the budget is spent on them, and the dice decide how many it takes. A
+             *     creature the party doesn't see is never listed, so an area that would take only unseen creatures looks empty.
+             * @default []
+             */
+            affected: string[];
+        };
+        /**
+         * TacticalAttackOption
+         * @description An attack a member can make this turn.
+         *
+         *     You get these from `TacticalTurnPreview.attacks`. Send it as a
+         *     `TacticalAction` with `action="attack"`, `targets` set to `(target_id,)`,
+         *     `weapon_id`, `ammunition_id`, and `back_stab=True` for a back-stab where `back_stab` isn't `null`. The model is
+         *     frozen.
+         */
+        TacticalAttackOption: {
+            /**
+             * Target Id
+             * @description The id of the monster, one the party sees.
+             */
+            target_id: string;
+            /**
+             * Weapon Id
+             * @description The weapon the attack uses, a template id or a magic item's instance id, or `null` for a member who fights with
+             *     no weapon.
+             */
+            weapon_id: string | null;
+            /**
+             * Ammunition Id
+             * @description For a shot from a weapon that fires ammunition, such as a bow, the stack it fires, for
+             *     `TacticalAction.ammunition_id`: an enchanted stack's instance
+             *     id or plain ammunition's catalog id. The preview lists one option for each stack the weapon can fire. `null` for
+             *     any other attack.
+             */
+            ammunition_id?: string | null;
+            /**
+             * Kind
+             * @description Whether the attack is a blow in melee or a missile attack.
+             * @enum {string}
+             */
+            kind: "melee" | "missile";
+            /**
+             * Range Band
+             * @description For a missile attack, the range band the target is in: +1 to hit at short range, +0 at medium, and -1 at long.
+             *     `null` for a melee attack.
+             */
+            range_band?: ("short" | "medium" | "long") | null;
+            /**
+             * Back Stab
+             * @description For a melee attack by a member who can back-stab the target, how: in the party's free round after it surprised
+             *     the monsters, from hiding, or on a foe another combatant is fighting, from its rear arc. `null`
+             *     when the member can't back-stab the target.
+             */
+            back_stab?: ("surprise" | "hiding" | "engaged") | null;
+        };
+        /**
+         * TacticalBattle
+         * @description A tactical battle's grid: the battlefield, where each combatant stands, who has left, and the round.
+         *
+         *     `BattleState.grid` holds one while a battle is fought on a grid, which
+         *     the session does when the ruleset's `combat_mode` is `"tactical"` and
+         *     the party is in a dungeon. The rest of the battle's bookkeeping, such as morale, stays on
+         *     `BattleState`. The session saves this with the battle and changes it as the
+         *     commands play. Read it to draw the fight, or read
+         *     `EncounterView.tactical`, which withholds what the party can't see.
+         */
+        TacticalBattle: {
+            /** @description The map the battle is fought on, as it stands now. */
+            battlefield: components["schemas"]["Battlefield"];
+            /**
+             * @description The record of the dungeon cells under the battlefield, when the session built it from the level, or `null`
+             *     for a battlefield a referee supplied. Its exits name the cell and direction a fleeing party leaves by.
+             */
+            field?: components["schemas"]["DerivedField"] | null;
+            /**
+             * Party Anchor
+             * @description The square the party formed up on, where a member waiting off the field enters.
+             */
+            party_anchor: [
+                number,
+                number
+            ];
+            /**
+             * Monster Anchor
+             * @description The square the monsters gathered round, where a monster waiting off the field enters.
+             */
+            monster_anchor: [
+                number,
+                number
+            ];
+            /**
+             * Positions
+             * @description Where each combatant on the field stands, keyed by its id, in the order they came onto the field: at the
+             *     battle's opening the members in marching order and then the monsters group by group, and after them each
+             *     combatant that entered later, in the order it entered. A combatant that leaves by an exit loses its entry. A
+             *     combatant that dies keeps its entry, and no longer stops anyone moving through or into its square. A dead
+             *     monster's entry is where its body lies, which
+             *     `TacticalView.bodies` shows and a member next to it can strike. A
+             *     monster that regenerates gets up on that square when it's free, on the nearest free square otherwise, and off
+             *     the field, to enter a later round, when the field has none.
+             * @default {}
+             */
+            positions: {
+                [key: string]: components["schemas"]["CombatantSquare"];
+            };
+            /**
+             * Waiting
+             * @description The ids of the combatants waiting off the field, in the order they enter.
+             *
+             *     A combatant waits when the placement found no room for it on its side's ground, or when it joined the battle
+             *     later, such as a group a `SpawnMonsters` adds. At the start of each round,
+             *     before initiative, each waiting combatant in turn enters on the free square nearest its side's anchor: the anchor,
+             *     or else the open square a straight or diagonal step from it that comes first clockwise from the direction of the
+             *     other side's anchor. A combatant that finds none of those squares free waits for the next round.
+             * @default []
+             */
+            waiting: string[];
+            /**
+             * Left
+             * @description The combatants that left the battle by an exit, in the order they left.
+             * @default []
+             */
+            left: components["schemas"]["LeftField"][];
+            /** @description The round in progress, or `null` between rounds, before the first round is declared and after a round ends. */
+            round?: components["schemas"]["TacticalRound"] | null;
+            /**
+             * Struck At
+             * @description For each combatant, keyed by id, the ids of the combatants who have attacked it in melee since its last turn
+             *     started, hit or miss, in the order they first attacked. A thief's back-stab on an engaged foe reads it (see
+             *     `back_stab_engaged_foe`).
+             * @default {}
+             */
+            struck_at: {
+                [key: string]: string[];
+            };
+            /**
+             * Turned
+             * @description The ids of the combatants that a melee attack has turned to face its attacker since their last turn started.
+             *     Such a combatant keeps facing that attacker, and another melee attack doesn't turn it again, until its own turn
+             *     starts.
+             * @default []
+             */
+            turned: string[];
+            /**
+             * Blocked Memory
+             * @description For each monster, keyed by id, the squares where something it couldn't see stopped its move. The monster plans
+             *     its moves around them until its side sees a creature standing on one, which takes that square off its list.
+             * @default {}
+             */
+            blocked_memory: {
+                [key: string]: [
+                    number,
+                    number
+                ][];
+            };
+        };
+        /**
+         * TacticalBodyAttackOption
+         * @description A blow or a shot a member can make this turn at a fallen creature's body.
+         *
+         *     You get these from `TacticalTurnPreview.body_attacks`.
+         *     The body lies on a square the party sees, as `TacticalView.bodies`
+         *     lists it: next to the member for a blow in melee, such as a burning torch put to a fallen troll, and in range and
+         *     line of sight for a shot. The attack makes no attack roll, so it has no range band and no back-stab. Send it as a
+         *     `TacticalAction` with `action="attack"`, `targets` set to `(target_id,)`,
+         *     `weapon_id`, and `ammunition_id`. The model is frozen.
+         */
+        TacticalBodyAttackOption: {
+            /**
+             * Target Id
+             * @description The id of the fallen monster or NPC adventurer whose body the blow strikes.
+             */
+            target_id: string;
+            /**
+             * Weapon Id
+             * @description The weapon the blow or the shot uses, a template id or a magic item's instance id, or `null` for a member who
+             *     fights with no weapon.
+             */
+            weapon_id: string | null;
+            /**
+             * Ammunition Id
+             * @description For a shot from a weapon that fires ammunition, the stack it fires, as in
+             *     `TacticalAttackOption.ammunition_id`. `null` for any
+             *     other attack.
+             */
+            ammunition_id?: string | null;
+            /**
+             * Kind
+             * @description Whether the attack is a blow in melee from a square next to the body or a missile attack from farther off.
+             * @default melee
+             * @enum {string}
+             */
+            kind: "melee" | "missile";
+        };
+        /**
+         * TacticalBodyView
+         * @description A fallen creature's body on the battlefield of a tactical battle, on a square the party sees.
+         *
+         *     `TacticalView.bodies` lists one for each fallen monster or NPC
+         *     adventurer whose square a member sees. A body lies on the square where the creature fell, and it stops nobody's
+         *     move or sight. A member next to it can strike it with
+         *     `TakeTacticalAction`, such as to put fire to a fallen troll. The model
+         *     is frozen.
+         */
+        TacticalBodyView: {
+            /**
+             * Id
+             * @description The fallen creature's id.
+             */
+            id: string;
+            /**
+             * Group Id
+             * @description The id of the creature's encounter group.
+             */
+            group_id: string;
+            /**
+             * Square
+             * @description The square the body lies on, `(x, y)` on the battlefield.
+             */
+            square: [
+                number,
+                number
+            ];
+        };
+        /**
+         * TacticalCombatantView
+         * @description One combatant on the battlefield of a tactical battle, as the party sees it: its square and facing.
+         *
+         *     `TacticalView.combatants` lists one for each member on the field and
+         *     each monster on the field that a member can see. The model is frozen.
+         */
+        TacticalCombatantView: {
+            /**
+             * Id
+             * @description The member's or monster's id.
+             */
+            id: string;
+            /**
+             * Group Id
+             * @description The id of the monster's encounter group, or `null` for a party member.
+             */
+            group_id?: string | null;
+            /**
+             * Square
+             * @description The combatant's square, `(x, y)` on the battlefield.
+             */
+            square: [
+                number,
+                number
+            ];
+            /**
+             * Facing
+             * @description The way the combatant faces, as a `Facing` value such as `"east"`.
+             */
+            facing: string;
+            /**
+             * Side
+             * @description The combatant's side: `party` for a member and `monsters` for a monster.
+             * @enum {string}
+             */
+            side: "party" | "monsters";
+            /**
+             * Able
+             * @description Whether the combatant is in the fight: `false` for one that's asleep, paralysed, or turned to stone.
+             */
+            able: boolean;
+            /**
+             * Turn Over
+             * @description Whether the combatant's turn in the round in progress is over. `false` for everyone between rounds.
+             * @default false
+             */
+            turn_over: boolean;
+        };
+        /**
+         * TacticalDeclaration
+         * @description What one party member declares before initiative in a round of a tactical battle.
+         *
+         *     The SRD's Combat page says "Players must inform the referee if they intend to cast a spell or move when in melee.
+         *     Other actions need not be declared." Send one of these in
+         *     `DeclareTacticalRound.declarations` for each member
+         *     who declares something, and none for a member who declares nothing. A member who declares nothing can still move
+         *     and act on their turn, except that a member next to an able enemy can't move at all without a declared `move`.
+         *
+         *     The model is frozen. Each field is optional, so a declaration states only what the member declares.
+         *
+         *     A spell is declared with `spell_id`, and a scroll read with `item_id`. A member who declares either can't move
+         *     this round, and their only action is the declared cast or read, with
+         *     `TakeTacticalAction`, or no action at all. The targets and the aim
+         *     come with the action, when the member casts, because the members and monsters move after the round is declared.
+         *     A declared spell is posted to the table with a
+         *     `SpellDeclaredEvent`, and an attack that hits the caster, or a saving
+         *     throw the caster fails, before the cast disrupts it, as the SRD's Combat page says: "If a spell caster loses
+         *     initiative and is successfully attacked or fails a saving throw before their turn, the spell being cast is
+         *     disrupted and fails."
+         */
+        TacticalDeclaration: {
+            /**
+             * Character Id
+             * @description The id of the party member who declares, a living member on the battlefield.
+             */
+            character_id: string;
+            /**
+             * Move
+             * @description How the member moves away from melee this round, or `null` for no such move.
+             *
+             *     The SRD's Combat page says "When in melee with a foe, only the following forms of movement are possible", and
+             *     names these two. The member has to stand next to an able enemy when the round is declared:
+             *
+             *     - `"fighting_withdrawal"`: "The combatant moves backwards at up to half their encounter movement rate." On the
+             *       grid the member's budget is half its encounter rate.
+             *     - `"retreat"`: "The combatant turns and flees from melee, moving up to their full encounter movement rate." The
+             *       member moves at its full rate.
+             *
+             *     Both are held to the enemies the member stood next to at their first move of the round, as
+             *     `MoveCombatant` says. A member who declares neither and stands next to an
+             *     able enemy can't move this round. A member who retreats can't attack this round, and every attack on them this
+             *     round gets the retreat's +2 and ignores their shield.
+             */
+            move?: ("fighting_withdrawal" | "retreat") | null;
+            /**
+             * Weapon Id
+             * @description The instance id of the weapon the member means to attack with this round, or `null` to declare none.
+             *
+             *     The weapon decides whether the member is slow. The SRD's Combat page says "Combatants attacking with two-handed
+             *     melee weapons (and some missile weapons—as indicated in the equipment description) always act last in the
+             *     round, as if they had lost initiative." A member who declares a slow weapon, such as a two-handed sword or a
+             *     crossbow, takes their whole turn after everyone who isn't slow. A member who declares no slow weapon can't
+             *     attack with one this round. The weapon has to be one the member wields.
+             *
+             *     A staff's charged strike is a blow with a slow weapon, so a member who means to strike with the staff of power,
+             *     striking, or wizardry declares the staff here, as its instance id, and wields it.
+             */
+            weapon_id?: string | null;
+            /**
+             * Spell Id
+             * @description The spell the member means to cast this round from memory, or to read from the scroll in `item_id`, or `null`.
+             *
+             *     The SRD's Combat page says "Players must inform the referee if they intend to cast a spell". A spell from memory
+             *     has to be one the member has memorized, in the form `reversed` names. A read with no `spell_id` reads the scroll's
+             *     first spell, as `BattleDeclaration` reads it.
+             */
+            spell_id?: string | null;
+            /**
+             * Reversed
+             * @description Whether the declared spell is its reversed form, as
+             *     `BattleDeclaration.reversed` picks it.
+             * @default false
+             */
+            reversed: boolean;
+            /**
+             * Item Id
+             * @description The instance id of the spell scroll the member means to read this round, or `null`.
+             *
+             *     Reading a scroll casts the spell on it, so it's declared as a spell is. The scroll has to be a magic scroll the
+             *     member carries.
+             */
+            item_id?: string | null;
+            /**
+             * Gaze Defense
+             * @description How the member guards against a petrifying gaze this round, or `null` for no guard, as
+             *     `BattleDeclaration.gaze_defense` has it.
+             *
+             *     A petrifying gaze, like a basilisk's or a medusa's, reaches each member on a square next to the gazer, in its
+             *     melee reach, at the start of the gazer's turn. The member saves versus paralysis or turns to stone, unless
+             *     they guard:
+             *
+             *     - `"avert_eyes"`: the gaze passes the member by, and the member has the `averted_eyes` condition until the round
+             *       ends. Every attack roll the member makes this round takes −4, and each attack a gazer makes on them gains +2.
+             *     - `"mirror"`: the gaze passes the member by, and every attack roll the member makes this round takes −1. The
+             *       member has to carry a `mirror` from the equipment catalog, or the round is refused with
+             *       `battle.declaration.no_mirror`.
+             *
+             *     A guard goes with any other declaration, and it makes no random roll.
+             */
+            gaze_defense?: ("avert_eyes" | "mirror") | null;
+        };
+        /**
+         * TacticalDeclarationOption
+         * @description What one member may declare for the next round.
+         *
+         *     You get these from
+         *     `TacticalDeclarationPreview.members`. Build a
+         *     `TacticalDeclaration` from its choices for
+         *     `DeclareTacticalRound`. A member who declares nothing needs no
+         *     declaration. The model is frozen.
+         */
+        TacticalDeclarationOption: {
+            /**
+             * Character Id
+             * @description The member.
+             */
+            character_id: string;
+            /**
+             * Moves
+             * @description The moves the member may declare in `TacticalDeclaration.move`:
+             *     `fighting_withdrawal` and `retreat` for a member who can move and stands next to an enemy the party sees, and
+             *     none otherwise.
+             * @default []
+             */
+            moves: string[];
+            /**
+             * Weapons
+             * @description The weapons the member may name in
+             *     `TacticalDeclaration.weapon_id`, the ones they wield.
+             * @default []
+             */
+            weapons: string[];
+            /**
+             * Slow Weapons
+             * @description The weapons in `weapons` that are slow, so declaring one puts the member's turn after everyone who isn't
+             *     slow, and lets them attack with it.
+             * @default []
+             */
+            slow_weapons: string[];
+            /**
+             * Spells
+             * @description The spells the member may declare to cast from memory, each in the forms they can cast it, in the order they
+             *     memorized them. A cleric's spell with a reverse is listed in both forms.
+             * @default []
+             */
+            spells: components["schemas"]["TacticalSpellChoice"][];
+            /**
+             * Scrolls
+             * @description The instance ids of the spell scrolls the member may declare to read, in
+             *     `TacticalDeclaration.item_id`, in the order they carry
+             *     them.
+             * @default []
+             */
+            scrolls: string[];
+            /**
+             * Gaze Defenses
+             * @description The guards against a petrifying gaze the member may declare in
+             *     `TacticalDeclaration.gaze_defense`: `avert_eyes`
+             *     always, and `mirror` when they carry a mirror. They're offered whether or not a gazer is on the field, as the
+             *     declaration accepts them, so the list never tells the players that a gazer is near.
+             * @default []
+             */
+            gaze_defenses: ("avert_eyes" | "mirror")[];
+        };
+        /**
+         * TacticalDeclarationPreview
+         * @description What each member may declare for the next round of a tactical battle.
+         *
+         *     You get one from `preview_tactical_declaration`. The model
+         *     is frozen.
+         */
+        TacticalDeclarationPreview: {
+            /** @description `tactical.round.already_open` while a round is in progress, when no declaration can be made, else `null`. */
+            rejection?: components["schemas"]["Rejection"] | null;
+            /**
+             * Members
+             * @description One entry for each living member on the field who can act, in marching order. Empty when `rejection` is
+             *     set.
+             * @default []
+             */
+            members: components["schemas"]["TacticalDeclarationOption"][];
+        };
+        /**
+         * TacticalDoorOption
+         * @description A door a member can open or close this turn.
+         *
+         *     You get these from `TacticalTurnPreview.doors`. Send it as a
+         *     `TacticalAction` with this `action` and `door_side`. The model is frozen.
+         */
+        TacticalDoorOption: {
+            /** @description The side of the member's square the door is on. */
+            door_side: components["schemas"]["Direction"];
+            /**
+             * Action
+             * @description Whether the member can open the door or close it.
+             * @enum {string}
+             */
+            action: "open_door" | "close_door";
+        };
+        /**
+         * TacticalDoorView
+         * @description One door on the part of a tactical battlefield the party has seen.
+         *
+         *     You get these from `TacticalView.doors`. A door lies along the side of
+         *     a 10-foot cell, so it touches two squares on each side of it. The view lists the seen ones, each with the side of
+         *     the square the door is on, which is the
+         *     `TacticalAction.door_side` a member standing there names. The
+         *     model is frozen.
+         */
+        TacticalDoorView: {
+            /**
+             * Squares
+             * @description The seen squares that touch the door, `(x, y)` on the battlefield, ordered by `y`, then `x`.
+             */
+            squares: [
+                number,
+                number
+            ][];
+            /**
+             * Sides
+             * @description For each square in `squares`, the side of it the door is on.
+             */
+            sides: components["schemas"]["Direction"][];
+            /**
+             * Open
+             * @description Whether the door stands open.
+             */
+            open: boolean;
+        };
+        /**
+         * TacticalEffectView
+         * @description A *web* or a pool of burning oil on the part of a tactical battlefield the party has seen.
+         *
+         *     You get these from `TacticalView.effects`. The model is frozen.
+         */
+        TacticalEffectView: {
+            /**
+             * Effect Id
+             * @description The effect's id, as the session's events name it.
+             */
+            effect_id: string;
+            /**
+             * Kind
+             * @description The effect's kind: `web` or `burning_oil_pool`.
+             */
+            kind: string;
+            /**
+             * Squares
+             * @description The seen squares the effect lies on, `(x, y)` on the battlefield, ordered by `y`, then `x`.
+             */
+            squares: [
+                number,
+                number
+            ][];
+        };
+        /**
+         * TacticalExitOption
+         * @description An exit a member can leave the battle by this turn.
+         *
+         *     You get these from `TacticalTurnPreview.exits`. To leave by
+         *     it, send `MoveCombatant` with `exit` and the path that
+         *     `TacticalTurnPreview.path` gives for `square` and `exit`. The
+         *     model is frozen.
+         */
+        TacticalExitOption: {
+            /**
+             * Exit
+             * @description The exit's key, from `edge_key`, for
+             *     `MoveCombatant.exit`.
+             */
+            exit: string;
+            /**
+             * Square
+             * @description The square beside the exit that the member crosses it from.
+             */
+            square: [
+                number,
+                number
+            ];
+            /**
+             * Cost
+             * @description The movement points the cheapest planned path to `square` costs, with the straight step across the exit.
+             */
+            cost: number;
+            /**
+             * Movement Left
+             * @description The points the member would have left after leaving. A member who leaves takes no further part in the
+             *     battle.
+             */
+            movement_left: number;
+        };
+        /**
+         * TacticalInitiativeRolledEvent
+         * @description The initiative roll of a round of a tactical battle.
+         *
+         *     `DeclareTacticalRound` emits this in place of the
+         *     `InitiativeRolledEvent` that a round of an abstract battle emits, with
+         *     the same code and fields, and the ids of the combatants the party couldn't see when it was rolled. In the players'
+         *     copy from `player_copy`, `entries`, `order`, and `fixed` leave those combatants
+         *     out and `unseen` is empty, so the roll never tells the players about a monster they can't see.
+         */
+        TacticalInitiativeRolledEvent: {
+            /**
+             * Code
+             * @description Fixed at `combat.initiative.rolled`.
+             * @default combat.initiative.rolled
+             */
+            code: string;
+            /**
+             * @description Player visibility: everyone at the table can see the order of play.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `tactical_initiative_rolled`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "tactical_initiative_rolled";
+            /**
+             * Mode
+             * @description How initiative was rolled: `"side"` when each side rolled once for all its members, `"individual"` when
+             *     each combatant rolled for itself.
+             * @enum {string}
+             */
+            mode: "side" | "individual";
+            /**
+             * Entries
+             * @description One `InitiativeRoll` for each side, or for each combatant under
+             *     individual initiative. They're in the order `roll_initiative` received them, not the order they act. Under
+             *     individual initiative, two entries can have the same total, and `order` says which acted first.
+             */
+            entries: components["schemas"]["InitiativeRoll"][];
+            /**
+             * Order
+             * @description Every combatant's key, usually its entity id, in the order they act this round, first to last.
+             */
+            order: string[];
+            /**
+             * Fixed
+             * @description One `FixedInitiative` for each combatant whose place needed no roll, in
+             *     the order `roll_initiative` received them. Such a combatant has no entry in `entries`, and its side's roll, if
+             *     the side rolled, doesn't move it. Empty when everyone rolled, and in an event recorded by osrlib 2.17.0 or
+             *     earlier.
+             * @default []
+             */
+            fixed: components["schemas"]["FixedInitiative"][];
+            /**
+             * Unseen
+             * @description The ids of the monsters in the roll that the party couldn't see, in the order of `order`. Empty in the
+             *     players' copy.
+             * @default []
+             */
+            unseen: string[];
+        };
+        /**
+         * TacticalMagicOption
+         * @description A magic action a member has the means for.
+         *
+         *     You get these from `TacticalTurnPreview.magic`. Send it as a
+         *     `TacticalAction` with this `action`, `spell_id`, `spell_mode`, `reversed`,
+         *     and `item_id`, and then:
+         *
+         *     - nothing more when `accepted_untargeted` is set;
+         *     - one creature from `targets`, in `targets`;
+         *     - an `aim` that meets the rule in `aim`, and a `toward` for a line.
+         *
+         *     Check `rejection` first: when it's set, the session refuses the action whatever it names or aims at, even where
+         *     `aim` describes its area. The model is frozen.
+         */
+        TacticalMagicOption: {
+            /**
+             * Action
+             * @description The action's kind.
+             * @enum {string}
+             */
+            action: "cast" | "use_item" | "turn_undead" | "give_item" | "wake";
+            /**
+             * Spell Id
+             * @description The declared spell, for a cast or a scroll read. `null` for the other actions.
+             */
+            spell_id?: string | null;
+            /**
+             * Spell Mode
+             * @description The spell's usage, one option for each usage of the form declared. `null` for an action with no spell, and
+             *     for the read of a scroll the party hasn't identified, whose spell the players don't know.
+             */
+            spell_mode?: string | null;
+            /**
+             * Reversed
+             * @description Whether the spell is its reversed form.
+             * @default false
+             */
+            reversed: boolean;
+            /**
+             * Item Id
+             * @description The item the action uses or hands over: a magic item's instance id, or a thrown flask's or a mundane item's
+             *     template id. `null` for a cast, a turning, and a wake.
+             */
+            item_id?: string | null;
+            /**
+             * Accepted Untargeted
+             * @description Whether the session accepts the action now with no targets and no aim, as a turning or a spell on the caster
+             *     alone.
+             * @default false
+             */
+            accepted_untargeted: boolean;
+            /**
+             * Targets
+             * @description The creatures the action can name, each one alone: the members on the field and the living monsters the party
+             *     sees, in that order, that the action's checks accept, with range, line of sight, and reach measured on the
+             *     grid. A dead member's body is listed only for *raise dead*, and a fallen monster's body on a square the party
+             *     sees, after the living monsters, for a thrown flask.
+             * @default []
+             */
+            targets: string[];
+            /**
+             * @description For an action that places an area, the rule its aim must meet. `null` for any other, and for an item the party
+             *     hasn't identified, whose area the players don't know. An unidentified item's option also names no `targets`.
+             */
+            aim?: components["schemas"]["TacticalAimRule"] | null;
+            /**
+             * @description Why the session refuses the action now, the rejection it gets with no targets and no aim, when it isn't
+             *     `accepted_untargeted`, names no target in `targets`, and isn't waiting only for its aim. It can be set together
+             *     with `aim`, for a device the member's class can't use. `null` otherwise.
+             */
+            rejection?: components["schemas"]["Rejection"] | null;
+        };
+        /**
+         * TacticalMoveOption
+         * @description A square a member can move to this turn.
+         *
+         *     You get these from `TacticalTurnPreview.moves`. To move the
+         *     member there, send `MoveCombatant` with the path that
+         *     `TacticalTurnPreview.path` gives for `square`. The model is
+         *     frozen.
+         */
+        TacticalMoveOption: {
+            /**
+             * Square
+             * @description The square, `(x, y)` on the battlefield.
+             */
+            square: [
+                number,
+                number
+            ];
+            /**
+             * Via
+             * @description The square before this one on the planned path: the member's own square for a first step, or another move's
+             *     `square`. Follow `via` back through the other moves to the member's square for the whole path, which is the path
+             *     to send in `MoveCombatant.path`.
+             */
+            via: [
+                number,
+                number
+            ];
+            /**
+             * Cost
+             * @description The movement points the planned path to the square costs: 2 for a straight step and 3 for a diagonal one.
+             */
+            cost: number;
+            /**
+             * Movement Left
+             * @description The points the member would have left after the move.
+             */
+            movement_left: number;
+            /**
+             * Ends Move
+             * @description Whether a move that reaches the square is forced to end there, so no planned path goes on past it: a square
+             *     next to an able enemy the party sees, as the SRD's melee movement rule ends the move, or one in a *web* the party
+             *     sees, which catches whoever walks into it. Every square in `moves` is one the member may stop on either way. A
+             *     further move from such a square is a move in melee, which only a member who declared a fighting withdrawal or a
+             *     retreat can make, so one of them may still be offered moves from it.
+             */
+            ends_move: boolean;
+            /**
+             * Hazards
+             * @description The kinds of the effects the party sees in the cells the planned path enters, in the order the walker meets
+             *     them: a `web` entangles the walker, and a `burning_oil_pool` burns them for 1d8. The plan takes a path that meets
+             *     none wherever one is within the member's movement, whatever it costs. Empty for a path that meets none.
+             * @default []
+             */
+            hazards: ("web" | "burning_oil_pool")[];
+        };
+        /**
+         * TacticalNpcCastView
+         * @description A spell an NPC adventurer the party sees declared for the open round of a tactical battle.
+         *
+         *     `TacticalView.npc_casting` lists one for each NPC adventurer whose
+         *     `SpellDeclaredEvent` the players got, so a front end that loads a save
+         *     in the middle of a round shows the same casters the events showed. The model is frozen.
+         */
+        TacticalNpcCastView: {
+            /**
+             * Id
+             * @description The NPC adventurer's id.
+             */
+            id: string;
+            /**
+             * Group Id
+             * @description The id of the NPC's encounter group.
+             */
+            group_id: string;
+            /**
+             * Spell Id
+             * @description The spell the NPC declared, as its catalog id, as the `SpellDeclaredEvent` gave it.
+             */
+            spell_id: string;
+        };
+        /**
+         * TacticalRound
+         * @description One round of a tactical battle in progress: the order, whose turns are over, and what each member has spent.
+         *
+         *     A round spans many commands. `DeclareTacticalRound` opens it,
+         *     `MoveCombatant`,
+         *     `TakeTacticalAction`, and
+         *     `EndTacticalTurn` play it, and the round ends when every turn in
+         *     `order` is over. A save can fall between any two of those commands, so this model holds everything the round
+         *     carries from one command to the next, and the session saves it with the battle. Read it to show the round. To
+         *     change it, execute commands.
+         *
+         *     Who may act now follows from `order` and `finished`. The first combatant in `order` whose turn isn't over leads.
+         *     Under individual initiative, only that combatant may act. Under side initiative, every combatant of the same side
+         *     that follows it in `order`, before the first of the other side, may act, and the ruleset's
+         *     `tactical_side_turns` decides how they share the turn.
+         *     The player view lists them in `TacticalView.acting`.
+         */
+        TacticalRound: {
+            /**
+             * Order
+             * @description The ids of the party members and monsters in the round, in the order they act, from the initiative roll.
+             *
+             *     Under side initiative it's the winning side's combatants, then the other side's, with a combatant whose stat
+             *     block fixes its place first or last. A member who delays moves to the end of it.
+             */
+            order: string[];
+            /**
+             * Finished
+             * @description The ids of the combatants whose turn in this round is over, in the order their turns ended. A combatant who
+             *     can't act, such as one asleep, dead, or off the field, counts as finished as soon as its place comes up.
+             * @default []
+             */
+            finished: string[];
+            /**
+             * Started
+             * @description The ids of the combatants whose turn has started, in the order they started.
+             *
+             *     Under side initiative with `"phases"`, every member of the party's run starts together when the run comes up.
+             *     Under `"combatants"`, a member's turn starts with their first command. Under individual initiative, and for
+             *     every monster, a turn starts when the combatant's place in `order` comes up.
+             * @default []
+             */
+            started: string[];
+            /**
+             * Acting
+             * @description Under side initiative with `"combatants"`, the member whose turn has started and not ended, or `null`. Until
+             *     that turn ends, no other member may act.
+             */
+            acting?: string | null;
+            /**
+             * Delayed
+             * @description The ids of the members who delayed this round with `EndTacticalTurn(delay=True)`, which only individual
+             *     initiative allows. A member delays once a round.
+             * @default []
+             */
+            delayed: string[];
+            /**
+             * Movement Spent
+             * @description The movement points each combatant has spent this round, keyed by id. A combatant with no entry has spent
+             *     none. The budget is `movement_points` of the combatant's encounter rate,
+             *     halved for a fighting withdrawal.
+             * @default {}
+             */
+            movement_spent: {
+                [key: string]: number;
+            };
+            /**
+             * Declarations
+             * @description What each member declared for the round, keyed by member id, as the
+             *     `DeclareTacticalRound` that opened it gave it. A member with no
+             *     entry declared nothing.
+             * @default {}
+             */
+            declarations: {
+                [key: string]: components["schemas"]["TacticalDeclaration"];
+            };
+            /**
+             * Disengaging
+             * @description Each member who declared a fighting withdrawal or a retreat and has moved this round, keyed by member id: the
+             *     square they stood on at their first move, and the enemies they stood next to there. The rest of the member's
+             *     moves this round are held to those enemies (see
+             *     `MoveCombatant`).
+             * @default {}
+             */
+            disengaging: {
+                [key: string]: components["schemas"]["Disengagement"];
+            };
+            /**
+             * Monsters Held
+             * @description Whether the monsters take no turn this round, because the party surprised them.
+             * @default false
+             */
+            monsters_held: boolean;
+            /**
+             * Phase
+             * @description Under side initiative with the ruleset's `tactical_side_turns`
+             *     of `"phases"`, the phase the party's turn has reached, or `null` under any other ordering.
+             *
+             *     Each run of the party's turns in the order starts at `"movement"`, and the phases follow the SRD's order of a
+             *     side's turn: movement, missiles, spells, and melee. An action moves the phase to the one it belongs to, and the
+             *     phase never moves back within the run, so an action of a phase already passed is refused. A move or a hide belongs
+             *     to `"movement"`; a missile attack or a thrown flask to `"missiles"`; a cast, a scroll read, a turning, any other
+             *     use of an item, a hand-over, and a wake to `"spells"`; and a melee attack or a staff's charged strike to
+             *     `"melee"`.
+             */
+            phase?: ("movement" | "missiles" | "spells" | "melee") | null;
+            /**
+             * Disrupted
+             * @description The ids of the members and NPC adventurers whose declared spell an attack's hit or a failed saving throw
+             *     disrupted this round, before they cast it. Each lost the spell when it happened, and casts nothing this round.
+             * @default []
+             */
+            disrupted: string[];
+            /**
+             * Fired
+             * @description The ids of the members who fired a weapon that needs reloading this round. When the round ends, they become
+             *     `BattleState.fired_last_round`.
+             * @default []
+             */
+            fired: string[];
+            /**
+             * Groups Attacked
+             * @description The ids of the encounter groups a monster of which has attacked this round, each counted once in
+             *     `BattleState.attack_rounds`.
+             * @default []
+             */
+            groups_attacked: string[];
+            /**
+             * Fire Damaged
+             * @description The ids of the encounter groups that fire or acid damaged this round, which a group's morale reads for a
+             *     fear of fire.
+             * @default []
+             */
+            fire_damaged: string[];
+            /**
+             * Averting
+             * @description The ids of the members whose declared
+             *     `gaze_defense` of `"avert_eyes"` gave them the
+             *     `averted_eyes` condition this round. The condition goes when the round ends.
+             * @default []
+             */
+            averting: string[];
+            /**
+             * Npc Casts
+             * @description The spell each NPC adventurer declared this round, keyed by the NPC's id. An NPC whose cast was disrupted keeps
+             *     its entry, and its id joins `disrupted`.
+             * @default {}
+             */
+            npc_casts: {
+                [key: string]: components["schemas"]["NpcCast"];
+            };
+            /**
+             * Npc Casts Seen
+             * @description The ids of the NPC adventurers in `npc_casts` whose declaration the players were told of, because a member saw
+             *     the NPC as the round opened, in the order they declared. The players' copy of the
+             *     `SpellDeclaredEvent` went out for these alone, and
+             *     `TacticalView.npc_casting` shows no other.
+             * @default []
+             */
+            npc_casts_seen: string[];
+            /**
+             * Free
+             * @description Whether this is the monsters' free round after they surprised the party, in which the party takes no turn.
+             * @default false
+             */
+            free: boolean;
+        };
+        /**
+         * TacticalRoundEvent
+         * @description A round of a tactical battle opened or ended.
+         *
+         *     A tactical battle is a battle the session fights on a grid of 5-foot squares, when the ruleset's
+         *     `combat_mode` is `"tactical"`. Emitted with
+         *     `tactical.round.opened` first by every `DeclareTacticalRound`,
+         *     with the round's number and the moves the party declared, before the initiative roll. Emitted with
+         *     `tactical.round.ended` by the command in which the round's last turn ends, after the clock's round. In a
+         *     transcript, group the round's events between the two.
+         */
+        TacticalRoundEvent: {
+            /**
+             * Code
+             * @description The message code: `tactical.round.opened` when the round opens, or `tactical.round.ended` when it ends.
+             * @default tactical.round.opened
+             */
+            code: string;
+            /**
+             * @description Player visibility: everyone knows which round it is.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `tactical_round`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "tactical_round";
+            /**
+             * Round
+             * @description Which round of the battle opened or ended, counting from one. A free round after a surprise counts.
+             */
+            round: number;
+            /**
+             * Moves
+             * @description The melee movement each member declared for the round, keyed by member id: `fighting_withdrawal` or
+             *     `retreat`. Empty when the round ends, and when nobody declared one.
+             * @default {}
+             */
+            moves: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * TacticalSpellChoice
+         * @description A spell a member may declare.
+         *
+         *     You get these from
+         *     `TacticalDeclarationOption.spells`. Send it as
+         *     `TacticalDeclaration.spell_id` and
+         *     `TacticalDeclaration.reversed`. The model is frozen.
+         */
+        TacticalSpellChoice: {
+            /**
+             * Spell Id
+             * @description The spell's id.
+             */
+            spell_id: string;
+            /**
+             * Reversed
+             * @description Whether it's the spell's reversed form.
+             * @default false
+             */
+            reversed: boolean;
+        };
+        /**
+         * TacticalTurnEvent
+         * @description A combatant's turn in a tactical battle started, ended, or was put off to the end of the round.
+         *
+         *     Emitted by every tactical command that moves the round along:
+         *
+         *     - `tactical.turn.started` when a combatant may act. Under side initiative with the ruleset's
+         *       `tactical_side_turns` of `"phases"`, every member of the
+         *       party's run starts together. Under `"combatants"`, a member's turn starts with their first command. Under
+         *       individual initiative, and for each monster, a turn starts when the combatant's place in the order comes up.
+         *     - `tactical.turn.ended` when the turn is over, by
+         *       `EndTacticalTurn`, by leaving the field, or, for a monster, once its
+         *       turn has run.
+         *     - `tactical.turn.delayed` when `EndTacticalTurn` with `delay` moves a
+         *       member to the end of the round's order, under individual initiative.
+         *
+         *     A combatant who can't act when its place comes up, such as one asleep, has no turn and no event. An event about a
+         *     monster the party can't see has referee visibility.
+         */
+        TacticalTurnEvent: {
+            /**
+             * Code
+             * @description The message code, for a turn that starts, ends, or is delayed.
+             * @default tactical.turn.started
+             */
+            code: string;
+            /**
+             * @description Player visibility for a member, and for a monster the party can see. Referee visibility for a monster the
+             *     party can't see.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `tactical_turn`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "tactical_turn";
+            /**
+             * Combatant Id
+             * @description The id of the party member or monster whose turn it is.
+             */
+            combatant_id: string;
+            /**
+             * Group Id
+             * @description The id of the monster's encounter group, or `null` for a party member.
+             */
+            group_id?: string | null;
+            /**
+             * Label
+             * @description What to call the monster, such as `"goblin"`, as
+             *     `EncounterGroupView.label` shows its group. Empty for a party
+             *     member.
+             * @default
+             */
+            label: string;
+        };
+        /**
+         * TacticalTurnPreview
+         * @description What a member may do now in a tactical battle.
+         *
+         *     You get one from `preview_tactical_turn`. Every option in it is a
+         *     command the session accepts now, and the lists are complete for what the players can know: an attack at a monster
+         *     the party doesn't see, a move across a square it hasn't seen, and a door the field doesn't show aren't in it. The
+         *     model is frozen.
+         */
+        TacticalTurnPreview: {
+            /**
+             * Character Id
+             * @description The member the preview is for.
+             */
+            character_id: string;
+            /**
+             * @description Why the member can't act now, the rejection any tactical command for them would get, such as
+             *     `tactical.turn.not_yours` or `tactical.round.not_open`. `null` when they may act, and then the lists below say
+             *     what they may do. When it's set, the lists are empty.
+             */
+            rejection?: components["schemas"]["Rejection"] | null;
+            /**
+             * @description Why the member can't move now, such as `tactical.move.in_melee` for a member next to an enemy who declared no
+             *     withdrawal, or `null` when they can.
+             */
+            move_rejection?: components["schemas"]["Rejection"] | null;
+            /**
+             * Moves
+             * @description The squares the member can move to, by cost, then `y`, then `x`. For a member who declared a fighting
+             *     withdrawal or a retreat, only the squares that move allows. Each one's `via` gives its planned path.
+             * @default []
+             */
+            moves: components["schemas"]["TacticalMoveOption"][];
+            /**
+             * Pass Through
+             * @description The squares a planned path passes through that no move ends on, each as a `(square, via)` pair with the square
+             *     before it, ordered by the square's `y`, then `x`. They're the squares of fellow members, whom a member walks
+             *     through but can't stop on, and for a fighting withdrawal or a retreat, the squares next to an enemy that the move
+             *     can't end on. A `via` that names one of them continues here.
+             * @default []
+             */
+            pass_through: [
+                [
+                    number,
+                    number
+                ],
+                [
+                    number,
+                    number
+                ]
+            ][];
+            /**
+             * Exits
+             * @description The exits the member can leave by, each from each square beside it the member can reach, in the order of the
+             *     exits' keys by `y`, then `x`.
+             * @default []
+             */
+            exits: components["schemas"]["TacticalExitOption"][];
+            /**
+             * Attacks
+             * @description The attacks the member can make, for each monster the party sees, in the encounter's order, and each weapon
+             *     the member wields.
+             * @default []
+             */
+            attacks: components["schemas"]["TacticalAttackOption"][];
+            /**
+             * Body Attacks
+             * @description The blows and shots the member can make at the bodies of fallen creatures on squares the party sees, for each
+             *     body in the order of the battle's positions and each weapon the member wields. A weapon that fires ammunition is
+             *     listed once for each stack it can fire, by the stack's `ammunition_id`.
+             * @default []
+             */
+            body_attacks: components["schemas"]["TacticalBodyAttackOption"][];
+            /**
+             * Can Hide
+             * @description Whether the member can hide in shadows now.
+             * @default false
+             */
+            can_hide: boolean;
+            /**
+             * Doors
+             * @description The doors the member can open or close from their square, north, east, south, then west.
+             * @default []
+             */
+            doors: components["schemas"]["TacticalDoorOption"][];
+            /**
+             * Disrupted
+             * @description Whether a hit or a failed saving throw disrupted the member's declared spell this round, so it's gone and they
+             *     can't cast it. It's set even when `rejection` is.
+             * @default false
+             */
+            disrupted: boolean;
+            /**
+             * Magic
+             * @description The magic actions open to the member: the declared cast, each magic item, scroll, and thrown flask they
+             *     carry, the turning, each item they can hand over, and the wake. Each is listed with whether the member can take
+             *     it now. Casts come first, then items in the order the member carries them, then turning, giving, and waking.
+             * @default []
+             */
+            magic: components["schemas"]["TacticalMagicOption"][];
+        };
+        /**
+         * TacticalView
+         * @description A tactical battle as the party sees it: the map it has seen, who stands where, and whose turn it is.
+         *
+         *     You get one from `EncounterView.tactical` while the session is in
+         *     `tactical` mode. Draw the squares in `seen`, put each combatant on its square, and offer the members in `acting`
+         *     the tactical commands. A monster no member can see isn't listed, as an abstract battle's view withholds a group no
+         *     member can see. The view holds no list of legal choices. For those, call
+         *     `preview_tactical_declaration` between rounds and
+         *     `preview_tactical_turn` for a member in `acting`.
+         *
+         *     On a battlefield the session built from the dungeon map, the view shows only the squares of cells in the party's
+         *     map memory, the cells it has walked into or its light has shown it, so the battle never gives away the map beyond
+         *     them. The walls, blocked squares, and exits it lists are the ones that touch a seen square, and it gives no width,
+         *     height, or origin, so size a drawing from the squares in `seen`. Its squares are numbered on the dungeon level, two
+         *     to a 10-foot cell: cell `(x, y)` holds the squares from `(2 * x, 2 * y)` to `(2 * x + 1, 2 * y + 1)`, so you can
+         *     draw the battle over your dungeon map without an offset, and no square's numbers depend on ground the party hasn't
+         *     seen. A battlefield a referee supplied with `SetBattlefield` has no cells,
+         *     so the view shows all of it, with its width, height, and origin, and `seen` is `null`. Its squares are numbered as
+         *     the referee numbered them, from its `origin`. The model is frozen.
+         */
+        TacticalView: {
+            /**
+             * Width
+             * @description The width in 5-foot squares of a battlefield a referee supplied, or `null` for one built from the map.
+             *     Columns run east from the origin's `x`.
+             */
+            width?: number | null;
+            /**
+             * Height
+             * @description The height in 5-foot squares of a battlefield a referee supplied, or `null` for one built from the map. Rows
+             *     run south from the origin's `y`.
+             */
+            height?: number | null;
+            /**
+             * Origin
+             * @description The northwest square of a battlefield a referee supplied, its
+             *     `Battlefield.origin`, or `null` for one built from the map.
+             */
+            origin?: [
+                number,
+                number
+            ] | null;
+            /**
+             * Seen
+             * @description The squares the party has seen, ordered by `y`, then `x`, or `null` when it can see the whole battlefield.
+             */
+            seen?: [
+                number,
+                number
+            ][] | null;
+            /**
+             * Blocked
+             * @description The seen squares nobody can enter.
+             * @default []
+             */
+            blocked: [
+                number,
+                number
+            ][];
+            /**
+             * Walls
+             * @description The walls beside a seen square, as keys from `edge_key`.
+             * @default []
+             */
+            walls: string[];
+            /**
+             * Exits
+             * @description The exits beside a seen square, as keys from `edge_key`. A member who stands
+             *     beside one can leave the battle across it with `MoveCombatant`.
+             * @default []
+             */
+            exits: string[];
+            /**
+             * Combatants
+             * @description Each member on the field in marching order, then each monster on the field a member can see, in the
+             *     encounter's order. A slain monster isn't listed.
+             * @default []
+             */
+            combatants: components["schemas"]["TacticalCombatantView"][];
+            /**
+             * Waiting
+             * @description The members waiting off the field to enter, in the order they enter.
+             * @default []
+             */
+            waiting: string[];
+            /**
+             * Left
+             * @description The members who left the battle by an exit, in the order they left.
+             * @default []
+             */
+            left: string[];
+            /**
+             * Round Open
+             * @description Whether a round is in progress. Between rounds, send
+             *     `DeclareTacticalRound`.
+             * @default false
+             */
+            round_open: boolean;
+            /**
+             * Acting
+             * @description The members who may act now, in the round's order. Empty between rounds and while the monsters act.
+             * @default []
+             */
+            acting: string[];
+            /**
+             * Movement Left
+             * @description The movement points each member on the field has left this round, keyed by member id, or their whole
+             *     budget between rounds. A straight step costs 2 and a diagonal step 3.
+             * @default {}
+             */
+            movement_left: {
+                [key: string]: number;
+            };
+            /**
+             * Phase
+             * @description Under side initiative with the ruleset's
+             *     `tactical_side_turns` of `"phases"`, the phase the party's turn
+             *     has reached: `"movement"`, `"missiles"`, `"spells"`, or `"melee"`. An action is allowed only while the phase hasn't
+             *     passed the action's own, as `TacticalRound.phase` lists them, so a
+             *     move, a hide, or a door action is allowed only in `"movement"`, and a missile attack only before `"spells"`.
+             *     `null` under any other ordering and between rounds.
+             */
+            phase?: string | null;
+            /**
+             * Casting
+             * @description The members who declared a spell or a scroll read this round in
+             *     `TacticalDeclaration` and haven't had their turn, in the round's
+             *     order, leaving out those whose spell was disrupted. Each still has the cast or the read to take with
+             *     `TakeTacticalAction`, and the session refuses their moves and any
+             *     other action. Empty between rounds.
+             * @default []
+             */
+            casting: string[];
+            /**
+             * Npc Casting
+             * @description The NPC adventurers who declared a spell this round that the players were told of, and haven't had their turn,
+             *     in the order they declared, leaving out those whose spell was disrupted. An NPC is listed only while the party
+             *     sees it: one that moves out of sight leaves the list, as it leaves `combatants`, and comes back if the party sees
+             *     it again before its turn. An NPC the party didn't see as the round opened is never listed, because its
+             *     declaration went to the referee alone. Members who are casting are in `casting`. Empty between rounds.
+             * @default []
+             */
+            npc_casting: components["schemas"]["TacticalNpcCastView"][];
+            /**
+             * Disrupted
+             * @description The members and NPC adventurers whose declared spell a hit or a failed saving throw disrupted this round, in
+             *     the order it happened, leaving out an NPC the party can't see. The spell is gone from memory. The session refuses
+             *     a member's cast and moves, and an NPC does nothing on its turn. Empty between rounds.
+             * @default []
+             */
+            disrupted: string[];
+            /**
+             * Declarations
+             * @description What each member declared for the open round, keyed by member id, as the
+             *     `DeclareTacticalRound` that opened it gave it: a spell or a scroll,
+             *     a fighting withdrawal or a retreat, a slow weapon, and a guard against a gaze. A member with no entry declared
+             *     nothing. Empty between rounds.
+             * @default {}
+             */
+            declarations: {
+                [key: string]: components["schemas"]["TacticalDeclaration"];
+            };
+            /**
+             * Delayed
+             * @description The members who delayed this round with `EndTacticalTurn(delay=True)`, in the order they delayed. A member
+             *     delays once a round, so a member listed here can't delay again. Empty between rounds.
+             * @default []
+             */
+            delayed: string[];
+            /**
+             * Round
+             * @description The number of the round in progress, or of the last round between rounds. Rounds count from 1, and a free
+             *     round for a side that surprised the other counts as round 1. It's 0 before the first round.
+             * @default 0
+             */
+            round: number;
+            /**
+             * Order
+             * @description Under individual initiative, the round's order as the party knows it: the members and the monsters it sees,
+             *     in the order their initiative rolls set. A monster the party can't see isn't listed, so the order doesn't give
+             *     away how many creatures it can't see, or where their turns come. Empty under side initiative and between
+             *     rounds.
+             * @default []
+             */
+            order: string[];
+            /**
+             * Side Acting
+             * @description Under side initiative, the side whose turn it is in the round in progress. `null` under individual initiative,
+             *     where `order` and each combatant's `turn_over` say whose turn it is, and between rounds.
+             */
+            side_acting?: ("party" | "monsters") | null;
+            /**
+             * Doors
+             * @description The doors that touch a seen square, in the order of their first squares by `y`, then `x`. A secret door the
+             *     party hasn't found isn't listed: it's a wall in `walls`. A battlefield a referee supplied has no doors.
+             * @default []
+             */
+            doors: components["schemas"]["TacticalDoorView"][];
+            /**
+             * Effects
+             * @description The *web* spells and pools of burning oil that lie on a seen square, in the order the session made them. An
+             *     effect bound to a place that can't be seen, such as a stationary *silence*, isn't listed. A battlefield a referee
+             *     supplied has none, since its squares belong to no dungeon cell.
+             * @default []
+             */
+            effects: components["schemas"]["TacticalEffectView"][];
+            /**
+             * Bodies
+             * @description The bodies of the fallen monsters and NPC adventurers on squares a member sees, in the order of the
+             *     battle's positions.
+             * @default []
+             */
+            bodies: components["schemas"]["TacticalBodyView"][];
+        };
+        /**
          * TakeItems
          * @description Take items and coins from a party member who can't act: one who is dead, paralysed, or asleep.
          *
@@ -31835,6 +34942,135 @@ export interface components {
              *     }
              */
             coins: components["schemas"]["Coins"];
+        };
+        /**
+         * TakeTacticalAction
+         * @description Take a party member's action in a tactical battle, such as an attack, a spell, or an item's use.
+         *
+         *     A member's turn is a move with `MoveCombatant`, then one action. The session
+         *     judges the action with the abstract battle's checks for a
+         *     `BattleDeclaration`, measured on the grid, and then resolves it at
+         *     once with the abstract battle's resolvers. The action ends the member's turn.
+         *
+         *     - A melee attack reaches the eight squares next to the member, across no wall and no cut corner. It comes from
+         *       behind when the member stands in the target's rear arc (see `in_rear_arc`),
+         *       which negates the target's shield. The attacker turns to face the target, and the target turns to face the
+         *       attacker, unless the attack came from its rear arc or it has turned to face another attacker since its last
+         *       turn.
+         *     - A missile attack needs the target farther than 5', within the weapon's long range, and in the member's line of
+         *       sight. Range bands, ammunition, and reloading work as in an abstract battle. A thrown flask of oil or holy
+         *       water is a missile attack too.
+         *     - A back-stab doubles the damage and adds +4 to hit, as the thief's class page says.
+         *     - A hide rolls hide in shadows, as a `hide` declaration does in an abstract battle.
+         *     - A cast or a scroll read casts the spell the member declared for the round in their
+         *       `TacticalDeclaration`. A spell that names its targets needs each
+         *       one in range by the distance between squares and in the caster's line of sight, and a touch needs the target
+         *       next to the caster. An area covers the squares its shape covers from its aim (see
+         *       `area_squares`), and catches the creatures on them that its page's scope
+         *       names, friends included only under the ruleset's
+         *       `aoe_friendly_fire`. *Sleep* takes the aimed creature's group,
+         *       weakest first, of those in range and in sight. *Confusion* and *haste* fill their count with the creatures
+         *       nearest the centre of their sphere.
+         *     - A turning reaches the living monsters on the field that the member sees.
+         *     - A potion given to another member, a hand-over, a wake, and a touch on another member need the two members on
+         *       squares next to each other.
+         *     - A staff's charged strike is a melee blow with a slow weapon at a creature next to the member.
+         *     - A door action opens or closes a door on the side of the member's square that `door_side` names, on a battlefield
+         *       the session built from the dungeon map. It takes the checks of `OpenDoor` or
+         *       `CloseDoor` in their order, and changes the door as they do. In a battle
+         *       the member at the door turns its key and passes its *wizard lock*, so a locked door opens only for a member
+         *       who carries its key. A stuck door stays shut, because nobody forces a door in a battle. Only a spike keeps a
+         *       door from closing: a combatant in the doorway doesn't, because combatants stand on squares and a door is an
+         *       edge between them. Opening a door rolls its open-trigger room traps that hit one creature, on the member who
+         *       opened it; a trap that would hit the whole party or move it stays armed. The battlefield changes with the
+         *       door: an opened door between two cells of the field is
+         *       open floor, an opened door on the field's edge is an exit that combatants can leave by, and a closed door is a
+         *       wall (see `DerivedField.open_door`). A door action draws
+         *       only for a trap, on the exploration stream as the trap procedure does.
+         *
+         *     Under side initiative with the ruleset's `tactical_side_turns`
+         *     of `"phases"`, the party's turn moves forward through the SRD's movement, missiles, spells, and melee. An action
+         *     moves it to the phase it belongs to, as `TacticalRound.phase` lists
+         *     them, and an action of a phase already passed is refused. A door action belongs to the movement phase and doesn't
+         *     move the turn on, so the members who act after it can walk through the door.
+         *     `TacticalView.phase` shows the phase.
+         *
+         *     Modes:
+         *
+         *     `tactical`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.wrong_mode` - no tactical battle is underway.
+         *     - `tactical.round.not_open` - no round is open.
+         *     - The actor and turn codes that `MoveCombatant` lists.
+         *     - `tactical.action.casting` - the member declared a spell or a scroll read, and the action is another one.
+         *     - `tactical.cast.undeclared` - a cast or a scroll read that the member didn't declare, or in another form.
+         *     - `tactical.cast.disrupted` - a cast whose declared spell a hit or a failed saving throw has disrupted.
+         *     - `tactical.phase.passed` - under `"phases"`, the party's turn has moved past the phase the action belongs to.
+         *     - `tactical.action.retreating` - the member declared a retreat this round, so they can't attack or open or
+         *       close a door.
+         *     - `battle.declaration.member_afraid` - a door action by a member who is afraid, who can only retreat.
+         *     - `tactical.door.supplied_field` - a door action on a battlefield a referee supplied, which has no doors.
+         *     - `tactical.door.no_side` - a door action names no `door_side`.
+         *     - `exploration.door.no_door` - no door the party knows of is on that side of the member's square, which is
+         *       the answer for a wall and for a secret door the party hasn't found.
+         *     - The codes `OpenDoor` or `CloseDoor`
+         *       gets for the door, in their order: `exploration.door.already_open`, `exploration.door.held`,
+         *       `exploration.door.stuck`, `exploration.door.gate_refused`, and `exploration.door.locked` for an
+         *       `open_door`, which also gets `exploration.door.locked` when the door's key or the member who passes its
+         *       *wizard lock* is another member, and `exploration.door.already_closed` and `exploration.door.wedged` for
+         *       a `close_door`.
+         *     - `tactical.action.no_target` - an `attack`, a thrown flask, a staff's strike, or a *sleep* names no target.
+         *     - `tactical.action.too_many_targets` - one of those names more than one target.
+         *     - `tactical.target.unknown` - a target names no living monster on the field that the party can see, no member
+         *       on the field, and, for an `attack` or a thrown flask, no fallen monster's body on a square the party sees.
+         *       Any action gets it for a member with no square, and a spell or a scroll gets it for a dead member, except
+         *       *raise dead*, which takes a body on the field.
+         *     - `tactical.action.not_adjacent` - a melee attack or a staff's strike names a target that isn't next to the
+         *       member.
+         *     - `tactical.action.missile_adjacent` - a missile attack or a thrown flask names a target next to the member.
+         *     - `tactical.action.out_of_sight` - a missile attack, a thrown flask, or a spell names a target the member has
+         *       no line of sight to.
+         *     - `tactical.action.slow_weapon_undeclared` - the weapon is slow, or the staff strikes, and the member didn't
+         *       declare it in `TacticalDeclaration.weapon_id`.
+         *     - `tactical.aim.missing`, `tactical.aim.off_field`, `tactical.aim.blocked`, `tactical.aim.out_of_sight`,
+         *       `tactical.aim.no_direction`, and `tactical.aim.out_of_range` - an area's aim is missing, off the field, on a
+         *       blocked square, out of the member's sight, gives a cone or a line no direction, or puts a device's area
+         *       beyond its range.
+         *     - Every code a `BattleDeclaration` of the same action can get,
+         *       such as `battle.declaration.weapon_not_wielded`, `battle.declaration.back_stab_target_aware`,
+         *       `combat.attack.out_of_range`, `battle.declaration.hide_in_front_rank`, which on the grid means the
+         *       member stands next to an able enemy the party can see, `magic.cast.out_of_range`,
+         *       `magic.cast.silenced_area`, `battle.declaration.member_out_of_reach`, and `items.device.inert`.
+         *
+         *     **Events:**
+         *
+         *     A `CombatantFacedEvent` for each combatant an attack, a throw, or
+         *     a strike turns, then the action's events, as an abstract battle has them: each
+         *     `AttackRolledEvent`, the damage, and any death; a cast's
+         *     `SpellCastEvent`, saves, and effects; an item's use; or a turning. A hide
+         *     gives a `HideAttemptedEvent`. A door action gives the events an
+         *     `OpenDoor` or a `CloseDoor` gives, and the
+         *     events of a trap that springs on the member. A declared caster that the action's area hits or fails a save
+         *     loses the spell, with a
+         *     `SpellDisruptedEvent`. Then the
+         *     `TacticalTurnEvent` that ends the turn, and the turns that follow,
+         *     the monsters' included, up to the next member's turn, the round's end, or the battle's end.
+         */
+        TakeTacticalAction: {
+            /**
+             * @description Always `"take_tactical_action"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "take_tactical_action";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /** @description The member's action. */
+            action: components["schemas"]["TacticalAction"];
         };
         /**
          * TakeTreasure
@@ -35258,6 +38494,8 @@ export type BattleRoundPreview = components['schemas']['BattleRoundPreview'];
 export type BattleRoundPreviewRequest = components['schemas']['BattleRoundPreviewRequest'];
 export type BattleStartedEvent = components['schemas']['BattleStartedEvent'];
 export type BattleState = components['schemas']['BattleState'];
+export type Battlefield = components['schemas']['Battlefield'];
+export type BattlefieldSetEvent = components['schemas']['BattlefieldSetEvent'];
 export type CarryingTreasureSetEvent = components['schemas']['CarryingTreasureSetEvent'];
 export type CastSpell = components['schemas']['CastSpell'];
 export type Character = components['schemas']['Character'];
@@ -35280,11 +38518,18 @@ export type Coins = components['schemas']['Coins'];
 export type CoinsExchangedEvent = components['schemas']['CoinsExchangedEvent'];
 export type CombatFacet = components['schemas']['CombatFacet'];
 export type CombatTables = components['schemas']['CombatTables'];
+export type CombatantBlockedEvent = components['schemas']['CombatantBlockedEvent'];
+export type CombatantFacedEvent = components['schemas']['CombatantFacedEvent'];
+export type CombatantLeftEvent = components['schemas']['CombatantLeftEvent'];
+export type CombatantMovedEvent = components['schemas']['CombatantMovedEvent'];
+export type CombatantPlacedEvent = components['schemas']['CombatantPlacedEvent'];
+export type CombatantSquare = components['schemas']['CombatantSquare'];
 export type Command = components['schemas']['Command'];
 export type CommandChoice = components['schemas']['CommandChoice'];
 export type CommandDetail = components['schemas']['CommandDetail'];
 export type CommandKind = components['schemas']['CommandKind'];
 export type CommandOutcome = components['schemas']['CommandOutcome'];
+export type CommandPreview = components['schemas']['CommandPreview'];
 export type CommandSummary = components['schemas']['CommandSummary'];
 export type CompleteObjective = components['schemas']['CompleteObjective'];
 export type CompleteQuest = components['schemas']['CompleteQuest'];
@@ -35307,9 +38552,11 @@ export type DawnDuskPattern = components['schemas']['DawnDuskPattern'];
 export type DeathEvent = components['schemas']['DeathEvent'];
 export type DeathRecord = components['schemas']['DeathRecord'];
 export type DeclarationFizzledEvent = components['schemas']['DeclarationFizzledEvent'];
+export type DeclareTacticalRound = components['schemas']['DeclareTacticalRound'];
 export type DefeatedMonsterRecord = components['schemas']['DefeatedMonsterRecord'];
 export type Defenses = components['schemas']['Defenses'];
 export type DeprivationState = components['schemas']['DeprivationState'];
+export type DerivedField = components['schemas']['DerivedField'];
 export type DerivedValues = components['schemas']['DerivedValues'];
 export type DetectionRolledEvent = components['schemas']['DetectionRolledEvent'];
 export type DexterityRow = components['schemas']['DexterityRow'];
@@ -35317,6 +38564,7 @@ export type DiceRollRequest = components['schemas']['DiceRollRequest'];
 export type DiceRollResponse = components['schemas']['DiceRollResponse'];
 export type DiceRolledEvent = components['schemas']['DiceRolledEvent'];
 export type Direction = components['schemas']['Direction'];
+export type Disengagement = components['schemas']['Disengagement'];
 export type DoorEvent = components['schemas']['DoorEvent'];
 export type DoorSpec = components['schemas']['DoorSpec'];
 export type DoorState = components['schemas']['DoorState'];
@@ -35360,6 +38608,7 @@ export type EncumbranceBandView = components['schemas']['EncumbranceBandView'];
 export type EncumbranceMode = components['schemas']['EncumbranceMode'];
 export type EncumbranceView = components['schemas']['EncumbranceView'];
 export type EndEncounter = components['schemas']['EndEncounter'];
+export type EndTacticalTurn = components['schemas']['EndTacticalTurn'];
 export type EnergyDefense = components['schemas']['EnergyDefense'];
 export type EngageBattle = components['schemas']['EngageBattle'];
 export type EnterDungeon = components['schemas']['EnterDungeon'];
@@ -35377,10 +38626,13 @@ export type ExhaustionEvent = components['schemas']['ExhaustionEvent'];
 export type ExplorationCounters = components['schemas']['ExplorationCounters'];
 export type ExploredLevelView = components['schemas']['ExploredLevelView'];
 export type ExtinguishSource = components['schemas']['ExtinguishSource'];
+export type Facing = components['schemas']['Facing'];
 export type FallenStruckEvent = components['schemas']['FallenStruckEvent'];
 export type FatigueEvent = components['schemas']['FatigueEvent'];
 export type FeatureSpec = components['schemas']['FeatureSpec'];
+export type FieldDoor = components['schemas']['FieldDoor'];
 export type FieldError = components['schemas']['FieldError'];
+export type FieldExit = components['schemas']['FieldExit'];
 export type FixedInitiative = components['schemas']['FixedInitiative'];
 export type FlagAtLeastCondition = components['schemas']['FlagAtLeastCondition'];
 export type FlagEqualsCondition = components['schemas']['FlagEqualsCondition'];
@@ -35448,6 +38700,7 @@ export type KeyedMonster = components['schemas']['KeyedMonster'];
 export type Language = components['schemas']['Language'];
 export type LayoutSettings = components['schemas']['LayoutSettings'];
 export type LearnSpell = components['schemas']['LearnSpell'];
+export type LeftField = components['schemas']['LeftField'];
 export type LevelDrainedEvent = components['schemas']['LevelDrainedEvent'];
 export type LevelEnteredPattern = components['schemas']['LevelEnteredPattern'];
 export type LevelRequest = components['schemas']['LevelRequest'];
@@ -35511,11 +38764,13 @@ export type MonstersSpawnedEvent = components['schemas']['MonstersSpawnedEvent']
 export type MoraleAlternate = components['schemas']['MoraleAlternate'];
 export type MoraleCheckedEvent = components['schemas']['MoraleCheckedEvent'];
 export type MoraleTracker = components['schemas']['MoraleTracker'];
+export type MoveCombatant = components['schemas']['MoveCombatant'];
 export type MoveParty = components['schemas']['MoveParty'];
 export type MovementMode = components['schemas']['MovementMode'];
 export type NarrativeBlock = components['schemas']['NarrativeBlock'];
 export type NoteRecordedEvent = components['schemas']['NoteRecordedEvent'];
 export type NpcAlignmentBand = components['schemas']['NpcAlignmentBand'];
+export type NpcCast = components['schemas']['NpcCast'];
 export type NpcClassLevelRow = components['schemas']['NpcClassLevelRow'];
 export type NpcParty = components['schemas']['NpcParty'];
 export type NpcPartyComposition = components['schemas']['NpcPartyComposition'];
@@ -35620,6 +38875,7 @@ export type SellTreasure = components['schemas']['SellTreasure'];
 export type SessionCommands = components['schemas']['SessionCommands'];
 export type SessionInfo = components['schemas']['SessionInfo'];
 export type SessionMode = components['schemas']['SessionMode'];
+export type SetBattlefield = components['schemas']['SetBattlefield'];
 export type SetCarryingTreasure = components['schemas']['SetCarryingTreasure'];
 export type SetDoorState = components['schemas']['SetDoorState'];
 export type SetFlag = components['schemas']['SetFlag'];
@@ -35655,11 +38911,38 @@ export type StockingTable = components['schemas']['StockingTable'];
 export type Storage = components['schemas']['Storage'];
 export type StoredCharacter = components['schemas']['StoredCharacter'];
 export type StrengthRow = components['schemas']['StrengthRow'];
+export type SuppliedField = components['schemas']['SuppliedField'];
 export type SuppliesView = components['schemas']['SuppliesView'];
 export type SurpriseRolledEvent = components['schemas']['SurpriseRolledEvent'];
 export type SwordSentience = components['schemas']['SwordSentience'];
 export type TableSet = components['schemas']['TableSet'];
+export type TacticalAction = components['schemas']['TacticalAction'];
+export type TacticalAimRule = components['schemas']['TacticalAimRule'];
+export type TacticalAreaPreview = components['schemas']['TacticalAreaPreview'];
+export type TacticalAttackOption = components['schemas']['TacticalAttackOption'];
+export type TacticalBattle = components['schemas']['TacticalBattle'];
+export type TacticalBodyAttackOption = components['schemas']['TacticalBodyAttackOption'];
+export type TacticalBodyView = components['schemas']['TacticalBodyView'];
+export type TacticalCombatantView = components['schemas']['TacticalCombatantView'];
+export type TacticalDeclaration = components['schemas']['TacticalDeclaration'];
+export type TacticalDeclarationOption = components['schemas']['TacticalDeclarationOption'];
+export type TacticalDeclarationPreview = components['schemas']['TacticalDeclarationPreview'];
+export type TacticalDoorOption = components['schemas']['TacticalDoorOption'];
+export type TacticalDoorView = components['schemas']['TacticalDoorView'];
+export type TacticalEffectView = components['schemas']['TacticalEffectView'];
+export type TacticalExitOption = components['schemas']['TacticalExitOption'];
+export type TacticalInitiativeRolledEvent = components['schemas']['TacticalInitiativeRolledEvent'];
+export type TacticalMagicOption = components['schemas']['TacticalMagicOption'];
+export type TacticalMoveOption = components['schemas']['TacticalMoveOption'];
+export type TacticalNpcCastView = components['schemas']['TacticalNpcCastView'];
+export type TacticalRound = components['schemas']['TacticalRound'];
+export type TacticalRoundEvent = components['schemas']['TacticalRoundEvent'];
+export type TacticalSpellChoice = components['schemas']['TacticalSpellChoice'];
+export type TacticalTurnEvent = components['schemas']['TacticalTurnEvent'];
+export type TacticalTurnPreview = components['schemas']['TacticalTurnPreview'];
+export type TacticalView = components['schemas']['TacticalView'];
 export type TakeItems = components['schemas']['TakeItems'];
+export type TakeTacticalAction = components['schemas']['TakeTacticalAction'];
 export type TakeTreasure = components['schemas']['TakeTreasure'];
 export type TargetingMode = components['schemas']['TargetingMode'];
 export type TargetingSpec = components['schemas']['TargetingSpec'];
@@ -37429,7 +40712,7 @@ export interface operations {
             query?: {
                 /** @description Filter by who may send the command: `play` (any caller) or `referee` (`referee` role only). Omit to return both. */
                 kind?: components["schemas"]["CommandKind"] | null;
-                /** @description Filter to commands legal in this session mode (`town`, `exploring`, `encounter`, `battle`, `game_over`, or `victory`). Omit to return commands for all modes. */
+                /** @description Filter to commands legal in this session mode (`town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, or `victory`). Omit to return commands for all modes. */
                 mode?: components["schemas"]["SessionMode"] | null;
                 /** @description Maximum number of items to return, from 1 to 200. Defaults to 50. */
                 limit?: number;
@@ -41722,7 +45005,7 @@ export interface operations {
     list_sessions: {
         parameters: {
             query?: {
-                /** @description Filter to sessions in this mode (`town`, `exploring`, `encounter`, `battle`, `game_over`, or `victory`). Omit to return sessions in all modes. */
+                /** @description Filter to sessions in this mode (`town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, or `victory`). Omit to return sessions in all modes. */
                 mode?: components["schemas"]["SessionMode"] | null;
                 /** @description Maximum number of items to return, from 1 to 200. Defaults to 50. */
                 limit?: number;
@@ -42483,7 +45766,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"] | components["schemas"]["ExchangeCoins"] | components["schemas"]["SetCarryingTreasure"] | components["schemas"]["SetTrapState"] | components["schemas"]["TakeItems"] | components["schemas"]["SetPartyColumns"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["SetMemberCondition"] | components["schemas"]["ClearMemberCondition"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["GrantValuable"] | components["schemas"]["SetGroupMorale"] | components["schemas"]["WakeMember"];
+                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"] | components["schemas"]["ExchangeCoins"] | components["schemas"]["SetCarryingTreasure"] | components["schemas"]["SetTrapState"] | components["schemas"]["TakeItems"] | components["schemas"]["SetPartyColumns"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["SetMemberCondition"] | components["schemas"]["ClearMemberCondition"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["GrantValuable"] | components["schemas"]["SetGroupMorale"] | components["schemas"]["WakeMember"] | components["schemas"]["DeclareTacticalRound"] | components["schemas"]["MoveCombatant"] | components["schemas"]["EndTacticalTurn"] | components["schemas"]["SetBattlefield"] | components["schemas"]["TakeTacticalAction"];
             };
         };
         responses: {
@@ -42941,7 +46224,7 @@ export interface operations {
                 };
             };
             /**
-             * @description - `not_in_battle`: The session isn't in `battle` mode (`mode` reports its mode). Read `GET /v1/sessions/{session_id}/view` and preview a round only while `mode` is `battle`.
+             * @description - `wrong_mode`: The session isn't in `battle` mode (`mode` reports its mode, and `required_mode` is `battle`). Read `GET /v1/sessions/{session_id}/view` and preview a round only while `mode` is `battle`. In `tactical` mode, call `GET /v1/sessions/{session_id}/tactical-round/preview` instead.
              *     - `session_busy`: The request waited more than 5 seconds for another request running on the session and made no changes. `revision` reports the session's current revision. Retry the request.
              *     - `idempotency_key_in_progress`: The first request with this `Idempotency-Key` is still running. Wait the 1 second in the `Retry-After` header and retry.
              *     - `idempotency_key_interrupted`: The server failed or stopped while handling the first request with this `Idempotency-Key` and has no record of whether it took effect. Inspect the target resource first. If the change didn't take effect, send the request again with a new key.
@@ -42990,6 +46273,632 @@ export interface operations {
             /**
              * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again. More than 20 `declarations`, more than 64 `candidates`, or more than 256 target IDs counted over every candidate's `target_ids` returns this code too. Split the candidates over several previews.
              *     - `declaration_invalid`: osrlib can't judge a declaration or a candidate, and `detail` ends with osrlib's reason. A declaration names a member who isn't in `encounter.declarers`, or two declarations name the same member. Or a candidate names a member who isn't in `encounter.declarers`, its declaration already sets the field that `target_field` names, its `target_ids` repeats an ID, or its declaration is a `move` with `fighting_withdrawal` or `retreat`. osrlib's reason for a candidate starts with `candidate`, the candidate's zero-based position in `candidates`, and the member's ID, such as `candidate 0 for 'character-0001' already sets target_group_id`. Fix that declaration or candidate before you send the request again.
+             *     - `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `rate_limited`: Your client exceeded the per-minute request budget (`BXAPI_RATE_LIMIT_PER_MINUTE`, 600 by default). Wait the seconds in the `Retry-After` header and retry. Requests without a valid API key share a separate budget and receive 429 instead of 401 `unauthorized` when that budget is exhausted. */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying, at least `1`. */
+                    "Retry-After"?: number;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `internal_error`: The server failed because of a bug. The response says nothing about the cause, and the server logs it. Report the request to the server's operator.
+             *     - `session_unreadable`: The server's osrlib can't load the session's stored state, for example because a server running another osrlib version wrote it. Report the session's id and `request_id` to the server's operator.
+             */
+            500: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
+            503: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying: `1`. */
+                    "Retry-After"?: number;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `storage_full`: Stored documents for your client have reached `BXAPI_MAX_CLIENT_BYTES` (1,073,741,824 bytes by default). `used_bytes` and `max_bytes` report your current usage and limit, and the request stored nothing. Delete unused sessions, saves, adventures, or characters, then retry. Stateless operations such as dice rolls return this code only when `Idempotency-Key` is set, because storing the replay response counts toward the limit. */
+            507: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_tactical_round: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `ETag` of a cached response for this request, such as `W/"5f0c1b6de0a94d7f8f3f0f5b7a1c2d3e"`, or `*`. While the content is unchanged, the server answers 304 with no body. */
+                "If-None-Match"?: string;
+            };
+            path: {
+                /** @description Session `id` (`ses_` followed by 22 characters), from `POST /v1/sessions`, `POST /v1/saves/{save_id}/restore`, or `GET /v1/sessions`. */
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description osrlib's `TacticalDeclarationPreview`: for each member who can act, the moves, weapons, spells, scrolls, and gaze guards they may declare for the next round. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
+                    "Cache-Control"?: string;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TacticalDeclarationPreview"];
+                };
+            };
+            /** @description The response whose `ETag` you sent in `If-None-Match` is still current. The response has no body. */
+            304: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
+                    "Cache-Control"?: string;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description - `unauthorized`: The request has no API key or has an unknown key. Send `Authorization: Bearer <key>` with a key configured on the server. Retrying the same request fails. */
+            401: {
+                headers: {
+                    /** @description `Bearer`, the authentication scheme the server accepts. */
+                    "WWW-Authenticate"?: string;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `not_found`: Your client has no session with this id. `GET /v1/sessions` lists your sessions. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `wrong_mode`: The session isn't in `tactical` mode (`mode` reports its mode, and `required_mode` is `tactical`). Read `GET /v1/sessions/{session_id}/view` and call this operation only while `mode` is `tactical`.
+             *     - `session_busy`: The request waited more than 5 seconds for another request running on the session and made no changes. `revision` reports the session's current revision. Retry the request.
+             */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `misdirected_request`: The server runs without API keys, and the request's `Host` header isn't `localhost`, `127.0.0.1`, or `[::1]`. Call the server by one of those names, or configure API keys on the server. A server with API keys never returns this code. */
+            421: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `rate_limited`: Your client exceeded the per-minute request budget (`BXAPI_RATE_LIMIT_PER_MINUTE`, 600 by default). Wait the seconds in the `Retry-After` header and retry. Requests without a valid API key share a separate budget and receive 429 instead of 401 `unauthorized` when that budget is exhausted. */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying, at least `1`. */
+                    "Retry-After"?: number;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `internal_error`: The server failed because of a bug. The response says nothing about the cause, and the server logs it. Report the request to the server's operator.
+             *     - `session_unreadable`: The server's osrlib can't load the session's stored state, for example because a server running another osrlib version wrote it. Report the session's id and `request_id` to the server's operator.
+             */
+            500: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
+            503: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying: `1`. */
+                    "Retry-After"?: number;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_tactical_turn: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `ETag` of a cached response for this request, such as `W/"5f0c1b6de0a94d7f8f3f0f5b7a1c2d3e"`, or `*`. While the content is unchanged, the server answers 304 with no body. */
+                "If-None-Match"?: string;
+            };
+            path: {
+                /** @description Session `id` (`ses_` followed by 22 characters), from `POST /v1/sessions`, `POST /v1/saves/{save_id}/restore`, or `GET /v1/sessions`. */
+                session_id: string;
+                /** @description In-session ID of a party member, from `party[i].id` in the player view, such as `character-0001`. */
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description osrlib's `TacticalTurnPreview`: the squares the member can move to, the exits, the attacks, the doors, and the magic actions the session accepts from them now, or the rejection that every command for them would get. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
+                    "Cache-Control"?: string;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TacticalTurnPreview"];
+                };
+            };
+            /** @description The response whose `ETag` you sent in `If-None-Match` is still current. The response has no body. */
+            304: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
+                    "Cache-Control"?: string;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description - `unauthorized`: The request has no API key or has an unknown key. Send `Authorization: Bearer <key>` with a key configured on the server. Retrying the same request fails. */
+            401: {
+                headers: {
+                    /** @description `Bearer`, the authentication scheme the server accepts. */
+                    "WWW-Authenticate"?: string;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `not_found`: Your client has no session with this id. `GET /v1/sessions` lists your sessions.
+             *     - `not_found`: The session's party has no member with this `character_id` (`resource` is `member`). Read the ids from `party[i].id` on `GET /v1/sessions/{session_id}/view`.
+             */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `wrong_mode`: The session isn't in `tactical` mode (`mode` reports its mode, and `required_mode` is `tactical`). Read `GET /v1/sessions/{session_id}/view` and call this operation only while `mode` is `tactical`.
+             *     - `session_busy`: The request waited more than 5 seconds for another request running on the session and made no changes. `revision` reports the session's current revision. Retry the request.
+             */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `misdirected_request`: The server runs without API keys, and the request's `Host` header isn't `localhost`, `127.0.0.1`, or `[::1]`. Call the server by one of those names, or configure API keys on the server. A server with API keys never returns this code. */
+            421: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `rate_limited`: Your client exceeded the per-minute request budget (`BXAPI_RATE_LIMIT_PER_MINUTE`, 600 by default). Wait the seconds in the `Retry-After` header and retry. Requests without a valid API key share a separate budget and receive 429 instead of 401 `unauthorized` when that budget is exhausted. */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying, at least `1`. */
+                    "Retry-After"?: number;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `internal_error`: The server failed because of a bug. The response says nothing about the cause, and the server logs it. Report the request to the server's operator.
+             *     - `session_unreadable`: The server's osrlib can't load the session's stored state, for example because a server running another osrlib version wrote it. Report the session's id and `request_id` to the server's operator.
+             */
+            500: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
+            503: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying: `1`. */
+                    "Retry-After"?: number;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_tactical_area: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Client-chosen key (1 to 255 printable ASCII characters with no spaces, such as a UUID) that deduplicates retries of this `POST` for 24 hours. Resending the identical request with the same key returns the stored 2xx response with `Idempotent-Replayed: true` instead of running the operation again. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description Session `id` (`ses_` followed by 22 characters), from `POST /v1/sessions`, `POST /v1/saves/{save_id}/restore`, or `GET /v1/sessions`. */
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TacticalAction"];
+            };
+        };
+        responses: {
+            /** @description osrlib's `TacticalAreaPreview`: the squares the action's area covers and the creatures it takes, or the rejections the action would get. */
+            200: {
+                headers: {
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TacticalAreaPreview"];
+                };
+            };
+            /** @description - `bad_request`: The body doesn't decode as text, or contains a disallowed value: an integer with more than 4,300 digits, `NaN`, `Infinity`, a number too large for a 64-bit float, a string with half of a UTF-16 surrogate pair, or arrays and objects nested more than 100 levels deep. Check `detail` and send UTF-8 JSON without those values. Retrying the same body fails. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `unauthorized`: The request has no API key or has an unknown key. Send `Authorization: Bearer <key>` with a key configured on the server. Retrying the same request fails. */
+            401: {
+                headers: {
+                    /** @description `Bearer`, the authentication scheme the server accepts. */
+                    "WWW-Authenticate"?: string;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `not_found`: Your client has no session with this id. `GET /v1/sessions` lists your sessions. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `request_timeout`: The full request body didn't arrive within `BXAPI_BODY_TIMEOUT_SECONDS` (30 seconds by default). Retry the request. */
+            408: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `wrong_mode`: The session isn't in `tactical` mode (`mode` reports its mode, and `required_mode` is `tactical`). Read `GET /v1/sessions/{session_id}/view` and call this operation only while `mode` is `tactical`.
+             *     - `session_busy`: The request waited more than 5 seconds for another request running on the session and made no changes. `revision` reports the session's current revision. Retry the request.
+             *     - `idempotency_key_in_progress`: The first request with this `Idempotency-Key` is still running. Wait the 1 second in the `Retry-After` header and retry.
+             *     - `idempotency_key_interrupted`: The server failed or stopped while handling the first request with this `Idempotency-Key` and has no record of whether it took effect. Inspect the target resource first. If the change didn't take effect, send the request again with a new key.
+             */
+            409: {
+                headers: {
+                    /** @description With `idempotency_key_in_progress`, whole seconds to wait before retrying: `1`. */
+                    "Retry-After"?: number;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `content_too_large`: The request body exceeds 65,536 bytes (the limit for operations that take no document), or exceeds `BXAPI_MAX_BODY_BYTES` when set lower. Send a smaller body. Retrying the same body fails. */
+            413: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `unsupported_media_type`: The request includes a non-empty body without a JSON `Content-Type` header. Send `Content-Type: application/json`. */
+            415: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `misdirected_request`: The server runs without API keys, and the request's `Host` header isn't `localhost`, `127.0.0.1`, or `[::1]`. Call the server by one of those names, or configure API keys on the server. A server with API keys never returns this code. */
+            421: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again.
+             *     - `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `rate_limited`: Your client exceeded the per-minute request budget (`BXAPI_RATE_LIMIT_PER_MINUTE`, 600 by default). Wait the seconds in the `Retry-After` header and retry. Requests without a valid API key share a separate budget and receive 429 instead of 401 `unauthorized` when that budget is exhausted. */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying, at least `1`. */
+                    "Retry-After"?: number;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `internal_error`: The server failed because of a bug. The response says nothing about the cause, and the server logs it. Report the request to the server's operator.
+             *     - `session_unreadable`: The server's osrlib can't load the session's stored state, for example because a server running another osrlib version wrote it. Report the session's id and `request_id` to the server's operator.
+             */
+            500: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
+            503: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying: `1`. */
+                    "Retry-After"?: number;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `storage_full`: Stored documents for your client have reached `BXAPI_MAX_CLIENT_BYTES` (1,073,741,824 bytes by default). `used_bytes` and `max_bytes` report your current usage and limit, and the request stored nothing. Delete unused sessions, saves, adventures, or characters, then retry. Stateless operations such as dice rolls return this code only when `Idempotency-Key` is set, because storing the replay response counts toward the limit. */
+            507: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_command: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Client-chosen key (1 to 255 printable ASCII characters with no spaces, such as a UUID) that deduplicates retries of this `POST` for 24 hours. Resending the identical request with the same key returns the stored 2xx response with `Idempotent-Replayed: true` instead of running the operation again. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description Session `id` (`ses_` followed by 22 characters), from `POST /v1/sessions`, `POST /v1/saves/{save_id}/restore`, or `GET /v1/sessions`. */
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"] | components["schemas"]["ExchangeCoins"] | components["schemas"]["SetCarryingTreasure"] | components["schemas"]["SetTrapState"] | components["schemas"]["TakeItems"] | components["schemas"]["SetPartyColumns"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["SetMemberCondition"] | components["schemas"]["ClearMemberCondition"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["GrantValuable"] | components["schemas"]["SetGroupMorale"] | components["schemas"]["WakeMember"] | components["schemas"]["DeclareTacticalRound"] | components["schemas"]["MoveCombatant"] | components["schemas"]["EndTacticalTurn"] | components["schemas"]["SetBattlefield"] | components["schemas"]["TakeTacticalAction"];
+            };
+        };
+        responses: {
+            /** @description The rejections the session would return for the command now, and the revision it judged the command at. */
+            200: {
+                headers: {
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandPreview"];
+                };
+            };
+            /** @description - `bad_request`: The body doesn't decode as text, or contains a disallowed value: an integer with more than 4,300 digits, `NaN`, `Infinity`, a number too large for a 64-bit float, a string with half of a UTF-16 surrogate pair, or arrays and objects nested more than 100 levels deep. Check `detail` and send UTF-8 JSON without those values. Retrying the same body fails. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `unauthorized`: The request has no API key or has an unknown key. Send `Authorization: Bearer <key>` with a key configured on the server. Retrying the same request fails. */
+            401: {
+                headers: {
+                    /** @description `Bearer`, the authentication scheme the server accepts. */
+                    "WWW-Authenticate"?: string;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `referee_command`: A player sent a referee command (`command_type` identifies it). Check `GET /v1/sessions/{session_id}/commands` for commands your role may send. Schema validation runs first, so a malformed referee command returns 422 `validation_error` instead.
+             *     - `referee_required`: A player set a non-`null` `source` on the command. Omit it.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `not_found`: Your client has no session with this id. `GET /v1/sessions` lists your sessions. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `request_timeout`: The full request body didn't arrive within `BXAPI_BODY_TIMEOUT_SECONDS` (30 seconds by default). Retry the request. */
+            408: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `session_busy`: The request waited more than 5 seconds for another request running on the session and made no changes. `revision` reports the session's current revision. Retry the request.
+             *     - `idempotency_key_in_progress`: The first request with this `Idempotency-Key` is still running. Wait the 1 second in the `Retry-After` header and retry.
+             *     - `idempotency_key_interrupted`: The server failed or stopped while handling the first request with this `Idempotency-Key` and has no record of whether it took effect. Inspect the target resource first. If the change didn't take effect, send the request again with a new key.
+             */
+            409: {
+                headers: {
+                    /** @description With `idempotency_key_in_progress`, whole seconds to wait before retrying: `1`. */
+                    "Retry-After"?: number;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `content_too_large`: The request body exceeds 65,536 bytes (the limit for operations that take no document), or exceeds `BXAPI_MAX_BODY_BYTES` when set lower. Send a smaller body. Retrying the same body fails. */
+            413: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `unsupported_media_type`: The request includes a non-empty body without a JSON `Content-Type` header. Send `Content-Type: application/json`. */
+            415: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `misdirected_request`: The server runs without API keys, and the request's `Host` header isn't `localhost`, `127.0.0.1`, or `[::1]`. Call the server by one of those names, or configure API keys on the server. A server with API keys never returns this code. */
+            421: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again. Missing or unknown `command_type` values return this code too.
+             *     - `party_invalid`: The command is `add_member` and the party already has 20 members, the most the server allows. `POST /v1/sessions/{session_id}/commands` returns the same problem for the command.
              *     - `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.
              */
             422: {

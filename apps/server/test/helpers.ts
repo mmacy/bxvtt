@@ -510,6 +510,7 @@ const REMOVES_OWN_NUMBERS = new Set([
   'level_drained',
   'damage_dealt',
   'initiative_rolled',
+  'tactical_initiative_rolled',
 ]);
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);

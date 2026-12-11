@@ -29,7 +29,6 @@ import {
   isUnnamedReference,
   idKind,
   initiativeWinner,
-  winnerActsFirst,
   isPluralGroup,
   itemList,
   itemName,
@@ -78,6 +77,7 @@ import { advanceGroupCounts, entryGroupCounts, withGroupCounts, type GroupCounts
 import { removeDashes, humanizeMessage } from './humanize';
 import { namedLevelInDungeon, recordedLevelName } from './places';
 import {
+  battleMoveLabel,
   battleMoveVerb,
   classLabel,
   conditionGained,
@@ -210,6 +210,16 @@ const KNOWN_EVENT_TYPES = new Set([
   'monster_disintegrated',
   'monster_revealed',
   'sleeper_woken',
+  // osrlib 2.24.0
+  'battlefield_set',
+  'combatant_blocked',
+  'combatant_faced',
+  'combatant_left',
+  'combatant_moved',
+  'combatant_placed',
+  'tactical_initiative_rolled',
+  'tactical_round',
+  'tactical_turn',
 ]);
 
 /**
@@ -220,7 +230,28 @@ const KNOWN_EVENT_TYPES = new Set([
  * An event type that is neither known nor listed here keeps that fallback. The coverage test requires every engine
  * event type to be either worded or listed here, so a silent type is a decision, not an oversight.
  */
-export const SILENT_EVENT_TYPES: ReadonlySet<string> = new Set(['party_ranks_changed', 'party_line_moved']);
+export const SILENT_EVENT_TYPES: ReadonlySet<string> = new Set([
+  'party_ranks_changed',
+  'party_line_moved',
+  // A tactical battle's board shows where each combatant stands, which way it faces, how it moved, and whose turn it is.
+  'battlefield_set',
+  'combatant_placed',
+  'combatant_moved',
+  'combatant_faced',
+  'tactical_turn',
+]);
+
+/**
+ * Event codes of a type that also has worded codes, which the feed and the battle playback leave out for the same
+ * reason: the board shows a round ending, and the next round's start marks the change. `describeEvents` skips these
+ * codes, and a direct `describeEvent` reads them as the code's words.
+ */
+export const SILENT_EVENT_CODES: ReadonlySet<string> = new Set(['tactical.round.ended']);
+
+/** Whether the feed leaves an event out: its type or its code is silent. */
+export function isSilentEvent(event: { event_type: string; code: string }): boolean {
+  return SILENT_EVENT_TYPES.has(event.event_type) || SILENT_EVENT_CODES.has(event.code);
+}
 
 /** True when `describeEvent` has wording for this event type. */
 export function isKnownEventType(eventType: string): boolean {
@@ -772,19 +803,52 @@ function withEventGroup(typed: GameEvent | LooseEvent, ctx: TextContext): TextCo
   return { ...ctx, groups: { ...ctx.groups, [groupId]: group } };
 }
 
+type SideRoll = Extract<GameEvent, { event_type: 'initiative_rolled' | 'tactical_initiative_rolled' }>;
+
+/**
+ * The side that won a side initiative roll, or `null` when the event doesn't say. Under side initiative `entries` are
+ * keyed by side, while `order` and `unseen` hold combatant ids. The referee's copy has both sides' totals, and the
+ * higher one wins, even when a slow weapon puts the monsters first in `order`. A player's copy has no total for the
+ * monsters, and in a tactical battle it leaves the monsters the party couldn't see out of `order`, so there `order`
+ * names the winner only when it holds a member and a monster that aren't fixed. An abstract battle's `order` is whole.
+ * Otherwise nobody is named.
+ */
+function sideWinner(event: SideRoll, ctx: TextContext): 'party' | 'monsters' | null {
+  const total = (key: string) => event.entries.find((entry) => entry.key === key)?.total;
+  const party = total('party');
+  const monsters = total('monsters');
+  if (typeof party === 'number' && typeof monsters === 'number' && party !== monsters)
+    return party > monsters ? 'party' : 'monsters';
+  const fixed = new Set((event.fixed ?? []).map((entry) => entry.key));
+  const open = event.order.filter((key) => !fixed.has(key));
+  // An abstract battle's `order` is whole. A tactical player's copy leaves out the monsters the party couldn't see.
+  const sides = new Set(open.map((key) => isParty(key, ctx)));
+  if (event.event_type === 'tactical_initiative_rolled' ? sides.size < 2 : open.length === 0) return null;
+  const first = initiativeWinner(event);
+  return first !== undefined && isParty(first, ctx) ? 'party' : 'monsters';
+}
+
+/** Whether the side that won a side initiative roll holds the first place in `order`. */
+function sideActsFirst(event: SideRoll, winner: 'party' | 'monsters', ctx: TextContext): boolean {
+  const lead = event.order[0];
+  return lead !== undefined && isParty(lead, ctx) === (winner === 'party');
+}
+
 function describeKnown(event: GameEvent, ctx: TextContext): Parts {
   switch (event.event_type) {
     // Combat ----------------------------------------------------------------------------------------------------
-    case 'initiative_rolled': {
-      const first = initiativeWinner(event);
-      const partyFirst = first !== undefined && isParty(first, ctx);
+    case 'initiative_rolled':
+    case 'tactical_initiative_rolled': {
+      const winner = event.mode === 'side' ? sideWinner(event, ctx) : null;
       // A group with a fixed first place acts before the side that won the roll, so the win alone is stated then.
-      const acts = winnerActsFirst(event);
+      const acts = winner === null ? false : sideActsFirst(event, winner, ctx);
       const text =
         event.mode === 'side'
-          ? partyFirst
-            ? `The party wins initiative${acts ? ' and acts first' : ''}.`
-            : `The monsters win initiative${acts ? ' and act first' : ''}.`
+          ? winner === null
+            ? 'The party rolls initiative.'
+            : winner === 'party'
+              ? `The party wins initiative${acts ? ' and acts first' : ''}.`
+              : `The monsters win initiative${acts ? ' and act first' : ''}.`
           : `Initiative order: ${joinList(event.order.map((id) => entityName(id, ctx)))}.`;
       // osrlib 2.18.0 lists each group with a fixed place in the order, such as zombies, which always act last.
       const fixed = (event.fixed ?? []).map(
@@ -819,6 +883,14 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       return {
         text: text + fixed.join(''),
         detail: detail ? `${detail}.` : undefined,
+        // The referee's copy of a tactical roll lists the monsters the party couldn't see. A player's copy lists none.
+        refereeDetail:
+          'unseen' in event && event.unseen.length > 0
+            ? `The party can't see ${joinList(
+                event.unseen.map((id) => entityName(id, ctx)),
+                'or',
+              )}.`
+            : undefined,
         category: 'battle',
         tone: 'neutral',
         icon: 'dice',
@@ -2168,6 +2240,49 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         icon: 'clock',
         amount: event.round,
       };
+    // A tactical battle ---------------------------------------------------------------------------------------
+    case 'tactical_round': {
+      // The board shows a round's end, and the next round's start marks it (see `SILENT_EVENT_CODES`).
+      if (event.code === 'tactical.round.ended') return unknownCode(event);
+      const moves = Object.entries(event.moves).map(
+        ([id, move]) =>
+          ` ${capitalizeFirst(entityName(id, ctx))} declares a ${lowerFirst(battleMoveLabel(move))}.`,
+      );
+      return {
+        text: `Round ${event.round} begins.${moves.join('')}`,
+        category: 'battle',
+        tone: 'neutral',
+        icon: 'clock',
+        amount: event.round,
+        ids: Object.keys(event.moves),
+      };
+    }
+    case 'combatant_blocked': {
+      const who = capitalizeFirst(entityName(event.combatant_id, ctx));
+      return {
+        text: `${who} ${BLOCKED_MOVES[event.problem] ?? 'is stopped'}.`,
+        category: 'movement',
+        tone: 'info',
+        icon: 'warning',
+        ids: [event.combatant_id],
+      };
+    }
+    case 'combatant_left':
+      return {
+        text: `${capitalizeFirst(entityName(event.combatant_id, ctx))} leaves the battle.`,
+        category: 'movement',
+        tone: 'info',
+        icon: 'run',
+        ids: [event.combatant_id],
+      };
+    case 'battlefield_set':
+    case 'combatant_placed':
+    case 'combatant_moved':
+    case 'combatant_faced':
+    case 'tactical_turn':
+      // The board shows these (see `SILENT_EVENT_TYPES`). `describeEvents` never gets here, and a direct call reads as
+      // the code's words.
+      return unknownCode(event);
     case 'spell_declared':
       return {
         text: `${entityName(event.caster_id, ctx)} begins casting ${spellFormName(event.spell_id, event.reversed, ctx)}.`,
@@ -2889,6 +3004,15 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
   }
 }
 
+/** What stops a move on the grid, by the `problem` of a `combatant_blocked` event, as a verb phrase. */
+const BLOCKED_MOVES: Record<string, string> = {
+  occupied: 'bumps into something unseen and stops',
+  out_of_bounds: "can't go any farther that way and stops",
+  blocked: 'runs into solid rock and stops',
+  wall: 'walks into a wall and stops',
+  cut_corner: 'runs into a corner and stops',
+};
+
 const TURNING_OUTCOMES: Record<string, string> = {
   turn: 'turned',
   destroy: 'destroyed',
@@ -3189,7 +3313,7 @@ export function describeEvents(
   const lastReport = new Map<string, string>();
   for (let index = 0; index < list.length; index += 1) {
     const event = list[index];
-    if (event === undefined || SILENT_EVENT_TYPES.has(event.event_type)) continue;
+    if (event === undefined || isSilentEvent(event)) continue;
     const learned = contextAt(index);
     // A condition that ends on a dead creature has no line: the death already said what happened (spec F-25,
     // mmacy/bxvtt#107).
