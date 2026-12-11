@@ -1097,10 +1097,9 @@ test.describe('the story', () => {
 
     // The referee log names the flag by its key and the trigger by the Story tab's title.
     const log = await openRefereeSection(ruth.page, 'log');
-    await expect(log.getByText('The referee sets priory.prior to "laid_to_rest".')).toBeVisible();
-    // What sets and checks the flag shows under the line, with no toggle to open first.
-    await expect(log.getByText(/^Also set by the trigger Prior falls\./).first()).toBeVisible();
-    await expect(log.getByRole('button', { name: /^Show the dice: The referee sets/ })).toHaveCount(0);
+    await expect(log.getByText('The flag priory.prior is now "laid_to_rest".')).toBeVisible();
+    // What can set and checks the flag shows under the line.
+    await expect(log.getByText(/^Can be set by the trigger Prior falls\./).first()).toBeVisible();
     await expect(log.getByText(/^Trigger fired: Bell quiets\. The bell stops tolling\./)).toBeVisible();
 
     // None of it reaches the player.

@@ -175,6 +175,6 @@ describe('describeTarget', () => {
     expect(secret && describeTarget(secret, map)?.title).toBe('Secret door, not found');
     const cell = hitTest(scene, { x: 15.5, y: 3.5 }, { zoom: 40 });
     expect(cell && describeTarget(cell, map)).toMatchObject({ title: '3. Guard post' });
-    expect(cell && describeTarget(cell, map)?.lines[0]).toBe('Encounter: 4 goblin');
+    expect(cell && describeTarget(cell, map)?.lines[0]).toBe('Encounter: 4 goblins');
   });
 });

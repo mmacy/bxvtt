@@ -28,17 +28,7 @@ import {
 } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getApi, describeProblem, useRevision, useTableId, useTextContext } from '@/app';
-import {
-  Banner,
-  Button,
-  Icon,
-  LinkButton,
-  SearchInput,
-  SegmentedControl,
-  Select,
-  Skeleton,
-  type IconName,
-} from '@/ui';
+import { Banner, Button, Icon, SearchInput, SegmentedControl, Select, Skeleton, type IconName } from '@/ui';
 import { IdMark } from '../details';
 import styles from './sections.module.css';
 
@@ -211,14 +201,7 @@ function useRefereeEvents() {
   return { loaded, error, loadOlder, loadingOlder };
 }
 
-/**
- * The events whose detail is text to read, not the dice behind the line: what a flag's setting and checking parts
- * are. It shows under the line, where the other events keep their detail behind "Dice".
- */
-const DETAIL_TO_READ: ReadonlySet<string> = new Set(['flag_set', 'trigger_fired']);
-
 function LogLine({ line }: { line: EventLine }) {
-  const [open, setOpen] = useState(false);
   return (
     <li
       className={styles.logLine}
@@ -232,19 +215,7 @@ function LogLine({ line }: { line: EventLine }) {
           {line.visibility === 'referee' && <span className={styles.logMark}>Referee</span>}
         </p>
         {line.refereeDetail && <IdMark className={styles.logWhere}>{line.refereeDetail}</IdMark>}
-        {line.detail &&
-          (open || DETAIL_TO_READ.has(line.eventType) ? (
-            <p className={styles.logDetail}>{line.detail}</p>
-          ) : (
-            <LinkButton
-              tone="quiet"
-              tooltip="Show the dice rolled for this event"
-              onClick={() => setOpen(true)}
-              aria-label={`Show the dice: ${line.text}`}
-            >
-              Dice
-            </LinkButton>
-          ))}
+        {line.detail && <p className={styles.logDetail}>{line.detail}</p>}
       </div>
     </li>
   );

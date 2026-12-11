@@ -1,14 +1,18 @@
-import { useMyRole } from '@/app';
+import { useMyRole, useRefereeLens } from '@/app';
 import { Banner, Button, Card } from '@/ui';
 import type { ReactNode } from 'react';
 import { useBookStore } from './bookStore';
 import styles from './book.module.css';
 
-/** Whether this reader must accept the magic item notice before seeing a magic item. Referees never do. */
+/**
+ * Whether this reader must accept the magic item notice before seeing a magic item. A referee with the lens on
+ * never does. With the lens off, a referee reads the book as a player does.
+ */
 export function useSpoilerLocked(): boolean {
   const role = useMyRole();
+  const lens = useRefereeLens();
   const accepted = useBookStore((s) => s.spoilersAccepted);
-  return role === 'player' && !accepted;
+  return role !== null && !lens && !accepted;
 }
 
 /**

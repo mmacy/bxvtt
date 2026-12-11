@@ -17,7 +17,7 @@ import {
   useTableUi,
   useTextContext,
 } from '@/app';
-import { Accordion, Banner, Button, EmptyState, Icon, Panel, type IconName } from '@/ui';
+import { Accordion, Banner, Button, Icon, Panel, type IconName } from '@/ui';
 import { commandInfo, count } from '@bxvtt/shared/text';
 import { CommandForm } from './CommandForm';
 import { usePartyAccess } from './hooks';
@@ -206,21 +206,19 @@ function SheetPanel() {
 
 function OtherPanel() {
   const commands = useLegalCommands();
-  const others = commands.filter((command) => !HANDLED.has(command.command_type));
+  // Referee commands live in the Referee tab, so the panel lists play commands only.
+  const others = commands.filter((command) => !HANDLED.has(command.command_type) && command.kind === 'play');
+  if (others.length === 0) return null;
   return (
     <Panel title="Other town actions" meta={count(others.length, 'action')}>
-      {others.length === 0 ? (
-        <EmptyState size="compact" icon="check" title="No other actions available" />
-      ) : (
-        <Accordion
-          type="single"
-          items={others.map((command) => ({
-            value: command.command_type,
-            title: commandInfo(command.command_type).label,
-            content: <CommandForm commandType={command.command_type} />,
-          }))}
-        />
-      )}
+      <Accordion
+        type="single"
+        items={others.map((command) => ({
+          value: command.command_type,
+          title: commandInfo(command.command_type).label,
+          content: <CommandForm commandType={command.command_type} />,
+        }))}
+      />
     </Panel>
   );
 }

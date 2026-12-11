@@ -75,14 +75,22 @@ function stubRules(api: FakeApi, overrides: Record<string, () => unknown> = {}) 
   });
 }
 
-function setup(options: { role?: 'player' | 'referee'; entry?: CompendiumEntry | null; api?: FakeApi } = {}) {
+function setup(
+  options: {
+    role?: 'player' | 'referee';
+    entry?: CompendiumEntry | null;
+    api?: FakeApi;
+    /** Whether a referee's lens is on. */
+    refereeLens?: boolean;
+  } = {},
+) {
   const api = options.api ?? createFakeApi();
   if (!options.api) stubRules(api);
   const onOpenChange = vi.fn();
   const snapshot = fixtureSnapshot('exploring', options.role ?? 'referee');
   const view = renderWithTable(
     <Compendium open onOpenChange={onOpenChange} entry={options.entry ?? null} />,
-    { snapshot, api },
+    { snapshot, api, preferences: { refereeLens: options.refereeLens ?? true } },
   );
   return { ...view, onOpenChange };
 }
@@ -268,6 +276,14 @@ describe('Compendium actions', () => {
     expect(await screen.findByRole('button', { name: 'Grant coins' })).toBeInTheDocument();
   });
 
+  it('lists only the party actions for a referee with the lens off', async () => {
+    const { user } = setup({ role: 'referee', refereeLens: false });
+    await user.click(screen.getByRole('tab', { name: 'Actions' }));
+    expect(await screen.findByRole('button', { name: 'Search' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Referee actions' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Grant coins')).not.toBeInTheDocument();
+  });
+
   it('opens an action by deep link', async () => {
     setup({ entry: { kind: 'commands', id: 'search' } });
     expect(await screen.findByRole('heading', { name: 'Search' })).toBeInTheDocument();
@@ -329,6 +345,13 @@ describe('magic item notice', () => {
     await user.click(screen.getByRole('tab', { name: 'Magic items' }));
     expect(await screen.findByRole('button', { name: 'Potion of Healing' })).toBeInTheDocument();
     expect(screen.queryByText('Magic item spoilers')).not.toBeInTheDocument();
+  });
+
+  it('asks a referee with the lens off, as it asks a player', async () => {
+    const { user } = setup({ role: 'referee', refereeLens: false });
+    await user.click(screen.getByRole('tab', { name: 'Magic items' }));
+    expect(await screen.findByText('Magic item spoilers')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Potion of Healing' })).not.toBeInTheDocument();
   });
 });
 

@@ -621,8 +621,8 @@ describe('names from the player view', () => {
       ],
       extendContextWithEntryNames(referee, { members: { 'character-0001': 'Brenna' } }),
     );
-    expect(lines[0]?.text).toBe('The referee sets priory.sluice to true.');
-    expect(lines[0]?.detail).toBe('Also set by the trigger Sluice runs.');
+    expect(lines[0]?.text).toBe('The flag priory.sluice is now true.');
+    expect(lines[0]?.detail).toBe('Can be set by the trigger Sluice runs.');
   });
 });
 
