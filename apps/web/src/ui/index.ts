@@ -3,7 +3,7 @@
 export * from './tokens';
 export { cx } from './lib/cx';
 export { colorIdForName, hashString, initialsForName } from './lib/identity';
-export { useControllableState, useMediaQuery, useReducedMotion } from './lib/hooks';
+export { isShown, useControllableState, useMediaQuery, useReducedMotion } from './lib/hooks';
 export { MotionProvider, useKitReducedMotion } from './lib/motion';
 export { findQuery, findTerms, foldForMatch, foldText, matchesEveryTerm } from './lib/match';
 export type { FoldedText, TextMatch } from './lib/match';

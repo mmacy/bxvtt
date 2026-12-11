@@ -14,6 +14,7 @@ import {
   ConditionChip,
   Drawer,
   EmptyState,
+  isShown,
   Parchment,
   Tabs,
   TabsContent,
@@ -61,9 +62,10 @@ function useController(memberId: string | null) {
 }
 
 /**
- * A ref to the member's name button in the party panel, found when the sheet closes. Focus returns to the control
- * that opened the sheet. Some of those controls, such as the "Overloaded" link, stop showing once the sheet's work
- * is done, and then focus goes to the member's row instead.
+ * A ref to where focus goes when the sheet closes and the control that opened it has gone, such as an "Overloaded"
+ * link that stops showing once the sheet's work is done. It is the member's name button in the party panel when
+ * that row shows, and otherwise the page's main landmark, so the next Tab starts in the content and not at the top of
+ * the page. A row in a closed drawer, or in a dock tab that isn't showing, doesn't count.
  */
 function useMemberRowRef(memberId: string | null): RefObject<HTMLElement | null> {
   const last = useRef<string | null>(null);
@@ -73,9 +75,13 @@ function useMemberRowRef(memberId: string | null): RefObject<HTMLElement | null>
   return useMemo(
     () => ({
       get current(): HTMLElement | null {
-        return last.current === null
-          ? null
-          : document.querySelector<HTMLElement>(`[data-member-id="${CSS.escape(last.current)}"]`);
+        const row =
+          last.current === null
+            ? null
+            : document.querySelector<HTMLElement>(`[data-member-id="${CSS.escape(last.current)}"]`);
+        if (isShown(row)) return row;
+        const main = document.querySelector<HTMLElement>('main');
+        return isShown(main) ? main : null;
       },
     }),
     [],
