@@ -192,6 +192,7 @@ function DeclareRow({ member }: { member: MemberView }) {
   const declare = useDeclareCommands();
   const editing = useTacticalUi((s) => s.editing.includes(member.id));
   const setEditing = useTacticalUi((s) => s.setEditing);
+  const isSelected = useTacticalUi((s) => s.selected === member.id);
   if (!state) return null;
   const option = state.options?.members.find((entry) => entry.character_id === member.id);
   const declaration = state.declarations[member.id];
@@ -276,7 +277,13 @@ function DeclareRow({ member }: { member: MemberView }) {
         </div>
       )}
       {yours && something && status === 'undecided' && (
-        <Button size="sm" variant="secondary" shortcut="N" disabled={waiting} onClick={() => void nothing()}>
+        <Button
+          size="sm"
+          variant="secondary"
+          shortcut={isSelected ? 'N' : undefined}
+          disabled={waiting}
+          onClick={() => void nothing()}
+        >
           Nothing this round
         </Button>
       )}
@@ -287,7 +294,10 @@ function DeclareRow({ member }: { member: MemberView }) {
 /** Every member on the field and what they declared. */
 export function DeclareStep({ party }: { party: readonly MemberView[] }) {
   const view = useTacticalView();
+  const { state } = useTacticalSlice();
   if (view === null) return null;
+  if (state?.unavailable)
+    return <p className={styles.hint}>This round&apos;s choices didn&apos;t load. Trying again.</p>;
   const onField = new Set(partyOnField(view));
   const members = party.filter((member) => onField.has(member.id));
   return (

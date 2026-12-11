@@ -103,6 +103,7 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
   const speedSetting = usePreferences((s) => s.playbackSpeed);
   const setMonstersActing = useTacticalUi((s) => s.setMonstersActing);
   const setStagePlaying = useCombatStage((s) => s.setPlaying);
+  const setProgress = useCombatStage((s) => s.setProgress);
   const setUiPlayback = useCombatUi((s) => s.setPlayback);
 
   // The scene before the newest revision, which the board holds while the revision's entries play.
@@ -135,6 +136,7 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
   const queue = useRef<GameEntry[]>([]);
   const running = useRef(false);
   const skipped = useRef(false);
+  const beats = useRef(0);
   const covered = useRef(revision ?? 0);
   // The entries that were in the feed when the screen mounted were played, or never will be.
   const lastSeq = useRef(feed.at(-1)?.seq ?? 0);
@@ -176,11 +178,15 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
             memberTest(party.map((member) => member.id)),
           ).events;
       await stageEvents(board, events, helpers(), (event) => {
-        setMonstersActing(monsterActs(event));
+        // The monsters keep acting through their hits and deaths, until a party member's turn begins.
+        if (monsterActs(event)) setMonstersActing(true);
+        else if (event.event_type === 'tactical_turn') setMonstersActing(false);
+        // Each event is a beat, so the shell's hold lasts as long as the playback keeps moving.
+        setProgress(`${entry.revision}-${++beats.current}`, false);
         trackTurn(event);
       });
     },
-    [helpers, setMonstersActing],
+    [helpers, setMonstersActing, setProgress],
   );
 
   const pump = useCallback(async (): Promise<void> => {
@@ -199,9 +205,10 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
       boardRef.current?.endRush();
       setMonstersActing(false);
       setPlaying(false);
+      setProgress(null, false);
       if (covered.current >= (live.current.revision ?? 0)) release();
     }
-  }, [boardRef, playEntry, release, setMonstersActing]);
+  }, [boardRef, playEntry, release, setMonstersActing, setProgress]);
 
   // New game entries join the queue.
   useEffect(() => {
