@@ -141,15 +141,27 @@ These switches decide how the game plays, and the game starts with the table's c
 | **Experience awards** | **On return to town** | **On return to town**: characters receive experience when the party returns to town alive, as B/X states. **Right away**: characters receive experience as soon as they earn it, which suits an adventure with no trip back to town. |
 | **Variable weapon damage** | On | Weapons roll their listed damage dice. Turn it off and every weapon rolls 1d6. |
 | **Individual initiative** | Off | Every combatant rolls their own initiative, instead of one roll for each side. |
+| **Battles in dungeons** | **Without a map** | How a battle in a dungeon is fought. **Without a map**: distances are kept in feet, and the party fights in ranks. **On a grid**: each combatant has a square on a map of the room, moves along a path, and acts on their own turn. A battle outside a dungeon is always fought without a map. |
+| **Turns on the grid** | **In phases** | How the party's members share the party's turn under side initiative. **In phases**: the party moves, then shoots, then casts spells, then fights in melee, and within each phase members act in any order. **One member at a time**: each member takes a whole turn before the next one starts, in the order the players choose. |
+| **Back-stab in melee** | On | A thief can back-stab a monster that someone else is fighting in melee, from behind it. |
 | **THAC0 arithmetic** | Off | The roll to hit is THAC0 minus the target's armour class, instead of the number in the attack matrix. |
 | **Weapon reload** | Off | Crossbows and other slow-loading weapons must spend a round reloading between shots. |
 | **Monsters bypassing immunity** | Off | Monsters with at least 5 hit dice or immunity to mundane weapons can harm other immune monsters. |
 | **Magic item saves** | On | When a breath weapon or another destructive effect kills a character, each of their magic items makes a saving throw to survive. |
 | **Hunger and thirst** | Off | A character without food or water takes penalties to attacks, movement, and rest, and eventually loses hit points. |
-| **Friendly fire** | On | An area spell cast at monsters in melee also hits the party members fighting them. |
+| **Friendly fire** | On | An area spell cast at monsters in melee also hits the party members fighting them. On a grid, an area catches party members only while this is on. |
 | **Passage width** | On | The width of a passage limits how many combatants can fight side by side. |
 | **Failed trap removal** | On | A thief who fails to remove a treasure trap springs it. |
 | **Strict back-stab** | On | Back-stabbing from hiding requires both hide in shadows and move silently to succeed, rather than just one. |
+
+#### When the battle rules apply
+
+**Battles in dungeons** decides which kind of battle the table fights in a dungeon. The other two rules apply only to a battle on a grid:
+
+- **Turns on the grid** has no effect while **Battles in dungeons** is **Without a map**, and none while **Individual initiative** is on, because each combatant then takes a whole turn in the order the dice set.
+- **Back-stab in melee** has no effect while **Battles in dungeons** is **Without a map**.
+
+A rule that doesn't apply stays on the form, disabled, with its value kept and one line under it that says why, such as "Applies only to battles on a grid." or "Doesn't apply with individual initiative, where each combatant takes a whole turn." Players see the same rules and the same lines, read-only. **Resolve rounds automatically** (see [Configure table settings, seats, and the caller](#configure-table-settings-seats-and-the-caller)) applies only to a battle without a map, because a round on a grid starts when the caller or you select **Start round**.
 
 ### Check characters from other tables
 
@@ -167,7 +179,7 @@ Open **Table settings** in the lobby, which only a referee sees (or select **Tab
 
 - **Who moves the party:** **The caller** (default, matching B/X procedure) or **Anyone with a character** (convenient for small or informal groups).
 - **Caller:** Pick a specific member or leave it **Not chosen** (when a game starts with no caller chosen, the owner of the first character in marching order becomes the caller automatically).
-- **Resolve rounds automatically:** On by default. Resolves each round as soon as every eligible character has declared and the game checks that every action will work. If an action won't work, the round waits for that player to choose a different action. Turn off to have the caller or a referee trigger resolution manually.
+- **Resolve rounds automatically:** On by default. In a battle without a map, resolves each round as soon as every eligible character has declared and the game checks that every action will work. If an action won't work, the round waits for that player to choose a different action. Turn off to have the caller or a referee trigger resolution manually.
 - **Save automatically:** On by default. Retains the 10 most recent autosaves across major transitions.
 
 When you start a game, bxvtt assigns each character's seat to the member who created that character, and you control any character whose seat is empty. During play, select **Seats and caller** in the **Table menu** to change the caller or reassign any character's seat (including **Empty seat (referee controls)**).
