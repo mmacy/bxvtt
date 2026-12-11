@@ -129,6 +129,14 @@ export interface BoardHit {
   point: Point | null;
 }
 
+/** A request for the menu of every choice at a place: a right-click, a long press, or Shift+F10. */
+export interface BoardContext extends BoardHit {
+  /** Whether a finger's long press made it. */
+  touch: boolean;
+  /** Whether Shift+F10 made it, on the keyboard cursor's square. */
+  keyboard: boolean;
+}
+
 export interface BoardClick extends BoardHit {
   /** Whether a finger's tap made it. */
   touch: boolean;
@@ -155,4 +163,8 @@ export interface BoardHandlers {
   onCursor?: (cursor: BoardCursor | null) => void;
   /** Escape, with the keyboard cursor showing. */
   onCancel?: () => void;
+  /** A right-click, a long press, or Shift+F10 on the keyboard cursor's square. */
+  onContext?: (context: BoardContext) => void;
+  /** Space on the keyboard cursor's square. Return true when the screen used it, so the board keeps it from the page. */
+  onChoose?: (cursor: BoardCursor) => boolean;
 }

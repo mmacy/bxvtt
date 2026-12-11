@@ -16,28 +16,20 @@ import {
 import { IconButton, StageLiveRegion } from '@/ui';
 import { showAftermath } from '../Aftermath';
 import { useCombatUi } from '../state';
-import {
-  TacticalBoard,
-  type Board,
-  type BoardClick,
-  type BoardCursor,
-  type BoardHit,
-  type Square,
-} from './board';
+import { TacticalBoard, type Board } from './board';
 import { centreOnSelected, toggleFollow } from './camera';
-import { keyOfSquare } from './board/util';
 import { boardField } from './field';
-import {
-  useMyCombatants,
-  useTacticalCommands,
-  useTacticalSelection,
-  useTacticalSlice,
-  useTacticalView,
-} from './hooks';
-import { attackTargetIds, groupAttacks, moveHighlights, moveTo, pathTo, weaponLabel } from './model';
+import { useMyCombatants, useTacticalSelection, useTacticalSlice, useTacticalView } from './hooks';
+import { attackTargetIds } from './model';
+import { ConfirmHost } from './ConfirmHost';
+import { PickKeys } from './PickKeys';
+import { PointerTip } from './PointerTip';
+import { SquareMenu } from './SquareMenu';
 import { TacticalShortcuts } from './TacticalShortcuts';
 import { useTacticalUi } from './state';
 import { tacticalTokens } from './tokens';
+import { useBoardInput } from './useBoardInput';
+import { useTipInput } from './useTipInput';
 import { useTacticalPlayback, type Scene } from './usePlayback';
 import styles from './tactical.module.css';
 
@@ -85,13 +77,8 @@ function BoardView({
   const { state, fresh } = useTacticalSlice();
   const mine = useMyCombatants();
   const selected = useTacticalUi((s) => s.selected);
-  const setSelected = useTacticalUi((s) => s.setSelected);
-  const commands = useTacticalCommands();
   const ctx = useTextContext();
   const hitDiceOf = useHitDice();
-  const [hover, setHover] = useState<Square | null>(null);
-  // A touch needs two taps: the first shows the path and the second goes.
-  const [armed, setArmed] = useState<string | null>(null);
 
   const turn = useMemo(() => {
     if (!interactive || !fresh || !state || selected === null) return undefined;
@@ -100,7 +87,9 @@ function BoardView({
     return preview && !preview.rejection ? preview : undefined;
   }, [interactive, fresh, state, selected, mine, scene.view.acting]);
 
-  const targets = useMemo(() => new Set(attackTargetIds(turn)), [turn]);
+  const attackTargets = useMemo(() => new Set(attackTargetIds(turn)), [turn]);
+  const input = useBoardInput({ scene, turn, selected, attackTargets });
+  const targets = input.targets;
 
   // While events play, the figures keep the marks they had when playback began, so a change of selection never
   // resets a figure in mid-walk.
@@ -140,82 +129,7 @@ function BoardView({
     [scene.view.effects],
   );
 
-  const highlights = useMemo(() => {
-    if (!turn) return {};
-    const moves = moveHighlights(turn);
-    const shown = hover && moves.has(keyOfSquare(hover)) ? hover : null;
-    return { moves, ...(shown ? { path: pathTo(turn, shown), hover: shown } : {}) };
-  }, [turn, hover]);
-
-  const onHover = useCallback((hit: BoardHit) => setHover(hit.square), []);
-
-  const onClick = useCallback(
-    (click: BoardClick) => {
-      const square = click.square;
-      if (!turn || selected === null) {
-        if (click.tokenId && scene.party.some((member) => member.id === click.tokenId))
-          setSelected(click.tokenId);
-        return;
-      }
-      const key = click.tokenId ?? (square ? keyOfSquare(square) : null);
-      if (click.touch && key !== null && armed !== key) {
-        setArmed(key);
-        setHover(square);
-        return;
-      }
-      setArmed(null);
-      // A creature the member can attack takes the first attack the preview lists for it.
-      const group = click.tokenId
-        ? groupAttacks(turn).find((entry) => entry.targetId === click.tokenId)
-        : undefined;
-      const first = group?.options[0];
-      if (first && click.tokenId) {
-        void commands.attack(selected, {
-          target_id: click.tokenId,
-          weapon_id: first.weapon_id,
-          ammunition_id: first.ammunition_id,
-          back_stab: first.back_stab != null,
-        });
-        return;
-      }
-      if (click.tokenId && scene.party.some((member) => member.id === click.tokenId)) {
-        setSelected(click.tokenId);
-        return;
-      }
-      if (square && moveTo(turn, square)) void commands.move(selected, pathTo(turn, square));
-    },
-    [turn, selected, scene.party, setSelected, armed, commands],
-  );
-
-  const onCancel = useCallback(() => {
-    setArmed(null);
-    setHover(null);
-  }, []);
-
-  const describeCursor = useCallback(
-    (cursor: BoardCursor) => {
-      if (!turn || selected === null) return undefined;
-      const name = memberName(selected, ctx);
-      const group = cursor.tokenId
-        ? groupAttacks(turn).find((entry) => entry.targetId === cursor.tokenId)
-        : undefined;
-      const first = group?.options[0];
-      if (first) {
-        const weapon = weaponLabel(first, ctx).toLowerCase();
-        if (first.back_stab) return `Enter back-stabs with the ${weapon}.`;
-        return first.kind === 'missile'
-          ? `Enter shoots with the ${weapon}.`
-          : `Enter attacks with the ${weapon}.`;
-      }
-      const move = cursor.square ? moveTo(turn, cursor.square) : undefined;
-      if (move)
-        return move.ends_move
-          ? `Enter moves ${name} here. The move ends next to an enemy.`
-          : `Enter moves ${name} here.`;
-      return `Out of ${name}'s reach.`;
-    },
-    [turn, selected, ctx],
-  );
+  const tipInput = useTipInput({ scene, turn, selected, tokens, input });
 
   const selectedName = selected === null ? null : memberName(selected, ctx);
 
@@ -227,14 +141,19 @@ function BoardView({
         tokens={tokens}
         bodies={bodies}
         effects={effects}
-        highlights={highlights}
+        highlights={input.highlights}
         speed={speed}
         ariaLabel={undefined}
-        describeCursor={describeCursor}
-        onHover={onHover}
-        onClick={onClick}
-        onCancel={onCancel}
+        describeCursor={input.describeCursor}
+        onHover={input.onHover}
+        onClick={input.onClick}
+        onCancel={input.onCancel}
+        onContext={input.onContext}
+        onChoose={input.onChoose}
+        onCursor={input.onCursor}
       />
+      {interactive && <PointerTip pointer={input.pointer} input={tipInput} />}
+      <SquareMenu menu={input.menu} />
       <ViewControls selectedName={selectedName} />
     </div>
   );
@@ -361,6 +280,8 @@ export function TacticalStage() {
         boardRef={attach}
       />
       <TacticalShortcuts />
+      <PickKeys />
+      <ConfirmHost />
       <Announcer />
     </>
   );

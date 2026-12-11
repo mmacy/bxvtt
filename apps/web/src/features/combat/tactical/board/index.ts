@@ -6,6 +6,7 @@ export type { ShapeName, SpriteWho } from './sprites';
 export type {
   BoardBody,
   BoardClick,
+  BoardContext,
   BoardCursor,
   BoardDoor,
   BoardEffect,

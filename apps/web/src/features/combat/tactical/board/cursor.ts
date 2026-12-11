@@ -192,7 +192,7 @@ function nameOf(token: CursorToken): string {
 }
 
 /** What the terrain of a square is: the doors and exits on its sides, else floor, rock, a column, or unexplored. */
-function describeTerrain(plan: ScenePlan, square: Square): string[] {
+export function describeTerrain(plan: ScenePlan, square: Square): string[] {
   const { field } = plan;
   const lx = square[0] - field.origin[0];
   const ly = square[1] - field.origin[1];

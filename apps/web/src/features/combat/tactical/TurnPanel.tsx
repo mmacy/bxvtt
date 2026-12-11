@@ -13,16 +13,13 @@ import { Avatar, Badge, Banner, Button, ConditionChip, DropdownMenu, HpBar, type
 import { memberClassName, toParamMap, useTextContext } from '@/app';
 import { conditionTone } from '@/features/sheet/SheetSections';
 import { useCombatPeople } from '../people';
-import {
-  useMyCombatants,
-  useTacticalCommands,
-  useTacticalSlice,
-  useTacticalView,
-  type AttackChoice,
-  type TacticalCommands,
-} from './hooks';
+import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
 import { anyMoveEnds, declaredBadges, groupAttacks, memberStatus, STATUS_LABELS, weaponLabel } from './model';
+import { ActionSections } from './ActionSections';
+import { PickPanel } from './PickPanel';
+import { usePickState } from './pick';
 import { useTacticalUi } from './state';
+import { useTurnActions, type TurnActions } from './useTurnActions';
 import styles from './tactical.module.css';
 
 /** The sentence under the card that says how to move, or why the member can't. */
@@ -37,26 +34,15 @@ function useMoveHint(preview: TacticalTurnPreview): string | null {
   return why ? describeRejection({ code: why.code, params: toParamMap(why.params) }, ctx) : null;
 }
 
-function choiceOf(option: TacticalAttackOption): AttackChoice {
-  return {
-    target_id: option.target_id,
-    weapon_id: option.weapon_id,
-    ammunition_id: option.ammunition_id,
-    back_stab: option.back_stab != null,
-  };
-}
-
 /** The buttons for one target: a button for one melee weapon, and a menu when there is a choice. */
 function AttackButtons({
-  memberId,
   targetId,
   options,
-  commands,
+  turn,
 }: {
-  memberId: string;
   targetId: string;
   options: readonly TacticalAttackOption[];
-  commands: TacticalCommands;
+  turn: TurnActions;
 }) {
   const ctx = useTextContext();
   const target = capitalizeFirst(entityName(targetId, ctx));
@@ -71,15 +57,16 @@ function AttackButtons({
       {buttons.map(({ label, options: list }) => {
         const only = list.length === 1 ? list[0] : undefined;
         if (list.length === 0) return null;
-        if (only && only.kind === 'melee') {
+        if (only) {
           return (
             <Button
               key={label}
               size="sm"
               variant="secondary"
-              icon="weapon-sword"
-              disabled={commands.pending}
-              onClick={() => void commands.attack(memberId, choiceOf(only))}
+              icon={only.kind === 'melee' ? 'weapon-sword' : 'weapon-bow'}
+              tooltip={only.kind === 'missile' ? weaponLabel(only, ctx) : undefined}
+              disabled={turn.pending}
+              onClick={() => turn.attack(only)}
             >
               {label}
             </Button>
@@ -87,7 +74,7 @@ function AttackButtons({
         }
         const items: MenuEntry[] = list.map((option) => ({
           label: weaponLabel(option, ctx),
-          onSelect: () => void commands.attack(memberId, choiceOf(option)),
+          onSelect: () => turn.attack(option),
         }));
         return (
           <DropdownMenu
@@ -99,7 +86,7 @@ function AttackButtons({
                 variant="secondary"
                 icon="weapon-bow"
                 iconEnd="chevron-down"
-                disabled={commands.pending}
+                disabled={turn.pending}
               >
                 {label}
               </Button>
@@ -113,7 +100,7 @@ function AttackButtons({
 
 /** What the member can do now, from the preview. */
 function Choices({ member, preview }: { member: MemberView; preview: TacticalTurnPreview }) {
-  const commands = useTacticalCommands();
+  const turn = useTurnActions(member.id, preview);
   const hint = useMoveHint(preview);
   const groups = groupAttacks(preview);
   return (
@@ -124,14 +111,14 @@ function Choices({ member, preview }: { member: MemberView; preview: TacticalTur
           {groups.map((group) => (
             <AttackButtons
               key={group.targetId}
-              memberId={member.id}
               targetId={group.targetId}
               options={group.options}
-              commands={commands}
+              turn={turn}
             />
           ))}
         </div>
       )}
+      <ActionSections member={member} preview={preview} />
     </>
   );
 }
@@ -145,6 +132,7 @@ export function TurnPanel({ member }: { member: MemberView }) {
   const ctx = useTextContext();
   const refusal = useTacticalUi((s) => s.refusal);
   const setRefusal = useTacticalUi((s) => s.setRefusal);
+  const pick = usePickState((s) => s.pick);
   if (view === null || state === null) return null;
 
   const status = memberStatus(view, member.id);
@@ -168,7 +156,12 @@ export function TurnPanel({ member }: { member: MemberView }) {
     if (state.unavailable || !preview) {
       body = <p className={styles.hint}>This turn&apos;s choices didn&apos;t load. Trying again.</p>;
     } else if (fresh) {
-      body = <Choices member={member} preview={preview} />;
+      body =
+        pick?.memberId === member.id ? (
+          <PickPanel pick={pick} />
+        ) : (
+          <Choices member={member} preview={preview} />
+        );
     }
   }
 

@@ -1,0 +1,57 @@
+/**
+ * Gathers what the pointer tip says about the place under the pointer: the figure there, the party member's sheet,
+ * a body, the board's own word for the terrain, and every choice a click could take.
+ */
+import type { TacticalTurnPreview } from '@bxvtt/shared/bxapi';
+import { entityName, memberName } from '@bxvtt/shared/text';
+import { useMemo } from 'react';
+import { useTextContext } from '@/app';
+import type { BoardToken } from './board';
+import { bodyAt } from './choices';
+import { useTacticalUi } from './state';
+import type { TipInput } from './tip';
+import type { BoardInput } from './useBoardInput';
+import type { Scene } from './usePlayback';
+
+/** The tip's input for the pointer's place, or `null` while the pointer is on nothing. */
+export function useTipInput({
+  scene,
+  turn,
+  selected,
+  tokens,
+  input,
+}: {
+  scene: Scene;
+  turn: TacticalTurnPreview | undefined;
+  selected: string | null;
+  tokens: readonly BoardToken[];
+  input: BoardInput;
+}): Omit<TipInput, 'place' | 'touch' | 'ctx'> | null {
+  const ctx = useTextContext();
+  const board = useTacticalUi((s) => s.board);
+  const { pointer, choices, aiming, picking } = input;
+  return useMemo(() => {
+    if (!pointer) return null;
+    const { place } = pointer;
+    const found = tokens.find((token) => token.id === place.tokenId);
+    const bodies = scene.view.bodies.map((body) => ({ id: body.id, square: body.square }));
+    const body = bodyAt(place, bodies);
+    return {
+      selectedName: selected === null || turn === undefined ? null : memberName(selected, ctx),
+      preview: picking ? undefined : turn,
+      choices: picking ? [] : choices(place),
+      token: found
+        ? {
+            name: found.name ?? entityName(found.id, ctx),
+            side: found.side,
+            hp: found.hp ?? null,
+            unseen: found.unseen ?? false,
+          }
+        : undefined,
+      member: found ? scene.party.find((member) => member.id === found.id) : undefined,
+      body: body ? { ...body, name: entityName(body.id, ctx) } : undefined,
+      terrain: place.cell && board ? board.terrainOf(place.cell) : [],
+      aiming,
+    };
+  }, [pointer, tokens, scene, selected, turn, choices, aiming, picking, ctx, board]);
+}
