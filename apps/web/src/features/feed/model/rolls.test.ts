@@ -133,6 +133,20 @@ describe('whose rolls', () => {
     expect(isReadersRoll(flargs.owner, empty)).toBe(true);
   });
 
+  it('gives a referee with the lens off the characters nobody plays, and no monster', () => {
+    if (flargs === undefined || goblins === undefined) throw new Error('no rolls');
+    const solo: RollReader = {
+      userId: RUTH,
+      referee: false,
+      playsEmptySeats: true,
+      seats: [{ member_id: 'character-0001', user_id: null }],
+    };
+    expect(isReadersRoll(flargs.owner, solo)).toBe(true);
+    expect(isReadersRoll({ kind: 'initiative' }, solo)).toBe(true);
+    expect(isReadersRoll(goblins.owner, solo)).toBe(false);
+    expect(isReadersRoll(flargs.owner, { ...solo, playsEmptySeats: false })).toBe(false);
+  });
+
   it('gives a player both of their characters, and a referee in a seat that character but no other player’s', () => {
     const both = [
       { member_id: 'character-0001', user_id: SAM },

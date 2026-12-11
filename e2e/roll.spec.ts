@@ -71,10 +71,10 @@ async function roomAtCentre(page: Page, step: Locator, nudge: number): Promise<s
   return ((await tooltip.locator('div').first().textContent()) ?? '').trim();
 }
 
-/** Polls until the room under the centre of the map has the name. */
+/** Polls until the room under the centre of the map has the name. The tooltip names a rolled room `Room 1-4`. */
 async function expectCentredOn(page: Page, step: Locator, name: string) {
   let nudge = 0;
-  await expect.poll(() => roomAtCentre(page, step, (nudge += 1))).toBe(name);
+  await expect.poll(() => roomAtCentre(page, step, (nudge += 1))).toBe(`Room ${name}`);
 }
 
 /** Reads or sets the dialog body's scroll position, from any element inside it. */

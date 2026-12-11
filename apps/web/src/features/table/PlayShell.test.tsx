@@ -15,7 +15,7 @@ describe('PlayShell', () => {
     const topBar = name.closest('header');
     if (topBar === null) throw new Error('The table name is outside the top bar.');
     expect(within(topBar).getByText('Exploring')).toBeInTheDocument();
-    expect(within(topBar).getByText(/^Day 1, /)).toBeInTheDocument();
+    expect(within(topBar).getByText('30 minutes in')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'You are the caller' })).toBeInTheDocument();
     expect(screen.getByRole('toolbar', { name: 'Map tools' })).toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: 'Referee lens' })).not.toBeInTheDocument();

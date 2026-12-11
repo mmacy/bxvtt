@@ -1,5 +1,5 @@
 import type { ChatEntry, GameEntry, SystemEntry } from '@bxvtt/shared/protocol';
-import { formatGameClock, joinList } from '@bxvtt/shared/text';
+import { formatClockReading, formatElapsedIn, formatGameClock, joinList } from '@bxvtt/shared/text';
 import { memo, useId, useMemo, useState } from 'react';
 import { ArrivalSheet, Avatar, Icon, Parchment, Prose, cx } from '@/ui';
 import { arrivalPlaces, startDescription, type SheetPlace } from './model/arrival';
@@ -34,9 +34,11 @@ function Time({ iso }: { iso: string }) {
 function GameClock({ entry }: { entry: GameEntry }) {
   const rounds = entry.clock_rounds;
   if (rounds === null || rounds === undefined) return null;
-  const text = formatGameClock(rounds, { startHour: entry.start_hour });
+  const startHour = entry.start_hour ?? null;
+  const text = formatClockReading(rounds, { startHour });
+  const tooltip = startHour === null ? formatElapsedIn(rounds) : formatGameClock(rounds, { startHour });
   return (
-    <span className={styles.clock} title={`Game time: ${text}`}>
+    <span className={styles.clock} title={`Game time: ${tooltip}`}>
       <Icon name="hourglass" size={12} />
       <span className="visually-hidden">Game time </span>
       {text}
@@ -538,7 +540,7 @@ const CommandBlock = memo(function CommandBlock({ row }: { row: Extract<FeedRow,
   );
   if (first === undefined || last === undefined) return null;
   const headingId = `feed-${first.seq}`;
-  let label = commandLabel(first);
+  let label = commandLabel(first, view.ctx);
   if (label === null && isRefereeCommand(first)) label = 'Referee action';
   const parts = view.hiddenOnly ? row.parts.filter((part) => part.kind === 'entry') : row.parts;
   if (parts.length === 0) return null;

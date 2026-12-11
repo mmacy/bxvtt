@@ -167,7 +167,7 @@ export function TableLayout({
     ? `Open ${dockLabel.toLowerCase()}`
     : collapsed
       ? `Show ${dockLabel.toLowerCase()}`
-      : `Hide ${dockLabel.toLowerCase()}`;
+      : `Collapse ${dockLabel.toLowerCase()}`;
   const toggle = (
     <IconButton
       icon={compact || collapsed ? 'dock-open' : 'dock-close'}

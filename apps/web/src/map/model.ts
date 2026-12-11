@@ -5,7 +5,7 @@
  * A builder only translates what bxapi reports. It never decides what the party could see or do.
  */
 import type { components } from '@bxvtt/shared/bxapi';
-import { coinParts } from '@bxvtt/shared/text';
+import { coinParts, formatDice, monsterTemplateLabels, prettifyId } from '@bxvtt/shared/text';
 import {
   CELL_FEET,
   DIRECTIONS,
@@ -171,7 +171,7 @@ export interface MapFeature {
 }
 
 export interface MapEncounter {
-  /** A one-line summary, like `"4 goblin"`. */
+  /** A one-line summary, like `"4 goblins"`. */
   summary: string;
   monsters: { templateId: string; count: string }[];
   /** Whether every monster was slain or routed. */
@@ -733,9 +733,7 @@ export function fromRefereeView(level: LevelSpec, state: DungeonState, options: 
               templateId: m.template_id,
               count: m.count_fixed != null ? String(m.count_fixed) : (m.count_dice ?? '?'),
             })),
-            summary: encounter.monsters
-              .map((m) => `${m.count_fixed ?? m.count_dice ?? '?'} ${m.template_id.replaceAll('_', ' ')}`)
-              .join(', '),
+            summary: encounter.monsters.map(monsterSummary).join(', '),
             resolved: resolved.has(ref(area.id)),
             hoard: encounter.hoard,
             aware: encounter.aware,
@@ -974,6 +972,21 @@ function describeContents(spec: FeatureSpec, name: ItemPhrase): string[] {
  */
 export function doorTrapState(state: string | null | undefined): 'found' | 'sprung' | 'removed' | null {
   return state === 'found' || state === 'sprung' || state === 'removed' ? state : null;
+}
+
+type KeyedMonster = NonNullable<LevelSpec['areas'][number]['encounter']>['monsters'][number];
+
+/**
+ * A number of one monster as the catalog names it, such as `1 ogre`, `4 goblins`, or `1d6 giant shrews`, as the
+ * stocking table writes it. With no count, the plural alone.
+ */
+function monsterSummary(monster: KeyedMonster): string {
+  const labels = monsterTemplateLabels(monster.template_id);
+  const one = labels?.label ?? prettifyId(monster.template_id).toLowerCase();
+  const many = labels?.labelPlural ?? `${one}s`;
+  if (monster.count_fixed != null) return `${monster.count_fixed} ${monster.count_fixed === 1 ? one : many}`;
+  if (monster.count_dice != null) return `${formatDice(monster.count_dice)} ${many}`;
+  return many;
 }
 
 /** A short summary of a trap's effect, for the referee. */

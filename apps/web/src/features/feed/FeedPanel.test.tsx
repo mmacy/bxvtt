@@ -88,7 +88,9 @@ describe('FeedPanel', () => {
   it('reads an entry stored before the start hour as elapsed time, and a new one as the time of day', () => {
     // The fixture's entries were stored before the server recorded a start hour.
     const { unmount } = renderWithTable(<FeedPanel />);
-    expect(screen.getAllByTitle('Game time: Day 1, 00:30').length).toBeGreaterThan(0);
+    const elapsed = screen.getAllByTitle('Game time: 30 minutes in');
+    expect(elapsed.length).toBeGreaterThan(0);
+    expect(elapsed[0]).toHaveTextContent('Game time 30 minutes in');
     unmount();
     const snapshot = fixtureSnapshot('exploring', 'player');
     snapshot.feed.entries = snapshot.feed.entries.map((entry) =>
@@ -96,7 +98,7 @@ describe('FeedPanel', () => {
     );
     renderWithTable(<FeedPanel />, { snapshot });
     expect(screen.getAllByTitle('Game time: Day 1, 08:30').length).toBeGreaterThan(0);
-    expect(screen.queryByTitle('Game time: Day 1, 00:30')).toBeNull();
+    expect(screen.queryByTitle('Game time: 30 minutes in')).toBeNull();
   });
 
   it('heads the panel for screen readers, so the arrival sheets’ headings sit under it', () => {
@@ -498,5 +500,62 @@ describe('FeedPanel', () => {
       narrow.store.getState().receive({ type: 'feed', entry: arrived });
     });
     expect(live()?.textContent).toBe("The party descends to the Crypts in the priory on Corvane's Holm.");
+  });
+});
+
+describe('the Rolls view’s Yours for a referee', () => {
+  /** The exploring snapshot, with a goblin's attack on Brenna, whom a player plays. */
+  function goblinAttack(): Snapshot {
+    const snapshot = fixtureSnapshot('exploring', 'referee');
+    const entry: GameEntry = {
+      seq: 9000,
+      created_at: '2026-11-22T05:40:00Z',
+      user_id: RUTH,
+      visibility: 'everyone',
+      to: [],
+      kind: 'game',
+      command_type: 'resolve_battle_round',
+      revision: 9000,
+      session_id: snapshot.game?.session_id ?? '',
+      events: [
+        {
+          event_type: 'attack_rolled',
+          code: 'combat.attack.hit',
+          visibility: 'player',
+          attacker_id: 'monster-0001',
+          defender_id: 'character-0001',
+          attack_name: 'Sword',
+          back_stab: false,
+          roll: 14,
+          modifier: 1,
+          total: 15,
+          required: 13,
+          defender_ac: 6,
+          natural: 14,
+        } as unknown as GameEntry['events'][number],
+      ],
+      messages: [''],
+    };
+    snapshot.feed.entries = [...snapshot.feed.entries, entry];
+    return snapshot;
+  }
+
+  async function yours(refereeLens: boolean) {
+    const view = renderWithTable(<FeedPanel />, { snapshot: goblinAttack(), preferences: { refereeLens } });
+    const filter = screen.getByRole('radiogroup', { name: 'Filter feed' });
+    await view.user.click(within(filter).getByRole('radio', { name: /^Rolls/ }));
+    await view.user.click(screen.getByRole('radio', { name: 'Yours' }));
+    return view;
+  }
+
+  it('lists a monster’s roll with the lens on', async () => {
+    await yours(true);
+    expect(screen.queryByText('None of your rolls yet')).toBeNull();
+  });
+
+  it('lists only the rolls for the referee’s own characters with the lens off', async () => {
+    await yours(false);
+    expect(screen.getByText('None of your rolls yet')).toBeInTheDocument();
+    expect(screen.getByText('Rolls you make and rolls for your characters show here.')).toBeInTheDocument();
   });
 });

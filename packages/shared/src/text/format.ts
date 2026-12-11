@@ -149,14 +149,41 @@ export function levelIsDungeon(
   return level !== '' && level === key(dungeonName);
 }
 
+/** A rolled room's name that is only its key, such as `4` or `1-2`. */
+const ROOM_KEY_NAME = /^\d+(?:-\d+)*$/;
+
+/**
+ * A room's name as the interface shows it: a rolled room named only by its key, such as `4` or `1-2`, reads
+ * `Room 4` or `Room 1-2`, as a proper name. Any other name, including one with a number in it such as
+ * `Guard post 4`, comes back as written.
+ */
+export function roomName(name: string): string {
+  const trimmed = name.trim();
+  return ROOM_KEY_NAME.test(trimmed) ? `Room ${trimmed}` : name;
+}
+
+/**
+ * A room's name where its key label leads it, as in the referee's Key: `null` when the name is the label itself,
+ * so the label stands alone rather than `4 Room 4`, and otherwise {@link roomName}: `Room 1-2` after the label `2`,
+ * or `Warden's office` after `5`.
+ *
+ * @param label - The key label shown before the name, such as `4`.
+ * @param name - The room's name as the adventure states it.
+ */
+export function roomNameAfterKey(label: string, name: string): string | null {
+  return name.trim() === label.trim() ? null : roomName(name);
+}
+
 /**
  * A name that is only a key, such as `12.`, `4a`, or `(5)`, as it reads inside a sentence: as written, without the period
- * that would double the sentence's own. A key with a level prefix, such as `1-4`, reads `room 1-4`. Any other name
- * gives `null`.
+ * that would double the sentence's own. A rolled room's key, such as `4` or `1-4`, reads `Room 4` or `Room 1-4` (see
+ * {@link roomName}), and so does that name itself. Any other name gives `null`.
  */
 export function onlyAreaKey(name: string): string | null {
   const trimmed = name.trim();
-  // A rolled level names a room by its level and key, such as `1-4`, which reads as `room 1-4` (strings W-24).
+  if (ROOM_KEY_NAME.test(trimmed)) return roomName(trimmed);
+  if (/^Room \d+(?:-\d+)*$/.test(trimmed)) return trimmed;
+  // A rolled key with a letter, such as `1-4a`, reads as `room 1-4a` (strings W-24).
   if (/^\d+-\d+[a-z]?$/.test(trimmed)) return `room ${trimmed}`;
   return /^(?:\(\d+[a-zA-Z]?\)|\d+[a-zA-Z]?[.):]?)$/.test(trimmed) ? trimmed.replace(/\.$/, '') : null;
 }
@@ -489,6 +516,55 @@ export function formatGameClock(clockRounds: number, options: GameClockOptions =
   const two = (n: number) => String(n).padStart(2, '0');
   const clock = `${two(hours)}:${two(minutes)}`;
   return `Day ${day}, ${options.seconds ? `${clock}:${two(seconds)}` : clock}`;
+}
+
+/**
+ * The game time elapsed at a clock reading, in at most two units with the largest first: `2 days 3 hours`,
+ * `1 hour 20 minutes`, `40 minutes`. A zero unit is left out, so a whole day reads `3 days`.
+ *
+ * @param clockRounds - The game clock, in rounds.
+ * @returns The duration, or `null` under one minute.
+ */
+export function formatElapsed(clockRounds: number): string | null {
+  const totalMinutes = Math.floor((Math.max(0, Math.round(clockRounds)) * SECONDS_PER_ROUND) / 60);
+  if (totalMinutes < 1) return null;
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+  const units: Array<[number, string]> =
+    days > 0
+      ? [
+          [days, 'day'],
+          [hours, 'hour'],
+        ]
+      : [
+          [hours, 'hour'],
+          [minutes, 'minute'],
+        ];
+  return units
+    .filter(([amount]) => amount > 0)
+    .map(([amount, unit]) => `${amount} ${amount === 1 ? unit : `${unit}s`}`)
+    .join(' ');
+}
+
+/**
+ * The elapsed time at a clock reading as a phrase for the middle of a sentence: `8 hours in`, or `at the start`
+ * under one minute. For a record with no start hour, whose clock can't read the time of day.
+ */
+export function formatElapsedIn(clockRounds: number): string {
+  const elapsed = formatElapsed(clockRounds);
+  return elapsed === null ? 'at the start' : `${elapsed} in`;
+}
+
+/**
+ * A clock reading shown on its own: the time of day, such as `Day 2, 10:40`, with a start hour, and otherwise the
+ * elapsed time, such as `8 hours in` or `At the start`.
+ */
+export function formatClockReading(clockRounds: number, options: GameClockOptions = {}): string {
+  if (options.startHour !== null && options.startHour !== undefined)
+    return formatGameClock(clockRounds, options);
+  const text = formatElapsedIn(clockRounds);
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** Whole turns that have passed at a clock reading, as osrlib's `GameClock.turns` counts them. */

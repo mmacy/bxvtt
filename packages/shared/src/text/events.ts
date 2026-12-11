@@ -52,6 +52,9 @@ import {
   formatDice,
   formatDiceTotal,
   formatFeet,
+  formatClockReading,
+  formatElapsed,
+  formatElapsedIn,
   formatGameClock,
   formatGold,
   formatInteger,
@@ -271,7 +274,26 @@ interface Parts {
 
 /** The game clock at a round, as the top bar reads it: the time of day when the context knows the start hour. */
 function clockText(rounds: number, ctx: TextContext): string {
-  return formatGameClock(rounds, { startHour: ctx.startHour ?? null });
+  return formatClockReading(rounds, { startHour: ctx.startHour ?? null });
+}
+
+/**
+ * The game clock at a round in the middle of a sentence: `at Day 2, 10:40` when the context knows the start hour,
+ * and otherwise the elapsed time, such as `8 hours in` or `at the start`.
+ */
+function atClockText(rounds: number, ctx: TextContext): string {
+  const startHour = ctx.startHour ?? null;
+  return startHour === null ? formatElapsedIn(rounds) : `at ${formatGameClock(rounds, { startHour })}`;
+}
+
+/** The detail of a clock moved forward: the reading and the round it reached. */
+function clockNowText(rounds: number, ctx: TextContext): string {
+  const round = formatInteger(rounds);
+  const startHour = ctx.startHour ?? null;
+  if (startHour !== null)
+    return `The clock now reads ${formatGameClock(rounds, { startHour })}, round ${round}.`;
+  const elapsed = formatElapsed(rounds);
+  return `${elapsed ?? 'Under a minute'} since the start, round ${round}.`;
 }
 
 function isParty(id: string | null | undefined, ctx: TextContext): boolean {
@@ -1109,9 +1131,9 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         event.expires_round !== null &&
         event.expires_round !== undefined
       ) {
-        detail = `Runs until round ${formatInteger(event.expires_round)}, at ${clockText(event.expires_round, ctx)}.`;
+        detail = `Runs until round ${formatInteger(event.expires_round)}, ${atClockText(event.expires_round, ctx)}.`;
       } else if (event.event_type === 'effect_ticked' || event.event_type === 'effect_expired') {
-        detail = `Round ${formatInteger(event.round)}, at ${clockText(event.round, ctx)}.`;
+        detail = `Round ${formatInteger(event.round)}, ${atClockText(event.round, ctx)}.`;
       }
       return {
         text: verbs[event.code] ?? `The ${kind} effect${target} changes.`,
@@ -2655,11 +2677,12 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     case 'flag_set': {
       const info = ctx.flags?.[event.key];
       const uses = [
-        ...(info && info.setBy.length > 0 ? [`Also set by ${namedParts(info.setBy)}.`] : []),
+        ...(info && info.setBy.length > 0 ? [`Can be set by ${namedParts(info.setBy)}.`] : []),
         ...(info && info.readBy.length > 0 ? [`Checked by ${namedParts(info.readBy)}.`] : []),
       ];
       return {
-        text: `The referee sets ${flagName(event.key)} to ${flagValueText(event.value)}.`,
+        // The event doesn't say whether a trigger or the referee set the flag, so the line names neither.
+        text: `The flag ${flagName(event.key)} is now ${flagValueText(event.value)}.`,
         detail: uses.length > 0 ? uses.join(' ') : undefined,
         category: 'referee',
         tone: 'info',
@@ -2731,7 +2754,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     case 'time_advanced':
       return {
         text: `The referee moves the clock forward ${durationPhrase(event.n, normalizeUnit(event.unit))}.`,
-        detail: `The clock now reads ${clockText(event.rounds_total, ctx)}, round ${formatInteger(event.rounds_total)}.`,
+        detail: clockNowText(event.rounds_total, ctx),
         category: 'time',
         tone: 'info',
         icon: 'clock',
@@ -2769,7 +2792,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         text: event.speaker?.trim()
           ? spoken('Journal entry:', event.speaker, event.text)
           : `Journal entry: ${event.text}`,
-        detail: `Written at ${clockText(event.rounds, ctx)}.`,
+        detail: `Written ${atClockText(event.rounds, ctx)}.`,
         category: 'journal',
         tone: 'info',
         icon: 'journal',

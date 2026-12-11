@@ -2,7 +2,7 @@
  * Plain-language descriptions of map targets, for the hover tooltip and for screen readers. They
  * describe what the map data says. They never say whether an action would succeed.
  */
-import { capitalizeFirst } from '@bxvtt/shared/text';
+import { capitalizeFirst, roomName, roomNameAfterKey } from '@bxvtt/shared/text';
 import type { MapTarget } from './hit';
 import type { LevelMap, MapDoor, MapFeature, MapTransition, MapTrap } from './model';
 
@@ -194,8 +194,13 @@ export function describeTarget(
         return { title: 'Corridor', lines: target.known ? [] : ['Unseen by the party.'] };
       }
       if (target.direction) lines.unshift(`Step ${target.direction}.`);
-      const name = area.name || humanize(area.id);
-      return { title: area.label ? `${area.label}. ${name}` : name, lines };
+      if (!area.name) {
+        const name = humanize(area.id);
+        return { title: area.label ? `${area.label}. ${name}` : name, lines };
+      }
+      // A rolled room named only by its key reads `Room 4`, and leads with its label when the two differ (165).
+      const name = area.label ? roomNameAfterKey(area.label, area.name) : null;
+      return { title: name === null ? roomName(area.name) : `${area.label}. ${name}`, lines };
     }
   }
 }

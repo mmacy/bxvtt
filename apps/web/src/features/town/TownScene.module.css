@@ -94,17 +94,17 @@
 
 .daySkyTop {
   stop-color: var(--color-sky-day-top);
-  stop-opacity: 0.9;
+  stop-opacity: 0.85;
 }
 
 .daySkyGlow {
   stop-color: var(--color-sky-day-glow);
-  stop-opacity: 0.6;
+  stop-opacity: 1;
 }
 
 .sunHalo {
-  fill: var(--color-sun);
-  opacity: 0.18;
+  fill: var(--color-sky-day-glow);
+  opacity: 0.7;
 }
 
 .sun {

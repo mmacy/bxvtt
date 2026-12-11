@@ -41,7 +41,13 @@ export function engineRolls(entry: GameEntry, base: TextContext, lens: boolean):
 /** Who is reading, for the "Yours" filter. */
 export interface RollReader {
   userId: string | null;
+  /** Whether the reader is a referee with the lens on, whose rolls include the monsters'. */
   referee: boolean;
+  /**
+   * Whether the reader plays the characters nobody plays: a referee, with the lens on or off. Defaults to
+   * `referee`.
+   */
+  playsEmptySeats?: boolean;
   /** The table's seats now. */
   seats: readonly Pick<Seat, 'member_id' | 'user_id'>[];
 }
@@ -49,18 +55,25 @@ export interface RollReader {
 /**
  * Whether an engine roll is the reader's. A player's are the rolls for a character in a seat they hold now, and the
  * initiative of a battle when they hold a seat. A referee's are the rolls for a monster or an NPC, for a character
- * in a seat the referee holds or nobody holds, the initiative, and every roll only the referee sees.
+ * in a seat the referee holds or nobody holds, the initiative, and every roll only the referee sees. A referee with
+ * the lens off keeps the characters in seats they hold or nobody holds, as a player keeps theirs.
  *
  * @param owner - The roll's owner.
  * @param reader - The reader and the seats.
  */
 export function isReadersRoll(owner: RollOwner, reader: RollReader): boolean {
   if (owner.kind === 'referee') return reader.referee;
-  const held = reader.seats.some((seat) => seat.user_id !== null && seat.user_id === reader.userId);
+  const playsEmpty = reader.playsEmptySeats ?? reader.referee;
+  const held = reader.seats.some(
+    (seat) =>
+      (seat.user_id !== null && seat.user_id === reader.userId) || (playsEmpty && seat.user_id === null),
+  );
   if (owner.kind === 'initiative') return reader.referee || held;
   const seat = reader.seats.find((candidate) => candidate.member_id === owner.id);
-  // A monster's or an NPC's roll is the referee's, and so is a roll for a character nobody plays.
-  if (seat === undefined || seat.user_id === null) return reader.referee;
+  // A monster's or an NPC's roll is the referee's.
+  if (seat === undefined) return reader.referee;
+  // A roll for a character nobody plays belongs to whoever plays the empty seats.
+  if (seat.user_id === null) return playsEmpty;
   return seat.user_id === reader.userId;
 }
 

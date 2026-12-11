@@ -7,8 +7,10 @@ import {
   capitalizeFirst,
   directionLabel,
   formatCoins,
+  formatElapsed,
   formatGameClock,
   itemList,
+  roomName,
   stripArticle,
   TRANSITION_KIND_LABELS,
   type TextContext,
@@ -92,6 +94,7 @@ const TRAP_STATES: Array<{ value: TrapState; label: string }> = [
 function TrapBlock({
   trap,
   title,
+  name,
   dungeonId,
   levelNumber,
   target,
@@ -101,6 +104,8 @@ function TrapBlock({
 }: {
   trap: TrapSpec;
   title: string;
+  /** The trap's name in the state control and the checkbox, so both name the same trap. */
+  name: string;
   dungeonId: string;
   levelNumber: number;
   target: TrapTarget;
@@ -113,8 +118,6 @@ function TrapBlock({
   const state = trapState(record, trapRef);
   const badge = TRAP_BADGE[status];
   const { run, busy, outcome, clear } = useRefereeCommand();
-  // The trap's name in the state control and the checkbox, so both name the same trap.
-  const kind = 'area_id' in target ? 'Room trap' : 'Treasure trap';
   // The SRD's example for a rolled trap room, which only the referee's stocking holds.
   const example =
     useGameStocking()?.room(dungeonId, levelNumber, 'area_id' in target ? target.area_id : '')
@@ -142,7 +145,7 @@ function TrapBlock({
       )}
       <SegmentedControl
         size={phone ? 'md' : 'sm'}
-        aria-label={`Trap state: ${kind}`}
+        aria-label={`Trap state: ${name}`}
         value={state}
         busy={busy}
         onValueChange={(next) =>
@@ -161,7 +164,7 @@ function TrapBlock({
       />
       <Checkbox
         label="The party sees it"
-        aria-label={`The party sees it: ${kind}`}
+        aria-label={`The party sees it: ${name}`}
         checked={witnessed}
         onCheckedChange={setWitnessed}
       />
@@ -226,8 +229,19 @@ function cacheContents(feature: FeatureSpec, ctx: TextContext): string[] {
   return lines;
 }
 
+/**
+ * A treasure trap's name in its controls' accessible names. A treasure has no name, so with two or more treasures
+ * in the room the trap takes the treasure's place among them, in the order of the **Treasure** rows.
+ */
+function treasureTrapName(features: FeatureSpec[], feature: FeatureSpec): string {
+  const caches = features.filter((entry) => entry.kind === 'treasure_cache');
+  if (caches.length < 2) return 'Treasure trap';
+  return `Trap on treasure ${caches.indexOf(feature) + 1}`;
+}
+
 function FeatureBlock({
   feature,
+  trapName,
   dungeonId,
   levelNumber,
   record,
@@ -235,6 +249,8 @@ function FeatureBlock({
   look,
 }: {
   feature: FeatureSpec;
+  /** The name of the feature's trap in its controls' accessible names. */
+  trapName: string;
   dungeonId: string;
   levelNumber: number;
   record: PlayRecord;
@@ -292,6 +308,7 @@ function FeatureBlock({
         <TrapBlock
           trap={feature.trap}
           title="Trapped"
+          name={trapName}
           dungeonId={dungeonId}
           levelNumber={levelNumber}
           target={{ feature_id: feature.id }}
@@ -306,7 +323,7 @@ function FeatureBlock({
 
 function doorLabel(door: DoorFacts): string {
   const where = directionLabel(door.direction).toLowerCase();
-  const beyond = door.beyond ? `to ${door.beyond.name}` : 'to a corridor';
+  const beyond = door.beyond ? `to ${roomName(door.beyond.name)}` : 'to a corridor';
   return `${capitalize(where)} wall, ${beyond}`;
 }
 
@@ -419,7 +436,11 @@ export function DoorRow({
       </div>
       {now.heldUntilRound !== null && (
         <p className={styles.secondaryLine}>
-          Held until {formatGameClock(now.heldUntilRound, { startHour: ctx.startHour })}.
+          Held until{' '}
+          {ctx.startHour === null || ctx.startHour === undefined
+            ? (formatElapsed(now.heldUntilRound)?.concat(' in') ?? 'the start')
+            : formatGameClock(now.heldUntilRound, { startHour: ctx.startHour })}
+          .
         </p>
       )}
       {gate && (
@@ -619,6 +640,7 @@ export function AreaDetails({
         <TrapBlock
           trap={area.trap}
           title="Room trap"
+          name="Room trap"
           dungeonId={dungeonId}
           levelNumber={level.number}
           target={{ area_id: area.id }}
@@ -634,6 +656,7 @@ export function AreaDetails({
             <FeatureBlock
               key={featureRef(dungeonId, level.number, feature.id)}
               feature={feature}
+              trapName={treasureTrapName(features, feature)}
               dungeonId={dungeonId}
               levelNumber={level.number}
               record={record}

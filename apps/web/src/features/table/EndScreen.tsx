@@ -2,6 +2,7 @@ import type { SaveEntry } from '@bxvtt/shared/protocol';
 import {
   conditionLabel,
   count,
+  formatClockReading,
   formatGameClock,
   formatInteger,
   joinList,
@@ -170,7 +171,7 @@ function RefereeChoices() {
                 <p className={styles.saveTitle}>{saveTitle(save)}</p>
                 <p className={styles.endMeta}>
                   <span>
-                    {formatGameClock(save.clock.rounds, { startHour: save.start_hour })}
+                    {formatClockReading(save.clock.rounds, { startHour: save.start_hour })}
                     <span className="visually-hidden-inline">,</span>
                   </span>
                   <span>
@@ -258,8 +259,10 @@ export function EndScreen() {
           <div className={styles.endFact}>
             <dt>Game time</dt>
             <dd>
-              {gameTimeText(game.view.clock_rounds)} of game time, ending at{' '}
-              {formatGameClock(game.view.clock_rounds, { startHour: game.start_hour })}
+              {gameTimeText(game.view.clock_rounds)} of game time
+              {game.start_hour === null || game.start_hour === undefined
+                ? ''
+                : `, ending at ${formatGameClock(game.view.clock_rounds, { startHour: game.start_hour })}`}
             </dd>
           </div>
           <div className={styles.endFact}>

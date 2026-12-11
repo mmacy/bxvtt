@@ -3,7 +3,7 @@
  * two dungeons could be confused whenever the adventure has two or more (`final/content.md` part 2). The labels
  * come from the map's one rule, `qualifiedLevelLabel`.
  */
-import { levelIsDungeon } from '@bxvtt/shared/text';
+import { levelIsDungeon, roomName } from '@bxvtt/shared/text';
 import { levelKey } from '@/map';
 import {
   dungeonLabel,
@@ -36,7 +36,7 @@ export function levelIsNamed(names: LevelNames, place: LevelPlace): boolean {
  * `The Pan Halls, unkeyed square` where the cell is in no keyed area.
  */
 export function levelAndRoom(names: LevelNames, place: LevelPlace, areaName: string | null): string {
-  return `${qualifiedLevelLabel(names, place)}, ${areaName ?? UNKEYED_SQUARE}`;
+  return `${qualifiedLevelLabel(names, place)}, ${areaName === null ? UNKEYED_SQUARE : roomName(areaName)}`;
 }
 
 /**
@@ -65,7 +65,7 @@ export function wayOutPlace(
 ): string {
   const label =
     to.dungeonId === from ? mapLevelLabel(names, to) : qualifiedLevelLabel({ ...names, qualify: true }, to);
-  return `${label}, ${areaName ?? UNKEYED_SQUARE}`;
+  return `${label}, ${areaName === null ? UNKEYED_SQUARE : roomName(areaName)}`;
 }
 
 /**

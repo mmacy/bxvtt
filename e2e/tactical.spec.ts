@@ -137,7 +137,8 @@ test('a battle on a grid goes from the lobby to the aftermath', async ({ crew })
   await expect(boardOf(sam.page)).toBeVisible();
   await expect(sam.page.getByRole('tab', { name: 'Battle', selected: true })).toBeVisible();
   await expect(battleTab(sam.page).getByRole('heading', { name: 'Declare round 1' })).toBeVisible();
-  await expect(sam.page.getByText('Before round 1')).toBeVisible();
+  // The Battle tab's heading names the round, so the order strip leaves "Before round 1" out.
+  await expect(sam.page.getByText('Before round 1')).toHaveCount(0);
   // The referee and the other player see the same battle.
   await expect(battleTab(ann.page).getByRole('heading', { name: 'Declare round 1' })).toBeVisible();
   await expect(battleTab(ruth.page).getByRole('heading', { name: /^Declare round 1/ })).toBeVisible();
@@ -351,9 +352,11 @@ test('a member acts from the battle sheet on a phone', async ({ crew }) => {
     .click();
   await expect(boardOf(sam.page)).toBeVisible();
 
-  // The sheet peeks over the board with the heading, and the Battle tab is the sheet. Expanding it shows the declare step.
+  // The sheet peeks over the board, and the Battle tab is the sheet. The order strip names the round, so the sheet has
+  // no heading. Expanding it shows the declare step.
   const sheet = sam.page.getByRole('region', { name: 'Battle' });
-  await expect(sheet.getByRole('heading', { name: 'Declare round 1' })).toBeVisible();
+  await expect(sam.page.getByText('Before round 1')).toBeVisible();
+  await expect(sheet.getByRole('heading')).toHaveCount(0);
   await expect(sheet.getByRole('list', { name: 'Declare round 1' })).toHaveCount(0);
   await sheet.getByRole('button', { name: 'Expand' }).click();
   await expect(sheet.getByRole('button', { name: 'Collapse' })).toHaveAttribute('aria-expanded', 'true');
@@ -367,7 +370,7 @@ test('a member acts from the battle sheet on a phone', async ({ crew }) => {
   await sam.page.getByRole('combobox', { name: 'Guard against a gaze, Flarg' }).click();
   await sam.page.getByRole('option', { name: 'Avert eyes' }).click();
   await sam.page.getByRole('button', { name: 'Start round 1' }).click();
-  await expect(sheet.getByRole('heading', { name: 'Round 1', exact: true })).toBeVisible();
+  await expect(sam.page.getByRole('list', { name: 'Turn order, round 1' })).toBeVisible();
 
   // The sheet drops to its short height when the round starts. It names who acts, and the board is in view.
   await expect(sheet.getByText('Flarg')).toBeVisible();

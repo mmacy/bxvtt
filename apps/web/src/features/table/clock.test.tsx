@@ -42,7 +42,7 @@ describe('the top bar clock', () => {
   it('reads a stored view with no hour as elapsed time, with no day or night icon', () => {
     // The fixture was captured before osrlib stated the hour: it has none, and its game state has no start hour.
     renderWithTable(<ShellTopBar />, { snapshot: fixtureSnapshot('exploring', 'player') });
-    expect(screen.getByText('Day 1, 00:30')).toBeInTheDocument();
+    expect(screen.getByText('30 minutes in')).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: 'Day' })).toBeNull();
     expect(screen.queryByRole('img', { name: 'Night' })).toBeNull();
   });

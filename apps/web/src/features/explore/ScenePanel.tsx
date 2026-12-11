@@ -3,6 +3,7 @@ import {
   describeEvent,
   directionLabel,
   extendContextWithEntryNames,
+  roomName,
   type TextContext,
 } from '@bxvtt/shared/text';
 import {
@@ -826,7 +827,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
   const roomTrap = here.roomTrap ? treasureTrapBadge(here.roomTrap) : null;
   // In a room the title is the room's name. Off every room it is the level's label, with the dungeon after it when
   // the party knows two dungeons (S-05).
-  const title = area?.name ?? qualifiedLevelLabel(names, here);
+  const title = area ? roomName(area.name) : qualifiedLevelLabel(names, here);
   // An emptied treasure and the room's trap don't count: the count is the cue that something here wants attention.
   const count =
     stairs.length +

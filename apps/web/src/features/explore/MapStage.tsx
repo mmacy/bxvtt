@@ -260,6 +260,7 @@ export function MapStage() {
     level: map === null ? null : { dungeonId: map.dungeonId, levelNumber: map.levelNumber },
     names: levelNames,
     pinLabels,
+    daytime: shownDaytime ?? view?.daytime ?? null,
   });
 
   const can = useCallback(

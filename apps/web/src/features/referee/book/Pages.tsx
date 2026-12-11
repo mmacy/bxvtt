@@ -18,6 +18,7 @@ import { WanderingBlock } from '../sections/Wandering';
 import type { RefereeData } from '../useReferee';
 import type { AreaSpec } from '../model/adventure';
 import { list, text, written } from './offered';
+import { roomName, roomNameAfterKey } from '@bxvtt/shared/text';
 import { entryId, featureLabel, headingId, neighbours, type Book, type BookPage } from './model';
 import { areaKeyLabel } from '@/map/model';
 import { MatchOwner, useCurrentMatch } from './matches';
@@ -300,6 +301,8 @@ function Room({
 }) {
   const entry = entryId.room(area);
   const id = headingId(pageId, entry);
+  // A rolled room named only by its key label shows the label alone (165).
+  const name = roomNameAfterKey(areaKeyLabel(index), text(area.name));
   const features = list(area.features).filter(
     (feature) => written(feature.description) || written(feature.referee_notes),
   );
@@ -311,14 +314,18 @@ function Room({
           <span className={styles.key}>
             <OwnedText owner={`${entry}:key`} text={areaKeyLabel(index)} terms={terms} />
           </span>
-          {'\u00a0'}
-          <OwnedText owner={`${entry}:name`} text={text(area.name)} terms={terms} />
+          {name !== null && (
+            <>
+              {'\u00a0'}
+              <OwnedText owner={`${entry}:name`} text={name} terms={terms} />
+            </>
+          )}
         </h4>
         {onShow !== undefined && (
           <LinkButton
             tone="inline"
             className={styles.showInKey}
-            aria-label={`Show ${text(area.name)} in the adventure key`}
+            aria-label={`Show ${roomName(text(area.name))} in the adventure key`}
             onClick={onShow}
           >
             Show in adventure key
@@ -401,7 +408,9 @@ function Level({
             {areas.map((area, index) => (
               <li key={area.id}>
                 <LinkButton tone="inline" onClick={() => onJump(entryId.room(area))}>
-                  {`${areaKeyLabel(index)}\u00a0${text(area.name)}`}
+                  {[areaKeyLabel(index), roomNameAfterKey(areaKeyLabel(index), text(area.name))]
+                    .filter((part) => part !== null)
+                    .join('\u00a0')}
                 </LinkButton>
               </li>
             ))}

@@ -1,6 +1,6 @@
 import type { TacticalBattle, TacticalView } from '@bxvtt/shared/bxapi';
 import { describe, expect, it } from 'vitest';
-import { buildStrip, greyed, placeName, stripLabel } from './order';
+import { buildStrip, clipOf, greyed, NOT_CLIPPED, placeName, stripLabel } from './order';
 
 function viewOf(fields: Partial<TacticalView>): TacticalView {
   return {
@@ -202,4 +202,20 @@ describe('the greyed strip', () => {
 it('names an entry by the combatant and its state', () => {
   expect(placeName('Wren', 'acting')).toBe('Wren, acting');
   expect(placeName('Goblin 2', 'done')).toBe('Goblin 2, done');
+});
+
+describe('where the strip is clipped', () => {
+  it('has no clipped edge when everything fits', () => {
+    expect(clipOf(0, 390, 390, 80)).toBe(NOT_CLIPPED);
+    expect(clipOf(0, 390, 390.5, 80)).toBe(NOT_CLIPPED);
+  });
+
+  it('is clipped at the end while the strip rests at its start', () => {
+    expect(clipOf(0, 390, 640, 80)).toEqual({ scrolls: true, start: false, end: true, labelWidth: 80 });
+  });
+
+  it('is clipped at both ends in the middle, and only at the start at the far end', () => {
+    expect(clipOf(120, 390, 640, 80)).toMatchObject({ start: true, end: true });
+    expect(clipOf(250, 390, 640, 80)).toMatchObject({ start: true, end: false });
+  });
 });

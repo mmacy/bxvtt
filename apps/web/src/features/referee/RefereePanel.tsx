@@ -1,4 +1,4 @@
-import { formatGameClock, sessionModeLabel } from '@bxvtt/shared/text';
+import { formatClockReading, roomName, sessionModeLabel } from '@bxvtt/shared/text';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useAction, useAdventureKeyRequest, usePreferences, useMapBus, useTableUi } from '@/app';
 import { useShownClock } from '@/features/table/clock';
@@ -133,7 +133,9 @@ function StatusStrip({ data }: { data: RefereeData }) {
     place?.kind === 'town'
       ? (ctx.townName ?? 'Town')
       : here
-        ? (here.area?.name ?? levelLabel)
+        ? here.area
+          ? roomName(here.area.name)
+          : levelLabel
         : 'In the dungeon';
   const detail = here?.area ? levelLabel : null;
   const coords = place?.kind === 'dungeon' ? `cell ${place.x}, ${place.y}` : null;
@@ -180,7 +182,7 @@ function StatusStrip({ data }: { data: RefereeData }) {
           ) : (
             <Icon name={clock.daytime ? 'sun' : 'moon'} size={14} label={clock.daytime ? 'Day' : 'Night'} />
           )}
-          {clock?.time ?? formatGameClock(state.clock_rounds)}
+          {clock?.time ?? formatClockReading(state.clock_rounds)}
         </span>
         {encounter && (
           <span className={styles.alert}>

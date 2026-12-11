@@ -13,8 +13,9 @@ import { useParty, useRefereeLens, useTableUi, useTextContext } from '@/app';
 import { MonstersAccount } from './AccountPanel';
 import { useCombatPeople } from '../people';
 import { DeclareStep } from './DeclareStep';
+import { usePartyInPhases } from './frameHooks';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
-import { memberStatus, roundToShow, STATUS_LABELS } from './model';
+import { listedStatus, memberStatus, roundToShow, STATUS_LABELS } from './model';
 import { useTacticalUi } from './state';
 import { TurnPanel } from './TurnPanel';
 import styles from './tactical.module.css';
@@ -30,13 +31,14 @@ function MembersList({ party }: { party: readonly MemberView[] }) {
   const openSheet = useTableUi((s) => s.openCharacterSheet);
   const selected = useTacticalUi((s) => s.selected);
   const setSelected = useTacticalUi((s) => s.setSelected);
+  const inPhases = usePartyInPhases();
   if (view === null) return null;
   return (
     <section className={styles.section} aria-label="Party">
       <SectionLabel>Party</SectionLabel>
       <ul className={styles.members}>
         {party.map((member) => {
-          const status = memberStatus(view, member.id);
+          const status = listedStatus(memberStatus(view, member.id), inPhases);
           const owner = people.ownerOf(member.id);
           const dead = member.conditions.includes('dead');
           const left = status === 'left';
@@ -72,11 +74,16 @@ function MembersList({ party }: { party: readonly MemberView[] }) {
                 />
               </span>
               {status === 'entering' || status === 'left' ? (
-                <Badge tone="neutral">{STATUS_LABELS[status]}</Badge>
+                <Badge tone="neutral" className={styles.memberBadge}>
+                  {STATUS_LABELS[status]}
+                </Badge>
               ) : dead ? (
                 <ConditionChip label="Dead" tone="harm" icon="skull" />
               ) : status ? (
-                <Badge tone={status === 'disrupted' ? 'danger' : status === 'acting' ? 'accent' : 'neutral'}>
+                <Badge
+                  tone={status === 'disrupted' ? 'danger' : status === 'acting' ? 'accent' : 'neutral'}
+                  className={styles.memberBadge}
+                >
                   {STATUS_LABELS[status]}
                 </Badge>
               ) : null}
@@ -95,8 +102,14 @@ function MembersList({ party }: { party: readonly MemberView[] }) {
   );
 }
 
-/** The heading row: the round, or the monsters acting, with the spinner and the lens badge. */
-export function BattleHeading() {
+/**
+ * The heading row: the round, or the monsters acting, with the spinner and the lens badge. Where the order strip
+ * already names the round and nothing else on the screen does, the sheet leaves the round out, and the row shows only
+ * what the strip doesn't.
+ *
+ * @param props.withRound - Whether the row names the round. The monsters acting always show.
+ */
+export function BattleHeading({ withRound = true }: { withRound?: boolean }) {
   const view = useTacticalView();
   const { state, fresh } = useTacticalSlice();
   const lens = useRefereeLens();
@@ -105,9 +118,12 @@ export function BattleHeading() {
   const round = roundToShow(view);
   const heading = monstersActing
     ? 'The monsters are acting'
-    : view.round_open
-      ? `Round ${round}`
-      : `Declare round ${round}`;
+    : !withRound
+      ? null
+      : view.round_open
+        ? `Round ${round}`
+        : `Declare round ${round}`;
+  if (heading === null && fresh && !lens) return null;
   return (
     <h2 className={styles.heading}>
       {heading}

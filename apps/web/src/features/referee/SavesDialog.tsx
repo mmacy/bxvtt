@@ -1,5 +1,5 @@
 import { LIMITS, type SaveEntry } from '@bxvtt/shared/protocol';
-import { formatGameClock } from '@bxvtt/shared/text';
+import { formatClockReading, formatElapsedIn, formatGameClock } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   displayStringProblem,
@@ -73,6 +73,14 @@ function whenText(iso: string): string {
   const hours = Math.round(minutes / 60);
   if (hours < 24) return `${hours === 1 ? '1 hour' : `${hours} hours`} ago, ${timeOfDay}`;
   return then.toLocaleDateString(undefined, { dateStyle: 'medium' });
+}
+
+/** A save's game time inside a sentence: `Day 2, 10:40`, or the elapsed time for a save with no start hour. */
+function clockInSentence(save: SaveEntry): string {
+  const startHour = save.start_hour ?? null;
+  return startHour === null
+    ? formatElapsedIn(save.clock.rounds)
+    : formatGameClock(save.clock.rounds, { startHour });
 }
 
 /** How many saves there are, and how many are autosaves: `5 saves (2 autosaves)`. */
@@ -247,7 +255,7 @@ function SaveRow({
         <div className={styles.meta}>
           {mode && <ModeBadge mode={mode} />}
           <span className={styles.clock}>
-            {formatGameClock(save.clock.rounds, { startHour: save.start_hour })}
+            {formatClockReading(save.clock.rounds, { startHour: save.start_hour })}
           </span>
           <span className={styles.sep} aria-hidden="true">
             ·
@@ -519,14 +527,10 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
         description={
           game
             ? `Play continues from this save${
-                restoring
-                  ? ` (${formatGameClock(restoring.clock.rounds, { startHour: restoring.start_hour })})`
-                  : ''
+                restoring ? ` (${clockInSentence(restoring)})` : ''
               }. Everyone stays in their current character seats, and you can still return to any earlier save.`
             : `Play continues from this save${
-                restoring
-                  ? ` (${formatGameClock(restoring.clock.rounds, { startHour: restoring.start_hour })})`
-                  : ''
+                restoring ? ` (${clockInSentence(restoring)})` : ''
               } with the saved party rather than the lobby roster. Players keep their saved characters, while the referee controls any character whose player has left.`
         }
         confirmLabel="Restore"

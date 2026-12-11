@@ -11,6 +11,7 @@ import {
   prettifyId,
   resolveItemNoun,
   triggerTitle,
+  roomName,
   type TextContext,
 } from '@bxvtt/shared/text';
 import type { FullCatalog } from '@bxvtt/shared/protocol';
@@ -565,7 +566,7 @@ export function useAreaOptions(adventure: Adventure | null, names: LevelNames): 
     return allLevels(adventure).flatMap(({ dungeon, level }) =>
       level.areas.map((area) => ({
         value: `${dungeon.id}:${level.number}:${area.id}`,
-        label: area.name,
+        label: roomName(area.name),
         description: pickerPlace(names, { dungeonId: dungeon.id, levelNumber: level.number }),
         keywords: [area.id],
       })),

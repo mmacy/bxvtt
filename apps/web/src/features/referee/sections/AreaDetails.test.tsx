@@ -375,6 +375,22 @@ describe('the referee’s control for a trap’s state', () => {
     );
   });
 
+  it('names each treasure trap by its treasure’s place when the room lists two or more treasures', () => {
+    renderArea('wardens_cell', {
+      edit: (area) => {
+        const [chest] = area.features;
+        if (!chest) throw new Error('The cell lacks its chest.');
+        // An untrapped treasure first, so the chest's trap is on the second treasure.
+        area.features.unshift({ ...chest, id: 'loose_coins', trap: null });
+        area.features.push({ ...chest, id: 'second_chest' });
+      },
+    });
+    expect(screen.queryByRole('radiogroup', { name: 'Trap state: Treasure trap' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Trap state: Trap on treasure 1' })).toBeNull();
+    expect(screen.getByRole('radiogroup', { name: 'Trap state: Trap on treasure 2' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'The party sees it: Trap on treasure 3' })).toBeChecked();
+  });
+
   it('shows bxapi’s refusal in the trap’s block', async () => {
     const api = refereeApi();
     api.sendCommand.mockResolvedValue(

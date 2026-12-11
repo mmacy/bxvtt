@@ -50,6 +50,18 @@ export function memberStatus(view: TacticalView, id: string): MemberStatus {
   return combatant ? 'waiting' : null;
 }
 
+/**
+ * The status a members list shows. While the party takes its turn in phases, every member who can act reads Acting
+ * or Waiting alike, so the list shows only Done and the statuses that single a member out. Under individual
+ * initiative, or when the party's members take turns one at a time, Acting singles one member out and stays.
+ *
+ * @param status - The member's {@link MemberStatus}.
+ * @param inPhases - Whether the party's members act together, in the phases of the party's turn.
+ */
+export function listedStatus(status: MemberStatus, inPhases: boolean): MemberStatus {
+  return inPhases && (status === 'acting' || status === 'waiting') ? null : status;
+}
+
 /** The party members on the field, in the order the view lists the combatants. */
 export function partyOnField(view: TacticalView): string[] {
   return view.combatants.filter((combatant) => combatant.side === 'party').map((combatant) => combatant.id);

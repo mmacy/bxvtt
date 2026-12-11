@@ -26,6 +26,11 @@ import {
   formatDuration,
   formatDurationRounds,
   formatFeet,
+  formatClockReading,
+  roomName,
+  roomNameAfterKey,
+  formatElapsed,
+  formatElapsedIn,
   formatGameClock,
   formatInteger,
   healingServiceLabel,
@@ -172,6 +177,30 @@ describe('game time', () => {
     expect(formatGameClock(3840 + 8640, { startHour: null })).toBe('Day 2, 10:40');
   });
 
+  it.each([
+    [0, null],
+    [5, null],
+    [6, '1 minute'],
+    [240, '40 minutes'],
+    [360, '1 hour'],
+    [480, '1 hour 20 minutes'],
+    [1806, '5 hours 1 minute'],
+    [2880, '8 hours'],
+    [8640 + 360, '1 day 1 hour'],
+    [2 * 8640 + 1080 + 50, '2 days 3 hours'],
+    [3 * 8640 + 59, '3 days'],
+  ])('words %i rounds elapsed as %s', (rounds, expected) => {
+    expect(formatElapsed(rounds)).toBe(expected);
+  });
+
+  it('reads a clock with no start hour as the time elapsed', () => {
+    expect(formatClockReading(2880)).toBe('8 hours in');
+    expect(formatClockReading(0, { startHour: null })).toBe('At the start');
+    expect(formatClockReading(2880, { startHour: 8 })).toBe('Day 1, 16:00');
+    expect(formatElapsedIn(0)).toBe('at the start');
+    expect(formatElapsedIn(240)).toBe('40 minutes in');
+  });
+
   it('works the start hour back from the hour and the clock', () => {
     expect(clockStartHour(null, 5000)).toBeNull();
     expect(clockStartHour(undefined, 5000)).toBeNull();
@@ -262,11 +291,23 @@ describe('labels', () => {
   });
 });
 
-describe('a rolled room key with a level prefix (strings W-24)', () => {
-  it('reads as a room in a sentence, and a plain key as written', () => {
-    expect(areaPlace('1-4')).toBe('room 1-4');
+describe('a rolled room named only by its key (165)', () => {
+  it('reads Room and the key, as a proper name, in a heading and in a sentence', () => {
+    expect(roomName('4')).toBe('Room 4');
+    expect(roomName('1-2')).toBe('Room 1-2');
+    expect(roomName('Guard post 4')).toBe('Guard post 4');
+    expect(roomName('12.')).toBe('12.');
+    expect(areaPlace('4')).toBe('Room 4');
+    expect(areaPlace('1-4')).toBe('Room 1-4');
+    expect(areaPlace('Room 1-4')).toBe('Room 1-4');
     expect(areaNameInSentence('2-11b')).toBe('room 2-11b');
     expect(areaPlace('12.')).toBe('12');
+  });
+
+  it('shows the key label alone when the name is the label, and Room and the name when it differs', () => {
+    expect(roomNameAfterKey('4', '4')).toBeNull();
+    expect(roomNameAfterKey('2', '1-2')).toBe('Room 1-2');
+    expect(roomNameAfterKey('5', "Warden's office")).toBe("Warden's office");
   });
 });
 

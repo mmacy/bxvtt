@@ -169,7 +169,15 @@ export function FeedPanel() {
   );
   // The engine rolls of each game entry, worked out once per entry while the reader stays the same.
   const rollsOf = useMemo(
-    () => rollLister(ctx, lens, whose, { userId: selfId, referee, seats: seats ?? [] }),
+    // With the lens off, a referee's rolls are those of the characters they play, as a player's are: the ones in
+    // their seats and the ones nobody plays, but no monster's.
+    () =>
+      rollLister(ctx, lens, whose, {
+        userId: selfId,
+        referee: lens,
+        playsEmptySeats: referee,
+        seats: seats ?? [],
+      }),
     [ctx, lens, whose, selfId, referee, seats],
   );
   const showRolls = activeFilter === 'rolls';
@@ -303,7 +311,7 @@ export function FeedPanel() {
     } else if (activeFilter === 'rolls' && whose === 'yours') {
       empty = {
         title: 'None of your rolls yet',
-        description: referee
+        description: lens
           ? 'Rolls you make and rolls for the monsters show here.'
           : 'Rolls you make and rolls for your characters show here.',
       };
