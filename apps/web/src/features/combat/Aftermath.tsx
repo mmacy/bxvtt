@@ -134,7 +134,10 @@ export function Aftermath({
   const good = summary.outcome === 'victory' || summary.outcome === 'parley' || summary.outcome === 'turned';
   // At rest, the track shows how the fight ended, from the last round's final beat.
   const rest = playback.last;
-  const track = playback.track ?? (rest ? (rest.states.at(-1) ?? rest.start) : null);
+  // The range track and the replay draw an abstract battle. A fight on the battle grid has neither.
+  const track = summary.tactical
+    ? null
+    : (playback.track ?? (rest ? (rest.states.at(-1) ?? rest.start) : null));
   // The pick up row lists the pile, so the facts leave out what was left behind.
   const pileShown = here?.pile != null;
   return (
@@ -208,7 +211,7 @@ export function Aftermath({
             )}
           </dl>
           <PickUp />
-          {playback.last && playback.last.beats.length > 0 && (
+          {!summary.tactical && playback.last && playback.last.beats.length > 0 && (
             <ReplayButton rounds={summary.rounds} restored={restored} onClick={playback.replay} />
           )}
         </div>

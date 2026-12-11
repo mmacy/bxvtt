@@ -45,9 +45,22 @@ export function monsterBadge(id: string): string {
 }
 
 /** Names a creature that the referee sees and the party doesn't, from its template. */
-function templateName(instance: MonsterInstance): string {
+export function templateName(instance: MonsterInstance): string {
   const name = instance.template.name;
   return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/**
+ * Names a monster as the referee's roster does: its group's label and its place in the group, such as "Goblin 3".
+ * A monster the referee state doesn't place in a group takes its template's name, and one it doesn't know is `null`.
+ */
+export function refereeMonsterName(referee: RefereeState | null | undefined, id: string): string | null {
+  for (const group of referee?.encounter?.groups ?? []) {
+    const index = group.monster_ids.indexOf(id);
+    if (index >= 0) return `${group.label.charAt(0).toUpperCase()}${group.label.slice(1)} ${index + 1}`;
+  }
+  const instance = referee?.monsters.find((monster) => monster.id === id);
+  return instance ? templateName(instance) : null;
 }
 
 function conditionsOf(instance: MonsterInstance): string[] {
@@ -142,6 +155,7 @@ export function tacticalTokens(input: TokenInput): BoardToken[] {
       ...monsterLook(groups, combatant.group_id, hitDiceOf),
       // Only the referee's state has a monster's hit points, so a player's token never has them.
       hp: instance ? { current: instance.current_hp, max: instance.max_hp } : null,
+      showHp: instance !== undefined,
     });
   }
   // A referee with the lens on also sees the monsters the party can't.
@@ -158,7 +172,7 @@ export function tacticalTokens(input: TokenInput): BoardToken[] {
       side: 'monsters',
       able: true,
       unseen: true,
-      name: templateName(instance),
+      name: refereeMonsterName(referee, instance.id) ?? templateName(instance),
       badge: monsterBadge(instance.id),
       sprite: spriteFor({
         side: 'monsters',
@@ -167,6 +181,7 @@ export function tacticalTokens(input: TokenInput): BoardToken[] {
       }),
       size: tokenSize(hitDiceOf?.(family)),
       hp: { current: instance.current_hp, max: instance.max_hp },
+      showHp: true,
     });
   }
   return tokens;

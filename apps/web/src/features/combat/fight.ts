@@ -30,6 +30,8 @@ export interface FightSummary {
   /** One sentence about how it ended, or an empty string when the title says it all. */
   sentence: string;
   rounds: number;
+  /** Whether the fight was on the battle grid, which the range track and the round replay can't draw. */
+  tactical: boolean;
   /** "3 goblins slain", "2 skeletons escaped", by kind and how each was defeated. */
   defeated: Array<{ text: string; xp: number }>;
   xpTotal: number;
@@ -102,6 +104,7 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
   const learned = extendContextWithEvents(ctx, events as never);
   let outcome: string | null = null;
   let rounds = 0;
+  let tactical = false;
   const defeated = new Map<
     string,
     { label: string; plural: string | undefined; verb: string; routed: boolean; count: number; xp: number }
@@ -116,6 +119,10 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
   for (const event of events) {
     switch (event.event_type) {
       case 'battle_round':
+        rounds = Math.max(rounds, num(event, 'round') ?? 0);
+        break;
+      case 'tactical_round':
+        tactical = true;
         rounds = Math.max(rounds, num(event, 'round') ?? 0);
         break;
       case 'battle_ended':
@@ -265,6 +272,7 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
     title,
     sentence,
     rounds,
+    tactical,
     defeated: list,
     xpTotal,
     awards,

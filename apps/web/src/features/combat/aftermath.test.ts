@@ -163,3 +163,21 @@ describe('a quiet round in an encounter', () => {
     );
   });
 });
+
+describe('the summary of a fight on the battle grid', () => {
+  it('counts its rounds and says it was tactical, so the summary draws no range track and offers no replay', () => {
+    const events = [
+      { event_type: 'tactical_round', code: 'tactical.round.opened', round: 1 },
+      { event_type: 'tactical_round', code: 'tactical.round.opened', round: 2 },
+      { event_type: 'encounter_ended', code: 'encounter.ended', outcome: 'victory' },
+    ] as AnyEvent[];
+    const summary = summarizeFight(events, emptyContext());
+    expect(summary.tactical).toBe(true);
+    expect(summary.rounds).toBe(2);
+    const abstract = summarizeFight(
+      [{ event_type: 'battle_round', code: 'battle.round', round: 1 }] as AnyEvent[],
+      emptyContext(),
+    );
+    expect(abstract.tactical).toBe(false);
+  });
+});

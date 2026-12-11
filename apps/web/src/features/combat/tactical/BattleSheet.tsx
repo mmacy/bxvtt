@@ -1,0 +1,107 @@
+/**
+ * The battle sheet on a screen narrower than the dock: a bottom sheet over the board, not modal, so the board stays
+ * usable. At rest it is a peek with the round's heading, the selected member, and one line. Expanded, it holds the
+ * Battle tab's content. It opens to the peek when a character of the person's takes a turn, and expanded between
+ * rounds when one of them has something to declare.
+ */
+import { useEffect } from 'react';
+import { useParty } from '@/app';
+import { Badge, IconButton, useMediaQuery, breakpoints } from '@/ui';
+import { conditionLabel } from '@bxvtt/shared/text';
+import { BattleBody, BattleHeading } from './BattleTab';
+import { useFrame } from './frame';
+import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
+import { hasSomethingToDeclare, memberStatus, STATUS_LABELS } from './model';
+import { useStatusSentence } from './statusSentence';
+import { useTacticalUi } from './state';
+import styles from './frame.module.css';
+
+/** Whether the screen is narrower than the dock, where the dock is a drawer and the battle uses the sheet. */
+export function useCompactBattle(): boolean {
+  return useMediaQuery(`(max-width: ${breakpoints.tablet - 1}px)`);
+}
+
+/** The selected member's name and status, and the one line. */
+function Peek() {
+  const view = useTacticalView();
+  const party = useParty();
+  const selected = useTacticalUi((s) => s.selected);
+  const monstersActing = useTacticalUi((s) => s.monstersActing);
+  const line = useStatusSentence();
+  if (view === null || monstersActing) return null;
+  const member = party.find((entry) => entry.id === selected);
+  const status = member ? memberStatus(view, member.id) : null;
+  const condition = member?.conditions.find((entry) => entry !== 'dead');
+  return (
+    <div className={styles.peek}>
+      {member && (
+        <p className={styles.peekMember}>
+          <strong>{member.name}</strong>
+          {condition ? (
+            <Badge>{conditionLabel(condition)}</Badge>
+          ) : (
+            status && (
+              <Badge tone={status === 'disrupted' ? 'danger' : 'neutral'}>{STATUS_LABELS[status]}</Badge>
+            )
+          )}
+        </p>
+      )}
+      {line && <p className={styles.peekLine}>{line}</p>}
+    </div>
+  );
+}
+
+/** Opens the sheet to the state that fits the moment: expanded to declare, a peek for a turn. */
+function useSheetState(): void {
+  const view = useTacticalView();
+  const { state } = useTacticalSlice();
+  const mine = useMyCombatants();
+  const setExpanded = useFrame((s) => s.setSheetExpanded);
+  const myTurn = view !== null && view.round_open && view.acting.some((id) => mine.includes(id));
+  const toDeclare =
+    view !== null &&
+    !view.round_open &&
+    state !== null &&
+    mine.some((id) =>
+      hasSomethingToDeclare(state.options?.members.find((entry) => entry.character_id === id)),
+    );
+  const round = view?.round ?? null;
+  const open = view?.round_open ?? false;
+  // The sheet moves only when the moment changes, so the person's own choice stands in between.
+  useEffect(() => {
+    if (round === null) return;
+    if (toDeclare) setExpanded(true);
+    else if (myTurn) setExpanded(false);
+  }, [round, open, myTurn, toDeclare, setExpanded]);
+}
+
+/** The sheet. It renders nothing at widths where the dock is beside the stage. */
+export function BattleSheet() {
+  const compact = useCompactBattle();
+  const view = useTacticalView();
+  const expanded = useFrame((s) => s.sheetExpanded);
+  const setExpanded = useFrame((s) => s.setSheetExpanded);
+  useSheetState();
+  if (!compact || view === null) return null;
+  return (
+    <section className={styles.sheet} aria-label="Battle" data-expanded={expanded || undefined}>
+      <div className={styles.sheetHead}>
+        <BattleHeading />
+        <IconButton
+          icon={expanded ? 'chevron-down' : 'chevron-up'}
+          label={expanded ? 'Collapse' : 'Expand'}
+          aria-expanded={expanded}
+          size="sm"
+          onClick={() => setExpanded(!expanded)}
+        />
+      </div>
+      {expanded ? (
+        <div className={styles.sheetBody}>
+          <BattleBody />
+        </div>
+      ) : (
+        <Peek />
+      )}
+    </section>
+  );
+}

@@ -26,6 +26,7 @@ import {
 import { useCombatUi } from '../state';
 import type { Board } from './board';
 import { stageEvents, type StageHelpers } from './stage';
+import { trackTurn } from './frame';
 import { useTacticalUi } from './state';
 import { monsterBadge, monsterLook, type TokenInput } from './tokens';
 
@@ -182,6 +183,7 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
         else if (event.event_type === 'tactical_turn') setMonstersActing(false);
         // Each event is a beat, so the shell's hold lasts as long as the playback keeps moving.
         setProgress(`${entry.revision}-${++beats.current}`, false);
+        trackTurn(event);
       });
     },
     [helpers, setMonstersActing, setProgress],
