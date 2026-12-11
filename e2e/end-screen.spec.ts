@@ -110,6 +110,18 @@ test('after a total party kill, the end screen names the fallen and the referee 
     expect(describeViolations(violations)).toEqual([]);
   }
 
+  // On a phone, the hit-point bar and the badge take their own line, so the level and class keep one line each.
+  await ann.page.setViewportSize({ width: 390, height: 844 });
+  for (const member of await ann.page.getByRole('list', { name: 'The party' }).getByRole('listitem').all()) {
+    const level = await member.getByText(/^Level \d+ /).boundingBox();
+    const badge = await member.getByText('Dead', { exact: true }).boundingBox();
+    if (level === null || badge === null) throw new Error('A member card is missing its level or its badge.');
+    expect(level.height).toBeLessThan(24);
+    expect(badge.y).toBeGreaterThan(level.y + level.height);
+  }
+  await shot(ann.page, 'party-fallen-phone');
+  await ann.page.setViewportSize({ width: 1440, height: 900 });
+
   // Walking into the guardroom meets the goblins, which autosaves as a meeting. "Before the battle" is only for a
   // battle that opens straight from exploring, which this one doesn't.
   const saves = endSaves(ruth.page);

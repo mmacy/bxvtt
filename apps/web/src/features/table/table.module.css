@@ -435,6 +435,23 @@
   width: 140px;
 }
 
+/* On a phone the hit-point bar and the badges take their own line under the name and level, as the party panel's
+   rows do, so the name and level keep the width beside the portrait. */
+@media (max-width: 640px) {
+  .endMember {
+    flex-wrap: wrap;
+  }
+
+  .endMember > .grow {
+    flex: 1 1 calc(100% - 32px - var(--space-3));
+  }
+
+  .endMember > .endHp {
+    flex: 1 1 140px;
+    width: auto;
+  }
+}
+
 .endChoices {
   display: grid;
   justify-items: start;

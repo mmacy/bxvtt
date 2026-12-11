@@ -50,10 +50,19 @@ export function useControllableState<T>(
 }
 
 /**
+ * Whether an element is on the page and shown, so that focus can go to it. An element inside a closed drawer, or
+ * in a tab panel that isn't showing, is not. Where the browser can't tell, as in jsdom, being on the page is enough.
+ */
+export function isShown(element: HTMLElement | null | undefined): element is HTMLElement {
+  if (!element?.isConnected) return false;
+  return typeof element.checkVisibility !== 'function' || element.checkVisibility();
+}
+
+/**
  * Focus handlers for a Radix dialog that opens without a Radix trigger, such as a controlled
  * dialog or a command palette. Radix returns focus only to its own trigger; these handlers
- * return focus to whatever had it when the dialog opened. When that element has left the page, such as a button
- * the dialog's own action removed, focus goes to `fallback` if it's on the page.
+ * return focus to whatever had it when the dialog opened. When that element has left the page or stopped showing,
+ * such as a button the dialog's own action removed, focus goes to `fallback` if it's shown.
  */
 export function useReturnFocus(enabled = true, fallback?: RefObject<HTMLElement | null>) {
   trackFocus();
@@ -67,8 +76,8 @@ export function useReturnFocus(enabled = true, fallback?: RefObject<HTMLElement 
       if (!enabled) return;
       const recorded = opener.current;
       opener.current = null;
-      const target = recorded?.isConnected ? recorded : fallback?.current;
-      if (!target || !target.isConnected) return;
+      const target = isShown(recorded) ? recorded : fallback?.current;
+      if (!isShown(target)) return;
       event.preventDefault();
       target.focus();
     },

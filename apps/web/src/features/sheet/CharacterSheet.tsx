@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   useMembers,
   usePartyMember,
@@ -14,6 +14,7 @@ import {
   ConditionChip,
   Drawer,
   EmptyState,
+  isShown,
   Parchment,
   Tabs,
   TabsContent,
@@ -61,11 +62,39 @@ function useController(memberId: string | null) {
 }
 
 /**
+ * A ref to where focus goes when the sheet closes and the control that opened it has gone, such as an "Overloaded"
+ * link that stops showing once the sheet's work is done. It is the member's name button in the party panel when
+ * that row shows, and otherwise the page's main landmark, so the next Tab starts in the content and not at the top of
+ * the page. A row in a closed drawer, or in a dock tab that isn't showing, doesn't count.
+ */
+function useMemberRowRef(memberId: string | null): RefObject<HTMLElement | null> {
+  const last = useRef<string | null>(null);
+  useEffect(() => {
+    if (memberId !== null) last.current = memberId;
+  }, [memberId]);
+  return useMemo(
+    () => ({
+      get current(): HTMLElement | null {
+        const row =
+          last.current === null
+            ? null
+            : document.querySelector<HTMLElement>(`[data-member-id="${CSS.escape(last.current)}"]`);
+        if (isShown(row)) return row;
+        const main = document.querySelector<HTMLElement>('main');
+        return isShown(main) ? main : null;
+      },
+    }),
+    [],
+  );
+}
+
+/**
  * One party member's sheet: abilities, saves, inventory, spells, and the member actions the user may take.
  * The shell renders it and opens it from `useTableUi().openCharacterSheet(memberId)`.
  */
 export function CharacterSheet({ memberId, onClose, tab }: CharacterSheetProps) {
   const member = usePartyMember(memberId);
+  const returnFocus = useMemberRowRef(memberId);
   return (
     <Drawer
       open={memberId !== null}
@@ -75,6 +104,7 @@ export function CharacterSheet({ memberId, onClose, tab }: CharacterSheetProps) 
       title={member?.name ?? 'Character sheet'}
       description={member ? 'Character sheet' : undefined}
       hideTitle={member !== null}
+      returnFocus={returnFocus}
       width="min(700px, 96vw)"
       flush
     >

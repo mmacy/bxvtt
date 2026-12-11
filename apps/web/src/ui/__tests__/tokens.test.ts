@@ -33,16 +33,34 @@ const scopes = {
 
 type Rgb = [number, number, number];
 
-/** Resolves a token in a scope to a hex color, following `var()` into the scope, then the palette. */
-function color(scope: Map<string, string>, name: string): Rgb {
+/** The value a token has in a scope, following `var()` into the scope, then the palette. */
+function tokenValue(scope: Map<string, string>, name: string): string | undefined {
   let value = scope.get(name) ?? scopes.candlelight.get(name) ?? palette.get(name);
   for (let depth = 0; value?.startsWith('var(') && depth < 5; depth += 1) {
     const ref = /var\((--[\w-]+)/.exec(value)?.[1] ?? '';
     value = scope.get(ref) ?? palette.get(ref);
   }
+  return value;
+}
+
+/** Resolves a token in a scope to a hex color. */
+function color(scope: Map<string, string>, name: string): Rgb {
+  const value = tokenValue(scope, name);
   const hex = /^#([0-9a-f]{6})$/i.exec(value ?? '')?.[1];
   if (!hex) throw new Error(`${name} doesn't resolve to a hex color (got ${String(value)})`);
   return [0, 2, 4].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)) as Rgb;
+}
+
+/**
+ * Resolves a background token in a scope to the color it shows over a surface. A hex token is opaque. An
+ * `rgb(r g b / a)` token, which paper's subtle backgrounds use, is composited over the surface.
+ */
+function backgroundOver(scope: Map<string, string>, name: string, surface: Rgb): Rgb {
+  const value = tokenValue(scope, name) ?? '';
+  const translucent = /^rgb\(\s*(\d+)\s+(\d+)\s+(\d+)\s*\/\s*([\d.]+)\s*\)$/.exec(value);
+  if (!translucent) return color(scope, name);
+  const [, r, g, b, alpha] = translucent;
+  return over([Number(r), Number(g), Number(b)], surface, Number(alpha));
 }
 
 function luminance([r, g, b]: Rgb): number {
@@ -89,11 +107,16 @@ describe('token contrast', () => {
         expect(contrast(over(text, surface, 0.7), over(bg, surface, 0.7))).toBeGreaterThanOrEqual(4.5);
       });
 
-      // Paper's subtle backgrounds are translucent, so only the two opaque themes are checked here.
-      it.skipIf(scopeName === 'paper').each(Object.entries(softBadgeTones))(
-        'the %s soft badge reads at 4.5:1',
+      // A subtle background can be translucent, so it is composited over each surface a badge sits on.
+      it.each(Object.entries(softBadgeTones))(
+        'the %s soft badge reads at 4.5:1 on surface 1 and 2',
         (_tone, [text, bg]) => {
-          expect(contrast(color(scope, text), color(scope, bg))).toBeGreaterThanOrEqual(4.5);
+          for (const surface of ['--color-surface-1', '--color-surface-2']) {
+            const ground = color(scope, surface);
+            expect(contrast(color(scope, text), backgroundOver(scope, bg, ground))).toBeGreaterThanOrEqual(
+              4.5,
+            );
+          }
         },
       );
 

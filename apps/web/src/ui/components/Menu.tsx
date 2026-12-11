@@ -1,5 +1,13 @@
 import { ContextMenu as ContextPrimitive, DropdownMenu as DropdownPrimitive } from 'radix-ui';
-import { isValidElement, useId, type ComponentType, type ReactElement, type ReactNode } from 'react';
+import {
+  isValidElement,
+  useId,
+  useRef,
+  type ComponentType,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { Icon, type IconName } from '../icons/Icon';
 import { cx } from '../lib/cx';
 import { Kbd, ariaKeyShortcuts } from './Kbd';
@@ -155,7 +163,15 @@ interface MenuParts {
   Label: ComponentType<ChildProps>;
   Sub: ComponentType<{ children?: ReactNode }>;
   SubTrigger: ComponentType<ChildProps & { disabled?: boolean }>;
-  SubContent: ComponentType<ChildProps & { sideOffset?: number; alignOffset?: number }>;
+  SubContent: ComponentType<
+    ChildProps & {
+      sideOffset?: number;
+      alignOffset?: number;
+      collisionPadding?: number;
+      onFocusOutside?: (event: Event) => void;
+      ref?: Ref<HTMLDivElement>;
+    }
+  >;
   Portal: ComponentType<{ children?: ReactNode }>;
 }
 
@@ -206,6 +222,78 @@ function UnavailableItem({
       </span>
       <ItemExtras secondary={secondary} marks={marks} />
     </parts.Item>
+  );
+}
+
+/** The room, in pixels, that a menu keeps between itself and the edge of the screen. */
+export const MENU_GUTTER = 16;
+
+/**
+ * How far to move a menu sideways so it keeps `gutter` pixels from the edges of the screen, and none when it
+ * already does. A menu too wide for both gutters keeps the left one.
+ *
+ * @param left - The menu's left edge.
+ * @param width - The menu's width.
+ * @param viewport - The width of the screen.
+ * @param gutter - The room to keep at each edge.
+ * @returns The distance to move right, which is negative to move left.
+ */
+export function gutterShift(left: number, width: number, viewport: number, gutter: number): number {
+  if (left < gutter) return gutter - left;
+  const overflow = left + width - (viewport - gutter);
+  return overflow > 0 ? -overflow : 0;
+}
+
+/**
+ * Keeps a submenu clear of the screen's edges. Radix opens a submenu beside its parent, on the side with more room,
+ * and lets it run off the screen when neither side has room for it, as at phone width. This moves the submenu over
+ * its parent just far enough to keep the gutter. It reads the position of Radix's wrapper, which moves whenever
+ * Radix places the menu again, and shifts the menu itself with the `translate` property, which the wrapper's
+ * `transform` doesn't touch.
+ *
+ * @param content - The submenu's content element, as it mounts, or `null` as it unmounts.
+ * @returns A function that stops watching the wrapper.
+ */
+function keepInGutter(content: HTMLDivElement | null): (() => void) | undefined {
+  const wrapper = content?.parentElement;
+  if (!content || !wrapper) return undefined;
+  const place = () => {
+    const width = content.offsetWidth;
+    if (width === 0) return;
+    const shift = gutterShift(wrapper.getBoundingClientRect().left, width, window.innerWidth, MENU_GUTTER);
+    content.style.translate = shift === 0 ? '' : `${shift}px 0`;
+  };
+  const observer = new MutationObserver(place);
+  observer.observe(wrapper, { attributes: true, attributeFilter: ['style'] });
+  place();
+  return () => observer.disconnect();
+}
+
+/** A submenu's content, kept clear of the screen's edges. */
+function SubMenuContent({ parts, children }: { parts: MenuParts; children: ReactNode }) {
+  const content = useRef<HTMLDivElement | null>(null);
+  return (
+    <parts.SubContent
+      className={styles.content}
+      sideOffset={4}
+      alignOffset={-5}
+      collisionPadding={MENU_GUTTER}
+      ref={(element) => {
+        content.current = element;
+        return keepInGutter(element);
+      }}
+      // A submenu moved over its parent covers the pointer that opened it, so the pointer leaves the parent's item
+      // and Radix focuses the parent menu, which would close the submenu the moment it opens.
+      onFocusOutside={(event) => {
+        const target = event.target;
+        const shifted = content.current !== null && content.current.style.translate !== '';
+        if (shifted && target instanceof HTMLElement && target.getAttribute('role') === 'menu') {
+          event.preventDefault();
+        }
+      }}
+    >
+      {children}
+    </parts.SubContent>
   );
 }
 
@@ -314,9 +402,7 @@ function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
               <Icon name="chevron-right" size={14} className={styles.subChevron} />
             </parts.SubTrigger>
             <parts.Portal>
-              <parts.SubContent className={styles.content} sideOffset={4} alignOffset={-5}>
-                {renderEntries(entry.items, parts)}
-              </parts.SubContent>
+              <SubMenuContent parts={parts}>{renderEntries(entry.items, parts)}</SubMenuContent>
             </parts.Portal>
           </parts.Sub>
         );
@@ -437,7 +523,7 @@ export function DropdownMenu({
           side={side}
           align={align}
           sideOffset={4}
-          collisionPadding={8}
+          collisionPadding={MENU_GUTTER}
           ref={focusChecked}
         >
           {renderEntries(items, dropdownParts)}
@@ -463,7 +549,7 @@ export function ContextMenu({ children, items, onOpenChange }: ContextMenuProps)
     <ContextPrimitive.Root onOpenChange={onOpenChange}>
       <ContextPrimitive.Trigger asChild>{children}</ContextPrimitive.Trigger>
       <ContextPrimitive.Portal>
-        <ContextPrimitive.Content className={styles.content} collisionPadding={8}>
+        <ContextPrimitive.Content className={styles.content} collisionPadding={MENU_GUTTER}>
           {renderEntries(items, contextParts)}
         </ContextPrimitive.Content>
       </ContextPrimitive.Portal>

@@ -212,8 +212,9 @@ export function TableLayout({
         </>
       )}
       {/* A covered stage keeps its place in the page and loses its width, so the map, the scene panel, and the
-          minimap keep their state, and nothing in it takes focus. */}
-      <main className={styles.stage} hidden={paneCoversNow}>
+          minimap keep their state, and nothing in it takes focus. Code focuses the stage itself when a drawer closes
+          and the control that opened it has gone, so the next Tab starts in the stage. */}
+      <main className={styles.stage} hidden={paneCoversNow} tabIndex={-1}>
         <AnnouncerContext.Provider value={paneCoversNow ? announcer : null}>
           {stage}
         </AnnouncerContext.Provider>

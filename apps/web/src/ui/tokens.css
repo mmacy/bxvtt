@@ -481,22 +481,23 @@
   --color-on-accent: var(--palette-vellum-50);
   --color-focus: #b5651d;
 
-  --color-danger: #a33826;
+  --color-danger: #963323;
   --color-danger-strong: #a33826;
   --color-danger-subtle: rgb(163 56 38 / 0.12);
-  --color-success: #2f6b45;
+  --color-success: #2a6040;
   --color-success-strong: #2f6b45;
   --color-success-subtle: rgb(47 107 69 / 0.14);
-  --color-warning: #85520c;
+  --color-warning: #7a4a08;
   --color-warning-subtle: rgb(168 106 23 / 0.16);
-  --color-info: #2f6591;
+  --color-info: #2a5b86;
   --color-info-subtle: rgb(47 101 145 / 0.12);
   --color-damage: #a33826;
   --color-heal: #2f6b45;
   --color-magic: #5d43b5;
   --color-magic-subtle: rgb(93 67 181 / 0.12);
-  --color-gold: #7d5f0e;
+  --color-gold: #715609;
   --color-gold-subtle: rgb(180 138 34 / 0.18);
+  --color-referee: #963323;
 
   /* Condition chips: opaque, so a chip keeps 4.5:1 even inside a row dimmed to 70% opacity. */
   --color-chip-harm-text: #55150a;

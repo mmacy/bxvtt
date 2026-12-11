@@ -407,6 +407,47 @@ test.describe('town', () => {
     }
   });
 
+  // The notice's button goes when Tinks can move again, and the party panel's row for Tinks isn't showing: at
+  // 390 px it sits in the closed table panels drawer, and at 1440 px the dock shows the feed. Focus goes to the stage.
+  for (const width of [390, 1440]) {
+    test(`at ${width} px, focus goes to the stage when the sheet closes and neither its opener nor the row shows`, async ({
+      crew,
+    }) => {
+      const ruth = await crew.person('Ruth');
+      const sam = await crew.person('Sam', { viewport: { width, height: 844 } });
+      const alice = await crew.person('Alice');
+      const table = await townTable(ruth, sam, alice);
+      const id = table.table.id;
+      const tinks =
+        (await ruth.client.getGame(id)).view.party.find((member) => member.name === 'Tinks')?.id ?? '';
+      await send(ruth.client, id, { command_type: 'remove_coins', character_id: tinks, coins: { gp: 74 } });
+      await send(ruth.client, id, { command_type: 'grant_coins', character_id: tinks, coins: { pp: 2014 } });
+      await openTable(sam.page, table.path);
+      if (width >= 1100) {
+        await sam.page
+          .getByRole('tablist', { name: 'Table panels' })
+          .getByRole('tab', { name: 'Feed' })
+          .click();
+      }
+      const row = sam.page
+        .getByRole('tabpanel', { name: 'Town square' })
+        .locator('section')
+        .filter({ has: sam.page.getByRole('heading', { name: 'Leave town' }) })
+        .getByRole('listitem')
+        .filter({ hasText: 'Tinks' });
+      await row.getByRole('button', { name: 'Lighten purse for Tinks' }).click();
+      const opener = row.getByRole('button', { name: 'Open inventory for Tinks' });
+      await opener.click();
+      const sheet = sam.page.getByRole('dialog', { name: 'Tinks' });
+      await expect(sheet).toBeVisible();
+      await send(ruth.client, id, { command_type: 'remove_coins', character_id: tinks, coins: { pp: 2014 } });
+      await expect(opener).toHaveCount(0);
+      await sam.page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+      await expect(sam.page.getByRole('main')).toBeFocused();
+    });
+  }
+
   test('in the dungeon, the refusal to move names the member who carries too much', async ({ crew }) => {
     const ruth = await crew.person('Ruth');
     const sam = await crew.person('Sam');

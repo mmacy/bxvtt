@@ -1,6 +1,7 @@
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { Icon, type IconName } from '../icons/Icon';
 import { cx } from '../lib/cx';
+import { useDialogOpen } from './dialogPresence';
 import { toast, toastStore, type ToastRecord, type ToastTone } from './toastStore';
 import { Tooltip } from './Popover';
 import styles from './Toast.module.css';
@@ -57,6 +58,7 @@ function ToastItem({ record }: { record: ToastRecord }) {
 /** Renders the toast stack. ToastProvider includes it, so render it yourself only when you don't use a provider. */
 export function Toaster({ className }: { className?: string }) {
   const toasts = useSyncExternalStore(toastStore.subscribe, toastStore.getSnapshot, toastStore.getSnapshot);
+  const dialogOpen = useDialogOpen();
   const said = useSyncExternalStore(
     toastStore.subscribe,
     toastStore.getAnnouncements,
@@ -65,6 +67,9 @@ export function Toaster({ className }: { className?: string }) {
   // A message stays in its live region while its toast is on screen, and the region empties when it closes.
   const showing = (entry: { id: string } | null) =>
     entry !== null && toasts.some((record) => record.id === entry.id && !record.leaving);
+  // A dialog's title and close button sit where a stack of toasts would cover them, so while one is open the stack
+  // shows only its newest toast. The older ones come back when the dialog closes, unless they have expired.
+  const shown = dialogOpen ? toasts.slice(-1) : toasts;
   return (
     <section className={cx(styles.viewport, className)} aria-label="Notifications">
       {/*
@@ -79,9 +84,9 @@ export function Toaster({ className }: { className?: string }) {
           <span key={said.assertive.key}>{said.assertive.text}</span>
         )}
       </div>
-      {toasts.length > 0 && (
+      {shown.length > 0 && (
         <ol className={styles.list}>
-          {toasts.map((record) => (
+          {shown.map((record) => (
             <ToastItem key={record.id} record={record} />
           ))}
         </ol>

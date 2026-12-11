@@ -60,6 +60,11 @@
   background: var(--color-bg-stage);
 }
 
+/* The stage takes focus only from code, as a place to start the next Tab from, so it draws no ring. */
+.stage:focus {
+  outline: none;
+}
+
 .action {
   grid-area: action;
   container-type: inline-size;

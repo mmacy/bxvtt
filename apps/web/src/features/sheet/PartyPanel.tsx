@@ -482,6 +482,7 @@ function MemberRow({ member, rank, color, controller, light, effects: listed, on
               <button
                 type="button"
                 className={cx(styles.name, styles.nameButton)}
+                data-member-id={member.id}
                 onClick={onOpen}
                 aria-describedby={detailId}
               >

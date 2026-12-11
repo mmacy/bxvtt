@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { Button } from '../components/Button';
-import { DropdownMenu, type MenuEntry } from '../components/Menu';
+import { DropdownMenu, gutterShift, type MenuEntry } from '../components/Menu';
 
 function radios(checked: string | null, onSelect: (label: string) => void): MenuEntry[] {
   const radio = (label: string, ariaLabel?: string): MenuEntry => ({
@@ -150,5 +150,25 @@ describe('DropdownMenu checkbox entries with secondary text and marks', () => {
     expect(item).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText('Level 3')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Unvisited' })).toBeInTheDocument();
+  });
+});
+
+describe('gutterShift', () => {
+  it('leaves a menu that keeps the gutter where it is', () => {
+    expect(gutterShift(16, 200, 390, 16)).toBe(0);
+    expect(gutterShift(174, 200, 390, 16)).toBe(0);
+  });
+
+  it('moves a menu that runs past the left edge in to the gutter, as a submenu opened to the left does at phone width', () => {
+    expect(gutterShift(-98, 273, 390, 16)).toBe(114);
+    expect(gutterShift(0, 200, 390, 16)).toBe(16);
+  });
+
+  it('moves a menu that runs past the right edge back to the gutter', () => {
+    expect(gutterShift(200, 200, 390, 16)).toBe(-26);
+  });
+
+  it('keeps the left gutter of a menu too wide for both', () => {
+    expect(gutterShift(-10, 380, 390, 16)).toBe(26);
   });
 });

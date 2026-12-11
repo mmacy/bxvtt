@@ -203,6 +203,48 @@ test.describe('roll a dungeon', () => {
     );
   });
 
+  test('Add unread explains itself in a tooltip where the pointer hovers, and in a hint where it cannot', async ({
+    crew,
+  }) => {
+    const sentence =
+      'Adds the dungeon without showing you its rooms, so nobody at the table reads it before play.';
+    const ruth = await crew.person('Ruth', { viewport: { width: 390, height: 844 } });
+    const table = await ruth.client.createTable({ name: 'Explained' });
+    await ruth.page.goto(`/tables/${table.id}`);
+    let dialog = await openRoll(ruth.page);
+    // Without a town the button says why it is off, so the test names one.
+    await dialog.getByRole('textbox', { name: 'Town' }).fill('Hollin');
+    // A pointer that hovers gets the tooltip, and the sentence is not on the page until it opens.
+    await expect(dialog.getByText(sentence)).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Add unread' }).hover();
+    await expect(ruth.page.getByRole('tooltip')).toHaveText(sentence);
+    await ruth.page.keyboard.press('Escape');
+    await ruth.page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+
+    // Where nothing hovers, the sentence sits under the buttons once, and describes the button.
+    // Chromium can't emulate `hover: none` through its media features, so the page reports it from a reload on.
+    await ruth.page.addInitScript(() => {
+      const real = window.matchMedia.bind(window);
+      window.matchMedia = (query) => real(query === '(hover: none)' ? 'all' : query);
+    });
+    await ruth.page.reload();
+    dialog = await openRoll(ruth.page);
+    await dialog.getByRole('textbox', { name: 'Town' }).fill('Hollin');
+    const hint = dialog.getByText(sentence);
+    await expect(hint).toBeVisible();
+    await expect(hint).toHaveCount(1);
+    const unread = dialog.getByRole('button', { name: 'Add unread' });
+    await expect(unread).toHaveAccessibleDescription(sentence);
+    const hintBox = await hint.boundingBox();
+    const buttonBox = await unread.boundingBox();
+    if (hintBox === null || buttonBox === null) throw new Error('The hint or the button has no box.');
+    expect(hintBox.y).toBeGreaterThan(buttonBox.y + buttonBox.height);
+    expect(hintBox.x).toBeGreaterThanOrEqual(0);
+    expect(hintBox.x + hintBox.width).toBeLessThanOrEqual(390);
+    await screenshot(ruth.page, 'roll-add-unread-hint-phone');
+  });
+
   test('an unread dungeon reaches no browser, and reading it later takes a confirmation', async ({
     crew,
   }) => {
