@@ -1,0 +1,62 @@
+/**
+ * The one line that the phone's battle sheet shows beside the selected member: what the monsters did, the turn's
+ * hint, or who the table waits for. The wording is the same as the action bar's and the turn panel's, so a person
+ * reads the same sentence wherever it shows.
+ */
+import { describeRejection, joinList, memberName } from '@bxvtt/shared/text';
+import { toParamMap, useCaller, useCanActForParty, useTextContext } from '@/app';
+import { useCombatPeople } from '../people';
+import { useFrame } from './frame';
+import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
+import { anyMoveEnds, roundToShow } from './model';
+import { useTacticalUi } from './state';
+
+/** "Waiting for Priya (Tomas) and Theo (Mazpar)." for the members of others who may act now. */
+function useWaitingForOthers(): string | null {
+  const view = useTacticalView();
+  const people = useCombatPeople();
+  const ctx = useTextContext();
+  const mine = useMyCombatants();
+  if (view === null) return null;
+  const others = view.acting.filter((id) => !mine.includes(id));
+  if (others.length === 0 || view.acting.some((id) => mine.includes(id))) return null;
+  const byOwner = new Map<string, string[]>();
+  for (const id of others) {
+    const owner = people.ownerOf(id)?.name ?? 'the referee';
+    byOwner.set(owner, [...(byOwner.get(owner) ?? []), memberName(id, ctx)]);
+  }
+  return `Waiting for ${joinList([...byOwner].map(([owner, members]) => `${owner} (${joinList(members)})`))}.`;
+}
+
+/** The sentence for a screen where the person has nothing to do now, or `null`. */
+export function useStatusSentence(): string | null {
+  const view = useTacticalView();
+  const { state, fresh } = useTacticalSlice();
+  const ctx = useTextContext();
+  const actForParty = useCanActForParty();
+  const caller = useCaller();
+  const waiting = useWaitingForOthers();
+  const account = useFrame((s) => s.account);
+  const selected = useTacticalUi((s) => s.selected);
+  const mine = useMyCombatants();
+  if (view === null || state === null) return null;
+  if (account) return account.lines[0] ?? null;
+  const round = roundToShow(view);
+  if (!view.round_open) {
+    if (actForParty.allowed) return null;
+    return caller.member
+      ? `Waiting for ${caller.member.name} (the caller) or the referee to start round ${round}.`
+      : `Waiting for the referee to start round ${round}.`;
+  }
+  const preview = selected !== null && mine.includes(selected) ? state.turns[selected] : undefined;
+  if (preview && fresh) {
+    if (preview.moves.length > 0) {
+      return anyMoveEnds(preview)
+        ? 'Select a highlighted square to move. A move ends next to an enemy.'
+        : 'Select a highlighted square to move.';
+    }
+    const why = preview.move_rejection;
+    if (why) return describeRejection({ code: why.code, params: toParamMap(why.params) }, ctx);
+  }
+  return waiting;
+}

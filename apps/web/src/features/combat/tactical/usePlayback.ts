@@ -26,6 +26,7 @@ import {
 import { useCombatUi } from '../state';
 import type { Board } from './board';
 import { stageEvents, type StageHelpers } from './stage';
+import { trackTurn } from './frame';
 import { useTacticalUi } from './state';
 import { monsterBadge, monsterLook, type TokenInput } from './tokens';
 
@@ -174,7 +175,10 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
             [],
             memberTest(party.map((member) => member.id)),
           ).events;
-      await stageEvents(board, events, helpers(), (event) => setMonstersActing(monsterActs(event)));
+      await stageEvents(board, events, helpers(), (event) => {
+        setMonstersActing(monsterActs(event));
+        trackTurn(event);
+      });
     },
     [helpers, setMonstersActing],
   );

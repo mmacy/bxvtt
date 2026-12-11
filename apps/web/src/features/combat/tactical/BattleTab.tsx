@@ -3,12 +3,14 @@
  * step or the turn panel, and the list of members. The round's commands live in the action bar, so each command
  * has one button on screen.
  *
- * Hook point: the monsters' account (4.6) goes between the heading and the declare step or the turn panel.
+ * The monsters' account sits between the heading and the declare step or the turn panel. On a screen narrower than
+ * the dock, the battle sheet shows the heading and this body.
  */
 import type { MemberView } from '@bxvtt/shared/bxapi';
-import { conditionLabel } from '@bxvtt/shared/text';
+import { conditionLabel, describeRejection } from '@bxvtt/shared/text';
 import { Avatar, Badge, Button, ConditionChip, HpBar, Icon, SectionLabel, Spinner } from '@/ui';
-import { useParty, useRefereeLens, useTableUi } from '@/app';
+import { useParty, useRefereeLens, useTableUi, useTextContext } from '@/app';
+import { MonstersAccount } from './AccountPanel';
 import { conditionTone } from '@/features/sheet/SheetSections';
 import { useCombatPeople } from '../people';
 import { DeclareStep } from './DeclareStep';
@@ -25,9 +27,11 @@ function MemberChips({ party }: { party: readonly MemberView[] }) {
   const workOf = useWorkOf();
   const phase = usePhase();
   const people = useCombatPeople();
+  const mine = useMyCombatants();
   const selected = useTacticalUi((s) => s.selected);
   const setSelected = useTacticalUi((s) => s.setSelected);
-  if (view === null || view.acting.length < 2) return null;
+  // A person with no character in the battle has nothing to select.
+  if (view === null || view.acting.length < 2 || mine.length === 0) return null;
   return (
     <div className={styles.chipRow} role="group" aria-label="Characters who can act">
       {view.acting.map((id) => {
@@ -108,7 +112,9 @@ function MembersList({ party }: { party: readonly MemberView[] }) {
                   label={`${member.name}'s hit points`}
                 />
               </span>
-              {dead ? (
+              {status === 'entering' || status === 'left' ? (
+                <Badge tone="neutral">{STATUS_LABELS[status]}</Badge>
+              ) : dead ? (
                 <ConditionChip label="Dead" tone="harm" icon="skull" />
               ) : condition ? (
                 <ConditionChip label={conditionLabel(condition)} tone={conditionTone(condition)} />
@@ -125,50 +131,79 @@ function MembersList({ party }: { party: readonly MemberView[] }) {
   );
 }
 
-/** What the dock shows in place of Party during a battle on the grid. */
-export function BattleTab() {
+/** The heading row: the round, or the monsters acting, with the spinner and the lens badge. */
+export function BattleHeading() {
   const view = useTacticalView();
   const { state, fresh } = useTacticalSlice();
-  const party = useParty();
-  const mine = useMyCombatants();
   const lens = useRefereeLens();
   const monstersActing = useTacticalUi((s) => s.monstersActing);
-  const selected = useTacticalUi((s) => s.selected);
   if (view === null || state === null) return null;
-
   const round = roundToShow(view);
   const heading = monstersActing
     ? 'The monsters are acting'
     : view.round_open
       ? `Round ${round}`
       : `Declare round ${round}`;
+  return (
+    <h2 className={styles.heading}>
+      {heading}
+      {!fresh && <Spinner size={14} label="Updating choices" />}
+      {lens && <Badge appearance="outline">Referee lens</Badge>}
+    </h2>
+  );
+}
+
+/** Everything under the heading: the account, the declare step or the turn panel, and the members. */
+export function BattleBody() {
+  const view = useTacticalView();
+  const { state } = useTacticalSlice();
+  const party = useParty();
+  const mine = useMyCombatants();
+  const monstersActing = useTacticalUi((s) => s.monstersActing);
+  const selected = useTacticalUi((s) => s.selected);
+  const ctx = useTextContext();
+  if (view === null || state === null) return null;
+  if (monstersActing) return null;
+
   const member = party.find((entry) => entry.id === selected);
   const spectator = mine.length === 0;
-
+  const waitingToEnter = member !== undefined && memberStatus(view, member.id) === 'entering';
   return (
-    <div className={styles.panel}>
-      <h2 className={styles.heading}>
-        {heading}
-        {!fresh && <Spinner size={14} label="Updating choices" />}
-        {lens && <Badge appearance="outline">Referee lens</Badge>}
-      </h2>
-      {!monstersActing && (
+    <>
+      <MonstersAccount />
+      {spectator && <p className={styles.hint}>You don&apos;t have a character in this battle.</p>}
+      {view.round_open ? (
         <>
-          {view.round_open ? (
-            <>
-              <MemberChips party={party} />
-              {spectator ? (
-                <p className={styles.hint}>You don&apos;t have a character in this battle.</p>
-              ) : (
-                member && <TurnPanel member={member} />
-              )}
-            </>
-          ) : (
-            <DeclareStep party={party} />
+          <MemberChips party={party} />
+          {!spectator && member && <TurnPanel member={member} />}
+        </>
+      ) : (
+        <>
+          {state.unavailable && state.options === null && (
+            <p className={styles.hint}>This turn&apos;s choices didn&apos;t load. Trying again.</p>
           )}
-          <MembersList party={party} />
+          {waitingToEnter && (
+            <p className={styles.hint}>
+              {describeRejection({ code: 'tactical.actor.waiting', params: {} }, ctx)}
+            </p>
+          )}
+          <DeclareStep party={party} />
         </>
       )}
+      <MembersList party={party} />
+    </>
+  );
+}
+
+/** What the dock shows in place of Party during a battle on the grid. */
+export function BattleTab() {
+  const view = useTacticalView();
+  const { state } = useTacticalSlice();
+  if (view === null || state === null) return null;
+  return (
+    <div className={styles.panel}>
+      <BattleHeading />
+      <BattleBody />
     </div>
   );
 }

@@ -112,13 +112,23 @@ function AttackButtons({
 }
 
 /** What the member can do now, from the preview. */
-function Choices({ member, preview }: { member: MemberView; preview: TacticalTurnPreview }) {
-  const commands = useTacticalCommands();
+function Choices({
+  member,
+  preview,
+  stale,
+}: {
+  member: MemberView;
+  preview: TacticalTurnPreview;
+  stale: boolean;
+}) {
+  const sent = useTacticalCommands();
+  // While the choices are older than the game, the buttons wait, with no reason text.
+  const commands = stale ? { ...sent, pending: true } : sent;
   const hint = useMoveHint(preview);
   const groups = groupAttacks(preview);
   return (
     <>
-      {hint && <p className={styles.hint}>{hint}</p>}
+      {hint && !stale && <p className={styles.hint}>{hint}</p>}
       {groups.length > 0 && (
         <div className={styles.actions}>
           {groups.map((group) => (
@@ -167,8 +177,8 @@ export function TurnPanel({ member }: { member: MemberView }) {
   } else if (yours && acting) {
     if (state.unavailable || !preview) {
       body = <p className={styles.hint}>This turn&apos;s choices didn&apos;t load. Trying again.</p>;
-    } else if (fresh) {
-      body = <Choices member={member} preview={preview} />;
+    } else {
+      body = <Choices member={member} preview={preview} stale={!fresh} />;
     }
   }
 

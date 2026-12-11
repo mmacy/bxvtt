@@ -12,7 +12,7 @@
  * `alt+1`, `?`, `escape`, `arrowup`. Shortcuts don't fire while focus is in a text field, unless
  * `allowInInputs` is set.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { Fragment, useEffect, useMemo, useRef } from 'react';
 import { create } from 'zustand';
 import { CommandPalette, Dialog, Kbd, SectionLabel, type CommandAction, type IconName } from '@/ui';
 import styles from './shortcuts.module.css';
@@ -36,6 +36,17 @@ export interface ShortcutDefinition {
    * number keys that select a character. Defaults to listed.
    */
   unlisted?: boolean;
+  /**
+   * Lists the shortcut in the help dialog and never handles a key, for keys that a focused control handles itself,
+   * such as the arrow keys on the battle board. A listed entry stands for any other shortcut in its group with the
+   * same label, so the two don't both show.
+   */
+  listOnly?: boolean;
+  /**
+   * The keys the help dialog shows in place of `keys`: one list of key names for each alternative, such as
+   * `[['Shift', 'Arrow keys']]` or `[['+'], ['-']]`. For a shortcut that stands for several keys.
+   */
+  display?: string[][];
   run: (event: KeyboardEvent) => void;
 }
 
@@ -171,10 +182,13 @@ function isTextTarget(target: EventTarget | null): boolean {
  */
 export function useShortcut(definition: ShortcutDefinition): void {
   const runRef = useRef(definition.run);
+  const displayRef = useRef(definition.display);
   useEffect(() => {
     runRef.current = definition.run;
+    displayRef.current = definition.display;
   });
-  const { id, keys, label, group, enabled, allowInInputs, unlisted } = definition;
+  const { id, keys, label, group, enabled, allowInInputs, unlisted, listOnly, display } = definition;
+  const shown = display === undefined ? undefined : JSON.stringify(display);
   useEffect(() => {
     const entry: ShortcutDefinition = {
       id,
@@ -184,6 +198,8 @@ export function useShortcut(definition: ShortcutDefinition): void {
       enabled,
       allowInInputs,
       unlisted,
+      listOnly,
+      display: displayRef.current,
       run: (event) => runRef.current(event),
     };
     useRegistry.setState((state) => ({ shortcuts: { ...state.shortcuts, [id]: entry } }));
@@ -194,7 +210,7 @@ export function useShortcut(definition: ShortcutDefinition): void {
         return { shortcuts: rest };
       });
     };
-  }, [id, keys, label, group, enabled, allowInInputs, unlisted]);
+  }, [id, keys, label, group, enabled, allowInInputs, unlisted, listOnly, shown]);
 }
 
 /**
@@ -271,7 +287,7 @@ export function ShortcutLayer() {
       if (event.defaultPrevented || event.repeat) return;
       const typing = isTextTarget(event.target);
       for (const shortcut of Object.values(useRegistry.getState().shortcuts)) {
-        if (shortcut.enabled === false) continue;
+        if (shortcut.enabled === false || shortcut.listOnly === true) continue;
         if (typing && !shortcut.allowInInputs) continue;
         if (!matchesShortcut(shortcut.keys, event)) continue;
         event.preventDefault();
@@ -298,8 +314,14 @@ function ShortcutHelpDialog() {
   const shortcuts = useRegisteredShortcuts();
   const groups = useMemo(() => {
     const byGroup = new Map<string, ShortcutDefinition[]>();
+    const stood = new Set(
+      shortcuts
+        .filter((shortcut) => shortcut.listOnly)
+        .map((shortcut) => `${shortcut.group}\n${shortcut.label}`),
+    );
     for (const shortcut of shortcuts) {
       if (shortcut.enabled === false || shortcut.unlisted === true) continue;
+      if (!shortcut.listOnly && stood.has(`${shortcut.group}\n${shortcut.label}`)) continue;
       const group = shortcut.group ?? 'General';
       byGroup.set(group, [...(byGroup.get(group) ?? []), shortcut]);
     }
@@ -318,7 +340,12 @@ function ShortcutHelpDialog() {
                 <div key={item.id} className={styles.row}>
                   <dt className={styles.label}>{item.label}</dt>
                   <dd className={styles.keys}>
-                    <Kbd keys={formatShortcut(item.keys)} />
+                    {(item.display ?? [formatShortcut(item.keys)]).map((keysOf, index) => (
+                      <Fragment key={keysOf.join('+')}>
+                        {index > 0 && ', '}
+                        <Kbd keys={keysOf} />
+                      </Fragment>
+                    ))}
                   </dd>
                 </div>
               ))}

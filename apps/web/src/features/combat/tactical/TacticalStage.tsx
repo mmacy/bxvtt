@@ -35,10 +35,16 @@ import {
   useTacticalView,
 } from './hooks';
 import { attackTargetIds, groupAttacks, moveHighlights, moveTo, pathTo, weaponLabel } from './model';
+import { BattleKeys } from './BattleKeys';
+import { BattleSheet, useCompactBattle } from './BattleSheet';
+import { useLensFraming } from './lensFraming';
+import { OrderStrip } from './OrderStrip';
 import { TacticalShortcuts } from './TacticalShortcuts';
+import { useMonstersAccount } from './useAccount';
 import { useTacticalUi } from './state';
 import { tacticalTokens } from './tokens';
 import { useTacticalPlayback, type Scene } from './usePlayback';
+import frame from './frame.module.css';
 import styles from './tactical.module.css';
 
 /** The squares a view lists for each kind of effect that the board draws. */
@@ -89,6 +95,7 @@ function BoardView({
   const commands = useTacticalCommands();
   const ctx = useTextContext();
   const hitDiceOf = useHitDice();
+  const compact = useCompactBattle();
   const [hover, setHover] = useState<Square | null>(null);
   // A touch needs two taps: the first shows the path and the second goes.
   const [armed, setArmed] = useState<string | null>(null);
@@ -125,6 +132,7 @@ function BoardView({
       }),
     [scene, hitDiceOf, marks],
   );
+  useLensFraming(scene.referee?.battle?.grid != null, tokens);
   const bodies = useMemo(
     () => scene.view.bodies.map((body) => ({ square: body.square, name: entityName(body.id, ctx) })),
     [scene.view.bodies, ctx],
@@ -220,22 +228,28 @@ function BoardView({
   const selectedName = selected === null ? null : memberName(selected, ctx);
 
   return (
-    <div className={styles.stage}>
-      <TacticalBoard
-        ref={boardRef}
-        field={field}
-        tokens={tokens}
-        bodies={bodies}
-        effects={effects}
-        highlights={highlights}
-        speed={speed}
-        ariaLabel={undefined}
-        describeCursor={describeCursor}
-        onHover={onHover}
-        onClick={onClick}
-        onCancel={onCancel}
-      />
-      <ViewControls selectedName={selectedName} />
+    <div className={frame.stage}>
+      <OrderStrip view={scene.view} referee={scene.referee} />
+      <div className={frame.boardArea} data-sheet={compact || undefined}>
+        <div className={styles.stage}>
+          <TacticalBoard
+            ref={boardRef}
+            field={field}
+            tokens={tokens}
+            bodies={bodies}
+            effects={effects}
+            highlights={highlights}
+            speed={speed}
+            ariaLabel={undefined}
+            describeCursor={describeCursor}
+            onHover={onHover}
+            onClick={onClick}
+            onCancel={onCancel}
+          />
+          <ViewControls selectedName={selectedName} />
+        </div>
+      </div>
+      <BattleSheet />
     </div>
   );
 }
@@ -316,6 +330,7 @@ export function TacticalStage() {
   );
   const playback = useTacticalPlayback({ latest, boardRef, hitDiceOf });
   useTacticalSelection();
+  useMonstersAccount(playback.playing);
 
   // When the battle ends and its last round has played, the board stays, and the summary takes the map's place over
   // the stage once the shell has moved on to the mode that follows. The board stays under it until it closes.
@@ -361,6 +376,7 @@ export function TacticalStage() {
         boardRef={attach}
       />
       <TacticalShortcuts />
+      <BattleKeys />
       <Announcer />
     </>
   );

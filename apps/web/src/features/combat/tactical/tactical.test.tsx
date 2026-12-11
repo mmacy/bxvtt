@@ -120,6 +120,29 @@ describe('a round', () => {
     expect(screen.queryByText(/^Select a highlighted square to move\./)).not.toBeInTheDocument();
   });
 
+  it('keeps the attack buttons on screen, disabled, while the choices update', () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    const preview = snapshot.tactical?.turns['character-0001'];
+    if (!snapshot.tactical || !snapshot.game || !preview) throw new Error('The fixture has no turn.');
+    snapshot.tactical.revision = snapshot.game.revision - 1;
+    preview.attacks = [
+      {
+        target_id: 'monster-0001',
+        weapon_id: null,
+        ammunition_id: null,
+        back_stab: null,
+        ranged: false,
+        distance_feet: 5,
+      } as never,
+    ];
+    useTacticalUi.setState({ selected: 'character-0001' });
+    screenOf(snapshot);
+    const turn = screen.getByRole('region', { name: "Brenna's turn" });
+    const buttons = within(turn).getAllByRole('button');
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const button of buttons) expect(button).toBeDisabled();
+  });
+
   it("shows another person's member read-only and says who the table waits for", () => {
     const snapshot = actingOnly(fixtureSnapshot('tactical-round', 'player'), ['character-0003']);
     useTacticalUi.setState({ selected: 'character-0003' });

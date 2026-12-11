@@ -20,7 +20,7 @@ import {
   type DockTabId,
 } from '@/app';
 import { Dock, ErrorBoundary, TableLayout, toast, type DockTab } from '@/ui';
-import { BattleTab, usePhoneBattleView } from '@/features/combat';
+import { BattleTab, useCompactBattle, usePhoneBattleView } from '@/features/combat';
 import { FeedPanel } from '@/features/feed';
 import { JournalPanel } from '@/features/journal';
 import { SavesDialog } from '@/features/referee';
@@ -233,12 +233,17 @@ export function PlayShell() {
   const setPreference = usePreferences((s) => s.set);
   const pane = usePlayPane();
   const closeBook = useAdventureBook((s) => s.close);
-  const tab: DockTabId = storedTab === 'referee' && !lens ? 'party' : storedTab;
+  const tactical = mode === 'tactical';
+  // Where the dock is a drawer, a battle on the grid uses the battle sheet over the board, so the drawer has no
+  // Battle tab, and the tool rail, whose tools act on the map, is gone.
+  const compact = useCompactBattle();
+  const battleSheet = tactical && compact;
+  const tab: DockTabId =
+    storedTab === 'referee' && !lens ? 'party' : battleSheet && storedTab === 'party' ? 'feed' : storedTab;
   const unread = useUnreadFeed(tab === 'feed' && !dockCollapsed);
   const ended = mode === 'game_over' || mode === 'victory';
   const phoneBattle = usePhoneBattleView(mode);
   const inDungeon = location?.kind === 'dungeon';
-  const tactical = mode === 'tactical';
   // When a battle on the grid starts, the dock opens on the Battle tab. After that it stays as the person leaves it.
   const wasTactical = useRef(tactical);
   useEffect(() => {
@@ -256,9 +261,23 @@ export function PlayShell() {
   };
 
   const tabs: DockTab[] = [
-    tactical
-      ? { value: 'party', label: 'Battle', icon: 'battle', content: panel('The battle', <BattleTab />) }
-      : { value: 'party', label: 'Party', icon: 'users', content: panel('The party panel', <PartyPanel />) },
+    ...(battleSheet
+      ? []
+      : [
+          tactical
+            ? {
+                value: 'party',
+                label: 'Battle',
+                icon: 'battle' as const,
+                content: panel('The battle', <BattleTab />),
+              }
+            : {
+                value: 'party',
+                label: 'Party',
+                icon: 'users' as const,
+                content: panel('The party panel', <PartyPanel />),
+              },
+        ]),
     {
       value: 'feed',
       label: 'Feed',
@@ -291,7 +310,9 @@ export function PlayShell() {
       <TableLayout
         topBar={<ShellTopBar />}
         // The phone battle view covers the stage, and the map tools have nothing to act on.
-        toolRail={phoneBattle ? undefined : <MapToolRail mapTools={inDungeon && !ended && !tactical} />}
+        toolRail={
+          phoneBattle || battleSheet ? undefined : <MapToolRail mapTools={inDungeon && !ended && !tactical} />
+        }
         stage={panel('The stage', <Stage />)}
         dock={<Dock aria-label="Table panels" tabs={tabs} value={tab} onValueChange={selectTab} />}
         dockLabel="Table panels"
@@ -308,7 +329,9 @@ export function PlayShell() {
         onBookCoveredChange={(covered) => setPreference('bookCovered', covered)}
         onBookClose={closeBook}
       />
-      {(['party', 'feed', 'journal', ...(lens ? ['referee'] : [])] as DockTabId[]).map((id) => (
+      {(
+        [...(battleSheet ? [] : ['party']), 'feed', 'journal', ...(lens ? ['referee'] : [])] as DockTabId[]
+      ).map((id) => (
         <DockTabShortcut key={id} tab={id} onSelect={selectTab} />
       ))}
       <ShellShortcuts />
