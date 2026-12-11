@@ -931,7 +931,7 @@ export class GameService {
    * @param userId - The sender, who hears about the conflict.
    * @throws ApiError `revision_conflict` when the game has moved on.
    */
-  private checkRevision(live: LiveGame, expected: number | undefined, userId: string): void {
+  checkRevision(live: LiveGame, expected: number | undefined, userId: string): void {
     if (expected === undefined || expected === live.revision) return;
     this.notifyConflict(live.tableId, userId);
     throw new ApiError(

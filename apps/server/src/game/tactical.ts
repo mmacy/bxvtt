@@ -248,6 +248,10 @@ export class TacticalService {
   async state(live: LiveGame): Promise<TacticalState | null> {
     const tactical = tacticalOf(live);
     if (tactical === null) return null;
+    // The revision this state describes, read before anything waits. The caller holds the table's lock, so the game
+    // doesn't change while the previews load.
+    const revision = live.revision;
+    this.sent.add(live.tableId);
     const open = tactical.round_open;
     let unavailable = false;
     let options: TacticalDeclarationPreview | null = null;
@@ -270,7 +274,7 @@ export class TacticalService {
     if (unavailable) this.retryLater(live.tableId);
     return {
       active: true,
-      revision: live.revision,
+      revision,
       round: tactical.round,
       round_open: open,
       options,
@@ -328,11 +332,9 @@ export class TacticalService {
   async pushLocked(tableId: string): Promise<void> {
     const live = await this.game.current(tableId);
     const tactical = live === null ? null : await this.state(live);
-    if (tactical === null) {
-      if (!this.sent.delete(tableId)) return;
-    } else {
-      this.sent.add(tableId);
-    }
+    // `state` records that a member was sent a tactical state, here and in a snapshot, so a restart can't lose the
+    // `null` that ends the battle.
+    if (tactical === null && !this.sent.delete(tableId)) return;
     this.ctx.hub.send(tableId, () => ({ type: 'tactical', tactical }));
   }
 
@@ -515,10 +517,19 @@ export class TacticalService {
    * @param user - The sender.
    * @param role - The sender's role.
    * @param requestId - The request ID, for bxapi's log.
+   * @param expectedRevision - The revision the sender acted on, if it said.
+   * @throws ApiError `revision_conflict` when the game has moved on.
    */
-  async open(tableId: string, user: User, role: Role, requestId: string): Promise<OpenTacticalRoundResult> {
+  async open(
+    tableId: string,
+    user: User,
+    role: Role,
+    requestId: string,
+    expectedRevision?: number,
+  ): Promise<OpenTacticalRoundResult> {
     return this.game.locked(tableId, async () => {
       const live = await this.game.require(tableId);
+      this.game.checkRevision(live, expectedRevision, user.id);
       this.requireTactical(live);
       this.game.checkPartyControl(live, user, role);
       const send = this.outgoing(this.read(live, 'stored'));
@@ -622,6 +633,8 @@ export class TacticalService {
     return this.game.locked(tableId, async () => {
       const current = await this.game.require(tableId);
       this.requireTactical(current);
+      // The game may have moved on while this waited for the lock.
+      this.checkMember(current, user, role, action.character_id);
       const again = known(current);
       if (again !== undefined) return again;
       let answer: TacticalAreaResult;
@@ -666,8 +679,9 @@ export function registerTacticalRoutes(app: FastifyInstance, ctx: Context): void
   app.get('/api/tables/:tableId/game/tactical', async (request, reply) => {
     const { tableId } = TableParams.parse(request.params);
     ctx.tables.requireMember(tableId, ctx.auth.user(request));
-    const live = await ctx.game.require(tableId);
-    return reply.type('application/json').send(JSON.stringify(await tactical.state(live)));
+    // Under the table's lock, so a command that is accepting doesn't change the game while the state loads.
+    const state = await ctx.game.locked(tableId, async () => tactical.state(await ctx.game.require(tableId)));
+    return reply.type('application/json').send(JSON.stringify(state));
   });
 
   app.put('/api/tables/:tableId/game/tactical/declarations/:memberId', async (request) => {
@@ -698,8 +712,8 @@ export function registerTacticalRoutes(app: FastifyInstance, ctx: Context): void
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = ctx.tables.requireMember(tableId, user);
-    parseBody(OpenTacticalRoundRequest, request);
-    return tactical.open(tableId, user, role, request.id);
+    const body = parseBody(OpenTacticalRoundRequest, request);
+    return tactical.open(tableId, user, role, request.id, body.expected_revision);
   });
 
   app.post('/api/tables/:tableId/game/tactical/area-preview', async (request) => {

@@ -1104,9 +1104,13 @@ export class BxvttClient {
    * `party_control` is `anyone` may open it.
    *
    * @param tableId - The table ID.
+   * @param expectedRevision - The revision of the state the user acted on. When the game has moved on, the server
+   *   answers `409 revision_conflict` and opens nothing.
    */
-  openTacticalRound(tableId: string): Promise<OpenTacticalRoundResult> {
-    return this.request('POST', `/api/tables/${enc(tableId)}/game/tactical/round`, { body: {} });
+  openTacticalRound(tableId: string, expectedRevision?: number): Promise<OpenTacticalRoundResult> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/game/tactical/round`, {
+      body: expectedRevision === undefined ? {} : { expected_revision: expectedRevision },
+    });
   }
 
   /**

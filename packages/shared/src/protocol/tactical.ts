@@ -58,9 +58,13 @@ export type SaveTacticalDeclarationRequest = z.infer<typeof SaveTacticalDeclarat
 
 /**
  * Body of `POST /api/tables/{table_id}/game/tactical/round`: opens the next round with the stored declarations. The
- * caller, a referee, or any seated player when `party_control` is `anyone` may send it.
+ * caller, a referee, or any seated player when `party_control` is `anyone` may send it. Pass the `revision` of the
+ * state the user acted on as `expected_revision`. When the game has moved on, the server sends nothing to bxapi and
+ * answers 409 `revision_conflict`, so a second click can't open the next round with nothing stored.
  */
-export const OpenTacticalRoundRequest = z.strictObject({});
+export const OpenTacticalRoundRequest = z.strictObject({
+  expected_revision: z.number().int().min(0).optional(),
+});
 /** Body of `POST /api/tables/{table_id}/game/tactical/round`. */
 export type OpenTacticalRoundRequest = z.infer<typeof OpenTacticalRoundRequest>;
 
