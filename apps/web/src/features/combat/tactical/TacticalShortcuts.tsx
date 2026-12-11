@@ -94,6 +94,7 @@ export function TacticalShortcuts() {
     keys: 'a',
     label: 'Select your next character with something to do',
     group: GROUP,
+    enabled: view !== null,
     run: () => {
       if (!view) return;
       const acting = view.acting.filter((id) => mine.includes(id));
@@ -109,6 +110,7 @@ export function TacticalShortcuts() {
     keys: 'm',
     label: 'Go to the board',
     group: GROUP,
+    enabled: view !== null,
     run: () => board?.canvas.focus(),
   });
   useShortcut({
@@ -148,6 +150,7 @@ export function TacticalShortcuts() {
     keys: 't',
     label: 'Next creature to attack or choose',
     group: GROUP,
+    enabled: view !== null,
     run: () => step(1),
   });
   useShortcut({
@@ -155,6 +158,7 @@ export function TacticalShortcuts() {
     keys: 'shift+t',
     label: 'Previous creature to attack or choose',
     group: GROUP,
+    enabled: view !== null,
     run: () => step(-1),
   });
   useShortcut({
@@ -162,6 +166,7 @@ export function TacticalShortcuts() {
     keys: 'c',
     label: 'Centre on the selected character',
     group: GROUP,
+    enabled: view !== null,
     run: centreOnSelected,
   });
   useShortcut({
@@ -169,6 +174,7 @@ export function TacticalShortcuts() {
     keys: 'f',
     label: 'Follow the fight',
     group: GROUP,
+    enabled: view !== null,
     run: toggleFollow,
   });
 

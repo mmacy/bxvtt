@@ -202,6 +202,8 @@ export function pickPlan(
   if (option.aim) return { kind: 'aim', rule: option.aim };
   const want = wantsTargets(option);
   const usage = usageOf(option, view);
+  // A spell that wants one target is a single-target pick, whatever the option says.
+  if (want === 1) return { kind: 'target' };
   if (want !== null || (usage?.targeting === 'up_to_n' && option.targets.length > 1)) {
     return { kind: 'multi', want, repeat: want !== null && usage?.one_target_per_missile !== false };
   }

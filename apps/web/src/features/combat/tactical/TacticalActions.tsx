@@ -101,6 +101,7 @@ export function TacticalActions() {
   const individual = useIndividualInitiative();
   const selected = useTacticalUi((s) => s.selected);
   const playing = useCombatUi((s) => s.playing);
+  const monstersActing = useTacticalUi((s) => s.monstersActing);
   const skip = useCombatUi((s) => s.skip);
   const waiting = useWaiting();
   const people = useCombatPeople();
@@ -112,7 +113,7 @@ export function TacticalActions() {
   const myActing = acting.filter((id) => mine.includes(id));
   const current = selected !== null && myActing.includes(selected) ? selected : null;
   const preview = current && state ? state.turns[current] : undefined;
-  const ready = fresh && !playing;
+  const ready = fresh && !monstersActing;
   const busy = commands.pending || declare.pending;
 
   const startReason = state && state.refusals.length > 0 ? DECLARATION_REFUSED : null;
@@ -128,8 +129,9 @@ export function TacticalActions() {
     }
     return [...byOwner].map(([owner, members]) => ({ owner, members }));
   })();
+  const unavailable = state?.unavailable === true;
   const startRound = () => {
-    if (!between || !ready || startReason !== null || busy) return;
+    if (!between || !ready || unavailable || startReason !== null || busy) return;
     if (undecided.length > 0) {
       ask({ ...confirm.startRound(round, undecided), run: () => void declare.startRound() });
       return;
@@ -165,9 +167,9 @@ export function TacticalActions() {
   };
   const doSkip = () => skip?.();
 
-  const showStart = between && actForParty.allowed && !playing;
-  const showEnd = view?.round_open === true && current !== null && !playing;
-  const showParty = view?.round_open === true && acting.length > 1 && myActing.length > 0 && !playing;
+  const showStart = between && actForParty.allowed && !monstersActing;
+  const showEnd = view?.round_open === true && current !== null && !monstersActing;
+  const showParty = view?.round_open === true && acting.length > 1 && myActing.length > 0 && !monstersActing;
   const nobodyWorks = acting.every((id) => !hasWork(workOf(id)));
 
   useShortcut({
@@ -225,7 +227,7 @@ export function TacticalActions() {
     sentence = caller.member
       ? `Waiting for ${caller.member.name} (the caller) or the referee to start round ${round}.`
       : `Waiting for the referee to start round ${round}.`;
-  } else if (!between && !playing) {
+  } else if (!between && !monstersActing) {
     sentence = waiting;
   }
 
@@ -238,7 +240,7 @@ export function TacticalActions() {
           keys="mod+enter"
           icon="play"
           primary
-          disabled={!ready || startReason !== null}
+          disabled={!ready || unavailable || startReason !== null}
           reason={startReason}
           loading={declare.pending}
           onClick={startRound}

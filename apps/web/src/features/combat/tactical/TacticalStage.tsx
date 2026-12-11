@@ -66,11 +66,15 @@ function useHitDice(): (family: string | undefined) => number | undefined {
 function BoardView({
   scene,
   interactive,
+  settled,
   speed,
   boardRef,
 }: {
   scene: Scene;
+  /** Whether the person can use the board: it isn't the monsters' turn on screen. */
   interactive: boolean;
+  /** Whether the scene is the settled one with nothing playing, so the figures can change their marks. */
+  settled: boolean;
   speed: number;
   boardRef: (board: Board | null) => void;
 }) {
@@ -94,8 +98,7 @@ function BoardView({
   // While events play, the figures keep the marks they had when playback began, so a change of selection never
   // resets a figure in mid-walk.
   const [marks, setMarks] = useState({ selected, targets });
-  if (interactive && (marks.selected !== selected || marks.targets !== targets))
-    setMarks({ selected, targets });
+  if (settled && (marks.selected !== selected || marks.targets !== targets)) setMarks({ selected, targets });
 
   const field = useMemo(
     () => boardField(scene.view, scene.referee?.battle?.grid ?? null),
@@ -241,6 +244,8 @@ export function TacticalStage() {
   const shownMode = useShownMode();
   const ended = useTacticalUi((s) => s.ended);
   const endRevision = useRef<number | null>(null);
+  // Whether the board reached the end of the battle on screen, so closing the summary doesn't open it again.
+  const reachedEnd = useRef(false);
   useEffect(() => {
     if (latest !== null) {
       endRevision.current = null;
@@ -249,33 +254,38 @@ export function TacticalStage() {
     }
     if (endRevision.current === null) endRevision.current = store.getState().game?.revision ?? null;
     const mode = store.getState().game?.mode;
-    if (!playback.playing && (mode === 'exploring' || mode === 'town') && !useTacticalUi.getState().ended)
+    if (!playback.playing && (mode === 'exploring' || mode === 'town') && !useTacticalUi.getState().ended) {
+      reachedEnd.current = true;
       setEnded('waiting');
+    }
   }, [latest, playback.playing, store, setEnded]);
   useEffect(() => {
     if (ended !== 'waiting' || shownMode === 'tactical') return;
+    reachedEnd.current = true;
     setEnded('summary');
     showAftermath(store, { played: true, endRevision: endRevision.current });
   }, [ended, shownMode, store, setEnded]);
   useEffect(
     () => () => {
-      const wasEnded = useTacticalUi.getState().ended;
+      const reached = reachedEnd.current;
       setEnded(false);
       // A battle that ended with no round to play leaves the board at once, and the summary follows it over the map.
       const mode = store.getState().game?.mode;
-      if (wasEnded === false && (mode === 'exploring' || mode === 'town'))
+      if (!reached && (mode === 'exploring' || mode === 'town'))
         showAftermath(store, { played: true, endRevision: endRevision.current });
     },
     [setEnded, store],
   );
 
   const playing = useCombatUi((s) => s.playing);
+  const monstersActing = useTacticalUi((s) => s.monstersActing);
   if (playback.scene === null) return null;
   return (
     <>
       <BoardView
         scene={playback.scene}
-        interactive={playback.scene === latest && !playing}
+        interactive={!monstersActing}
+        settled={playback.scene === latest && !playing}
         speed={playback.speed}
         boardRef={attach}
       />

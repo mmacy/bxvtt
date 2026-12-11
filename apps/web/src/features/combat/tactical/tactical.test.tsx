@@ -1,14 +1,19 @@
+import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { CommandResult, GameState } from '@bxvtt/shared/protocol';
-import { screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
-import { ActionBar } from '@/ui';
+import { useRegisteredShortcuts } from '@/app';
+import { useCombatUi } from '../state';
+import { ActionBar, toast } from '@/ui';
 import { BattleTab } from './BattleTab';
 import { ConfirmHost } from './ConfirmHost';
+import { useTacticalSelection } from './hooks';
 import { resetPickState } from './pick';
 import { resetTacticalUi, useTacticalUi } from './state';
 import { TacticalActions } from './TacticalActions';
+import { TacticalShortcuts } from './TacticalShortcuts';
 
 function accepted(game: GameState): CommandResult {
   return {
@@ -44,6 +49,11 @@ function actingOnly(snapshot: Snapshot, ids: string[]): Snapshot {
   for (const id of Object.keys(snapshot.tactical.turns))
     if (!ids.includes(id)) delete snapshot.tactical.turns[id];
   return snapshot;
+}
+
+function Selection() {
+  useTacticalSelection();
+  return null;
 }
 
 beforeEach(() => {
@@ -205,5 +215,133 @@ describe('confirmations', () => {
     expect(within(dialog).getByText(/can still act this round\.$/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: "End the party's turn" }));
     expect(api.sendCommand).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a failed or refused declare step', () => {
+  it("says the round's choices didn't load, in place of the rows, and disables Start round", () => {
+    const snapshot = fixtureSnapshot('tactical-declare', 'player');
+    if (snapshot.tactical) {
+      snapshot.tactical.unavailable = true;
+      snapshot.tactical.options = null;
+    }
+    screenOf(snapshot);
+    expect(screen.getByText("This round's choices didn't load. Trying again.")).toBeInTheDocument();
+    expect(screen.queryByText('Nothing to declare')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Declare round 1' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Start round 1/ })).toBeDisabled();
+  });
+
+  it("words a refused start of the round in the game's terms, not as the raw message", async () => {
+    const api = createFakeApi();
+    api.openTacticalRound.mockRejectedValue(
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: 'Unprocessable',
+        status: 422,
+        code: 'command_rejected',
+        detail: 'tactical.round.already_open',
+        rejections: [{ code: 'tactical.round.already_open', params: {} }],
+      }),
+    );
+    const warning = vi.spyOn(toast, 'warning');
+    const { user } = screenOf(fixtureSnapshot('tactical-declare', 'player'), api);
+    await user.click(screen.getByRole('button', { name: /^Start round 1/ }));
+    await waitFor(() => expect(warning).toHaveBeenCalledWith("The round isn't over yet.", expect.anything()));
+  });
+
+  it("hints the N key only on the selected member's Nothing this round button", () => {
+    const snapshot = fixtureSnapshot('tactical-declare', 'player');
+    for (const option of snapshot.tactical?.options?.members ?? []) option.moves = ['withdrawal'] as never;
+    useTacticalUi.setState({ selected: 'character-0002' });
+    screenOf(snapshot);
+    const hinted = (name: string) =>
+      within(screen.getByRole('listitem', { name }))
+        .getByRole('button', { name: /^Nothing this round/ })
+        .hasAttribute('aria-keyshortcuts');
+    expect(hinted('Wren')).toBe(true);
+    expect(hinted('Brenna')).toBe(false);
+  });
+});
+
+describe('who can use the controls', () => {
+  it('keeps End turn and the board for a person while the party moves, and takes them only while the monsters act', () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    useTacticalUi.setState({ selected: 'character-0001' });
+    useCombatUi.getState().setPlayback(true, () => undefined);
+    const { unmount } = screenOf(snapshot);
+    expect(screen.getByRole('button', { name: "End Brenna's turn" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument();
+    unmount();
+    useTacticalUi.setState({ monstersActing: true });
+    screenOf(snapshot);
+    expect(screen.queryByRole('button', { name: /^End / })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument();
+  });
+
+  it("shows a person's member who waits to enter, instead of saying they have no character", () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    const view = snapshot.game?.view.encounter?.tactical;
+    if (!view) throw new Error('The fixture has no battle on the grid.');
+    view.waiting = ['character-0001', 'character-0002'];
+    view.combatants = view.combatants.filter(
+      (combatant) => combatant.id !== 'character-0001' && combatant.id !== 'character-0002',
+    );
+    view.acting = view.acting.filter((id) => id !== 'character-0001' && id !== 'character-0002');
+    useTacticalUi.setState({ selected: 'character-0001' });
+    screenOf(snapshot);
+    expect(screen.queryByText("You don't have a character in this battle.")).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: "Brenna's turn" })).toBeInTheDocument();
+    expect(screen.getByText(/is waiting for room to join the battle\.$/)).toBeInTheDocument();
+  });
+
+  it('selects a member of the person who starts acting after the selected one stops', async () => {
+    const snapshot = actingOnly(fixtureSnapshot('tactical-round', 'player'), ['character-0001']);
+    useTacticalUi.setState({ selected: 'character-0001' });
+    const { store } = renderWithTable(<Selection />, { snapshot });
+    const game = store.getState().game as GameState;
+    const view = game.view.encounter?.tactical;
+    if (!view || !snapshot.tactical) throw new Error('The fixture has no battle on the grid.');
+    const next = {
+      ...game,
+      revision: game.revision + 1,
+      view: {
+        ...game.view,
+        encounter: { ...game.view.encounter, tactical: { ...view, acting: ['character-0002'] } },
+      },
+    } as unknown as GameState;
+    const turn = fixtureSnapshot('tactical-round', 'player').tactical?.turns['character-0002'];
+    act(() => {
+      store.getState().receiveTactical({
+        ...snapshot.tactical,
+        revision: next.revision,
+        turns: turn ? { 'character-0002': turn } : {},
+      } as never);
+      store.getState().receiveGame(next);
+    });
+    await waitFor(() => expect(useTacticalUi.getState().selected).toBe('character-0002'));
+  });
+});
+
+describe('the battle keys', () => {
+  function Registered() {
+    const keys = useRegisteredShortcuts().filter((shortcut) => shortcut.id.startsWith('tactical.'));
+    return (
+      <output>{keys.map((key) => `${key.id}:${key.enabled === false ? 'off' : 'on'}`).join(' ')}</output>
+    );
+  }
+
+  it('leaves T and M to exploring while no battle is in view, as when the board sits under the summary', () => {
+    renderWithTable(
+      <>
+        <TacticalShortcuts />
+        <Registered />
+      </>,
+      { snapshot: fixtureSnapshot('exploring', 'player') },
+    );
+    const text = screen.getByRole('status').textContent ?? '';
+    expect(text).toContain('tactical.board:off');
+    expect(text).toContain('tactical.target.next:off');
+    expect(text).not.toMatch(/:on/);
   });
 });
