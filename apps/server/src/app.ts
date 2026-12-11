@@ -17,6 +17,7 @@ import { Database } from './db';
 import { ApiError, sendApiError, toValidationIssues } from './errors';
 import { FeedStore, registerFeedRoutes } from './feed';
 import { registerBattleRoutes } from './game/battle';
+import { registerTacticalRoutes } from './game/tactical';
 import { registerGameRoutes } from './game/routes';
 import { registerSaveRoutes } from './game/saves';
 import { GameService } from './game/service';
@@ -229,6 +230,7 @@ export async function createServer(config: Config): Promise<Server> {
   registerAdventureRoutes(app, ctx);
   registerGameRoutes(app, ctx);
   registerBattleRoutes(app, ctx);
+  registerTacticalRoutes(app, ctx);
   registerSaveRoutes(app, ctx);
   registerFeedRoutes(app, ctx);
   registerAnnotationRoutes(app, ctx);

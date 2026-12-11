@@ -68,6 +68,7 @@ export async function buildSnapshot(
       presence: ctx.hub.presence(tableId),
       game,
       declarations: live === null ? null : await ctx.game.battle.state(live),
+      tactical: live === null ? null : await ctx.game.tactical.state(live),
       feed: ctx.feed.page(
         tableId,
         user.id,

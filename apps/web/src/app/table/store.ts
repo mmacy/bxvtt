@@ -9,6 +9,7 @@
 import type { CloseReason, ConnectionStatus } from '@bxvtt/shared/client';
 import type {
   DeclarationsState,
+  TacticalState,
   FeedEntry,
   FeedPage,
   GameState,
@@ -79,6 +80,8 @@ export interface TableData {
   /** The game for this user's role, or `null` in the lobby. */
   game: GameState | null;
   declarations: DeclarationsState | null;
+  /** The tactical battle's state, or `null` outside a tactical battle. */
+  tactical: TacticalState | null;
   /** The feed entries this client has, oldest first. */
   feed: readonly FeedEntry[];
   /**
@@ -125,6 +128,7 @@ export interface TableActions {
   receiveGame: (game: GameState | null) => void;
   receiveTable: (table: TableDetail) => void;
   receiveDeclarations: (declarations: DeclarationsState | null) => void;
+  receiveTactical: (tactical: TacticalState | null) => void;
   receiveNotes: (notes: Notes) => void;
   receiveAnnotations: (annotations: LevelAnnotations) => void;
   /** Merges a page of feed entries, from catching up or scrolling back. */
@@ -165,6 +169,7 @@ export function initialTableData(tableId: string): TableData {
     online: [],
     game: null,
     declarations: null,
+    tactical: null,
     feed: [],
     modeStartSeq: 0,
     feedHasOlder: false,
@@ -283,6 +288,7 @@ export function reduceServerMessage(
         online: message.presence.online,
         game,
         declarations: message.declarations,
+        tactical: message.tactical ?? null,
         feed,
         modeStartSeq: modeStartSeq(state, game, feed),
         feedHasOlder: catchingUp ? state.feedHasOlder : message.feed.has_more,
@@ -318,6 +324,8 @@ export function reduceServerMessage(
     }
     case 'declarations':
       return { declarations: message.declarations };
+    case 'tactical':
+      return { tactical: message.tactical };
     case 'annotations':
       return {
         annotations: { ...state.annotations, [levelKey(message.annotations)]: message.annotations },
@@ -390,6 +398,8 @@ export function createTableStore(
       set((state) => ({ table, role: roleFromTable(table, state.user?.id, state.role) })),
 
     receiveDeclarations: (declarations) => set({ declarations }),
+
+    receiveTactical: (tactical) => set({ tactical }),
 
     receiveNotes: (notes) => set((state) => ({ notes: { ...state.notes, [notes.kind]: notes } })),
 

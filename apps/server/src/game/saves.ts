@@ -65,13 +65,13 @@ export function autosaveLabel(
     label = `${dungeon(to.dungeon_id)}, level ${to.level_number ?? '?'}`;
   } else if (
     (before.mode === 'exploring' || before.mode === 'town') &&
-    (after.mode === 'encounter' || after.mode === 'battle')
+    (after.mode === 'encounter' || after.mode === 'battle' || after.mode === 'tactical')
   ) {
     const where =
       to.kind === 'dungeon'
         ? ` in ${nameInSentence(dungeon(to.dungeon_id))}, level ${to.level_number ?? '?'}`
         : '';
-    if (after.mode === 'battle') {
+    if (after.mode === 'battle' || after.mode === 'tactical') {
       label = `Before the battle${where}`;
     } else {
       // An encounter isn't a battle yet: the party may talk, wait, or slip away.

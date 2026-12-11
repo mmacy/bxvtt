@@ -45,8 +45,9 @@ import { now } from '../ids';
 import type { GameRecord } from '../tables';
 import { KeyedMutex, sleep } from '../util';
 import { BattleService } from './battle';
+import { TacticalService } from './tactical';
 import type { CommandInfo } from './classify';
-import { CommandClassifier } from './classify';
+import { CommandClassifier, OPEN_TACTICAL_ROUND, memberOf } from './classify';
 import { SaveService } from './saves';
 import {
   appendSeat,
@@ -171,6 +172,8 @@ export class GameService {
   readonly classifier: CommandClassifier;
   /** The battle declarations. */
   readonly battle: BattleService;
+  /** The tactical battle. */
+  readonly tactical: TacticalService;
   /** The saves. */
   readonly saves: SaveService;
 
@@ -180,6 +183,7 @@ export class GameService {
   constructor(private readonly ctx: Context) {
     this.classifier = new CommandClassifier(ctx.rules);
     this.battle = new BattleService(ctx, this);
+    this.tactical = new TacticalService(ctx, this);
     this.saves = new SaveService(ctx, this);
   }
 
@@ -625,6 +629,7 @@ export class GameService {
     void this.locked(tableId, async () => {
       await this.pushStateLocked(tableId);
       await this.battle.pushLocked(tableId);
+      await this.tactical.pushLocked(tableId);
     }).catch((error: unknown) =>
       this.ctx.log.warn({ err: error, table: tableId }, 'could not send the game state'),
     );
@@ -755,6 +760,7 @@ export class GameService {
       this.ctx.tables.broadcastTable(tableId);
       await this.pushStateLocked(tableId);
       await this.battle.pushLocked(tableId);
+      await this.tactical.pushLocked(tableId);
       return this.project(live, 'referee');
     });
   }
@@ -773,6 +779,7 @@ export class GameService {
       this.ctx.tables.setGame(tableId, null);
       this.live.delete(tableId);
       this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', tableId);
+      this.ctx.db.run('DELETE FROM tactical_declarations WHERE table_id = ?', tableId);
       clearLeftGame(this.ctx.db, tableId);
       // Nothing plays the ended session any more. Its saves stay, so a referee can still restore them.
       await this.ctx.janitor.retireSessionsLocked(tableId);
@@ -785,6 +792,7 @@ export class GameService {
       this.ctx.tables.broadcastTable(tableId);
       await this.pushStateLocked(tableId);
       this.ctx.hub.broadcast(tableId, { type: 'declarations', declarations: null });
+      await this.tactical.pushLocked(tableId);
     });
   }
 
@@ -815,6 +823,7 @@ export class GameService {
         now(),
       );
       this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', tableId);
+      this.ctx.db.run('DELETE FROM tactical_declarations WHERE table_id = ?', tableId);
     });
     const live = await this.load(tableId, session.id);
     // The session the restore replaced is unreachable now. Its saves are documents of their own, so they stay.
@@ -827,6 +836,7 @@ export class GameService {
     this.ctx.tables.broadcastTable(tableId);
     await this.pushStateLocked(tableId);
     await this.battle.pushLocked(tableId);
+    await this.tactical.pushLocked(tableId);
     return live;
   }
 
@@ -856,7 +866,9 @@ export class GameService {
     if (info.class === 'battle') {
       throw new ApiError(
         'use_declarations',
-        'Submit declarations for each party member to resolve a battle round.',
+        info.commandType === OPEN_TACTICAL_ROUND
+          ? 'Declare for each party member, then open the round.'
+          : 'Submit declarations for each party member to resolve a battle round.',
       );
     }
     // A referee command is refused below whatever it holds. Every command's `source` is the issuer note, and since
@@ -883,12 +895,11 @@ export class GameService {
       }
       const outcome = await this.executeLocked(live, command, requestId, user.id);
       if (outcome.accepted) {
-        const actor = command[info.memberField ?? 'character_id'];
         await this.afterAcceptedLocked(live, outcome, {
           userId: user.id,
           commandType: command.command_type,
           class: info.class,
-          actorId: typeof actor === 'string' ? actor : null,
+          actorId: memberOf(command, info.memberField ?? 'character_id') ?? null,
         });
       } else if (outcome.view !== undefined) {
         live.view = outcome.view;
@@ -920,7 +931,7 @@ export class GameService {
    * @param userId - The sender, who hears about the conflict.
    * @throws ApiError `revision_conflict` when the game has moved on.
    */
-  private checkRevision(live: LiveGame, expected: number | undefined, userId: string): void {
+  checkRevision(live: LiveGame, expected: number | undefined, userId: string): void {
     if (expected === undefined || expected === live.revision) return;
     this.notifyConflict(live.tableId, userId);
     throw new ApiError(
@@ -1039,11 +1050,13 @@ export class GameService {
       });
     }
     const seats = readSeats(this.ctx.db, live.tableId, live.sessionId);
-    if (info.class === 'member' && info.memberField !== null) {
-      const memberId = command[info.memberField];
-      if (typeof memberId !== 'string') {
+    const memberId = memberOf(command, info.memberField);
+    // A party command that may name a member is that member's command when it does.
+    const named = info.class === 'party' && memberId !== undefined;
+    if ((info.class === 'member' || named) && info.memberField !== null) {
+      if (memberId === undefined) {
         throw new ApiError('validation_error', 'Choose which party member performs this action.', {
-          errors: [{ path: ['command', info.memberField], message: 'Required.' }],
+          errors: [{ path: ['command', ...info.memberField.split('.')], message: 'Required.' }],
         });
       }
       const seat = seats.find((candidate) => candidate.member_id === memberId);
@@ -1222,6 +1235,7 @@ export class GameService {
     this.live.set(live.tableId, live);
     await this.pushStateLocked(live.tableId);
     await this.battle.pushLocked(live.tableId);
+    await this.tactical.pushLocked(live.tableId);
     if (userId !== null) this.notifyConflict(live.tableId, userId);
   }
 
@@ -1335,9 +1349,11 @@ export class GameService {
       },
     });
     this.battle.afterAcceptedLocked(live, { view: previous, revision: previousRevision });
+    await this.tactical.afterAcceptedLocked(live, previous, meta.userId);
     await this.saves.autosaveAfterLocked(live, previous);
     await this.pushStateLocked(live.tableId);
     await this.battle.pushLocked(live.tableId);
+    await this.tactical.pushLocked(live.tableId);
     // The table hears which roster entries are in the game after the game says who is in the party.
     if (rosterChanged) this.ctx.tables.broadcastTable(live.tableId);
   }
@@ -1377,6 +1393,7 @@ export class GameService {
     await this.locked(tableId, async () => {
       this.live.delete(tableId);
       this.battle.forgetTable(tableId);
+      this.tactical.forgetTable(tableId);
       // A deletion that fails is remembered and tried again later (see BxapiJanitor).
       for (const row of this.ctx.db.all('SELECT id FROM saves WHERE table_id = ?', tableId)) {
         await this.ctx.janitor.remove('save', str(row, 'id'));

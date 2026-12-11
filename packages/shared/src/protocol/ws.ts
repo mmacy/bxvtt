@@ -6,6 +6,7 @@ import { FeedEntry, FeedPage } from './feed';
 import { GameState } from './game';
 import { Notes } from './notes';
 import { RejoinRequestSummary } from './rejoin';
+import { TacticalState } from './tactical';
 import { TableDetail } from './tables';
 import { User } from './users';
 
@@ -101,6 +102,11 @@ export const SnapshotMessage = z.object({
   presence: Presence,
   game: GameState.nullable(),
   declarations: DeclarationsState.nullable(),
+  /**
+   * The tactical battle's state, or `null` outside a tactical battle. Optional in the type so that older fixtures
+   * still compile. This server always sends it.
+   */
+  tactical: TacticalState.nullable().optional(),
   feed: FeedPage,
   annotations: LevelAnnotations.nullable(),
   notes: z.object({ party: Notes, referee: Notes.nullable() }),
@@ -131,6 +137,17 @@ export const FeedMessage = z.object({ type: z.literal('feed'), entry: FeedEntry 
 export const DeclarationsMessage = z.object({
   type: z.literal('declarations'),
   declarations: DeclarationsState.nullable(),
+});
+
+/**
+ * The tactical battle's state changed: a command was accepted, a member stored or cleared a declaration, or a
+ * preview that failed was asked for again. `tactical` is `null` outside a tactical battle. The server sends it
+ * after the `game` message of the same revision, so a client that shows a game state older than `tactical.revision`
+ * is a message behind.
+ */
+export const TacticalMessage = z.object({
+  type: z.literal('tactical'),
+  tactical: TacticalState.nullable(),
 });
 
 /** The annotations on one level changed. The message holds every annotation on the level that the user may see. */
@@ -188,6 +205,7 @@ export const ServerMessage = z.discriminatedUnion('type', [
   GameMessage,
   FeedMessage,
   DeclarationsMessage,
+  TacticalMessage,
   AnnotationsMessage,
   ServerPingMessage,
   NotesMessage,

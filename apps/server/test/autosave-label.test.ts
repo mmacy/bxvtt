@@ -41,3 +41,18 @@ describe('an autosave label for meeting monsters', () => {
     );
   });
 });
+
+describe('an autosave label for a battle on a grid', () => {
+  const names = { priory: "the priory on Corvane's Holm" };
+
+  it('labels a tactical battle that opens from exploring as it labels an abstract one', () => {
+    const before = view('exploring', []);
+    const abstract = autosaveLabel(before, view('battle', []), names);
+    expect(abstract).toBe("Autosave: Before the battle in the priory on Corvane's Holm, level 1");
+    expect(autosaveLabel(before, view('tactical', []), names)).toBe(abstract);
+  });
+
+  it('makes no autosave when a battle goes from an encounter to a grid, because the encounter made one', () => {
+    expect(autosaveLabel(view('encounter', []), view('tactical', []), names)).toBeNull();
+  });
+});

@@ -30,6 +30,7 @@ import { ApiError, parseBody } from '../errors';
 import { now } from '../ids';
 import { RESOLVE_ROUND } from './classify';
 import { readSeats } from './seats';
+import { inTactical } from './tactical';
 import { attributeRefusals, previewRefusals } from './refusals';
 import type { GameService, LiveGame } from './service';
 
@@ -280,6 +281,8 @@ export class BattleService {
   /** Builds the declarations state as stored, with the preview's refusals, which a referee reads. */
   private async refereeState(live: LiveGame): Promise<DeclarationsState | null> {
     if (!inBattle(live)) return null;
+    // Read before the preview waits, so the state's revision is the one the rest of it describes.
+    const revision = live.revision;
     const declarers = live.view.encounter?.declarers ?? [];
     const { declarations, declaredBy } = this.stored(live);
     const declared = declarers.filter((memberId) => declarations[memberId] !== undefined);
@@ -292,7 +295,7 @@ export class BattleService {
           );
     return {
       active: true,
-      revision: live.revision,
+      revision,
       round: live.view.encounter?.battle_round ?? null,
       declarers,
       declared,
@@ -340,7 +343,8 @@ export class BattleService {
    * @param before - The player view and the revision before the command.
    */
   afterAcceptedLocked(live: LiveGame, before?: { view: PlayerView; revision: number }): void {
-    if (before?.view.encounter?.in_battle === true && !inBattle(live)) {
+    // A tactical battle that goes on is still a battle, so only a command that leaves both kinds ends one.
+    if (before?.view.encounter?.in_battle === true && !inBattle(live) && !inTactical(live)) {
       this.ends.set(live.tableId, {
         sessionId: live.sessionId,
         end_revision: live.revision,
@@ -771,8 +775,9 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
   app.get('/api/tables/:tableId/game/declarations', async (request, reply) => {
     const { tableId } = TableParams.parse(request.params);
     ctx.tables.requireMember(tableId, ctx.auth.user(request));
-    const live = await ctx.game.require(tableId);
-    return reply.type('application/json').send(JSON.stringify(await battle.state(live)));
+    // Under the table's lock, so a command that is accepting doesn't change the game while the state loads.
+    const state = await ctx.game.locked(tableId, async () => battle.state(await ctx.game.require(tableId)));
+    return reply.type('application/json').send(JSON.stringify(state));
   });
 
   app.get('/api/tables/:tableId/game/battle-end', async (request, reply) => {

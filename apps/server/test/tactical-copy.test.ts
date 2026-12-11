@@ -78,7 +78,7 @@ describe("a player's copy of a tactical battle against bxapi's", () => {
     expect(game.mode).toBe('tactical');
     // Each round: open it, then each member in turn walks toward the nearest monster or strikes it.
     for (let round = 0; round < 5 && game.mode === 'tactical'; round += 1) {
-      game = (await send({ command_type: 'declare_tactical_round' })).game;
+      game = (await referee.client.openTacticalRound(table.id)).game;
       for (let turn = 0; turn < 6 && game.mode === 'tactical'; turn += 1) {
         const tactical = game.view.encounter?.tactical;
         const member = tactical?.acting[0];

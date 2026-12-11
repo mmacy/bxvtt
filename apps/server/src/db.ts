@@ -9,7 +9,7 @@ import { standardRuleset } from './rulesets';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -186,6 +186,27 @@ ALTER TABLE saves ADD COLUMN started_on TEXT;
 ALTER TABLE saves ADD COLUMN started_unread INTEGER NOT NULL DEFAULT 0;
 `;
 
+/**
+ * The table of a tactical battle's declarations, which layout version 13 added. A row of kind `stored` is what a
+ * member's owner declared for the round that hasn't opened. A row of kind `sent` is what the server sent when it
+ * opened the last round, which the next declare step offers again. `round` is `encounter.tactical.round` when the
+ * row was written, and a row of another round or session is stale. A stored declaration may hold no field but the
+ * member, which means the owner decided to declare nothing.
+ */
+const TACTICAL_DECLARATIONS = `
+CREATE TABLE tactical_declarations (
+  table_id TEXT NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  session_id TEXT NOT NULL,
+  member_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  round INTEGER NOT NULL,
+  declaration_json TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (table_id, member_id, kind)
+);
+`;
+
 /** The SQL that upgrades a database from the version before each key to that version. */
 const MIGRATIONS: Record<number, string> = {
   2: TARGET_HANDLES,
@@ -204,6 +225,7 @@ const MIGRATIONS: Record<number, string> = {
   10: SEAT_CHARACTERS,
   11: SAVE_START_HOUR,
   12: ROLLED_DUNGEONS,
+  13: TACTICAL_DECLARATIONS,
 };
 
 const SCHEMA = `
@@ -348,7 +370,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;
