@@ -6,7 +6,7 @@
  * Hook points: the confirmations C1 (Start round), C2 (End the party's turn), and C5 (End turn) go in front of the
  * `run` of the matching command below.
  */
-import { describeRejection, joinList, memberName } from '@bxvtt/shared/text';
+import { describeRejection, memberName } from '@bxvtt/shared/text';
 import { formatShortcut, toParamMap, useCaller, useCanActForParty, useShortcut, useTextContext } from '@/app';
 import { ActionBarDivider, ActionBarItem, Button, type IconName } from '@/ui';
 import { useCombatPeople } from '../people';
@@ -24,6 +24,7 @@ import * as confirm from './confirm';
 import { declarationState, hasSomethingToDeclare, roundToShow } from './model';
 import { usePickState } from './pick';
 import { useTacticalUi } from './state';
+import { useWaitingForOthers, waitingToStart } from './statusSentence';
 import { hasWork } from './tactics';
 import styles from '../combat.module.css';
 
@@ -70,23 +71,6 @@ function BarButton({
   );
 }
 
-/** The sentence for a person who can't act now: who the table waits for. */
-function useWaiting(): string | null {
-  const view = useTacticalView();
-  const people = useCombatPeople();
-  const ctx = useTextContext();
-  const mine = useMyCombatants();
-  if (view === null) return null;
-  const others = view.acting.filter((id) => !mine.includes(id));
-  if (others.length === 0 || view.acting.some((id) => mine.includes(id))) return null;
-  const byOwner = new Map<string, string[]>();
-  for (const id of others) {
-    const owner = people.ownerOf(id)?.name ?? 'the referee';
-    byOwner.set(owner, [...(byOwner.get(owner) ?? []), memberName(id, ctx)]);
-  }
-  return `Waiting for ${joinList([...byOwner].map(([owner, members]) => `${owner} (${joinList(members)})`))}.`;
-}
-
 /** The commands of a battle on the grid. */
 export function TacticalActions() {
   const view = useTacticalView();
@@ -103,7 +87,7 @@ export function TacticalActions() {
   const playing = useCombatUi((s) => s.playing);
   const monstersActing = useTacticalUi((s) => s.monstersActing);
   const skip = useCombatUi((s) => s.skip);
-  const waiting = useWaiting();
+  const waiting = useWaitingForOthers();
   const people = useCombatPeople();
   const ask = usePickState((s) => s.ask);
 
@@ -224,9 +208,7 @@ export function TacticalActions() {
 
   let sentence: string | null = null;
   if (between && !actForParty.allowed) {
-    sentence = caller.member
-      ? `Waiting for ${caller.member.name} (the caller) or the referee to start round ${round}.`
-      : `Waiting for the referee to start round ${round}.`;
+    sentence = waitingToStart(caller.member?.name ?? null, round);
   } else if (!between && !monstersActing) {
     sentence = waiting;
   }

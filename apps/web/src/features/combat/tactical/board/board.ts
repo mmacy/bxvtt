@@ -1666,6 +1666,11 @@ export class Board {
     const [ox, oy] = field.origin;
     const sideColour: Record<Side, string> = { party: '#eef3f8', monsters: '#ffd9d4' };
     for (const token of this.placed.values()) {
+      // A creature that left the battlefield, such as one that fled, or stands where the party hasn't seen has no
+      // figure on the board, so its badge would float over nothing.
+      const lx = Math.round(token.pos[0]) - ox;
+      const ly = Math.round(token.pos[1]) - oy;
+      if (this.plan && !(this.plan.inside(lx, ly) && this.plan.seen(lx, ly))) continue;
       const named = keyOfSquare(token.square) === this.pointed;
       main.globalAlpha = token.alpha * (token.unseen ? 0.6 : 1);
       main.strokeStyle = 'rgba(8, 7, 13, 0.92)';

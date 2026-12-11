@@ -1,6 +1,6 @@
 ---
 title: Keyboard shortcuts
-description: Complete keyboard shortcut reference across panels, map tools, town, dungeon exploration, encounters, battle, and the compendium.
+description: Complete keyboard shortcut reference across panels, map tools, town, dungeon exploration, encounters, battles with and without a map, and the compendium.
 sidebar_position: 6
 ---
 
@@ -16,12 +16,14 @@ Press `?` on any screen to inspect the shortcuts active right now, or press `Ctr
 | `Ctrl+K` | Open the command palette to search and run actions. |
 | `B` | Open or close the rules reference. |
 | `Ctrl+S` | Save the game immediately. |
-| `Alt+1`, `Alt+2`, `Alt+3` | Open the **Party**, **Feed**, or **Journal** dock tab. |
+| `Alt+1`, `Alt+2`, `Alt+3` | Open the **Party**, **Feed**, or **Journal** dock tab. In a battle on a grid, `Alt+1` opens the **Battle** tab, which replaces **Party**. |
 | `Alt+4` | Open the **Referee** dock tab (referee with the referee lens on). |
 | `Shift+L` | Turn the referee lens on or off (referee only). |
 | `Shift+M` | Open or close the adventure module (referee with the referee lens on). |
 
 ## Map tools
+
+In a battle on a grid, the map tools are hidden, and their keys do nothing. Those letters are battle keys there (see [Battle on a grid](#battle-on-a-grid)).
 
 | Keys | Action |
 | --- | --- |
@@ -48,6 +50,8 @@ Press `?` on any screen to inspect the shortcuts active right now, or press `Ctr
 
 ## Encounters and battle
 
+The rows for `A`, `Shift+A`, `1` to `9`, `Ctrl+Enter`, `K`, `,`, and `.` apply to a battle without a map. A battle on a grid has its own keys below.
+
 | Keys | Action |
 | --- | --- |
 | `T`, `W`, `Shift+F`, `F` | In an encounter: **Talk**, **Wait**, **Flee**, or **Fight**. |
@@ -58,6 +62,40 @@ Press `?` on any screen to inspect the shortcuts active right now, or press `Ctr
 | `K` | During combat playback: pause on the beat on screen, or resume. |
 | `,`, `.` | During combat playback: step back or forward one beat and pause there. At a round's summary, `,` steps back into the round's last beat. |
 | `Esc` | Skip combat playback, or dismiss the aftermath card. |
+
+## Battle on a grid
+
+These keys appear in the **Keyboard shortcuts** dialog under **Battle** while the party fights on a grid. Every action in the battle works from the keyboard. A single key doesn't fire while focus is in a text box, and `Tab` moves focus as usual.
+
+| Keys | Action |
+| --- | --- |
+| `1` to `9` | Select a character by marching order. |
+| `A` | Select your next character with something to do. |
+| `M` | Go to the board. |
+| `E` | End the selected character's turn. |
+| `Shift+E` | End the party's turn (when more than one character can act). |
+| `D` | Delay the selected character's turn (individual initiative only). |
+| `N` | Choose **Nothing this round** for the selected character (between rounds). |
+| `Ctrl+Enter` | Start the round. |
+| `Esc` | Cancel a pick, an aim, or a shown path, or skip the monsters' turns. |
+| `?` | Show these keys. |
+
+With the board focused:
+
+| Keys | Action |
+| --- | --- |
+| `Arrow keys` | Move the board's cursor. The cursor starts on the selected character's square. |
+| `Enter` | Move or attack at the cursor, or cast a spell or use an item. |
+| `Shift+F10` | Show every choice at the cursor, in a menu. |
+| `T`, `Shift+T` | Move the cursor to the next or previous creature to attack or choose. |
+| `Space` | Choose or unchoose a target when a spell or item takes several. |
+| `Shift+Arrow keys` | Pan the board. |
+| `+`, `-` | Zoom in, zoom out. |
+| `0` | Show the whole battlefield. |
+| `C` | Centre on the selected character. |
+| `F` | Follow the fight. |
+
+The board announces what is at the cursor, where it is relative to the selected character, and what `Enter` does, such as "Goblin 1, 2 squares north and 1 east of Wren. Enter attacks with the sword." The cursor's square also shows the tip that the pointer shows there.
 
 ## Feed and compendium
 

@@ -12,7 +12,16 @@ import { create } from 'zustand';
 
 /** A rules entry to open the compendium at, such as `{ kind: 'spells', id: 'sleep' }`. */
 export interface CompendiumEntry {
-  kind: 'classes' | 'equipment' | 'spells' | 'monsters' | 'magic-items' | 'languages' | 'tables' | 'commands';
+  kind:
+    | 'classes'
+    | 'equipment'
+    | 'spells'
+    | 'monsters'
+    | 'magic-items'
+    | 'languages'
+    | 'tables'
+    | 'commands'
+    | 'rules';
   id?: string;
 }
 

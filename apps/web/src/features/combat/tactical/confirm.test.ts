@@ -33,6 +33,23 @@ describe('the confirmations', () => {
     expect(c.confirm).toBe('Cast');
   });
 
+  it('words the movement sentence for one member or for several, and the others the same for both', () => {
+    const one = endPhases([{ phase: 'movement', names: ['Brenna'] }], 'Attack');
+    expect(one.body).toBe("Brenna hasn't moved. This ends the phase for the whole party.");
+    const many = endPhases(
+      [
+        { phase: 'movement', names: ['Brenna', 'Wren'] },
+        { phase: 'missiles', names: ['Osric', 'Tamsin'] },
+        { phase: 'spells', names: ['Osric'] },
+      ],
+      'Throw',
+    );
+    expect(many.body).toBe(
+      "Brenna and Wren haven't moved. Osric and Tamsin can still shoot. Osric can still use magic. This ends the phase for the whole party.",
+    );
+    expect(many.confirm).toBe('Throw');
+  });
+
   it('says the party flees only when the last member who can move leaves', () => {
     expect(leaveBattle('Wren', true).body).toBe('The party flees when Wren leaves.');
     expect(leaveBattle('Wren', false).body).toBe('Wren takes no further part in this battle.');

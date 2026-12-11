@@ -2,7 +2,13 @@ import type { TableSettings } from '@bxvtt/shared/protocol';
 import { Fragment, type ReactNode } from 'react';
 import { useTableDetail } from '@/app';
 import { Badge, LinkButton, Popover, SectionLabel } from '@/ui';
-import { RULES_FOR_PLAY, STARTING_RULESET_NAMES, matchStartingRuleset } from './rules';
+import {
+  GRID_RULE_KEYS,
+  RULES_FOR_PLAY,
+  STARTING_RULESET_NAMES,
+  matchStartingRuleset,
+  playRuleHint,
+} from './rules';
 import { useStartingRulesets } from './startingRulesets';
 import styles from './lobby.module.css';
 
@@ -27,6 +33,11 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
       <dd className={styles.summaryValue}>{children}</dd>
     </div>
   );
+}
+
+/** Why a rule doesn't apply, under its value, or nothing when it applies. */
+function RuleHint({ hint }: { hint: string | null }) {
+  return hint === null ? null : <span className={styles.summaryHint}>{hint}</span>;
 }
 
 /**
@@ -56,8 +67,11 @@ export function RulesSummary() {
   const table = useTableDetail();
   if (table === null) return null;
   const { ruleset } = table.settings;
-  const on = RULES_FOR_PLAY.filter((rule) => rule.kind === 'boolean' && ruleset[rule.key]);
-  const option = (key: 'encumbrance' | 'xp_award_timing') => {
+  // The rules for the grid have their own rows, so the optional rules leave them out.
+  const on = RULES_FOR_PLAY.filter(
+    (rule) => rule.kind === 'boolean' && ruleset[rule.key] && !GRID_RULE_KEYS.includes(rule.key),
+  );
+  const option = (key: 'encumbrance' | 'xp_award_timing' | 'combat_mode' | 'tactical_side_turns') => {
     const rule = RULES_FOR_PLAY.find((candidate) => candidate.kind === 'select' && candidate.key === key);
     return rule?.kind === 'select'
       ? (rule.options.find((candidate) => candidate.value === ruleset[key])?.label ?? null)
@@ -87,6 +101,15 @@ export function RulesSummary() {
           </Row>
           <Row label="Encumbrance">{option('encumbrance')}</Row>
           <Row label="Experience">{option('xp_award_timing')}</Row>
+          <Row label="Battles in dungeons">{option('combat_mode')}</Row>
+          <Row label="Turns on the grid">
+            {option('tactical_side_turns')}
+            <RuleHint hint={playRuleHint('tactical_side_turns', ruleset)} />
+          </Row>
+          <Row label="Back-stab in melee">
+            {ruleset.back_stab_engaged_foe ? 'On' : 'Off'}
+            <RuleHint hint={playRuleHint('back_stab_engaged_foe', ruleset)} />
+          </Row>
           <Row label="Optional rules">
             {on.length === 0
               ? 'None'

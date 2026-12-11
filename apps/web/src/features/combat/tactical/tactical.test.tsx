@@ -62,12 +62,43 @@ beforeEach(() => {
 });
 
 describe('between rounds', () => {
-  it('lists each member with what they can declare, and says nothing to declare for the rest', () => {
-    screenOf(fixtureSnapshot('tactical-declare', 'player'));
+  it('lists each member with what they can declare, and says nothing to declare for a member with no options', () => {
+    const snapshot = fixtureSnapshot('tactical-declare', 'player');
+    const first = snapshot.tactical?.options?.members[0];
+    if (first) first.gaze_defenses = [];
+    screenOf(snapshot);
     expect(screen.getByRole('heading', { name: 'Declare round 1' })).toBeInTheDocument();
     const rows = within(screen.getByRole('list', { name: 'Declare round 1' })).getAllByRole('listitem');
     expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual(['Brenna', 'Wren', 'Osric', 'Tamsin']);
     expect(within(rows[0] as HTMLElement).getByText('Nothing to declare')).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('shows only the collapsed guard against a gaze for your member whose only option is that guard', () => {
+    screenOf(fixtureSnapshot('tactical-declare', 'player'));
+    const rows = within(screen.getByRole('list', { name: 'Declare round 1' })).getAllByRole('listitem');
+    const own = rows.filter((row) => within(row).queryByRole('button', { name: 'Guard against a gaze' }));
+    expect(own.length).toBeGreaterThan(0);
+    for (const row of own) {
+      const inside = within(row);
+      expect(inside.getByRole('button', { name: 'Guard against a gaze' })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      );
+      expect(inside.queryByText('Nothing to declare')).not.toBeInTheDocument();
+      expect(inside.queryByRole('button', { name: 'Nothing this round' })).not.toBeInTheDocument();
+    }
+  });
+
+  it("shows another person's member whose only option is a guard as a name alone", () => {
+    screenOf(fixtureSnapshot('tactical-declare', 'player'));
+    const rows = within(screen.getByRole('list', { name: 'Declare round 1' })).getAllByRole('listitem');
+    const others = rows.filter((row) => !within(row).queryByRole('button', { name: 'Guard against a gaze' }));
+    expect(others.length).toBeGreaterThan(0);
+    for (const row of others) {
+      expect(within(row).queryByText('Nothing to declare')).not.toBeInTheDocument();
+      expect(within(row).queryByText(/^Not decided yet$/)).not.toBeInTheDocument();
+    }
   });
 
   it('starts the round for the caller with the revision the caller saw', async () => {
@@ -91,7 +122,7 @@ describe('between rounds', () => {
     expect(screen.queryByRole('button', { name: /^Start round/ })).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        /^Waiting for .* \(the caller\) or the referee to start round 1\.$|^Waiting for the referee to start round 1\.$/,
+        /^Waiting for [A-Z]\w* or the referee to start round 1\.$|^Waiting for the referee to start round 1\.$/,
       ),
     ).toBeInTheDocument();
   });
@@ -174,6 +205,23 @@ describe('a round', () => {
     expect(screen.queryByRole('button', { name: /^End / })).not.toBeInTheDocument();
   });
 
+  it('shows a status and no condition on a row of the party list', () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    const member = snapshot.game?.view.party[0];
+    if (member) member.conditions = ['asleep'];
+    screenOf(snapshot);
+    const list = within(screen.getByRole('region', { name: 'Party' }));
+    expect(list.queryByText('Asleep')).not.toBeInTheDocument();
+    expect(list.getAllByText(/^(Acting|Done|Waiting)$/).length).toBeGreaterThan(0);
+  });
+
+  it("tells the referee who the table waits for when only a player's members are left to act", () => {
+    const snapshot = actingOnly(fixtureSnapshot('tactical-round', 'referee'), ['character-0001']);
+    useTacticalUi.setState({ selected: 'character-0001' });
+    screenOf(snapshot);
+    expect(screen.getByText(/^Waiting for .* \(Brenna\)\.$/)).toBeInTheDocument();
+  });
+
   it('says a person with no character in the battle has none', () => {
     const snapshot = fixtureSnapshot('tactical-round', 'player');
     for (const seat of snapshot.game?.seats ?? []) seat.user_id = 'someone-else';
@@ -249,7 +297,7 @@ describe('a failed or refused declare step', () => {
       snapshot.tactical.options = null;
     }
     screenOf(snapshot);
-    expect(screen.getByText("This round's choices didn't load. Trying again.")).toBeInTheDocument();
+    expect(screen.getByText("The choices for round 1 didn't load. Trying again.")).toBeInTheDocument();
     expect(screen.queryByText('Nothing to declare')).not.toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Declare round 1' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Start round 1/ })).toBeDisabled();

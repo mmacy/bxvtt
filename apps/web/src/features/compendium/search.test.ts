@@ -149,3 +149,18 @@ describe('matchesFilter', () => {
     expect(matchesFilter('Anything', '')).toBe(true);
   });
 });
+
+describe('the rules pages', () => {
+  it('finds Battles on a grid by its name, its words, and the words of its text', () => {
+    expect(names('battles on a grid', 'rules')).toEqual(['Battles on a grid']);
+    expect(names('grid', 'rules')).toEqual(['Battles on a grid']);
+    // "withdrawal" appears only in the text of the page.
+    expect(names('withdrawal', 'rules')).toEqual(['Battles on a grid']);
+  });
+
+  it('shows the matching sentence for a word that only the text holds', () => {
+    const [page] = items.filter((entry) => entry.kind === 'rules');
+    if (page === undefined) throw new Error('No rules page.');
+    expect(bodySnippet(page, 'zombie')).toContain('zombie');
+  });
+});

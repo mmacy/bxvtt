@@ -73,6 +73,13 @@ export const SECTIONS: readonly SectionInfo[] = [
     icon: 'hand',
     blurb: 'Player and party actions by game mode.',
   },
+  {
+    id: 'rules',
+    label: 'Rules',
+    singular: 'Rules',
+    icon: 'book',
+    blurb: 'Declaring, turns, moving, and fighting on the grid.',
+  },
 ];
 
 export function sectionInfo(id: SectionId): SectionInfo {

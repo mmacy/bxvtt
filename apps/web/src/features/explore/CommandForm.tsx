@@ -13,6 +13,7 @@ import {
   itemLabel,
   resolveItemNoun,
   spellName,
+  squareAxisLabels,
 } from '@bxvtt/shared/text';
 import { useMemo, useState } from 'react';
 import {
@@ -67,6 +68,7 @@ export type FormField =
   | { name: string; kind: 'text'; required: boolean }
   | { name: string; kind: 'list'; required: boolean }
   | { name: string; kind: 'group'; required: boolean; fields: FormField[] }
+  | { name: string; kind: 'square'; required: boolean }
   | { name: string; kind: 'json'; required: boolean };
 
 /** Follows a `$ref` and unwraps `anyOf: [X, null]`, returning the schema and whether `null` is allowed. */
@@ -101,11 +103,52 @@ function resolve(schema: Json, root: Json): { schema: Json; nullable: boolean } 
   return { schema: current, nullable };
 }
 
+/** Whether a property is one pair of whole numbers that its description calls a square, such as `aim`. */
+function isSquare(property: Json, field: Json): boolean {
+  const description = property['description'] ?? field['description'];
+  if (typeof description !== 'string' || !/\bsquares?\b/i.test(description)) return false;
+  const pair = field['prefixItems'];
+  return (
+    field['type'] === 'array' &&
+    Array.isArray(pair) &&
+    pair.length === 2 &&
+    pair.every((item) => record(item)?.['type'] === 'integer')
+  );
+}
+
 /** Whether an array's items are spell choices: objects with a `spell_id`, such as `prepare_spells.selections`. */
 function isSpellSelection(items: Json | null, root: Json): boolean {
   if (items === null) return false;
   const properties = record(resolve(items, root).schema['properties']);
   return properties !== null && 'spell_id' in properties;
+}
+
+/**
+ * Reads a value at a dotted path such as `action.character_id`, or `undefined` when a step of the path is missing.
+ */
+function getPath(values: Json, path: string): unknown {
+  let current: unknown = values;
+  for (const step of path.split('.')) {
+    const object = record(current);
+    if (object === null) return undefined;
+    current = object[step];
+  }
+  return current;
+}
+
+/** Returns a copy of `values` with `value` set at a dotted path, keeping the other values in each object. */
+function setPath(values: Json, path: string, value: unknown): Json {
+  const [head, ...rest] = path.split('.');
+  if (head === undefined) return values;
+  if (rest.length === 0) return { ...values, [head]: value };
+  return { ...values, [head]: setPath(record(values[head]) ?? {}, rest.join('.'), value) };
+}
+
+/** Whether `values` holds a value, even `undefined`, at a dotted path. */
+function hasPath(values: Json, path: string): boolean {
+  const [head, ...rest] = path.split('.');
+  if (head === undefined || !(head in values)) return false;
+  return rest.length === 0 ? true : hasPath(record(values[head]) ?? {}, rest.join('.'));
 }
 
 const MEMBER_FIELDS = new Set(['character_id', 'recipient_id', 'target_id', 'member_id', 'caster_id']);
@@ -114,9 +157,17 @@ const MEMBER_FIELDS = new Set(['character_id', 'recipient_id', 'target_id', 'mem
  * Turns a command's JSON schema into form fields. `command_type` and `source` never appear.
  *
  * @param schema - The command's `json_schema`.
- * @param memberField - The field that names the acting member, from the legal command.
+ * @param memberField - The field that names the acting member, from the legal command. It is a dotted path when the
+ * member sits inside an object, such as `action.character_id` for `take_tactical_action`.
+ * @param root - The command's whole schema, which `$ref`s point into.
+ * @param prefix - The dotted path of the object `schema` describes, with a trailing dot, or `''` for the command.
  */
-export function fieldsFromSchema(schema: Json, memberField: string | null, root: Json = schema): FormField[] {
+export function fieldsFromSchema(
+  schema: Json,
+  memberField: string | null,
+  root: Json = schema,
+  prefix = '',
+): FormField[] {
   const properties = record(schema['properties']) ?? {};
   const required = new Set(
     Array.isArray(schema['required']) ? schema['required'].filter((x) => typeof x === 'string') : [],
@@ -129,8 +180,11 @@ export function fieldsFromSchema(schema: Json, memberField: string | null, root:
     const { schema: field, nullable } = resolve(property, root);
     const isRequired = required.has(name) && !nullable;
     const type = field['type'];
-    if (MEMBER_FIELDS.has(name) || name === memberField) {
-      fields.push({ name, kind: 'member', required: isRequired, acting: name === memberField });
+    const acting = `${prefix}${name}` === memberField;
+    if (MEMBER_FIELDS.has(name) || acting) {
+      fields.push({ name, kind: 'member', required: isRequired, acting });
+    } else if (isSquare(property, field)) {
+      fields.push({ name, kind: 'square', required: isRequired });
     } else if (name === 'feature_id') {
       fields.push({ name, kind: 'feature', required: isRequired });
     } else if (name === 'item_id') {
@@ -157,7 +211,12 @@ export function fieldsFromSchema(schema: Json, memberField: string | null, root:
     } else if (type === 'array' && record(field['items'])?.['type'] === 'string') {
       fields.push({ name, kind: name === 'item_ids' ? 'items' : 'list', required: isRequired });
     } else if (type === 'object' && record(field['properties'])) {
-      fields.push({ name, kind: 'group', required: isRequired, fields: fieldsFromSchema(field, null, root) });
+      fields.push({
+        name,
+        kind: 'group',
+        required: isRequired,
+        fields: fieldsFromSchema(field, memberField, root, `${prefix}${name}.`),
+      });
     } else {
       fields.push({ name, kind: 'json', required: isRequired });
     }
@@ -189,6 +248,11 @@ export function commandFromValues(
             target[field.name] = value;
           }
         }
+        continue;
+      }
+      if (field.kind === 'square') {
+        if (Array.isArray(value) && typeof value[0] === 'number' && typeof value[1] === 'number')
+          target[field.name] = [value[0], value[1]];
         continue;
       }
       if (field.kind === 'spellList') {
@@ -223,6 +287,8 @@ interface FieldInputProps {
   onChange: (value: unknown) => void;
   can: (commandType: string, memberId?: string) => boolean;
   actingField: string | null;
+  /** The name of the object field that holds this field, whose text the command keeps apart. */
+  parent?: string;
 }
 
 function memberOptions(
@@ -232,13 +298,22 @@ function memberOptions(
   return party.filter(filter).map((member) => ({ value: member.id, label: member.name }));
 }
 
-function FieldInput({ commandType, field, value, values, onChange, can, actingField }: FieldInputProps) {
+function FieldInput({
+  commandType,
+  field,
+  value,
+  values,
+  onChange,
+  can,
+  actingField,
+  parent,
+}: FieldInputProps) {
   const view = usePlayerView();
   const here = useHere();
   const ctx = useTextContext();
-  const text = commandFieldText(commandType, field.name);
+  const text = commandFieldText(commandType, field.name, parent);
   const party = view?.party ?? [];
-  const actingId = actingField ? values[actingField] : undefined;
+  const actingId = actingField ? getPath(values, actingField) : undefined;
   const carrier = party.find((member) => member.id === actingId) ?? null;
 
   switch (field.kind) {
@@ -424,10 +499,47 @@ function FieldInput({ commandType, field, value, values, onChange, can, actingFi
               onChange={(next) => onChange({ ...(record(value) ?? {}), [inner.name]: next })}
               can={can}
               actingField={actingField}
+              parent={field.name}
             />
           ))}
         </fieldset>
       );
+    case 'square': {
+      const [columnLabel, rowLabel] = squareAxisLabels();
+      const [column, row] = Array.isArray(value) ? value : [];
+      const set = (index: 0 | 1, next: number | null) => {
+        const pair: Array<number | undefined> = [
+          typeof column === 'number' ? column : undefined,
+          typeof row === 'number' ? row : undefined,
+        ];
+        pair[index] = next ?? undefined;
+        onChange(pair);
+      };
+      return (
+        <fieldset className={styles.formGroup}>
+          <legend className={styles.formLegend}>{text.label}</legend>
+          <div className={styles.formSquare}>
+            <Field label={columnLabel} required={field.required}>
+              <NumberInput
+                value={typeof column === 'number' ? column : null}
+                onChange={(next) => set(0, next)}
+                step={1}
+                width={4}
+              />
+            </Field>
+            <Field label={rowLabel} required={field.required}>
+              <NumberInput
+                value={typeof row === 'number' ? row : null}
+                onChange={(next) => set(1, next)}
+                step={1}
+                width={4}
+              />
+            </Field>
+          </div>
+          <p className={styles.formHint}>{text.help}</p>
+        </fieldset>
+      );
+    }
     case 'list':
       return (
         <Field
@@ -488,6 +600,17 @@ export function CommandFormDialog({ commandType, onClose }: CommandFormDialogPro
   );
 }
 
+/** The name of the object field that holds `field`, or `undefined` for a field of the command itself. */
+function parentOf(fields: readonly FormField[], field: FormField): string | undefined {
+  for (const candidate of fields) {
+    if (candidate.kind !== 'group') continue;
+    if (candidate.fields.includes(field)) return candidate.name;
+    const deeper = parentOf(candidate.fields, field);
+    if (deeper !== undefined) return deeper;
+  }
+  return undefined;
+}
+
 /** Whether a form value has nothing in it: not set, blank, or a list with no entries. */
 function isEmptyValue(value: unknown): boolean {
   if (value === undefined || value === null) return true;
@@ -509,6 +632,13 @@ export function firstMissingField(fields: readonly FormField[], values: Json): F
       if (missing !== undefined) return missing;
       continue;
     }
+    if (field.kind === 'square') {
+      const pair = values[field.name];
+      const whole = Array.isArray(pair) && typeof pair[0] === 'number' && typeof pair[1] === 'number';
+      const started = Array.isArray(pair) && pair.some((part) => typeof part === 'number');
+      if (!whole && (field.required || started)) return field;
+      continue;
+    }
     if (field.required && field.kind !== 'boolean' && isEmptyValue(values[field.name])) return field;
   }
   return undefined;
@@ -525,15 +655,17 @@ function CommandFormBody({ commandType, onDone }: { commandType: string; onDone:
   // When only one member can act, they are the acting member, so the form starts with them chosen.
   const actors = (ctx?.view.party ?? []).filter((member) => ctx?.can(commandType, member.id) === true);
   const onlyActor = memberField !== null && actors.length === 1 ? actors[0] : undefined;
-  const values: Json = {
-    ...(onlyActor !== undefined && memberField !== null ? { [memberField]: onlyActor.id } : {}),
-    ...chosen,
-  };
+  // What the player chose, over the acting member the form starts with when only one member can act. The acting
+  // member's field can be inside an object, so the start is set by path.
+  const values: Json =
+    onlyActor !== undefined && memberField !== null && !hasPath(chosen, memberField)
+      ? setPath(chosen, memberField, onlyActor.id)
+      : { ...chosen };
   // A recipient who became the acting member is no longer on the list, so the form doesn't send them.
   if (
     memberField !== null &&
     values.recipient_id !== undefined &&
-    values.recipient_id === values[memberField]
+    values.recipient_id === getPath(values, memberField)
   )
     delete values.recipient_id;
   const fields = useMemo(() => {
@@ -590,7 +722,7 @@ function CommandFormBody({ commandType, onDone }: { commandType: string; onDone:
           disabledReason={
             firstMissing === undefined
               ? null
-              : `Fill in ${commandFieldText(commandType, firstMissing.name).label} first.`
+              : `Fill in ${commandFieldText(commandType, firstMissing.name, parentOf(fields, firstMissing)).label} first.`
           }
         >
           {commandInfo(commandType).button}

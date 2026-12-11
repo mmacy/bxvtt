@@ -33,7 +33,10 @@
         "aoe_friendly_fire": true,
         "formation_width_limit": true,
         "failed_trap_removal_springs": true,
-        "back_stab_needs_both_skills": true
+        "back_stab_engaged_foe": true,
+        "back_stab_needs_both_skills": true,
+        "combat_mode": "abstract",
+        "tactical_side_turns": "phases"
       },
       "ability_score_rerolls": 0,
       "sub_par_restart": false
@@ -1178,7 +1181,10 @@
         "aoe_friendly_fire": true,
         "formation_width_limit": true,
         "failed_trap_removal_springs": true,
-        "back_stab_needs_both_skills": true
+        "back_stab_engaged_foe": true,
+        "back_stab_needs_both_skills": true,
+        "combat_mode": "abstract",
+        "tactical_side_turns": "phases"
       },
       "party": {
         "members": [

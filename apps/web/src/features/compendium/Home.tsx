@@ -4,6 +4,7 @@ import { SECTIONS, type SectionId } from './model';
 import { isPlayCommand } from './search';
 import { useNavigation } from './navigation';
 import { RecentList } from './SearchResults';
+import { RULE_PAGES } from './rulesText';
 import type { Row } from './rows';
 import styles from './home.module.css';
 
@@ -27,6 +28,8 @@ function countFor(section: SectionId, catalogs: CompendiumCatalogs): number | nu
       return 4;
     case 'commands':
       return catalogs.commands.data?.filter(isPlayCommand).length ?? null;
+    case 'rules':
+      return RULE_PAGES.length;
   }
 }
 

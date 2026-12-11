@@ -18,6 +18,19 @@ export function centreOnSelected(): void {
   board.follow = false;
 }
 
+/** Shows the whole party in the middle of the board with room around it, as the battle's summary opens over it. */
+export function centreOnParty(): void {
+  const { board } = useTacticalUi.getState();
+  if (!board) return;
+  const squares = [...board.tokens.values()]
+    .filter((token) => token.side === 'party')
+    .map((token) => token.square);
+  if (squares.length === 0) return;
+  board.frameOn(squares, 2);
+  useTacticalUi.getState().setFollow(false);
+  board.follow = false;
+}
+
 /** Turns following on or off. A board that follows keeps the creatures it was last framed on in view. */
 export function toggleFollow(): void {
   const { board, follow } = useTacticalUi.getState();

@@ -125,5 +125,7 @@ describe('the buttons magic makes', () => {
     expect(doorLabel({ action: 'open_door', door_side: 'west' })).toBe('Open the west door');
     expect(doorLabel({ action: 'close_door', door_side: 'north' })).toBe('Close the north door');
     expect(exitLabel('west')).toBe('Leave by the west exit');
+    expect(exitLabel('west', 'north')).toBe('Leave by the west exit (north)');
+    expect(exitLabel('north', 'middle')).toBe('Leave by the north exit (middle)');
   });
 });

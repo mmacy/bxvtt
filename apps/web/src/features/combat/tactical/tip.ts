@@ -6,7 +6,7 @@
 import type { MemberView, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
 import { conditionLabel, type TextContext } from '@bxvtt/shared/text';
 import { memberClassName } from '@/app/display';
-import { choiceTipLine, noChoiceReason, type BodyAt, type Choice, type Place } from './choices';
+import { choiceTipLine, menuChoices, noChoiceReason, type BodyAt, type Choice, type Place } from './choices';
 
 /** The most lines a tip shows. */
 export const TIP_LINES = 4;
@@ -53,6 +53,7 @@ export function tipLines(input: TipInput): string[] {
   const lines: string[] = [];
   const more = touch ? 'Press and hold for more choices' : 'Right-click for more choices';
   const name = input.selectedName ?? '';
+  const several = menuChoices(choices, ctx).length > 1;
 
   if (token) {
     lines.push(token.name);
@@ -60,7 +61,7 @@ export function tipLines(input: TipInput): string[] {
       const attack = choices.find((choice) => choice.kind === 'attack');
       if (attack) lines.push(choiceTipLine(attack, ctx));
       else if (preview && name) lines.push(`Out of ${name}'s reach.`);
-      if (choices.length > 1) lines.push(more);
+      if (several) lines.push(more);
       if (token.hp) lines.push(`${Math.max(0, token.hp.current)} of ${token.hp.max} hit points`);
       if (token.unseen) lines.push("The party can't see it.");
     } else if (input.member) {
@@ -77,7 +78,7 @@ export function tipLines(input: TipInput): string[] {
     lines.push(`Body of ${input.body.name}`);
     const strike = choices.find((choice) => choice.kind === 'body');
     if (strike) lines.push(choiceTipLine(strike, ctx));
-    if (choices.length > 1) lines.push(more);
+    if (several) lines.push(more);
     return lines.slice(0, TIP_LINES);
   }
 

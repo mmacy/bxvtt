@@ -15,7 +15,7 @@ import {
   useTacticalView,
   useWorkOf,
 } from './hooks';
-import { attackTargetIds, declarationState, partyOnField } from './model';
+import { attackTargetIds, declarationState, hasSomethingToDeclare, partyOnField } from './model';
 import { usePickState } from './pick';
 import { nextMember } from './tactics';
 import { useTacticalUi } from './state';
@@ -122,6 +122,9 @@ export function TacticalShortcuts() {
     run: () => {
       if (!state || selected === null || !mine.includes(selected)) return;
       if (declarationState(state.declarations[selected]) !== 'undecided') return;
+      // A member with nothing to declare has no button for it, so the key does nothing either.
+      const option = state.options?.members.find((entry) => entry.character_id === selected);
+      if (!hasSomethingToDeclare(option)) return;
       void declare.store(selected, {});
     },
   });

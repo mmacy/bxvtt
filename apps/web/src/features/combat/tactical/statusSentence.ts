@@ -4,28 +4,41 @@
  * reads the same sentence wherever it shows.
  */
 import { describeRejection, joinList, memberName } from '@bxvtt/shared/text';
-import { toParamMap, useCaller, useCanActForParty, useTextContext } from '@/app';
+import { toParamMap, useCaller, useCanActForParty, useIsReferee, useTextContext } from '@/app';
 import { useCombatPeople } from '../people';
 import { useFrame } from './frame';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
 import { anyMoveEnds, roundToShow } from './model';
 import { useTacticalUi } from './state';
 
-/** "Waiting for Priya (Tomas) and Theo (Mazpar)." for the members of others who may act now. */
-function useWaitingForOthers(): string | null {
+/**
+ * "Waiting for Priya (Tomas) and Theo (Mazpar)." for the members of others who may act now. A player hears it when
+ * none of their own members acts. The referee acts for every member, so the referee hears it when every member who
+ * acts belongs to a player.
+ */
+export function useWaitingForOthers(): string | null {
   const view = useTacticalView();
   const people = useCombatPeople();
   const ctx = useTextContext();
   const mine = useMyCombatants();
+  const referee = useIsReferee();
   if (view === null) return null;
-  const others = view.acting.filter((id) => !mine.includes(id));
-  if (others.length === 0 || view.acting.some((id) => mine.includes(id))) return null;
+  const own = (id: string) => (referee ? people.isMine(id) : mine.includes(id));
+  const others = view.acting.filter((id) => !own(id));
+  if (others.length === 0 || view.acting.some(own)) return null;
   const byOwner = new Map<string, string[]>();
   for (const id of others) {
     const owner = people.ownerOf(id)?.name ?? 'the referee';
     byOwner.set(owner, [...(byOwner.get(owner) ?? []), memberName(id, ctx)]);
   }
   return `Waiting for ${joinList([...byOwner].map(([owner, members]) => `${owner} (${joinList(members)})`))}.`;
+}
+
+/** Who may start the round, for a person who can't: "Waiting for Sam or the referee to start round 2." */
+export function waitingToStart(callerName: string | null, round: number): string {
+  return callerName
+    ? `Waiting for ${callerName} or the referee to start round ${round}.`
+    : `Waiting for the referee to start round ${round}.`;
 }
 
 /** The sentence for a screen where the person has nothing to do now, or `null`. */
@@ -44,9 +57,7 @@ export function useStatusSentence(): string | null {
   const round = roundToShow(view);
   if (!view.round_open) {
     if (actForParty.allowed) return null;
-    return caller.member
-      ? `Waiting for ${caller.member.name} (the caller) or the referee to start round ${round}.`
-      : `Waiting for the referee to start round ${round}.`;
+    return waitingToStart(caller.member?.name ?? null, round);
   }
   const preview = selected !== null && mine.includes(selected) ? state.turns[selected] : undefined;
   if (preview && fresh) {

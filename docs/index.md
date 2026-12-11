@@ -26,7 +26,7 @@ bxvtt pairs with [bxapi](https://github.com/mmacy/bxapi), a local HTTP rules ser
 ## What bxvtt includes
 
 - **Guided character creation** for all seven B/X classes (cleric, dwarf, elf, fighter, halfling, magic-user, and thief), with ability score adjustments, languages, starting spells, and equipment kits.
-- **Full play loop** across town outfitting, temple healing, dungeon exploration, monster encounters, and simultaneous round-by-round battle declarations with event-by-event playback.
+- **Full play loop** across town outfitting, temple healing, dungeon exploration, monster encounters, and battles that you fight either without a map, with simultaneous round-by-round declarations and event-by-event playback, or on a grid of 5-foot squares, one turn at a time.
 - **Strict server-side fog of war** that strips referee-only data before anything reaches players, paired with a toggleable referee lens (`Shift+L`) so a solo player or referee-player can hide referee data on their screen.
 - **Shared dungeon canvas** in three visual themes (blueprint, torchlit, and parchment) with pings, freehand drawing, numbered note pins, distance measurement, and full keyboard navigation.
 - **Built-in B/X compendium** covering classes, spells, monsters, equipment, magic items, languages, actions, and reference tables.

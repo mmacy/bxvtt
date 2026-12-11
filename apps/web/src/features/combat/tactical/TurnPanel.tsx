@@ -9,12 +9,21 @@
  */
 import type { MemberView, TacticalAttackOption, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
 import { capitalizeFirst, conditionLabel, describeRejection, entityName } from '@bxvtt/shared/text';
+import { useMemo } from 'react';
 import { Avatar, Badge, Banner, Button, ConditionChip, DropdownMenu, HpBar, type MenuEntry } from '@/ui';
 import { memberClassName, toParamMap, useTextContext } from '@/app';
 import { conditionTone } from '@/features/sheet/SheetSections';
 import { useCombatPeople } from '../people';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
-import { anyMoveEnds, declaredBadges, groupAttacks, memberStatus, STATUS_LABELS, weaponLabel } from './model';
+import {
+  anyMoveEnds,
+  attackEntries,
+  declaredBadges,
+  groupAttacks,
+  memberStatus,
+  sheetItemOrder,
+  weaponLabel,
+} from './model';
 import { ActionSections } from './ActionSections';
 import { PickPanel } from './PickPanel';
 import { usePickState } from './pick';
@@ -34,46 +43,72 @@ function useMoveHint(preview: TacticalTurnPreview): string | null {
   return why ? describeRejection({ code: why.code, params: toParamMap(why.params) }, ctx) : null;
 }
 
-/** The buttons for one target: a button for one melee weapon, and a menu when there is a choice. */
+/**
+ * The buttons for one target: a button for one weapon, and a menu when there is a choice. A button for one weapon
+ * shows the weapon and the range band under its label, because a touch screen has no tooltip, and its accessible name
+ * includes them. Its verb is Attack for a blow, a shot, and a throw alike, so the buttons read alike. The menu names
+ * the ammunition of a weapon that fires several kinds, and lists two choices that read the same once.
+ */
 function AttackButtons({
   targetId,
   options,
   turn,
+  order,
 }: {
   targetId: string;
   options: readonly TacticalAttackOption[];
   turn: TurnActions;
+  /** The IDs of the member's items in the order the character sheet lists them. */
+  order: readonly string[];
 }) {
   const ctx = useTextContext();
   const target = capitalizeFirst(entityName(targetId, ctx));
-  const plain = options.filter((option) => option.back_stab == null);
-  const stabs = options.filter((option) => option.back_stab != null);
-  const buttons: { label: string; options: readonly TacticalAttackOption[] }[] = [
-    { label: `Attack ${target}`, options: plain },
-    { label: `Back-stab ${target}`, options: stabs },
+  const text = (option: TacticalAttackOption, ammunition: boolean, nth: string | null) =>
+    weaponLabel(option, ctx, ammunition, nth);
+  const buttons = [
+    {
+      label: `Attack ${target}`,
+      entries: attackEntries(
+        options.filter((option) => option.back_stab == null),
+        text,
+        order,
+      ),
+    },
+    {
+      label: `Back-stab ${target}`,
+      entries: attackEntries(
+        options.filter((option) => option.back_stab != null),
+        text,
+        order,
+      ),
+    },
   ];
   return (
     <>
-      {buttons.map(({ label, options: list }) => {
-        const only = list.length === 1 ? list[0] : undefined;
-        if (list.length === 0) return null;
+      {buttons.map(({ label, entries }) => {
+        const only = entries.length === 1 ? entries[0] : undefined;
+        if (entries.length === 0) return null;
         if (only) {
           return (
             <Button
               key={label}
               size="sm"
               variant="secondary"
-              icon={only.kind === 'melee' ? 'weapon-sword' : 'weapon-bow'}
-              tooltip={only.kind === 'missile' ? weaponLabel(only, ctx) : undefined}
+              className={styles.attackButton}
+              icon={only.option.kind === 'melee' ? 'weapon-sword' : 'weapon-bow'}
+              aria-label={`${label}, ${only.label}`}
               disabled={turn.pending}
-              onClick={() => turn.attack(only)}
+              onClick={() => turn.attack(only.option)}
             >
-              {label}
+              <span className={styles.attackLine}>
+                {label}
+                <span className={styles.attackDetail}>{only.label}</span>
+              </span>
             </Button>
           );
         }
-        const items: MenuEntry[] = list.map((option) => ({
-          label: weaponLabel(option, ctx),
+        const items: MenuEntry[] = entries.map(({ option, label: entry }) => ({
+          label: entry,
           onSelect: () => turn.attack(option),
         }));
         return (
@@ -112,6 +147,7 @@ function Choices({
   const turn = useTurnActions(member.id, preview);
   const hint = useMoveHint(preview);
   const groups = groupAttacks(preview);
+  const order = useMemo(() => sheetItemOrder(member.inventory), [member.inventory]);
   return (
     <>
       {hint && !stale && <p className={styles.hint}>{hint}</p>}
@@ -123,6 +159,7 @@ function Choices({
               targetId={group.targetId}
               options={group.options}
               turn={turn}
+              order={order}
             />
           ))}
         </div>
@@ -177,7 +214,7 @@ export function TurnPanel({ member }: { member: MemberView }) {
   return (
     <section className={styles.section} aria-label={`${member.name}'s turn`}>
       {refusal && (
-        <Banner key={refusal.id} tone="danger" onDismiss={() => setRefusal(null)} dismissLabel="Dismiss">
+        <Banner key={refusal.id} tone="danger" onDismiss={() => setRefusal(null)} dismissLabel="Close">
           {refusal.text}
         </Banner>
       )}
@@ -204,14 +241,7 @@ export function TurnPanel({ member }: { member: MemberView }) {
               tone={conditionTone(condition)}
             />
           ))}
-          {disrupted ? (
-            <Badge tone="danger">{STATUS_LABELS.disrupted}</Badge>
-          ) : (
-            badges.map((badge) => <Badge key={badge}>{badge}</Badge>)
-          )}
-          {status !== null && status !== 'disrupted' && conditions.length === 0 && !dead && (
-            <Badge tone={status === 'acting' ? 'accent' : 'neutral'}>{STATUS_LABELS[status]}</Badge>
-          )}
+          {!disrupted && badges.map((badge) => <Badge key={badge}>{badge}</Badge>)}
         </div>
       </div>
       {body}

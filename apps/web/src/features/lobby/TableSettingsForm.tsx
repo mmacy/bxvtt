@@ -9,6 +9,8 @@ import {
   useTableStoreApi,
 } from '@/app';
 import { Button, Field, RadioGroup, Select, Switch, TextInput } from '@/ui';
+import { HintedSwitch } from './HintedSwitch';
+import { autoResolveHint } from './rules';
 import styles from './lobby.module.css';
 
 const NO_CALLER = 'none';
@@ -125,9 +127,10 @@ export function TableSettingsForm({ showName = false }: { showName?: boolean }) 
         />
       </Field>
 
-      <Switch
+      <HintedSwitch
         label="Resolve rounds automatically"
         description="A battle round resolves as soon as every character who can act has declared, instead of waiting for the caller or referee."
+        hint={autoResolveHint(settings.ruleset)}
         checked={settings.auto_resolve}
         // A player reads the switches at full contrast. A referee's hold while a change is on its way.
         readOnly={readOnly || pending}

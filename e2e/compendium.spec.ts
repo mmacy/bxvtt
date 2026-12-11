@@ -61,6 +61,7 @@ test.describe('rules reference', () => {
       'Languages',
       'Tables',
       'Actions',
+      'Rules',
     ]) {
       await book.getByRole('tab', { name: section }).click();
       const panel = book.getByRole('tabpanel', { name: section });

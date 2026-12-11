@@ -154,3 +154,82 @@ describe('spell choices', () => {
     });
   });
 });
+
+describe('a member field inside an object', () => {
+  const takeAction = {
+    $defs: {
+      TacticalAction: {
+        properties: {
+          character_id: { type: 'string' },
+          action: { enum: ['attack', 'hold'], type: 'string' },
+        },
+        required: ['character_id', 'action'],
+        type: 'object',
+      },
+    },
+    properties: {
+      action: { $ref: '#/$defs/TacticalAction' },
+      character_id: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+    },
+    required: ['action'],
+  };
+
+  it('marks as acting only the field at the dotted path, not a field of the same name elsewhere', () => {
+    const [group, top] = fieldsFromSchema(takeAction, 'action.character_id');
+    if (group?.kind !== 'group') throw new Error('Expected a group.');
+    expect(group.fields[0]).toEqual({ name: 'character_id', kind: 'member', required: true, acting: true });
+    expect(top).toEqual({ name: 'character_id', kind: 'member', required: false, acting: false });
+  });
+
+  it('builds the command with the member inside the object', () => {
+    const fields = fieldsFromSchema(takeAction, 'action.character_id');
+    expect(
+      commandFromValues('take_tactical_action', fields, {
+        action: { character_id: 'character-0001', action: 'hold' },
+      }),
+    ).toEqual({
+      command_type: 'take_tactical_action',
+      action: { character_id: 'character-0001', action: 'hold' },
+    });
+    expect(firstMissingField(fields, { action: { action: 'hold' } })?.name).toBe('character_id');
+  });
+});
+
+describe('a square', () => {
+  const aimed = {
+    properties: {
+      aim: {
+        anyOf: [
+          {
+            maxItems: 2,
+            minItems: 2,
+            prefixItems: [{ type: 'integer' }, { type: 'integer' }],
+            type: 'array',
+          },
+          { type: 'null' },
+        ],
+        description: 'The square an area is placed on, `(x, y)`.',
+      },
+      cell: {
+        prefixItems: [{ type: 'integer' }, { type: 'integer' }],
+        type: 'array',
+        description: 'The cell of a level.',
+      },
+    },
+  };
+
+  it('is a pair of numbers only when the schema calls it a square', () => {
+    expect(fieldsFromSchema(aimed, null)).toEqual([
+      { name: 'aim', kind: 'square', required: false },
+      { name: 'cell', kind: 'json', required: false },
+    ]);
+  });
+
+  it('sends both numbers or neither, and is missing while only one is set', () => {
+    const fields = fieldsFromSchema(aimed, null);
+    expect(commandFromValues('x', fields, { aim: [3, 4] })).toEqual({ command_type: 'x', aim: [3, 4] });
+    expect(commandFromValues('x', fields, { aim: [3, undefined] })).toEqual({ command_type: 'x' });
+    expect(firstMissingField(fields, { aim: [3, undefined] })?.name).toBe('aim');
+    expect(firstMissingField(fields, {})).toBeUndefined();
+  });
+});

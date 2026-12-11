@@ -1,7 +1,7 @@
 ---
 title: Run the game behind the screen
 sidebar_label: Behind the screen
-description: Toggle the referee lens, use the eight referee panel tabs, adjudicate parleys and rewards, and manage saves.
+description: Toggle the referee lens, use the eight referee panel tabs, run a battle on a grid, adjudicate parleys and rewards, and manage saves.
 sidebar_position: 2
 ---
 
@@ -252,6 +252,42 @@ A name inside one part, such as a flag key in a trigger's consequences or a trig
 
 Players never receive any of this. bxvtt sends the adventure document and the referee state only to referees.
 
+## Run a battle on a grid
+
+At a table whose **Battles in dungeons** rule is **On a grid** (see [Rules for play](lobby-and-setup.md#rules-for-play)), a battle in a dungeon plays out on a map of squares. Players read the screen in [Fight a battle on a grid](../playing/encounters-and-battle.md#fight-a-battle-on-a-grid). `bxapi` still applies every rule and runs the monsters' turns inside the party's commands, so you don't move or roll for the monsters. This section covers what you do differently.
+
+### Read the board with the lens
+
+With the **Referee lens** on, the board shows what the party can't:
+
+- **Monsters the party can't see:** They appear dimmed, marked with an eye-slash icon, and in the order strip in their place.
+- **Hit points:** A bar shows over every monster, and the tip adds "{hp} of {max} hit points" and, for an unseen monster, "The party can't see it."
+- **Squares the party hasn't seen:** They are drawn darker, not hidden.
+
+![The referee's board with the Referee lens on: Goblin 3 is dimmed with an eye-slash icon because the party can't see it, a hit point bar shows over each goblin, and the Battle tab heading carries the Referee lens badge](../images/grid-lens.webp)
+
+The **Battle** tab adds the **Referee lens** badge to its heading, and the **Referee** tab shows the monster roster with hit points, morale, and the referee tools. With the lens off, your screen matches a player's. None of this reaches a player's browser.
+
+### Start the rounds
+
+Each round begins at the declare step, and a round never starts by itself. You can start any round, as the caller can, with **Start round** and its number in the action bar (`Ctrl+Enter`, or `Cmd+Enter` on macOS). **Resolve rounds automatically** applies only to battles without a map, so the table settings show it disabled and keep its value. The button is unavailable while a declaration that a player saved would be refused, and the row says why, so the player or you can change it.
+
+The game asks before it starts a round when another player's character has choices and no decision, and it names who hasn't decided. It doesn't count the characters in seats you control, a character set to **Nothing this round**, or one that has only a guard against a gaze to choose. Wait for the players, or start the round when you want to move on.
+
+### Act for empty seats
+
+You control every character, with the lens on or off. Select a character in the **Party** list on the **Battle** tab to declare for it and to take its turn. A seat set to **Empty seat (referee controls)** in **Seats and caller** has no player, and the players see "Waiting for the referee" and the character's name during its turn. Between rounds, declare for those characters if they have something to declare, then take their turns as they come. A round of several acting characters ends with **End the party's turn** (`Shift+E`). It asks first when a character still has something to do.
+
+### Set the battlefield
+
+The game builds the battlefield from the dungeon map. To fight on a different one, such as a cave or a room that the map doesn't draw, use the **Set the battlefield** command. There is no battlefield editor. Open **All** (**Every referee command**) in the **Referee** tab, find **Set the battlefield**, fill in the form, and submit it:
+
+- **Battlefield:** The map to fight on. Give its **Width** and **Height** in squares, the **Northwest corner**, the **Solid squares** that nobody can enter or see through, such as pillars, the **Walls** (the edges between squares that block movement and sight), and the **Exits** (the edges a combatant crosses to leave the battle).
+- **Party's square:** The square the party forms up around, facing the monsters.
+- **Monsters' square:** The square the monsters gather around.
+
+Send it during the encounter or before the first round. Once the first round is declared, the game refuses it with "The battle has started, so the battlefield can't change now." A square off the battlefield or on solid rock isn't a valid anchor. A battlefield you supply has no doors.
+
 ## Handle common table situations
 
 ### End an encounter peacefully or call off pursuit
@@ -289,7 +325,7 @@ Moving the party with **Place the party** (in **Act**, or via **Place party here
 
 ### Cover for an absent player
 
-Select **Seats and caller** in the **Table menu** and set each absent player's character to **Empty seat (referee controls)** or assign them temporarily to another player. If the absent player was the caller, pick a new **Caller** in the same dialog. During a battle round, you can also declare for any character directly. The footer of the battle board lists who still has to declare, by player and character. Select **Resolve now** to resolve the round before everyone has declared: each character without an action holds that round, an action that someone already chose is never replaced, and bxvtt asks you to confirm first. While a character's action won't work, **Resolve now** and **Resolve round** are unavailable until someone chooses a different action for that character.
+Select **Seats and caller** in the **Table menu** and set each absent player's character to **Empty seat (referee controls)** or assign them temporarily to another player. If the absent player was the caller, pick a new **Caller** in the same dialog. During a battle round, you can also declare for any character directly. In a battle without a map, the footer of the battle board lists who still has to declare, by player and character. Select **Resolve now** to resolve the round before everyone has declared: each character without an action holds that round, an action that someone already chose is never replaced, and bxvtt asks you to confirm first. While a character's action won't work, **Resolve now** and **Resolve round** are unavailable until someone chooses a different action for that character. In a battle on a grid, see [Act for empty seats](#act-for-empty-seats).
 
 ### Fix a mistake
 

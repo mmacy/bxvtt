@@ -4,6 +4,7 @@
  * member's turn preview lists, and a magic option that the session can't take shows its reason.
  */
 import type { MemberView, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
+import { useEffect } from 'react';
 import { capitalizeFirst, itemName, memberName } from '@bxvtt/shared/text';
 import { useTextContext } from '@/app';
 import { Button, DropdownMenu, type IconName, type MenuEntry } from '@/ui';
@@ -22,7 +23,9 @@ import {
   why,
   type MagicGroup,
 } from './actions';
-import { doorways } from './tactics';
+import { useTacticalUi } from './state';
+import { useTacticalView } from './hooks';
+import { doorways, exitEnds } from './tactics';
 import { useTurnActions, type TurnActions } from './useTurnActions';
 import styles from './actions.module.css';
 
@@ -137,7 +140,15 @@ export function MagicSection({ member, preview }: { member: MemberView; preview:
 export function OtherActions({ member, preview }: { member: MemberView; preview: TacticalTurnPreview }) {
   const ctx = useTextContext();
   const turn = useTurnActions(member.id, preview);
-  const ways = doorways(preview.exits);
+  const view = useTacticalView();
+  const ways = doorways(preview.exits, view ? exitEnds(view, preview) : undefined);
+  const showSquare = useTacticalUi((s) => s.setPreviewSquare);
+  const hasWays = ways.length > 0;
+  // A button that goes away while the person is on it takes its highlight with it.
+  useEffect(() => {
+    if (!hasWays) showSquare(null);
+    return () => showSquare(null);
+  }, [hasWays, showSquare]);
   const gifts: MenuEntry[] = giveOptions(preview).flatMap((option) =>
     option.targets.map((target) => ({
       label: `${capitalizeFirst(option.item_id ? itemName(option.item_id, ctx) : 'an item')} to ${memberName(target, ctx)}`,
@@ -185,8 +196,12 @@ export function OtherActions({ member, preview }: { member: MemberView; preview:
           icon="log-out"
           disabled={turn.pending}
           onClick={() => turn.exit(way.best)}
+          onFocus={() => showSquare(way.best.square)}
+          onBlur={() => showSquare(null)}
+          onPointerEnter={() => showSquare(way.best.square)}
+          onPointerLeave={() => showSquare(null)}
         >
-          {exitLabel(way.side)}
+          {exitLabel(way.side, way.end)}
         </Button>
       ))}
       {wakes.map(({ option, target }) => (

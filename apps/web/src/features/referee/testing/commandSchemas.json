@@ -3312,6 +3312,152 @@
       "type": "object"
     }
   },
+  "set_battlefield": {
+    "command_type": "set_battlefield",
+    "kind": "referee",
+    "allowed_modes": ["encounter", "tactical"],
+    "summary": "Referee: give the fight a battlefield of your own, instead of the one the session builds from the map.",
+    "json_schema": {
+      "$defs": {
+        "Battlefield": {
+          "description": "The map of a tactical battle: a rectangle of 5-foot squares, its blocked squares, its walls, and its exits.\n\nBetween two squares that are on the map and not blocked, the way is open unless `walls` lists the edge between\nthem. That's the reverse of a dungeon level's `LevelSpec`, where every edge is\na wall until you open it, because a room on a 5-foot grid is mostly open floor. The map's boundary is always a\nwall, so nothing moves off the map or sees past it. An exit is an edge a combatant leaves the battle by crossing,\nlike the open side of a room that a corridor joins, and the movement functions don't cross one. Call\n`exits_from` to find the exits beside a square.\n\nThe model is frozen, and it round-trips through JSON, so a saved game can store it. To change the map in the\nmiddle of a battle, such as when a door opens, make a changed copy with\n`without_wall`,\n`with_wall`,\n`with_exit`, and\n`without_exit`, or with `model_copy(update=...)`, which validates\nthe copy as building the model does.\n\nThe squares are numbered from `origin`, the map's northwest square, which is `(0, 0)` unless you set it. A map\nbuilt from a dungeon level sets it so that its squares are numbered on the level, two to a 10-foot cell, and every\nfunction here works in those numbers as it does from `(0, 0)`.\n\nBuilding one raises `pydantic.ValidationError` when:\n\n- `width` or `height` is below 1 or above `MAX_BATTLEFIELD_SIDE`.\n- `origin` isn't a pair of whole numbers of 0 or more.\n- A blocked square is off the map, or listed twice.\n- A wall or an exit isn't an edge key in the spelling `edge_key` gives, isn't\n  an edge of the map, or is listed twice.\n- A wall is on the boundary, which is already a wall.\n- An exit is neither on the boundary nor a listed wall, or neither of its sides is a square a combatant can\n  stand on.",
+          "properties": {
+            "width": {
+              "description": "How many squares the map has from west to east, from 1 to `MAX_BATTLEFIELD_SIDE`.",
+              "maximum": 128,
+              "minimum": 1,
+              "title": "Width",
+              "type": "integer"
+            },
+            "height": {
+              "description": "How many squares the map has from north to south, from 1 to `MAX_BATTLEFIELD_SIDE`.",
+              "maximum": 128,
+              "minimum": 1,
+              "title": "Height",
+              "type": "integer"
+            },
+            "origin": {
+              "default": [0, 0],
+              "description": "The map's northwest square, where its numbering starts. The map's squares run from `origin` to\n`(origin[0] + width - 1, origin[1] + height - 1)`. Neither coordinate is negative, so every square has an\n`edge_key`.",
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "title": "Origin",
+              "type": "array"
+            },
+            "blocked": {
+              "default": [],
+              "description": "The squares nobody can stand in, move through, or see through, like a pillar or solid rock.\n\nEach is on the map and listed once, and each coordinate is an `int`. A blocked square is a wall on all four sides,\nand an area never covers one. The model stores them ordered by `y`, then by `x`, whatever order you give them in,\nso two maps with the same squares are equal and dump the same JSON.",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              "title": "Blocked",
+              "type": "array"
+            },
+            "walls": {
+              "default": [],
+              "description": "The edges that block movement and sight, as keys from `edge_key`.\n\nEach is an edge inside the map, listed once. The boundary is a wall without being listed. A closed door is a wall\nuntil it opens. The model stores them ordered by the `y` in the key, then by its `x`, with `north` before `west`,\nwhatever order you give them in, so a door that opens and closes again leaves a map equal to the one before.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Walls",
+              "type": "array"
+            },
+            "exits": {
+              "default": [],
+              "description": "The edges a combatant leaves the battle by crossing, as keys from `edge_key`.\n\nEach is listed once, and is on the boundary or is one of `walls`, so no move inside the battle crosses it. At\nleast one of its two sides is a square on the map that isn't blocked, where a combatant stands to leave. The model\nstores them in the same order as `walls`.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Exits",
+              "type": "array"
+            }
+          },
+          "required": ["width", "height"],
+          "title": "Battlefield",
+          "type": "object"
+        }
+      },
+      "description": "Referee: give the fight a battlefield of your own, instead of the one the session builds from the map.\n\nIn a tactical battle the session builds the battlefield from the dungeon level around the party, as\n`derive_field` does. Send this command to fight on a map you supply, such\nas a set piece your game draws, with the square the party forms up on and the square the monsters gather round.\nPositions are placed as `place_combatants` places them, which takes\nno draws.\n\n- In `encounter`, the battlefield is stored on the encounter, and the next tactical battle of the encounter is\n  fought on it. The ruleset's `combat_mode` has to be `\"tactical\"`.\n- In `tactical`, before the first round is declared, the battlefield replaces the one the battle opened on, and\n  everyone is placed again. It's refused once a round has been declared, or after the monsters' free round.\n\nA supplied battlefield has no cells of the dungeon level under it. So when the party flees from it through an\nexit, the flight has no direction, and the party stays on its cell.\n\nModes:\n\n`encounter`, `tactical`\n\nRejections:\n\n- `session.command.wrong_mode` - no encounter or tactical battle is open.\n- `tactical.field.abstract` - in `encounter`, the ruleset's `combat_mode` isn't `\"tactical\"`.\n- `tactical.field.round_declared` - in `tactical`, a round has been declared, or the monsters had a free\n  round.\n- `tactical.field.bad_anchor` - an anchor is off the battlefield or on a blocked square. The `anchor` param\n  says which: `party` or `monsters`.\n- `tactical.field.same_anchors` - the two anchors are the same square.\n\nEvents:\n\nA `BattlefieldSetEvent`. In `tactical`, a\n`CombatantPlacedEvent` for each combatant placed on it.",
+      "properties": {
+        "command_type": {
+          "const": "set_battlefield",
+          "default": "set_battlefield",
+          "description": "The name that identifies the command class in serialized data. Each command class fixes\nit to a distinct snake_case string, like `\"move_party\"` or `\"open_door\"`. In Python,\nconstructing the class sets it, so you don't pass it.\n`parse_command` and the\n`AnyCommand` union use it to rebuild the right class\nfrom a serialized mapping, so a mapping you pass to either one has to include it, like\nthe JSON body of a request. A class's value never changes between releases.",
+          "title": "Command Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who or what issued the command on whose behalf: an authored trigger or quest id, or the\nname of one of your game's systems. The engine never reads it, so a command with a\n`source` does exactly what the same command without one does. The session logs and\nreplays it with the command, so the log alone shows why something happened. Leave it\n`None` when there's nothing to record. An empty string fails validation when the command\nis constructed.",
+          "title": "Source"
+        },
+        "battlefield": {
+          "$ref": "#/$defs/Battlefield",
+          "description": "The map, a `Battlefield`."
+        },
+        "party_anchor": {
+          "description": "The square the party forms up on, `(x, y)` on the battlefield, facing `monster_anchor`.",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Party Anchor",
+          "type": "array"
+        },
+        "monster_anchor": {
+          "description": "The square the monsters gather round, `(x, y)` on the battlefield. It isn't `party_anchor`.",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Monster Anchor",
+          "type": "array"
+        }
+      },
+      "required": ["battlefield", "party_anchor", "monster_anchor"],
+      "title": "SetBattlefield",
+      "type": "object"
+    }
+  },
   "set_door_state": {
     "command_type": "set_door_state",
     "kind": "referee",

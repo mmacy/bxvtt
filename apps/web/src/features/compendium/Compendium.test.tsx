@@ -274,6 +274,34 @@ describe('Compendium actions', () => {
   });
 });
 
+describe('Compendium rules', () => {
+  it('opens Battles on a grid from the Rules tab, and lists no footnote marker', async () => {
+    const { user } = setup();
+    await user.click(await screen.findByRole('tab', { name: 'Rules' }));
+    await user.click(await screen.findByRole('button', { name: 'Battles on a grid' }));
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Battles on a grid' });
+    const page = heading.closest('[data-entry-page]');
+    if (page === null) throw new Error('No entry page.');
+    expect(within(page as HTMLElement).getByText('Rules')).toBeInTheDocument();
+    expect(within(page as HTMLElement).getByRole('heading', { name: 'Delaying' })).toBeInTheDocument();
+    expect(page).toHaveTextContent('the grid measures the distances.');
+    expect(page.textContent).not.toMatch(/\[\d+\]/);
+  });
+
+  it('opens the page by deep link, and finds it by search', async () => {
+    const { user } = setup({ entry: { kind: 'rules', id: 'battles-on-a-grid' } });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Battles on a grid' })).toBeInTheDocument();
+    await user.type(search(), 'battles on');
+    const option = await screen.findByRole('option', { name: /^Battles on a grid/ });
+    expect(option).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('shows the section with its page when the deep link names no page', async () => {
+    setup({ entry: { kind: 'rules', id: 'no-such-page' } });
+    expect(await screen.findByRole('button', { name: 'Battles on a grid' })).toBeInTheDocument();
+  });
+});
+
 describe('magic item notice', () => {
   it('asks a player once before showing magic items', async () => {
     const { user, unmount } = setup({ role: 'player' });

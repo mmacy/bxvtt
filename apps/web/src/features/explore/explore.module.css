@@ -907,6 +907,11 @@
   font-weight: var(--weight-semibold);
 }
 
+.formSquare {
+  display: flex;
+  gap: var(--space-3);
+}
+
 .formHint {
   margin: 0;
   color: var(--color-text-muted);

@@ -284,7 +284,10 @@ export function doorLabel(door: { action: string; door_side: string }): string {
   return `${door.action === 'open_door' ? 'Open' : 'Close'} the ${sideWord(door.door_side)} door`;
 }
 
-/** The label of an exit button: `Leave by the west exit`. */
-export function exitLabel(side: string): string {
-  return `Leave by the ${sideWord(side)} exit`;
+/**
+ * The label of an exit button: `Leave by the west exit`. A side with two or three doorways says which end each is
+ * nearer: `Leave by the west exit (north)`.
+ */
+export function exitLabel(side: string, end: string | null = null): string {
+  return `Leave by the ${sideWord(side)} exit${end === null ? '' : ` (${end})`}`;
 }

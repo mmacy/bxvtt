@@ -1,12 +1,19 @@
 ---
 title: Encounters and battle
-description: Parley, evade, or fight monsters in encounters, declare simultaneous round actions in battle, and review combat playback.
+description: Parley, evade, or fight monsters in encounters, fight a battle on a grid or without a map, declare actions, and review combat playback.
 sidebar_position: 4
 ---
 
 # Encounters and battle
 
 When the party meets monsters in a room or corridor, the mode switches to **Encounter**. If a fight breaks out, the mode switches to **Battle**.
+
+A table fights a battle in a dungeon one of two ways, and the badge reads **Battle** in both. To tell which one your table plays, look at the stage and the first tab in the dock:
+
+- **On a grid:** The stage shows a map of the room drawn in squares, with an order strip across the top, and the first tab in the dock is **Battle**. Read [Fight a battle on a grid](#fight-a-battle-on-a-grid).
+- **Without a map:** The stage shows a range track with distances in feet, and the first tab in the dock is **Party**. Read [Declare actions in a battle without a map](#declare-actions-in-a-battle-without-a-map) and the sections after it.
+
+The referee chooses between them with **Battles in dungeons** in the table's rules for play. A battle outside a dungeon is always fought without a map. [Respond to an encounter](#respond-to-an-encounter) and [Aftermath and end of the game](#aftermath-and-end-of-the-game) apply to both.
 
 ## Respond to an encounter
 
@@ -17,12 +24,152 @@ The caller chooses how the party responds:
 - **Talk** (`T`): Attempt parley to shift the monsters' reaction. Selecting **Talk** in the panel lets you choose which character speaks; pressing `T` or clicking **Talk** on the action bar uses the member with the highest reaction bonus. If conversation settles the encounter peacefully, the referee concludes it from the referee panel.
 - **Wait** (`W`, or **Keep running** during pursuit): Spend a round holding position while the monsters act on their disposition.
 - **Flee** (`Shift+F`): Run before battle begins. Selecting **Flee** in the panel offers **Run**, **Scatter coins**, or **Drop food** to distract pursuing monsters. When an open door is on the party's square, the menu also has a group for each open door, headed **Through the north door** for a door on the north side. Its rows are **Close it**, **Wedge it shut**, and one row for each *hold portal* or *wizard lock* that a member who can act has memorized, named by the spell and the caster in parentheses. **Close it** shuts the door behind the party, and the feed says "The party closes the door to the north behind it." The monsters can open a closed door. A door that is wedged, wizard locked, or held stops every pursuer. A way to flee that the game would refuse is unavailable and shows the reason in place of its description, such as "No living party member carries food.", and **Flee** is unavailable only when no way to flee works. While the party flees, the heading names the monsters that give chase, such as "The goblins give chase". A group that has stopped chasing, such as one held by a spell or one that fell too far behind, shows **Left behind** with its distance until the encounter ends. The heading, the cards, and the pursuit banner keep showing the round before until your playback of the chase round ends. The rows for a door are never unavailable in advance. When the game refuses one, such as a wedge when no one has an iron spike, it says why to the caller after the choice. Choosing **Flee** on the action bar (`Shift+F`) opens the same menu, and it is unavailable only when no way to flee works.
-- **Fight** (`F`, or **Turn and fight** during pursuit): Engage and start a battle round. It is unavailable, with the game's reason, when the party can't engage, such as when no one in the party can act. The panel, the action bar, the shortcut, and the command palette all give the reason.
+- **Fight** (`F`, or **Turn and fight** during pursuit): Engage and start a battle round. At a table that fights on a grid, it opens the battle at the declare step for round 1. It is unavailable, with the game's reason, when the party can't engage, such as when no one in the party can act. The panel, the action bar, the shortcut, and the command palette all give the reason.
 - **Turn undead**: Available in the encounter panel when a character who can turn undead, such as a cleric, confronts undead. You can use it if you control any character the game lets turn undead now, not only the first one in the marching order. If you control two such characters, you choose who turns. When none of them can turn now, such as a cleric who is asleep, the option is unavailable and gives the game's reason.
 
 Individual players can also **Use an item**, **Give items**, or **Drop items** (`Drop bait` during pursuit) from the encounter panel before the caller commits the party. A **Wake** button appears while a member who a *sleep* spell put to sleep can be woken, and waking takes the round. With several sleepers or wakers, **Wake** opens a menu of each pair, such as "Tinks wakes Flarg". A sleep that only the referee can end shows no button.
 
-## Declare actions in battle
+## Fight a battle on a grid
+
+On a grid, the table fights each battle on a map of the ground around the party, drawn in squares that measure 5 feet. Each party member and each monster the party can see stands on one square and faces one way. The rules of combat are the same as without a map, and the grid measures the distances.
+
+Three things change:
+
+- **You declare less before initiative.** A character declares only a spell or scroll, a slow weapon, a fighting withdrawal or a retreat, or a guard against a gaze. Everything else happens on the character's turn.
+- **You move and act in turns.** After initiative, each character moves along a path of squares and then acts when the character's turn comes, and the monsters take their turns between yours.
+- **You see the fight on the map.** Everyone's moves and actions play out on the board as they happen.
+
+The compendium has the rules in full. Open it with `B` and choose **Battles on a grid** in **Rules**.
+
+### Read the screen
+
+![A battle on a grid in round 1: the order strip shows the Party segment with its Movement phase highlighted and a Monsters segment, the board shows two goblins up a corridor and the squares Flarg can move to, and the Battle tab shows Flarg's turn above the Party list](../images/grid-battle.webp)
+
+- **Board:** The map fills the stage. It shows the ground the party has seen, the party, and the monsters the party can see. Walls, closed doors, and solid rock block movement and sight. An exit is an edge of the map that a combatant crosses to leave the battle. Drag to pan, scroll the wheel or pinch to zoom, and use the **Board view** buttons at the bottom right to zoom, show the whole battlefield, centre on the selected character, or follow the fight.
+- **Order strip:** Across the top of the stage, it reads **Before round 1** until the round starts and **Round 1** during it. With individual initiative, it lists every combatant in the order the dice set. With side initiative, it shows a **Party** segment and a **Monsters** segment, and a **Free round** badge marks the side that surprised the other. When your table plays the party's turn in phases, the **Party** segment also lists **Movement**, **Missile fire**, **Spells**, and **Melee**: past phases are greyed, and the current one is highlighted. The combatant whose turn it is, or the side whose turn it is, is highlighted.
+- **Battle tab:** It takes the place of **Party** in the dock, with the same key, `Alt+1`. The heading reads **Declare round 1** between rounds, **Round 1** during a round, and **The monsters are acting** while the monsters' turns play. Below the heading is the declare step or the turn panel, and under that is the **Party** list: every character with their hit points and one status: **Acting**, **Done**, **Waiting**, **Delayed**, **Dead**, **Waiting to enter**, **Left the battle**, or **Spell disrupted**. A row shows no conditions, because the turn panel's card, the tip over a figure, and the character sheet list them. Select a row to select that character. The icon button at the end of a row, named "Open Wren's character sheet" for a character called Wren, opens the sheet.
+- **Action bar:** It holds the round's buttons: **Start round**, **End turn**, **End the party's turn**, **Delay**, and **Skip**. When you can't act, it says who the table is waiting for.
+- **Tool rail:** The map tools are hidden, because the board replaces the dungeon map.
+
+A character who waits off the battlefield to enter later shows **Waiting to enter** and has no figure on the board. A character who left the battle by an exit shows **Left the battle**, greyed.
+
+### Declare the round
+
+Between rounds, the **Battle** tab shows **Declare round 2**, or the number of the round to come, and one row for each character who is on the field, in marching order. Your characters' rows show only the choices the game offers that character. A choice saves the moment you make it, and you can change it until the round starts.
+
+![The Battle tab at the declare step for round 1: Flarg's row has the guard against a gaze open with Avert eyes chosen, Tinks's row has it closed, Clarence's row shows only her name, and Mazpar's row reads Not decided yet](../images/grid-declare.webp)
+
+- **Cast:** Choose **No spell**, a memorized spell such as **Sleep**, or a scroll such as **Read scroll of light**. A character who declares a spell or scroll can't move that round, and the cast is the only thing the character does.
+- **Slow weapon:** Choose **Not this round** or one of the character's slow weapons, such as a two-handed sword. When a character declared a slow weapon last round, or has only that weapon to use, the field already shows it. Change it or clear it like any other choice. Choosing a spell or a scroll clears it, because a character can't declare both.
+- **Movement in melee:** Choose **Stay**, **Fighting withdrawal**, or **Retreat**. A character next to an enemy sees this field, because that character can't move at all without a fighting withdrawal or a retreat.
+- **Guard against a gaze:** Open this field to choose **No guard**, **Avert eyes**, or **Use a mirror**. It matters only against a monster with a gaze.
+
+A character with nothing to choose shows **Nothing to declare**. A character whose only choice is the guard against a gaze shows just the **Guard against a gaze** field, with no **Nothing this round** button, because that choice never holds up the round. A character with any other choice shows a **Nothing this round** button (`N` for the selected character), which saves an empty declaration. The row then reads **Nothing this round** with a **Change** button that opens the choices again. Once a character has a declaration, the clear button, named "Clear Wren's declaration" for a character called Wren, returns the character to undecided. A character who declares nothing can still move and act on their turn.
+
+You see other players' characters read-only, with the player's avatar and one status: **Not decided yet**, **Nothing this round**, or **Declared:** followed by what the player chose, such as "Declared: Sleep" or "Declared: Two-handed sword, fighting withdrawal". Another player's character that has nothing to choose reads **Nothing to declare**. One whose only choice is the guard against a gaze shows just the name until the player chooses a guard, and then reads "Declared: Avert eyes". A declaration that the game would refuse shows **Won't work:** and the reason in place of the status. Only its owner and the referee can change it, and the round can't start until someone does.
+
+The caller or the referee starts the round with **Start round** and its number in the action bar (`Ctrl+Enter`, or `Cmd+Enter` on macOS). At a table where **Who moves the party** is **Anyone with a character**, any player with a seated character can start it. Everyone else sees "Waiting for" the caller or the referee. The round never starts by itself. If another player's character has choices and no decision, the game asks **Start round 2?** and names who hasn't decided yet. A character set to **Nothing this round**, or one that has only a guard against a gaze to choose, doesn't count. When the game would refuse a declared action, **Start round** is unavailable and says "A declared action won't work. Change it before you start the round."
+
+When the round starts, the game rolls initiative, and the first turn begins. A spell is lost if its caster is hit, or fails a saving throw, before the caster's turn. The character shows **Spell disrupted**, and the feed says so.
+
+### Take a turn
+
+When a character you control can act, that character is highlighted in the order strip and in the **Party** list, and a screen reader announces "Your turn" and the name. The **Battle** tab shows the turn panel for the selected character. After any command, the selection moves to your next character who has something to do, and it does the same when someone else's command finishes the selected character's turn. Press `A` to jump to that character yourself.
+
+The turn panel shows, from top to bottom:
+
+1. **The character's card:** The name, the class and level, a hit point bar, its conditions, and badges for what the character declared.
+2. **A move hint:** "Select a highlighted square to move." When a move ends next to an enemy, the hint adds "A move ends next to an enemy." A character who can't move shows the game's reason instead.
+3. **Attacks:** One button for each target the game accepts.
+4. **Magic and items:** One button for each spell, scroll, wand, potion, flask, or other item use the game accepts, and **Turn undead** and **Wake** where they apply.
+5. **Other actions:** **Hide in shadows**, a door, an exit, **Strike a body**, and **Give an item**, where they apply.
+
+Everything you can do on the board you can also do from this panel.
+
+On the board, `Enter` with the cursor on another party member wakes that member when the selected character can, or gives the one item the selected character has to give. The board announces what `Enter` does before you press it, the cursor's square shows the same tip as the pointer, and `Shift+F10` lists every choice there. Clicking a party member selects that member instead.
+
+Taking an action ends the character's turn, but moving doesn't, so a character can move and then act. Select **End Wren's turn** (`E`) to end a turn without acting. If the character still has something to do, the game asks first.
+
+How turns are shared depends on the table's rules:
+
+- **Individual initiative:** Every combatant takes a whole turn in the order the dice set.
+- **Side initiative, in phases:** The side that wins initiative acts first. The party moves, then makes missile attacks, then casts spells, then fights in melee. Within a phase, any character who hasn't finished can act, in any order. An action from a later phase ends the earlier phases for the whole party, so the game asks first, such as **End the movement phase?**, and names who hasn't moved yet.
+- **Side initiative, one member at a time:** Each character takes a whole turn before the next one starts, in the order the players choose. After one character's first command, the others can't act until that turn ends.
+
+When more than one character can act, the action bar adds **End the party's turn** (`Shift+E`). It asks first when a character still has something to do.
+
+### Move
+
+The squares a selected character can reach are highlighted. A square where the move ends is marked with a pattern as well as a colour. Point at a square, or move the cursor to it, to see the path and a tip, then click or press `Enter` to move. A diagonal step costs more than a straight one, a step can't cut the corner of a wall, and a character can pass through a living ally's square but can't stop on it. A character can split a move into several in one turn.
+
+A move ends when the character steps next to an enemy the character can see who is able to fight. After that, the character can move only by the fighting withdrawal or retreat declared for the round. That move can't bring the character nearer to the enemies the character was next to, and it has to end away from all of them.
+
+The tip's lines say why a square doesn't work, such as "Out of Wren's reach this turn.", and warn of a hazard on the way, such as "The way crosses a web." The game decides every one of these, and the board only shows its answer.
+
+### Attack
+
+A melee attack reaches the eight squares around the attacker, but not through a wall or around a corner. A missile attack needs a target farther than 5 feet away, within the weapon's range, and in sight.
+
+In the turn panel, each target has an **Attack** button, such as **Attack Goblin 2**. A target that more than one weapon can reach has a menu of weapons, and a missile weapon shows its range band, such as "Sling, short range". When two different weapons would read the same, such as two daggers that aren't the same item, the buttons and menus number them in the order the character sheet lists the items: **First dagger**, **Second dagger**. **Back-stab** appears for a thief when the game allows it. **Strike a body** opens a menu of weapons and bodies. On the board, click a monster to attack with the first weapon the game lists. Right-click a square, press and hold on a touch screen, or press `Shift+F10` to see every choice there, such as **Attack with the sword**, **Shoot with the sling**, or **Throw the dagger**. The tip over a missile choice adds the range band, such as "Shoot with the sling, short range".
+
+### Cast spells and use items
+
+The buttons for the declared spell (**Cast Sleep**), the declared scroll (**Read scroll of light**), and the other items work like attacks. A choice that needs a target starts a pick on the board. When a confirmation comes first, focus returns to the board once you answer it, with the cursor on the first creature or square the pick allows:
+
+- **One target:** The heading reads **Choose a target for Sleep**. Select a marked creature on the board to act.
+- **Several targets:** A spell such as *magic missile* that fires more than one missile reads **Choose 2 targets for Magic Missile**, with the number the game requires, or **Choose targets for Magic Missile** when the game gives no number. Select creatures to add or remove them, then select **Cast** (`Enter`).
+- **An area:** The heading names the spell or the item, such as **Aim fire ball** or **Aim wand of fire balls**. Move the pointer or the cursor, and the board shades the squares the area covers and outlines the creatures it catches. A sentence in the panel names who the area catches, such as "Catches Goblin 1 and Goblin 2.", or says "Catches no one." When the area catches party members, the sentence names them first and takes a warning tone, but no dialog stops you. An area catches party members only at a table that allows friendly fire. Select **Cast** for a spell or **Use** for an item to commit (`Enter`), and the cursor announces which, such as "Enter uses the wand of fire balls here." A line or a cone takes a hint for each choice, such as "Choose the square where the line starts."
+
+![Mazpar aiming a wand of fire balls: the board shades the squares the fire ball covers and outlines Goblin 1 and Goblin 2, and the panel says Catches Goblin 1 and Goblin 2 above the Use and Cancel buttons](../images/grid-area.webp)
+
+Select **Cancel** or press `Esc` to back out of a pick. Using **Turn undead** when the party sees no undead, or using a magic item the party hasn't identified, asks first.
+
+### Use doors and exits
+
+A character beside a door can open or close it, with **Open the north door** or **Close the north door**, naming the door's side. A locked door opens only for the character who carries its key, and a stuck door stays shut, because nobody forces a door in a battle. A door action ends the turn.
+
+**Leave by the west exit** takes the character out of the battle. The game asks **Leave the battle?** first, because the character takes no further part in it. When every character who can still move has left, the party flees, and the monsters may pursue. When the battlefield has more than one exit on a side, the buttons add where the exit lies on that side, such as **Leave by the west exit (north)**, **(middle)**, or **(south)**. The word comes from all the exits of the battlefield, not only the ones the character can reach this turn, so an exit keeps its word from turn to turn. Focus or point at a button, and the board highlights its square.
+
+### Delay
+
+With individual initiative, **Delay** (`D`) lets a character act after everyone whose turn comes later. A character can delay once a round, and only before doing anything in the turn. The button shows only at a table that plays individual initiative. When the character can't delay, it says why.
+
+### Watch the monsters' turns
+
+After a command, the monsters take their turns, and the board plays them one at a time. The **Battle** tab shows **The monsters are acting**, with no other controls, and the action bar shows **Skip** (`Esc`). Playback is the only thing that makes anyone wait.
+
+When the monsters finish, or when you skip, **What the monsters did** appears at the top of the **Battle** tab. It has one line for each fact that applies, such as "The monsters attacked 3 times and missed every time.", "Wren lost 4 hit points.", "Mazpar's spell was disrupted.", or "The monsters didn't harm anyone." A screen reader announces it once. It stays until you select **Close the monsters' account**, the monsters act again, or the next round starts.
+
+### Wait for other players
+
+While another player's character acts, the action bar says "Waiting for" the player and the character's name in parentheses, and the **Battle** tab shows the acting character's card without controls. For a seat the referee controls, it says "Waiting for the referee" and the character's name. The referee sees the same sentence when only players' characters are left to act. The board, the feed, and the **Party** list show every move and action as it happens.
+
+A player with no character in the battle sees "You don't have a character in this battle." in place of the turn panel, and watches.
+
+### What you can't see
+
+The board shows only what the party sees. A monster beyond the party's light, or an invisible one, isn't on the board, and a square the party hasn't seen shows "Not seen yet" in its tip. Something the party can't see can still stop a character's move. You never see a monster's hit points. The referee sees more with the referee lens on, and none of it reaches your browser.
+
+### Play on a phone
+
+At any width under 1100 pixels, a battle on a grid fills the screen between the top bar and the action bar, and the tool rail goes away. There is no **Map** button, because the board is the map. The order strip sits across the top of the board and scrolls sideways to keep the acting combatant in view.
+
+A **Battle** sheet slides up over the board and holds what the **Battle** tab holds. The board stays usable beside it:
+
+- **Peek:** About 120 pixels tall, it shows the round's heading, the selected character's name and status, and one line: the first line of the monsters' account, the move hint, or what the table is waiting for. It opens to peek when a character you control starts a turn.
+- **Expanded:** Select **Expand** on its handle to fill up to 70 percent of the screen, and **Collapse** to return to peek. Between rounds, it opens expanded for a player who has something to declare, and it stays at peek for a player whose characters have only a guard against a gaze to choose.
+
+![A battle on a grid at 390 pixels wide: the board fills the screen with the squares Flarg can move to, and the Battle sheet at its short height shows Round 1, Flarg with Eyes averted, and the move hint](../images/grid-phone.webp)
+
+The **Feed**, **Journal**, and **Referee** tabs open from **Open table panels** in the top bar.
+
+Touch has no hover, so the board takes two taps. Tap a square or a monster once to see the path and the tip, which appears in a card above the sheet. Tap the same square again to move or attack. Press and hold for every choice there, drag to pan, and pinch to zoom. In a narrow action bar the buttons show icons only, with their names as tooltips, and **More actions** holds the rest.
+
+### End of the battle
+
+When the battle ends, the last monsters' turns finish or you skip them, and then the summary appears over the board, as it does without a map (see [Aftermath and end of the game](#aftermath-and-end-of-the-game)). A summary of a battle on a grid has no range track and no **Replay last round**. When you close the summary, the dungeon map returns, the map tools come back, and the **Battle** tab turns back into **Party**.
+
+## Declare actions in a battle without a map
 
 B/X battles resolve simultaneously round by round. Each round, you choose an action for each of your characters. Your choice is saved the moment you pick it, and you can change it until the round resolves. The round resolves when everyone has declared (with automatic resolution on) or when the caller or the referee resolves it.
 

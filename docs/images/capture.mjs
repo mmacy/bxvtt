@@ -7,7 +7,7 @@
 //
 // The script starts its own bxvtt server on a temporary data directory, sets up a table that plays The Drowned
 // Bell with four named characters, drives a referee and three players in headless Chromium at 1440 by 900, and
-// writes one WebP file for each screen. When it finishes, it stops the server, deletes what the server stored in
+// writes one WebP file for each screen. A second table fights a battle on a grid. When it finishes, it stops the server, deletes what the server stored in
 // bxapi, and deletes the data directory.
 //
 // The browsers send only the commands that a screenshot shows, such as the town purchase. Every other game command,
@@ -22,6 +22,8 @@
 // - BXVTT_CAPTURE_PORT: the port of the temporary bxvtt server. Default: 8670
 // - CAPTURE_ONLY: a comma-separated list of file names (without the extension) to keep. The script still plays
 //   the whole game, but it writes only those files.
+// - CAPTURE_PARTS: which games to play, `game`, `grid`, or `game,grid`. Default: both. The `game` part makes the
+//   screens of a table that fights without a map, and the `grid` part makes the screens of a battle on a grid.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -41,6 +43,8 @@ const viewport = { width: 1440, height: 900 };
 
 // A fixed session seed makes the dice repeat when the same commands run in the same order.
 const SESSION_SEED = 1981;
+// The grid table's seed opens its fight with the goblins 30 feet away.
+const GRID_SEED = 3;
 const TABLE_NAME = 'Thursday at the Drowned Bell';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'bxvtt-capture-'));
@@ -200,6 +204,9 @@ function at(person, tableId) {
     },
     declare: (memberId, declaration) =>
       person.call('PUT', `/tables/${tableId}/game/declarations/${memberId}`, { declaration }),
+    /** Stores what a member declares for the next round of a battle on a grid. */
+    declareTactical: (memberId, declaration) =>
+      person.call('PUT', `/tables/${tableId}/game/tactical/declarations/${memberId}`, { declaration }),
   };
 }
 
@@ -316,10 +323,32 @@ async function expectMode(page, mode) {
   await page.getByRole('banner').getByText(mode, { exact: true }).first().waitFor({ timeout: 30_000 });
 }
 
-async function main() {
-  await startServer();
-  browser = await chromium.launch();
+/**
+ * Creates a character from an ability roll at a table, with its hit points and gold rolled before the purchases, as
+ * the wizard makes one, and adds it to the table's roster.
+ */
+async function createCharacter(tableId, person, spec) {
+  const starting = {
+    class_id: spec.classId,
+    ...(spec.spells === undefined ? {} : { starting_spell_ids: spec.spells }),
+  };
+  const roll = await person.call('POST', `/tables/${tableId}/ability-rolls`, { seed: spec.seed });
+  await person.call('POST', `/ability-rolls/${roll.id}/hit-points`, starting);
+  await person.call('POST', `/ability-rolls/${roll.id}/gold`, starting);
+  const character = await person.call('POST', '/characters', {
+    name: spec.name,
+    class_id: spec.classId,
+    alignment: 'lawful',
+    ability_roll_id: roll.id,
+    purchases: spec.buy.map((item_id) => ({ item_id })),
+    equip_item_ids: spec.equip,
+    ...(spec.spells === undefined ? {} : { starting_spell_ids: spec.spells }),
+  });
+  await person.call('POST', `/tables/${tableId}/roster`, { character_id: character.id });
+  return character;
+}
 
+async function playTheGame() {
   // The table and its people.
   const ruth = await newPerson('Ruth');
   const sam = await newPerson('Sam');
@@ -330,23 +359,7 @@ async function main() {
   for (const player of [sam, priya, theo])
     await player.call('POST', '/join', { invite_code: table.invite_code });
 
-  // Each character comes from an ability roll at the table, with its hit points and gold rolled before the
-  // purchases, as the wizard makes one.
-  const create = async (person, spec) => {
-    const roll = await person.call('POST', `/tables/${tableId}/ability-rolls`, { seed: spec.seed });
-    await person.call('POST', `/ability-rolls/${roll.id}/hit-points`, { class_id: spec.classId });
-    await person.call('POST', `/ability-rolls/${roll.id}/gold`, { class_id: spec.classId });
-    const character = await person.call('POST', '/characters', {
-      name: spec.name,
-      class_id: spec.classId,
-      alignment: 'lawful',
-      ability_roll_id: roll.id,
-      purchases: spec.buy.map((item_id) => ({ item_id })),
-      equip_item_ids: spec.equip,
-    });
-    await person.call('POST', `/tables/${tableId}/roster`, { character_id: character.id });
-    return character;
-  };
+  const create = (person, spec) => createCharacter(tableId, person, spec);
   // Every character starts with rations, and Flarg with a tinder box to light the torches, so the top bar's light
   // and food badges show real totals.
   await create(sam, {
@@ -433,7 +446,7 @@ async function main() {
   await sleep(1200);
   // The lobby is taller than the other screens now that the Table rules panel sits under the party, so this shot
   // uses a taller window to show the whole panel.
-  await ruthPage.setViewportSize({ width: viewport.width, height: 1240 });
+  await ruthPage.setViewportSize({ width: viewport.width, height: 1340 });
   await sleep(500);
   await snap(ruthPage, 'lobby');
   await ruthPage.setViewportSize(viewport);
@@ -677,6 +690,230 @@ async function main() {
   await closeAftermath(ruthPage);
   await sleep(1200);
   await snap(ruthPage, 'referee');
+}
+
+/**
+ * What the board says about the square under the cursor, such as "Goblin 1, 5 squares north of Flarg." The text sits
+ * in a live region for a screen reader.
+ */
+function cursorSays(page) {
+  return page.getByText(/^(Floor|Wall|Door|Goblin \d+|Flarg|Tinks|Clarence|Mazpar)[,']/);
+}
+
+/** Moves the board's cursor with an arrow key until its square matches `text`. */
+async function cursorUntil(page, key, text) {
+  await page.getByRole('application', { name: /^Battle board/ }).focus();
+  for (let step = 0; step < 16; step += 1) {
+    const before = await cursorSays(page).allInnerTexts();
+    if (before.some((line) => text.test(line))) return;
+    await page.keyboard.press(key);
+    for (let wait = 0; wait < 40; wait += 1) {
+      const after = await cursorSays(page).allInnerTexts();
+      if (after.join('|') !== before.join('|')) break;
+      await sleep(50);
+    }
+  }
+  throw new Error(`The cursor never reached a square that says ${text}.`);
+}
+
+/**
+ * Plays a second table that fights on a grid. Two goblins wait 30 feet up the priory's corridor, and a third waits
+ * farther off, in the dark, where the party can't see it. The script stops in round 1 of the battle, and each
+ * screenshot shows that moment from one person's seat.
+ */
+async function playTheGrid() {
+  const ruth = await newPerson('Ruth');
+  const sam = await newPerson('Sam');
+  const priya = await newPerson('Priya');
+  const theo = await newPerson('Theo');
+  const table = await ruth.call('POST', '/tables', { name: 'Friday at the Drowned Bell' });
+  const tableId = table.id;
+  for (const player of [sam, priya, theo])
+    await player.call('POST', '/join', { invite_code: table.invite_code });
+  // The referee chooses a grid before the characters roll, as the rules for play allow.
+  await ruth.call('PATCH', `/tables/${tableId}`, { settings: { ruleset: { combat_mode: 'tactical' } } });
+
+  const create = (person, spec) => createCharacter(tableId, person, spec);
+  await create(sam, {
+    name: 'Flarg',
+    classId: 'fighter',
+    seed: 109,
+    buy: ['chainmail', 'shield', 'sword', 'torch', 'tinder_box', 'rations_standard'],
+    equip: ['chainmail', 'shield', 'sword'],
+  });
+  await create(sam, {
+    name: 'Tinks',
+    classId: 'thief',
+    seed: 19,
+    buy: ['leather', 'sword', 'thieves_tools', 'torch', 'rations_standard'],
+    equip: ['leather', 'sword'],
+  });
+  await create(priya, {
+    name: 'Clarence',
+    classId: 'cleric',
+    seed: 63,
+    buy: ['chainmail', 'shield', 'mace', 'holy_symbol', 'rations_standard'],
+    equip: ['chainmail', 'shield', 'mace'],
+  });
+  await create(theo, {
+    name: 'Mazpar',
+    classId: 'magic_user',
+    seed: 19,
+    buy: ['dagger', 'torch', 'rations_standard'],
+    equip: ['dagger'],
+    spells: ['sleep'],
+  });
+
+  await ruth.call('POST', `/tables/${tableId}/game`, {
+    adventure_id: 'sample:the-drowned-bell',
+    seed: GRID_SEED,
+  });
+  const apis = {
+    ruth: at(ruth, tableId),
+    sam: at(sam, tableId),
+    priya: at(priya, tableId),
+    theo: at(theo, tableId),
+  };
+  const start = await apis.ruth.game();
+  const ids = Object.fromEntries(
+    ['Flarg', 'Tinks', 'Clarence', 'Mazpar'].map((name) => [name, memberId(start, name)]),
+  );
+
+  // The party rests a night in town, and Mazpar memorizes sleep, so his row at the declare step has a choice.
+  await apis.sam.send({ command_type: 'rest', kind: 'night' });
+  await apis.theo.send({
+    command_type: 'prepare_spells',
+    character_id: ids.Mazpar,
+    selections: [{ spell_id: 'sleep' }],
+  });
+
+  // The party sets out, lights a torch, and meets two goblins up the corridor. A wand of fire balls is in
+  // Mazpar's pack, so the area aim has something to aim.
+  await apis.sam.send({ command_type: 'enter_dungeon', dungeon_id: 'priory' });
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const result = await apis.sam.send(
+      { command_type: 'light_source', character_id: ids.Flarg, item_id: 'torch' },
+      { refusable: true },
+    );
+    if (result.game.view.effects.some((effect) => effect.kind === 'light')) break;
+  }
+  await apis.ruth.send({
+    command_type: 'grant_item',
+    character_id: ids.Mazpar,
+    item_id: 'wand_of_fire_balls',
+  });
+  // The party knows what the wand does, so using it starts an aim.
+  const wand = (await apis.ruth.game()).view.party
+    .find((member) => member.name === 'Mazpar')
+    .inventory.items.find((item) => item.instance_type === 'magic_item');
+  await apis.ruth.send({
+    command_type: 'identify_item',
+    character_id: ids.Mazpar,
+    item_id: wand.instance_id,
+  });
+  await apis.ruth.send({
+    command_type: 'place_party',
+    location: { kind: 'dungeon', dungeon_id: 'priory', level_number: 1, position: [8, 12], facing: 'north' },
+  });
+  let game = (
+    await apis.ruth.send({
+      command_type: 'spawn_monsters',
+      template_id: 'goblin',
+      count_fixed: 2,
+      distance_feet: 30,
+    })
+  ).game;
+  if (game.mode !== 'encounter') throw new Error(`The party met no one up the corridor (${game.mode}).`);
+  await apis.sam.send({ command_type: 'engage_battle' });
+  game = await apis.ruth.game();
+  if (game.mode !== 'tactical') throw new Error(`The battle opened in ${game.mode}, not on a grid.`);
+
+  const samPage = await newPage(sam);
+  const theoPage = await newPage(theo);
+  const ruthPage = await newPage(ruth);
+  for (const page of [samPage, theoPage, ruthPage]) await page.goto(`${base}/tables/${tableId}`);
+  for (const page of [samPage, theoPage, ruthPage]) {
+    await page.getByRole('heading', { name: /^Declare round 1/ }).waitFor();
+  }
+
+  // The declare step. Flarg guards against a gaze, Tinks hasn't chosen, and Mazpar's player hasn't decided.
+  await apis.sam.declareTactical(ids.Flarg, { gaze_defense: 'avert_eyes' });
+  await samPage.getByRole('button', { name: 'Guard against a gaze' }).first().click();
+  await samPage.getByRole('combobox', { name: 'Guard against a gaze, Flarg' }).waitFor();
+  await snap(samPage, 'grid-declare');
+
+  // Another goblin comes down the corridor from the dark, farther than the torch shines. It joins the field when
+  // the round starts, and the party can't see it.
+  await apis.ruth.send({
+    command_type: 'spawn_monsters',
+    template_id: 'goblin',
+    count_fixed: 1,
+    distance_feet: 60,
+  });
+
+  // Mazpar declares nothing, and Sam starts the round.
+  await apis.theo.declareTactical(ids.Mazpar, {});
+  await samPage.getByRole('button', { name: 'Start round 1' }).click();
+  await samPage.getByRole('heading', { name: 'Round 1', exact: true }).waitFor();
+  await samPage.getByRole('list', { name: "Phases of the party's turn" }).waitFor();
+  await sleep(1500);
+  await snap(samPage, 'grid-battle');
+
+  // The referee's lens shows the goblin that the party can't see.
+  await ruthPage.getByRole('heading', { name: /^Round 1/ }).waitFor();
+  await sleep(1200);
+  await snap(ruthPage, 'grid-lens');
+
+  // On a phone, the board fills the screen, and the sheet sits at its short height with the acting character.
+  const phone = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: base,
+          localStorage: [
+            { name: 'bxvtt.identity', value: JSON.stringify({ token: sam.token, user: sam.user }) },
+          ],
+        },
+      ],
+    },
+  });
+  const phonePage = await phone.newPage();
+  phonePage.setDefaultTimeout(15_000);
+  await phonePage.goto(`${base}/tables/${tableId}`);
+  await phonePage.getByRole('region', { name: 'Battle' }).waitFor();
+  await sleep(1200);
+  await snap(phonePage, 'grid-phone');
+
+  // Mazpar aims the wand. The cursor goes to a goblin, and the board shades what the fireball covers.
+  await theoPage
+    .getByRole('button', { name: /^Mazpar/ })
+    .first()
+    .click();
+  await theoPage.getByRole('button', { name: /^Use / }).click();
+  // Using the wand in the movement phase ends that phase for the whole party, so the table asks first.
+  await theoPage
+    .getByRole('alertdialog', { name: 'End the movement phase?' })
+    .getByRole('button', { name: 'Use' })
+    .click();
+  await theoPage.getByRole('heading', { name: /^Aim / }).waitFor();
+  await cursorUntil(theoPage, 'ArrowUp', /Catches Goblin 1 and Goblin 2\./);
+  await theoPage
+    .getByText(/^Catches Goblin 1 and Goblin 2\./)
+    .first()
+    .waitFor();
+  await sleep(800);
+  await snap(theoPage, 'grid-area');
+}
+
+async function main() {
+  await startServer();
+  browser = await chromium.launch();
+  const parts = (process.env.CAPTURE_PARTS ?? 'game,grid').split(',').map((part) => part.trim());
+  if (parts.includes('game')) await playTheGame();
+  if (parts.includes('grid')) await playTheGrid();
 }
 
 try {

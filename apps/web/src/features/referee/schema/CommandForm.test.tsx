@@ -1,9 +1,9 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import schemas from '../testing/commandSchemas.json';
-import { refereeApi, withCommands } from '../testing/helpers';
+import { commandResult, refereeApi, withCommands } from '../testing/helpers';
 import { SchemaForm } from './CommandForm';
 import type { JsonSchema } from './model';
 
@@ -73,5 +73,42 @@ describe('the spells on a granted scroll', () => {
     expect(await screen.findByText('Receiver')).toBeVisible();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByText('Spells on the scroll')).toBeNull();
+  });
+});
+
+describe('the battlefield form', () => {
+  it('labels the map fields in the game words and sends a valid body', async () => {
+    const entry = (schemas as unknown as Record<string, { json_schema: unknown }>).set_battlefield;
+    const snapshot = withCommands(fixtureSnapshot('exploring', 'referee'), 'set_battlefield');
+    const api = refereeApi();
+    api.sendCommand.mockResolvedValue(commandResult(snapshot));
+    const { user } = renderWithTable(
+      <SchemaForm commandType="set_battlefield" schema={entry?.json_schema as JsonSchema} />,
+      { snapshot, api },
+    );
+    // The map's own text, not a field name with a full stop.
+    expect(await screen.findByText('How many squares from west to east.')).toBeVisible();
+    await user.type(screen.getByRole('spinbutton', { name: /^Width/ }), '6');
+    await user.type(screen.getByRole('spinbutton', { name: /^Height/ }), '4');
+    const [partyX, partyY, monsterX, monsterY] = screen
+      .getAllByRole('spinbutton', { name: /^(Column|Row)/ })
+      .slice(2);
+    await user.type(partyX as HTMLElement, '1');
+    await user.type(partyY as HTMLElement, '1');
+    await user.type(monsterX as HTMLElement, '4');
+    await user.type(monsterY as HTMLElement, '2');
+    await user.click(screen.getByRole('button', { name: 'Set battlefield' }));
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        {
+          command_type: 'set_battlefield',
+          battlefield: { width: 6, height: 4, origin: [0, 0], blocked: [], walls: [], exits: [] },
+          party_anchor: [1, 1],
+          monster_anchor: [4, 2],
+        },
+        expect.any(Number),
+      ),
+    );
   });
 });

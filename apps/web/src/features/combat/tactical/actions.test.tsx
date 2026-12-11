@@ -208,6 +208,25 @@ describe('an area aimed on the board', () => {
     });
   });
 
+  it('says where to choose, first the start of the line and then a second square', async () => {
+    await start(Promise.resolve(area()));
+    expect(screen.getByRole('heading', { name: /^Aim / })).toBeInTheDocument();
+    expect(screen.getByText('Choose the square where the line starts.')).toBeInTheDocument();
+    act(() => usePickState.getState().setStart([16, 22]));
+    expect(screen.queryByText('Choose the square where the line starts.')).not.toBeInTheDocument();
+    expect(screen.getByText('Choose a second square to set which way it runs.')).toBeInTheDocument();
+  });
+
+  it('asks for one square for a cone', async () => {
+    const view = turnOf({
+      magic: [option({ spell_id: 'burning_hands', aim: { kind: 'direction', range_feet: 15 } })],
+    });
+    view.api.previewTacticalArea.mockResolvedValue(area());
+    await view.user.click(screen.getByRole('button', { name: /^Cast / }));
+    await confirmNext(view.user, /^End the .* phases?\?$/);
+    expect(screen.getByText('Choose the square the cone points toward.')).toBeInTheDocument();
+  });
+
   it('asks again when the state changes under the aim, and drops the old catch', async () => {
     const answers = [area({ affected: ['monster-0001'] }), area({ affected: [] })];
     const { api, store, snapshot } = await start(() => Promise.resolve(answers.shift() ?? area()));
@@ -337,9 +356,13 @@ describe('the other actions', () => {
     view.disrupted = [BRENNA];
     useTacticalUi.setState({ selected: BRENNA });
     renderWithTable(<BattleTab />, { snapshot });
+    // The Party list's row carries the status, and the card above it carries none.
     expect(
-      within(screen.getByRole('region', { name: "Brenna's turn" })).getByText('Spell disrupted'),
+      within(screen.getByRole('region', { name: 'Party' })).getByText('Spell disrupted'),
     ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: "Brenna's turn" })).queryByText('Spell disrupted'),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Cast / })).not.toBeInTheDocument();
   });
 });
@@ -365,5 +388,97 @@ describe('choices older than the game', () => {
     for (const name of ['Turn undead', 'Wake Wren', 'Hide in shadows'])
       expect(off(screen.getByRole('button', { name }))).toBe(true);
     expect(screen.queryByText(/highlighted square/)).not.toBeInTheDocument();
+  });
+});
+
+describe('the attack buttons', () => {
+  const sling = {
+    target_id: 'monster-0001',
+    kind: 'missile',
+    weapon_id: 'sling',
+    ammunition_id: 'stones',
+    range_band: 'short',
+    back_stab: null,
+  };
+
+  it('shows the weapon and the range band under one attack button, and in its name', () => {
+    turnOf({ attacks: [sling] });
+    const button = screen.getByRole('button', { name: /^Attack .+, Sling, short range$/ });
+    expect(within(button).getByText('Sling, short range')).toBeVisible();
+    expect(within(button).getByText(/^Attack /)).toBeInTheDocument();
+  });
+
+  it('keeps the verb Attack on a melee button and shows the weapon', () => {
+    turnOf({ attacks: [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'sword', back_stab: null }] });
+    const button = screen.getByRole('button', { name: /^Attack .+, Sword$/ });
+    expect(within(button).getByText('Sword')).toBeVisible();
+  });
+
+  it('names the ammunition in the menu of a weapon that fires several kinds, and lists a repeat once', async () => {
+    const bow = { ...sling, weapon_id: 'short_bow', range_band: 'long' };
+    const { user } = turnOf({
+      attacks: [
+        { ...bow, ammunition_id: 'arrows' },
+        { ...bow, ammunition_id: 'arrows' },
+        { ...bow, ammunition_id: 'quarrels' },
+      ],
+    });
+    await user.click(screen.getByRole('button', { name: /^Attack / }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(items).toHaveLength(2);
+    for (const item of items) expect(item.textContent).toMatch(/^Short bow, .+, long range$/);
+    expect(items[0]?.textContent).not.toBe(items[1]?.textContent);
+  });
+
+  it('sends the verb of the option to the phase question, Throw for a missile with no ammunition', async () => {
+    const { user } = turnOf({
+      attacks: [{ ...sling, weapon_id: 'dagger', ammunition_id: null }],
+    });
+    await user.click(screen.getByRole('button', { name: /^Attack / }));
+    const dialog = await screen.findByRole('alertdialog', { name: /^End the .* phases?\?$/ });
+    expect(within(dialog).getByRole('button', { name: 'Throw' })).toBeInTheDocument();
+  });
+});
+
+describe('the exit buttons', () => {
+  const west = (y: number, cost: number) => ({
+    exit: `0,${y}:west`,
+    square: [0, y],
+    cost,
+    movement_left: 1,
+  });
+
+  it('names the end of the side for two doorways on one side, and nothing for one', () => {
+    turnOf({ exits: [west(3, 4), west(9, 6)] });
+    expect(screen.getByRole('button', { name: 'Leave by the west exit (north)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Leave by the west exit (south)' })).toBeInTheDocument();
+  });
+
+  it('names the middle doorway of three', () => {
+    turnOf({ exits: [west(3, 4), west(6, 5), west(9, 6)] });
+    expect(screen.getByRole('button', { name: 'Leave by the west exit (middle)' })).toBeInTheDocument();
+  });
+
+  it('leaves the side bare for one doorway, and highlights its square while a button has focus or the pointer', async () => {
+    const { user } = turnOf({ exits: [west(3, 4)] });
+    const button = screen.getByRole('button', { name: 'Leave by the west exit' });
+    await user.hover(button);
+    expect(useTacticalUi.getState().previewSquare).toEqual([0, 3]);
+    await user.unhover(button);
+    expect(useTacticalUi.getState().previewSquare).toBeNull();
+    act(() => button.focus());
+    expect(useTacticalUi.getState().previewSquare).toEqual([0, 3]);
+    act(() => button.blur());
+    expect(useTacticalUi.getState().previewSquare).toBeNull();
+  });
+});
+
+describe('a refused command', () => {
+  it('closes its banner with a button named Close', async () => {
+    const { user } = turnOf({});
+    act(() => useTacticalUi.getState().setRefusal('Wren is not in the front rank.'));
+    expect(await screen.findByText('Wren is not in the front rank.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByText('Wren is not in the front rank.')).not.toBeInTheDocument();
   });
 });

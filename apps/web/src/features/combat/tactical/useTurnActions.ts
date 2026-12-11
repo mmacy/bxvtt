@@ -25,7 +25,7 @@ import {
   type MagicKind,
 } from './actions';
 import { pathTo } from './model';
-import { exitEdge, leftBehind, attackPhase } from './tactics';
+import { attackPhase, attackVerb, leftBehind } from './tactics';
 import * as confirm from './confirm';
 import { usePickState, type Pick } from './pick';
 import {
@@ -153,7 +153,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
     return {
       pending: actions.pending || commands.pending || !fresh,
       attack: (option) =>
-        guardPhase(attackPhase(option), option.kind === 'missile' ? 'Shoot' : 'Attack', () => {
+        guardPhase(attackPhase(option), attackVerb(option), () => {
           void commands.attack(memberId, {
             target_id: option.target_id,
             weapon_id: option.weapon_id,
@@ -162,7 +162,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
           });
         }),
       strikeBody: (option) =>
-        guardPhase(attackPhase(option), option.kind === 'missile' ? 'Shoot' : 'Attack', () => {
+        guardPhase(attackPhase(option), attackVerb(option), () => {
           void actions.act({
             character_id: memberId,
             action: 'attack',
@@ -209,9 +209,4 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
     startPick,
     guardPhase,
   ]);
-}
-
-/** The side of an exit option, as a word. */
-export function exitSide(option: TacticalExitOption): string {
-  return exitEdge(option.exit).side;
 }

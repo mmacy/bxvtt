@@ -57,6 +57,8 @@ export interface SelectProps {
   id?: string;
   /** Accessible name when the select is not inside a Field. */
   'aria-label'?: string;
+  /** The ID of visible text that describes the select, such as a hint under it, which a screen reader reads after its name. */
+  'aria-describedby'?: string;
   className?: string;
 }
 
@@ -80,6 +82,7 @@ export function Select({
   invalid,
   id,
   'aria-label': ariaLabel,
+  'aria-describedby': describedBy,
   className,
 }: SelectProps) {
   const field = useFieldContext();
@@ -136,7 +139,7 @@ export function Select({
           data-unavailable={help.unavailable || undefined}
           data-loading={loading || undefined}
           {...help.handlers<HTMLButtonElement>({})}
-          aria-describedby={joinIds(field?.describedBy, help.describedBy)}
+          aria-describedby={joinIds(field?.describedBy, describedBy, help.describedBy)}
           className={cx(
             styles.trigger,
             styles[size],

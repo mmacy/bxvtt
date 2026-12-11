@@ -2,6 +2,7 @@ import type { TacticalMagicOption } from '@bxvtt/shared/bxapi';
 import type { TacticalAreaResult } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
+import { aimHint, pickHeading } from './PickPanel';
 import {
   actionKey,
   areaAction,
@@ -10,11 +11,14 @@ import {
   pickCommit,
   spaceEffect,
   stillOffered,
+  targetEnterSentence,
   togglePick,
   type Pick,
 } from './pick';
 
 const option = { action: 'cast', spell_id: 'sleep' } as unknown as TacticalMagicOption;
+const ctx = emptyContext();
+ctx.monsters['monster-0001'] = { label: 'goblin', labelPlural: 'goblins', tableName: 'Goblin' };
 
 function pickOf(overrides: Partial<Pick>): Pick {
   return {
@@ -209,5 +213,55 @@ describe('the area sentence', () => {
       warning: false,
       refused: true,
     });
+  });
+});
+
+describe('the heading and the hints of a pick', () => {
+  it('asks for targets with no count when the spell takes as many as it takes, and names a count when there is one', () => {
+    expect(pickHeading(pickOf({ want: null }))).toBe('Choose targets for Sleep');
+    expect(pickHeading(pickOf({ want: 3 }))).toBe('Choose 3 targets for Sleep');
+    expect(pickHeading(pickOf({ kind: 'target', want: null }))).toBe('Choose a target for Sleep');
+    expect(pickHeading(pickOf({ kind: 'aim', aimKind: 'line' }))).toBe('Aim Sleep');
+  });
+
+  it('keeps Cast ready once one target is chosen when the count is not known', () => {
+    const answer = {
+      result: { affected: [], rejections: [], squares: [] },
+      failed: false,
+      asked: true,
+    } as never;
+    expect(pickCommit(pickOf({ want: null, picks: [] }), null, answer, new Set(), ctx).ready).toBe(false);
+    expect(
+      pickCommit(pickOf({ want: null, picks: ['monster-0001'] }), null, answer, new Set(), ctx).ready,
+    ).toBe(true);
+  });
+
+  it('says where to choose for a line, first its start and then a second square, and for a cone one square', () => {
+    expect(aimHint(pickOf({ kind: 'aim', aimKind: 'line', start: null }))).toBe(
+      'Choose the square where the line starts.',
+    );
+    expect(aimHint(pickOf({ kind: 'aim', aimKind: 'line', start: [3, 4] }))).toBe(
+      'Choose a second square to set which way it runs.',
+    );
+    expect(aimHint(pickOf({ kind: 'aim', aimKind: 'direction' }))).toBe(
+      'Choose the square the cone points toward.',
+    );
+    expect(aimHint(pickOf({ kind: 'aim', aimKind: 'point' }))).toBeNull();
+    expect(aimHint(pickOf({ kind: 'multi' }))).toBeNull();
+  });
+});
+
+describe('what Enter does in a pick of one target', () => {
+  it('casts a spell on the creature, and uses an item on it', () => {
+    const spell = pickOf({ kind: 'target', candidates: ['monster-0001'] });
+    expect(targetEnterSentence(spell, 'monster-0001', ctx)).toBe('Enter casts Sleep on a goblin.');
+    const wand = pickOf({
+      kind: 'target',
+      name: 'wand of sleep',
+      option: { action: 'use_item', item_id: 'wand-1' } as never,
+      candidates: ['monster-0001'],
+    });
+    expect(targetEnterSentence(wand, 'monster-0001', ctx)).toBe('Enter uses the wand of sleep on a goblin.');
+    expect(targetEnterSentence(spell, 'monster-0002', ctx)).toBeNull();
   });
 });
