@@ -578,6 +578,29 @@ test.describe('exploration', () => {
     await expect(partyActions(sam.page).getByRole('button', { name: /^Treasure/ })).toBeVisible();
   });
 
+  test('a nested menu at phone width keeps a gutter from both edges of the screen', async ({ crew }) => {
+    const setup = await dungeonTable(crew, { seed: 4 });
+    const { sam } = setup;
+    await placer(setup)(17, 12, 'east');
+    await sam.page.setViewportSize({ width: 390, height: 844 });
+    await partyActions(sam.page).getByRole('button', { name: 'More actions' }).click();
+    const treasure = sam.page.getByRole('menuitem', { name: /^Treasure/ });
+    await treasure.click();
+    const submenu = sam.page
+      .getByRole('menu')
+      .filter({ has: sam.page.getByRole('menuitem', { name: 'Take' }) });
+    // Radix places the submenu and the kit then moves it in from the edge, so the box settles a moment after it shows.
+    await expect
+      .poll(async () => {
+        const box = await submenu.boundingBox();
+        return box !== null && box.x >= 16 && box.x + box.width <= 390 - 16;
+      })
+      .toBe(true);
+    // The submenu now covers the item that opened it, and it stays open.
+    await expect(submenu).toBeVisible();
+    await expect(submenu.getByRole('menuitem', { name: 'Take' })).toBeVisible();
+  });
+
   test('a room trap the party springs shows as a badge beside the room’s name', async ({ crew }) => {
     const setup = await dungeonTable(crew, { seed: 1981 });
     const { sam, table } = setup;

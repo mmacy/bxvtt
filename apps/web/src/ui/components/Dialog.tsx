@@ -4,6 +4,7 @@ import { Icon } from '../icons/Icon';
 import { cx } from '../lib/cx';
 import { useReturnFocus } from '../lib/hooks';
 import { Button } from './Button';
+import { useCountAsOpenDialog } from './dialogPresence';
 import { Tooltip } from './Popover';
 import styles from './Dialog.module.css';
 
@@ -14,6 +15,12 @@ import styles from './Dialog.module.css';
  * selector matches nothing, Radix focuses the first focusable element, as it does by default.
  */
 export type InitialFocus = RefObject<HTMLElement | null> | 'content' | { selector: string };
+
+/** Tells the toast stack that a dialog is open, for as long as the dialog's content is mounted. */
+function OpenMark() {
+  useCountAsOpenDialog();
+  return null;
+}
 
 /** Focus handlers that record the opener and then move focus as `initialFocus` asks. */
 function useOpenFocus(
@@ -117,6 +124,7 @@ export function Dialog({
           onInteractOutside={keepOpen}
           {...(description ? {} : { 'aria-describedby': undefined })}
         >
+          <OpenMark />
           <header className={styles.header}>
             <div className={styles.headings}>
               <DialogPrimitive.Title className={styles.title}>{title}</DialogPrimitive.Title>
@@ -214,6 +222,7 @@ export function ConfirmDialog({
           onOpenAutoFocus={focus.onOpenAutoFocus}
           onCloseAutoFocus={focus.onCloseAutoFocus}
         >
+          <OpenMark />
           <header className={styles.header}>
             <div className={styles.headings}>
               <AlertDialog.Title className={styles.title}>{title}</AlertDialog.Title>
@@ -265,6 +274,11 @@ export interface DrawerProps {
   /** Which element takes focus on open. Defaults to the first focusable element. */
   initialFocus?: InitialFocus;
   /**
+   * Where focus goes when the drawer closes and the element that had focus as it opened has left the page, such as
+   * a button that stopped showing because the drawer's own work made it unnecessary. Read when the drawer closes.
+   */
+  returnFocus?: RefObject<HTMLElement | null>;
+  /**
    * The close button's accessible name and tooltip, such as "Close the adventure module" when "Close" alone would
    * be unclear beside other controls. Defaults to "Close".
    */
@@ -293,11 +307,12 @@ export function Drawer({
   flush = false,
   dimmed = true,
   initialFocus,
+  returnFocus,
   closeLabel = 'Close',
   onCloseAutoFocus,
   className,
 }: DrawerProps) {
-  const focus = useOpenFocus(!trigger, initialFocus);
+  const focus = useOpenFocus(!trigger, initialFocus, returnFocus);
   return (
     <DialogPrimitive.Root open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange}>
       {trigger && <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger>}

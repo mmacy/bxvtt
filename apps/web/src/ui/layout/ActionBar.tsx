@@ -1,7 +1,13 @@
 import { DropdownMenu as DropdownPrimitive, Toolbar } from 'radix-ui';
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, IconButton, type ButtonVariant } from '../components/Button';
-import { DropdownMenu, menuContentClass, renderDropdownEntries, type MenuEntry } from '../components/Menu';
+import {
+  DropdownMenu,
+  MENU_GUTTER,
+  menuContentClass,
+  renderDropdownEntries,
+  type MenuEntry,
+} from '../components/Menu';
 import { ariaKeyShortcuts } from '../components/Kbd';
 import { Tooltip } from '../components/Popover';
 import type { IconName } from '../icons/Icon';
@@ -359,7 +365,7 @@ export function ActionBarMenu({
           side={side}
           align={align}
           sideOffset={4}
-          collisionPadding={8}
+          collisionPadding={MENU_GUTTER}
         >
           {renderDropdownEntries(items)}
         </DropdownPrimitive.Content>

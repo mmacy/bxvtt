@@ -13,6 +13,7 @@ import type {
 import { wanderingCheckLine } from '@bxvtt/shared/text';
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -516,6 +517,10 @@ export interface RollDungeonDialogProps {
   onAdded: (listing: AdventureListing) => void;
 }
 
+/** What **Add unread** does, as its tooltip, or as a hint where the pointer can't hover. */
+const UNREAD_EXPLANATION =
+  'Adds the dungeon without showing you its rooms, so nobody at the table reads it before play.';
+
 type Busy = 'roll' | 'unread' | 'again' | 'add' | null;
 
 /**
@@ -690,6 +695,10 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
     </div>
   );
 
+  // A tooltip needs a pointer to hover or a keyboard to focus, so where the pointer can't hover, the sentence is a
+  // hint under the buttons instead.
+  const touch = useMediaQuery('(hover: none)');
+  const unreadHintId = useId();
   const formFooter = (
     <>
       <Button variant="ghost" onClick={() => changeOpen(false)}>
@@ -700,7 +709,8 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
         loading={busy === 'unread'}
         disabled={townMissing || working}
         disabledReason={working ? undefined : needTown}
-        tooltip="Adds the dungeon without showing you its rooms, so nobody at the table reads it before play."
+        tooltip={touch ? null : UNREAD_EXPLANATION}
+        aria-describedby={touch ? unreadHintId : undefined}
         onClick={() => void rollUnread()}
       >
         Add unread
@@ -714,6 +724,11 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
       >
         Roll and read
       </Button>
+      {touch && (
+        <p id={unreadHintId} className={styles.footerHint}>
+          {UNREAD_EXPLANATION}
+        </p>
+      )}
     </>
   );
 

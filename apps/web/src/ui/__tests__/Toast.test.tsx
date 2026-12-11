@@ -1,6 +1,7 @@
 import './cleanup';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConfirmDialog } from '../components/Dialog';
 import { Toaster } from '../components/Toast';
 import { TOAST_EXIT_MS, TOAST_LIMIT, toast } from '../components/toastStore';
 
@@ -14,6 +15,11 @@ function liveRegion(politeness: 'polite' | 'assertive'): HTMLElement {
 function items(): HTMLElement[] {
   const list = screen.queryByRole('list');
   return list ? within(list).queryAllByRole('listitem') : [];
+}
+
+/** The toasts in the DOM. An open dialog hides the rest of the page from role queries, so this reads the list itself. */
+function shown(): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>('section[aria-label="Notifications"] ol > li'));
 }
 
 describe('toast', () => {
@@ -41,6 +47,51 @@ describe('toast', () => {
     act(() => vi.advanceTimersByTime(1 + TOAST_EXIT_MS));
     expect(items()).toHaveLength(0);
     expect(screen.queryByText(/Game saved/)).not.toBeInTheDocument();
+  });
+
+  it('shows only the newest toast while a dialog is open, and the rest again when it closes', () => {
+    const { rerender } = render(
+      <>
+        <Toaster />
+        <ConfirmDialog
+          open={false}
+          title="Roll the dungeon"
+          description="Rolls a new dungeon."
+          confirmLabel="Roll"
+          onConfirm={() => {}}
+        />
+      </>,
+    );
+    act(() => {
+      toast.success('Dungeon rolled', { duration: 60_000 });
+      toast.info('The dungeon is unread', { duration: 60_000 });
+    });
+    expect(shown()).toHaveLength(2);
+
+    const withDialog = (open: boolean) => (
+      <>
+        <Toaster />
+        <ConfirmDialog
+          open={open}
+          title="Roll the dungeon"
+          description="Rolls a new dungeon."
+          confirmLabel="Roll"
+          onConfirm={() => {}}
+        />
+      </>
+    );
+    rerender(withDialog(true));
+    expect(shown()).toHaveLength(1);
+    expect(shown()[0]).toHaveTextContent('The dungeon is unread');
+
+    act(() => {
+      toast.warning('The party is lost', { duration: 60_000 });
+    });
+    expect(shown()).toHaveLength(1);
+    expect(shown()[0]).toHaveTextContent('The party is lost');
+
+    rerender(withDialog(false));
+    expect(shown()).toHaveLength(3);
   });
 
   it('keeps every child of the list a list item', () => {

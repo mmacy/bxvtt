@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   useMembers,
   usePartyMember,
@@ -61,11 +61,34 @@ function useController(memberId: string | null) {
 }
 
 /**
+ * A ref to the member's name button in the party panel, found when the sheet closes. Focus returns to the control
+ * that opened the sheet. Some of those controls, such as the "Overloaded" link, stop showing once the sheet's work
+ * is done, and then focus goes to the member's row instead.
+ */
+function useMemberRowRef(memberId: string | null): RefObject<HTMLElement | null> {
+  const last = useRef<string | null>(null);
+  useEffect(() => {
+    if (memberId !== null) last.current = memberId;
+  }, [memberId]);
+  return useMemo(
+    () => ({
+      get current(): HTMLElement | null {
+        return last.current === null
+          ? null
+          : document.querySelector<HTMLElement>(`[data-member-id="${CSS.escape(last.current)}"]`);
+      },
+    }),
+    [],
+  );
+}
+
+/**
  * One party member's sheet: abilities, saves, inventory, spells, and the member actions the user may take.
  * The shell renders it and opens it from `useTableUi().openCharacterSheet(memberId)`.
  */
 export function CharacterSheet({ memberId, onClose, tab }: CharacterSheetProps) {
   const member = usePartyMember(memberId);
+  const returnFocus = useMemberRowRef(memberId);
   return (
     <Drawer
       open={memberId !== null}
@@ -75,6 +98,7 @@ export function CharacterSheet({ memberId, onClose, tab }: CharacterSheetProps) 
       title={member?.name ?? 'Character sheet'}
       description={member ? 'Character sheet' : undefined}
       hideTitle={member !== null}
+      returnFocus={returnFocus}
       width="min(700px, 96vw)"
       flush
     >

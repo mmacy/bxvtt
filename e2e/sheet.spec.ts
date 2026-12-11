@@ -70,6 +70,87 @@ async function openSheet(page: Page, name = 'Mazpar') {
 }
 
 test.describe('the character sheet', () => {
+  for (const width of [1440, 390]) {
+    test(`focus returns to the marching order row that opened the sheet, at ${width} px`, async ({
+      crew,
+    }) => {
+      const ruth = await crew.person('Ruth');
+      const sam = await crew.person('Sam');
+      const { path } = await setupTable({
+        name: 'Focus',
+        referee: ruth,
+        players: [sam],
+        party: explorationParty(sam, ruth),
+        seed: 4,
+      });
+      await ruth.page.setViewportSize({ width, height: 844 });
+      await openTable(ruth.page, path);
+      // Below 1100 px the dock is a drawer that a button opens.
+      if (width < 1100) await ruth.page.getByRole('button', { name: 'Open table panels' }).click();
+      await ruth.page
+        .getByRole('tablist', { name: 'Table panels' })
+        .getByRole('tab', { name: 'Party' })
+        .click();
+      const row = ruth.page
+        .getByRole('list', { name: 'Marching order' })
+        .getByRole('button', { name: 'Clarence', exact: true });
+      await row.click();
+      const sheet = ruth.page.getByRole('dialog', { name: /Clarence/ });
+      await sheet.getByRole('tab', { name: 'Inventory' }).click();
+      const panel = sheet.getByRole('tabpanel', { name: 'Inventory' });
+      await panel.getByRole('button', { name: 'Give', exact: true }).click();
+      const give = ruth.page.getByRole('dialog', { name: /^Give from Clarence/ });
+      await give.getByRole('button', { name: 'Cancel' }).click();
+      await expect(give).toBeHidden();
+      const about = panel.getByRole('button', { name: /^About / }).first();
+      await about.click();
+      await expect(about).toHaveAttribute('aria-expanded', 'true');
+      await ruth.page.keyboard.press('Escape');
+      await expect(about).toHaveAttribute('aria-expanded', 'false');
+      await expect(ruth.page.getByRole('dialog', { name: 'Chainmail' })).toBeHidden();
+      await ruth.page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+      await expect(row).toBeFocused();
+    });
+  }
+
+  test('focus goes to the member’s row when the link that opened the sheet has gone', async ({ crew }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const { table, path } = await setupTable({
+      name: 'Gone link',
+      referee: ruth,
+      players: [sam],
+      party: explorationParty(sam, ruth),
+      seed: 4,
+    });
+    await openTable(ruth.page, path);
+    await ruth.page
+      .getByRole('tablist', { name: 'Table panels' })
+      .getByRole('tab', { name: 'Party' })
+      .click();
+    const marker = ruth.page.getByRole('button', { name: 'No spells memorized for Mazpar' });
+    await marker.click();
+    const sheet = ruth.page.getByRole('dialog', { name: /Mazpar/ });
+    await expect(sheet).toBeVisible();
+
+    // Preparing the spell removes the link from the party panel while the sheet stays open.
+    await send(sam.client, table.id, { command_type: 'rest', kind: 'night' });
+    await send(ruth.client, table.id, {
+      command_type: 'prepare_spells',
+      character_id: 'character-0004',
+      selections: [{ spell_id: 'sleep' }],
+    });
+    await expect(marker).toHaveCount(0);
+    await ruth.page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await expect(
+      ruth.page
+        .getByRole('list', { name: 'Marching order' })
+        .getByRole('button', { name: 'Mazpar', exact: true }),
+    ).toBeFocused();
+  });
+
   test('the cast dialog offers where the party stands only for a usage that accepts a cell', async ({
     crew,
   }) => {
