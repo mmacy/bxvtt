@@ -23,6 +23,7 @@ import {
   canStandOn,
   clampCursor,
   describeSquare,
+  exitPast,
   startCursor,
   stepCursor,
   tokenOn,
@@ -149,6 +150,10 @@ interface Placed extends BoardToken {
   pos: [number, number];
   flip: boolean;
   phase: number;
+  /** How many animations are running on the figure. While there are any, a new set of figures leaves its motion alone. */
+  busy: number;
+  /** Set while the figure fades out, and cleared when a figure of the same id is set again. */
+  leaving: boolean;
 }
 
 interface Tween {
@@ -192,8 +197,9 @@ type Drag =
 
 export class Board {
   readonly canvas: HTMLCanvasElement;
-  /** Animation speed: 1 is normal, 0 shows each result at once, and more than 1 is slower. */
-  speed = 1;
+  private currentSpeed = 1;
+  /** Set by `rush` and cleared by the next change of speed. While set, every animation and pause is instant. */
+  private rushing = false;
   /** While set, the camera keeps the squares it was last asked to frame in view, whatever size the canvas becomes. */
   follow = true;
   followed: Square[] | null = null;
@@ -222,6 +228,9 @@ export class Board {
   private pointers = new Map<number, Point>();
   private drag: Drag | null = null;
   private pointed: string | null = null;
+  /** Which of the pointer and the keyboard cursor moved last, which decides whose figure shows its name. */
+  private lastPointed: 'hover' | 'cursor' = 'hover';
+  private stopRatio: (() => void) | null = null;
   private cursorSquare: Square | null = null;
   private destroyed = false;
   private cam: Camera = { scale: 1, x: 0, y: 0 };
@@ -251,6 +260,24 @@ export class Board {
       observer.observe(canvas);
       this.cleanup.push(() => observer.disconnect());
     }
+
+    this.#watchRatio();
+    this.cleanup.push(() => this.stopRatio?.());
+  }
+
+  /** Redraw at the new density when the canvas moves to a screen with another pixel ratio, or the page is zoomed. */
+  #watchRatio(): void {
+    this.stopRatio?.();
+    this.stopRatio = null;
+    if (this.destroyed || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    const changed = (): void => {
+      this.#resize();
+      // The query names the ratio it was made for, so the next change needs a new one.
+      this.#watchRatio();
+    };
+    query.addEventListener('change', changed);
+    this.stopRatio = () => query.removeEventListener('change', changed);
   }
 
   /** The camera: `screen = world * scale + [x, y]`. */
@@ -263,8 +290,24 @@ export class Board {
     return this.placed;
   }
 
+  /** Animation speed: 1 is normal, 0 shows each result at once, and more than 1 is slower. */
+  get speed(): number {
+    return this.currentSpeed;
+  }
+
+  /** Setting the speed also ends the instant playback that `rush` started. */
+  set speed(speed: number) {
+    this.currentSpeed = speed;
+    this.rushing = false;
+  }
+
   setSpeed(speed: number): void {
     this.speed = speed;
+  }
+
+  /** Whether animations and pauses take no time. */
+  get instant(): boolean {
+    return this.rushing || this.currentSpeed === 0;
   }
 
   /** Replace the handlers, such as when the screen's callbacks change. */
@@ -315,6 +358,7 @@ export class Board {
       Boolean(field.derived),
     ]);
     if (signature === this.signature) return;
+    const first = !this.field;
     const sizeChanged = !this.field || this.field.width !== field.width || this.field.height !== field.height;
     this.field = fieldOf({ ...field, origin });
     this.plan = planScenery(this.field);
@@ -327,18 +371,30 @@ export class Board {
       this.fires.set(fire.row, row);
     });
     if (sizeChanged && !this.follow) this.framed = true;
-    // A cursor that is now off the battlefield comes back to it.
+    // The first battlefield shows whole until the screen frames something or the user moves the camera.
+    if (first && !this.followed) this.framed = true;
+    this.#resize();
+    // A cursor that is now off the battlefield comes back to it, and the screen hears of it.
     if (this.cursorSquare && !canStandOn(this.field, this.cursorSquare)) {
       this.cursorSquare = clampCursor(this.field, this.cursorSquare);
+      this.#cursorMoved();
     }
-    this.#resize();
   }
 
-  /** Replace the figures on the board. */
+  /**
+   * Replace the figures on the board with the settled state. A figure that is already there keeps the motion of an
+   * animation that is running on it, and a figure that fades out stays until it has gone.
+   */
   setTokens(tokens: readonly BoardToken[]): void {
+    const heard = this.#cursorFigure();
     const next = new Map<string, Placed>();
-    for (const token of tokens) next.set(token.id, this.#placed(token, this.placed.get(token.id)));
+    for (const token of tokens) {
+      const before = this.placed.get(token.id);
+      next.set(token.id, before ? this.#updated(before, token) : this.#placed(token, undefined));
+    }
+    for (const [id, token] of this.placed) if (token.leaving && !next.has(id)) next.set(id, token);
     this.placed = next;
+    this.#cursorFigureChanged(heard);
     this.redraw();
   }
 
@@ -346,9 +402,11 @@ export class Board {
   patchToken(id: string, changes: Partial<Omit<BoardToken, 'id'>>): void {
     const token = this.placed.get(id);
     if (!token) return;
+    const heard = this.#cursorFigure();
     Object.assign(token, changes);
     if (changes.facing) token.flip = this.#flip(token, token);
     if (changes.square) token.pos = [changes.square[0], changes.square[1]];
+    this.#cursorFigureChanged(heard);
     this.redraw();
   }
 
@@ -357,7 +415,9 @@ export class Board {
   }
 
   addToken(token: BoardToken): void {
+    const heard = this.#cursorFigure();
     this.placed.set(token.id, this.#placed(token, undefined));
+    this.#cursorFigureChanged(heard);
     this.redraw();
   }
 
@@ -367,8 +427,8 @@ export class Board {
   }
 
   /** Leave a body on a square, until the next `setBodies`. */
-  addBody(square: Square): void {
-    this.bodies = [...this.bodies, { square }];
+  addBody(square: Square, name?: string): void {
+    this.bodies = [...this.bodies, { square, name }];
     this.redraw();
   }
 
@@ -379,6 +439,10 @@ export class Board {
 
   /** Set what the floor shows: the squares a move reaches, a route, an area, the square pointed at, and an aim. */
   setHighlights(highlights: BoardHighlights): void {
+    const hover = highlights.hover;
+    if (hover && (!this.highlights.hover || keyOfSquare(hover) !== keyOfSquare(this.highlights.hover))) {
+      this.lastPointed = 'hover';
+    }
     this.highlights = highlights;
     this.redraw();
   }
@@ -393,7 +457,51 @@ export class Board {
       pos: [token.square[0], token.square[1]],
       flip: this.#flip(token, before),
       phase: phaseOf(token.id),
+      busy: 0,
+      leaving: false,
     };
+  }
+
+  /** Give a figure that is on the board the display fields of a new one, and leave the motion of its animations. */
+  #updated(placed: Placed, token: BoardToken): Placed {
+    placed.side = token.side;
+    placed.name = token.name;
+    placed.badge = token.badge;
+    placed.sprite = token.sprite;
+    placed.facing = token.facing;
+    placed.size = token.size ?? 1;
+    placed.hp = token.hp;
+    placed.able = token.able;
+    placed.turnOver = token.turnOver;
+    placed.acting = token.acting;
+    placed.selected = token.selected;
+    placed.target = token.target;
+    placed.unseen = token.unseen;
+    if (placed.leaving) {
+      // A figure of the same id has come back, so the one that was fading stays.
+      placed.leaving = false;
+      placed.alpha = 1;
+      placed.offset = [0, 0];
+    }
+    if (placed.busy === 0) {
+      placed.square = token.square;
+      placed.pos = [token.square[0], token.square[1]];
+      placed.offset = [0, 0];
+      placed.hurt = 0;
+      placed.alpha = 1;
+      placed.flip = this.#flip(token, placed);
+    }
+    return placed;
+  }
+
+  /** Run an animation that moves a figure, and keep a new set of figures from undoing it. */
+  async #hold(token: Placed, work: () => Promise<void>): Promise<void> {
+    token.busy += 1;
+    try {
+      await work();
+    } finally {
+      token.busy -= 1;
+    }
   }
 
   #flip(token: BoardToken, before: Placed | undefined): boolean {
@@ -405,13 +513,13 @@ export class Board {
   // Animation
 
   #tween(duration: number, step: (t: number) => void): Promise<void> {
-    if (this.destroyed || this.speed === 0 || duration <= 0) {
+    if (this.destroyed || this.instant || duration <= 0) {
       step(1);
       this.redraw();
       return Promise.resolve();
     }
     return new Promise((done) => {
-      this.tweens.add({ start: performance.now(), duration: duration * this.speed, step, done });
+      this.tweens.add({ start: performance.now(), duration: duration * this.currentSpeed, step, done });
       this.redraw();
     });
   }
@@ -420,6 +528,10 @@ export class Board {
   async walk(id: string, path: readonly Square[]): Promise<void> {
     const token = this.placed.get(id);
     if (!token || path.length === 0) return;
+    await this.#hold(token, () => this.#walk(token, path));
+  }
+
+  async #walk(token: Placed, path: readonly Square[]): Promise<void> {
     const perStep = Math.min(120, 760 / path.length);
     let from: Point = token.pos;
     for (const square of path) {
@@ -432,9 +544,11 @@ export class Board {
       });
       from = square;
     }
+    const heard = this.#cursorFigure();
     token.square = [from[0], from[1]];
     token.pos = [from[0], from[1]];
     token.offset = [0, 0];
+    this.#cursorFigureChanged(heard);
   }
 
   /** Show an attack: a lunge and a cut in melee, or a missile that flies to the defender. */
@@ -442,6 +556,10 @@ export class Board {
     const attacker = this.placed.get(attackerId);
     const defender = this.placed.get(defenderId);
     if (!attacker || !defender || !this.field) return;
+    await this.#hold(attacker, () => this.#strike(attacker, defender, missile));
+  }
+
+  async #strike(attacker: Placed, defender: Placed, missile: boolean): Promise<void> {
     const dx = defender.pos[0] - attacker.pos[0];
     const dy = defender.pos[1] - attacker.pos[1];
     if (dx !== 0) attacker.flip = dx < 0;
@@ -475,6 +593,10 @@ export class Board {
   async flinch(id: string): Promise<void> {
     const token = this.placed.get(id);
     if (!token || !this.field) return;
+    await this.#hold(token, () => this.#flinch(token));
+  }
+
+  async #flinch(token: Placed): Promise<void> {
     const [x, y] = this.#feet(token.pos);
     for (let index = 0; index < 7; index++) {
       const angle = (index / 7) * Math.PI * 2 + token.phase;
@@ -500,19 +622,26 @@ export class Board {
   async remove(id: string): Promise<void> {
     const token = this.placed.get(id);
     if (!token) return;
+    token.leaving = true;
     await this.#tween(300, (t) => {
+      // A figure of the same id may have been set again, and then it stays as it is.
+      if (!token.leaving) return;
       token.alpha = 1 - t;
       token.offset = [0, t * 3];
     });
-    // A new set of figures may have come while the figure faded, and the one that fades is gone from it.
-    if (this.placed.get(id) === token) this.placed.delete(id);
+    // The figure goes unless a figure of the same id came back while it faded.
+    if (token.leaving && this.placed.get(id) === token) {
+      const heard = this.#cursorFigure();
+      this.placed.delete(id);
+      this.#cursorFigureChanged(heard);
+    }
     this.redraw();
   }
 
   /** Send a ring of light out from a figure, as when it casts a spell. */
   flare(id: string, colour: string): void {
     const token = this.placed.get(id);
-    if (!token || this.speed === 0 || !this.field) return;
+    if (!token || this.instant || !this.field) return;
     const [x, y] = this.#feet(token.pos);
     this.#spark({ kind: 'ring', x, y: y - 1, duration: 520, colour });
   }
@@ -534,43 +663,58 @@ export class Board {
       text,
       colour,
       start: now,
-      duration: 1100 * Math.max(0.8, this.speed),
+      duration: 1100 * Math.max(0.8, this.currentSpeed),
     });
     this.redraw();
   }
 
   /** Wait, at the animation speed. */
   pause(ms: number): Promise<void> {
-    if (this.destroyed || this.speed === 0) return Promise.resolve();
+    if (this.destroyed || this.instant) return Promise.resolve();
     return new Promise((done) => {
       const sleeper: Sleeper = {
         done,
         timer: setTimeout(() => {
           this.sleepers.delete(sleeper);
           done();
-        }, ms * this.speed),
+        }, ms * this.currentSpeed),
       };
       this.sleepers.add(sleeper);
     });
   }
 
-  /** Finish every movement and pause that's under way at once. */
+  /**
+   * Skip the playback: finish every movement and pause that's under way, and make each one that follows take no
+   * time, until `endRush` or the next `setSpeed`.
+   */
   rush(): void {
+    this.rushing = true;
     for (const sleeper of this.sleepers) {
       clearTimeout(sleeper.timer);
       sleeper.done();
     }
     this.sleepers.clear();
-    for (const tween of this.tweens) tween.duration = 0.001;
+    const running = [...this.tweens];
+    this.tweens.clear();
+    for (const tween of running) {
+      tween.step(1);
+      tween.done();
+    }
+    this.sparks = [];
     this.redraw();
   }
 
+  /** Go back to the animation speed after a `rush`. */
+  endRush(): void {
+    this.rushing = false;
+  }
+
   #spark(spark: SparkShape & { duration: number }): void {
-    if (this.speed === 0) return;
+    if (this.instant) return;
     this.sparks.push({
       ...spark,
       start: performance.now(),
-      duration: spark.duration * Math.max(0.6, this.speed),
+      duration: spark.duration * Math.max(0.6, this.currentSpeed),
     });
   }
 
@@ -709,10 +853,27 @@ export class Board {
   #cursorMoved(): void {
     const square = this.cursorSquare;
     if (!square || !this.field) return;
+    this.lastPointed = 'cursor';
     this.#keepInView(square);
+    this.#announceCursor(square);
+  }
+
+  #announceCursor(square: Square): void {
     this.canvas.dataset['boardCursor'] = 'on';
     this.handlers.onCursor?.(this.#cursorInfo(square));
     this.redraw();
+  }
+
+  /** The figure on the cursor's square, which is what the screen reader hears first. */
+  #cursorFigure(): string | null {
+    const square = this.cursorSquare;
+    return square ? (tokenOn(this.placed.values(), square)?.id ?? null) : null;
+  }
+
+  /** Announce the cursor's square again when a figure came onto it or left it. */
+  #cursorFigureChanged(before: string | null): void {
+    const square = this.cursorSquare;
+    if (square && this.#cursorFigure() !== before) this.#announceCursor(square);
   }
 
   #cursorInfo(square: Square): BoardCursor {
@@ -720,6 +881,7 @@ export class Board {
     return {
       square: this.#inField(square) ? square : null,
       cell: square,
+      exitEdge: this.#exitEdge(square),
       tokenId: token?.id ?? null,
       point: token ? this.pointOf(token.id) : this.pointOf(square),
       text: this.plan
@@ -815,7 +977,7 @@ export class Board {
     on('pointerleave', (event) => {
       // A finger leaves the board each time it lifts, and what it tapped stays the thing pointed at.
       if (event.pointerType !== 'touch') {
-        this.handlers.onHover?.({ square: null, cell: null, tokenId: null, point: null });
+        this.handlers.onHover?.({ square: null, cell: null, exitEdge: null, tokenId: null, point: null });
       }
     });
     on(
@@ -906,8 +1068,14 @@ export class Board {
    * told from a click on nothing.
    */
   hit(point: Point): BoardHit {
-    if (!this.field) return { square: null, cell: null, tokenId: null, point };
-    return hitTest(point, this.cam, this.field, this.placed.values());
+    if (!this.field) return { square: null, cell: null, exitEdge: null, tokenId: null, point };
+    const hit = hitTest(point, this.cam, this.field, this.placed.values());
+    return { ...hit, exitEdge: this.#exitEdge(hit.cell) };
+  }
+
+  /** The exit that a square lies just past, by its edge key. */
+  #exitEdge(cell: Square | null): string | null {
+    return cell && this.plan ? exitPast(this.plan, cell) : null;
   }
 
   // Drawing
@@ -965,7 +1133,13 @@ export class Board {
       this.scene.width = sceneW;
       this.scene.height = sceneH;
     }
-    const pointed = this.highlights.hover ?? this.cursorSquare;
+    const hover = this.highlights.hover ?? null;
+    const pointed =
+      hover && this.cursorSquare
+        ? this.lastPointed === 'hover'
+          ? hover
+          : this.cursorSquare
+        : (hover ?? this.cursorSquare);
     this.pointed = pointed ? keyOfSquare(pointed) : null;
     const scene = this.sceneContext;
     scene.setTransform(1, 0, 0, 1, 0, 0);

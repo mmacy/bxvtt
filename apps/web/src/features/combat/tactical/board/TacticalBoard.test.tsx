@@ -44,12 +44,13 @@ function press(key: string, init: KeyboardEventInit = {}): void {
 }
 
 describe('the board in a page', () => {
-  it('names the canvas for assistive technology and describes the keys', () => {
+  it('names the canvas for assistive technology', () => {
     render(<TacticalBoard field={field} tokens={[wren]} />);
-    const canvas = screen.getByRole('application', { name: 'Battlefield' });
+    const canvas = screen.getByRole('application', {
+      name: /^Battle board\. The arrow keys move the cursor\./,
+    });
     expect(canvas).toHaveAttribute('tabindex', '0');
-    const help = document.getElementById(canvas.getAttribute('aria-describedby') ?? '');
-    expect(help).toHaveTextContent('Arrow keys move the cursor');
+    expect(canvas).toHaveAttribute('aria-roledescription', 'battle board');
   });
 
   it('takes the name the screen gives it', () => {
@@ -98,7 +99,7 @@ describe('what the board announces', () => {
     act(() => {
       vi.advanceTimersByTime(300);
     });
-    expect(live).toHaveTextContent('Open floor. 2 squares east and 1 square south of Wren.');
+    expect(live).toHaveTextContent('Floor, 1 square south and 2 east of Wren.');
   });
 
   it('adds what the screen says of the square', () => {
@@ -111,7 +112,7 @@ describe('what the board announces', () => {
       vi.advanceTimersByTime(300);
     });
     expect(screen.getByTestId('board-announcement')).toHaveTextContent(
-      'Wren, a member of the party, selected. Where Wren stands. You can choose her.',
+      "Floor, Wren's square. You can choose her.",
     );
   });
 

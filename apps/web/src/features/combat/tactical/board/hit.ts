@@ -60,5 +60,5 @@ export function hitTest(point: Point, camera: Camera, field: FieldBox, tokens: I
   const x = Math.floor(wx / TILE_W);
   const y = Math.floor(wy / TILE_H);
   const inside = x >= 0 && y >= 0 && x < field.width && y < field.height;
-  return { square: inside ? [x + ox, y + oy] : null, cell: [x + ox, y + oy], tokenId, point };
+  return { square: inside ? [x + ox, y + oy] : null, cell: [x + ox, y + oy], exitEdge: null, tokenId, point };
 }

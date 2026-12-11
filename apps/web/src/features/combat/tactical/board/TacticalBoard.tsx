@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
 import { Board } from './board';
 import styles from './TacticalBoard.module.css';
 import type {
@@ -16,10 +16,20 @@ const NO_BODIES: readonly BoardBody[] = [];
 const NO_EFFECTS: readonly BoardEffect[] = [];
 const NO_HIGHLIGHTS: BoardHighlights = {};
 
+const DEFAULT_LABEL =
+  'Battle board. The arrow keys move the cursor. Enter moves or attacks at the cursor. Shift+F10 shows every choice there. Shift with an arrow key pans.';
+
 /** How long a burst of cursor moves settles before a screen reader reads the last one. */
 const ANNOUNCE_DELAY_MS = 250;
 
+/**
+ * The props are the settled state: where everything stands once the events so far have played. The methods of the
+ * board that `ref` gives (`addToken`, `patchToken`, `remove`, `addBody`, and `walk`) are for playback, which shows an
+ * event on the way to that state. The screen keeps the figures from before the event in `tokens` until playback
+ * has finished, then passes the settled ones, so a prop change never races an animation.
+ */
 export interface TacticalBoardProps {
+  /** The battlefield. The camera shows all of the first one until the screen frames something or the user moves it. */
   field: BoardField;
   tokens: readonly BoardToken[];
   bodies?: readonly BoardBody[];
@@ -27,12 +37,12 @@ export interface TacticalBoardProps {
   highlights?: BoardHighlights;
   /** Animation speed: 1 is normal, 0 shows each result at once, and more than 1 is slower. Defaults to 1. */
   speed?: number;
-  /** The canvas's accessible name. Defaults to "Battlefield". */
+  /** The canvas's accessible name. Defaults to the instructions for the keys of the battle screen. */
   ariaLabel?: string;
   /**
-   * What to add to the sentence that a screen reader hears when the keyboard cursor lands on a square, such as that
-   * the selected member can move there. The board's own sentence says what is on the square. Return nothing to add
-   * nothing.
+   * What to add to the sentence that a screen reader hears when the keyboard cursor lands on a square, such as what
+   * Enter does there. The board's own sentence says what is on the square and where it is from the selected member.
+   * Return nothing to add nothing.
    */
   describeCursor?: (cursor: BoardCursor) => string | undefined;
   /** Gives the board to a ref, or null while it isn't mounted. Its methods animate and move the camera. */
@@ -68,7 +78,6 @@ export function TacticalBoard(props: TacticalBoardProps) {
   const bodies = props.bodies ?? NO_BODIES;
   const effects = props.effects ?? NO_EFFECTS;
   const highlights = props.highlights ?? NO_HIGHLIGHTS;
-  const helpId = useId();
   const [board, setBoard] = useState<Board | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const latest = useRef(props);
@@ -133,14 +142,9 @@ export function TacticalBoard(props: TacticalBoardProps) {
         className={styles.canvas}
         tabIndex={0}
         role="application"
-        aria-roledescription="battlefield"
-        aria-label={props.ariaLabel ?? 'Battlefield'}
-        aria-describedby={helpId}
+        aria-roledescription="battle board"
+        aria-label={props.ariaLabel ?? DEFAULT_LABEL}
       />
-      <div id={helpId} className={styles.hidden}>
-        Arrow keys move the cursor one square. Enter chooses the square, and Escape takes the cursor away.
-        Shift and the arrow keys move the view. Plus and minus zoom, and zero shows the whole battlefield.
-      </div>
       <div aria-live="polite" className={styles.hidden} data-testid="board-announcement">
         {announcement}
       </div>

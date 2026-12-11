@@ -3,6 +3,7 @@ import {
   canStandOn,
   clampCursor,
   describeSquare,
+  exitPast,
   exitCells,
   startCursor,
   stepCursor,
@@ -105,48 +106,60 @@ describe('the sentence for a square', () => {
     ...extra,
   });
 
-  it('names the figure, its side, and what the board shows of it', () => {
-    const text = describeSquare(
-      scene([
-        token('wren', [2, 2], { name: 'Wren', selected: true, facing: 'east', hp: { current: 3, max: 6 } }),
-      ]),
-      [2, 2],
-    );
-    expect(text).toBe(
-      'Wren, a member of the party, facing east, selected, 3 of 6 hit points. Where Wren stands.',
-    );
+  it('names what is there and where it is from the selected member, without the square numbers', () => {
+    expect(describeSquare(scene(), [2, 2])).toBe("Floor, Wren's square.");
+    expect(describeSquare(scene(), [5, 2])).toBe('Floor, 3 squares east of Wren.');
+    expect(describeSquare(scene(), [1, 0])).toBe('Floor, 2 squares north and 1 west of Wren.');
+    expect(describeSquare(scene(), [3, 3])).toBe('Floor, 1 square south and 1 east of Wren.');
   });
 
-  it('says where a square is from the selected member', () => {
-    expect(describeSquare(scene(), [5, 2])).toBe('Open floor. 3 squares east of Wren.');
-    expect(describeSquare(scene(), [1, 0])).toBe('Open floor. 1 square west and 2 squares north of Wren.');
+  it('names a creature in place of the floor it stands on, and any other figure by its name', () => {
+    const goblin = token('monster-0001', [4, 2], { side: 'monsters', name: 'Goblin 2' });
+    const nameless = token('monster-0002', [4, 3], { side: 'monsters', badge: '3' });
+    const both = [token('wren', [2, 2], { name: 'Wren', selected: true }), goblin, nameless];
+    expect(describeSquare(scene(both), [4, 2])).toBe('Goblin 2, 2 squares east of Wren.');
+    expect(describeSquare(scene(both), [4, 3])).toBe('Monster 3, 1 square south and 2 east of Wren.');
   });
 
-  it('falls back to the square number when no member is selected', () => {
-    expect(describeSquare(scene([]), [6, 4])).toBe('Open floor. Square 6, 4.');
-  });
-
-  it('tells a monster the party cannot see', () => {
+  it('says only what is there when no member is selected', () => {
+    expect(describeSquare(scene([]), [6, 4])).toBe('Floor.');
     const goblin = token('monster-0001', [6, 4], { side: 'monsters', name: 'Goblin 1', unseen: true });
-    expect(describeSquare(scene([goblin]), [6, 4])).toContain("Goblin 1, a monster, the party can't see it.");
+    expect(describeSquare(scene([goblin]), [6, 4])).toBe('Goblin 1.');
   });
 
-  it('names the terrain, the walls and exits on the sides, a body, and an effect', () => {
-    expect(describeSquare(scene([]), [5, 1])).toContain('Solid stone.');
+  it('names the terrain, a body, and an effect in the words of the battle screen', () => {
+    expect(describeSquare(scene([]), [5, 1])).toBe('Solid rock.');
     // A blocked square with floor on all four sides is a round column.
     expect(
       describeSquare(scene([], { plan: planScenery(fieldOf(hall({ blocked: [[4, 4]] }))) }), [4, 4]),
-    ).toContain('A column.');
-    expect(describeSquare(scene([]), [2, 4])).toContain('A wall on the north side.');
-    expect(describeSquare(scene([]), [3, 3])).toContain('A wall on the east side.');
-    expect(describeSquare(scene([]), [0, 2])).toContain('An exit on the west side.');
-    expect(describeSquare(scene([]), [-1, 2])).toContain('Past an exit.');
-    expect(describeSquare(scene([], { bodies: [{ square: [1, 1] }] }), [1, 1])).toContain(
-      'A body lies here.',
+    ).toBe('Pillar.');
+    expect(describeSquare(scene([], { bodies: [{ square: [1, 1], name: 'Grix' }] }), [1, 1])).toBe(
+      'Body of Grix.',
     );
-    expect(describeSquare(scene([], { effects: [{ kind: 'web', squares: [[6, 5]] }] }), [6, 5])).toContain(
-      'A web.',
+    expect(describeSquare(scene([], { bodies: [{ square: [1, 1] }] }), [1, 1])).toBe('Body.');
+    expect(describeSquare(scene([], { effects: [{ kind: 'web', squares: [[6, 5]] }] }), [6, 5])).toBe(
+      'Floor, Web.',
     );
+  });
+
+  it('names an exit and the square past it, and joins what shares a square with commas', () => {
+    expect(describeSquare(scene([]), [0, 2])).toBe('Exit.');
+    expect(describeSquare(scene([]), [-1, 2])).toBe('Exit.');
+    const wren = token('wren', [0, 2], { name: 'Wren' });
+    expect(describeSquare(scene([wren]), [0, 2])).toBe('Exit, Wren.');
+  });
+
+  it('never says the numbers of a square', () => {
+    for (const square of [
+      [2, 2],
+      [5, 1],
+      [0, 2],
+      [-1, 2],
+      [7, 5],
+    ] as const) {
+      expect(describeSquare(scene(), square)).not.toMatch(/\d,\s*\d|Square \d/);
+      expect(describeSquare(scene([]), square)).not.toMatch(/\d/);
+    }
   });
 
   it('names a door and whether it stands open', () => {
@@ -158,9 +171,33 @@ describe('the sentence for a square', () => {
     });
     const doorPlan = planScenery(fieldOf(withDoors));
     const doorScene = { plan: doorPlan, tokens: [], bodies: [], effects: [] };
-    expect(describeSquare(doorScene, [4, 2])).toContain('A closed door on the west side.');
-    expect(describeSquare(doorScene, [3, 2])).toContain('A closed door on the east side.');
-    expect(describeSquare(doorScene, [2, 2])).toContain('An open door on the north side.');
+    expect(describeSquare(doorScene, [4, 2])).toBe('Door, closed.');
+    expect(describeSquare(doorScene, [3, 2])).toBe('Door, closed.');
+    expect(describeSquare(doorScene, [2, 2])).toBe('Door, open.');
+  });
+
+  it('finds the exit a square lies past by its edge, inside or outside the battlefield', () => {
+    expect(exitPast(plan, [-1, 2])).toBe('0,2:west');
+    expect(exitPast(plan, [0, 2])).toBeNull();
+    expect(exitPast(plan, [3, 3])).toBeNull();
+    // A field cut to the bounding box of what was seen holds the square past an exit.
+    const cut = planScenery(
+      fieldOf({
+        width: 3,
+        height: 1,
+        origin: [0, 0],
+        blocked: [],
+        walls: [],
+        exits: ['1,0:west'],
+        seen: [
+          [1, 0],
+          [2, 0],
+        ],
+        derived: true,
+      }),
+    );
+    expect(exitPast(cut, [0, 0])).toBe('1,0:west');
+    expect(exitPast(cut, [1, 0])).toBeNull();
   });
 
   it('prefers the figure the party sees where two stand on one square', () => {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Board } from './board';
-import { hall, installCanvas, sizedCanvas, token } from './testSupport';
+import { fakeContext, hall, installCanvas, sizedCanvas, token } from './testSupport';
 import type { BoardClick, BoardCursor } from './types';
 
 const observers: { disconnect: ReturnType<typeof vi.fn> }[] = [];
@@ -129,7 +129,7 @@ describe('the keyboard cursor', () => {
     canvas.focus();
     expect(cursors.at(-1)?.cell).toEqual([2, 2]);
     expect(cursors.at(-1)?.tokenId).toBe('wren');
-    expect(cursors.at(-1)?.text).toContain('Wren, a member of the party');
+    expect(cursors.at(-1)?.text).toBe("Floor, Wren's square.");
     expect(canvas.dataset['boardCursor']).toBe('on');
     canvas.blur();
     expect(cursors.at(-1)).toBeNull();
@@ -359,5 +359,256 @@ describe('animations', () => {
     const { board } = setup();
     board.setSpeed(0);
     await expect(board.pause(10_000)).resolves.toBeUndefined();
+  });
+});
+
+describe('a new set of figures during an animation', () => {
+  it('leaves a walk to finish on the end of its path', async () => {
+    const { board } = setup();
+    const figure = board.tokens.get('wren');
+    const walking = board.walk('wren', [
+      [3, 2],
+      [4, 2],
+      [5, 2],
+    ]);
+    await vi.advanceTimersByTimeAsync(60);
+    board.setTokens([token('wren', [2, 2], { name: 'Wren', selected: true })]);
+    expect(board.tokens.get('wren')).toBe(figure);
+    await vi.advanceTimersByTimeAsync(2000);
+    await walking;
+    expect(board.tokens.get('wren')?.square).toEqual([5, 2]);
+    expect(board.tokens.get('wren')).toBe(figure);
+  });
+
+  it('gives a figure that is not moving the square and the fields it is given', () => {
+    const { board } = setup();
+    board.setTokens([token('wren', [4, 4], { name: 'Wren the bold', side: 'monsters' })]);
+    expect(board.tokens.get('wren')).toMatchObject({ square: [4, 4], pos: [4, 4], name: 'Wren the bold' });
+  });
+
+  it('keeps a figure that is fading until it has gone, and drops it then', async () => {
+    const { board } = setup();
+    const fading = board.remove('wren');
+    board.setTokens([]);
+    expect(board.hasToken('wren')).toBe(true);
+    await vi.advanceTimersByTimeAsync(600);
+    await fading;
+    expect(board.hasToken('wren')).toBe(false);
+  });
+
+  it('keeps a missile in flight when the highlights change', async () => {
+    const rotate = vi.fn();
+    const scene = fakeContext();
+    scene['rotate'] = rotate;
+    class Recording {
+      constructor(
+        public width: number,
+        public height: number,
+      ) {}
+      getContext(): Record<string, unknown> {
+        return scene;
+      }
+    }
+    vi.stubGlobal('OffscreenCanvas', Recording);
+    const { board } = setup();
+    board.setTokens([
+      token('wren', [2, 2], { name: 'Wren', selected: true }),
+      token('orc', [6, 2], { side: 'monsters' }),
+    ]);
+    await vi.advanceTimersByTimeAsync(50);
+    rotate.mockClear();
+    const flight = board.strike('wren', 'orc', true);
+    await vi.advanceTimersByTimeAsync(80);
+    expect(rotate).toHaveBeenCalled();
+    rotate.mockClear();
+    board.setHighlights({ hover: [4, 4] });
+    await vi.advanceTimersByTimeAsync(40);
+    expect(rotate).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+    await flight;
+    rotate.mockClear();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(rotate).not.toHaveBeenCalled();
+  });
+
+  it('moves a figure that is patched onto a square', () => {
+    const { board } = setup();
+    board.patchToken('wren', { square: [4, 4] });
+    expect(board.tokens.get('wren')).toMatchObject({ square: [4, 4], pos: [4, 4] });
+  });
+});
+
+describe('skipping the playback', () => {
+  it('finishes the steps that are under way and every one that follows', async () => {
+    const { board } = setup();
+    const walking = board.walk('wren', [
+      [3, 2],
+      [4, 2],
+      [5, 2],
+      [6, 2],
+    ]);
+    board.rush();
+    await walking;
+    expect(board.tokens.get('wren')?.square).toEqual([6, 2]);
+    await board.walk('wren', [[6, 3]]);
+    await board.pause(10_000);
+    await board.flinch('wren');
+    expect(board.tokens.get('wren')?.square).toEqual([6, 3]);
+  });
+
+  it('goes back to the animation speed when it ends', async () => {
+    const { board } = setup();
+    board.rush();
+    board.endRush();
+    let waited = false;
+    void board.pause(1000).then(() => (waited = true));
+    await Promise.resolve();
+    expect(waited).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(waited).toBe(true);
+  });
+});
+
+describe('the screen density', () => {
+  it('is watched for a change of its own, and the watch ends with the board', () => {
+    const queries: { query: string; listeners: Set<() => void> }[] = [];
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => {
+        const entry = { query, listeners: new Set<() => void>() };
+        queries.push(entry);
+        return {
+          matches: false,
+          addEventListener: (_type: string, listener: () => void) => entry.listeners.add(listener),
+          removeEventListener: (_type: string, listener: () => void) => entry.listeners.delete(listener),
+        };
+      }),
+    );
+    const { board, canvas } = setup();
+    const density = queries.filter((entry) => entry.query.includes('dppx'));
+    expect(density).toHaveLength(1);
+    expect(density[0]?.query).toBe('(resolution: 1dppx)');
+    expect(canvas.width).toBe(800);
+    vi.stubGlobal('devicePixelRatio', 2);
+    for (const listener of [...(density[0]?.listeners ?? [])]) listener();
+    expect(canvas.width).toBe(1600);
+    expect(density[0]?.listeners.size).toBe(0);
+    const next = queries.filter((entry) => entry.query.includes('dppx')).at(-1);
+    expect(next?.query).toBe('(resolution: 2dppx)');
+    expect(next?.listeners.size).toBe(1);
+    board.destroy();
+    expect(next?.listeners.size).toBe(0);
+  });
+});
+
+describe('the name over a figure', () => {
+  it('goes to whichever of the pointer and the cursor moved last', async () => {
+    const main = fakeContext();
+    const fillText = vi.fn();
+    main['fillText'] = fillText;
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(
+      () => main as unknown as CanvasRenderingContext2D,
+    );
+    const { board, canvas } = setup();
+    board.setTokens([
+      token('wren', [2, 2], { name: 'Wren', selected: true }),
+      token('orc', [5, 2], { name: 'Orc', side: 'monsters' }),
+    ]);
+    const named = async (): Promise<string[]> => {
+      fillText.mockClear();
+      await vi.advanceTimersByTimeAsync(50);
+      return [...new Set(fillText.mock.calls.map((call: unknown[]) => String(call[0])))];
+    };
+    board.setHighlights({ hover: [5, 2] });
+    expect(await named()).toEqual(['Orc']);
+    canvas.focus();
+    expect(await named()).toEqual(['Wren']);
+    board.setHighlights({ hover: null });
+    board.setHighlights({ hover: [5, 2] });
+    expect(await named()).toEqual(['Orc']);
+  });
+});
+
+describe('the cursor and a change of the scene', () => {
+  it('reports the square it comes back to when the battlefield shrinks', () => {
+    const { board, cursors } = setup();
+    board.setCursor([7, 5]);
+    const before = cursors.length;
+    board.setField(hall({ width: 4, height: 3, exits: [] }));
+    expect(board.cursor).toEqual([3, 2]);
+    expect(cursors.length).toBe(before + 1);
+    expect(cursors.at(-1)?.cell).toEqual([3, 2]);
+  });
+
+  it('reports the square again when a figure leaves it or comes onto it', () => {
+    const { board, canvas, cursors } = setup();
+    canvas.focus();
+    expect(cursors.at(-1)?.tokenId).toBe('wren');
+    board.setTokens([token('wren', [4, 4], { name: 'Wren', selected: true })]);
+    expect(cursors.at(-1)?.tokenId).toBeNull();
+    expect(cursors.at(-1)?.text).toBe('Floor, 2 squares north and 2 west of Wren.');
+    board.setTokens([
+      token('wren', [4, 4], { name: 'Wren', selected: true }),
+      token('orc', [2, 2], { name: 'Orc', side: 'monsters' }),
+    ]);
+    expect(cursors.at(-1)?.tokenId).toBe('orc');
+    const count = cursors.length;
+    board.patchToken('orc', { square: [3, 3] });
+    expect(cursors.length).toBe(count + 1);
+    expect(cursors.at(-1)?.tokenId).toBeNull();
+    board.setTokens([
+      token('wren', [4, 4], { name: 'Wren', selected: true }),
+      token('orc', [3, 3], { name: 'Orc', side: 'monsters', hp: { current: 1, max: 4 } }),
+    ]);
+    expect(cursors.length).toBe(count + 1);
+  });
+});
+
+describe('the first battlefield', () => {
+  it('shows all of it until something is framed', () => {
+    const canvas = sizedCanvas();
+    const board = new Board(canvas);
+    board.setField(hall());
+    expect(board.framed).toBe(true);
+    expect(board.camera.scale).toBeGreaterThan(1);
+  });
+
+  it('leaves the camera to what the screen framed first', () => {
+    const canvas = sizedCanvas();
+    const board = new Board(canvas);
+    board.frameOn([[1, 1]]);
+    board.setField(hall());
+    expect(board.framed).toBe(false);
+    expect(board.follow).toBe(true);
+  });
+});
+
+describe('a choice past an exit', () => {
+  it('is told by the exit edge, outside the battlefield or inside its bounding box', () => {
+    const { board, cursors } = setup();
+    const outside = board.pointOf([-1, 2]);
+    const plain = board.pointOf([3, 3]);
+    if (!outside || !plain) throw new Error('The board has no point for a square.');
+    expect(board.hit(outside)).toMatchObject({ square: null, cell: [-1, 2], exitEdge: '0,2:west' });
+    expect(board.hit(plain).exitEdge).toBeNull();
+    board.setCursor([-1, 3]);
+    expect(cursors.at(-1)).toMatchObject({ square: null, exitEdge: '0,3:west' });
+
+    board.setField({
+      width: 3,
+      height: 1,
+      origin: [0, 0],
+      blocked: [],
+      walls: [],
+      exits: ['1,0:west'],
+      seen: [
+        [1, 0],
+        [2, 0],
+      ],
+      derived: true,
+    });
+    const past = board.pointOf([0, 0]);
+    if (!past) throw new Error('The board has no point for a square.');
+    expect(board.hit(past)).toMatchObject({ square: [0, 0], cell: [0, 0], exitEdge: '1,0:west' });
   });
 });

@@ -119,14 +119,21 @@ function squares(count: number): string {
   return count === 1 ? '1 square' : `${count} squares`;
 }
 
-/** Where a square is from a figure: "2 squares east and 1 square south of Wren". */
+/**
+ * Where a square is from a figure: "2 squares north and 1 east of Wren", or "Wren's square" for the figure's own
+ * square. Whichever of north and south applies comes first.
+ */
 export function relativePhrase(square: Square, from: Square, name: string): string {
   const dx = square[0] - from[0];
   const dy = square[1] - from[1];
-  if (dx === 0 && dy === 0) return `Where ${name} stands`;
-  const parts: string[] = [];
-  if (dx !== 0) parts.push(`${squares(Math.abs(dx))} ${dx < 0 ? 'west' : 'east'}`);
-  if (dy !== 0) parts.push(`${squares(Math.abs(dy))} ${dy < 0 ? 'north' : 'south'}`);
+  if (dx === 0 && dy === 0) return `${name}'s square`;
+  const vertical = dy === 0 ? null : { count: Math.abs(dy), way: dy < 0 ? 'north' : 'south' };
+  const horizontal = dx === 0 ? null : { count: Math.abs(dx), way: dx < 0 ? 'west' : 'east' };
+  const first = vertical ?? horizontal;
+  const second = vertical ? horizontal : null;
+  if (!first) return `${name}'s square`;
+  const parts = [`${squares(first.count)} ${first.way}`];
+  if (second) parts.push(`${second.count} ${second.way}`);
   return `${parts.join(' and ')} of ${name}`;
 }
 
@@ -139,6 +146,33 @@ function edgeOf([x, y]: Square, side: (typeof SIDES)[number]): string {
   return `${squareKey(x, y)}:${side}`;
 }
 
+/** Whether a square is open floor the party has seen. */
+function isFloor(plan: ScenePlan, [x, y]: Square): boolean {
+  const lx = x - plan.field.origin[0];
+  const ly = y - plan.field.origin[1];
+  return plan.inside(lx, ly) && plan.seen(lx, ly) && plan.open(lx, ly);
+}
+
+const NEIGHBOURS: readonly (readonly [(typeof SIDES)[number], Square])[] = [
+  ['north', [0, -1]],
+  ['east', [1, 0]],
+  ['south', [0, 1]],
+  ['west', [-1, 0]],
+];
+
+/**
+ * The edge key of the exit that a square lies just past: the square isn't floor, and floor lies on the other side of
+ * an exit edge. A square inside the battlefield's bounding box can be past an exit, so `onField` doesn't tell it.
+ */
+export function exitPast(plan: ScenePlan, square: Square): string | null {
+  if (isFloor(plan, square)) return null;
+  for (const [side, [dx, dy]] of NEIGHBOURS) {
+    const edge = edgeOf(square, side);
+    if (plan.field.exits.has(edge) && isFloor(plan, [square[0] + dx, square[1] + dy])) return edge;
+  }
+  return null;
+}
+
 /** What the sentence for a square draws on. */
 export interface CursorScene {
   plan: ScenePlan;
@@ -148,93 +182,63 @@ export interface CursorScene {
 }
 
 const EFFECT_NAMES: Record<BoardEffect['kind'], string> = {
-  web: 'A web',
+  web: 'Web',
   burning_oil_pool: 'Burning oil',
 };
 
-function facingPhrase(facing: BoardToken['facing']): string {
-  return facing ? `facing ${facing}` : '';
+/** The name a screen reader hears for a figure. */
+function nameOf(token: CursorToken): string {
+  return token.name ?? (token.badge ? `Monster ${token.badge}` : 'Creature');
 }
 
-/** The sentence a screen reader hears for a figure. */
-function describeToken(token: CursorToken): string {
-  const who = token.name ?? (token.badge ? `Monster ${token.badge}` : 'A figure');
-  const kind = token.side === 'party' ? 'a member of the party' : 'a monster';
-  const states = [
-    facingPhrase(token.facing),
-    token.able === false ? 'helpless' : '',
-    token.turnOver ? 'turn over' : '',
-    token.selected ? 'selected' : '',
-    token.target ? 'can be chosen' : '',
-    token.unseen ? "the party can't see it" : '',
-    token.hp ? `${token.hp.current} of ${token.hp.max} hit points` : '',
-  ].filter(Boolean);
-  return [`${who}, ${kind}`, ...states].join(', ') + '.';
-}
-
-const OPEN_FLOOR = 'Open floor';
-
-/** The sentence for the terrain of a square. */
-function describeTerrain(plan: ScenePlan, square: Square): string {
+/** What the terrain of a square is: the doors and exits on its sides, else floor, rock, a column, or unexplored. */
+function describeTerrain(plan: ScenePlan, square: Square): string[] {
   const { field } = plan;
   const lx = square[0] - field.origin[0];
   const ly = square[1] - field.origin[1];
-  if (!plan.inside(lx, ly)) return 'Past an exit';
-  if (!plan.seen(lx, ly)) return 'Unexplored';
-  if (plan.column(lx, ly)) return 'A column';
-  if (!plan.open(lx, ly)) return 'Solid stone';
-  return OPEN_FLOOR;
-}
-
-/** The sentence for the walls, doors, and exits on the sides of a square. */
-function describeSides(plan: ScenePlan, square: Square): string {
-  const { field } = plan;
   const doors = new Map<string, boolean>();
   for (const door of field.doors) for (const edge of door.edges) doors.set(edge, door.open);
-  const [x, y] = square;
-  const walls = {
-    north: field.northWalls.has(squareKey(x, y)),
-    south: field.northWalls.has(squareKey(x, y + 1)),
-    west: field.westWalls.has(squareKey(x, y)),
-    east: field.westWalls.has(squareKey(x + 1, y)),
-  };
-  const parts: string[] = [];
+  const found: string[] = [];
   for (const side of SIDES) {
     const edge = edgeOf(square, side);
-    const door = doors.get(edge);
-    if (door !== undefined) parts.push(`${door ? 'an open' : 'a closed'} door on the ${side} side`);
-    else if (field.exits.has(edge)) parts.push(`an exit on the ${side} side`);
-    else if (walls[side]) parts.push(`a wall on the ${side} side`);
+    const open = doors.get(edge);
+    if (open !== undefined) found.push(open ? 'Door, open' : 'Door, closed');
+    else if (field.exits.has(edge)) found.push('Exit');
   }
-  if (parts.length === 0) return '';
-  const text = parts.join(', ');
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+  if (found.length > 0) return found;
+  if (!plan.inside(lx, ly) || !plan.seen(lx, ly))
+    return [plan.inside(lx, ly) ? 'Not seen yet' : 'Solid rock'];
+  if (plan.column(lx, ly)) return ['Pillar'];
+  if (!plan.open(lx, ly)) return ['Solid rock'];
+  return ['Floor'];
 }
 
-/** The sentence a screen reader hears when the cursor is on a square. */
+/**
+ * The sentence a screen reader hears when the cursor is on a square: what is there, then where it is from the
+ * selected figure, such as "Exit, Wren, 2 squares north and 1 east of Orc". It never names the square by its
+ * numbers. The screen adds what Enter does.
+ */
 export function describeSquare(scene: CursorScene, square: Square): string {
   const tokens = [...scene.tokens];
-  const token = tokenOn(tokens, square);
-  const sentences: string[] = [];
-  if (token) sentences.push(describeToken(token));
-  const terrain = describeTerrain(scene.plan, square);
-  // A figure that stands on plain floor needs no word for the floor.
-  if (!(token && terrain === OPEN_FLOOR)) sentences.push(`${terrain}.`);
-  const sides = describeSides(scene.plan, square);
-  if (sides) sentences.push(`${sides}.`);
-  if (scene.bodies.some((body) => body.square[0] === square[0] && body.square[1] === square[1])) {
-    sentences.push('A body lies here.');
-  }
+  const selected = tokens.find((candidate) => candidate.selected && candidate.name);
+  const here = tokens.filter(
+    (token) => token.square[0] === square[0] && token.square[1] === square[1] && token !== selected,
+  );
+  const things = describeTerrain(scene.plan, square);
+  const standing = [
+    ...here.map(nameOf),
+    ...scene.bodies
+      .filter((body) => body.square[0] === square[0] && body.square[1] === square[1])
+      .map((body) => (body.name ? `Body of ${body.name}` : 'Body')),
+  ];
+  // Plain floor needs no word when something stands on it.
+  if (standing.length > 0 && things.length === 1 && things[0] === 'Floor') things.length = 0;
+  things.push(...standing);
   for (const effect of scene.effects) {
     if (effect.squares.some((covered) => covered[0] === square[0] && covered[1] === square[1])) {
-      sentences.push(`${EFFECT_NAMES[effect.kind]}.`);
+      things.push(EFFECT_NAMES[effect.kind]);
     }
   }
-  const selected = tokens.find((candidate) => candidate.selected && candidate.name);
-  sentences.push(
-    selected?.name
-      ? `${relativePhrase(square, selected.square, selected.name)}.`
-      : `Square ${square[0]}, ${square[1]}.`,
-  );
-  return sentences.join(' ');
+  if (selected?.name) things.push(relativePhrase(square, selected.square, selected.name));
+  return `${things.join(', ')}.`;
 }

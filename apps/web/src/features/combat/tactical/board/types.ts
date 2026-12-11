@@ -83,6 +83,8 @@ export interface BoardToken {
 
 export interface BoardBody {
   square: Square;
+  /** Whose body it is, which the cursor's sentence names. */
+  name?: string;
 }
 
 export interface BoardEffect {
@@ -115,6 +117,13 @@ export interface BoardHit {
    * nothing.
    */
   cell: Square | null;
+  /**
+   * The edge key of the exit that `cell` lies just past, or null. `Board.hit` and the board's events fill it in, and
+   * `hitTest` leaves it null. A battlefield sized from the bounding box of `seen` can hold both squares of an
+   * exit, so the square past the exit has a `square` and `square === null` doesn't tell it from any other cell. Tell
+   * a choice to leave by this edge instead: the party leaves through the exit it names.
+   */
+  exitEdge: string | null;
   tokenId: string | null;
   /** The point on the canvas, in CSS pixels. Null for a hit that came from the keyboard cursor with no canvas. */
   point: Point | null;
