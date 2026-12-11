@@ -1,4 +1,4 @@
-import { formatGameClock, levelLabel } from '@bxvtt/shared/text';
+import { formatClockReading, formatGameClock, levelLabel } from '@bxvtt/shared/text';
 import type { PlayerView } from '@bxvtt/shared/protocol';
 import { Fragment, useMemo } from 'react';
 import { useGame, usePlayerView } from '@/app';
@@ -51,6 +51,11 @@ function reachedPlaces(dungeons: PlayerView['dungeons'], explored: PlayerView['e
 }
 
 function splitClock(rounds: number, startHour: number | null): { day: string; time: string } {
+  if (startHour === null) {
+    // An elapsed reading: the day heading counts whole days from the start, and each entry reads `8 hours in`.
+    const day = formatGameClock(rounds).split(', ')[0] ?? '';
+    return { day, time: formatClockReading(rounds) };
+  }
   const text = formatGameClock(rounds, { startHour });
   const comma = text.indexOf(', ');
   return comma === -1 ? { day: text, time: '' } : { day: text.slice(0, comma), time: text.slice(comma + 2) };

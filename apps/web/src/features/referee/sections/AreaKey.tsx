@@ -3,6 +3,7 @@
  * centers the map on it, and a button that places the party there.
  */
 import type { StockingRoom } from '@bxvtt/shared/protocol';
+import { roomNameAfterKey } from '@bxvtt/shared/text';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   checksOff,
@@ -400,17 +401,23 @@ export function AreaKey({ data }: { data: RefereeData }) {
               value={shownOpen}
               onValueChange={changeOpen}
               items={areas.map(({ area, value, label, badges, unvisited }) => {
+                const name = roomNameAfterKey(label, area.name);
                 return {
                   value,
                   // The key label leads the name in the heading's own type, so a screen reader reads "5 Warden's
-                  // office". A no-break space keeps the label on the line of the name's first word.
+                  // office". A no-break space keeps the label on the line of the name's first word. A rolled room
+                  // named only by the label shows the label alone, and one named by another key reads "2 Room 1-2".
                   title: (
                     <>
                       <span className={styles.keyLabel} data-area-key={value}>
                         {label}
                       </span>
-                      {'\u00a0'}
-                      <MarkedText text={area.name} highlight={terms} />
+                      {name !== null && (
+                        <>
+                          {'\u00a0'}
+                          <MarkedText text={name} highlight={terms} />
+                        </>
+                      )}
                     </>
                   ),
                   meta: (

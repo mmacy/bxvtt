@@ -76,7 +76,7 @@ describe('SavesDialog', () => {
     const rows = within(list).getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent('Day 1, 20:00');
     // Stored before the server recorded a start hour: no field, so the elapsed time, as before.
-    expect(rows[1]).toHaveTextContent('Day 1, 00:30');
+    expect(rows[1]).toHaveTextContent('30 minutes in');
   });
 
   it('makes a named save', async () => {

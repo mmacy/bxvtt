@@ -1,5 +1,5 @@
 import type { PlayerView } from '@bxvtt/shared/protocol';
-import { clockHour, clockTurns, formatGameClock, formatInteger } from '@bxvtt/shared/text';
+import { clockHour, clockTurns, formatClockReading, formatInteger } from '@bxvtt/shared/text';
 import { useEffect } from 'react';
 import { useCombatStage, useGame } from '@/app';
 
@@ -76,7 +76,7 @@ export function useShownClock(): ShownClock | null {
   const startHour = game.start_hour ?? null;
   const rounds = playing && moment !== null ? moment.clockRounds : view.clock_rounds;
   return {
-    time: formatGameClock(rounds, { startHour }),
+    time: formatClockReading(rounds, { startHour }),
     daytime: startHour === null ? null : daytimeAt(game.session_id, view, startHour, rounds),
     tooltip:
       startHour === null

@@ -1,5 +1,5 @@
 import type { SaveEntry } from '@bxvtt/shared/protocol';
-import { formatGameClock } from '@bxvtt/shared/text';
+import { formatElapsedIn, formatGameClock } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useState } from 'react';
 import { getApi, useIsReferee, useTableId } from '@/app';
 import { Button } from '@/ui';
@@ -56,7 +56,11 @@ export function LobbySaves() {
       <p className={styles.note}>
         This table has {saveCount(saves.length)} from earlier games
         {newest
-          ? `, newest at ${formatGameClock(newest.clock.rounds, { startHour: newest.start_hour })}`
+          ? `, newest ${
+              newest.start_hour === null || newest.start_hour === undefined
+                ? formatElapsedIn(newest.clock.rounds)
+                : `at ${formatGameClock(newest.clock.rounds, { startHour: newest.start_hour })}`
+            }`
           : ''}
         . Starting a new game resets characters to their initial sheets. Continue from a save to keep your
         party's earned experience, treasure, and injuries.

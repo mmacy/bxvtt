@@ -31,6 +31,7 @@ import {
   lowerFirst,
   pluralize,
   prettifyId,
+  roomName,
   withArticle,
 } from './format';
 
@@ -455,10 +456,12 @@ export function contextFromPlayerView(view: PlayerViewLike, base?: TextContext):
   for (const level of view.explored ?? []) {
     for (const area of level.areas ?? []) {
       if (!area.id || !area.name) continue;
-      ctx.areas[`${level.dungeon_id}:${level.level_number}:${area.id}`] = area.name;
-      if (!(area.id in ctx.areas)) ctx.areas[area.id] = area.name;
+      // A rolled room named only by its key reads `Room 4` in every sentence (165).
+      const name = roomName(area.name);
+      ctx.areas[`${level.dungeon_id}:${level.level_number}:${area.id}`] = name;
+      if (!(area.id in ctx.areas)) ctx.areas[area.id] = name;
       // An event names a room trap's area by its handle (osrlib 2.16.0), which only the view connects to the name.
-      if (area.handle) ctx.areas[area.handle] = area.name;
+      if (area.handle) ctx.areas[area.handle] = name;
     }
   }
   // While an encounter is open, its groups replace the groups of earlier encounters, so that a monster ID
@@ -566,8 +569,9 @@ function readAdventure(ctx: TextContext, adventure: unknown): void {
       for (const area of asArray(level.areas)) {
         if (!isRecord(area)) continue;
         const areaId = asString(area.id);
-        const areaName = asString(area.name);
-        if (!areaId || !areaName) continue;
+        const rawName = asString(area.name);
+        if (!areaId || !rawName) continue;
+        const areaName = roomName(rawName);
         if (levelNumber !== undefined) ctx.areas[`${dungeonId}:${levelNumber}:${areaId}`] = areaName;
         if (!(areaId in ctx.areas)) ctx.areas[areaId] = areaName;
       }
@@ -633,7 +637,8 @@ function readHiddenPlaces(
   const features: Array<{ feature: Record<string, unknown>; area?: string }> = [];
   for (const area of asArray(level.areas)) {
     if (!isRecord(area)) continue;
-    const name = asString(area.name);
+    const rawName = asString(area.name);
+    const name = rawName === undefined ? undefined : roomName(rawName);
     for (const cell of asArray(area.cells)) {
       const at = asCell(cell);
       if (at && name) areaAt.set(`${at[0]},${at[1]}`, name);
@@ -773,7 +778,7 @@ export function extendContextWithCatalog(ctx: TextContext, entries: CatalogEntri
   for (const entry of entries.spells ?? []) {
     if (!spellCatalogName(entry.id)) next.spells[entry.id] = entry.name;
   }
-  for (const entry of entries.areas ?? []) next.areas[entry.id] = entry.name;
+  for (const entry of entries.areas ?? []) next.areas[entry.id] = roomName(entry.name);
   return next;
 }
 

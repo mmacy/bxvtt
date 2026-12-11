@@ -279,8 +279,8 @@
   --color-referee: var(--palette-blood-300);
 
   /* The town's sky by day: the top of the sky, the glow at the horizon, and the sun. */
-  --color-sky-day-top: #4a6b8a;
-  --color-sky-day-glow: #d9b878;
+  --color-sky-day-top: var(--palette-blueline-400);
+  --color-sky-day-glow: var(--palette-blueline-300);
   --color-sun: #ffd98a;
 
   /* Condition chips: opaque, so a chip keeps 4.5:1 even inside a row dimmed to 70% opacity. */
@@ -389,8 +389,8 @@
   --color-referee: #a33826;
 
   /* The town's sky by day: the top of the sky, the glow at the horizon, and the sun. */
-  --color-sky-day-top: #8fb6d6;
-  --color-sky-day-glow: #f2dfb2;
+  --color-sky-day-top: var(--palette-blueline-400);
+  --color-sky-day-glow: var(--palette-blueline-300);
   --color-sun: #e0a033;
 
   /* Condition chips: opaque, so a chip keeps 4.5:1 even inside a row dimmed to 70% opacity. */
