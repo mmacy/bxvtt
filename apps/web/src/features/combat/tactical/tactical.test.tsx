@@ -8,7 +8,9 @@ import { useRegisteredShortcuts } from '@/app';
 import { useCombatUi } from '../state';
 import { ActionBar, toast } from '@/ui';
 import { BattleTab } from './BattleTab';
+import { ConfirmHost } from './ConfirmHost';
 import { useTacticalSelection } from './hooks';
+import { resetPickState } from './pick';
 import { resetTacticalUi, useTacticalUi } from './state';
 import { TacticalActions } from './TacticalActions';
 import { TacticalShortcuts } from './TacticalShortcuts';
@@ -30,6 +32,7 @@ function screenOf(snapshot: Snapshot, api = createFakeApi()) {
   return renderWithTable(
     <>
       <BattleTab />
+      <ConfirmHost />
       <ActionBar aria-label="Party actions">
         <TacticalActions />
       </ActionBar>
@@ -53,7 +56,10 @@ function Selection() {
   return null;
 }
 
-beforeEach(() => resetTacticalUi());
+beforeEach(() => {
+  resetTacticalUi();
+  resetPickState();
+});
 
 describe('between rounds', () => {
   it('lists each member with what they can declare, and says nothing to declare for the rest', () => {
@@ -113,6 +119,11 @@ describe('a round', () => {
     const turn = screen.getByRole('region', { name: "Brenna's turn" });
     expect(within(turn).getByText(/^Select a highlighted square to move\./)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: "End Brenna's turn" }));
+    await user.click(
+      within(await screen.findByRole('alertdialog', { name: "End Brenna's turn?" })).getByRole('button', {
+        name: 'End turn',
+      }),
+    );
     expect(api.sendCommand).toHaveBeenCalledWith(
       store.getState().tableId,
       { command_type: 'end_tactical_turn', character_id: 'character-0001' },
@@ -189,11 +200,44 @@ describe('a round', () => {
     useTacticalUi.setState({ selected: 'character-0001' });
     const { user } = screenOf(snapshot, api);
     await user.click(screen.getByRole('button', { name: "End Brenna's turn" }));
+    await user.click(
+      within(await screen.findByRole('alertdialog', { name: "End Brenna's turn?" })).getByRole('button', {
+        name: 'End turn',
+      }),
+    );
     await waitFor(() =>
       expect(
         within(screen.getByRole('region', { name: "Brenna's turn" })).getByRole('alert'),
       ).toBeInTheDocument(),
     );
+  });
+});
+
+describe('confirmations', () => {
+  it("asks before ending a member's turn while they can still move, and sends nothing on Cancel", async () => {
+    const api = createFakeApi();
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    api.sendCommand.mockResolvedValue(accepted(snapshot.game as GameState));
+    useTacticalUi.setState({ selected: 'character-0001' });
+    const { user } = screenOf(snapshot, api);
+    await user.click(screen.getByRole('button', { name: "End Brenna's turn" }));
+    const dialog = await screen.findByRole('alertdialog', { name: "End Brenna's turn?" });
+    expect(within(dialog).getByText(/^Brenna can still /)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+
+  it("asks before ending the party's turn while members can still act", async () => {
+    const api = createFakeApi();
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    api.sendCommand.mockResolvedValue(accepted(snapshot.game as GameState));
+    useTacticalUi.setState({ selected: 'character-0001' });
+    const { user } = screenOf(snapshot, api);
+    await user.click(screen.getByRole('button', { name: "End the party's turn" }));
+    const dialog = await screen.findByRole('alertdialog', { name: "End the party's turn?" });
+    expect(within(dialog).getByText(/can still act this round\.$/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: "End the party's turn" }));
+    expect(api.sendCommand).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -322,5 +366,31 @@ describe('the battle keys', () => {
     expect(text).toContain('tactical.board:off');
     expect(text).toContain('tactical.target.next:off');
     expect(text).not.toMatch(/:on/);
+  });
+});
+
+describe('starting a round with someone undecided', () => {
+  function declareOf(role: 'player' | 'referee') {
+    const api = createFakeApi();
+    const snapshot = fixtureSnapshot('tactical-declare', role);
+    for (const option of snapshot.tactical?.options?.members ?? []) option.moves = ['withdrawal'] as never;
+    return screenOf(snapshot, api);
+  }
+
+  it("asks a referee, since every member is another person's, and names who hasn't decided", async () => {
+    const { user, api } = declareOf('referee');
+    await user.click(screen.getByRole('button', { name: /^Start round 1/ }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Start round 1?' });
+    expect(within(dialog).getByText(/hasn't decided for .* yet\./)).toBeInTheDocument();
+    expect(api.openTacticalRound).not.toHaveBeenCalled();
+  });
+
+  it('asks a player only about the members of other people', async () => {
+    const { user } = declareOf('player');
+    await user.click(screen.getByRole('button', { name: /^Start round 1/ }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Start round 1?' });
+    const text = dialog.textContent ?? '';
+    expect(text).toMatch(/Osric|Tamsin/);
+    expect(text).not.toMatch(/Brenna|Wren/);
   });
 });

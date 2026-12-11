@@ -16,6 +16,7 @@ import {
   useWorkOf,
 } from './hooks';
 import { attackTargetIds, declarationState, partyOnField } from './model';
+import { usePickState } from './pick';
 import { nextMember } from './tactics';
 import { useTacticalUi } from './state';
 
@@ -125,9 +126,12 @@ export function TacticalShortcuts() {
     },
   });
   const step = (direction: 1 | -1) => {
-    if (!view || !state || selected === null || !board) return;
+    // Another person's member has no targets to step through.
+    if (!view || !state || selected === null || !board || !mine.includes(selected)) return;
     const preview = state.turns[selected];
-    const squares = attackTargetIds(preview).flatMap((id) => {
+    const pick = usePickState.getState().pick;
+    const ids = pick ? (pick.kind === 'aim' ? [] : [...pick.candidates]) : attackTargetIds(preview);
+    const squares = ids.flatMap((id) => {
       const found = view.combatants.find((combatant) => combatant.id === id);
       return found ? [found.square] : [];
     });

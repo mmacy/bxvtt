@@ -613,6 +613,60 @@ describe('a choice past an exit', () => {
   });
 });
 
+describe('asking for more choices', () => {
+  function withHandlers() {
+    const { board, canvas, handlers, clicks } = setup();
+    const onContext = vi.fn();
+    const onChoose = vi.fn(() => true);
+    Object.assign(handlers, { onContext, onChoose });
+    return {
+      board,
+      canvas,
+      clicks,
+      onContext,
+      onChoose,
+    };
+  }
+
+  it('opens the menu on Shift+F10 and on the menu key, from the keyboard cursor', () => {
+    const { board, canvas, onContext } = withHandlers();
+    canvas.focus();
+    press(canvas, 'F10', { shiftKey: true });
+    press(canvas, 'ContextMenu');
+    expect(onContext).toHaveBeenCalledTimes(2);
+    expect(onContext.mock.calls[0]?.[0]).toMatchObject({ keyboard: true, touch: false, tokenId: 'wren' });
+    board.destroy();
+  });
+
+  it('hands Space to the pick and keeps it from scrolling the page', () => {
+    const { board, canvas, onChoose } = withHandlers();
+    canvas.focus();
+    expect(press(canvas, ' ')).toBe(true);
+    expect(onChoose).toHaveBeenCalledOnce();
+    board.destroy();
+  });
+
+  it('opens the menu on a right-click and does not count it as a click', () => {
+    const { board, canvas, clicks, onContext } = withHandlers();
+    const event = new MouseEvent('contextmenu', {
+      clientX: 100,
+      clientY: 100,
+      bubbles: true,
+      cancelable: true,
+    });
+    canvas.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(onContext).toHaveBeenCalledOnce();
+    const down = new MouseEvent('pointerdown', { clientX: 100, clientY: 100, bubbles: true, button: 2 });
+    Object.defineProperty(down, 'pointerId', { value: 1 });
+    Object.defineProperty(down, 'pointerType', { value: 'mouse' });
+    canvas.dispatchEvent(down);
+    pointer(canvas, 'pointerup', [100, 100]);
+    expect(clicks).toEqual([]);
+    board.destroy();
+  });
+});
+
 describe('what the referee lens adds', () => {
   it('keeps showHp and unseen through a tokens update, and drops them when the update lacks them', () => {
     const { board } = setup();

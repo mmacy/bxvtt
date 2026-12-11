@@ -23,6 +23,7 @@ import {
   canStandOn,
   clampCursor,
   describeSquare,
+  describeTerrain,
   exitPast,
   startCursor,
   stepCursor,
@@ -86,6 +87,8 @@ const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 
 /** How far, in screen pixels, a Shift and arrow key press moves the camera. */
 const PAN_STEP = 72;
+/** How long a finger stays down, without moving, to ask for the menu of choices. */
+const LONG_PRESS_MS = 500;
 
 interface Remains {
   canvas: OffscreenCanvas | null;
@@ -229,6 +232,9 @@ export class Board {
   private frame: number | null = null;
   private pointers = new Map<number, Point>();
   private drag: Drag | null = null;
+  private longPress: ReturnType<typeof setTimeout> | null = null;
+  /** Whether the press that is down, or just lifted, was a long press, so it makes no click. */
+  private longPressed = false;
   private pointed: string | null = null;
   /** Which of the pointer and the keyboard cursor moved last, which decides whose figure shows its name. */
   private lastPointed: 'hover' | 'cursor' = 'hover';
@@ -321,6 +327,7 @@ export class Board {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.#cancelLongPress();
     for (const undo of this.cleanup.splice(0)) undo();
     if (this.frame !== null) cancelAnimationFrame(this.frame);
     this.frame = null;
@@ -813,6 +820,11 @@ export class Board {
     this.redraw();
   }
 
+  /** What the terrain of a square is, such as `Floor`, `Door, closed`, `Exit`, or `Solid rock`, for the screen's tip. */
+  terrainOf(square: Square): string[] {
+    return this.plan ? describeTerrain(this.plan, square) : [];
+  }
+
   // Keyboard cursor
 
   /** The square the keyboard cursor is on, or null while it isn't showing. */
@@ -926,6 +938,9 @@ export class Board {
     canvas.style.touchAction = 'none';
 
     on('pointerdown', (event) => {
+      this.longPressed = false;
+      // A right or middle button belongs to the context menu and the browser, not to a click or a pan.
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
       try {
         canvas.setPointerCapture(event.pointerId);
       } catch {
@@ -936,7 +951,11 @@ export class Board {
       this.pointers.set(event.pointerId, point(event));
       if (this.pointers.size === 1) {
         this.drag = { kind: 'pan', start: point(event), last: point(event), moved: false };
-      } else this.drag = { kind: 'pinch', spread: this.#spread() };
+        if (event.pointerType === 'touch') this.#startLongPress(point(event));
+      } else {
+        this.#cancelLongPress();
+        this.drag = { kind: 'pinch', spread: this.#spread() };
+      }
     });
     on('pointermove', (event) => {
       const at = point(event);
@@ -959,7 +978,10 @@ export class Board {
       }
       if (drag?.kind !== 'pan') return;
       const [dx, dy] = [at[0] - drag.start[0], at[1] - drag.start[1]];
-      if (!drag.moved && Math.hypot(dx, dy) > 6) drag.moved = true;
+      if (!drag.moved && Math.hypot(dx, dy) > 6) {
+        drag.moved = true;
+        this.#cancelLongPress();
+      }
       if (drag.moved) this.pan(at[0] - drag.last[0], at[1] - drag.last[1]);
       drag.last = at;
     });
@@ -969,7 +991,8 @@ export class Board {
       this.pointers.delete(event.pointerId);
       const drag = this.drag;
       if (this.pointers.size === 0) this.drag = null;
-      if (event.type === 'pointerup' && drag?.kind === 'pan' && !drag.moved) {
+      this.#cancelLongPress();
+      if (event.type === 'pointerup' && drag?.kind === 'pan' && !drag.moved && !this.longPressed) {
         this.handlers.onClick?.({
           ...this.hit(where),
           touch: event.pointerType === 'touch',
@@ -978,6 +1001,18 @@ export class Board {
       }
     };
     on('pointerup', release);
+    on('contextmenu', (event) => {
+      event.preventDefault();
+      // A long press on a phone can raise this event too, after the board's own timer has answered it.
+      if (this.longPressed) return;
+      this.#cancelLongPress();
+      this.longPressed = true;
+      this.handlers.onContext?.({
+        ...this.hit(point(event)),
+        touch: (event as PointerEvent).pointerType === 'touch',
+        keyboard: false,
+      });
+    });
     on('pointercancel', release);
     on('pointerleave', (event) => {
       // A finger leaves the board each time it lifts, and what it tapped stays the thing pointed at.
@@ -1013,6 +1048,21 @@ export class Board {
       win.addEventListener('keydown', capture, true);
       this.cleanup.push(() => win.removeEventListener('keydown', capture, true));
     }
+  }
+
+  /** Raises the context request when a finger stays down on the board, without moving, for about half a second. */
+  #startLongPress(at: Point): void {
+    this.#cancelLongPress();
+    this.longPress = setTimeout(() => {
+      this.longPress = null;
+      this.longPressed = true;
+      this.handlers.onContext?.({ ...this.hit(at), touch: true, keyboard: false });
+    }, LONG_PRESS_MS);
+  }
+
+  #cancelLongPress(): void {
+    if (this.longPress !== null) clearTimeout(this.longPress);
+    this.longPress = null;
   }
 
   #spread(): { distance: number; centre: Point } {
@@ -1055,6 +1105,14 @@ export class Board {
       this.handlers.onClick?.(click);
       return true;
     }
+    if ((key === 'F10' && event.shiftKey) || key === 'ContextMenu') {
+      const square = this.cursorSquare;
+      if (!square) return false;
+      this.handlers.onContext?.({ ...this.#cursorInfo(square), touch: false, keyboard: true });
+      return true;
+    }
+    if (key === ' ' && this.cursorSquare)
+      return this.handlers.onChoose?.(this.#cursorInfo(this.cursorSquare)) ?? false;
     if (key === 'Escape' && this.cursorSquare) {
       this.#hideCursor();
       this.handlers.onCancel?.();

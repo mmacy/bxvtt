@@ -1,0 +1,236 @@
+/**
+ * The turn panel's sections after the attacks: magic and items (spec 3.5), then the other actions: hide, doors,
+ * exits, a blow at a body, handing an item over, and waking a sleeper. A button exists only for an option that the
+ * member's turn preview lists, and a magic option that the session can't take shows its reason.
+ */
+import type { MemberView, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
+import { capitalizeFirst, itemName, memberName } from '@bxvtt/shared/text';
+import { useTextContext } from '@/app';
+import { Button, DropdownMenu, type IconName, type MenuEntry } from '@/ui';
+import { useGame } from '@/app';
+import {
+  bodyAttackLabel,
+  doorLabel,
+  exitLabel,
+  giveOptions,
+  groupLabel,
+  itemKindOf,
+  magicGroups,
+  modeLabel,
+  startable,
+  wakeTargets,
+  why,
+  type MagicGroup,
+} from './actions';
+import { doorways } from './tactics';
+import { useTurnActions, type TurnActions } from './useTurnActions';
+import styles from './actions.module.css';
+
+const MAGIC_ICONS: Record<MagicGroup['kind'], IconName> = {
+  cast: 'spell',
+  read: 'scroll',
+  use: 'wand',
+  drink: 'potion',
+  give_drink: 'potion',
+  throw: 'target',
+  turn_undead: 'sun',
+  wake: 'bell',
+  give: 'hand',
+};
+
+/** One magic button, or a menu where the spell has several usages or the potion has several drinkers. */
+function MagicButton({ group, turn }: { group: MagicGroup; turn: TurnActions }) {
+  const ctx = useTextContext();
+  const view = useGame()?.view;
+  const label = groupLabel(group, ctx);
+  const icon = MAGIC_ICONS[group.kind];
+  const reasonOf = (option: MagicGroup['option']) =>
+    !startable(option) && option.rejection ? capitalizeFirst(why(option.rejection, ctx)) : null;
+
+  if (group.kind === 'give_drink') {
+    const items: MenuEntry[] = group.option.targets.map((target) => ({
+      label: memberName(target, ctx),
+      onSelect: () => turn.giveToDrink(group.option, target),
+    }));
+    return (
+      <>
+        {group.option.accepted_untargeted && (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon="potion"
+            disabled={turn.pending}
+            onClick={() => turn.chooseMagic(group.option)}
+          >
+            {groupLabel({ ...group, kind: 'drink' }, ctx)}
+          </Button>
+        )}
+        <DropdownMenu
+          items={items}
+          trigger={
+            <Button size="sm" variant="secondary" icon={icon} iconEnd="chevron-down" disabled={turn.pending}>
+              {label}
+            </Button>
+          }
+        />
+      </>
+    );
+  }
+
+  if (group.options.length > 1) {
+    const items: MenuEntry[] = group.options.map((option) => {
+      const reason = reasonOf(option);
+      return {
+        label: modeLabel(option, view, ctx),
+        disabled: reason !== null,
+        disabledReason: reason,
+        onSelect: () => turn.chooseMagic(option),
+      };
+    });
+    return (
+      <DropdownMenu
+        items={items}
+        trigger={
+          <Button size="sm" variant="secondary" icon={icon} iconEnd="chevron-down" disabled={turn.pending}>
+            {label}
+          </Button>
+        }
+      />
+    );
+  }
+
+  const reason = reasonOf(group.option);
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      icon={icon}
+      disabled={turn.pending || reason !== null}
+      disabledReason={turn.pending ? null : reason}
+      onClick={() => turn.chooseMagic(group.option)}
+    >
+      {label}
+    </Button>
+  );
+}
+
+/** One button for each magic option the preview lists, apart from handing an item over and waking. */
+export function MagicSection({ member, preview }: { member: MemberView; preview: TacticalTurnPreview }) {
+  const ctx = useTextContext();
+  const turn = useTurnActions(member.id, preview);
+  const groups = magicGroups(preview.magic, (option) => itemKindOf(member, option.item_id, ctx));
+  if (groups.length === 0) return null;
+  return (
+    <div className={styles.group}>
+      {groups.map((group) => (
+        <MagicButton
+          key={[group.kind, group.option.item_id, group.option.spell_id, group.option.reversed].join(':')}
+          group={group}
+          turn={turn}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Hide, doors, exits, bodies, handing an item over, and waking a sleeper. */
+export function OtherActions({ member, preview }: { member: MemberView; preview: TacticalTurnPreview }) {
+  const ctx = useTextContext();
+  const turn = useTurnActions(member.id, preview);
+  const ways = doorways(preview.exits);
+  const gifts: MenuEntry[] = giveOptions(preview).flatMap((option) =>
+    option.targets.map((target) => ({
+      label: `${capitalizeFirst(option.item_id ? itemName(option.item_id, ctx) : 'an item')} to ${memberName(target, ctx)}`,
+      onSelect: () => turn.give(option, target),
+    })),
+  );
+  const blows: MenuEntry[] = preview.body_attacks.map((attack) => ({
+    label: bodyAttackLabel(attack, ctx),
+    onSelect: () => turn.strikeBody(attack),
+  }));
+  const wakes = wakeTargets(preview);
+  if (
+    !preview.can_hide &&
+    preview.doors.length === 0 &&
+    ways.length === 0 &&
+    blows.length === 0 &&
+    gifts.length === 0 &&
+    wakes.length === 0
+  )
+    return null;
+  return (
+    <div className={styles.group}>
+      {preview.can_hide && (
+        <Button size="sm" variant="secondary" icon="eye-off" disabled={turn.pending} onClick={turn.hide}>
+          Hide in shadows
+        </Button>
+      )}
+      {preview.doors.map((door) => (
+        <Button
+          key={`${door.action}:${door.door_side}`}
+          size="sm"
+          variant="secondary"
+          icon={door.action === 'open_door' ? 'door-open' : 'door'}
+          disabled={turn.pending}
+          onClick={() => turn.door(door)}
+        >
+          {doorLabel(door)}
+        </Button>
+      ))}
+      {ways.map((way) => (
+        <Button
+          key={`${way.best.exit}:${way.best.square.join(',')}`}
+          size="sm"
+          variant="secondary"
+          icon="log-out"
+          disabled={turn.pending}
+          onClick={() => turn.exit(way.best)}
+        >
+          {exitLabel(way.side)}
+        </Button>
+      ))}
+      {wakes.map(({ option, target }) => (
+        <Button
+          key={`wake:${target}`}
+          size="sm"
+          variant="secondary"
+          icon="bell"
+          disabled={turn.pending}
+          onClick={() => turn.wake(option, target)}
+        >
+          {`Wake ${memberName(target, ctx)}`}
+        </Button>
+      ))}
+      {blows.length > 0 && (
+        <DropdownMenu
+          items={blows}
+          trigger={
+            <Button size="sm" variant="secondary" icon="skull" iconEnd="chevron-down" disabled={turn.pending}>
+              Strike a body
+            </Button>
+          }
+        />
+      )}
+      {gifts.length > 0 && (
+        <DropdownMenu
+          items={gifts}
+          trigger={
+            <Button size="sm" variant="secondary" icon="hand" iconEnd="chevron-down" disabled={turn.pending}>
+              Give an item
+            </Button>
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+/** Magic and items, then the other actions, as the turn preview lists them. */
+export function ActionSections({ member, preview }: { member: MemberView; preview: TacticalTurnPreview }) {
+  return (
+    <>
+      <MagicSection member={member} preview={preview} />
+      <OtherActions member={member} preview={preview} />
+    </>
+  );
+}
