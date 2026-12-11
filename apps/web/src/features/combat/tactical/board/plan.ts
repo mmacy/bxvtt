@@ -1,0 +1,213 @@
+/**
+ * What the scenery has to draw, decided from the battlefield without drawing anything: which squares are rock,
+ * where the columns, doors, and passages are. A battlefield is one of two kinds. One that a referee supplied is a
+ * hall: a tall wall stands behind it, low walls stand at its sides, and a blocked square with floor all around it is
+ * a column. One that the session built from a dungeon map is cut out of rock, so everything that isn't open floor
+ * the party has seen is rock, the ground around the battlefield included.
+ */
+import type { BoardDoor, BoardField, Square } from './types';
+import { keyOfSquare, parseEdge, squareKey } from './util';
+
+/** A battlefield as the scenery reads it. */
+export interface SceneField {
+  width: number;
+  height: number;
+  origin: Square;
+  blocked: Set<string>;
+  northWalls: Set<string>;
+  westWalls: Set<string>;
+  exits: Set<string>;
+  seen: Set<string> | null;
+  doors: readonly BoardDoor[];
+  derived: boolean;
+}
+
+/** Turn a battlefield as the board is given it into what `planScenery` reads. */
+export function fieldOf(field: BoardField): SceneField {
+  const northWalls = new Set<string>();
+  const westWalls = new Set<string>();
+  for (const wall of field.walls) {
+    const [square = '', side = ''] = wall.split(':');
+    (side === 'north' ? northWalls : westWalls).add(square);
+  }
+  return {
+    width: field.width,
+    height: field.height,
+    origin: field.origin ?? [0, 0],
+    blocked: new Set(field.blocked.map(keyOfSquare)),
+    northWalls,
+    westWalls,
+    exits: new Set(field.exits),
+    seen: field.seen ? new Set(field.seen.map(keyOfSquare)) : null,
+    doors: field.doors ?? [],
+    derived: field.derived ?? false,
+  };
+}
+
+/** An edge between two squares, in squares local to the battlefield (counted from its origin). */
+export interface LocalEdge {
+  side: string;
+  lx: number;
+  ly: number;
+  /** The square on the other side of the edge, north or west of the one it belongs to. */
+  first: Square;
+  /** The step from `first` to the square the edge belongs to. */
+  step: Square;
+}
+
+export interface ThinDoor {
+  open: boolean;
+  first: boolean;
+  last: boolean;
+}
+
+/** A door in a wall of rock. */
+export interface RockDoor {
+  edges: LocalEdge[];
+  open: boolean;
+  /** Whether the open floor is on the far (north or west) side of the door. */
+  far: boolean;
+}
+
+export interface ExitMark {
+  lx: number;
+  ly: number;
+  dx: number;
+  dy: number;
+}
+
+export interface ScenePlan {
+  field: SceneField;
+  inside(lx: number, ly: number): boolean;
+  seen(lx: number, ly: number): boolean;
+  blocked(lx: number, ly: number): boolean;
+  northWall(lx: number, ly: number): boolean;
+  westWall(lx: number, ly: number): boolean;
+  /** Whether an exit lies on a side of the square at the local square, by the edge key's own square and side. */
+  exit(lx: number, ly: number, side: string): boolean;
+  /** Whether the square is a round column, which only a hall has. */
+  column(lx: number, ly: number): boolean;
+  /** Floor that a combatant can stand on. */
+  open(lx: number, ly: number): boolean;
+  /** Whether the square is solid rock. */
+  rock(lx: number, ly: number): boolean;
+  /** Whether the square is rock whose south face is in view, because open floor lies south of it. */
+  face(lx: number, ly: number): boolean;
+  /** Whether a wall's top runs along the side of a square of rock that faces lx, ly, which is dx, dy from it. */
+  lined(lx: number, ly: number, dx: number, dy: number): boolean;
+  /** Doors between two squares of open floor, which are part of a low wall, by `"lx,ly:side"`. */
+  thinDoors: Map<string, ThinDoor>;
+  rockDoors: RockDoor[];
+  /** The floor that runs on past an exit of a battlefield cut out of rock, by local square, and the way it runs. */
+  passages: Map<string, Square>;
+  exitMarks: ExitMark[];
+  /** The local squares whose south face has a door, which keeps a torch off it. */
+  doorFaces: Set<string>;
+}
+
+const local = (lx: number, ly: number): string => squareKey(lx, ly);
+
+export function planScenery(field: SceneField): ScenePlan {
+  const { width, height, derived } = field;
+  const [ox, oy] = field.origin;
+  const key = (lx: number, ly: number): string => squareKey(lx + ox, ly + oy);
+  const inside = (lx: number, ly: number): boolean => lx >= 0 && ly >= 0 && lx < width && ly < height;
+  const seen = (lx: number, ly: number): boolean =>
+    inside(lx, ly) && (!field.seen || field.seen.has(key(lx, ly)));
+  const blocked = (lx: number, ly: number): boolean => inside(lx, ly) && field.blocked.has(key(lx, ly));
+  const northWall = (lx: number, ly: number): boolean => field.northWalls.has(key(lx, ly));
+  const westWall = (lx: number, ly: number): boolean => field.westWalls.has(key(lx, ly));
+  const exit = (lx: number, ly: number, side: string): boolean => field.exits.has(`${key(lx, ly)}:${side}`);
+  const column = (lx: number, ly: number): boolean =>
+    !derived &&
+    blocked(lx, ly) &&
+    !blocked(lx - 1, ly) &&
+    !blocked(lx + 1, ly) &&
+    !blocked(lx, ly - 1) &&
+    !blocked(lx, ly + 1);
+  const open = (lx: number, ly: number): boolean => seen(lx, ly) && !blocked(lx, ly);
+  const sides = (edge: string): LocalEdge => {
+    const {
+      square: [x, y],
+      side,
+    } = parseEdge(edge);
+    const [lx, ly] = [x - ox, y - oy];
+    return side === 'north'
+      ? { side, lx, ly, first: [lx, ly - 1], step: [0, 1] }
+      : { side, lx, ly, first: [lx - 1, ly], step: [1, 0] };
+  };
+
+  // A door between two squares of open floor is part of a low wall. Any other door is in a wall of rock.
+  const thinDoors = new Map<string, ThinDoor>();
+  const rockDoors: RockDoor[] = [];
+  const doorEdges = new Set<string>();
+  for (const door of field.doors) {
+    const edges = door.edges.map(sides).sort((a, b) => a.ly - b.ly || a.lx - b.lx);
+    const head = edges[0];
+    if (!head) continue;
+    for (const edge of door.edges) doorEdges.add(edge);
+    const far = open(head.first[0], head.first[1]);
+    const near = open(head.lx, head.ly);
+    if (far && near) {
+      edges.forEach((edge, index) => {
+        thinDoors.set(`${local(edge.lx, edge.ly)}:${edge.side}`, {
+          open: door.open,
+          first: index === 0,
+          last: index === edges.length - 1,
+        });
+      });
+    } else if (far || near) rockDoors.push({ edges, open: door.open, far });
+  }
+
+  // Past an exit of a battlefield cut out of rock, the floor runs on into the dark.
+  const passages = new Map<string, Square>();
+  const exitMarks: ExitMark[] = [];
+  if (derived) {
+    for (const edge of field.exits) {
+      const { first, lx, ly, step } = sides(edge);
+      const far = open(first[0], first[1]);
+      const near = open(lx, ly);
+      if (far === near) continue;
+      const [dx, dy] = far ? step : ([-step[0], -step[1]] as const);
+      const [from, beyond] = far ? [first, [lx, ly] as const] : [[lx, ly] as const, first];
+      exitMarks.push({ lx: from[0], ly: from[1], dx, dy });
+      if (!doorEdges.has(edge)) passages.set(local(beyond[0], beyond[1]), [dx, dy]);
+    }
+  }
+  const passage = (lx: number, ly: number): boolean => passages.has(local(lx, ly));
+  // Rock fills whatever isn't floor: the blocked squares of a hall, and all the ground the party hasn't seen open
+  // in a battlefield cut out of rock.
+  const rock = (lx: number, ly: number): boolean =>
+    derived ? !open(lx, ly) && !passage(lx, ly) : blocked(lx, ly) && !column(lx, ly);
+  const face = (lx: number, ly: number): boolean => rock(lx, ly) && open(lx, ly + 1);
+  const lined = (lx: number, ly: number, dx: number, dy: number): boolean => {
+    const way = passages.get(local(lx, ly));
+    if (way) return dx * way[0] + dy * way[1] === 0 && dx * dy === 0;
+    if (derived) return open(lx, ly) || face(lx, ly);
+    return inside(lx, ly) && (!rock(lx, ly) || face(lx, ly));
+  };
+  const doorFaces = new Set<string>();
+  for (const { edges, far } of rockDoors) {
+    for (const edge of edges) if (edge.side === 'north' && !far) doorFaces.add(local(edge.lx, edge.ly - 1));
+  }
+
+  return {
+    field,
+    inside,
+    seen,
+    blocked,
+    northWall,
+    westWall,
+    exit,
+    column,
+    open,
+    rock,
+    face,
+    lined,
+    thinDoors,
+    rockDoors,
+    passages,
+    exitMarks,
+    doorFaces,
+  };
+}
