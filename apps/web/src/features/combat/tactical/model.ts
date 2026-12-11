@@ -214,12 +214,64 @@ export function phaseOfAttack(option: TacticalAttackOption): Phase {
   return attackPhase(option);
 }
 
-/** The word for a weapon option in a menu: a melee weapon alone, a missile with its range band. */
-export function weaponLabel(option: TacticalAttackOption, ctx: TextContext): string {
+/** The name of the stack a missile option fires, in the plural: "silver-tipped arrows". */
+export function ammunitionName(
+  option: Pick<TacticalAttackOption, 'ammunition_id'>,
+  ctx: TextContext,
+): string | null {
+  return option.ammunition_id ? itemNoun(option.ammunition_id, ctx, 2) : null;
+}
+
+/**
+ * The word for a weapon option in a menu: a melee weapon alone, a missile with its range band, and a missile from a
+ * weapon that fires more than one kind of ammunition with the ammunition between: "Short bow, silver-tipped arrows,
+ * long range".
+ *
+ * @param ammunition - Whether to name the ammunition.
+ */
+export function weaponLabel(option: TacticalAttackOption, ctx: TextContext, ammunition = false): string {
   const weapon = option.weapon_id ? capital(itemNoun(option.weapon_id, ctx)) : 'Unarmed';
-  return option.kind === 'missile' && option.range_band
-    ? `${weapon}, ${rangeBandLabel(option.range_band)}`
-    : weapon;
+  const parts = [weapon];
+  const stack = ammunition ? ammunitionName(option, ctx) : null;
+  if (stack) parts.push(stack);
+  if (option.kind === 'missile' && option.range_band) parts.push(rangeBandLabel(option.range_band));
+  return parts.join(', ');
+}
+
+/**
+ * Whether the options include the same weapon firing more than one kind of ammunition, which is when a menu names the
+ * ammunition.
+ */
+export function firesSeveralKinds(
+  option: TacticalAttackOption,
+  options: readonly TacticalAttackOption[],
+): boolean {
+  return options.some(
+    (other) =>
+      other.weapon_id === option.weapon_id &&
+      (other.ammunition_id ?? null) !== (option.ammunition_id ?? null),
+  );
+}
+
+/**
+ * The options a menu lists, each with its label. A missile from a weapon that fires several kinds of ammunition names
+ * the ammunition, and two options that would still read the same are the same choice, so the menu lists the first.
+ *
+ * @param text - The label of an option, given whether it names the ammunition.
+ */
+export function attackEntries<T extends TacticalAttackOption>(
+  options: readonly T[],
+  text: (option: T, ammunition: boolean) => string,
+): { option: T; label: string }[] {
+  const seen = new Set<string>();
+  const entries: { option: T; label: string }[] = [];
+  for (const option of options) {
+    const label = text(option, firesSeveralKinds(option, options));
+    if (seen.has(label)) continue;
+    seen.add(label);
+    entries.push({ option, label });
+  }
+  return entries;
 }
 
 /** The creatures the member can attack or choose, in the order the preview lists them, each once. */

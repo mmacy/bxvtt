@@ -13,11 +13,11 @@ import type {
   TacticalTurnPreview,
 } from '@bxvtt/shared/bxapi';
 import { itemName, itemNoun, memberName, type TextContext } from '@bxvtt/shared/text';
-import { bodyAttackLabel, exitLabel, sideWord, why } from './actions';
+import { bodyAttackLabel, exitLabel, why } from './actions';
 import type { Square } from './board';
 import { keyOfSquare } from './board/util';
-import { rangeBandLabel } from './model';
-import { beyond, exitEdge } from './tactics';
+import { ammunitionName, firesSeveralKinds, rangeBandLabel } from './model';
+import { attackVerb, beyond, doorways, exitSide, type DoorwayEnd } from './tactics';
 
 /** What the board reports for a place: a click, a hover, or the keyboard cursor. */
 export interface Place {
@@ -33,7 +33,7 @@ export type Choice =
   | { kind: 'body'; option: TacticalBodyAttackOption }
   | { kind: 'give'; option: TacticalMagicOption; target: string }
   | { kind: 'wake'; option: TacticalMagicOption; target: string }
-  | { kind: 'exit'; option: TacticalExitOption };
+  | { kind: 'exit'; option: TacticalExitOption; end: DoorwayEnd | null };
 
 /** A fallen creature's body on a square. */
 export interface BodyAt {
@@ -51,13 +51,17 @@ export function bodyAt(place: Place, bodies: readonly BodyAt[]): BodyAt | undefi
   return bodies.find((body) => same(body.square, place.square));
 }
 
+/** The end of its side that the doorway of an exit is nearer, when its side has more than one doorway. */
+function exitEnd(preview: TacticalTurnPreview, exit: TacticalExitOption): DoorwayEnd | null {
+  return doorways(preview.exits).find((way) => way.options.includes(exit))?.end ?? null;
+}
+
 /** The exit option that a place lies just past, the cheapest if several squares reach it. */
 export function exitAtPlace(preview: TacticalTurnPreview, place: Place): TacticalExitOption | undefined {
   if (place.tokenId) return undefined;
   const found = preview.exits.filter((option) => {
     if (place.exitEdge !== null && option.exit === place.exitEdge) return true;
-    const { square, side } = exitEdge(option.exit);
-    return same(beyond(square, side), place.cell);
+    return same(beyond(option.square, exitSide(option)), place.cell);
   });
   return found.reduce<TacticalExitOption | undefined>(
     (best, option) => (best === undefined || option.cost < best.cost ? option : best),
@@ -98,7 +102,7 @@ export function choicesAt(
   const move = place.square ? preview.moves.find((entry) => same(entry.square, place.square)) : undefined;
   if (move) choices.push({ kind: 'move', option: move });
   const exit = move ? undefined : exitAtPlace(preview, place);
-  if (exit) choices.push({ kind: 'exit', option: exit });
+  if (exit) choices.push({ kind: 'exit', option: exit, end: exitEnd(preview, exit) });
   return choices;
 }
 
@@ -107,24 +111,40 @@ function theWeapon(weaponId: string | null | undefined, ctx: TextContext): strin
   return weaponId ? `the ${itemNoun(weaponId, ctx)}` : null;
 }
 
-/** The menu line and the tip line of an attack: "Attack with the sword", "Shoot with the sling, short range". */
-export function attackText(option: TacticalAttackOption, ctx: TextContext, band = true): string {
+/**
+ * The menu line and the tip line of an attack: "Attack with the sword", "Shoot with the sling, short range", "Throw
+ * the dagger, short range", "Back-stab with the dagger". The verb comes from the option: a shot names ammunition, a
+ * missile without any is thrown.
+ *
+ * @param band - Whether to name the range band.
+ * @param ammunition - Whether to name the ammunition, for a weapon that fires several kinds.
+ */
+export function attackText(
+  option: TacticalAttackOption,
+  ctx: TextContext,
+  band = true,
+  ammunition = false,
+): string {
   const weapon = theWeapon(option.weapon_id, ctx);
   if (option.back_stab != null) return weapon ? `Back-stab with ${weapon}` : 'Back-stab';
   if (option.kind === 'missile') {
-    const base = weapon ? `Shoot with ${weapon}` : 'Shoot';
-    return band && option.range_band ? `${base}, ${rangeBandLabel(option.range_band)}` : base;
+    const verb = attackVerb(option);
+    const base =
+      verb === 'Shoot' ? (weapon ? `Shoot with ${weapon}` : 'Shoot') : weapon ? `Throw ${weapon}` : 'Throw';
+    const stack = ammunition ? ammunitionName(option, ctx) : null;
+    const named = stack ? `${base}, ${stack}` : base;
+    return band && option.range_band ? `${named}, ${rangeBandLabel(option.range_band)}` : named;
   }
   return weapon ? `Attack with ${weapon}` : 'Attack unarmed';
 }
 
 /** The label of a choice in the menu of every choice at a place. */
-export function choiceLabel(choice: Choice, ctx: TextContext): string {
+export function choiceLabel(choice: Choice, ctx: TextContext, ammunition = false): string {
   switch (choice.kind) {
     case 'move':
       return 'Move here';
     case 'attack':
-      return attackText(choice.option, ctx, false);
+      return attackText(choice.option, ctx, false, ammunition);
     case 'body': {
       if (choice.option.kind === 'missile') return bodyAttackLabel(choice.option, ctx);
       const weapon = theWeapon(choice.option.weapon_id, ctx);
@@ -135,8 +155,32 @@ export function choiceLabel(choice: Choice, ctx: TextContext): string {
     case 'wake':
       return `Wake ${memberName(choice.target, ctx)}`;
     case 'exit':
-      return exitLabel(exitEdge(choice.option.exit).side);
+      return exitLabel(exitSide(choice.option), choice.end);
   }
+}
+
+/**
+ * The entries of the menu of every choice at a place. A shot from a weapon that fires several kinds of ammunition
+ * names the ammunition, and two choices that read the same are one choice, so the menu lists it once.
+ */
+export function menuChoices(
+  choices: readonly Choice[],
+  ctx: TextContext,
+): { choice: Choice; label: string }[] {
+  const attacks = choices.flatMap((choice) => (choice.kind === 'attack' ? [choice.option] : []));
+  const seen = new Set<string>();
+  const entries: { choice: Choice; label: string }[] = [];
+  for (const choice of choices) {
+    const label = choiceLabel(
+      choice,
+      ctx,
+      choice.kind === 'attack' && firesSeveralKinds(choice.option, attacks),
+    );
+    if (seen.has(label)) continue;
+    seen.add(label);
+    entries.push({ choice, label });
+  }
+  return entries;
 }
 
 /** The line a tip gives for a choice: what a click does. */
@@ -145,10 +189,32 @@ export function choiceTipLine(choice: Choice, ctx: TextContext): string {
 }
 
 /**
- * The sentence that says what Enter does at a place, or `null` where the spec words none (4.9 gives the sentences
- * for a move, an attack, and an area, and a screen reader hears what is on the square from the board itself).
+ * The choice that Enter takes at a place, for the board's cursor. It is the first of a move, an attack, a blow at a
+ * body, or an exit. At a member of the party it is waking, or handing over the one item that can be given. With
+ * several items to give, Enter selects the member and the menu lists what can be given.
  */
-export function enterSentence(choice: Choice | undefined, name: string, ctx: TextContext): string | null {
+export function enterChoice(choices: readonly Choice[]): Choice | undefined {
+  const first = choices.find((choice) => choice.kind !== 'give' && choice.kind !== 'wake');
+  if (first) return first;
+  const wake = choices.find((choice) => choice.kind === 'wake');
+  if (wake) return wake;
+  const gifts = choices.filter((choice) => choice.kind === 'give');
+  return gifts.length === 1 ? gifts[0] : undefined;
+}
+
+/**
+ * The sentence that says what Enter does at a place, or `null` where the spec words none (4.9 gives the sentences
+ * for a move, an attack, a body, an exit, a gift, a wake, and an area, and a screen reader hears what is on the
+ * square from the board itself).
+ *
+ * @param choices - Every choice at the place, which says whether several items can be given.
+ */
+export function enterSentence(
+  choice: Choice | undefined,
+  name: string,
+  ctx: TextContext,
+  choices: readonly Choice[] = [],
+): string | null {
   if (choice === undefined) return null;
   switch (choice.kind) {
     case 'move':
@@ -160,12 +226,26 @@ export function enterSentence(choice: Choice | undefined, name: string, ctx: Tex
       if (choice.option.back_stab != null) return `Enter back-stabs with ${weapon}.`;
       if (choice.option.kind === 'missile') {
         const band = choice.option.range_band ? `, ${rangeBandLabel(choice.option.range_band)}` : '';
-        return `Enter shoots with ${weapon}${band}.`;
+        return attackVerb(choice.option) === 'Shoot'
+          ? `Enter shoots with ${weapon}${band}.`
+          : `Enter throws ${weapon}${band}.`;
       }
       return `Enter attacks with ${weapon}.`;
     }
-    default:
-      return null;
+    case 'exit':
+      return `Enter takes ${name} out of the battle.`;
+    case 'body': {
+      const weapon = theWeapon(choice.option.weapon_id, ctx);
+      return weapon ? `Enter strikes the body with ${weapon}.` : 'Enter strikes the body.';
+    }
+    case 'wake':
+      return `Enter wakes ${memberName(choice.target, ctx)}.`;
+    case 'give': {
+      const gifts = choices.filter((entry) => entry.kind === 'give');
+      if (gifts.length > 1) return `Shift+F10 lists what ${name} can give.`;
+      const item = choice.option.item_id ? itemNoun(choice.option.item_id, ctx) : 'item';
+      return `Enter gives the ${item} to ${memberName(choice.target, ctx)}.`;
+    }
   }
 }
 
@@ -180,9 +260,4 @@ export function noChoiceReason(
   if (!place.tokenId && preview.moves.length === 0 && preview.move_rejection)
     return why(preview.move_rejection, ctx);
   return `Out of ${name}'s reach${suffix}.`;
-}
-
-/** The side word of an exit's key, for a label. */
-export function exitSideOf(option: TacticalExitOption): string {
-  return sideWord(exitEdge(option.exit).side);
 }

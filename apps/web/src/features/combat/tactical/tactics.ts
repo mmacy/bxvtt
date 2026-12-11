@@ -44,6 +44,17 @@ export function usable(option: TacticalMagicOption): boolean {
   return Boolean(option.aim) || option.accepted_untargeted || option.targets.length > 0;
 }
 
+/**
+ * The verb of an attack, from the option's own fields: a shot from a stack of ammunition is shot, a missile with no
+ * ammunition is thrown, and a blow in melee is an attack.
+ */
+export function attackVerb(
+  attack: Pick<TacticalAttackOption, 'kind' | 'ammunition_id'>,
+): 'Shoot' | 'Throw' | 'Attack' {
+  if (attack.kind !== 'missile') return 'Attack';
+  return attack.ammunition_id ? 'Shoot' : 'Throw';
+}
+
 /** The phase an attack option belongs to. */
 export function attackPhase(attack: Pick<TacticalAttackOption, 'kind'>): Phase {
   return attack.kind === 'missile' ? 'missiles' : 'melee';
@@ -166,16 +177,34 @@ export function exitEdge(key: string): { square: [number, number]; side: string 
   return { square: [x, y], side };
 }
 
+/**
+ * The side of the member's square that an exit lies on, as a compass word. An edge key always names the north or west
+ * edge of a square, so an exit on a member's south or east side is written as the neighbouring square's north or west
+ * edge. The option's own square says which square the member crosses from.
+ */
+export function exitSide(option: Pick<TacticalExitOption, 'exit' | 'square'>): string {
+  const { square, side } = exitEdge(option.exit);
+  const own = square[0] === option.square[0] && square[1] === option.square[1];
+  if (own) return side;
+  return side === 'north' ? 'south' : side === 'west' ? 'east' : side;
+}
+
+/** Which end of its side a doorway is nearer, when a side has more than one: `north`, `south`, `west`, `east`, or `middle`. */
+export type DoorwayEnd = 'north' | 'south' | 'west' | 'east' | 'middle';
+
 /** A doorway: exits on the same side of squares that touch. */
 export interface Doorway {
   side: string;
   /** The cheapest exit of the doorway. */
   best: TacticalExitOption;
   options: TacticalExitOption[];
+  /** The end of the side the doorway is nearer, or `null` when it is the only doorway on its side. */
+  end: DoorwayEnd | null;
 }
 
 /**
- * Group a preview's exits by doorway: exits on the same side of squares that touch are one way out.
+ * Group a preview's exits by doorway: exits on the same side of squares that touch are one way out. When a side has
+ * more than one doorway, each says which end of the side it is nearer, from the positions of its squares.
  *
  * @returns Each doorway with its cheapest exit, nearest first.
  */
@@ -183,7 +212,7 @@ export function doorways(exits: readonly TacticalExitOption[]): Doorway[] {
   const groups: { side: string; options: TacticalExitOption[] }[] = [];
   const sorted = [...exits].sort((a, b) => a.square[0] - b.square[0] || a.square[1] - b.square[1]);
   for (const option of sorted) {
-    const { side } = exitEdge(option.exit);
+    const side = exitSide(option);
     const near = groups.find(
       (group) =>
         group.side === side &&
@@ -195,12 +224,27 @@ export function doorways(exits: readonly TacticalExitOption[]): Doorway[] {
     if (near) near.options.push(option);
     else groups.push({ side, options: [option] });
   }
-  return groups
-    .map((group) => ({
-      ...group,
-      best: group.options.reduce((a, b) => (a.cost <= b.cost ? a : b)),
-    }))
-    .sort((a, b) => a.best.cost - b.best.cost);
+  const ways = groups.map((group) => ({
+    ...group,
+    best: group.options.reduce((a, b) => (a.cost <= b.cost ? a : b)),
+    end: null as DoorwayEnd | null,
+  }));
+  // A doorway on a west or east side runs along the rows, so its position is its row, and the ends are north and
+  // south. A doorway on a north or south side runs along the columns, with the ends west and east.
+  for (const side of new Set(ways.map((way) => way.side))) {
+    const sameSide = ways.filter((way) => way.side === side);
+    if (sameSide.length < 2) continue;
+    const vertical = side === 'west' || side === 'east';
+    const along = (way: (typeof ways)[number]) =>
+      way.options.reduce((total, option) => total + option.square[vertical ? 1 : 0], 0) / way.options.length;
+    const ordered = [...sameSide].sort((a, b) => along(a) - along(b));
+    ordered.forEach((way, index) => {
+      if (index === 0) way.end = vertical ? 'north' : 'west';
+      else if (index === ordered.length - 1) way.end = vertical ? 'south' : 'east';
+      else way.end = 'middle';
+    });
+  }
+  return ways.sort((a, b) => a.best.cost - b.best.cost);
 }
 
 /** A rejection's code, for tests and callers that only compare codes. */

@@ -56,12 +56,37 @@ describe('the pointer tip', () => {
   });
 
   it('offers the menu on a figure with more than one choice, by pointer or by press', () => {
-    const two = [attack, { ...attack }];
+    const dagger = {
+      kind: 'attack',
+      option: { target_id: 'monster-0001', kind: 'melee', weapon_id: 'dagger' },
+    } as unknown as Choice;
+    const two = [attack, dagger];
     const token = { name: 'Goblin 1', side: 'monsters' as const };
     expect(tipLines(input({ token, choices: two }))).toContain('Right-click for more choices');
     expect(tipLines(input({ token, choices: two, touch: true }))).toContain(
       'Press and hold for more choices',
     );
+  });
+
+  it('shows choices that read the same as one, so it offers no menu for them', () => {
+    const token = { name: 'Goblin 1', side: 'monsters' as const };
+    const lines = tipLines(input({ token, choices: [attack, { ...attack }] }));
+    expect(lines).toEqual(['Goblin 1', 'Attack with the sword']);
+  });
+
+  it('says a missile with no ammunition is thrown, and a shot from a weapon is shot', () => {
+    const missile = (patch: Record<string, unknown>) =>
+      ({
+        kind: 'attack',
+        option: { target_id: 'monster-0001', kind: 'missile', range_band: 'long', ...patch },
+      }) as unknown as Choice;
+    const token = { name: 'Goblin 1', side: 'monsters' as const };
+    expect(
+      tipLines(input({ token, choices: [missile({ weapon_id: 'dagger', ammunition_id: null })] }))[1],
+    ).toBe('Throw the dagger, long range');
+    expect(
+      tipLines(input({ token, choices: [missile({ weapon_id: 'sling', ammunition_id: 'stones' })] }))[1],
+    ).toBe('Shoot with the sling, long range');
   });
 
   it('says a figure is out of reach when the preview lists no attack on it', () => {

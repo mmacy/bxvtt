@@ -4,7 +4,7 @@
  * game state because it belongs to this browser.
  */
 import { create } from 'zustand';
-import type { Board } from './board';
+import type { Board, Square } from './board';
 
 interface TacticalUiState {
   /** The member the person selected, who may be another person's. */
@@ -35,6 +35,9 @@ interface TacticalUiState {
    */
   ended: false | 'waiting' | 'summary';
   setEnded: (ended: false | 'waiting' | 'summary') => void;
+  /** The square the board highlights for a control the person is on, such as an exit's button, or `null`. */
+  previewSquare: Square | null;
+  setPreviewSquare: (square: Square | null) => void;
   /** What a screen reader hears that the board itself doesn't say: the selection, a turn, or a refusal. */
   announcement: { text: string; assertive: boolean; id: number } | null;
   announce: (text: string, assertive?: boolean) => void;
@@ -63,6 +66,8 @@ export const useTacticalUi = create<TacticalUiState>()((set) => ({
   setFollow: (follow) => set({ follow }),
   ended: false,
   setEnded: (ended) => set({ ended }),
+  previewSquare: null,
+  setPreviewSquare: (previewSquare) => set({ previewSquare }),
   announcement: null,
   announce: (text, assertive = false) => set({ announcement: { text, assertive, id: ++counter } }),
 }));
@@ -77,6 +82,7 @@ export function resetTacticalUi(): void {
     editing: [],
     follow: false,
     ended: false,
+    previewSquare: null,
     announcement: null,
   });
 }

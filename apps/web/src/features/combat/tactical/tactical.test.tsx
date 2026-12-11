@@ -62,12 +62,32 @@ beforeEach(() => {
 });
 
 describe('between rounds', () => {
-  it('lists each member with what they can declare, and says nothing to declare for the rest', () => {
-    screenOf(fixtureSnapshot('tactical-declare', 'player'));
+  it('lists each member with what they can declare, and says nothing to declare for a member with no options', () => {
+    const snapshot = fixtureSnapshot('tactical-declare', 'player');
+    const first = snapshot.tactical?.options?.members[0];
+    if (first) first.gaze_defenses = [];
+    screenOf(snapshot);
     expect(screen.getByRole('heading', { name: 'Declare round 1' })).toBeInTheDocument();
     const rows = within(screen.getByRole('list', { name: 'Declare round 1' })).getAllByRole('listitem');
     expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual(['Brenna', 'Wren', 'Osric', 'Tamsin']);
     expect(within(rows[0] as HTMLElement).getByText('Nothing to declare')).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('shows only the collapsed guard against a gaze for your member whose only option is that guard', () => {
+    screenOf(fixtureSnapshot('tactical-declare', 'player'));
+    const rows = within(screen.getByRole('list', { name: 'Declare round 1' })).getAllByRole('listitem');
+    const own = rows.filter((row) => within(row).queryByRole('button', { name: 'Guard against a gaze' }));
+    expect(own.length).toBeGreaterThan(0);
+    for (const row of own) {
+      const inside = within(row);
+      expect(inside.getByRole('button', { name: 'Guard against a gaze' })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      );
+      expect(inside.queryByText('Nothing to declare')).not.toBeInTheDocument();
+      expect(inside.queryByRole('button', { name: 'Nothing this round' })).not.toBeInTheDocument();
+    }
   });
 
   it('starts the round for the caller with the revision the caller saw', async () => {
@@ -249,7 +269,7 @@ describe('a failed or refused declare step', () => {
       snapshot.tactical.options = null;
     }
     screenOf(snapshot);
-    expect(screen.getByText("This round's choices didn't load. Trying again.")).toBeInTheDocument();
+    expect(screen.getByText("The choices for round 1 didn't load. Trying again.")).toBeInTheDocument();
     expect(screen.queryByText('Nothing to declare')).not.toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Declare round 1' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Start round 1/ })).toBeDisabled();

@@ -22,6 +22,20 @@ export function pickHeading(pick: Pick): string {
   return `Choose a target for ${pick.name}`;
 }
 
+/**
+ * The hint under an aim's heading, from how the option aims: a line takes two squares, one after the other, and a
+ * cone takes one. An area aimed at a point needs none.
+ */
+export function aimHint(pick: Pick): string | null {
+  if (pick.kind !== 'aim') return null;
+  if (pick.aimKind === 'line')
+    return pick.start === null
+      ? 'Choose the square where the line starts.'
+      : 'Choose a second square to set which way it runs.';
+  if (pick.aimKind === 'direction') return 'Choose the square the cone points toward.';
+  return null;
+}
+
 /** Whether the pick may commit with the Cast button, and the area preview's sentence. */
 export function useCommit(pick: Pick) {
   const answer = useAreaAnswer();
@@ -41,6 +55,7 @@ export function PickPanel({ pick }: { pick: Pick }) {
   const { fresh } = useTacticalSlice();
   const { commit } = usePickCommit();
   const { ready, sentence, failed } = useCommit(pick);
+  const hint = aimHint(pick);
 
   const cast = () => {
     if (ready) commit();
@@ -49,6 +64,7 @@ export function PickPanel({ pick }: { pick: Pick }) {
   return (
     <section className={tactical.section} aria-label={pickHeading(pick)}>
       <h3 className={styles.pickHead}>{pickHeading(pick)}</h3>
+      {hint && <p className={tactical.hint}>{hint}</p>}
       {pick.kind === 'multi' && pick.picks.length > 0 && (
         <div className={styles.tags}>
           {pick.picks.map((id, index) => (

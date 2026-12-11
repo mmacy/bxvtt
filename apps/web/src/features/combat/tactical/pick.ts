@@ -197,6 +197,19 @@ export function spaceEffect(pick: Pick, id: string): 'adds' | 'removes' | null {
   return next.length > pick.picks.length ? 'adds' : 'removes';
 }
 
+/**
+ * The sentence that says what Enter does at a creature while a single-target pick waits: "Enter casts Sleep on
+ * Goblin 1." for a spell or a scroll, or "Enter uses the wand of sleep on Goblin 1." for an item. It is `null` for a
+ * creature the pick doesn't offer.
+ */
+export function targetEnterSentence(pick: Pick, creatureId: string, ctx: TextContext): string | null {
+  if (pick.kind !== 'target' || !pick.candidates.includes(creatureId)) return null;
+  const who = entityName(creatureId, ctx);
+  return pick.option.spell_id
+    ? `Enter casts ${pick.name} on ${who}.`
+    : `Enter uses the ${pick.name} on ${who}.`;
+}
+
 // The area sentence -----------------------------------------------------------------------------------------
 
 export interface AreaSentence {

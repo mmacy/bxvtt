@@ -10,13 +10,14 @@ import { memberName } from '@bxvtt/shared/text';
 import { useCallback, useMemo, useState } from 'react';
 import { useTextContext } from '@/app';
 import type { MenuEntry } from '@/ui';
-import { areaAnswer, areaSentence, spaceEffect, togglePick, usePickState } from './pick';
+import { areaAnswer, areaSentence, spaceEffect, targetEnterSentence, togglePick, usePickState } from './pick';
 import type { BoardClick, BoardContext, BoardCursor, BoardHighlights, BoardHit, Square } from './board';
 import { keyOfSquare } from './board/util';
 import {
-  choiceLabel,
   choicesAt,
+  enterChoice,
   enterSentence,
+  menuChoices,
   noChoiceReason,
   type BodyAt,
   type Choice,
@@ -93,6 +94,7 @@ export function useBoardInput({
   const revision = useAreaRevision();
   const turnActions = useTurnActions(selected ?? '', turn);
   const setSelected = useTacticalUi((s) => s.setSelected);
+  const previewSquare = useTacticalUi((s) => s.previewSquare);
   const pick = usePickState((s) => s.pick);
   const aim = usePickState((s) => s.aim);
   const setAim = usePickState((s) => s.setAim);
@@ -134,10 +136,12 @@ export function useBoardInput({
     }
     if (!turn) return {};
     const moves = moveHighlights(turn);
+    // A control that names a square, such as an exit's button, shows it, and the path to it.
+    if (previewSquare) return { moves, path: pathTo(turn, previewSquare), hover: previewSquare };
     const focus = pointer?.place.square ?? cursor?.square ?? null;
     const shown = focus && moves.has(keyOfSquare(focus)) ? focus : null;
     return { moves, ...(shown ? { path: pathTo(turn, shown), hover: shown } : {}) };
-  }, [pick, aim, answer.result, turn, pointer, cursor]);
+  }, [pick, aim, answer.result, turn, pointer, cursor, previewSquare]);
 
   const targets = useMemo<ReadonlySet<string>>(() => {
     if (!pick) return attackTargets;
@@ -275,6 +279,13 @@ export function useBoardInput({
       }
       const picked = click.tokenId !== null && partyIds.has(click.tokenId) ? click.tokenId : null;
       if (picked !== null && picked !== selected) {
+        // Enter at a member the selected member can wake, or give one item to, does it. A click selects.
+        const handed = click.keyboard && turn && selected !== null ? enterChoice(choices(place)) : undefined;
+        if (handed) {
+          setArmed(null);
+          run(handed);
+          return;
+        }
         setSelected(picked);
         return;
       }
@@ -340,7 +351,7 @@ export function useBoardInput({
     const found = choices(menuState.place);
     const entries: MenuEntry[] =
       found.length > 0
-        ? found.map((choice) => ({ label: choiceLabel(choice, ctx), onSelect: () => run(choice) }))
+        ? menuChoices(found, ctx).map(({ choice, label }) => ({ label, onSelect: () => run(choice) }))
         : [
             {
               label: noChoiceReason(turn, menuState.place, name, ctx),
@@ -385,14 +396,18 @@ export function useBoardInput({
           }
           return 'Enter casts here.';
         }
-        return undefined;
+        // One target: Enter casts or uses on the creature under the cursor.
+        const target = creatureAt(place);
+        return target === null ? undefined : (targetEnterSentence(pick, target, ctx) ?? undefined);
       }
       if (!turn || selected === null) return undefined;
       const found = choices(place);
-      const first = found.find((choice) => choice.kind !== 'give' && choice.kind !== 'wake');
-      const said = enterSentence(first, name, ctx);
+      const first = enterChoice(found) ?? found.find((choice) => choice.kind === 'give');
+      const said = enterSentence(first, name, ctx, found);
       if (said) return said;
       if (first) return undefined;
+      // A member of the party isn't out of reach: Enter selects them.
+      if (place.tokenId !== null && partyIds.has(place.tokenId)) return undefined;
       const own = scene.view.combatants.find((entry) => entry.id === selected)?.square;
       if (own && place.cell && keyOfSquare(own) === keyOfSquare(place.cell)) return undefined;
       return `Out of ${name}'s reach.`;
