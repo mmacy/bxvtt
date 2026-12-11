@@ -1,0 +1,258 @@
+/**
+ * Plays each new game entry's events on the board, in order, for every client: its own commands and everyone
+ * else's. The board holds the figures from before the entry until the playback has finished, then takes the settled
+ * ones. A reload or a late join draws the board from the view and replays nothing, because only entries that arrive
+ * after the screen mounts play.
+ *
+ * The feed entry of a command usually arrives before the game state of its revision, and the sender's own copy of
+ * the game state can arrive first. Either way the screen holds the scene it showed before the revision, plays the
+ * entries that arrive, and releases the hold when it has played every entry up to the game's revision. When no entry
+ * comes, which is the case for a command that has no events, the hold ends after a short wait.
+ */
+import type { EncounterGroupView, MemberView, TacticalView } from '@bxvtt/shared/bxapi';
+import { memberTest, redactForPlayers, type GameEntry, type RefereeState } from '@bxvtt/shared/protocol';
+import { conditionLabel, entityName, spellFormName } from '@bxvtt/shared/text';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import {
+  useCombatStage,
+  useFeed,
+  useGame,
+  usePreferences,
+  useReduceMotion,
+  useRefereeLens,
+  useTextContext,
+  type PlaybackSpeed,
+} from '@/app';
+import { useCombatUi } from '../state';
+import type { Board } from './board';
+import { stageEvents, type StageHelpers } from './stage';
+import { useTacticalUi } from './state';
+import { monsterBadge, monsterLook, type TokenInput } from './tokens';
+
+/** What the board shows at one moment: the view, the party's sheets, and what the referee sees. */
+export interface Scene {
+  view: TacticalView;
+  party: readonly MemberView[];
+  groups: readonly EncounterGroupView[] | undefined;
+  referee: RefereeState | null;
+}
+
+/** How long a held scene waits for an entry that doesn't come, in milliseconds. */
+export const HOLD_GRACE_MS = 1500;
+
+/** The board's animation speed for a viewer's playback setting: 1 is normal, and more is slower. */
+export const SPEED_FACTORS: Record<PlaybackSpeed, number> = {
+  slowest: 2,
+  slow: 1.5,
+  normal: 1,
+  fast: 0.6,
+  fastest: 0.25,
+};
+
+export interface TacticalPlayback {
+  /**
+   * The scene the board shows: the settled one, or the one from before the entry that plays. After the battle ends
+   * it is the last scene shown, so the board stays as the last round left it.
+   */
+  scene: Scene | null;
+  /** Whether events are playing on the board. */
+  playing: boolean;
+  /** The board's animation speed. */
+  speed: number;
+  /** Finishes what is playing at once. Every result still shows. */
+  skip: () => void;
+}
+
+interface PlaybackInput {
+  /** The scene from the game state as it is now. Pass one that is stable between renders of the same state. */
+  latest: Scene | null;
+  boardRef: RefObject<Board | null>;
+  hitDiceOf?: TokenInput['hitDiceOf'];
+}
+
+function isMonster(id: string | null | undefined): boolean {
+  return id?.startsWith('monster-') === true;
+}
+
+/** Whether an event shows a monster acting: it takes its turn, moves, or attacks. */
+function monsterActs(event: {
+  event_type: string;
+  combatant_id?: string;
+  attacker_id?: string | null;
+}): boolean {
+  if (event.event_type === 'tactical_turn' || event.event_type === 'combatant_moved')
+    return isMonster(event.combatant_id);
+  if (event.event_type === 'attack_rolled') return isMonster(event.attacker_id);
+  return false;
+}
+
+/**
+ * Plays the game entries that arrive while the battle is on screen.
+ *
+ * @param input - The latest scene, the board to animate, and the rules catalog's hit dice.
+ */
+export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInput): TacticalPlayback {
+  const feed = useFeed();
+  const game = useGame();
+  const revision = game?.revision ?? null;
+  const sessionId = game?.session_id ?? null;
+  const lens = useRefereeLens();
+  const ctx = useTextContext();
+  const reduce = useReduceMotion();
+  const speedSetting = usePreferences((s) => s.playbackSpeed);
+  const setMonstersActing = useTacticalUi((s) => s.setMonstersActing);
+  const setStagePlaying = useCombatStage((s) => s.setPlaying);
+  const setProgress = useCombatStage((s) => s.setProgress);
+  const setUiPlayback = useCombatUi((s) => s.setPlayback);
+
+  // The scene before the newest revision, which the board holds while the revision's entries play.
+  const [track, setTrack] = useState({ revision, scene: latest });
+  const [hold, setHold] = useState<Scene | null>(null);
+  const [playing, setPlaying] = useState(false);
+  // The scene the board showed last, which it keeps drawing once the battle has ended.
+  const [lastScene, setLastScene] = useState<Scene | null>(null);
+  // The newest revision that an entry has joined the queue for.
+  const [coveredRevision, setCoveredRevision] = useState(revision ?? 0);
+  if (revision !== track.revision) {
+    setTrack({ revision, scene: latest });
+    // An entry that already played out, or that has nothing left to play, leaves nothing to hold.
+    const pending = playing || coveredRevision < (revision ?? 0);
+    if (hold === null && pending && track.scene !== null && latest !== null) setHold(track.scene);
+  } else if (track.scene !== latest && hold === null) {
+    setTrack({ revision, scene: latest });
+  }
+
+  const shownNow = hold ?? latest;
+  if (shownNow !== null && shownNow !== lastScene) setLastScene(shownNow);
+  const speed = reduce ? 0 : SPEED_FACTORS[speedSetting];
+
+  // The newest things the playback reads, which change while it runs.
+  const live = useRef({ latest, ctx, lens, hitDiceOf, revision, party: game?.view.party ?? [] });
+  useEffect(() => {
+    live.current = { latest, ctx, lens, hitDiceOf, revision, party: game?.view.party ?? [] };
+  });
+
+  const queue = useRef<GameEntry[]>([]);
+  const running = useRef(false);
+  const skipped = useRef(false);
+  const beats = useRef(0);
+  const covered = useRef(revision ?? 0);
+  // The entries that were in the feed when the screen mounted were played, or never will be.
+  const lastSeq = useRef(feed.at(-1)?.seq ?? 0);
+
+  const release = useCallback(() => setHold(null), []);
+
+  const helpers = useCallback((): StageHelpers => {
+    const { ctx: names, latest: scene, hitDiceOf: sizes } = live.current;
+    return {
+      spawn: (event, square) => {
+        if (!isMonster(event.combatant_id)) return null;
+        const look = monsterLook(scene?.groups, event.group_id, sizes);
+        return {
+          id: event.combatant_id,
+          square,
+          facing: null,
+          side: 'monsters',
+          able: true,
+          name: entityName(event.combatant_id, names),
+          badge: monsterBadge(event.combatant_id),
+          hp: null,
+          ...look,
+        };
+      },
+      spellName: (spellId, reversed) => spellFormName(spellId, reversed, names),
+      conditionWord: (condition) => conditionLabel(condition).toLowerCase(),
+      nameOf: (id) => entityName(id, names),
+    };
+  }, []);
+
+  const playEntry = useCallback(
+    async (entry: GameEntry, board: Board): Promise<void> => {
+      const { lens: seeAll, party } = live.current;
+      const events = seeAll
+        ? entry.events
+        : redactForPlayers(
+            entry.events.filter((event) => event.visibility !== 'referee'),
+            [],
+            memberTest(party.map((member) => member.id)),
+          ).events;
+      await stageEvents(board, events, helpers(), (event) => {
+        // The monsters keep acting through their hits and deaths, until a party member's turn begins.
+        if (monsterActs(event)) setMonstersActing(true);
+        else if (event.event_type === 'tactical_turn') setMonstersActing(false);
+        // Each event is a beat, so the shell's hold lasts as long as the playback keeps moving.
+        setProgress(`${entry.revision}-${++beats.current}`, false);
+      });
+    },
+    [helpers, setMonstersActing, setProgress],
+  );
+
+  const pump = useCallback(async (): Promise<void> => {
+    if (running.current) return;
+    running.current = true;
+    setPlaying(true);
+    try {
+      for (let entry = queue.current.shift(); entry; entry = queue.current.shift()) {
+        const board = boardRef.current;
+        if (board === null) continue;
+        await playEntry(entry, board);
+      }
+    } finally {
+      running.current = false;
+      skipped.current = false;
+      boardRef.current?.endRush();
+      setMonstersActing(false);
+      setPlaying(false);
+      setProgress(null, false);
+      if (covered.current >= (live.current.revision ?? 0)) release();
+    }
+  }, [boardRef, playEntry, release, setMonstersActing, setProgress]);
+
+  // New game entries join the queue.
+  useEffect(() => {
+    const newest = feed.at(-1)?.seq ?? 0;
+    if (newest <= lastSeq.current) return;
+    const arrived = feed.filter(
+      (entry): entry is GameEntry =>
+        entry.kind === 'game' && entry.seq > lastSeq.current && entry.session_id === sessionId,
+    );
+    lastSeq.current = newest;
+    if (arrived.length === 0) return;
+    for (const entry of arrived) {
+      queue.current.push(entry);
+      covered.current = Math.max(covered.current, entry.revision);
+    }
+    setCoveredRevision(covered.current);
+    if (skipped.current) boardRef.current?.rush();
+    void pump();
+  }, [feed, sessionId, pump, boardRef]);
+
+  // A hold with nothing playing and nothing coming ends after a short wait.
+  useEffect(() => {
+    if (hold === null || playing) return;
+    const timer = setTimeout(release, HOLD_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [hold, playing, revision, release]);
+
+  const skip = useCallback(() => {
+    if (!running.current) return;
+    skipped.current = true;
+    boardRef.current?.rush();
+  }, [boardRef]);
+
+  // The shell holds a finished battle on screen while this plays, and the action bar offers Skip.
+  useEffect(() => {
+    setStagePlaying(playing);
+    setUiPlayback(playing, playing ? skip : null, false);
+  }, [playing, skip, setStagePlaying, setUiPlayback]);
+  useEffect(
+    () => () => {
+      setStagePlaying(false);
+      setUiPlayback(false, null);
+      setMonstersActing(false);
+    },
+    [setStagePlaying, setUiPlayback, setMonstersActing],
+  );
+
+  return { scene: shownNow ?? lastScene, playing, speed, skip };
+}

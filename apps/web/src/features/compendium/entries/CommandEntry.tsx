@@ -34,7 +34,7 @@ export function CommandEntry({ id }: { id: string }) {
         <section className={styles.factSheet} aria-label="Action facts">
           <dl className={styles.statGrid}>
             <Stat label="Available when" span="full">
-              <Inline items={command.allowed_modes.map((mode) => sessionModeLabel(mode))} />
+              <Inline items={[...new Set(command.allowed_modes.map((mode) => sessionModeLabel(mode)))]} />
             </Stat>
           </dl>
         </section>

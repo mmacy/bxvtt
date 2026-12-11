@@ -11,4 +11,10 @@ describe('battleRound', () => {
     expect(battleRound(null)).toBeNull();
     expect(battleRound({ battle_round: null })).toBeNull();
   });
+
+  it('names the open round of a battle on the grid, and the next one between rounds', () => {
+    expect(battleRound({ tactical: { round: 2, round_open: true } })).toBe(2);
+    expect(battleRound({ tactical: { round: 2, round_open: false } })).toBe(3);
+    expect(battleRound({ tactical: { round: 0, round_open: false } })).toBe(1);
+  });
 });

@@ -13,6 +13,19 @@ import { CatalogGate, NoMatches, SectionShell, countText } from './common';
 /** The modes a person can ask about. A finished game has no actions to look up. */
 const MODES = ['town', 'exploring', 'encounter', 'battle'];
 
+/**
+ * The modes whose commands a filter shows. A battle on the grid reads "Battle" like any other battle, so the
+ * Battle filter covers both modes.
+ */
+function filterModes(filter: string): readonly string[] {
+  return filter === 'battle' ? ['battle', 'tactical'] : [filter];
+}
+
+/** The labels of a command's modes, each once: a battle and a battle on the grid are both "Battle". */
+function modeLabels(modes: readonly string[]): string {
+  return [...new Set(modes.map((m) => sessionModeLabel(m)))].join(', ');
+}
+
 /** What the party can do, and in which mode of the game. Read from the command catalog. */
 export function CommandsSection() {
   const commands = useCommandCatalog();
@@ -39,7 +52,10 @@ export function CommandsSection() {
         const info = commandInfo(command.command_type);
         if (!matchesFilter(`${info.label} ${info.description}`, filter.query)) return false;
         if (filter.when === 'now') return legalNow.has(command.command_type);
-        if (filter.when !== 'all') return (command.allowed_modes as readonly string[]).includes(filter.when);
+        if (filter.when !== 'all') {
+          const modes = filterModes(filter.when);
+          return (command.allowed_modes as readonly string[]).some((m) => modes.includes(m));
+        }
         return true;
       }),
     [inScope, filter.query, filter.when, legalNow],
@@ -56,9 +72,7 @@ export function CommandsSection() {
             {commandInfo(row.command_type).label}
           </EntryLink>
           {legalNow.has(row.command_type) && <Badge tone="success">Available now</Badge>}
-          <span className={styles.actionWhen}>
-            {row.allowed_modes.map((m) => sessionModeLabel(m)).join(', ')}
-          </span>
+          <span className={styles.actionWhen}>{modeLabels(row.allowed_modes)}</span>
         </span>
       ),
       sortValue: (row) => commandInfo(row.command_type).label,
@@ -73,7 +87,7 @@ export function CommandsSection() {
       key: 'when',
       header: 'Available when',
       width: '30%',
-      cell: (row) => row.allowed_modes.map((m) => sessionModeLabel(m)).join(', '),
+      cell: (row) => modeLabels(row.allowed_modes),
     },
   ];
 

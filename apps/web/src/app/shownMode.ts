@@ -7,7 +7,7 @@
  *
  * ```tsx
  * const mode = useShownMode();
- * const combat = mode === 'encounter' || mode === 'battle';
+ * const combat = mode === 'encounter' || mode === 'battle' || mode === 'tactical';
  * ```
  */
 import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -29,8 +29,13 @@ function isEnded(mode: string | null): boolean {
   return mode === 'game_over' || mode === 'victory';
 }
 
+/** Whether the mode is a battle, on the grid or not. */
+function isBattle(mode: string | null): boolean {
+  return mode === 'battle' || mode === 'tactical';
+}
+
 function isFight(mode: string | null): boolean {
-  return mode === 'encounter' || mode === 'battle';
+  return mode === 'encounter' || isBattle(mode);
 }
 
 /**
@@ -43,7 +48,7 @@ function isFight(mode: string | null): boolean {
 export function holdsMode(previous: string | null, mode: string | null): boolean {
   // A game that goes away, as when the table returns to its lobby, leaves nothing to hold.
   if (previous === mode || mode === null) return false;
-  return previous === 'battle' || (isEnded(mode) && isFight(previous));
+  return isBattle(previous) || (isEnded(mode) && isFight(previous));
 }
 
 /**
@@ -83,7 +88,7 @@ export function useHeldMode(): string | null {
   const session = useTableStore((s) => s.game?.session_id ?? null);
   const [previous, setPrevious] = useState({ mode, session });
   const [held, setHeld] = useState<{ mode: string | null; revision: number | null } | null>(null);
-  const heldRevision = held?.mode === 'battle' ? held.revision : null;
+  const heldRevision = isBattle(held?.mode ?? null) ? (held?.revision ?? null) : null;
   const byRound = useTableStore((s) =>
     heldRevision === null ? null : roundEndedBattle(s, heldRevision, session),
   );

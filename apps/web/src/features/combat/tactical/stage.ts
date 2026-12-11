@@ -1,0 +1,187 @@
+/**
+ * Shows one game event on the board, as bxarena's `stage` does: a figure walks, strikes, flinches, falls, or fades,
+ * and the result of an attack floats up from the defender. The board's own methods animate, and playback calls this
+ * for each event of a feed entry in order. Everything the event doesn't say stays as the settled state has it.
+ */
+import type { GameEvent } from '@bxvtt/shared/protocol';
+import type { Board, BoardToken, Square } from './board';
+import { asFacing } from './tokens';
+
+/** Colours of the floating texts. They are art, as the board's palette is. */
+const MUTED = '#c9c5b8';
+const HARM = '#ff6b61';
+const MAGIC = '#b9a4ff';
+const WARN = '#ffd75e';
+
+/** The events that say what a spell or a turning did to the creatures it took. */
+const RESULTS = new Set([
+  'saving_throw_rolled',
+  'damage_dealt',
+  'condition_gained',
+  'death',
+  'monster_defeated',
+]);
+
+/** What playback needs from the screen to name and draw what an event adds. */
+export interface StageHelpers {
+  /** A figure for a monster that comes into view during playback, or `null` for one it can't draw. */
+  spawn: (
+    event: Extract<GameEvent, { event_type: 'combatant_moved' | 'combatant_placed' }>,
+    square: Square,
+  ) => BoardToken | null;
+  /** The name of a spell in the form it was cast. */
+  spellName: (spellId: string | null | undefined, reversed: boolean | null | undefined) => string;
+  /** The words for a condition that a creature gains: "asleep". */
+  conditionWord: (condition: string) => string;
+  /** The name of a creature, for the body it leaves. */
+  nameOf: (id: string) => string | undefined;
+}
+
+/** A pause between beats, in milliseconds at normal speed. */
+const BEAT = { round: 250, blocked: 200, hit: 60, miss: 260, hurt: 180, cast: 420, disrupted: 260, end: 300 };
+
+/** Brings a square into view without taking the rest of the fight out of it. */
+function showSquare(board: Board, square: Square): void {
+  if (board.sees([square], 1)) return;
+  if (board.follow && board.followed) board.frameOn([...board.followed, square]);
+  else board.reveal(square);
+}
+
+/** Takes a fallen figure off the board and leaves its body where it stood. */
+async function fall(board: Board, id: string, nameOf: StageHelpers['nameOf']): Promise<void> {
+  const token = board.tokens.get(id);
+  const square: Square | null = token ? [token.square[0], token.square[1]] : null;
+  await board.remove(id);
+  if (square) board.addBody(square, nameOf(id));
+}
+
+function wound(board: Board, id: string, amount: number): void {
+  board.floater(id, `-${amount}`, HARM);
+  const token = board.tokens.get(id);
+  if (token?.hp) board.patchToken(id, { hp: { ...token.hp, current: token.hp.current - amount } });
+}
+
+/** Shows everything one spell did to many creatures in a single beat. */
+async function burst(board: Board, results: readonly GameEvent[], helpers: StageHelpers): Promise<void> {
+  const hurt = new Set<string>();
+  const dead = new Set<string>();
+  for (const result of results) {
+    if (result.event_type === 'damage_dealt') {
+      wound(board, result.target_id, result.amount);
+      hurt.add(result.target_id);
+    } else if (result.event_type === 'death') dead.add(result.target_id);
+    else if (result.event_type === 'condition_gained' && !result.target_dead) {
+      board.floater(result.target_id, helpers.conditionWord(result.condition), MAGIC);
+    } else if (result.event_type === 'saving_throw_rolled' && !result.code.endsWith('.failed')) {
+      board.floater(result.target_id, 'saved', MUTED);
+    }
+  }
+  await Promise.all([...hurt].map((id) => board.flinch(id)));
+  await board.pause(220);
+  await Promise.all([...dead].map((id) => fall(board, id, helpers.nameOf)));
+}
+
+/** Shows one event. */
+export async function stageEvent(board: Board, event: GameEvent, helpers: StageHelpers): Promise<void> {
+  switch (event.event_type) {
+    case 'tactical_round':
+      if (event.code === 'tactical.round.opened') await board.pause(BEAT.round);
+      break;
+    case 'combatant_placed':
+    case 'combatant_moved': {
+      const path: readonly Square[] = event.event_type === 'combatant_moved' ? event.path : [event.square];
+      const first = path[0];
+      if (!first) break;
+      if (!board.hasToken(event.combatant_id)) {
+        const token = helpers.spawn(event, first);
+        if (token) board.addToken(token);
+      }
+      const last = path[path.length - 1];
+      if (last) showSquare(board, last);
+      await board.walk(event.combatant_id, path.slice(1));
+      const facing = asFacing(event.facing);
+      if (facing) board.patchToken(event.combatant_id, { facing });
+      break;
+    }
+    case 'combatant_faced': {
+      const facing = asFacing(event.facing);
+      if (facing) board.patchToken(event.combatant_id, { facing });
+      break;
+    }
+    case 'combatant_left':
+      await board.remove(event.combatant_id);
+      break;
+    case 'combatant_blocked':
+      board.floater(event.combatant_id, 'blocked', WARN);
+      await board.pause(BEAT.blocked);
+      break;
+    case 'attack_rolled': {
+      const hit = event.code.endsWith('.hit');
+      await board.strike(event.attacker_id, event.defender_id, Boolean(event.missile));
+      if (!hit) board.floater(event.defender_id, 'miss', MUTED);
+      await board.pause(hit ? BEAT.hit : BEAT.miss);
+      break;
+    }
+    case 'damage_dealt':
+      wound(board, event.target_id, event.amount);
+      await board.flinch(event.target_id);
+      await board.pause(BEAT.hurt);
+      break;
+    case 'condition_gained':
+      if (!event.target_dead) board.floater(event.target_id, helpers.conditionWord(event.condition), MAGIC);
+      break;
+    case 'saving_throw_rolled':
+      if (!event.code.endsWith('.failed')) board.floater(event.target_id, 'saved', MUTED);
+      break;
+    case 'death':
+      await fall(board, event.target_id, helpers.nameOf);
+      break;
+    case 'spell_cast':
+      if (event.caster_id) {
+        board.flare(event.caster_id, MAGIC);
+        board.floater(event.caster_id, helpers.spellName(event.spell_id, event.reversed), MAGIC);
+      }
+      await board.pause(BEAT.cast);
+      break;
+    case 'spell_disrupted':
+      if (event.caster_id) board.floater(event.caster_id, 'spell lost', HARM);
+      await board.pause(BEAT.disrupted);
+      break;
+    case 'undead_turned':
+      await board.pause(BEAT.cast);
+      break;
+    case 'battle_ended':
+      await board.pause(BEAT.end);
+      break;
+    default:
+      break;
+  }
+}
+
+/**
+ * Shows the events of one feed entry in order. What a spell or a turning does to many creatures at once shows all
+ * at once. `onEvent` hears each event as it starts, so the screen knows whose turn is playing.
+ */
+export async function stageEvents(
+  board: Board,
+  events: readonly GameEvent[],
+  helpers: StageHelpers,
+  onEvent?: (event: GameEvent) => void,
+): Promise<void> {
+  for (let index = 0; index < events.length; index++) {
+    const event = events[index];
+    if (!event) continue;
+    onEvent?.(event);
+    await stageEvent(board, event, helpers);
+    if (event.event_type !== 'spell_cast' && event.event_type !== 'undead_turned') continue;
+    const results: GameEvent[] = [];
+    for (let next = events[index + 1]; next && RESULTS.has(next.event_type); next = events[index + 1]) {
+      index += 1;
+      onEvent?.(next);
+      results.push(next);
+    }
+    const struck = results.filter((r) => r.event_type === 'damage_dealt' || r.event_type === 'death');
+    if (struck.length > 2) await burst(board, results, helpers);
+    else for (const result of results) await stageEvent(board, result, helpers);
+  }
+}

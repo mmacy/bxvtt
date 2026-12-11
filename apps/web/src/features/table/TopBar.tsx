@@ -33,7 +33,15 @@ import { useShownClock } from './clock';
 import { TopBarSupplies } from './Supplies';
 import styles from './table.module.css';
 
-const GAME_MODES: readonly string[] = ['town', 'exploring', 'encounter', 'battle', 'game_over', 'victory'];
+const GAME_MODES: readonly string[] = [
+  'town',
+  'exploring',
+  'encounter',
+  'battle',
+  'tactical',
+  'game_over',
+  'victory',
+];
 
 /** Whether a bxapi mode is one the kit's mode badge knows. */
 export function isGameMode(mode: string | null): mode is GameMode {
@@ -144,7 +152,7 @@ export function ShellTopBar() {
                   <GameClock
                     time={clock.time}
                     daytime={clock.daytime}
-                    round={mode === 'battle' && round !== null ? round : undefined}
+                    round={(mode === 'battle' || mode === 'tactical') && round !== null ? round : undefined}
                   />
                 </span>
               </Tooltip>

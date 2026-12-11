@@ -1,6 +1,6 @@
 import { useCaller, useShownMode, useTableSettings } from '@/app';
 import { ActionBar, Avatar, Tooltip } from '@/ui';
-import { CombatActions } from '@/features/combat';
+import { CombatActions, TacticalActions } from '@/features/combat';
 import { ExploreActions } from '@/features/explore';
 import { TownActions } from '@/features/town';
 import styles from './table.module.css';
@@ -60,6 +60,7 @@ export function ShellActionBar() {
       {mode === 'exploring' && <ExploreActions />}
       {mode === 'town' && <TownActions />}
       {(mode === 'encounter' || mode === 'battle') && <CombatActions />}
+      {mode === 'tactical' && <TacticalActions />}
     </ActionBar>
   );
 }

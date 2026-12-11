@@ -13,6 +13,8 @@ import {
   BattleBoard,
   EncounterPanel,
   RestoreAftermath,
+  TacticalStage,
+  useTacticalUi,
   useBattleMapShown,
 } from '@/features/combat';
 import { ScenePanel } from '@/features/explore';
@@ -57,7 +59,7 @@ function PickPrompt() {
 function AftermathSlot({ mode, phone }: { mode: string | null; phone: boolean }) {
   const aftermath = useCombatStage((s) => s.aftermath);
   const close = useCombatStage((s) => s.closeAftermath);
-  const fighting = mode === 'encounter' || mode === 'battle';
+  const fighting = mode === 'encounter' || mode === 'battle' || mode === 'tactical';
   useEffect(() => {
     if (fighting && aftermath !== null) close();
   }, [fighting, aftermath, close]);
@@ -87,6 +89,13 @@ export function Stage() {
   // Below the phone breakpoint the battle and the summary after it fill the stage instead of floating over the map.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const mapShown = useBattleMapShown();
+  // The board of a battle on the grid stays under its summary until the summary closes.
+  const ended = useTacticalUi((s) => s.ended);
+  const setEnded = useTacticalUi((s) => s.setEnded);
+  const boardStays = mode !== 'tactical' && ended !== false;
+  useEffect(() => {
+    if (ended === 'summary' && aftermath === null) setEnded(false);
+  }, [ended, aftermath, setEnded]);
   if (mode === 'game_over' || mode === 'victory') {
     return (
       <div className={styles.stageRoot}>
@@ -102,7 +111,9 @@ export function Stage() {
   return (
     <div className={styles.stageRoot}>
       <div className={styles.stageBase}>
-        {inTown ? (
+        {mode === 'tactical' || boardStays ? (
+          <TacticalStage />
+        ) : inTown ? (
           <TownStage />
         ) : (
           <Suspense fallback={<LoadingScreen label="Drawing the map" compact />}>

@@ -8,6 +8,12 @@
  * - `encounter`: three goblins have appeared 30 feet away.
  * - `battle`: the battle has begun, and Brenna has declared that she closes in and attacks.
  *
+ * `capture-tactical-fixtures.mjs` captures a second game at a table that fights on a grid, with the party in the priory and
+ * two goblins 30 feet away:
+ *
+ * - `tactical-declare`: the battle has begun, and the round hasn't opened.
+ * - `tactical-round`: the first round is open, and every member has a turn preview.
+ *
  * Sam (the player) owns Brenna and Wren and is the caller. Ruth (the referee) owns Osric and Tamsin.
  */
 import { SnapshotMessage, type ServerMessageOf } from '@bxvtt/shared/protocol';
@@ -19,6 +25,10 @@ import exploringPlayer from './exploring-player.json';
 import exploringReferee from './exploring-referee.json';
 import lobbyPlayer from './lobby-player.json';
 import lobbyReferee from './lobby-referee.json';
+import tacticalDeclarePlayer from './tactical-declare-player.json';
+import tacticalDeclareReferee from './tactical-declare-referee.json';
+import tacticalRoundPlayer from './tactical-round-player.json';
+import tacticalRoundReferee from './tactical-round-referee.json';
 import townPlayer from './town-player.json';
 import townReferee from './town-referee.json';
 
@@ -26,7 +36,8 @@ import townReferee from './town-referee.json';
 export type Snapshot = ServerMessageOf<'snapshot'>;
 
 /** The stages the fixtures cover. */
-export type FixtureStage = 'lobby' | 'town' | 'exploring' | 'encounter' | 'battle';
+export type FixtureStage =
+  'lobby' | 'town' | 'exploring' | 'encounter' | 'battle' | 'tactical-declare' | 'tactical-round';
 
 /** Whose browser the snapshot is from. */
 export type FixtureRole = 'referee' | 'player';
@@ -37,6 +48,8 @@ const RAW: Record<FixtureStage, Record<FixtureRole, unknown>> = {
   exploring: { referee: exploringReferee, player: exploringPlayer },
   encounter: { referee: encounterReferee, player: encounterPlayer },
   battle: { referee: battleReferee, player: battlePlayer },
+  'tactical-declare': { referee: tacticalDeclareReferee, player: tacticalDeclarePlayer },
+  'tactical-round': { referee: tacticalRoundReferee, player: tacticalRoundPlayer },
 };
 
 /**
