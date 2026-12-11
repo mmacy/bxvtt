@@ -596,6 +596,34 @@ describe('LobbyPage', () => {
     expect(screen.getByRole('switch', { name: 'Back-stab in melee' })).toBeEnabled();
   });
 
+  it('turns off automatic round resolution on a grid, keeps its value, and says why once', async () => {
+    const snapshot = fixtureSnapshot('lobby', 'referee');
+    const fake = createFakeApi();
+    fake.listRulesets.mockResolvedValue({ items: STARTING });
+    fake.listAdventures.mockResolvedValue({ items: [] });
+    fake.listCharacters.mockResolvedValue({ items: [] });
+    const withRules = (ruleset: Ruleset): TableDetail => ({
+      ...snapshot.table,
+      settings: { ...snapshot.table.settings, auto_resolve: true, ruleset },
+    });
+    const { store } = renderWithTable(<LobbyPage />, {
+      snapshot: { ...snapshot, table: withRules(osrlibDefaultRuleset()) },
+      api: fake,
+    });
+    const resolve = () => screen.getByRole('switch', { name: 'Resolve rounds automatically' });
+    expect(resolve()).toBeEnabled();
+    expect(screen.queryByText('Applies only to battles without a map.')).toBeNull();
+    act(() =>
+      store.getState().receiveTable(withRules({ ...osrlibDefaultRuleset(), combat_mode: 'tactical' })),
+    );
+    await waitFor(() => expect(resolve()).toBeDisabled());
+    expect(resolve()).toBeChecked();
+    expect(screen.getAllByText('Applies only to battles without a map.')).toHaveLength(1);
+    expect(resolve()).toHaveAccessibleDescription(
+      /^A battle round resolves as soon as every character who can act has declared.*Applies only to battles without a map\.$/,
+    );
+  });
+
   it("adds one of the user's characters to the party", async () => {
     const snapshot = fixtureSnapshot('lobby', 'player');
     const fake = createFakeApi();

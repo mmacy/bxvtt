@@ -90,6 +90,17 @@ describe('between rounds', () => {
     }
   });
 
+  it("shows another person's member whose only option is a guard as a name alone", () => {
+    screenOf(fixtureSnapshot('tactical-declare', 'player'));
+    const rows = within(screen.getByRole('list', { name: 'Declare round 1' })).getAllByRole('listitem');
+    const others = rows.filter((row) => !within(row).queryByRole('button', { name: 'Guard against a gaze' }));
+    expect(others.length).toBeGreaterThan(0);
+    for (const row of others) {
+      expect(within(row).queryByText('Nothing to declare')).not.toBeInTheDocument();
+      expect(within(row).queryByText(/^Not decided yet$/)).not.toBeInTheDocument();
+    }
+  });
+
   it('starts the round for the caller with the revision the caller saw', async () => {
     const api = createFakeApi();
     const snapshot = fixtureSnapshot('tactical-declare', 'player');
@@ -111,7 +122,7 @@ describe('between rounds', () => {
     expect(screen.queryByRole('button', { name: /^Start round/ })).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        /^Waiting for .* \(the caller\) or the referee to start round 1\.$|^Waiting for the referee to start round 1\.$/,
+        /^Waiting for [A-Z]\w* or the referee to start round 1\.$|^Waiting for the referee to start round 1\.$/,
       ),
     ).toBeInTheDocument();
   });
@@ -192,6 +203,23 @@ describe('a round', () => {
     expect(within(turn).queryByText(/highlighted square/)).not.toBeInTheDocument();
     expect(screen.getByText(/^Waiting for .* \(Osric\)\.$/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^End / })).not.toBeInTheDocument();
+  });
+
+  it('shows a status and no condition on a row of the party list', () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    const member = snapshot.game?.view.party[0];
+    if (member) member.conditions = ['asleep'];
+    screenOf(snapshot);
+    const list = within(screen.getByRole('region', { name: 'Party' }));
+    expect(list.queryByText('Asleep')).not.toBeInTheDocument();
+    expect(list.getAllByText(/^(Acting|Done|Waiting)$/).length).toBeGreaterThan(0);
+  });
+
+  it("tells the referee who the table waits for when only a player's members are left to act", () => {
+    const snapshot = actingOnly(fixtureSnapshot('tactical-round', 'referee'), ['character-0001']);
+    useTacticalUi.setState({ selected: 'character-0001' });
+    screenOf(snapshot);
+    expect(screen.getByText(/^Waiting for .* \(Brenna\)\.$/)).toBeInTheDocument();
   });
 
   it('says a person with no character in the battle has none', () => {

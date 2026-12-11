@@ -210,6 +210,35 @@ export function targetEnterSentence(pick: Pick, creatureId: string, ctx: TextCon
     : `Enter uses the ${pick.name} on ${who}.`;
 }
 
+/**
+ * The square the keyboard cursor starts on when a pick begins: the first creature a target pick offers, or for an aim
+ * the nearest monster, which is where an area is aimed in nearly every case. The member's own square when there is
+ * none. The server's preview still decides whether the cursor's square works.
+ */
+export function pickStartSquare(
+  pick: Pick,
+  combatants: readonly { id: string; side: string; square: Square }[],
+): Square | null {
+  const own = combatants.find((entry) => entry.id === pick.memberId)?.square ?? null;
+  if (pick.kind !== 'aim') {
+    const first = pick.candidates.map((id) => combatants.find((entry) => entry.id === id)).find(Boolean);
+    return first?.square ?? own;
+  }
+  if (!own) return null;
+  const distance = (square: Square) => Math.max(Math.abs(square[0] - own[0]), Math.abs(square[1] - own[1]));
+  const foes = combatants.filter((entry) => entry.side === 'monsters');
+  const nearest = foes.reduce<(typeof foes)[number] | null>(
+    (best, entry) => (best === null || distance(entry.square) < distance(best.square) ? entry : best),
+    null,
+  );
+  return nearest?.square ?? own;
+}
+
+/** What Enter does at the aimed square: "Enter casts here." for a spell, and "Enter uses the wand here." for an item. */
+export function aimEnter(pick: Pick): string {
+  return pick.option.spell_id ? 'Enter casts here.' : `Enter uses the ${pick.name} here.`;
+}
+
 // The area sentence -----------------------------------------------------------------------------------------
 
 export interface AreaSentence {

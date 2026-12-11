@@ -134,12 +134,30 @@ export function useTacticalSelection(): void {
       ...view.waiting,
     ]);
     const mineActing = view.acting.filter((id) => mine.includes(id));
+    const before = acted.current;
     // A member who starts acting, after someone else's command or in a new round, takes the selection from one who isn't.
     const started = mineActing.filter((id) => acted.current !== null && !acted.current.includes(id));
     acted.current = mineActing;
     if (!reselect && started[0] !== undefined && selected !== null && !mineActing.includes(selected)) {
       setSelected(started[0]);
       return;
+    }
+    // The selected member finished because of someone else's command, such as the referee's selection after a
+    // player's attack, so the selection moves to the next member who acts.
+    if (
+      !reselect &&
+      selected !== null &&
+      before?.includes(selected) === true &&
+      mine.includes(selected) &&
+      !mineActing.includes(selected) &&
+      mineActing.length > 0
+    ) {
+      const next = nextMember({ acting: mineActing, selected: null, phase, workOf });
+      if (next !== null && next !== selected) {
+        setSelected(next);
+        announce(`${memberName(next, ctx)} selected.`);
+        return;
+      }
     }
     if (reselect) {
       setReselect(false);

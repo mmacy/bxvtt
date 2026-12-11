@@ -19,6 +19,7 @@ import {
   playRuleHint,
   selectRulePatch,
 } from './rules';
+import { HintedSwitch } from './HintedSwitch';
 import { useStartingRulesets } from './startingRulesets';
 import styles from './lobby.module.css';
 
@@ -324,27 +325,24 @@ export function TableRulesForm() {
           return (
             <li key={rule.key} className={styles.rule}>
               {rule.kind === 'boolean' ? (
-                <>
-                  <Switch
-                    label={rule.label}
-                    description={rule.description}
-                    aria-describedby={hint === null ? undefined : `${formId}-${rule.key}-hint`}
-                    labelPosition="start"
-                    disabled={hint !== null}
-                    readOnly={switchesReadOnly}
-                    checked={ruleset[rule.key]}
-                    onCheckedChange={(checked) => void save({ ruleset: booleanRulePatch(rule, checked) })}
-                  />
-                  {hint !== null && (
-                    <p id={`${formId}-${rule.key}-hint`} className={styles.ruleHint}>
-                      {hint}
-                    </p>
-                  )}
-                </>
+                <HintedSwitch
+                  label={rule.label}
+                  description={rule.description}
+                  hint={hint}
+                  labelPosition="start"
+                  readOnly={switchesReadOnly}
+                  checked={ruleset[rule.key]}
+                  onCheckedChange={(checked) => void save({ ruleset: booleanRulePatch(rule, checked) })}
+                />
               ) : (
                 <div className={styles.ruleSelect}>
                   <div>
-                    <p className={styles.ruleLabel}>{rule.label}</p>
+                    <label
+                      htmlFor={`${formId}-${rule.key}`}
+                      className={cx(styles.ruleLabel, hint !== null && styles.ruleLabelOff)}
+                    >
+                      {rule.label}
+                    </label>
                     <p className={styles.ruleDescription}>
                       {rule.options.find((option) => option.value === ruleset[rule.key])?.description ??
                         rule.description}
@@ -356,7 +354,7 @@ export function TableRulesForm() {
                     )}
                   </div>
                   <Select
-                    aria-label={rule.label}
+                    id={`${formId}-${rule.key}`}
                     readOnly={readOnly}
                     disabled={hint !== null}
                     aria-describedby={hint === null ? undefined : `${formId}-${rule.key}-hint`}

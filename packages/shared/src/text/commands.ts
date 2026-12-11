@@ -1239,6 +1239,14 @@ export function commandFieldText(command: string, fieldName: string, parent?: st
   return fallbackField(fieldName);
 }
 
+/**
+ * The labels of the two numbers of a square on a grid: how far across, then how far down. They are the labels of
+ * the default `x` and `y` fields, so every form says the same words.
+ */
+export function squareAxisLabels(): [column: string, row: string] {
+  return [commandFieldText('', 'x').label, commandFieldText('', 'y').label];
+}
+
 function fallbackField(name: string): FieldText {
   const words = capitalizeFirst(prettifyId(name));
   return { label: words, help: `${words}.` };

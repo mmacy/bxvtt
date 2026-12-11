@@ -22,6 +22,11 @@ export function pickHeading(pick: Pick): string {
   return `Choose a target for ${pick.name}`;
 }
 
+/** The commit button's label: a spell or a scroll is cast, and any other item is used. */
+export function commitLabel(pick: Pick): 'Cast' | 'Use' {
+  return pick.option.spell_id ? 'Cast' : 'Use';
+}
+
 /**
  * The hint under an aim's heading, from how the option aims: a line takes two squares, one after the other, and a
  * cone takes one. An area aimed at a point needs none.
@@ -36,7 +41,7 @@ export function aimHint(pick: Pick): string | null {
   return null;
 }
 
-/** Whether the pick may commit with the Cast button, and the area preview's sentence. */
+/** Whether the pick may commit with its button, and the area preview's sentence. */
 export function useCommit(pick: Pick) {
   const answer = useAreaAnswer();
   const aim = usePickState((s) => s.aim);
@@ -96,12 +101,12 @@ export function PickPanel({ pick }: { pick: Pick }) {
           <Button
             size="sm"
             variant="primary"
-            icon="spell"
+            icon={commitLabel(pick) === 'Cast' ? 'spell' : 'wand'}
             shortcut="Enter"
             disabled={!ready || actions.pending || !fresh}
             onClick={cast}
           >
-            Cast
+            {commitLabel(pick)}
           </Button>
         )}
         <Button size="sm" variant="ghost" shortcut="Esc" onClick={cancel}>

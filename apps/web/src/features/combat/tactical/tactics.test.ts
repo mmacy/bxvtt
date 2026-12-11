@@ -11,6 +11,7 @@ import {
   beyond,
   attackVerb,
   doorways,
+  exitEnds,
   exitEdge,
   exitSide,
   hasWork,
@@ -179,32 +180,34 @@ describe('doorways', () => {
     ]);
   });
 
-  it('names each doorway by its end when a side has two or three', () => {
-    const two: TacticalExitOption[] = [
-      { exit: '0,3:west', square: [0, 3], cost: 7, movement_left: 1 },
+  it('names each doorway by its end among all the exits of the battlefield, and never by the ones reachable', () => {
+    const view = {
+      exits: ['0,3:west', '0,6:west', '0,9:west', '2,0:north', '9,0:north'],
+      seen: [
+        [0, 3],
+        [0, 6],
+        [0, 9],
+        [2, 0],
+        [9, 0],
+      ],
+      combatants: [],
+      blocked: [],
+    } as never;
+    const reachable: TacticalExitOption[] = [
+      { exit: '0,6:west', square: [0, 6], cost: 8, movement_left: 0 },
       { exit: '0,9:west', square: [0, 9], cost: 6, movement_left: 2 },
     ];
-    expect(doorways(two).map((way) => [way.best.exit, way.end])).toEqual([
+    const ends = exitEnds(view, { exits: reachable });
+    expect(doorways(reachable, ends).map((way) => [way.best.exit, way.end])).toEqual([
       ['0,9:west', 'south'],
-      ['0,3:west', 'north'],
-    ]);
-    const three: TacticalExitOption[] = [
-      ...two,
-      { exit: '0,6:west', square: [0, 6], cost: 8, movement_left: 0 },
-    ];
-    expect(doorways(three).map((way) => [way.best.exit, way.end])).toEqual([
-      ['0,9:west', 'south'],
-      ['0,3:west', 'north'],
       ['0,6:west', 'middle'],
     ]);
-    const along: TacticalExitOption[] = [
-      { exit: '2,0:north', square: [2, 0], cost: 3, movement_left: 1 },
-      { exit: '9,0:north', square: [9, 0], cost: 4, movement_left: 1 },
-    ];
-    expect(doorways(along).map((way) => [way.best.exit, way.end])).toEqual([
-      ['2,0:north', 'west'],
-      ['9,0:north', 'east'],
-    ]);
+    // A different set of reachable exits leaves each doorway's label as it was.
+    const other: TacticalExitOption[] = [{ exit: '0,6:west', square: [0, 6], cost: 2, movement_left: 6 }];
+    expect(doorways(other, exitEnds(view, { exits: other })).map((way) => way.end)).toEqual(['middle']);
+    expect(ends.get('0,3:west')).toBe('north');
+    expect(ends.get('2,0:north')).toBe('west');
+    expect(ends.get('9,0:north')).toBe('east');
   });
 
   it('names no end for a side with one doorway, and tells the east and south edges from the west and north', () => {

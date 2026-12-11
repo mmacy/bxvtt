@@ -142,15 +142,24 @@ test('a battle on a grid goes from the lobby to the aftermath', async ({ crew })
   await expect(battleTab(ann.page).getByRole('heading', { name: 'Declare round 1' })).toBeVisible();
   await expect(battleTab(ruth.page).getByRole('heading', { name: /^Declare round 1/ })).toBeVisible();
 
-  // A character with nothing to choose says so, and the fighter's only choice is the guard against a gaze.
+  // Another person's member whose only choice is the guard against a gaze shows the name alone, and the fighter's
+  // own row offers the guard.
   const declare = sam.page.getByRole('list', { name: 'Declare round 1' });
-  await expect(declare.getByRole('listitem', { name: 'Clarence' })).toContainText('Nothing to declare');
+  await expect(declare.getByRole('listitem', { name: 'Clarence' })).toBeVisible();
+  await expect(declare.getByRole('listitem', { name: 'Clarence' })).not.toContainText('Nothing to declare');
   await declare
     .getByRole('listitem', { name: 'Flarg' })
     .getByRole('button', { name: 'Guard against a gaze' })
     .click();
   await sam.page.getByRole('combobox', { name: 'Guard against a gaze, Flarg' }).click();
   await sam.page.getByRole('option', { name: 'Avert eyes' }).click();
+  // The other players read the stored guard.
+  await expect(
+    ann.page
+      .getByRole('list', { name: 'Declare round 1' })
+      .getByRole('listitem', { name: 'Flarg' })
+      .getByText('Declared: Avert eyes'),
+  ).toBeVisible();
 
   // The caller starts the round. The order strip shows the party's four phases and then the monsters.
   await sam.page.getByRole('button', { name: 'Start round 1' }).click();
@@ -189,6 +198,7 @@ test('a battle on a grid goes from the lobby to the aftermath', async ({ crew })
   await confirm.getByRole('button', { name: 'Attack' }).click();
   await expect(confirm).toHaveCount(0);
   await expect(memberRow(sam.page, 'Tinks')).toHaveAccessibleName('Tinks, done');
+  await expect(rowOf(sam.page, 'Tinks').getByText('Done', { exact: true })).toBeVisible();
 
   // Flarg attacks at the cursor on the board. The phase is over, so nothing asks again.
   await memberRow(sam.page, 'Flarg').click();
@@ -197,6 +207,7 @@ test('a battle on a grid goes from the lobby to the aftermath', async ({ crew })
   await sam.page.keyboard.press('Enter');
   await expect(sam.page.getByRole('alertdialog')).toHaveCount(0);
   await expect(memberRow(sam.page, 'Flarg')).toHaveAccessibleName('Flarg, done');
+  await expect(rowOf(sam.page, 'Flarg').getByText('Done', { exact: true })).toBeVisible();
 
   // Sam doesn't own Clarence, and the referee does everything for her: Ruth ends Clarence's turn.
   await memberRow(sam.page, 'Clarence').click();
@@ -230,28 +241,29 @@ test('a battle on a grid goes from the lobby to the aftermath', async ({ crew })
     await expect(summary).toBeVisible({ timeout: 30_000 });
     await expect(summary.getByRole('term').filter({ hasText: 'Defeated' })).toBeVisible();
     await expect(actor.page.getByRole('tab', { name: 'Battle' })).toHaveCount(0);
+    // The order of play ends with the battle, though the board stays under the summary.
+    await expect(actor.page.getByRole('list', { name: /^Turn order/ })).toHaveCount(0);
     await expect(actor.page.getByRole('tab', { name: 'Party', selected: true })).toBeVisible();
   }
 });
 
-/** Plays one round after the first: the caller starts it, and every member who can attack does. */
+/** Whether the table has left the battle on the grid. */
+const battleOver = async (table: GridTable) =>
+  (await table.sam.client.getGame(table.tableId)).mode !== 'tactical';
+
+/** Plays one round after the first: the caller starts it, every member who can attack does, and the referee ends the party's turn. */
 async function fightRound(table: GridTable, round: number) {
-  const { sam, ann, ruth, tableId } = table;
+  const { sam, ann, ruth } = table;
   const heading = battleTab(sam.page).getByRole('heading', { name: `Declare round ${round}` });
   // The battle may end in the monsters' turn, so wait for either the next declare step or the end.
   await expect
-    .poll(
-      async () => (await heading.count()) > 0 || (await sam.client.getGame(tableId)).mode !== 'tactical',
-      { timeout: 60_000 },
-    )
+    .poll(async () => (await heading.count()) > 0 || (await battleOver(table)), {
+      timeout: 60_000,
+    })
     .toBe(true);
   if ((await heading.count()) === 0) return;
   const start = sam.page.getByRole('button', { name: `Start round ${round}` });
-  if (!(await start.isEnabled())) {
-    await sam.page.getByRole('button', { name: 'Guard against a gaze' }).first().click();
-    await sam.page.getByRole('combobox', { name: 'Guard against a gaze, Flarg' }).click();
-    await sam.page.getByRole('option', { name: 'Avert eyes' }).click();
-  }
+  await expect(start).toBeEnabled();
   await start.click();
   await expect(
     battleTab(sam.page).getByRole('heading', { name: `Round ${round}`, exact: true }),
@@ -261,35 +273,70 @@ async function fightRound(table: GridTable, round: number) {
     [ann, ['Clarence']],
   ] as const) {
     for (const name of names) {
-      // The last goblin can fall to any attack, and then the battle is over and the party list is gone.
-      try {
-        await memberRow(actor.page, name).click({ timeout: 5_000 });
-      } catch (error) {
-        if ((await sam.client.getGame(tableId)).mode !== 'tactical') return;
-        throw error;
-      }
-      const attack = turnPanel(actor.page, name).getByRole('button', { name: /^Attack Goblin \d/ });
-      if ((await attack.count()) > 0) {
-        // A member with several weapons opens a menu of them, and one with a single weapon attacks at once.
-        const opensMenu = !((await attack.first().getAttribute('aria-label')) ?? '').includes(',');
-        await attack.first().click();
-        if (opensMenu) await actor.page.getByRole('menuitem', { name: 'Sword' }).click();
-        const confirm = actor.page.getByRole('alertdialog');
-        if ((await confirm.count()) > 0) await confirm.getByRole('button', { name: 'Attack' }).click();
-      }
+      if (await battleOver(table)) return;
+      await attackIfInReach(table, actor, name);
     }
   }
-  // The referee ends the turn of each member who has nothing more to do, so the party's turn finishes.
-  for (const name of ['Flarg', 'Tinks', 'Clarence']) await refereeEndsTurn(ruth, name);
+  if (await battleOver(table)) return;
+  await refereeEndsThePartysTurn(table);
+  // A refusal would show in the turn panel, and so would a command that went out twice.
+  for (const actor of [sam, ann, ruth]) await expect(battleTab(actor.page).getByRole('alert')).toHaveCount(0);
 }
 
-/** The referee ends a member's turn, and confirms if the table asks. Nothing happens if it isn't that member's turn. */
-async function refereeEndsTurn(ruth: Actor, name: string) {
-  const end = ruth.page.getByRole('button', { name: `End ${name}'s turn` });
-  if ((await end.count()) === 0) return;
+/** One member's row of the party list, with its status badge. */
+const rowOf = (page: Page, name: string) =>
+  partyList(page)
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('button', { name: new RegExp(`^${name}(,|$)`) }) });
+
+/** The member attacks a goblin if the turn panel offers an attack, and the row reads Done once the attack lands. */
+async function attackIfInReach(table: GridTable, actor: Actor, name: string) {
+  // The last goblin can fall to any attack, and then the battle is over and the party list is gone.
+  try {
+    await memberRow(actor.page, name).click({ timeout: 5_000 });
+  } catch (error) {
+    if (await battleOver(table)) return;
+    throw error;
+  }
+  // The turn's choices have loaded once the action bar offers to end the turn.
+  await expect(actor.page.getByRole('button', { name: `End ${name}'s turn` })).toBeEnabled();
+  const attack = turnPanel(actor.page, name).getByRole('button', { name: /^Attack Goblin \d/ });
+  if ((await attack.count()) === 0) return;
+  // A member with several weapons opens a menu of them, and one with a single weapon attacks at once.
+  const opensMenu = !((await attack.first().getAttribute('aria-label')) ?? '').includes(',');
+  await attack.first().click();
+  if (opensMenu) await actor.page.getByRole('menuitem', { name: 'Sword' }).click();
+  const confirm = actor.page.getByRole('alertdialog');
+  const done = rowOf(actor.page, name).getByText('Done', { exact: true });
+  // The first attack of the round asks to end the movement phase, unless everyone has moved.
+  await expect
+    .poll(async () => (await confirm.count()) > 0 || (await done.count()) > 0 || (await battleOver(table)))
+    .toBe(true);
+  if ((await confirm.count()) > 0) await confirm.getByRole('button', { name: 'Attack' }).click();
+  await expect
+    .poll(async () => (await done.count()) > 0 || (await battleOver(table)), { timeout: 30_000 })
+    .toBe(true);
+}
+
+/**
+ * The referee ends the party's turn for the members who haven't acted, and confirms. With one member left, the party's
+ * turn and that member's turn are one button, so the referee ends that member's turn.
+ */
+async function refereeEndsThePartysTurn(table: GridTable) {
+  const { ruth } = table;
+  const party = ruth.page.getByRole('button', { name: "End the party's turn" });
+  const single = ruth.page.getByRole('button', { name: /^End \w+'s turn$/ });
+  await expect
+    .poll(async () => (await party.count()) + (await single.count()) > 0 || (await battleOver(table)))
+    .toBe(true);
+  if (await battleOver(table)) return;
+  const end = (await party.count()) > 0 ? party : single;
+  await expect(end).toBeEnabled();
   await end.click();
   const confirm = ruth.page.getByRole('alertdialog');
-  await expect.poll(async () => (await end.count()) === 0 || (await confirm.count()) > 0).toBe(true);
+  await expect
+    .poll(async () => (await confirm.count()) > 0 || (await end.count()) === 0 || (await battleOver(table)))
+    .toBe(true);
   if ((await confirm.count()) > 0) await confirm.getByRole('button').last().click();
 }
 
@@ -344,4 +391,5 @@ test('a member acts from the battle sheet on a phone', async ({ crew }) => {
   await confirm.getByRole('button', { name: 'Attack' }).click();
   await expect(confirm).toHaveCount(0);
   await expect(memberRow(sam.page, 'Tinks')).toHaveAccessibleName('Tinks, done');
+  await expect(rowOf(sam.page, 'Tinks').getByText('Done', { exact: true })).toBeVisible();
 });

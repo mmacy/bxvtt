@@ -85,7 +85,7 @@ With the board focused:
 | Keys | Action |
 | --- | --- |
 | `Arrow keys` | Move the board's cursor. The cursor starts on the selected character's square. |
-| `Enter` | Move or attack at the cursor, or cast. |
+| `Enter` | Move or attack at the cursor, or cast a spell or use an item. |
 | `Shift+F10` | Show every choice at the cursor, in a menu. |
 | `T`, `Shift+T` | Move the cursor to the next or previous creature to attack or choose. |
 | `Space` | Choose or unchoose a target when a spell or item takes several. |
@@ -95,7 +95,7 @@ With the board focused:
 | `C` | Centre on the selected character. |
 | `F` | Follow the fight. |
 
-The board announces what is at the cursor, where it is relative to the selected character, and what `Enter` does, such as "Goblin 1, 2 squares north and 1 east of Wren. Enter attacks with the sword."
+The board announces what is at the cursor, where it is relative to the selected character, and what `Enter` does, such as "Goblin 1, 2 squares north and 1 east of Wren. Enter attacks with the sword." The cursor's square also shows the tip that the pointer shows there.
 
 ## Feed and compendium
 

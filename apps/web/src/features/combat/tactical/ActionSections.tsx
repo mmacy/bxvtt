@@ -24,7 +24,8 @@ import {
   type MagicGroup,
 } from './actions';
 import { useTacticalUi } from './state';
-import { doorways } from './tactics';
+import { useTacticalView } from './hooks';
+import { doorways, exitEnds } from './tactics';
 import { useTurnActions, type TurnActions } from './useTurnActions';
 import styles from './actions.module.css';
 
@@ -139,7 +140,8 @@ export function MagicSection({ member, preview }: { member: MemberView; preview:
 export function OtherActions({ member, preview }: { member: MemberView; preview: TacticalTurnPreview }) {
   const ctx = useTextContext();
   const turn = useTurnActions(member.id, preview);
-  const ways = doorways(preview.exits);
+  const view = useTacticalView();
+  const ways = doorways(preview.exits, view ? exitEnds(view, preview) : undefined);
   const showSquare = useTacticalUi((s) => s.setPreviewSquare);
   const hasWays = ways.length > 0;
   // A button that goes away while the person is on it takes its highlight with it.

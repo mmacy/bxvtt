@@ -10,7 +10,15 @@ import { memberName } from '@bxvtt/shared/text';
 import { useCallback, useMemo, useState } from 'react';
 import { useTextContext } from '@/app';
 import type { MenuEntry } from '@/ui';
-import { areaAnswer, areaSentence, spaceEffect, targetEnterSentence, togglePick, usePickState } from './pick';
+import {
+  aimEnter,
+  areaAnswer,
+  areaSentence,
+  spaceEffect,
+  targetEnterSentence,
+  togglePick,
+  usePickState,
+} from './pick';
 import type { BoardClick, BoardContext, BoardCursor, BoardHighlights, BoardHit, Square } from './board';
 import { keyOfSquare } from './board/util';
 import {
@@ -24,7 +32,8 @@ import {
   type Place,
 } from './choices';
 import { useTacticalCommands } from './hooks';
-import { moveHighlights, pathTo } from './model';
+import { exitEnds } from './tactics';
+import { moveHighlights, pathTo, sheetItemOrder } from './model';
 import { useTacticalUi } from './state';
 import type { Scene } from './usePlayback';
 import { useAreaAnswer, useAreaRevision, usePickCommit } from './useActions';
@@ -33,9 +42,11 @@ import { useTurnActions } from './useTurnActions';
 /** Where the pointer or a finger is, for the tip. */
 export interface Pointer {
   place: Place;
-  /** The point on the canvas, in CSS pixels, or `null` for a place the keyboard cursor chose. */
+  /** The point on the canvas, in CSS pixels, or `null` for a place the board couldn't place on screen. */
   point: readonly [number, number] | null;
   touch: boolean;
+  /** Whether the keyboard cursor is the one that stands here, so the tip follows the keys as it follows the mouse. */
+  fromCursor?: true;
 }
 
 function placeOf(hit: BoardHit): Place {
@@ -115,10 +126,16 @@ export function useBoardInput({
     [scene.view.bodies],
   );
   const name = selected === null ? '' : memberName(selected, ctx);
+  const itemOrder = useMemo(
+    () => sheetItemOrder(scene.party.find((member) => member.id === selected)?.inventory),
+    [scene.party, selected],
+  );
+
+  const ends = useMemo(() => exitEnds(scene.view, turn ?? undefined), [scene.view, turn]);
 
   const choices = useCallback(
-    (place: Place): Choice[] => (turn ? choicesAt(turn, place, bodies, partyIds) : []),
-    [turn, bodies, partyIds],
+    (place: Place): Choice[] => (turn ? choicesAt(turn, place, bodies, partyIds, ends) : []),
+    [turn, bodies, partyIds, ends],
   );
 
   const sentence = useMemo(
@@ -317,6 +334,9 @@ export function useBoardInput({
   const onCursor = useCallback(
     (next: BoardCursor | null) => {
       setCursorPlace(next === null ? null : placeOf(next));
+      // The cursor's square shows the tip the pointer would show there.
+      if (next) setPointer({ place: placeOf(next), point: next.point, touch: false, fromCursor: true });
+      else setPointer((was) => (was?.fromCursor ? null : was));
       if (next && pick?.kind === 'aim') {
         const square = aimSquare(placeOf(next));
         if (square) setAim(square);
@@ -351,7 +371,10 @@ export function useBoardInput({
     const found = choices(menuState.place);
     const entries: MenuEntry[] =
       found.length > 0
-        ? menuChoices(found, ctx).map(({ choice, label }) => ({ label, onSelect: () => run(choice) }))
+        ? menuChoices(found, ctx, itemOrder).map(({ choice, label }) => ({
+            label,
+            onSelect: () => run(choice),
+          }))
         : [
             {
               label: noChoiceReason(turn, menuState.place, name, ctx),
@@ -367,7 +390,7 @@ export function useBoardInput({
         setTimeout(() => useTacticalUi.getState().board?.canvas.focus(), 30);
       },
     };
-  }, [menuState, turn, choices, ctx, run, name, openMenu]);
+  }, [menuState, turn, choices, ctx, run, name, openMenu, itemOrder]);
 
   // The cursor's sentence (4.9) -------------------------------------------------------------------------------
 
@@ -392,9 +415,9 @@ export function useBoardInput({
           if (known.result) {
             const said = areaSentence(known.result, partyIds, ctx);
             if (said.refused) return said.text;
-            return `Enter casts here. ${said.text}`;
+            return `${aimEnter(pick)} ${said.text}`;
           }
-          return 'Enter casts here.';
+          return aimEnter(pick);
         }
         // One target: Enter casts or uses on the creature under the cursor.
         const target = creatureAt(place);

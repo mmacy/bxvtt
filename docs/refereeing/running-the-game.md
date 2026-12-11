@@ -270,7 +270,7 @@ The **Battle** tab adds the **Referee lens** badge to its heading, and the **Ref
 
 ### Start the rounds
 
-Each round begins at the declare step, and a round never starts by itself. You can start any round, as the caller can, with **Start round** and its number in the action bar (`Ctrl+Enter`, or `Cmd+Enter` on macOS). **Resolve rounds automatically** doesn't apply. The button is unavailable while a declaration that a player saved would be refused, and the row says why, so the player or you can change it.
+Each round begins at the declare step, and a round never starts by itself. You can start any round, as the caller can, with **Start round** and its number in the action bar (`Ctrl+Enter`, or `Cmd+Enter` on macOS). **Resolve rounds automatically** applies only to battles without a map, so the table settings show it disabled and keep its value. The button is unavailable while a declaration that a player saved would be refused, and the row says why, so the player or you can change it.
 
 The game asks before it starts a round when another player's character has choices and no decision, and it names who hasn't decided. It doesn't count the characters in seats you control, a character set to **Nothing this round**, or one that has only a guard against a gaze to choose. Wait for the players, or start the round when you want to move on.
 

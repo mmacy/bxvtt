@@ -202,6 +202,16 @@ export function playRuleHint(key: keyof Ruleset, ruleset: Ruleset): string | nul
 }
 
 /**
+ * Why "Resolve rounds automatically" doesn't apply, or `null` when it does. A battle on a grid has no round to
+ * resolve at once, because each member takes a turn.
+ *
+ * @param ruleset - The table's ruleset.
+ */
+export function autoResolveHint(ruleset: Ruleset): string | null {
+  return ruleset.combat_mode === 'tactical' ? 'Applies only to battles without a map.' : null;
+}
+
+/**
  * The `Ruleset` switches that apply once a game starts, each with a sentence that says what it changes. The
  * meanings come from osrlib's `Ruleset` model, and the values from the table's stored ruleset.
  */
@@ -268,8 +278,7 @@ export const RULES_FOR_PLAY: Array<BooleanPlayRule | SelectPlayRule> = [
       },
       tactical: {
         label: 'On a grid',
-        description:
-          'Each combatant has a square on a map of the room, moves along a path, and acts on their own turn.',
+        description: 'Each combatant has a square on a map of the battlefield and moves along a path.',
       },
     }),
   },

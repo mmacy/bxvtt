@@ -230,9 +230,13 @@ function DeclareRow({ member }: { member: MemberView }) {
   if (refusal) {
     status_ = <span className={styles.danger}>{`Won't work: ${refusal}`}</span>;
   } else if (!yours) {
+    // Another person's member whose only choice is a guard shows the name alone until a guard is stored: "Nothing to
+    // declare" is false, because the owner can still guard, and the starter needs nothing from that player.
     status_ =
       !something && status === 'undecided' ? (
-        <Badge appearance="outline">Nothing to declare</Badge>
+        onlyGuard ? null : (
+          <Badge appearance="outline">Nothing to declare</Badge>
+        )
       ) : status === 'undecided' ? (
         <Badge appearance="outline">Not decided yet</Badge>
       ) : status === 'nothing' ? (

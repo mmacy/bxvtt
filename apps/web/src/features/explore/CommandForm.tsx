@@ -13,6 +13,7 @@ import {
   itemLabel,
   resolveItemNoun,
   spellName,
+  squareAxisLabels,
 } from '@bxvtt/shared/text';
 import { useMemo, useState } from 'react';
 import {
@@ -504,6 +505,7 @@ function FieldInput({
         </fieldset>
       );
     case 'square': {
+      const [columnLabel, rowLabel] = squareAxisLabels();
       const [column, row] = Array.isArray(value) ? value : [];
       const set = (index: 0 | 1, next: number | null) => {
         const pair: Array<number | undefined> = [
@@ -517,7 +519,7 @@ function FieldInput({
         <fieldset className={styles.formGroup}>
           <legend className={styles.formLegend}>{text.label}</legend>
           <div className={styles.formSquare}>
-            <Field label="Column" required={field.required}>
+            <Field label={columnLabel} required={field.required}>
               <NumberInput
                 value={typeof column === 'number' ? column : null}
                 onChange={(next) => set(0, next)}
@@ -525,7 +527,7 @@ function FieldInput({
                 width={4}
               />
             </Field>
-            <Field label="Row" required={field.required}>
+            <Field label={rowLabel} required={field.required}>
               <NumberInput
                 value={typeof row === 'number' ? row : null}
                 onChange={(next) => set(1, next)}

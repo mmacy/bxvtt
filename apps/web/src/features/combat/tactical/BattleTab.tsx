@@ -7,11 +7,10 @@
  * the dock, the battle sheet shows the heading and this body.
  */
 import type { MemberView } from '@bxvtt/shared/bxapi';
-import { conditionLabel, describeRejection } from '@bxvtt/shared/text';
+import { describeRejection } from '@bxvtt/shared/text';
 import { Avatar, Badge, ConditionChip, HpBar, Icon, IconButton, SectionLabel, Spinner } from '@/ui';
 import { useParty, useRefereeLens, useTableUi, useTextContext } from '@/app';
 import { MonstersAccount } from './AccountPanel';
-import { conditionTone } from '@/features/sheet/SheetSections';
 import { useCombatPeople } from '../people';
 import { DeclareStep } from './DeclareStep';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
@@ -21,7 +20,8 @@ import { TurnPanel } from './TurnPanel';
 import styles from './tactical.module.css';
 
 /**
- * Every member: the owner, hit points, and a status. A row selects its member, and the icon button at its end opens
+ * Every member: the owner, hit points, and the status that says where the member stands in the round. Conditions
+ * show on the turn card, in the pointer tip, and on the character sheet instead. A row selects its member, and the icon button at its end opens
  * the character sheet. They are two buttons, because one row can't be both.
  */
 function MembersList({ party }: { party: readonly MemberView[] }) {
@@ -39,7 +39,6 @@ function MembersList({ party }: { party: readonly MemberView[] }) {
           const status = memberStatus(view, member.id);
           const owner = people.ownerOf(member.id);
           const dead = member.conditions.includes('dead');
-          const condition = member.conditions.find((entry) => entry !== 'dead');
           const left = status === 'left';
           const row = [
             styles.member,
@@ -76,8 +75,6 @@ function MembersList({ party }: { party: readonly MemberView[] }) {
                 <Badge tone="neutral">{STATUS_LABELS[status]}</Badge>
               ) : dead ? (
                 <ConditionChip label="Dead" tone="harm" icon="skull" />
-              ) : condition ? (
-                <ConditionChip label={conditionLabel(condition)} tone={conditionTone(condition)} />
               ) : status ? (
                 <Badge tone={status === 'disrupted' ? 'danger' : status === 'acting' ? 'accent' : 'neutral'}>
                   {STATUS_LABELS[status]}

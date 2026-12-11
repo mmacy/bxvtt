@@ -9,7 +9,9 @@ import type {
   TacticalExitOption,
   TacticalMagicOption,
   TacticalTurnPreview,
+  TacticalView,
 } from '@bxvtt/shared/bxapi';
+import { keyOfSquare } from './board/util';
 
 /** The phases of a side's turn under side initiative in phases, in the order osrlib's `TacticalRound.phase` gives. */
 export const PHASES = ['movement', 'missiles', 'spells', 'melee'] as const;
@@ -202,13 +204,91 @@ export interface Doorway {
   end: DoorwayEnd | null;
 }
 
+/** The end of its side that each exit's doorway is nearer, by the exit's key. `null` for a side with one doorway. */
+export type ExitEnds = ReadonlyMap<string, DoorwayEnd | null>;
+
+const OPPOSITE: Record<string, string> = { north: 'south', south: 'north', west: 'east', east: 'west' };
+
 /**
- * Group a preview's exits by doorway: exits on the same side of squares that touch are one way out. When a side has
- * more than one doorway, each says which end of the side it is nearer, from the positions of its squares.
+ * Names the end of its side that each doorway of the battlefield is nearer, from all the battlefield's exits that the
+ * party knows, and not from the ones a member can reach this turn. So a label never changes from turn to turn, and a
+ * doorway never takes two labels. A side with one doorway has no end.
+ *
+ * An edge key names the north or west edge of a square, so the side of the battlefield it lies on is the side of
+ * whichever of its two squares the party has seen. A key with both squares seen, or neither, takes its side from the
+ * member's own exit option.
+ *
+ * @param view - The tactical view, for the exits, the squares seen, and the squares that block.
+ * @param preview - The member's turn, for the side of an exit whose squares don't say.
+ */
+export function exitEnds(
+  view: Pick<TacticalView, 'exits' | 'seen' | 'combatants' | 'blocked'>,
+  preview: Pick<TacticalTurnPreview, 'exits'> | undefined,
+): ExitEnds {
+  const known = new Set([
+    ...(view.seen ?? []).map((square) => keyOfSquare(square)),
+    ...view.combatants.map((entry) => keyOfSquare(entry.square)),
+  ]);
+  const blocked = new Set(view.blocked.map((square) => keyOfSquare(square)));
+  const inside = (square: readonly [number, number]) =>
+    known.has(keyOfSquare(square)) && !blocked.has(keyOfSquare(square));
+  const own = new Map((preview?.exits ?? []).map((option) => [option.exit, exitSide(option)]));
+  const keys = [...new Set([...view.exits, ...own.keys()])];
+  const edges = keys.map((key) => {
+    const { square, side } = exitEdge(key);
+    const vertical = side === 'west';
+    const other: [number, number] = vertical ? [square[0] - 1, square[1]] : [square[0], square[1] - 1];
+    const here = inside(square);
+    const there = inside(other);
+    const compass =
+      here && !there ? side : there && !here ? (OPPOSITE[side] ?? side) : (own.get(key) ?? side);
+    return { key, compass, line: vertical ? square[0] : square[1], at: vertical ? square[1] : square[0] };
+  });
+  // A doorway is a run of exits on one line of one side, in squares that touch.
+  const doors: { compass: string; at: number; keys: string[] }[] = [];
+  const sorted = [...edges].sort(
+    (a, b) => a.compass.localeCompare(b.compass) || a.line - b.line || a.at - b.at,
+  );
+  let last: (typeof edges)[number] | undefined;
+  for (const edge of sorted) {
+    const run = doors[doors.length - 1];
+    if (run && last && last.compass === edge.compass && last.line === edge.line && edge.at - last.at <= 1) {
+      run.keys.push(edge.key);
+    } else {
+      doors.push({ compass: edge.compass, at: edge.at, keys: [edge.key] });
+    }
+    last = edge;
+  }
+  const ends = new Map<string, DoorwayEnd | null>();
+  for (const compass of new Set(doors.map((door) => door.compass))) {
+    const onSide = doors.filter((door) => door.compass === compass).sort((a, b) => a.at - b.at);
+    const vertical = compass === 'west' || compass === 'east';
+    onSide.forEach((door, index) => {
+      const end: DoorwayEnd | null =
+        onSide.length < 2
+          ? null
+          : index === 0
+            ? vertical
+              ? 'north'
+              : 'west'
+            : index === onSide.length - 1
+              ? vertical
+                ? 'south'
+                : 'east'
+              : 'middle';
+      for (const key of door.keys) ends.set(key, end);
+    });
+  }
+  return ends;
+}
+
+/**
+ * Group a preview's exits by doorway: exits on the same side of squares that touch are one way out. Each way takes
+ * the end of its side from `ends`, which comes from every exit of the battlefield.
  *
  * @returns Each doorway with its cheapest exit, nearest first.
  */
-export function doorways(exits: readonly TacticalExitOption[]): Doorway[] {
+export function doorways(exits: readonly TacticalExitOption[], ends?: ExitEnds): Doorway[] {
   const groups: { side: string; options: TacticalExitOption[] }[] = [];
   const sorted = [...exits].sort((a, b) => a.square[0] - b.square[0] || a.square[1] - b.square[1]);
   for (const option of sorted) {
@@ -224,26 +304,10 @@ export function doorways(exits: readonly TacticalExitOption[]): Doorway[] {
     if (near) near.options.push(option);
     else groups.push({ side, options: [option] });
   }
-  const ways = groups.map((group) => ({
-    ...group,
-    best: group.options.reduce((a, b) => (a.cost <= b.cost ? a : b)),
-    end: null as DoorwayEnd | null,
-  }));
-  // A doorway on a west or east side runs along the rows, so its position is its row, and the ends are north and
-  // south. A doorway on a north or south side runs along the columns, with the ends west and east.
-  for (const side of new Set(ways.map((way) => way.side))) {
-    const sameSide = ways.filter((way) => way.side === side);
-    if (sameSide.length < 2) continue;
-    const vertical = side === 'west' || side === 'east';
-    const along = (way: (typeof ways)[number]) =>
-      way.options.reduce((total, option) => total + option.square[vertical ? 1 : 0], 0) / way.options.length;
-    const ordered = [...sameSide].sort((a, b) => along(a) - along(b));
-    ordered.forEach((way, index) => {
-      if (index === 0) way.end = vertical ? 'north' : 'west';
-      else if (index === ordered.length - 1) way.end = vertical ? 'south' : 'east';
-      else way.end = 'middle';
-    });
-  }
+  const ways = groups.map((group) => {
+    const best = group.options.reduce((a, b) => (a.cost <= b.cost ? a : b));
+    return { ...group, best, end: ends?.get(best.exit) ?? null };
+  });
   return ways.sort((a, b) => a.best.cost - b.best.cost);
 }
 

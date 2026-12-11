@@ -16,8 +16,8 @@ import { itemName, itemNoun, memberName, type TextContext } from '@bxvtt/shared/
 import { bodyAttackLabel, exitLabel, why } from './actions';
 import type { Square } from './board';
 import { keyOfSquare } from './board/util';
-import { ammunitionName, firesSeveralKinds, rangeBandLabel } from './model';
-import { attackVerb, beyond, doorways, exitSide, type DoorwayEnd } from './tactics';
+import { ammunitionName, attackEntries, rangeBandLabel } from './model';
+import { attackVerb, beyond, exitSide, type DoorwayEnd, type ExitEnds } from './tactics';
 
 /** What the board reports for a place: a click, a hover, or the keyboard cursor. */
 export interface Place {
@@ -51,11 +51,6 @@ export function bodyAt(place: Place, bodies: readonly BodyAt[]): BodyAt | undefi
   return bodies.find((body) => same(body.square, place.square));
 }
 
-/** The end of its side that the doorway of an exit is nearer, when its side has more than one doorway. */
-function exitEnd(preview: TacticalTurnPreview, exit: TacticalExitOption): DoorwayEnd | null {
-  return doorways(preview.exits).find((way) => way.options.includes(exit))?.end ?? null;
-}
-
 /** The exit option that a place lies just past, the cheapest if several squares reach it. */
 export function exitAtPlace(preview: TacticalTurnPreview, place: Place): TacticalExitOption | undefined {
   if (place.tokenId) return undefined;
@@ -78,6 +73,7 @@ export function choicesAt(
   place: Place,
   bodies: readonly BodyAt[],
   partyIds: ReadonlySet<string>,
+  ends?: ExitEnds,
 ): Choice[] {
   const choices: Choice[] = [];
   const token = place.tokenId;
@@ -102,13 +98,19 @@ export function choicesAt(
   const move = place.square ? preview.moves.find((entry) => same(entry.square, place.square)) : undefined;
   if (move) choices.push({ kind: 'move', option: move });
   const exit = move ? undefined : exitAtPlace(preview, place);
-  if (exit) choices.push({ kind: 'exit', option: exit, end: exitEnd(preview, exit) });
+  if (exit) choices.push({ kind: 'exit', option: exit, end: ends?.get(exit.exit) ?? null });
   return choices;
 }
 
 /** The weapon of an attack as a phrase: `the sword`. */
-function theWeapon(weaponId: string | null | undefined, ctx: TextContext): string | null {
-  return weaponId ? `the ${itemNoun(weaponId, ctx)}` : null;
+function theWeapon(
+  weaponId: string | null | undefined,
+  ctx: TextContext,
+  nth: string | null = null,
+): string | null {
+  if (!weaponId) return null;
+  const noun = itemNoun(weaponId, ctx);
+  return `the ${nth ? `${nth} ${noun}` : noun}`;
 }
 
 /**
@@ -118,14 +120,16 @@ function theWeapon(weaponId: string | null | undefined, ctx: TextContext): strin
  *
  * @param band - Whether to name the range band.
  * @param ammunition - Whether to name the ammunition, for a weapon that fires several kinds.
+ * @param nth - The ordinal that tells a weapon from another named alike, such as "first".
  */
 export function attackText(
   option: TacticalAttackOption,
   ctx: TextContext,
   band = true,
   ammunition = false,
+  nth: string | null = null,
 ): string {
-  const weapon = theWeapon(option.weapon_id, ctx);
+  const weapon = theWeapon(option.weapon_id, ctx, nth);
   if (option.back_stab != null) return weapon ? `Back-stab with ${weapon}` : 'Back-stab';
   if (option.kind === 'missile') {
     const verb = attackVerb(option);
@@ -160,23 +164,30 @@ export function choiceLabel(choice: Choice, ctx: TextContext, ammunition = false
 }
 
 /**
- * The entries of the menu of every choice at a place. A shot from a weapon that fires several kinds of ammunition
- * names the ammunition, and two choices that read the same are one choice, so the menu lists it once.
+ * The entries of the menu of every choice at a place. Attacks that send the same command are one choice. A shot from
+ * a weapon that fires several kinds of ammunition names the ammunition, and two different weapons that read the same
+ * take an ordinal in the order the character sheet lists them, such as "Throw the first dagger".
+ *
+ * @param order - The IDs of the selected member's items in the order the sheet lists them.
  */
 export function menuChoices(
   choices: readonly Choice[],
   ctx: TextContext,
+  order: readonly string[] = [],
 ): { choice: Choice; label: string }[] {
   const attacks = choices.flatMap((choice) => (choice.kind === 'attack' ? [choice.option] : []));
+  const named = new Map(
+    attackEntries(
+      attacks,
+      (option, ammunition, nth) => attackText(option, ctx, false, ammunition, nth),
+      order,
+    ).map((entry) => [entry.option, entry.label]),
+  );
   const seen = new Set<string>();
   const entries: { choice: Choice; label: string }[] = [];
   for (const choice of choices) {
-    const label = choiceLabel(
-      choice,
-      ctx,
-      choice.kind === 'attack' && firesSeveralKinds(choice.option, attacks),
-    );
-    if (seen.has(label)) continue;
+    const label = choice.kind === 'attack' ? named.get(choice.option) : choiceLabel(choice, ctx);
+    if (label === undefined || seen.has(label)) continue;
     seen.add(label);
     entries.push({ choice, label });
   }

@@ -164,6 +164,22 @@ describe('shoot, throw, or attack', () => {
     expect(labels[2]).toBe('Throw the dagger');
   });
 
+  it('numbers two different weapons that read alike in the order the sheet lists them', () => {
+    const turn = preview({
+      attacks: [
+        option({ weapon_id: 'instance-0007', kind: 'missile', ammunition_id: null }),
+        option({ weapon_id: 'instance-0003', kind: 'missile', ammunition_id: null }),
+      ],
+    });
+    const named = emptyContext();
+    named.items['instance-0007'] = 'dagger';
+    named.items['instance-0003'] = 'dagger';
+    const found = choicesAt(turn, at({ tokenId: 'monster-0001' }), [], party);
+    expect(menuChoices(found, named, ['instance-0003', 'instance-0007']).map((entry) => entry.label)).toEqual(
+      ['Throw the second dagger', 'Throw the first dagger'],
+    );
+  });
+
   it('leaves the ammunition out when a weapon fires only one kind', () => {
     const turn = preview({ attacks: [option({ weapon_id: 'sling', ammunition_id: 'stones' })] });
     const found = choicesAt(turn, at({ tokenId: 'monster-0001' }), [], party);

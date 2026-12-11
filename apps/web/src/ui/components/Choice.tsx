@@ -51,7 +51,14 @@ export function Checkbox({
   const controlId = id ?? autoId;
   const descriptionId = description ? `${controlId}-description` : undefined;
   return (
-    <div className={cx(styles.choice, disabled && styles.disabled, readOnly && styles.readOnly, className)}>
+    <div
+      className={cx(
+        styles.choice,
+        disabled && styles.disabledControl,
+        readOnly && styles.readOnly,
+        className,
+      )}
+    >
       <CheckboxPrimitive.Root
         id={controlId}
         className={styles.checkbox}
@@ -124,7 +131,7 @@ export function Switch({
       className={cx(
         styles.choice,
         labelPosition === 'start' && styles.labelStart,
-        disabled && styles.disabled,
+        disabled && styles.disabledControl,
         readOnly && styles.readOnly,
         className,
       )}

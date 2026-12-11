@@ -9,6 +9,7 @@ import {
   COIN_FIELD_TEXT,
   commandFieldOptionLabel,
   commandFieldText,
+  squareAxisLabels,
   LOCATION_FIELD_TEXT,
   prettifyId,
   type FieldText,
@@ -776,7 +777,7 @@ function ArrayEditor(props: FieldEditorProps & { node: Extract<FieldNode, { kind
 }
 
 /** The labels of the two numbers of a square: how far across, then how far down. */
-const SQUARE_LABELS = ['Column', 'Row'];
+const SQUARE_LABELS = squareAxisLabels();
 
 function TupleEditor(props: FieldEditorProps & { node: Extract<FieldNode, { kind: 'tuple' }> }) {
   const { node, value } = props;

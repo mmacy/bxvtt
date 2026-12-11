@@ -607,9 +607,15 @@
 }
 
 .ruleLabel {
+  display: block;
   margin: 0;
   font-weight: var(--weight-medium);
   color: var(--color-text);
+}
+
+/* The label of a rule that doesn't apply, dimmed with its control. Its description and hint keep their colours. */
+.ruleLabelOff {
+  opacity: 0.5;
 }
 
 .ruleDescription {

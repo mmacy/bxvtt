@@ -9,12 +9,21 @@
  */
 import type { MemberView, TacticalAttackOption, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
 import { capitalizeFirst, conditionLabel, describeRejection, entityName } from '@bxvtt/shared/text';
+import { useMemo } from 'react';
 import { Avatar, Badge, Banner, Button, ConditionChip, DropdownMenu, HpBar, type MenuEntry } from '@/ui';
 import { memberClassName, toParamMap, useTextContext } from '@/app';
 import { conditionTone } from '@/features/sheet/SheetSections';
 import { useCombatPeople } from '../people';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
-import { anyMoveEnds, attackEntries, declaredBadges, groupAttacks, memberStatus, weaponLabel } from './model';
+import {
+  anyMoveEnds,
+  attackEntries,
+  declaredBadges,
+  groupAttacks,
+  memberStatus,
+  sheetItemOrder,
+  weaponLabel,
+} from './model';
 import { ActionSections } from './ActionSections';
 import { PickPanel } from './PickPanel';
 import { usePickState } from './pick';
@@ -44,20 +53,25 @@ function AttackButtons({
   targetId,
   options,
   turn,
+  order,
 }: {
   targetId: string;
   options: readonly TacticalAttackOption[];
   turn: TurnActions;
+  /** The IDs of the member's items in the order the character sheet lists them. */
+  order: readonly string[];
 }) {
   const ctx = useTextContext();
   const target = capitalizeFirst(entityName(targetId, ctx));
-  const text = (option: TacticalAttackOption, ammunition: boolean) => weaponLabel(option, ctx, ammunition);
+  const text = (option: TacticalAttackOption, ammunition: boolean, nth: string | null) =>
+    weaponLabel(option, ctx, ammunition, nth);
   const buttons = [
     {
       label: `Attack ${target}`,
       entries: attackEntries(
         options.filter((option) => option.back_stab == null),
         text,
+        order,
       ),
     },
     {
@@ -65,6 +79,7 @@ function AttackButtons({
       entries: attackEntries(
         options.filter((option) => option.back_stab != null),
         text,
+        order,
       ),
     },
   ];
@@ -132,6 +147,7 @@ function Choices({
   const turn = useTurnActions(member.id, preview);
   const hint = useMoveHint(preview);
   const groups = groupAttacks(preview);
+  const order = useMemo(() => sheetItemOrder(member.inventory), [member.inventory]);
   return (
     <>
       {hint && !stale && <p className={styles.hint}>{hint}</p>}
@@ -143,6 +159,7 @@ function Choices({
               targetId={group.targetId}
               options={group.options}
               turn={turn}
+              order={order}
             />
           ))}
         </div>

@@ -14,6 +14,7 @@ import type {
 import { battleMoveLabel, itemNoun, spellFormName, type TextContext } from '@bxvtt/shared/text';
 import type { BoardHighlights, Square } from './board';
 import { keyOfSquare } from './board/util';
+import { readInventory } from '@/features/sheet/model';
 import { attackPhase, type Phase } from './tactics';
 
 // Members ---------------------------------------------------------------------------------------------------
@@ -128,12 +129,18 @@ export function declarationParts(declaration: TacticalDeclaration | undefined, c
   return parts;
 }
 
-/** "Declared: Sleep", "Declared: Two-handed sword, Fighting withdrawal". */
+/** The words of a gaze guard in a declared summary, the same as the choice: "Avert eyes" or "Use a mirror". */
+const GAZE_CHOICES: Record<string, string> = { avert_eyes: 'Avert eyes', mirror: 'Use a mirror' };
+
+/** "Declared: Sleep", "Declared: Two-handed sword, fighting withdrawal", "Declared: Avert eyes". */
 export function declarationSummary(declaration: TacticalDeclaration | undefined, ctx: TextContext): string {
-  const parts = declarationParts(declaration, ctx).map((part, index) =>
+  const gaze = declaration?.gaze_defense;
+  const parts = declarationParts(declaration && { ...declaration, gaze_defense: null }, ctx);
+  if (gaze) parts.push(GAZE_CHOICES[gaze] ?? gazeLabel(gaze));
+  const text = parts.map((part, index) =>
     index === 0 ? part : `${part.charAt(0).toLowerCase()}${part.slice(1)}`,
   );
-  return `Declared: ${parts.join(', ')}`;
+  return `Declared: ${text.join(', ')}`;
 }
 
 /**
@@ -225,12 +232,19 @@ export function ammunitionName(
 /**
  * The word for a weapon option in a menu: a melee weapon alone, a missile with its range band, and a missile from a
  * weapon that fires more than one kind of ammunition with the ammunition between: "Short bow, silver-tipped arrows,
- * long range".
+ * long range". Two weapons that read alike are told apart by an ordinal: "First dagger".
  *
  * @param ammunition - Whether to name the ammunition.
+ * @param nth - The ordinal that tells this weapon from one named alike, such as "first".
  */
-export function weaponLabel(option: TacticalAttackOption, ctx: TextContext, ammunition = false): string {
-  const weapon = option.weapon_id ? capital(itemNoun(option.weapon_id, ctx)) : 'Unarmed';
+export function weaponLabel(
+  option: TacticalAttackOption,
+  ctx: TextContext,
+  ammunition = false,
+  nth: string | null = null,
+): string {
+  const noun = option.weapon_id ? itemNoun(option.weapon_id, ctx) : null;
+  const weapon = noun === null ? 'Unarmed' : capital(nth ? `${nth} ${noun}` : noun);
   const parts = [weapon];
   const stack = ammunition ? ammunitionName(option, ctx) : null;
   if (stack) parts.push(stack);
@@ -253,25 +267,81 @@ export function firesSeveralKinds(
   );
 }
 
+const ORDINALS = [
+  'first',
+  'second',
+  'third',
+  'fourth',
+  'fifth',
+  'sixth',
+  'seventh',
+  'eighth',
+  'ninth',
+  'tenth',
+];
+
+/** The word for the nth thing of a kind, counting from one: "first", "second", ... "11th". */
+export function ordinalWord(n: number): string {
+  return ORDINALS[n - 1] ?? `${n}th`;
+}
+
 /**
- * The options a menu lists, each with its label. A missile from a weapon that fires several kinds of ammunition names
- * the ammunition, and two options that would still read the same are the same choice, so the menu lists the first.
+ * The key of an attack as a command: the weapon, the ammunition, and whether it is a back-stab or a blow or a shot.
+ * Two options with the same key send the same command, so they are one choice. Two weapons of one kind that have
+ * different instances, such as a magic dagger and a plain one, have different keys.
+ */
+export function attackKey(option: TacticalAttackOption): string {
+  return [
+    option.target_id,
+    option.weapon_id ?? '',
+    option.ammunition_id ?? '',
+    option.kind,
+    option.back_stab != null ? 'back-stab' : '',
+  ].join('|');
+}
+
+/** The IDs of a character's weapons and gear in the order the character sheet lists them: wielded first, then the pack. */
+export function sheetItemOrder(inventory: unknown): string[] {
+  const model = readInventory(inventory);
+  return [...model.wielded, ...model.pack].map((entry) => entry.commandId);
+}
+
+/**
+ * The options a menu lists, each with its label. Two options that send the same command are one choice, and the menu
+ * lists the first. A missile from a weapon that fires several kinds of ammunition names the ammunition. When two
+ * different choices would read the same, such as two daggers that are not the same item, each takes an ordinal in
+ * the order the character sheet lists the items: "First dagger", "Second dagger".
  *
- * @param text - The label of an option, given whether it names the ammunition.
+ * @param text - The label of an option, given whether it names the ammunition and its ordinal, if it needs one.
+ * @param order - The IDs of the character's items in the order the sheet lists them.
  */
 export function attackEntries<T extends TacticalAttackOption>(
   options: readonly T[],
-  text: (option: T, ammunition: boolean) => string,
+  text: (option: T, ammunition: boolean, nth: string | null) => string,
+  order: readonly string[] = [],
 ): { option: T; label: string }[] {
   const seen = new Set<string>();
-  const entries: { option: T; label: string }[] = [];
+  const unique: T[] = [];
   for (const option of options) {
-    const label = text(option, firesSeveralKinds(option, options));
-    if (seen.has(label)) continue;
-    seen.add(label);
-    entries.push({ option, label });
+    const key = attackKey(option);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(option);
   }
-  return entries;
+  const plain = unique.map((option) => text(option, firesSeveralKinds(option, options), null));
+  const rank = (option: T) => {
+    const at = order.indexOf(option.weapon_id ?? '');
+    return at === -1 ? order.length : at;
+  };
+  return unique.map((option, index) => {
+    const same = unique.filter((_, other) => plain[other] === plain[index]);
+    if (same.length < 2) return { option, label: plain[index] ?? '' };
+    const ranked = [...same].sort((a, b) => rank(a) - rank(b));
+    return {
+      option,
+      label: text(option, firesSeveralKinds(option, options), ordinalWord(ranked.indexOf(option) + 1)),
+    };
+  });
 }
 
 /** The creatures the member can attack or choose, in the order the preview lists them, each once. */

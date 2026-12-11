@@ -26,6 +26,7 @@ import { BattleSheet, useCompactBattle } from './BattleSheet';
 import { ConfirmHost } from './ConfirmHost';
 import { useResetFrame } from './frameHooks';
 import { useLensFraming } from './lensFraming';
+import { centreOnParty } from './camera';
 import { OrderStrip } from './OrderStrip';
 import { PickKeys } from './PickKeys';
 import { PointerTip } from './PointerTip';
@@ -91,6 +92,8 @@ function BoardView({
   const ctx = useTextContext();
   const hitDiceOf = useHitDice();
   const compact = useCompactBattle();
+  // The order of play ends with the battle: the board stays under the summary, and the strip doesn't.
+  const shownMode = useShownMode();
 
   const turn = useMemo(() => {
     if (!interactive || !fresh || !state || selected === null) return undefined;
@@ -147,7 +150,7 @@ function BoardView({
 
   return (
     <div className={frame.stage}>
-      <OrderStrip view={scene.view} referee={scene.referee} />
+      {shownMode === 'tactical' && <OrderStrip view={scene.view} referee={scene.referee} />}
       <div className={frame.boardArea} data-sheet={compact || undefined}>
         <div className={styles.stage}>
           <TacticalBoard
@@ -280,6 +283,8 @@ export function TacticalStage() {
     if (ended !== 'waiting' || shownMode === 'tactical') return;
     reachedEnd.current = true;
     setEnded('summary');
+    // The summary covers the foot of the board, so the party moves to the middle of what shows.
+    centreOnParty();
     showAftermath(store, { played: true, endRevision: endRevision.current });
   }, [ended, shownMode, store, setEnded]);
   useEffect(
