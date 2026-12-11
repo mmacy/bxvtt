@@ -2,7 +2,7 @@
  * The town square's small panels: what the town offers, the party at a glance, the ready checklist, the party's
  * business (quests and journal), and what the table just did.
  */
-import { count, describeEvents, formatGameClock } from '@bxvtt/shared/text';
+import { count, describeEvents, formatClockReading } from '@bxvtt/shared/text';
 import type { FeedEntry } from '@bxvtt/shared/protocol';
 import { useMemo, useState } from 'react';
 import { useFeed, useGame, useMember, useParty, usePlayerView, useTextContext } from '@/app';
@@ -32,11 +32,12 @@ const SECTION_ICON: Record<TownSection, IconName> = {
   rest: 'rest',
 };
 
-const SECTION_VERB: Record<TownSection, string> = {
-  square: 'Visit',
-  outfitter: 'Shop',
-  temple: 'Visit temple',
-  treasure: 'Sell treasure',
+/** The name of the tab each section's button opens, which is also the button's label. */
+const SECTION_TAB: Record<TownSection, string> = {
+  square: 'Town square',
+  outfitter: 'Outfitter',
+  temple: 'Temple',
+  treasure: 'Treasure buyers',
   rest: 'Rest and prepare',
 };
 
@@ -48,45 +49,48 @@ const SHOP_HELP: Record<Exclude<Suggestion['key'], 'spells'>, string> = {
   rope: 'Find rope at the outfitter',
 };
 
-/** The services the town lists, each linked to the part of the town that does the job. */
+/**
+ * The places the adventure's text names in town, each with a button to the tab that does its job. A line whose tab
+ * isn't on screen is left out, so the card never names a service the tabs say the town lacks, and a line that
+ * matches no tab, such as a guild hall, stays without a button. With no line left, the card isn't shown: the tabs
+ * already name every service.
+ */
 export function ServicesPanel() {
   const view = usePlayerView();
   const services = useTownServices();
   const setSection = useTownUi((s) => s.setSection);
-  const lines: ServiceLine[] = (view?.town_services ?? []).map((line) => {
-    const found = sectionOf(line);
-    const section = found !== null && services[found] ? found : null;
-    return { ...parseService(line), section, icon: section ? SECTION_ICON[section] : 'town' };
-  });
+  const lines: ServiceLine[] = [];
+  for (const line of view?.town_services ?? []) {
+    const section = sectionOf(line);
+    if (section !== null && !services[section]) continue;
+    lines.push({ ...parseService(line), section, icon: section ? SECTION_ICON[section] : 'town' });
+  }
+  if (lines.length === 0) return null;
   return (
-    <Panel title="Town services" meta={lines.length > 0 ? count(lines.length, 'place') : undefined}>
-      {lines.length === 0 ? (
-        <EmptyState
-          size="compact"
-          icon="town"
-          title="No services available"
-          description="No shops, temples, or inns are open in this town."
-        />
-      ) : (
-        <ul className={styles.services}>
-          {lines.map((line) => (
-            <li key={line.name} className={styles.service}>
-              <span className={styles.serviceIcon}>
-                <Icon name={line.icon} size={20} />
-              </span>
-              <div className={styles.serviceText}>
-                <h3 className={styles.serviceName}>{line.name}</h3>
-                {line.offer !== '' && <p className={styles.serviceOffer}>{line.offer}</p>}
-              </div>
-              {line.section !== null && (
-                <Button size="sm" variant="secondary" onClick={() => setSection(line.section ?? 'square')}>
-                  {SECTION_VERB[line.section]}
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+    <Panel title="Town services" meta={count(lines.length, 'place')}>
+      <ul className={styles.services}>
+        {lines.map((line) => (
+          <li key={line.name} className={styles.service}>
+            <span className={styles.serviceIcon}>
+              <Icon name={line.icon} size={20} />
+            </span>
+            <div className={styles.serviceText}>
+              <h3 className={styles.serviceName}>{line.name}</h3>
+              {line.offer !== '' && <p className={styles.serviceOffer}>{line.offer}</p>}
+            </div>
+            {line.section !== null && (
+              <Button
+                size="sm"
+                variant="secondary"
+                aria-label={`${SECTION_TAB[line.section]}: ${line.name}`}
+                onClick={() => setSection(line.section ?? 'square')}
+              >
+                {SECTION_TAB[line.section]}
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
     </Panel>
   );
 }
@@ -231,7 +235,9 @@ export function BusinessPanel() {
             <ul className={styles.journal} aria-label="Recent journal entries">
               {recent.map((entry, index) => (
                 <li key={`${entry.rounds}-${index}`} className={styles.journalLine}>
-                  <span className={styles.journalTime}>{formatGameClock(entry.rounds, { startHour })}</span>
+                  <span className={styles.journalTime}>
+                    {formatClockReading(entry.rounds, { startHour })}
+                  </span>
                   <span>{entry.text}</span>
                 </li>
               ))}

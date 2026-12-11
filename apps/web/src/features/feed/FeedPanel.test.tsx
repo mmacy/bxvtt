@@ -88,7 +88,9 @@ describe('FeedPanel', () => {
   it('reads an entry stored before the start hour as elapsed time, and a new one as the time of day', () => {
     // The fixture's entries were stored before the server recorded a start hour.
     const { unmount } = renderWithTable(<FeedPanel />);
-    expect(screen.getAllByTitle('Game time: Day 1, 00:30').length).toBeGreaterThan(0);
+    const elapsed = screen.getAllByTitle('Game time: 30 minutes in');
+    expect(elapsed.length).toBeGreaterThan(0);
+    expect(elapsed[0]).toHaveTextContent('Game time 30 minutes in');
     unmount();
     const snapshot = fixtureSnapshot('exploring', 'player');
     snapshot.feed.entries = snapshot.feed.entries.map((entry) =>
@@ -96,7 +98,7 @@ describe('FeedPanel', () => {
     );
     renderWithTable(<FeedPanel />, { snapshot });
     expect(screen.getAllByTitle('Game time: Day 1, 08:30').length).toBeGreaterThan(0);
-    expect(screen.queryByTitle('Game time: Day 1, 00:30')).toBeNull();
+    expect(screen.queryByTitle('Game time: 30 minutes in')).toBeNull();
   });
 
   it('heads the panel for screen readers, so the arrival sheets’ headings sit under it', () => {

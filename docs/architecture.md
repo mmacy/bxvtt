@@ -121,7 +121,7 @@ On a referee's browser, the **Referee lens** (`Shift+L`) switches rendering to t
 - **`GameEntry.start_hour`:** The start hour when the server wrote the feed entry, beside the entry's `clock_rounds`.
 - **`SaveEntry.start_hour`:** The start hour when the save was made. Database layout version 11 adds the `saves.start_hour` column.
 
-A client passes `start_hour` and the rounds to `formatGameClock`, so every clock in the feed, the journal, the saves dialog, and the top bar reads the same moment the same way. With no start hour, the clock reads the elapsed time.
+A client passes `start_hour` and the rounds to `formatClockReading` (or to `formatGameClock` when it already has a start hour), so every clock in the feed, the journal, the saves dialog, and the top bar reads the same moment the same way. With no start hour, the clock reads the elapsed time in its own wording, such as `8 hours in` or `At the start`, from `formatElapsed`, so it can't be read as a time of day.
 
 A game's start hour never changes, so the server can read it into a record that lacks one. It records the start hour and the game's sessions in the table's game record when it reads the game from `bxapi`. The game's sessions are the current one and those it was restored from, linked by the saves that restored them. When the server reads a feed entry or a save of one of those sessions that has no start hour, such as one stored before the server recorded start hours, it fills in the game's. A record of another game has no known start hour, and its clock keeps reading the elapsed time.
 

@@ -8,9 +8,15 @@ import { useState } from 'react';
 import { useFeed, useMembers, usePings, useTableUser } from '@/app';
 import { pingText, type LevelNames, type LevelPlace } from './levelNames';
 
-/** The feed line of the last dawn or dusk on the party's level in entries after `afterSeq`, or `null`. */
-export function daylightLine(feed: readonly FeedEntry[], afterSeq: number): string | null {
-  let line: string | null = null;
+/** A dawn or dusk to announce: its feed line, and whether it is day after it. */
+interface DaylightChange {
+  line: string;
+  daytime: boolean;
+}
+
+/** The last dawn or dusk on the party's level in entries after `afterSeq`, or `null`. */
+function daylightChange(feed: readonly FeedEntry[], afterSeq: number): DaylightChange | null {
+  let change: DaylightChange | null = null;
   for (const entry of feed) {
     if (entry.kind !== 'game' || entry.seq <= afterSeq) continue;
     for (const event of entry.events as GameEvent[]) {
@@ -18,11 +24,19 @@ export function daylightLine(feed: readonly FeedEntry[], afterSeq: number): stri
         event.event_type === 'light' &&
         (event.code === 'exploration.light.dawn' || event.code === 'exploration.light.dusk')
       ) {
-        line = describeEvent(event, emptyContext()).text;
+        change = {
+          line: describeEvent(event, emptyContext()).text,
+          daytime: event.code === 'exploration.light.dawn',
+        };
       }
     }
   }
-  return line;
+  return change;
+}
+
+/** The feed line of the last dawn or dusk on the party's level in entries after `afterSeq`, or `null`. */
+export function daylightLine(feed: readonly FeedEntry[], afterSeq: number): string | null {
+  return daylightChange(feed, afterSeq)?.line ?? null;
 }
 
 /** Added to a repeated sentence, so the live region's text changes. */
@@ -39,13 +53,26 @@ export interface AnnouncementInput {
   names: LevelNames;
   /** Pin numbers by pin ID, as the map draws them. */
   pinLabels: ReadonlyMap<string, string>;
+  /**
+   * Whether it is day at the moment the map shows, from `useShownClock`, or `null` when no view states it. During a
+   * battle's playback it is the playback's moment, so a dawn or dusk is announced when the playback reaches it.
+   */
+  daytime: boolean | null;
 }
 
 /**
  * The latest announcement. Each new text replaces the last. A repeat of the same sentence gets a trailing
- * no-break space so the live region still changes and speaks again.
+ * no-break space so the live region still changes and speaks again. A dawn or dusk waits until the map shows it,
+ * as the darkness and the light chip do, so a battle's playback doesn't announce it early.
  */
-export function useMapAnnouncements({ items, levelKey, level, names, pinLabels }: AnnouncementInput): string {
+export function useMapAnnouncements({
+  items,
+  levelKey,
+  level,
+  names,
+  pinLabels,
+  daytime,
+}: AnnouncementInput): string {
   const me = useTableUser();
   const members = useMembers();
   const pings = usePings();
@@ -58,6 +85,7 @@ export function useMapAnnouncements({ items, levelKey, level, names, pinLabels }
     items,
   });
   const [seenPings, setSeenPings] = useState(pings);
+  const [pendingDaylight, setPendingDaylight] = useState<DaylightChange | null>(null);
 
   const name = (userId: string) => members.find((member) => member.user_id === userId)?.name ?? 'Someone';
   const say = (next: string) => setText((current) => (current === next ? `${next}${NO_BREAK_SPACE}` : next));
@@ -93,9 +121,14 @@ export function useMapAnnouncements({ items, levelKey, level, names, pinLabels }
   }
   if (seenSeq !== latestSeq) {
     // The first load of the feed is history, not news.
-    const line = seenSeq === 0 ? null : daylightLine(feed, seenSeq);
-    if (line !== null) say(line);
+    const change = seenSeq === 0 ? null : daylightChange(feed, seenSeq);
+    if (change !== null) setPendingDaylight(change);
     setSeenSeq(latestSeq);
+  }
+  // A dawn or dusk is announced once the map shows its light, or at once when no view states day or night.
+  if (pendingDaylight !== null && (daytime === null || daytime === pendingDaylight.daytime)) {
+    say(pendingDaylight.line);
+    setPendingDaylight(null);
   }
   return text;
 }

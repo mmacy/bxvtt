@@ -43,6 +43,13 @@ function setup(snapshot: Snapshot = fixtureSnapshot('town', 'player')) {
   return { ...renderWithTable(<TownStage />, { snapshot, api }), api, snapshot };
 }
 
+/** The Town services card: the panel that holds its title. */
+function servicesCard(): HTMLElement {
+  const card = screen.getByText('Town services').closest('section');
+  if (!card) throw new Error('No services card.');
+  return card;
+}
+
 beforeEach(() => {
   useTownUi.getState().reset();
   resetDungeonCache();
@@ -73,6 +80,49 @@ describe('the town square', () => {
     expect(screen.getByRole('tab', { name: 'Outfitter' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Temple' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Treasure buyers' })).not.toBeInTheDocument();
+  });
+
+  it('lists the services the text names, each with a button named after the tab it opens (172)', async () => {
+    const { user } = setup();
+    const card = servicesCard();
+    expect(within(card).getByText('4 places')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: "Outfitter: Ostler's store" })).toHaveTextContent(
+      'Outfitter',
+    );
+    expect(within(card).getByRole('button', { name: 'Temple: Temple of the Lantern' })).toBeInTheDocument();
+    expect(
+      within(card).getByRole('button', { name: 'Treasure buyers: Widow Marl, moneychanger' }),
+    ).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Rest and prepare: The Smoked Eel' }));
+    expect(screen.getByRole('tab', { name: 'Rest and prepare', selected: true })).toBeInTheDocument();
+  });
+
+  it('shows no services card when the text names none, while the tabs still offer every service (172)', () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    if (!snapshot.game) throw new Error('No game.');
+    snapshot.game.view.town_services = [];
+    setup(snapshot);
+    expect(screen.getByRole('tab', { name: 'Outfitter' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Temple' })).toBeInTheDocument();
+    expect(screen.queryByText('Town services')).not.toBeInTheDocument();
+    expect(screen.queryByText('No services available')).not.toBeInTheDocument();
+  });
+
+  it('leaves out a line whose tab is not on screen, and keeps a place with no tab, without a button (172)', () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    if (!snapshot.game) throw new Error('No game.');
+    snapshot.game.view.town_services = [
+      "Hob Tanner's smithy and store: weapons, armour, and gear",
+      'Shrine of Saint Corvane: healing',
+      'Guild hall',
+    ];
+    snapshot.game.view.town_healing_prices = {};
+    setup(snapshot);
+    const card = servicesCard();
+    expect(within(card).getByText('2 places')).toBeInTheDocument();
+    expect(within(card).queryByText('Shrine of Saint Corvane')).not.toBeInTheDocument();
+    expect(within(card).getByRole('heading', { name: 'Guild hall' })).toBeInTheDocument();
+    expect(within(card).getAllByRole('button')).toHaveLength(1);
   });
 
   it('shows a tab only for a service whose command is legal', () => {
@@ -527,13 +577,15 @@ describe('the action bar', () => {
       </>,
       { snapshot, api },
     );
-    const temple = screen.getByRole('button', { name: /^Temple/ });
+    // The Town services card has buttons named after the same tabs, so look in the action bar alone.
+    const bar = within(screen.getByRole('toolbar', { name: 'Party actions' }));
+    const temple = bar.getByRole('button', { name: /^Temple/ });
     expect(temple).toHaveAttribute('aria-disabled', 'true');
     expect(temple).toHaveAccessibleDescription(/buy healing/);
-    expect(screen.getByRole('button', { name: /^Set out/ })).toBeEnabled();
-    await user.click(screen.getByRole('button', { name: /^Treasure buyers/ }));
+    expect(bar.getByRole('button', { name: /^Set out/ })).toBeEnabled();
+    await user.click(bar.getByRole('button', { name: /^Treasure buyers/ }));
     expect(screen.getByRole('tab', { name: 'Treasure buyers', selected: true })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^Outfitter/ }));
+    await user.click(bar.getByRole('button', { name: /^Outfitter/ }));
     expect(screen.getByRole('tab', { name: 'Outfitter', selected: true })).toBeInTheDocument();
   });
 });

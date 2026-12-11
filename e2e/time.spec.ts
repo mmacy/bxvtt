@@ -180,7 +180,7 @@ test.describe('time of day', () => {
     await expect(bar.getByText('Day 1, 16:00')).toBeVisible();
     // The save belongs to another game, so the server knows no start hour for it: it reads the 8 hours it ran.
     let saves = await openFromTableMenu(sam.page, 'Saves');
-    await expect(saves.getByText('Day 1, 08:00')).toBeVisible();
+    await expect(saves.getByText('8 hours in')).toBeVisible();
     await sam.page.keyboard.press('Escape');
 
     // Restoring it continues its game, whose start hour the server knows again, so the save and the clock agree.
@@ -188,7 +188,7 @@ test.describe('time of day', () => {
     await expect(bar.getByText('Day 1, 16:00')).toBeVisible();
     saves = await openFromTableMenu(sam.page, 'Saves');
     await expect(saves.getByText('Day 1, 16:00')).toBeVisible();
-    await expect(saves.getByText('Day 1, 08:00')).toHaveCount(0);
+    await expect(saves.getByText('8 hours in')).toHaveCount(0);
     await sam.page.keyboard.press('Escape');
 
     // A view that states no hour, as a game stored by an older engine reads, shows the elapsed time and no sun or
@@ -209,7 +209,7 @@ test.describe('time of day', () => {
       });
     });
     await sam.page.reload();
-    await expect(bar.getByText('Day 1, 08:00')).toBeVisible();
+    await expect(bar.getByText('8 hours in')).toBeVisible();
     await expect(bar.getByRole('img', { name: 'Day' })).toHaveCount(0);
     await expect(bar.getByRole('img', { name: 'Night' })).toHaveCount(0);
   });

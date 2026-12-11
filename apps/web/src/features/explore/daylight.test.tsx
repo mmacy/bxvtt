@@ -232,4 +232,60 @@ describe('the darkness at dusk and dawn', () => {
     expect(screen.getByRole('button', { name: 'Light: The party has no light.' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Open sky, night' })).toBeInTheDocument();
   });
+
+  it('announces dusk when the playback of a battle round reaches it, not when the round resolves (166)', () => {
+    const at = (hour: 17 | 18) => {
+      const snapshot = lit('open_sky', hour === 17);
+      const game = snapshot.game;
+      if (!game) throw new Error('The fixture has no game.');
+      game.start_hour = 17;
+      game.view = { ...game.view, clock_rounds: (hour - 17) * 360, hour };
+      return snapshot;
+    };
+    const { container, store } = renderWithTable(<MapStage />, { snapshot: at(17) });
+    const spoken = () =>
+      [...container.ownerDocument.querySelectorAll('[aria-live="polite"]')]
+        .map((r) => r.textContent)
+        .join('\n');
+    const lastSeq = store.getState().feed.at(-1)?.seq ?? 0;
+    const dusk = {
+      kind: 'game',
+      seq: lastSeq + 1,
+      events: [
+        { event_type: 'light', code: 'exploration.light.dusk', visibility: 'player', source: 'daylight' },
+      ],
+    } as unknown as FeedEntry;
+    // The round's entry arrives, and its playback starts at 17:00.
+    act(() => {
+      useCombatStage.getState().setPlaying(true);
+      useCombatStage.getState().setMoment({ round: 1, clockRounds: 0 });
+      store.setState({ feed: [...store.getState().feed, dusk] });
+      store.setState({ game: at(18).game });
+    });
+    expect(spoken()).not.toMatch(/Dusk falls/);
+    // The playback reaches the end of the round.
+    act(() => useCombatStage.getState().setMoment({ round: 1, clockRounds: 360 }));
+    expect(spoken()).toMatch(/Dusk falls, and the daylight fades\./);
+  });
+
+  it('announces dusk at once when no battle plays back', () => {
+    const { container, store } = renderWithTable(<MapStage />, { snapshot: lit('open_sky', true) });
+    const spoken = () =>
+      [...container.ownerDocument.querySelectorAll('[aria-live="polite"]')]
+        .map((r) => r.textContent)
+        .join('\n');
+    const lastSeq = store.getState().feed.at(-1)?.seq ?? 0;
+    const dusk = {
+      kind: 'game',
+      seq: lastSeq + 1,
+      events: [
+        { event_type: 'light', code: 'exploration.light.dusk', visibility: 'player', source: 'daylight' },
+      ],
+    } as unknown as FeedEntry;
+    act(() => {
+      store.setState({ feed: [...store.getState().feed, dusk] });
+      store.setState({ game: lit('open_sky', false).game });
+    });
+    expect(spoken()).toMatch(/Dusk falls, and the daylight fades\./);
+  });
 });

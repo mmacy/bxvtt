@@ -77,3 +77,37 @@ describe('level names in the text context', () => {
     expect(text({ 'kiln:2': '' })).toEqual(['The party descends to level 2 of the Kiln Steps.']);
   });
 });
+
+describe('a rolled room named only by its key (165)', () => {
+  it('reads Room and the key in a feed line, and leaves any other name as written', () => {
+    const ctx = contextFromPlayerView({
+      dungeons: [{ id: 'rolled', name: 'The Rolled Dungeon' }],
+      explored: [
+        {
+          dungeon_id: 'rolled',
+          level_number: 1,
+          areas: [
+            { id: 'area-4', name: '4' },
+            { id: 'area-5', name: 'Guard post 4' },
+          ],
+        },
+      ],
+    });
+    const enter = (id: string) => ({
+      event_type: 'location_entered',
+      code: 'exploration.location.entered',
+      visibility: 'player',
+      location_kind: 'area',
+      location_id: id,
+      level_number: 1,
+      dungeon_id: 'rolled',
+      narrative: null,
+      via: null,
+      transition_ref: null,
+    });
+    const line = (id: string) =>
+      describeGameEntry({ command_type: 'move_party', events: [enter(id)] }, ctx)[0];
+    expect(line('area-4')?.text).toBe('The party enters Room 4.');
+    expect(line('area-5')?.text).toBe('The party enters the guard post 4.');
+  });
+});

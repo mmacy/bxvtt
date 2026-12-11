@@ -4,7 +4,7 @@
  * reads the adventure document and prints what its author wrote. None of it decides what the rules allow.
  */
 import { adventureBookEntry, adventureBookPage } from '@/app';
-import { levelIsDungeon, levelLabel, placeInSentence } from '@bxvtt/shared/text';
+import { levelIsDungeon, levelLabel, placeInSentence, roomNameAfterKey } from '@bxvtt/shared/text';
 import type { Adventure, AreaSpec, DungeonSpec, LevelSpec } from '../model/adventure';
 import { areaKeyLabel } from '@/map/model';
 import { list, text, written } from './offered';
@@ -54,10 +54,14 @@ export function qualifiedLevelLabel(adventure: Adventure, dungeon: DungeonSpec, 
   return `${label} in ${name}`;
 }
 
-/** A room's key label and name, as its heading prints them: "5 Warden's office". */
+/**
+ * A room's key label and name, as its heading prints them: "5 Warden's office". A rolled room named only by its
+ * key label prints the label alone, and one named by another key prints "2 Room 1-2" (see `roomNameAfterKey`).
+ */
 export function roomTitle(level: LevelSpec, area: AreaSpec): string {
-  const index = list(level.areas).indexOf(area);
-  return `${areaKeyLabel(index)} ${text(area.name)}`;
+  const label = areaKeyLabel(list(level.areas).indexOf(area));
+  const name = roomNameAfterKey(label, text(area.name));
+  return name === null ? label : `${label} ${name}`;
 }
 
 interface PageBase {

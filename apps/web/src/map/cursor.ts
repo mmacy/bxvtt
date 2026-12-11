@@ -9,7 +9,7 @@ import type { CellTarget, EdgeTarget } from './hit';
 import type { MapParty, MapEdge } from './model';
 import type { MapTool, Measurement } from './overlays';
 import type { Scene } from './scene';
-import { levelLabel } from '@bxvtt/shared/text';
+import { levelLabel, roomName } from '@bxvtt/shared/text';
 
 /** The tools that show a keyboard cursor while the map has keyboard focus. */
 export type CursorTool = 'pick-cell' | 'pick-edge' | 'pin' | 'ping' | 'ruler';
@@ -114,7 +114,7 @@ function placePhrase(scene: Scene, x: number, y: number, unkeyed: string): strin
   const referee = scene.map.layer === 'referee';
   if (!scene.isFloor(x, y)) return referee ? 'Solid rock' : 'Unexplored';
   const area = scene.map.areas[scene.areaAt(x, y)];
-  const name = area ? area.name || 'Unnamed area' : unkeyed;
+  const name = area ? (area.name ? roomName(area.name) : 'Unnamed area') : unkeyed;
   return referee && !scene.isKnown(x, y) ? `${name}, not yet seen by the party` : name;
 }
 
