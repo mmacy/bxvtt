@@ -17,10 +17,10 @@ On a Linux server, you can run bxvtt and its bxapi as two rootless Podman contai
 
 ## Install
 
-1. Sign in to the server as the user who will run bxvtt, and get the `deploy` directory from the latest bxvtt release. Replace `v0.12.1` with the [latest release tag](https://github.com/mmacy/bxvtt/releases/latest):
+1. Sign in to the server as the user who will run bxvtt, and get the `deploy` directory from the latest bxvtt release. Replace `v0.13.0` with the [latest release tag](https://github.com/mmacy/bxvtt/releases/latest):
 
    ```sh
-   git clone --depth 1 --branch v0.12.1 https://github.com/mmacy/bxvtt.git
+   git clone --depth 1 --branch v0.13.0 https://github.com/mmacy/bxvtt.git
    ```
 
 2. Run the install script with the address your players will open. Replace the address with your server's:
@@ -54,7 +54,7 @@ When a bxvtt release is published, the [release workflow](https://github.com/mma
 
 | Image | Contents | Version tag |
 | --- | --- | --- |
-| `ghcr.io/mmacy/bxvtt` | The bxvtt server and the built web client. | The bxvtt version, such as `0.12.1`. |
+| `ghcr.io/mmacy/bxvtt` | The bxvtt server and the built web client. | The bxvtt version, such as `0.13.0`. |
 | `ghcr.io/mmacy/bxvtt-bxapi` | bxapi at the release that this version of bxvtt was built and tested on. | The bxapi version, such as `0.15.0`. |
 
 The file `.bxapi-version` in the repository names that bxapi release, and CI tests against the same release. bxapi's version changes only when a bxvtt release raises `.bxapi-version`. The workflow rebuilds the bxapi image for every release anyway, so it picks up security updates to its base image, and both containers restart for each release.

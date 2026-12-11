@@ -88,6 +88,8 @@ After every accepted command, and whenever someone stores or clears a declaratio
 
 The referee view's `battle.grid` reaches referees only, in `GameState.referee`. A tactical event that a player receives equals `bxapi`'s player copy of the event, so a monster's move lists only the squares where a member could see it. A tactical battle gets the same autosave before it starts and the same end record as an abstract battle, and the server clears every stored tactical declaration when the battle ends.
 
+The code is in `apps/server/src/game/tactical.ts`: `TacticalService` builds and pushes the state, and `registerTacticalRoutes` adds the routes. Stored declarations live in the `tactical_declarations` table of the server's SQLite database.
+
 ## Role-based projections and monster targets
 
 After every accepted command, bxvtt fetches the full outcome from `bxapi` and constructs separate projections:
@@ -149,6 +151,7 @@ apps/web/src/
   app/        router, API client, WebSocket store sync, permission hooks, command queue, shortcuts
   features/   screen modules: home, lobby, table, wizard, sheet, town, explore,
               combat, feed, journal, compendium, referee
+              (combat/tactical: the battle on a grid, with its canvas board in board/)
 ```
 
 Feature modules read state through hooks in `@/app` and build interfaces from `@/ui`; they never instantiate WebSockets, call `fetch` directly, or compute B/X rules.
