@@ -6,6 +6,7 @@
 import { entityName } from '@bxvtt/shared/text';
 import { useTextContext } from '@/app';
 import { Button, Tag } from '@/ui';
+import { useTacticalSlice } from './hooks';
 import { CHOICES_DIDNT_LOAD, pickCommit, usePickState, type Pick } from './pick';
 import { useActionCommands, useAreaAnswer, usePartyIds, usePickCommit } from './useActions';
 import styles from './actions.module.css';
@@ -37,6 +38,7 @@ export function PickPanel({ pick }: { pick: Pick }) {
   const actions = useActionCommands();
   const cancel = usePickState((s) => s.cancelPick);
   const setPicks = usePickState((s) => s.setPicks);
+  const { fresh } = useTacticalSlice();
   const { commit } = usePickCommit();
   const { ready, sentence, failed } = useCommit(pick);
 
@@ -80,7 +82,7 @@ export function PickPanel({ pick }: { pick: Pick }) {
             variant="primary"
             icon="spell"
             shortcut="Enter"
-            disabled={!ready || actions.pending}
+            disabled={!ready || actions.pending || !fresh}
             onClick={cast}
           >
             Cast

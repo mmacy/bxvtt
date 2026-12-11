@@ -21,16 +21,23 @@ import { centreOnSelected, toggleFollow } from './camera';
 import { boardField } from './field';
 import { useMyCombatants, useTacticalSelection, useTacticalSlice, useTacticalView } from './hooks';
 import { attackTargetIds } from './model';
+import { BattleKeys } from './BattleKeys';
+import { BattleSheet, useCompactBattle } from './BattleSheet';
 import { ConfirmHost } from './ConfirmHost';
+import { useResetFrame } from './frameHooks';
+import { useLensFraming } from './lensFraming';
+import { OrderStrip } from './OrderStrip';
 import { PickKeys } from './PickKeys';
 import { PointerTip } from './PointerTip';
 import { SquareMenu } from './SquareMenu';
 import { TacticalShortcuts } from './TacticalShortcuts';
+import { useMonstersAccount } from './useAccount';
 import { useTacticalUi } from './state';
 import { tacticalTokens } from './tokens';
 import { useBoardInput } from './useBoardInput';
 import { useTipInput } from './useTipInput';
 import { useTacticalPlayback, type Scene } from './usePlayback';
+import frame from './frame.module.css';
 import styles from './tactical.module.css';
 
 /** The squares a view lists for each kind of effect that the board draws. */
@@ -83,6 +90,7 @@ function BoardView({
   const selected = useTacticalUi((s) => s.selected);
   const ctx = useTextContext();
   const hitDiceOf = useHitDice();
+  const compact = useCompactBattle();
 
   const turn = useMemo(() => {
     if (!interactive || !fresh || !state || selected === null) return undefined;
@@ -117,6 +125,7 @@ function BoardView({
       }),
     [scene, hitDiceOf, marks],
   );
+  useLensFraming(scene.referee?.battle?.grid != null, tokens);
   const bodies = useMemo(
     () => scene.view.bodies.map((body) => ({ square: body.square, name: entityName(body.id, ctx) })),
     [scene.view.bodies, ctx],
@@ -137,27 +146,33 @@ function BoardView({
   const selectedName = selected === null ? null : memberName(selected, ctx);
 
   return (
-    <div className={styles.stage}>
-      <TacticalBoard
-        ref={boardRef}
-        field={field}
-        tokens={tokens}
-        bodies={bodies}
-        effects={effects}
-        highlights={input.highlights}
-        speed={speed}
-        ariaLabel={undefined}
-        describeCursor={input.describeCursor}
-        onHover={input.onHover}
-        onClick={input.onClick}
-        onCancel={input.onCancel}
-        onContext={input.onContext}
-        onChoose={input.onChoose}
-        onCursor={input.onCursor}
-      />
-      {interactive && <PointerTip pointer={input.pointer} input={tipInput} />}
-      <SquareMenu menu={input.menu} />
-      <ViewControls selectedName={selectedName} />
+    <div className={frame.stage}>
+      <OrderStrip view={scene.view} referee={scene.referee} />
+      <div className={frame.boardArea} data-sheet={compact || undefined}>
+        <div className={styles.stage}>
+          <TacticalBoard
+            ref={boardRef}
+            field={field}
+            tokens={tokens}
+            bodies={bodies}
+            effects={effects}
+            highlights={input.highlights}
+            speed={speed}
+            ariaLabel={undefined}
+            describeCursor={input.describeCursor}
+            onHover={input.onHover}
+            onClick={input.onClick}
+            onCancel={input.onCancel}
+            onContext={input.onContext}
+            onChoose={input.onChoose}
+            onCursor={input.onCursor}
+          />
+          {interactive && <PointerTip pointer={input.pointer} input={tipInput} />}
+          <SquareMenu menu={input.menu} />
+          <ViewControls selectedName={selectedName} />
+        </div>
+      </div>
+      <BattleSheet />
     </div>
   );
 }
@@ -238,6 +253,8 @@ export function TacticalStage() {
   );
   const playback = useTacticalPlayback({ latest, boardRef, hitDiceOf });
   useTacticalSelection();
+  useResetFrame();
+  useMonstersAccount(playback.playing);
 
   // When the battle ends and its last round has played, the board stays, and the summary takes the map's place over
   // the stage once the shell has moved on to the mode that follows. The board stays under it until it closes.
@@ -292,6 +309,7 @@ export function TacticalStage() {
       <TacticalShortcuts />
       <PickKeys />
       <ConfirmHost />
+      <BattleKeys />
       <Announcer />
     </>
   );

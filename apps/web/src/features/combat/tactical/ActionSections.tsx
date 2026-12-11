@@ -106,7 +106,7 @@ function MagicButton({ group, turn }: { group: MagicGroup; turn: TurnActions }) 
       variant="secondary"
       icon={icon}
       disabled={turn.pending || reason !== null}
-      disabledReason={reason}
+      disabledReason={turn.pending ? null : reason}
       onClick={() => turn.chooseMagic(group.option)}
     >
       {label}

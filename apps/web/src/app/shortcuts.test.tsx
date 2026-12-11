@@ -47,4 +47,49 @@ describe('shortcuts', () => {
     expect(run).toHaveBeenCalledTimes(1);
     expect(await screen.findAllByText('Select a character')).toHaveLength(1);
   });
+
+  it('lists a list-only entry with its own keys, never runs it, and lets it stand for a same-labelled shortcut', async () => {
+    const run = vi.fn();
+    const handled = vi.fn();
+    function Keys() {
+      useShortcut({
+        id: 'test.help.pan',
+        keys: 'shift+arrowup',
+        label: 'Pan the board',
+        group: 'Battle',
+        listOnly: true,
+        display: [['Shift', 'Arrow keys']],
+        run,
+      });
+      useShortcut({
+        id: 'test.help.zoom',
+        keys: '+',
+        label: 'Zoom in, zoom out',
+        group: 'Battle',
+        listOnly: true,
+        display: [['Plus'], ['Minus']],
+        run,
+      });
+      useShortcut({
+        id: 'test.help.end',
+        keys: 'e',
+        label: 'End the turn',
+        group: 'Battle',
+        listOnly: true,
+        run,
+      });
+      useShortcut({ id: 'test.end', keys: 'e', label: 'End the turn', group: 'Battle', run: handled });
+      return <ShortcutLayer />;
+    }
+    render(<Keys />);
+    act(() => useTableUi.getState().setShortcutsOpen(true));
+    expect(await screen.findByText('Pan the board')).toBeInTheDocument();
+    expect(screen.getByText('Arrow keys')).toBeInTheDocument();
+    expect(screen.getByText('Plus')).toBeInTheDocument();
+    expect(screen.getByText('Minus')).toBeInTheDocument();
+    expect(screen.getAllByText('End the turn')).toHaveLength(1);
+    fireEvent.keyDown(document.body, { key: 'e' });
+    expect(run).not.toHaveBeenCalled();
+    expect(handled).toHaveBeenCalledTimes(1);
+  });
 });

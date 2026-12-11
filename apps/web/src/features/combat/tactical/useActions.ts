@@ -134,7 +134,10 @@ export function usePickCommit(): {
   const cancelPick = usePickState((s) => s.cancelPick);
   const send = useCallback(
     (pick: Pick, action: TacticalActionBody) => {
-      if (!stillOffered(pick, store.getState().tactical?.turns[pick.memberId])) {
+      const now = store.getState();
+      // A state older than the game's is not one to send from.
+      if (now.tactical === null || now.game === null || now.tactical.revision < now.game.revision) return;
+      if (!stillOffered(pick, now.tactical.turns[pick.memberId])) {
         cancelPick();
         return;
       }

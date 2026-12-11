@@ -32,6 +32,11 @@ export interface BoardField {
   exits: readonly string[];
   /** The squares the party has seen, or `null` or absent when all of the battlefield is seen. */
   seen?: readonly Square[] | null;
+  /**
+   * Squares to draw darker, which a referee's lens passes for the squares of the battlefield that the party hasn't
+   * seen. The floor stays drawn, so the referee sees the whole battlefield.
+   */
+  unseen?: readonly Square[];
   doors?: readonly BoardDoor[];
   /**
    * Whether the battlefield was built from a dungeon map. Such a field is cut out of rock: everything that isn't
@@ -79,6 +84,8 @@ export interface BoardToken {
   target?: boolean;
   /** A figure the party can't see, which only a referee's board shows. */
   unseen?: boolean;
+  /** Whether to draw the hit point bar of a figure that is unhurt, as the referee's lens does for every monster. */
+  showHp?: boolean;
 }
 
 export interface BoardBody {

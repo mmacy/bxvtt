@@ -269,7 +269,8 @@ export function useBoardInput({
       openMenu(null);
       if (click.touch) setPointer({ place, point: click.point, touch: true });
       if (pick) {
-        clickInPick(click);
+        // A turn older than the game offers nothing to choose.
+        if (turn) clickInPick(click);
         return;
       }
       const picked = click.tokenId !== null && partyIds.has(click.tokenId) ? click.tokenId : null;

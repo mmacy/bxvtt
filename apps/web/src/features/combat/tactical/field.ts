@@ -40,6 +40,15 @@ export function boardField(view: TacticalView, grid?: TacticalBattle | null): Bo
         ]
       : [];
     const { width, height, origin, blocked, walls, exits } = grid.battlefield;
+    // A referee with the lens on sees the whole battlefield. The squares the party hasn't seen are drawn darker.
+    const seenKeys = view.seen ? new Set(view.seen.map(([x, y]) => `${x},${y}`)) : null;
+    const shut = new Set(blocked.map(([x, y]) => `${x},${y}`));
+    const unseen: Square[] = [];
+    if (seenKeys) {
+      for (let y = origin[1]; y < origin[1] + height; y++)
+        for (let x = origin[0]; x < origin[0] + width; x++)
+          if (!seenKeys.has(`${x},${y}`) && !shut.has(`${x},${y}`)) unseen.push([x, y]);
+    }
     return {
       width,
       height,
@@ -48,6 +57,7 @@ export function boardField(view: TacticalView, grid?: TacticalBattle | null): Bo
       walls,
       exits,
       seen: null,
+      unseen,
       doors,
       derived: Boolean(field),
     };

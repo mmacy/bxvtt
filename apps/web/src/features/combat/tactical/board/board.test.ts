@@ -666,3 +666,36 @@ describe('asking for more choices', () => {
     board.destroy();
   });
 });
+
+describe('what the referee lens adds', () => {
+  it('keeps showHp and unseen through a tokens update, and drops them when the update lacks them', () => {
+    const { board } = setup();
+    board.setTokens([
+      token('orc', [3, 3], { side: 'monsters', hp: { current: 4, max: 4 }, showHp: true, unseen: true }),
+    ]);
+    expect(board['placed'].get('orc')).toMatchObject({ showHp: true, unseen: true });
+    board.setTokens([token('orc', [3, 3], { side: 'monsters', hp: { current: 4, max: 4 } })]);
+    expect(board['placed'].get('orc')?.showHp).toBeFalsy();
+    expect(board['placed'].get('orc')?.unseen).toBeFalsy();
+  });
+
+  it('darkens the squares of a new field and stops when the next field has none', () => {
+    const { board } = setup();
+    board.setField(hall({ unseen: [[1, 1]] }));
+    expect(board['unseen']).toEqual([[1, 1]]);
+    board.setField(
+      hall({
+        unseen: [
+          [1, 1],
+          [2, 1],
+        ],
+      }),
+    );
+    expect(board['unseen']).toEqual([
+      [1, 1],
+      [2, 1],
+    ]);
+    board.setField(hall());
+    expect(board['unseen']).toEqual([]);
+  });
+});

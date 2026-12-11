@@ -343,3 +343,27 @@ describe('the other actions', () => {
     expect(screen.queryByRole('button', { name: /^Cast / })).not.toBeInTheDocument();
   });
 });
+
+describe('choices older than the game', () => {
+  it('waits on every new button, with no reason text and no move hint', () => {
+    const { snapshot } = (() => {
+      const snapshot: Snapshot = fixtureSnapshot('tactical-round', 'player');
+      const turn = snapshot.tactical?.turns[BRENNA];
+      if (!turn || !snapshot.tactical || !snapshot.game) throw new Error('The fixture has no turn.');
+      Object.assign(turn, {
+        magic: [
+          option({ action: 'turn_undead', accepted_untargeted: true }),
+          option({ action: 'wake', targets: ['character-0002'] }),
+        ],
+        can_hide: true,
+      });
+      snapshot.tactical.revision = snapshot.game.revision - 1;
+      return { snapshot };
+    })();
+    useTacticalUi.setState({ selected: BRENNA });
+    renderWithTable(<BattleTab />, { snapshot });
+    for (const name of ['Turn undead', 'Wake Wren', 'Hide in shadows'])
+      expect(off(screen.getByRole('button', { name }))).toBe(true);
+    expect(screen.queryByText(/highlighted square/)).not.toBeInTheDocument();
+  });
+});

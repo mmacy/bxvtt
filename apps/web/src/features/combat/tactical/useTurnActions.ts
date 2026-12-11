@@ -32,6 +32,7 @@ import {
   partySeesUndead,
   useEncounterGroups,
   useTacticalCommands,
+  useTacticalSlice,
   useTacticalView,
   usePhase,
   useWorkOf,
@@ -69,6 +70,8 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
   const workOf = useWorkOf();
   const commands = useTacticalCommands();
   const actions = useActionCommands();
+  // A turn older than the game offers nothing to send, so every control waits.
+  const { fresh } = useTacticalSlice();
   const ask = usePickState((s) => s.ask);
   const startPick = usePickState((s) => s.startPick);
 
@@ -148,7 +151,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
     };
 
     return {
-      pending: actions.pending || commands.pending,
+      pending: actions.pending || commands.pending || !fresh,
       attack: (option) =>
         guardPhase(attackPhase(option), option.kind === 'missile' ? 'Shoot' : 'Attack', () => {
           void commands.attack(memberId, {
@@ -192,7 +195,20 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
       wake: (_option, target) =>
         void actions.act({ character_id: memberId, action: 'wake', targets: [target] }),
     };
-  }, [playerView, memberId, ctx, view, groups, preview, actions, commands, ask, startPick, guardPhase]);
+  }, [
+    playerView,
+    memberId,
+    ctx,
+    view,
+    groups,
+    preview,
+    actions,
+    commands,
+    fresh,
+    ask,
+    startPick,
+    guardPhase,
+  ]);
 }
 
 /** The side of an exit option, as a word. */

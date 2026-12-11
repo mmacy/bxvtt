@@ -1,0 +1,298 @@
+import type { TacticalView } from '@bxvtt/shared/bxapi';
+import { act, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ShortcutLayer, useRefereeState, usePreferences, useTableUi } from '@/app';
+import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
+import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
+import { ActionBar } from '@/ui';
+import { BattleKeys } from './BattleKeys';
+import { BattleSheet } from './BattleSheet';
+import { BattleTab } from './BattleTab';
+import { resetFrame, useFrame } from './frame';
+import { OrderStrip } from './OrderStrip';
+import { useTacticalView } from './hooks';
+import { useResetFrame } from './frameHooks';
+import type { Strip } from './order';
+import { resetTacticalUi, useTacticalUi } from './state';
+import { TacticalActions } from './TacticalActions';
+
+function viewOf(snapshot: Snapshot): TacticalView {
+  const view = snapshot.game?.view.encounter?.tactical;
+  if (!view) throw new Error('The fixture has no battle on the grid.');
+  return view;
+}
+
+beforeEach(() => {
+  resetTacticalUi();
+  resetFrame();
+});
+
+describe('the order strip', () => {
+  it('names the sides and the phases of the party turn, and marks the ones that are acting', () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    renderWithTable(<OrderStrip view={viewOf(snapshot)} referee={null} />, { snapshot });
+    const order = screen.getByRole('list', { name: 'Turn order, round 1' });
+    const party = within(order).getByRole('listitem', { name: 'Party, acting' });
+    expect(party).toHaveAttribute('aria-current', 'step');
+    expect(within(order).getByRole('listitem', { name: 'Monsters' })).not.toHaveAttribute('aria-current');
+    const phases = within(party).getByRole('list', { name: "Phases of the party's turn" });
+    expect(
+      within(phases)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Movement', 'Missile fire', 'Spells', 'Melee']);
+    expect(within(phases).getByText('Movement')).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByText('Round 1')).toBeInTheDocument();
+  });
+
+  it('lists the combatants in the round order under individual initiative', () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    const view = viewOf(snapshot);
+    if (snapshot.table) snapshot.table.settings.ruleset.individual_initiative = true;
+    view.order = ['character-0002', 'character-0001'];
+    view.acting = ['character-0002'];
+    renderWithTable(<OrderStrip view={view} referee={null} />, { snapshot });
+    const entries = within(screen.getByRole('list', { name: 'Turn order, round 1' })).getAllByRole(
+      'listitem',
+    );
+    expect(entries.map((entry) => entry.getAttribute('aria-label'))).toEqual([
+      'Wren, acting',
+      'Brenna, waiting',
+    ]);
+    expect(entries[0]).toHaveAttribute('aria-current', 'step');
+  });
+
+  it('says which round comes next, with the last order greyed, between rounds', () => {
+    const snapshot = fixtureSnapshot('tactical-declare', 'player');
+    renderWithTable(<OrderStrip view={viewOf(snapshot)} referee={null} />, { snapshot });
+    expect(screen.getByText('Before round 1')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: /^Turn order/ })).not.toBeInTheDocument();
+  });
+
+  it('shows the free round badge on the party segment', () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    const encounter = snapshot.game?.view.encounter;
+    if (encounter) encounter.party_free_round = true;
+    renderWithTable(<OrderStrip view={viewOf(snapshot)} referee={null} />, { snapshot });
+    const party = screen.getByRole('listitem', { name: 'Party, acting' });
+    expect(within(party).getByText('Free round')).toBeInTheDocument();
+  });
+});
+
+function LensedStrip() {
+  const view = useTacticalView();
+  const referee = useRefereeState();
+  return view ? <OrderStrip view={view} referee={referee} /> : null;
+}
+
+const lastOrder: Strip = {
+  kind: 'order',
+  label: 'Round 1',
+  entries: [
+    { id: 'character-0001', side: 'party', state: 'done', unseen: false },
+    { id: 'monster-0099', side: 'monsters', state: 'done', unseen: true },
+  ],
+};
+
+describe('the strip between rounds', () => {
+  function betweenRounds(round: number) {
+    const snapshot = fixtureSnapshot('tactical-round', 'referee');
+    if (snapshot.table) snapshot.table.settings.ruleset.individual_initiative = true;
+    const view = viewOf(snapshot);
+    view.round = round;
+    view.round_open = false;
+    view.order = [];
+    view.acting = [];
+    return snapshot;
+  }
+
+  it('greys the last order, and drops a monster the party cannot see when the lens turns off', () => {
+    useFrame.getState().setLastStrip(lastOrder);
+    renderWithTable(<LensedStrip />, { snapshot: betweenRounds(1) });
+    const order = screen.getByRole('list', { name: 'Turn order, round 1' });
+    expect(within(order).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(order).getByRole('listitem', { name: 'Monster, done' })).toBeInTheDocument();
+    act(() => usePreferences.setState({ refereeLens: false }));
+    const plain = screen.getByRole('list', { name: 'Turn order, round 1' });
+    expect(within(plain).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(plain).queryByRole('listitem', { name: 'Monster, done' })).not.toBeInTheDocument();
+  });
+
+  it("shows no order before a battle's first round, whatever the last battle left", () => {
+    useFrame.getState().setLastStrip(lastOrder);
+    renderWithTable(<LensedStrip />, { snapshot: betweenRounds(0) });
+    expect(screen.getByText('Before round 1')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: /^Turn order/ })).not.toBeInTheDocument();
+  });
+
+  it('clears the last battle when the stage mounts and when the game session changes', () => {
+    function Reset() {
+      useResetFrame();
+      return null;
+    }
+    useFrame.getState().setLastStrip(lastOrder);
+    useFrame.getState().showAccount(['The monsters attacked once and hit.']);
+    const { store } = renderWithTable(<Reset />, { snapshot: fixtureSnapshot('tactical-round', 'player') });
+    expect(useFrame.getState().lastStrip).toBeNull();
+    expect(useFrame.getState().account).toBeNull();
+    useFrame.getState().setLastStrip(lastOrder);
+    const game = store.getState().game;
+    if (!game) throw new Error('The fixture has no game.');
+    act(() => store.setState({ game: { ...game, session_id: 'another-session' } }));
+    expect(useFrame.getState().lastStrip).toBeNull();
+  });
+});
+
+describe('the monsters account', () => {
+  it('shows at the top of the Battle tab, and closes with its button', async () => {
+    useFrame.getState().showAccount(['The monsters attacked twice and missed every time.']);
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    const { user } = renderWithTable(<BattleTab />, { snapshot });
+    const account = screen.getByRole('region', { name: 'What the monsters did' });
+    expect(
+      within(account).getByText('The monsters attacked twice and missed every time.'),
+    ).toBeInTheDocument();
+    await user.click(within(account).getByRole('button', { name: "Close the monsters' account" }));
+    expect(screen.queryByRole('region', { name: 'What the monsters did' })).not.toBeInTheDocument();
+  });
+});
+
+describe('members and spectators', () => {
+  it('shows a waiting member and a member who left, each with its one badge', () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    const view = viewOf(snapshot);
+    view.waiting = ['character-0003'];
+    view.left = ['character-0004'];
+    view.combatants = view.combatants.filter((c) => c.id !== 'character-0003' && c.id !== 'character-0004');
+    view.acting = ['character-0001'];
+    useTacticalUi.setState({ selected: 'character-0001' });
+    renderWithTable(<BattleTab />, { snapshot });
+    const party = screen.getByRole('region', { name: 'Party' });
+    expect(within(party).getByText('Waiting to enter')).toBeInTheDocument();
+    expect(within(party).getByText('Left the battle')).toBeInTheDocument();
+    expect(within(party).getAllByText('Acting')).toHaveLength(1);
+  });
+
+  it('says a person with no character has none, and shows no chips that select', () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    for (const seat of snapshot.game?.seats ?? []) seat.user_id = 'someone-else';
+    renderWithTable(<BattleTab />, { snapshot });
+    expect(screen.getByText("You don't have a character in this battle.")).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Characters who can act' })).not.toBeInTheDocument();
+  });
+
+  it('says a member waiting off the field waits, when selected between rounds', () => {
+    const snapshot = fixtureSnapshot('tactical-declare', 'player');
+    const view = viewOf(snapshot);
+    view.waiting = ['character-0002'];
+    view.combatants = view.combatants.filter((c) => c.id !== 'character-0002');
+    useTacticalUi.setState({ selected: 'character-0002' });
+    renderWithTable(<BattleTab />, { snapshot });
+    expect(screen.getByText(/waiting/i, { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText('Waiting to enter')).toBeInTheDocument();
+  });
+
+  it('says the choices did not load between rounds', () => {
+    const snapshot = fixtureSnapshot('tactical-declare', 'player');
+    if (snapshot.tactical) {
+      snapshot.tactical.unavailable = true;
+      snapshot.tactical.options = null;
+    }
+    renderWithTable(<BattleTab />, { snapshot });
+    expect(screen.getByText("This turn's choices didn't load. Trying again.")).toBeInTheDocument();
+  });
+});
+
+describe('the battle sheet', () => {
+  const realMatchMedia = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = (query: string): MediaQueryList =>
+      ({
+        matches: query.includes('max-width'),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList;
+  });
+  afterEach(() => {
+    window.matchMedia = realMatchMedia;
+  });
+
+  it('peeks with the heading and the selected member, and expands to the Battle content', async () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    useTacticalUi.setState({ selected: 'character-0001' });
+    const { user } = renderWithTable(<BattleSheet />, { snapshot });
+    const sheet = screen.getByRole('region', { name: 'Battle' });
+    expect(within(sheet).getByRole('heading', { name: 'Round 1' })).toBeInTheDocument();
+    expect(within(sheet).getByText('Brenna')).toBeInTheDocument();
+    expect(within(sheet).getByText(/^Select a highlighted square to move\./)).toBeInTheDocument();
+    expect(within(sheet).queryByRole('region', { name: "Brenna's turn" })).not.toBeInTheDocument();
+    await user.click(within(sheet).getByRole('button', { name: 'Expand' }));
+    expect(within(sheet).getByRole('region', { name: "Brenna's turn" })).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Collapse' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it("peeks with the account's first line after the monsters acted", () => {
+    useFrame.getState().showAccount(['The monsters attacked once and hit.', 'Wren lost 3 hit points.']);
+    renderWithTable(<BattleSheet />, { snapshot: fixtureSnapshot('tactical-round', 'player') });
+    const sheet = screen.getByRole('region', { name: 'Battle' });
+    expect(within(sheet).getByText('The monsters attacked once and hit.')).toBeInTheDocument();
+    expect(within(sheet).queryByText('Wren lost 3 hit points.')).not.toBeInTheDocument();
+  });
+
+  it('opens expanded between rounds for a person who has something to declare', () => {
+    const snapshot = fixtureSnapshot('tactical-declare', 'player');
+    const option = snapshot.tactical?.options?.members[0];
+    if (option) option.spells = [{ spell_id: 'sleep', reversed: false } as never];
+    renderWithTable(<BattleSheet />, { snapshot });
+    expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+  });
+
+  it('renders nothing where the dock sits beside the stage', () => {
+    window.matchMedia = realMatchMedia;
+    renderWithTable(<BattleSheet />, { snapshot: fixtureSnapshot('tactical-round', 'player') });
+    expect(screen.queryByRole('region', { name: 'Battle' })).not.toBeInTheDocument();
+  });
+});
+
+describe('the key list', () => {
+  it('lists every key of the battle once in the shortcuts dialog, with 1 to 9 as one entry', () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    renderWithTable(
+      <>
+        <ShortcutLayer />
+        <BattleKeys />
+        <ActionBar aria-label="Party actions">
+          <TacticalActions />
+        </ActionBar>
+      </>,
+      { snapshot, api: createFakeApi() },
+    );
+    act(() => useTableUi.getState().setShortcutsOpen(true));
+    const dialog = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    const labels = [
+      'Select a character by marching order',
+      'Select your next character with something to do',
+      'Go to the board',
+      "Move the board's cursor",
+      'Move or attack at the cursor, or cast',
+      'Show every choice at the cursor',
+      'Next creature to attack or choose',
+      'Previous creature to attack or choose',
+      'Choose or unchoose a target',
+      "End the selected character's turn",
+      "End the party's turn",
+      "Delay the selected character's turn",
+      'Nothing this round for the selected character',
+      'Start the round',
+      "Cancel, or skip the monsters' turns",
+      'Pan the board',
+      'Zoom in, zoom out',
+      'Show the whole battlefield',
+      'Centre on the selected character',
+      'Follow the fight',
+    ];
+    for (const label of labels) expect(within(dialog).getAllByText(label)).toHaveLength(1);
+    expect(within(dialog).getByText('1 to 9')).toBeInTheDocument();
+  });
+});

@@ -1,0 +1,230 @@
+/* The frame around a battle on the grid: the order strip, the monsters' account, and the battle sheet. */
+
+.stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.boardArea {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The board stops above the peek of the battle sheet, so the sheet never covers a figure or the view controls. */
+.boardArea[data-sheet] {
+  margin-bottom: calc(var(--space-24) + var(--space-6));
+}
+
+/* The order strip */
+.strip {
+  flex: none;
+  min-width: 0;
+  border-bottom: var(--border-hair) solid var(--color-border);
+  background: var(--color-surface-1);
+}
+
+.scroller {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.scroller:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring-inset);
+}
+
+.label {
+  position: sticky;
+  left: 0;
+  z-index: var(--z-raised);
+  flex: none;
+  padding-right: var(--space-2);
+  background: var(--color-surface-1);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-strong);
+  white-space: nowrap;
+}
+
+.places {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.place {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-hair) solid var(--color-border);
+  border-left-width: var(--space-0-5);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.party {
+  border-left-color: var(--color-accent);
+}
+
+.monsters {
+  border-left-color: var(--color-danger);
+}
+
+/* The one signal of whose turn it is: a filled place. */
+.now {
+  box-shadow: 0 0 0 1px var(--color-accent);
+  background: var(--color-accent-subtle);
+  color: var(--color-text-strong);
+  font-weight: var(--weight-semibold);
+}
+
+.past {
+  color: var(--color-text-subtle);
+}
+
+/* A creature that only a referee with the lens on sees: dimmed, with an eye-slash after its name. */
+.unseen {
+  border-style: dashed;
+}
+
+.unseen:not(.now) {
+  color: var(--color-text-subtle);
+}
+
+.segment {
+  gap: var(--space-2);
+}
+
+.phases {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.phases > li {
+  padding: var(--space-0-5) var(--space-1-5);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+
+.phases > li.past {
+  color: var(--color-text-subtle);
+}
+
+.phases > li.phaseNow {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: var(--weight-semibold);
+}
+
+/* The monsters' account */
+.account {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-2-5);
+  border: var(--border-hair) solid var(--color-border);
+  border-left: var(--space-0-5) solid var(--color-danger);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.accountHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.accountTitle {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-strong);
+}
+
+.accountLine {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}
+
+/* The battle sheet */
+.sheet {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: var(--z-raised);
+  display: flex;
+  flex-direction: column;
+  min-height: calc(var(--space-24) + var(--space-6));
+  max-height: 70%;
+  padding: var(--space-2) var(--space-3);
+  border-top: var(--border-hair) solid var(--color-border-strong);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--color-surface-1);
+  box-shadow: var(--shadow-2);
+}
+
+.sheetHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.sheetBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  padding-top: var(--space-2);
+  overflow-y: auto;
+}
+
+.peek {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
+}
+
+.peekMember {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.peekLine {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}

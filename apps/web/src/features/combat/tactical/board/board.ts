@@ -32,6 +32,7 @@ import {
 } from './cursor';
 import { hitTest, tokenBox } from './hit';
 import { TILE_H, TILE_W } from './metrics';
+import { drawUnseenMark, drawUnseenShade } from './lens';
 import { fieldOf, planScenery, type SceneField, type ScenePlan } from './plan';
 import { buildScenery, flames, pixelArt, type Scenery } from './scenery';
 import type {
@@ -217,6 +218,7 @@ export class Board {
   private plan: ScenePlan | null = null;
   private scenery: Scenery | null = null;
   private signature: string | null = null;
+  private unseen: readonly Square[] = [];
   private fires = new Map<number, { x: number; y: number; row: number; index: number }[]>();
   private placed = new Map<string, Placed>();
   private highlights: BoardHighlights = {};
@@ -361,6 +363,7 @@ export class Board {
       field.walls,
       field.exits,
       field.seen ?? null,
+      field.unseen ?? null,
       field.doors ?? [],
       Boolean(field.derived),
     ]);
@@ -368,6 +371,7 @@ export class Board {
     const first = !this.field;
     const sizeChanged = !this.field || this.field.width !== field.width || this.field.height !== field.height;
     this.field = fieldOf({ ...field, origin });
+    this.unseen = field.unseen ?? [];
     this.plan = planScenery(this.field);
     this.signature = signature;
     this.scenery = buildScenery(this.plan);
@@ -484,6 +488,7 @@ export class Board {
     placed.selected = token.selected;
     placed.target = token.target;
     placed.unseen = token.unseen;
+    placed.showHp = token.showHp;
     if (placed.leaving) {
       // A figure of the same id has come back, so the one that was fading stays.
       placed.leaving = false;
@@ -1246,6 +1251,7 @@ export class Board {
     const { floor, left, top, rows } = scenery;
     const beat = Math.floor(now / 125);
     scene.drawImage(floor, left, top);
+    drawUnseenShade(scene, field.origin, this.unseen);
     this.#drawFires(scene, -1, beat, view);
     this.#drawFloorMarks(scene, field, now);
 
@@ -1270,6 +1276,7 @@ export class Board {
     this.#drawFires(scene, height, beat, view);
     // Hit points go on top of every figure, so a figure in the next row doesn't cover them.
     for (const token of this.placed.values()) this.#drawHitPoints(scene, field, token);
+    for (const token of this.placed.values()) this.#drawUnseenMark(scene, field, token);
     this.#drawSparks(scene, now);
   }
 
@@ -1547,7 +1554,7 @@ export class Board {
     scene.globalAlpha = token.alpha * (token.unseen ? 0.6 : 1);
     // A bar over every head hides the figures behind, so a whole figure shows its bar only when it's picked out.
     const noted = token.selected || token.target || keyOfSquare(token.square) === this.pointed;
-    if (noted || hp.current < hp.max) {
+    if (noted || token.showHp || hp.current < hp.max) {
       const fraction = Math.max(0, Math.min(1, hp.current / Math.max(1, hp.max)));
       const lit = hp.current > 0 ? Math.max(1, Math.round(12 * fraction)) : 0;
       scene.fillStyle = '#0e0c14';
@@ -1559,6 +1566,15 @@ export class Board {
       scene.fillStyle = 'rgba(255, 255, 255, 0.35)';
       scene.fillRect(x - 6, y + 1, lit, 1);
     }
+    scene.globalAlpha = 1;
+  }
+
+  /** The eye-slash over a creature that the party can't see, to the right of its hit point bar. */
+  #drawUnseenMark(scene: Ctx, field: SceneField, token: Placed): void {
+    if (!token.unseen) return;
+    const box = tokenBox(token, field.origin);
+    scene.globalAlpha = token.alpha * 0.9;
+    drawUnseenMark(scene, Math.round(box.feetX + token.offset[0]) + 9, Math.round(box.head) - 9);
     scene.globalAlpha = 1;
   }
 
