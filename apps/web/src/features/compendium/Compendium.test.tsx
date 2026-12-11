@@ -346,6 +346,13 @@ describe('magic item notice', () => {
     expect(await screen.findByRole('button', { name: 'Potion of Healing' })).toBeInTheDocument();
     expect(screen.queryByText('Magic item spoilers')).not.toBeInTheDocument();
   });
+
+  it('asks a referee with the lens off, as it asks a player', async () => {
+    const { user } = setup({ role: 'referee', refereeLens: false });
+    await user.click(screen.getByRole('tab', { name: 'Magic items' }));
+    expect(await screen.findByText('Magic item spoilers')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Potion of Healing' })).not.toBeInTheDocument();
+  });
 });
 
 describe('the wandering monster tables', () => {

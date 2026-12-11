@@ -192,12 +192,13 @@ describe('fromRefereeView', () => {
     encounter.monsters = [
       { ...first, template_id: 'giant_shrew', count_fixed: 10, count_dice: null },
       { ...first, template_id: 'ogre', count_fixed: 1, count_dice: null },
-      { ...first, template_id: 'giant_toad', count_fixed: null, count_dice: '1d3' },
+      { ...first, template_id: 'giant_toad', count_fixed: null, count_dice: '1D3' },
       { ...first, template_id: 'robed_corpse', count_fixed: 2, count_dice: null },
+      { ...first, template_id: 'goblin', count_fixed: null, count_dice: null },
     ];
     const map = fromRefereeView(level, explored.referee.dungeon_state, { dungeonId: 'vault' });
     expect(map.areas.find((a) => a.id === 'guard_post')?.encounter?.summary).toBe(
-      '10 giant shrews, 1 ogre, 1d3 giant toads, 2 robed corpses',
+      '10 giant shrews, 1 ogre, 1d3 giant toads, 2 robed corpses, goblins',
     );
   });
 
