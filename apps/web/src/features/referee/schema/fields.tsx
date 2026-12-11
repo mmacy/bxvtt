@@ -729,7 +729,13 @@ function ArrayEditor(props: FieldEditorProps & { node: Extract<FieldNode, { kind
           <li key={index} className={styles.arrayItem}>
             <div className={styles.arrayBody}>
               <FieldEditor
-                field={{ name: props.field.name, node: node.items, required: true, hasDefault: false }}
+                field={{
+                  name: props.field.name,
+                  node: node.items,
+                  required: true,
+                  hasDefault: false,
+                  square: props.field.square,
+                }}
                 path={joinPath(props.path, index)}
                 value={item}
                 onChange={(next) => props.onChange(items.map((old, i) => (i === index ? next : old)))}
@@ -769,18 +775,26 @@ function ArrayEditor(props: FieldEditorProps & { node: Extract<FieldNode, { kind
   );
 }
 
+/** The labels of the two numbers of a square: how far across, then how far down. */
+const SQUARE_LABELS = ['Column', 'Row'];
+
 function TupleEditor(props: FieldEditorProps & { node: Extract<FieldNode, { kind: 'tuple' }> }) {
   const { node, value } = props;
   const env = useEnv();
   const items = Array.isArray(value) ? value : node.items.map(() => undefined);
   const isCell = props.field.name === 'position' && node.items.length === 2;
+  const isSquare = props.field.square === true && node.items.length === 2;
   const names = isCell ? ['x', 'y'] : node.items.map((_, i) => `${props.field.name}_${i + 1}`);
   return (
     <Group props={props}>
       <div className={styles.inlineRow}>
         {node.items.map((itemNode, index) => {
           const name = names[index] ?? String(index);
-          const label = isCell ? commandFieldText(env.commandType, name).label : `Part ${index + 1}`;
+          const label = isCell
+            ? commandFieldText(env.commandType, name).label
+            : isSquare
+              ? (SQUARE_LABELS[index] ?? `Part ${index + 1}`)
+              : `Part ${index + 1}`;
           return (
             <div key={index} className={styles.inlineCell}>
               <FieldEditor

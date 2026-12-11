@@ -37,6 +37,11 @@ export interface FieldSpec {
   /** The schema's default, when it states one. */
   default?: unknown;
   hasDefault: boolean;
+  /**
+   * Whether the schema describes the field as a square of a battlefield: a pair of whole numbers, or a list of
+   * them, whose description says "square". The form labels its two numbers Column and Row.
+   */
+  square?: boolean;
 }
 
 /** How deep `$ref`s may nest before a node falls back to a JSON editor. */
@@ -143,6 +148,17 @@ export function parseNode(root: JsonSchema, schema: JsonSchema, seen: readonly s
   }
 }
 
+/** Whether a property is a pair of whole numbers, or a list of pairs, that its description calls a square. */
+function describesSquare(root: JsonSchema, property: JsonSchema): boolean {
+  if (typeof property.description !== 'string' || !/\bsquares?\b/i.test(property.description)) return false;
+  const node = parseNode(root, property, []);
+  const inner = node.kind === 'nullable' ? node.inner : node;
+  const pair = inner.kind === 'array' ? inner.items : inner;
+  return (
+    pair.kind === 'tuple' && pair.items.length === 2 && pair.items.every((item) => item.kind === 'integer')
+  );
+}
+
 function parseObject(root: JsonSchema, schema: JsonSchema, seen: readonly string[]): FieldNode {
   const properties = isRecord(schema.properties) ? schema.properties : {};
   const required = new Set(Array.isArray(schema.required) ? schema.required.map(String) : []);
@@ -155,6 +171,7 @@ function parseObject(root: JsonSchema, schema: JsonSchema, seen: readonly string
       required: required.has(name),
       default: value.default,
       hasDefault: 'default' in value,
+      ...(describesSquare(root, value) ? { square: true } : {}),
     });
   }
   return { kind: 'object', title: typeof schema.title === 'string' ? schema.title : undefined, fields };

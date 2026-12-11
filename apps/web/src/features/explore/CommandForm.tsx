@@ -67,6 +67,7 @@ export type FormField =
   | { name: string; kind: 'text'; required: boolean }
   | { name: string; kind: 'list'; required: boolean }
   | { name: string; kind: 'group'; required: boolean; fields: FormField[] }
+  | { name: string; kind: 'square'; required: boolean }
   | { name: string; kind: 'json'; required: boolean };
 
 /** Follows a `$ref` and unwraps `anyOf: [X, null]`, returning the schema and whether `null` is allowed. */
@@ -99,6 +100,19 @@ function resolve(schema: Json, root: Json): { schema: Json; nullable: boolean } 
     break;
   }
   return { schema: current, nullable };
+}
+
+/** Whether a property is one pair of whole numbers that its description calls a square, such as `aim`. */
+function isSquare(property: Json, field: Json): boolean {
+  const description = property['description'] ?? field['description'];
+  if (typeof description !== 'string' || !/\bsquares?\b/i.test(description)) return false;
+  const pair = field['prefixItems'];
+  return (
+    field['type'] === 'array' &&
+    Array.isArray(pair) &&
+    pair.length === 2 &&
+    pair.every((item) => record(item)?.['type'] === 'integer')
+  );
 }
 
 /** Whether an array's items are spell choices: objects with a `spell_id`, such as `prepare_spells.selections`. */
@@ -168,6 +182,8 @@ export function fieldsFromSchema(
     const acting = `${prefix}${name}` === memberField;
     if (MEMBER_FIELDS.has(name) || acting) {
       fields.push({ name, kind: 'member', required: isRequired, acting });
+    } else if (isSquare(property, field)) {
+      fields.push({ name, kind: 'square', required: isRequired });
     } else if (name === 'feature_id') {
       fields.push({ name, kind: 'feature', required: isRequired });
     } else if (name === 'item_id') {
@@ -231,6 +247,11 @@ export function commandFromValues(
             target[field.name] = value;
           }
         }
+        continue;
+      }
+      if (field.kind === 'square') {
+        if (Array.isArray(value) && typeof value[0] === 'number' && typeof value[1] === 'number')
+          target[field.name] = [value[0], value[1]];
         continue;
       }
       if (field.kind === 'spellList') {
@@ -482,6 +503,41 @@ function FieldInput({
           ))}
         </fieldset>
       );
+    case 'square': {
+      const [column, row] = Array.isArray(value) ? value : [];
+      const set = (index: 0 | 1, next: number | null) => {
+        const pair: Array<number | undefined> = [
+          typeof column === 'number' ? column : undefined,
+          typeof row === 'number' ? row : undefined,
+        ];
+        pair[index] = next ?? undefined;
+        onChange(pair);
+      };
+      return (
+        <fieldset className={styles.formGroup}>
+          <legend className={styles.formLegend}>{text.label}</legend>
+          <div className={styles.formSquare}>
+            <Field label="Column" required={field.required}>
+              <NumberInput
+                value={typeof column === 'number' ? column : null}
+                onChange={(next) => set(0, next)}
+                step={1}
+                width={4}
+              />
+            </Field>
+            <Field label="Row" required={field.required}>
+              <NumberInput
+                value={typeof row === 'number' ? row : null}
+                onChange={(next) => set(1, next)}
+                step={1}
+                width={4}
+              />
+            </Field>
+          </div>
+          <p className={styles.formHint}>{text.help}</p>
+        </fieldset>
+      );
+    }
     case 'list':
       return (
         <Field
@@ -572,6 +628,13 @@ export function firstMissingField(fields: readonly FormField[], values: Json): F
       if (!field.required && !started) continue;
       const missing = firstMissingField(field.fields, inner ?? {});
       if (missing !== undefined) return missing;
+      continue;
+    }
+    if (field.kind === 'square') {
+      const pair = values[field.name];
+      const whole = Array.isArray(pair) && typeof pair[0] === 'number' && typeof pair[1] === 'number';
+      const started = Array.isArray(pair) && pair.some((part) => typeof part === 'number');
+      if (!whole && (field.required || started)) return field;
       continue;
     }
     if (field.required && field.kind !== 'boolean' && isEmptyValue(values[field.name])) return field;

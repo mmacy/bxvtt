@@ -75,6 +75,18 @@ describe('commandFields', () => {
   });
 });
 
+describe('squares', () => {
+  it('marks a pair of whole numbers that the schema calls a square, and no other pair', () => {
+    const battlefield = fields('set_battlefield');
+    expect(field(battlefield, 'party_anchor').square).toBe(true);
+    expect(field(battlefield, 'monster_anchor').square).toBe(true);
+    const place = field(fields('place_party'), 'location');
+    if (place.node.kind !== 'object') throw new Error('expected an object');
+    // A cell of a dungeon level is a pair too, but the schema doesn't call it a square.
+    expect(field(place.node.fields, 'position').square).toBeUndefined();
+  });
+});
+
 describe('validateFields and buildCommand', () => {
   it('asks for every required field', () => {
     const list = fields('grant_item');

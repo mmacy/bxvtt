@@ -337,11 +337,12 @@ export async function fightThroughSdk(
     for (const memberId of encounter.declarers) {
       const owner = game.seats.find((seat) => seat.member_id === memberId)?.user_id ?? null;
       const client = (owner !== null ? clients.get(owner) : undefined) ?? table.ruth.client;
+      // A group no member sees has no distance, so the member closes in on it.
       const distance = group.member_distance_feet?.[memberId] ?? group.distance_feet;
       await client.declare(
         tableId,
         memberId,
-        distance > 5
+        distance === null || distance > 5
           ? { action: 'move', move: 'close', target_group_id: group.id }
           : { action: 'attack', target_group_id: group.id },
       );

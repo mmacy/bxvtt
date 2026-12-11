@@ -8,7 +8,7 @@ import {
 import { useId, type ReactNode } from 'react';
 import { Icon, type IconName } from '../icons/Icon';
 import { cx } from '../lib/cx';
-import { hasContent, useControlHelp } from './ControlHelp';
+import { hasContent, joinIds, useControlHelp } from './ControlHelp';
 import styles from './Choice.module.css';
 
 export interface CheckboxProps {
@@ -97,6 +97,8 @@ export interface SwitchProps {
   /** Puts the label before the switch, for settings lists. */
   labelPosition?: 'start' | 'end';
   id?: string;
+  /** The ID of visible text that also describes the switch, such as a hint under it, read after its description. */
+  'aria-describedby'?: string;
   className?: string;
 }
 
@@ -111,6 +113,7 @@ export function Switch({
   readOnly = false,
   labelPosition = 'end',
   id,
+  'aria-describedby': describedByProp,
   className,
 }: SwitchProps) {
   const autoId = useId();
@@ -134,7 +137,7 @@ export function Switch({
         onCheckedChange={readOnly ? undefined : onCheckedChange}
         disabled={disabled}
         aria-readonly={readOnly || undefined}
-        aria-describedby={descriptionId}
+        aria-describedby={joinIds(descriptionId, describedByProp)}
       >
         <SwitchPrimitive.Thumb className={styles.thumb} />
       </SwitchPrimitive.Root>

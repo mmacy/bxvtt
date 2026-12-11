@@ -78,7 +78,7 @@ export const SECTIONS: readonly SectionInfo[] = [
     label: 'Rules',
     singular: 'Rules',
     icon: 'book',
-    blurb: 'Battles on a grid.',
+    blurb: 'Declaring, turns, moving, and fighting on the grid.',
   },
 ];
 

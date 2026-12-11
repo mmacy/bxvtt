@@ -91,7 +91,7 @@ describe('the battlefield form', () => {
     await user.type(screen.getByRole('spinbutton', { name: /^Width/ }), '6');
     await user.type(screen.getByRole('spinbutton', { name: /^Height/ }), '4');
     const [partyX, partyY, monsterX, monsterY] = screen
-      .getAllByRole('spinbutton', { name: /^Part [12]/ })
+      .getAllByRole('spinbutton', { name: /^(Column|Row)/ })
       .slice(2);
     await user.type(partyX as HTMLElement, '1');
     await user.type(partyY as HTMLElement, '1');

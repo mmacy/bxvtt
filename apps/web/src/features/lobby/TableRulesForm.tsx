@@ -208,6 +208,7 @@ export function TableRulesForm() {
   const referee = useIsReferee();
   const starting = useStartingRulesets();
   const { save, saving } = useRulesUpdate();
+  const formId = useId();
   const [confirm, setConfirm] = useState<StartingRulesetId | null>(null);
   if (table === null) return null;
   const settings = table.settings;
@@ -323,24 +324,23 @@ export function TableRulesForm() {
           return (
             <li key={rule.key} className={styles.rule}>
               {rule.kind === 'boolean' ? (
-                <Switch
-                  label={rule.label}
-                  description={
-                    hint === null ? (
-                      rule.description
-                    ) : (
-                      <>
-                        {rule.description}
-                        <span className={styles.ruleHint}>{hint}</span>
-                      </>
-                    )
-                  }
-                  labelPosition="start"
-                  disabled={hint !== null}
-                  readOnly={switchesReadOnly}
-                  checked={ruleset[rule.key]}
-                  onCheckedChange={(checked) => void save({ ruleset: booleanRulePatch(rule, checked) })}
-                />
+                <>
+                  <Switch
+                    label={rule.label}
+                    description={rule.description}
+                    aria-describedby={hint === null ? undefined : `${formId}-${rule.key}-hint`}
+                    labelPosition="start"
+                    disabled={hint !== null}
+                    readOnly={switchesReadOnly}
+                    checked={ruleset[rule.key]}
+                    onCheckedChange={(checked) => void save({ ruleset: booleanRulePatch(rule, checked) })}
+                  />
+                  {hint !== null && (
+                    <p id={`${formId}-${rule.key}-hint`} className={styles.ruleHint}>
+                      {hint}
+                    </p>
+                  )}
+                </>
               ) : (
                 <div className={styles.ruleSelect}>
                   <div>
@@ -349,13 +349,17 @@ export function TableRulesForm() {
                       {rule.options.find((option) => option.value === ruleset[rule.key])?.description ??
                         rule.description}
                     </p>
-                    {hint !== null && <p className={styles.ruleHint}>{hint}</p>}
+                    {hint !== null && (
+                      <p id={`${formId}-${rule.key}-hint`} className={styles.ruleHint}>
+                        {hint}
+                      </p>
+                    )}
                   </div>
                   <Select
                     aria-label={rule.label}
                     readOnly={readOnly}
                     disabled={hint !== null}
-                    disabledReason={hint}
+                    aria-describedby={hint === null ? undefined : `${formId}-${rule.key}-hint`}
                     value={ruleset[rule.key]}
                     options={rule.options.map((option) => ({ value: option.value, label: option.label }))}
                     onValueChange={(value) => {

@@ -75,7 +75,11 @@ const TACTICAL_SCHEMAS = {
             door_side: { anyOf: [{ $ref: '#/$defs/Direction' }, { type: 'null' }], default: null },
             spell_id: { anyOf: [{ type: 'string' }, { type: 'null' }], default: null },
             item_id: { anyOf: [{ type: 'string' }, { type: 'null' }], default: null },
-            aim: { anyOf: [SQUARE, { type: 'null' }], default: null },
+            aim: {
+              anyOf: [SQUARE, { type: 'null' }],
+              default: null,
+              description: 'The square an area is placed on, `(x, y)`.',
+            },
           },
           required: ['character_id', 'action'],
           type: 'object',
@@ -192,6 +196,40 @@ describe('the form for a command whose member sits inside an object', () => {
         {
           command_type: 'take_tactical_action',
           action: { character_id: 'character-0001', action: 'hold' },
+        },
+        expect.any(Number),
+      ),
+    );
+  });
+
+  it('labels the two numbers of a square Column and Row, and sends them as a pair', async () => {
+    const snapshot = tacticalSnapshot('referee');
+    const [first] = snapshot.game?.view.party ?? [];
+    if (!first) throw new Error('No party.');
+    const api = tacticalApi('take_tactical_action');
+    const { user } = renderWithTable(
+      <CommandFormDialog commandType="take_tactical_action" onClose={() => {}} />,
+      { snapshot, api },
+    );
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByRole('combobox', { name: /Who acts/ }));
+    await user.click(await screen.findByRole('option', { name: first.name }));
+    await user.click(within(dialog).getByRole('combobox', { name: /^Action/ }));
+    await user.click(await screen.findByRole('option', { name: 'Cast a spell' }));
+    const aim = within(dialog).getByRole('group', { name: 'Aim' });
+    await user.type(within(aim).getByRole('spinbutton', { name: 'Column' }), '3');
+    await user.tab();
+    await user.tab();
+    expect(within(dialog).getByRole('button', { name: 'Act' })).toHaveAttribute('aria-disabled', 'true');
+    await user.type(within(aim).getByRole('spinbutton', { name: 'Row' }), '5');
+    await user.tab();
+    await user.click(within(dialog).getByRole('button', { name: 'Act' }));
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        {
+          command_type: 'take_tactical_action',
+          action: { character_id: first.id, action: 'cast', aim: [3, 5] },
         },
         expect.any(Number),
       ),

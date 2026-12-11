@@ -540,18 +540,19 @@ describe('LobbyPage', () => {
     await user.click(changeRules());
     const mode = await screen.findByRole('combobox', { name: 'Battles in dungeons' });
     expect(mode).toHaveTextContent('Without a map');
-    expect(mode).not.toHaveAttribute('aria-disabled', 'true');
+    expect(mode).toBeEnabled();
     expect(
       screen.getByText('Distances are kept in feet, and the party fights in ranks.'),
     ).toBeInTheDocument();
     const turns = screen.getByRole('combobox', { name: 'Turns on the grid' });
-    expect(turns).toHaveAttribute('aria-disabled', 'true');
+    expect(turns).toBeDisabled();
     expect(turns).toHaveTextContent('In phases');
     const backStab = screen.getByRole('switch', { name: 'Back-stab in melee' });
     expect(backStab).toBeDisabled();
     expect(backStab).toBeChecked();
     // The hint sits under each control, and the switch names it as its description.
-    expect(screen.getAllByText('Applies only to battles on a grid.').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('Applies only to battles on a grid.')).toHaveLength(2);
+    expect(turns).toHaveAccessibleDescription('Applies only to battles on a grid.');
     expect(backStab).toHaveAccessibleDescription(/Applies only to battles on a grid\./);
     await user.click(mode);
     await user.click(await screen.findByRole('option', { name: 'On a grid' }));
@@ -576,16 +577,13 @@ describe('LobbyPage', () => {
       api: fake,
     });
     await user.click(changeRules());
-    expect(await screen.findByRole('combobox', { name: 'Turns on the grid' })).not.toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
+    expect(await screen.findByRole('combobox', { name: 'Turns on the grid' })).toBeEnabled();
     expect(screen.getByRole('switch', { name: 'Back-stab in melee' })).toBeEnabled();
     expect(screen.queryByText('Applies only to battles on a grid.')).toBeNull();
     // The same table turns on individual initiative.
     act(() => store.getState().receiveTable(withRules({ ...grid, individual_initiative: true })));
     const turns = await screen.findByRole('combobox', { name: 'Turns on the grid' });
-    await waitFor(() => expect(turns).toHaveAttribute('aria-disabled', 'true'));
+    await waitFor(() => expect(turns).toBeDisabled());
     // The select also names the reason as its description, so the text can appear twice.
     expect(
       screen.getAllByText(
