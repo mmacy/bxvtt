@@ -95,9 +95,25 @@ function isRound(entry: GameEntry): boolean {
   return entry.command_type === 'resolve_battle_round' || entry.command_type === 'declare_tactical_round';
 }
 
-/** Which commands share a heading: party movement together, each battle round alone, and otherwise one command type. */
+/** Whether an end of a turn on a grid put the member's turn off to the end of the round instead of ending it. */
+function isDelay(entry: GameEntry): boolean {
+  return entry.events.some(
+    (event) =>
+      event.event_type === 'tactical_turn' &&
+      event.code === 'tactical.turn.delayed' &&
+      event.combatant_id === entry.actor_id,
+  );
+}
+
+/**
+ * Which commands share a heading: party movement together, each battle round alone, the end of one member's turn (or
+ * the party's) together, and otherwise one command type.
+ */
 function commandGroup(entry: GameEntry): string {
   if (isRound(entry)) return 'round';
+  if (entry.command_type === 'end_tactical_turn') {
+    return `end_tactical_turn:${entry.actor_id ?? 'party'}:${isDelay(entry) ? 'delay' : 'end'}`;
+  }
   if (entry.command_type !== null && MOVEMENT_COMMANDS.has(entry.command_type)) return 'movement';
   return entry.command_type ?? 'referee';
 }
@@ -373,7 +389,7 @@ export function estimateRowHeight(row: FeedRow, options: EstimateOptions = {}): 
 
 /**
  * The command's label for a game entry's heading, such as "Open a door". The end of a turn on a grid names the member
- * whose turn ended, or the party when the command ended every member's turn.
+ * whose turn ended or who delayed, or the party when the command ended every member's turn.
  *
  * @param entry - The game entry.
  * @param ctx - The text context, which names the member from the entry's own recorded names first.
@@ -382,9 +398,9 @@ export function commandLabel(entry: GameEntry, ctx: TextContext): string | null 
   if (entry.command_type === null) return null;
   if (isRound(entry)) return 'Battle round';
   if (entry.command_type === 'end_tactical_turn') {
-    return entry.actor_id
-      ? `End ${possessive(memberName(entry.actor_id, extendContextWithEntryNames(ctx, entry.names)))} turn`
-      : "End the party's turn";
+    if (!entry.actor_id) return "End the party's turn";
+    const whose = possessive(memberName(entry.actor_id, extendContextWithEntryNames(ctx, entry.names)));
+    return `${isDelay(entry) ? 'Delay' : 'End'} ${whose} turn`;
   }
   if (MOVEMENT_COMMANDS.has(entry.command_type)) return commandInfo('move_party').label;
   return commandInfo(entry.command_type).label;

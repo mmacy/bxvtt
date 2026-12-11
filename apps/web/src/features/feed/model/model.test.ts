@@ -863,4 +863,29 @@ describe('a battle on a grid', () => {
     });
     expect(commandLabel(plural, ctx)).toBe("End Silas's turn");
   });
+
+  const turn = (code: string, id: string) => ({
+    event_type: 'tactical_turn',
+    code,
+    visibility: 'player',
+    combatant_id: id,
+    label: '',
+  });
+
+  it('names a delay as a delay', () => {
+    const delayed = game(SAM, 'end_tactical_turn', [turn('tactical.turn.delayed', 'character-0001')], {
+      actor_id: 'character-0001',
+    });
+    expect(commandLabel(delayed, ctx)).toBe("Delay Brenna's turn");
+  });
+
+  it('gives the ends of different turns headings of their own, so each heading names its own turn', () => {
+    const ended = (actor: string | null) =>
+      game(SAM, 'end_tactical_turn', [turn('tactical.turn.ended', actor ?? 'character-0002')], {
+        actor_id: actor,
+      });
+    const list = rows([ended('character-0001'), ended('character-0002'), ended(null), ended(null)]);
+    const commands = list.filter((row) => row.type === 'command');
+    expect(commands.map((row) => row.entries.length)).toEqual([1, 1, 2]);
+  });
 });

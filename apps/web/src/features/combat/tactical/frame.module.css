@@ -80,6 +80,8 @@
   left: 0;
   z-index: var(--z-raised);
   flex: none;
+  /* As tall as the places, so a place that scrolls under the label never shows above or below it. */
+  align-self: stretch;
   padding-inline: var(--space-3) var(--space-2);
   background: var(--color-surface-1);
   display: inline-flex;
