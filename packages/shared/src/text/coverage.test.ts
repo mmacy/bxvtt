@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import openapi from '../bxapi/openapi.json' with { type: 'json' };
 import codes from './data/codes.json' with { type: 'json' };
 import {
+  BATTLEFIELD_FIELD_TEXT,
+  TACTICAL_ACTION_FIELD_TEXT,
+  TACTICAL_DECLARATION_FIELD_TEXT,
   COMMAND_FIELD_TEXT,
   COMMAND_INFO,
   DECLARATION_FIELD_TEXT,
@@ -11,8 +14,9 @@ import {
   hasCommandFieldText,
 } from './commands';
 import { emptyContext } from './context';
-import { BATTLE_ACTION_VALUES } from './labels';
+import { BATTLE_ACTION_VALUES, TACTICAL_ACTION_VALUES } from './labels';
 import {
+  SILENT_EVENT_CODES,
   SILENT_EVENT_TYPES,
   describeEvent,
   describeEvents,
@@ -22,6 +26,7 @@ import {
 import {
   ADJUSTMENT_MERGED_PARAMS,
   DECLARATION_CODES,
+  GRID_PARAM,
   REJECTION_KEY_SUFFIXES,
   OPTIONAL_PARAMS,
   REJECTION_TEMPLATES,
@@ -99,6 +104,7 @@ describe('rejection coverage', () => {
       ...declarationParams(code),
       ...(ADJUSTMENT_MERGED_PARAMS[code] ?? []),
       ...(OPTIONAL_PARAMS[code] ?? []),
+      GRID_PARAM,
     ]);
     for (const templateKey of templateKeys(code)) {
       const template = REJECTION_TEMPLATES[templateKey];
@@ -214,17 +220,31 @@ describe('event coverage', () => {
 
   // The feed leaves a silent type out on purpose, so it has no wording to test.
   const worded = eventTypes.filter((type) => !SILENT_EVENT_TYPES.has(type));
+  // A silent code of a worded type has no wording either, because the feed skips it.
   const cases = worded.flatMap((type) =>
-    ((codes.events as Record<string, { codes: string[]; visibility: string }>)[type]?.codes ?? []).map(
-      (code) => [type, code] as const,
-    ),
+    ((codes.events as Record<string, { codes: string[]; visibility: string }>)[type]?.codes ?? [])
+      .filter((code) => !SILENT_EVENT_CODES.has(code))
+      .map((code) => [type, code] as const),
   );
 
   it('covers the number of codes that osrlib defines', () => {
     const silent = [...SILENT_EVENT_TYPES].flatMap(
       (type) => (codes.events as Record<string, { codes: string[] }>)[type]?.codes ?? [],
     );
-    expect(cases.length + silent.length).toBe(183);
+    expect(cases.length + silent.length + SILENT_EVENT_CODES.size).toBe(198);
+  });
+
+  it('lists as silent only event codes that osrlib defines, and writes no feed line for them', () => {
+    const all = Object.entries(codes.events as Record<string, { codes: string[] }>);
+    for (const code of SILENT_EVENT_CODES) {
+      const type = all.find(([, entry]) => entry.codes.includes(code))?.[0];
+      expect(type, code).toBeDefined();
+      if (type === undefined) continue;
+      const event = { event_type: type, code, visibility: 'player', ...EVENT_SAMPLES[type]?.base };
+      expect(describeEvents([event], emptyContext(), { messages: ['bxapi says something.'] }), code).toEqual(
+        [],
+      );
+    }
   });
 
   it('lists as silent only event types that osrlib defines, and writes no feed line for them', () => {
@@ -335,7 +355,7 @@ describe('command coverage', () => {
   const commandTypes = Object.keys(mapping);
 
   it('covers every command in the OpenAPI document', () => {
-    expect(commandTypes.length).toBe(74);
+    expect(commandTypes.length).toBe(79);
     expect(commandTypes.filter((type) => !(type in COMMAND_INFO))).toEqual([]);
     expect(Object.keys(COMMAND_INFO).filter((type) => !commandTypes.includes(type))).toEqual([]);
   });
@@ -387,6 +407,7 @@ describe('command coverage', () => {
       'increment_flag',
       'grant_valuable',
       'set_group_morale',
+      'set_battlefield',
     ];
     for (const type of commandTypes)
       expect(COMMAND_INFO[type]?.kind, type).toBe(refereeTypes.includes(type) ? 'referee' : 'play');
@@ -415,6 +436,14 @@ describe('command coverage', () => {
     const cover = (schemaName: string, table: Record<string, unknown>) =>
       Object.keys(schemas[schemaName]?.properties ?? {}).filter((field) => !(field in table));
     expect(cover('BattleDeclaration', DECLARATION_FIELD_TEXT)).toEqual([]);
+    expect(cover('TacticalDeclaration', TACTICAL_DECLARATION_FIELD_TEXT)).toEqual([]);
+    expect(cover('TacticalAction', TACTICAL_ACTION_FIELD_TEXT)).toEqual([]);
+    expect(cover('Battlefield', BATTLEFIELD_FIELD_TEXT)).toEqual([]);
+    const tacticalActions =
+      (schemas.TacticalAction?.properties?.action as { enum?: string[] } | undefined)?.enum ?? [];
+    const labelled = new Set([...BATTLE_ACTION_VALUES, ...TACTICAL_ACTION_VALUES]);
+    expect(tacticalActions.filter((action) => !labelled.has(action))).toEqual([]);
+    expect(TACTICAL_ACTION_VALUES.filter((action) => BATTLE_ACTION_VALUES.includes(action))).toEqual([]);
     expect(cover('PartyLocation', LOCATION_FIELD_TEXT)).toEqual([]);
     expect(cover('MemorizedSpell', SELECTION_FIELD_TEXT)).toEqual([]);
     expect(cover('Coins', COIN_FIELD_TEXT)).toEqual([]);
@@ -435,6 +464,9 @@ describe('command coverage', () => {
     const tables = [
       ...Object.values(COMMAND_FIELD_TEXT).flatMap((fields) => Object.values(fields)),
       ...Object.values(DECLARATION_FIELD_TEXT),
+      ...Object.values(TACTICAL_DECLARATION_FIELD_TEXT),
+      ...Object.values(TACTICAL_ACTION_FIELD_TEXT),
+      ...Object.values(BATTLEFIELD_FIELD_TEXT),
       ...Object.values(LOCATION_FIELD_TEXT),
       ...Object.values(SELECTION_FIELD_TEXT),
       ...Object.values(COIN_FIELD_TEXT),

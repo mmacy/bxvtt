@@ -126,6 +126,7 @@ const MODE_PHRASES: Record<string, string> = {
   exploring: 'while exploring',
   encounter: 'during an encounter',
   battle: 'during a battle',
+  tactical: 'during a battle on the grid',
   game_over: 'after the game has ended',
   victory: 'after the adventure is complete',
 };

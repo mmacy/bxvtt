@@ -267,7 +267,7 @@ export function liveGroups(encounter: EncounterView | null): EncounterGroupView[
 
 /** The member's distance to a group: the battle's per-member distance, or the group's distance outside battle. */
 export function memberDistance(group: EncounterGroupView, memberId: string): number {
-  return group.member_distance_feet[memberId] ?? group.distance_feet;
+  return group.member_distance_feet[memberId] ?? group.distance_feet ?? 0;
 }
 
 /** The nearest live group to a member, the first in the view's order on a tie. */

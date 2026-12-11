@@ -86,10 +86,9 @@ function withoutTurningNumbers(event: Extract<GameEvent, { event_type: 'undead_t
  *   member's entry does, which is how a copy stored without the monsters' totals shows a tie with a monster. A
  *   roll-off among members alone keeps its rolls.
  */
-function withoutMonsterInitiative(
-  event: Extract<GameEvent, { event_type: 'initiative_rolled' }>,
-  isMember: IsMember,
-): GameEvent {
+function withoutMonsterInitiative<
+  E extends Extract<GameEvent, { event_type: 'initiative_rolled' | 'tactical_initiative_rolled' }>,
+>(event: E, isMember: IsMember): E {
   type Entry = (typeof event.entries)[number];
   const monsters = (key: string) => key !== 'party' && !isMember(key);
   const tiedTotal = (entry: Entry, others: (key: string) => boolean) =>
@@ -117,6 +116,53 @@ function withoutMonsterInitiative(
       const { rolls: _rolls, modifier: _modifier, total: _total, ...rest } = entry;
       return rest;
     }),
+  };
+}
+
+/**
+ * A player's copy of a tactical battle's initiative roll, as osrlib's `player_copy` makes it: the monsters the party
+ * couldn't see when it was rolled (`unseen`) leave `entries`, `order`, and `fixed`, and `unseen` is empty, so the roll
+ * never tells the players about a monster they can't see. Then the numbers behind the monsters' rolls leave as in
+ * {@link withoutMonsterInitiative}, which the engine's copy keeps.
+ */
+function tacticalInitiative(
+  event: Extract<GameEvent, { event_type: 'tactical_initiative_rolled' }>,
+  isMember: IsMember,
+): GameEvent {
+  const listed = event.unseen ?? [];
+  const unseen = new Set(listed);
+  const trimmed =
+    listed.length === 0
+      ? event
+      : {
+          ...event,
+          entries: event.entries.filter((entry) => !unseen.has(entry.key)),
+          order: event.order.filter((key) => !unseen.has(key)),
+          fixed: (event.fixed ?? []).filter((entry) => !unseen.has(entry.key)),
+          unseen: [],
+        };
+  return withoutMonsterInitiative(trimmed, isMember);
+}
+
+/**
+ * A player's copy of a move on the grid, as osrlib's `player_copy` makes it. A monster's `path` lists only the squares
+ * where a member could see it, and the event records them in `player_path` and their cost in `player_cost`, so the copy
+ * puts those in `path` and `cost` and sets both fields to `null`. Its `facing` is `null` when the monster ended its
+ * move out of sight. A move that has no `player_path`, such as a member's, is unchanged.
+ */
+function withPlayerPath(event: Extract<GameEvent, { event_type: 'combatant_moved' }>): GameEvent {
+  const { player_path: seen, player_cost: cost } = event;
+  if (seen === null || seen === undefined) return event;
+  const last = event.path[event.path.length - 1];
+  const end = seen[seen.length - 1];
+  const endsInSight = end !== undefined && last !== undefined && end[0] === last[0] && end[1] === last[1];
+  return {
+    ...event,
+    path: seen,
+    cost: cost ?? 0,
+    player_path: null,
+    player_cost: null,
+    facing: endsInSight ? event.facing : null,
   };
 }
 
@@ -187,13 +233,29 @@ function outcomeMessage(event: GameEvent): string {
         event.hd_pool === null || event.hd_pool === undefined ? '' : `, ${event.hd_pool} HD affected`;
       return `${event.caster_id} presents the holy symbol (rolled ${event.roll}${pool}): ${outcome}.`;
     }
-    case 'initiative_rolled': {
+    case 'initiative_rolled':
+    case 'tactical_initiative_rolled': {
       // bxapi's line lists each entry's total, so a copy lists only the entries that keep one.
       const rolled = event.entries
         .flatMap((entry) => (entry.total === undefined ? [] : [`${entry.key} ${entry.total}`]))
         .join(', ');
       return `Initiative (${event.mode})${rolled ? `: ${rolled}` : ''}. Order: ${event.order.join(', ')}.`;
     }
+    case 'combatant_moved': {
+      // bxapi's line for a move on the grid, which names the squares the copy keeps.
+      const who = `${event.label ? `the ${event.label} ` : ''}${event.combatant_id}`;
+      const verb =
+        event.move === 'fighting_withdrawal' ? 'falls back' : event.move === 'retreat' ? 'retreats' : 'moves';
+      const end = event.path[event.path.length - 1];
+      const name = `${who.charAt(0).toUpperCase()}${who.slice(1)}`;
+      if (end === undefined) return `${name} ${verb} out of sight.`;
+      const square = `(${end[0]}, ${end[1]})`;
+      return event.facing === null || event.facing === undefined
+        ? `${name} ${verb} past ${square} and out of sight.`
+        : `${name} ${verb} to ${square}, facing ${event.facing}.`;
+    }
+    case 'battlefield_set':
+      return 'The fight spreads across the ground around the party.';
     case 'monster_defeated':
       // bxapi's line names the monster's true template, which would give away a disguise.
       return `${event.monster_id} is ${event.outcome}.`;
@@ -269,6 +331,13 @@ export function redactEvent(event: GameEvent, isMember: IsMember): GameEvent {
       return without(event, DEFEAT_FIELDS);
     case 'initiative_rolled':
       return withoutMonsterInitiative(event, isMember);
+    case 'tactical_initiative_rolled':
+      return tacticalInitiative(event, isMember);
+    case 'combatant_moved':
+      return withPlayerPath(event);
+    case 'battlefield_set':
+      // The size of a field built from the map would tell the players how far the map runs past what they have seen.
+      return event.code === 'tactical.field.derived' ? { ...event, width: null, height: null } : event;
     case 'condition_gained':
     case 'condition_removed':
       return withPlayerEffectIds(event, { effect_id: 'player_effect_id' });

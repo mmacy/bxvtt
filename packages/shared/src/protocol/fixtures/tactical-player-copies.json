@@ -1,0 +1,257 @@
+[
+  {
+    "ref": {
+      "code": "tactical.combatant.moved",
+      "visibility": "player",
+      "event_type": "combatant_moved",
+      "combatant_id": "monster-0001",
+      "group_id": "group-0001",
+      "label": "goblin",
+      "path": [
+        [9, 0],
+        [8, 0],
+        [7, 0],
+        [6, 0]
+      ],
+      "player_path": [
+        [8, 0],
+        [7, 0]
+      ],
+      "player_cost": 2,
+      "facing": "west",
+      "cost": 6,
+      "movement_left": null,
+      "move": null
+    },
+    "eng": {
+      "code": "tactical.combatant.moved",
+      "visibility": "player",
+      "event_type": "combatant_moved",
+      "combatant_id": "monster-0001",
+      "group_id": "group-0001",
+      "label": "goblin",
+      "path": [
+        [8, 0],
+        [7, 0]
+      ],
+      "player_path": null,
+      "player_cost": null,
+      "facing": null,
+      "cost": 2,
+      "movement_left": null,
+      "move": null
+    }
+  },
+  {
+    "ref": {
+      "code": "tactical.combatant.moved",
+      "visibility": "player",
+      "event_type": "combatant_moved",
+      "combatant_id": "monster-0001",
+      "group_id": "group-0001",
+      "label": "goblin",
+      "path": [
+        [9, 0],
+        [8, 0],
+        [7, 0]
+      ],
+      "player_path": [
+        [8, 0],
+        [7, 0]
+      ],
+      "player_cost": 2,
+      "facing": "west",
+      "cost": 6,
+      "movement_left": null,
+      "move": null
+    },
+    "eng": {
+      "code": "tactical.combatant.moved",
+      "visibility": "player",
+      "event_type": "combatant_moved",
+      "combatant_id": "monster-0001",
+      "group_id": "group-0001",
+      "label": "goblin",
+      "path": [
+        [8, 0],
+        [7, 0]
+      ],
+      "player_path": null,
+      "player_cost": null,
+      "facing": "west",
+      "cost": 2,
+      "movement_left": null,
+      "move": null
+    }
+  },
+  {
+    "ref": {
+      "code": "tactical.combatant.moved",
+      "visibility": "player",
+      "event_type": "combatant_moved",
+      "combatant_id": "monster-0001",
+      "group_id": "group-0001",
+      "label": "goblin",
+      "path": [
+        [9, 0],
+        [8, 0],
+        [7, 0],
+        [6, 0]
+      ],
+      "player_path": [],
+      "player_cost": null,
+      "facing": "west",
+      "cost": 6,
+      "movement_left": null,
+      "move": null
+    },
+    "eng": {
+      "code": "tactical.combatant.moved",
+      "visibility": "player",
+      "event_type": "combatant_moved",
+      "combatant_id": "monster-0001",
+      "group_id": "group-0001",
+      "label": "goblin",
+      "path": [],
+      "player_path": null,
+      "player_cost": null,
+      "facing": null,
+      "cost": 0,
+      "movement_left": null,
+      "move": null
+    }
+  },
+  {
+    "ref": {
+      "code": "tactical.combatant.moved",
+      "visibility": "player",
+      "event_type": "combatant_moved",
+      "combatant_id": "monster-0001",
+      "group_id": "group-0001",
+      "label": "goblin",
+      "path": [
+        [9, 0],
+        [8, 0],
+        [7, 0],
+        [6, 0]
+      ],
+      "player_path": null,
+      "player_cost": null,
+      "facing": "west",
+      "cost": 6,
+      "movement_left": null,
+      "move": null
+    },
+    "eng": {
+      "code": "tactical.combatant.moved",
+      "visibility": "player",
+      "event_type": "combatant_moved",
+      "combatant_id": "monster-0001",
+      "group_id": "group-0001",
+      "label": "goblin",
+      "path": [
+        [9, 0],
+        [8, 0],
+        [7, 0],
+        [6, 0]
+      ],
+      "player_path": null,
+      "player_cost": null,
+      "facing": "west",
+      "cost": 6,
+      "movement_left": null,
+      "move": null
+    }
+  },
+  {
+    "ref": {
+      "code": "tactical.field.derived",
+      "visibility": "player",
+      "event_type": "battlefield_set",
+      "width": 40,
+      "height": 30
+    },
+    "eng": {
+      "code": "tactical.field.derived",
+      "visibility": "player",
+      "event_type": "battlefield_set",
+      "width": null,
+      "height": null
+    }
+  },
+  {
+    "ref": {
+      "code": "tactical.field.supplied",
+      "visibility": "player",
+      "event_type": "battlefield_set",
+      "width": 12,
+      "height": 8
+    },
+    "eng": {
+      "code": "tactical.field.supplied",
+      "visibility": "player",
+      "event_type": "battlefield_set",
+      "width": 12,
+      "height": 8
+    }
+  },
+  {
+    "ref": {
+      "code": "combat.initiative.rolled",
+      "visibility": "player",
+      "event_type": "tactical_initiative_rolled",
+      "mode": "individual",
+      "entries": [
+        {
+          "key": "character-0001",
+          "rolls": [4],
+          "modifier": 1,
+          "total": 5
+        },
+        {
+          "key": "monster-0001",
+          "rolls": [3],
+          "modifier": 0,
+          "total": 3
+        },
+        {
+          "key": "monster-0002",
+          "rolls": [6],
+          "modifier": 0,
+          "total": 6
+        }
+      ],
+      "order": ["monster-0002", "character-0001", "monster-0001"],
+      "fixed": [
+        {
+          "key": "monster-0002",
+          "place": "first"
+        }
+      ],
+      "unseen": ["monster-0002"]
+    },
+    "eng": {
+      "code": "combat.initiative.rolled",
+      "visibility": "player",
+      "event_type": "tactical_initiative_rolled",
+      "mode": "individual",
+      "entries": [
+        {
+          "key": "character-0001",
+          "rolls": [4],
+          "modifier": 1,
+          "total": 5
+        },
+        {
+          "key": "monster-0001",
+          "rolls": [3],
+          "modifier": 0,
+          "total": 3
+        }
+      ],
+      "order": ["character-0001", "monster-0001"],
+      "fixed": [],
+      "unseen": []
+    }
+  }
+]

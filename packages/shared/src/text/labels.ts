@@ -36,6 +36,11 @@ const SESSION_MODES: Record<string, ModeInfo> = {
     description: 'The party has met monsters and can talk, run, wait, or fight.',
   },
   battle: { label: 'Battle', description: 'The party is fighting, one 10-second round at a time.' },
+  // A table plays one combat mode, so a player sees one kind of battle, and the label is the same as the battle's.
+  tactical: {
+    label: 'Battle',
+    description: 'The party is fighting on a grid, one 10-second round at a time.',
+  },
   game_over: { label: 'Game over', description: 'Every party member has fallen.' },
   victory: { label: 'Victory', description: 'The party has completed the adventure.' },
 };
@@ -58,6 +63,7 @@ export const SESSION_MODE_ORDER: readonly string[] = [
   'exploring',
   'encounter',
   'battle',
+  'tactical',
   'game_over',
   'victory',
 ];
@@ -74,6 +80,7 @@ const MODE_PHRASES: Record<string, ModePhrases> = {
   exploring: { when: 'while exploring', now: 'is exploring a dungeon' },
   encounter: { when: 'during an encounter', now: 'is in an encounter' },
   battle: { when: 'during a battle', now: 'is in a battle' },
+  tactical: { when: 'during a battle on the grid', now: 'is in a battle on the grid' },
   game_over: { when: 'after the party has fallen', now: 'has fallen' },
   victory: { when: 'after the party has won the adventure', now: 'has won the adventure' },
 };
@@ -539,14 +546,28 @@ const BATTLE_ACTIONS: Record<string, { label: string; description: string }> = {
 
 export const BATTLE_ACTION_VALUES = Object.keys(BATTLE_ACTIONS);
 
+/** The actions of a tactical battle that a `BattleDeclaration` of an abstract battle doesn't have. */
+const TACTICAL_ACTIONS: Record<string, { label: string; description: string }> = {
+  open_door: { label: 'Open a door', description: 'Open a closed door beside this member.' },
+  close_door: { label: 'Close a door', description: 'Close an open door beside this member.' },
+};
+
+export const TACTICAL_ACTION_VALUES = Object.keys(TACTICAL_ACTIONS);
+
 /** Label for a battle action: `Cast a spell`. */
 export function battleActionLabel(action: string): string {
-  return lookup(BATTLE_ACTIONS, action)?.label ?? fallbackLabel(action);
+  return (
+    lookup(BATTLE_ACTIONS, action)?.label ?? lookup(TACTICAL_ACTIONS, action)?.label ?? fallbackLabel(action)
+  );
 }
 
 /** One-sentence description of a battle action. */
 export function battleActionDescription(action: string): string {
-  return lookup(BATTLE_ACTIONS, action)?.description ?? `${fallbackLabel(action)}.`;
+  return (
+    lookup(BATTLE_ACTIONS, action)?.description ??
+    lookup(TACTICAL_ACTIONS, action)?.description ??
+    `${fallbackLabel(action)}.`
+  );
 }
 
 const BATTLE_MOVES: Record<string, { label: string; description: string; past: string }> = {

@@ -102,7 +102,8 @@ export function trackFromView(encounter: EncounterView | null, party: readonly M
       id: group.id,
       label: group.label,
       labelPlural: group.label_plural || group.label,
-      distance: group.distance_feet,
+      // Only a tactical battle has no distance, and the abstract battle's track never shows one.
+      distance: group.distance_feet ?? 0,
       count: group.count,
       fled: group.fled,
       fleeing: group.fleeing,

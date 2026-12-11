@@ -78,6 +78,7 @@ import { advanceGroupCounts, entryGroupCounts, withGroupCounts, type GroupCounts
 import { removeDashes, humanizeMessage } from './humanize';
 import { namedLevelInDungeon, recordedLevelName } from './places';
 import {
+  battleMoveLabel,
   battleMoveVerb,
   classLabel,
   conditionGained,
@@ -210,6 +211,16 @@ const KNOWN_EVENT_TYPES = new Set([
   'monster_disintegrated',
   'monster_revealed',
   'sleeper_woken',
+  // osrlib 2.24.0
+  'battlefield_set',
+  'combatant_blocked',
+  'combatant_faced',
+  'combatant_left',
+  'combatant_moved',
+  'combatant_placed',
+  'tactical_initiative_rolled',
+  'tactical_round',
+  'tactical_turn',
 ]);
 
 /**
@@ -220,7 +231,28 @@ const KNOWN_EVENT_TYPES = new Set([
  * An event type that is neither known nor listed here keeps that fallback. The coverage test requires every engine
  * event type to be either worded or listed here, so a silent type is a decision, not an oversight.
  */
-export const SILENT_EVENT_TYPES: ReadonlySet<string> = new Set(['party_ranks_changed', 'party_line_moved']);
+export const SILENT_EVENT_TYPES: ReadonlySet<string> = new Set([
+  'party_ranks_changed',
+  'party_line_moved',
+  // A tactical battle's board shows where each combatant stands, which way it faces, how it moved, and whose turn it is.
+  'battlefield_set',
+  'combatant_placed',
+  'combatant_moved',
+  'combatant_faced',
+  'tactical_turn',
+]);
+
+/**
+ * Event codes of a type that also has worded codes, which the feed and the battle playback leave out for the same
+ * reason: the board shows a round ending, and the next round's start marks the change. `describeEvents` skips these
+ * codes, and a direct `describeEvent` reads them as the code's words.
+ */
+export const SILENT_EVENT_CODES: ReadonlySet<string> = new Set(['tactical.round.ended']);
+
+/** Whether the feed leaves an event out: its type or its code is silent. */
+export function isSilentEvent(event: { event_type: string; code: string }): boolean {
+  return SILENT_EVENT_TYPES.has(event.event_type) || SILENT_EVENT_CODES.has(event.code);
+}
 
 /** True when `describeEvent` has wording for this event type. */
 export function isKnownEventType(eventType: string): boolean {
@@ -775,7 +807,8 @@ function withEventGroup(typed: GameEvent | LooseEvent, ctx: TextContext): TextCo
 function describeKnown(event: GameEvent, ctx: TextContext): Parts {
   switch (event.event_type) {
     // Combat ----------------------------------------------------------------------------------------------------
-    case 'initiative_rolled': {
+    case 'initiative_rolled':
+    case 'tactical_initiative_rolled': {
       const first = initiativeWinner(event);
       const partyFirst = first !== undefined && isParty(first, ctx);
       // A group with a fixed first place acts before the side that won the roll, so the win alone is stated then.
@@ -819,6 +852,14 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       return {
         text: text + fixed.join(''),
         detail: detail ? `${detail}.` : undefined,
+        // The referee's copy of a tactical roll lists the monsters the party couldn't see. A player's copy lists none.
+        refereeDetail:
+          'unseen' in event && event.unseen.length > 0
+            ? `The party can't see ${joinList(
+                event.unseen.map((id) => entityName(id, ctx)),
+                'or',
+              )}.`
+            : undefined,
         category: 'battle',
         tone: 'neutral',
         icon: 'dice',
@@ -2168,6 +2209,49 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         icon: 'clock',
         amount: event.round,
       };
+    // A tactical battle ---------------------------------------------------------------------------------------
+    case 'tactical_round': {
+      // The board shows a round's end, and the next round's start marks it (see `SILENT_EVENT_CODES`).
+      if (event.code === 'tactical.round.ended') return unknownCode(event);
+      const moves = Object.entries(event.moves).map(
+        ([id, move]) =>
+          ` ${capitalizeFirst(entityName(id, ctx))} declares a ${lowerFirst(battleMoveLabel(move))}.`,
+      );
+      return {
+        text: `Round ${event.round} begins.${moves.join('')}`,
+        category: 'battle',
+        tone: 'neutral',
+        icon: 'clock',
+        amount: event.round,
+        ids: Object.keys(event.moves),
+      };
+    }
+    case 'combatant_blocked': {
+      const who = capitalizeFirst(entityName(event.combatant_id, ctx));
+      return {
+        text: `${who} ${BLOCKED_MOVES[event.problem] ?? 'is stopped'}.`,
+        category: 'movement',
+        tone: 'info',
+        icon: 'warning',
+        ids: [event.combatant_id],
+      };
+    }
+    case 'combatant_left':
+      return {
+        text: `${capitalizeFirst(entityName(event.combatant_id, ctx))} leaves the battle.`,
+        category: 'movement',
+        tone: 'info',
+        icon: 'run',
+        ids: [event.combatant_id],
+      };
+    case 'battlefield_set':
+    case 'combatant_placed':
+    case 'combatant_moved':
+    case 'combatant_faced':
+    case 'tactical_turn':
+      // The board shows these (see `SILENT_EVENT_TYPES`). `describeEvents` never gets here, and a direct call reads as
+      // the code's words.
+      return unknownCode(event);
     case 'spell_declared':
       return {
         text: `${entityName(event.caster_id, ctx)} begins casting ${spellFormName(event.spell_id, event.reversed, ctx)}.`,
@@ -2889,6 +2973,15 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
   }
 }
 
+/** What stops a move on the grid, by the `problem` of a `combatant_blocked` event, as a verb phrase. */
+const BLOCKED_MOVES: Record<string, string> = {
+  occupied: 'bumps into something unseen and stops',
+  out_of_bounds: "can't go any farther that way and stops",
+  blocked: 'runs into solid rock and stops',
+  wall: 'walks into a wall and stops',
+  cut_corner: 'runs into a corner and stops',
+};
+
 const TURNING_OUTCOMES: Record<string, string> = {
   turn: 'turned',
   destroy: 'destroyed',
@@ -3189,7 +3282,7 @@ export function describeEvents(
   const lastReport = new Map<string, string>();
   for (let index = 0; index < list.length; index += 1) {
     const event = list[index];
-    if (event === undefined || SILENT_EVENT_TYPES.has(event.event_type)) continue;
+    if (event === undefined || isSilentEvent(event)) continue;
     const learned = contextAt(index);
     // A condition that ends on a dead creature has no line: the death already said what happened (spec F-25,
     // mmacy/bxvtt#107).

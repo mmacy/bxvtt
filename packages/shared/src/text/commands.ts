@@ -260,6 +260,36 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'resolve a battle round',
     "Resolve the current battle round using each party member's declared action.",
   ),
+  declare_tactical_round: play(
+    'Start the round',
+    'Start round',
+    'start a round',
+    'Roll initiative and start the round with what each party member declared.',
+  ),
+  move_combatant: play(
+    'Move a party member',
+    'Move',
+    'move a party member',
+    'Move a party member along a path of squares. A path that ends at an exit can leave the battle.',
+  ),
+  take_tactical_action: play(
+    'Take an action',
+    'Act',
+    'take an action',
+    'Have a party member attack, cast a spell, use an item, open or close a door, or take another action.',
+  ),
+  end_tactical_turn: play(
+    'End a turn',
+    'End turn',
+    'end a turn',
+    "End a party member's turn, or the turn of every member who can act now. A member can delay instead, to act at the end of the round.",
+  ),
+  set_battlefield: referee(
+    'Set the battlefield',
+    'Set battlefield',
+    'set the battlefield',
+    'Fight on a battlefield you supply instead of the one built from the dungeon map. Set it during the encounter or before the first round.',
+  ),
   grant_item: referee(
     'Grant an item',
     'Grant item',
@@ -810,6 +840,32 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
   resolve_battle_round: {
     declarations: field('Actions', 'One action for each party member who can act this round.'),
   },
+  declare_tactical_round: {
+    declarations: field(
+      'Declared actions',
+      'One entry for each member who declares something this round. Leave out a member with nothing to declare.',
+    ),
+  },
+  move_combatant: {
+    character_id: field('Who moves', 'The party member who moves.'),
+    path: field('Path', "The squares to move through, starting with the member's own square."),
+    exit: field('Exit', 'An exit beside the last square, to leave the battle by. Leave it blank to stay.'),
+  },
+  take_tactical_action: {
+    action: field('Action', 'What the member does.'),
+  },
+  end_tactical_turn: {
+    character_id: field(
+      'Member',
+      'Whose turn ends. Leave it blank to end the turn of every member who can act now.',
+    ),
+    delay: field('Delay', "Move this member to the end of the round's order instead of ending their turn."),
+  },
+  set_battlefield: {
+    battlefield: field('Battlefield', 'The map to fight on.'),
+    party_anchor: field("Party's square", 'The square the party forms up around, facing the monsters.'),
+    monster_anchor: field("Monsters' square", 'The square the monsters gather around.'),
+  },
   grant_item: {
     character_id: field('Receiver', 'The member who receives the item.'),
     item_id: field('Item', 'Which item to create, from the equipment or magic item catalog.'),
@@ -1081,6 +1137,53 @@ export const DECLARATION_FIELD_TEXT: Record<string, FieldText> = {
   ),
 };
 
+/** Text for the fields of a declared action, the entries of `declare_tactical_round.declarations`. */
+export const TACTICAL_DECLARATION_FIELD_TEXT: Record<string, FieldText> = {
+  character_id: field('Member', 'Who declares.'),
+  move: field('Movement in melee', 'A fighting withdrawal or a retreat from an enemy beside this member.'),
+  weapon_id: field(
+    'Weapon',
+    'A slow weapon, such as a two-handed sword, that this member attacks with this round.',
+  ),
+  spell_id: field('Spell', 'The spell this member casts this round, from memory or from the scroll.'),
+  reversed: field('Reversed form', "Cast the spell's reversed form."),
+  item_id: field('Scroll', 'The scroll this member reads this round.'),
+  gaze_defense: field(
+    'Guard against a gaze',
+    "Avert your eyes or use a mirror against a monster's gaze this round.",
+  ),
+};
+
+/** Text for the fields of an action, the `action` of `take_tactical_action`. */
+export const TACTICAL_ACTION_FIELD_TEXT: Record<string, FieldText> = {
+  character_id: field('Who acts', 'The party member who acts.'),
+  action: field('Action', 'What the member does.'),
+  targets: field('Targets', 'Who the action is aimed at.'),
+  weapon_id: field('Weapon', 'Leave it blank to use the first wielded weapon that reaches the target.'),
+  ammunition_id: field(
+    'Ammunition',
+    'The arrows, bolts, or stones to shoot. Leave it empty to shoot plain ammunition.',
+  ),
+  back_stab: field('Back-stab', "Strike a monster that hasn't noticed the thief."),
+  door_side: field('Door', "Which side of the member's square the door is on."),
+  spell_id: field('Spell', 'The spell the member declared for this round.'),
+  spell_mode: field('Spell mode', "Which of the spell's uses to cast."),
+  reversed: field('Reversed form', 'Cast the reversed form of the spell.'),
+  item_id: field('Item', 'The item to use or hand over.'),
+  aim: field('Aim', 'The square the area is centred on, or the square a cone points toward.'),
+  toward: field('Toward', 'For a line, a second square it runs toward.'),
+};
+
+/** Text for the fields of a supplied battlefield, the `battlefield` of `set_battlefield`. */
+export const BATTLEFIELD_FIELD_TEXT: Record<string, FieldText> = {
+  width: field('Width', 'How many squares from west to east.'),
+  height: field('Height', 'How many squares from north to south.'),
+  origin: field('Northwest corner', "The column and row of the map's northwest square."),
+  blocked: field('Solid squares', 'Squares nobody can enter or see through, such as pillars.'),
+  walls: field('Walls', 'Edges between squares that block movement and sight. A closed door is a wall.'),
+  exits: field('Exits', 'Edges a combatant crosses to leave the battle.'),
+};
+
 /** Text for the fields of a party location (`place_party.location`). */
 export const LOCATION_FIELD_TEXT: Record<string, FieldText> = {
   kind: field('Place', 'Town, or a dungeon cell.'),
@@ -1150,6 +1253,7 @@ export function commandFieldOptionLabel(command: string, fieldName: string, valu
     case 'direction':
     case 'facing':
     case 'side':
+    case 'door_side':
       return directionLabel(value);
     case 'condition':
       return conditionLabel(value);

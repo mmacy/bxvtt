@@ -283,7 +283,11 @@ function GroupCard({ group, behind }: { group: EncounterGroupView; behind: boole
           {behind && <Badge tone="neutral">Left behind</Badge>}
         </span>
         <span className={styles.groupMeta}>
-          {group.fled ? 'Escaped' : `${formatFeet(group.distance_feet)} away`}
+          {group.fled
+            ? 'Escaped'
+            : group.distance_feet === null
+              ? 'Out of sight'
+              : `${formatFeet(group.distance_feet)} away`}
           {group.categories.length > 0 && ` · ${group.categories.map(capitalize).join(', ')}`}
         </span>
         {conditions.length > 0 && (

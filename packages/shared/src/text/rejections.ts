@@ -20,6 +20,12 @@ import { renderTemplate, type ParamMap, type Template } from './template';
 
 export type Rejection = components['schemas']['Rejection'];
 
+/**
+ * The param that `describeRejection` adds, with the value `yes`, while the text context's mode is `tactical`. A
+ * template variant with `is: { grid: 'yes' }` words a code for a battle on the grid.
+ */
+export const GRID_PARAM = 'grid';
+
 export const REJECTION_TEMPLATES: Record<string, Template> = {
   // Battle declarations ----------------------------------------------------------------------------------------
   'battle.declaration.ammunition_not_attack': 'Only a shot uses ammunition.',
@@ -42,8 +48,10 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     "The monsters have noticed {character|member}, so a back-stab won't work.",
   'battle.declaration.cannot_move': "{character|member} can't move this round.",
   'battle.declaration.cast_cannot_move': "{character|member} can't move and cast a spell in the same round.",
-  'battle.declaration.hide_in_front_rank':
-    "{character|member} will be in the front rank this round and can't hide there.",
+  'battle.declaration.hide_in_front_rank': [
+    { is: { grid: 'yes' }, text: "{character|member} is next to an enemy and can't hide." },
+    { text: "{character|member} will be in the front rank this round and can't hide there." },
+  ],
   'battle.declaration.hide_not_a_thief':
     "{character|member} doesn't have thief skills, so they can't hide in shadows.",
   'battle.declaration.invisible_target': [
@@ -159,6 +167,9 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { text: "That creature can't be struck." },
   ],
   'battle.declaration.weapon_not_wielded': [
+    // No command changes weapons during a battle on the grid.
+    { is: { grid: 'yes' }, when: ['character'], text: "{character|member} isn't wielding {item|item}." },
+    { is: { grid: 'yes' }, text: "{item|itemcap} isn't wielded." },
     {
       when: ['character'],
       text: "{character|member} isn't wielding {item|item}. Wield the weapon before attacking with it.",
@@ -664,6 +675,144 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'session.command.unknown_quest': 'This adventure has no such quest.',
   'session.command.wrong_mode': "You can't {command|command} {mode|modephrase}.",
 
+  // Tactical battles -------------------------------------------------------------------------------------------
+  // A refusal names no square and no movement points, because the board shows both.
+  'tactical.action.casting':
+    "{character|member} is casting a spell this round, so they can't take another action.",
+  'tactical.action.missile_adjacent': [
+    {
+      when: ['character'],
+      text: '{target|entity} is too close for {character|member} to shoot or throw at.',
+    },
+    { text: '{target|entity} is too close to shoot or throw at.' },
+  ],
+  'tactical.action.no_target': 'Choose a target for {character|member}.',
+  'tactical.action.not_adjacent': [
+    {
+      when: ['character'],
+      text: "{character|member} isn't next to {target|entity}, so they can't strike it.",
+    },
+    { text: "{target|entity} isn't close enough to strike." },
+  ],
+  'tactical.action.out_of_sight': [
+    { when: ['character'], text: "{character|member} can't see {target|entity} from there." },
+    { text: '{target|entity} is out of sight.' },
+  ],
+  'tactical.action.retreating': "{character|member} is retreating this round, so they can't do that.",
+  'tactical.action.slow_weapon_undeclared': [
+    {
+      when: ['character', 'item'],
+      text: "{character|member} didn't declare {item|item} at the start of the round, so they can't use it now.",
+    },
+    {
+      when: ['character'],
+      text: "{character|member} didn't declare a slow weapon at the start of the round.",
+    },
+    { text: "{item|itemcap} wasn't declared at the start of the round, so it can't be used now." },
+  ],
+  'tactical.action.too_many_targets': '{character|member} can aim that at only one target.',
+  'tactical.actor.cannot_act': "{character|member} can't act.",
+  'tactical.actor.left_field': '{character|member} has left the battle.',
+  'tactical.actor.monster': "{character|entity} isn't a party member.",
+  'tactical.actor.not_on_field': "{character|member} isn't on the battlefield.",
+  'tactical.actor.unknown': "That character isn't in this battle.",
+  'tactical.actor.waiting': '{character|member} is waiting for room to join the battle.',
+  'tactical.aim.blocked': "{character|member} can't aim into solid rock.",
+  'tactical.aim.missing': 'Choose a square for {character|member} to aim at.',
+  'tactical.aim.no_direction': 'Choose which way {character|member} points it.',
+  'tactical.aim.off_field': "{character|member} can't aim off the battlefield.",
+  'tactical.aim.out_of_range':
+    'That square is {distance_feet|feet} from {character|member}. The item reaches {range_feet|feet}.',
+  'tactical.aim.out_of_sight': "{character|member} can't see that square.",
+  'tactical.cast.disrupted': '{character|possessive} spell was disrupted this round.',
+  'tactical.cast.undeclared': [
+    {
+      when: ['character', 'spell'],
+      text: "{character|member} didn't declare {spell|spell} at the start of the round.",
+    },
+    {
+      when: ['character', 'item'],
+      text: "{character|member} didn't declare {item|item} at the start of the round.",
+    },
+    { when: ['character'], text: "{character|member} didn't declare that spell at the start of the round." },
+    { when: ['spell'], text: "{spell|spellcap} wasn't declared at the start of the round." },
+    { text: "That wasn't declared at the start of the round." },
+  ],
+  'tactical.declaration.cannot_move': "{character|member} can't move this round.",
+  'tactical.declaration.cast_with_weapon': 'Choose a spell or a weapon for {character|member}, not both.',
+  'tactical.declaration.duplicate': 'You declared for {character|member} twice.',
+  'tactical.declaration.not_a_scroll': "{item|itemcap} isn't a scroll.",
+  'tactical.declaration.not_in_melee':
+    "{character|member} isn't in melee, so they can't make a fighting withdrawal or a retreat.",
+  'tactical.declaration.unknown_member': "{character|member} isn't on the battlefield.",
+  'tactical.door.no_side': 'Choose which door {character|member} uses.',
+  'tactical.door.supplied_field': 'This battlefield has no doors.',
+  'tactical.field.abstract': "Battles at this table aren't fought on a grid.",
+  'tactical.field.bad_anchor': [
+    { is: { anchor: 'party' }, text: "The party's square is off the battlefield or on solid rock." },
+    { is: { anchor: 'monsters' }, text: "The monsters' square is off the battlefield or on solid rock." },
+    { text: 'That square is off the battlefield or on solid rock.' },
+  ],
+  'tactical.field.round_declared': "The battle has started, so the battlefield can't change now.",
+  'tactical.field.same_anchors': "The party and the monsters can't start on the same square.",
+  'tactical.move.cannot_move': "{character|member} can't move.",
+  'tactical.move.casting': "{character|member} is casting a spell this round, so they can't move.",
+  'tactical.move.illegal_step': [
+    { is: { problem: 'not_a_step' }, text: 'That path skips a square.' },
+    { is: { problem: 'out_of_bounds' }, text: 'That path leaves the battlefield.' },
+    { is: { problem: 'blocked' }, text: 'That path goes through solid rock.' },
+    { is: { problem: 'wall' }, text: 'That path goes through a wall.' },
+    { is: { problem: 'cut_corner' }, text: 'That path cuts a corner.' },
+    { is: { problem: 'occupied' }, text: 'An enemy blocks that path.' },
+    {
+      is: { problem: 'stopped' },
+      text: '{character|member} would stop next to an enemy before the end of that path.',
+    },
+    { is: { problem: 'cannot_stop' }, text: "That path ends on an ally's square." },
+    { text: "{character|member} can't move along that path." },
+  ],
+  'tactical.move.in_melee':
+    "{character|member} is in melee with {enemy|entity} and didn't declare a fighting withdrawal or a retreat.",
+  'tactical.move.nearer_enemy':
+    "{character|member} is moving away from {enemy|entity} this round and can't step closer to it.",
+  'tactical.move.no_clear_path': 'That move would leave {character|member} still next to {enemy|entity}.',
+  'tactical.move.no_exit': "{character|member} can't leave the battle from that square.",
+  'tactical.move.no_steps': 'Choose a square for {character|member} to move to.',
+  'tactical.move.over_budget': [
+    { is: { left: '0' }, text: '{character|member} has no movement left this round.' },
+    { text: "{character|member} can't move that far this round." },
+  ],
+  'tactical.move.wrong_start': "That path doesn't start on {character|possessive} square.",
+  'tactical.phase.passed': [
+    {
+      is: { phase: 'missiles' },
+      text: "The party's turn has reached missile fire, so it's too late for {character|member} to do that.",
+    },
+    {
+      is: { phase: 'spells' },
+      text: "The party's turn has reached spell casting, so it's too late for {character|member} to do that.",
+    },
+    {
+      is: { phase: 'melee' },
+      text: "The party's turn has reached melee, so it's too late for {character|member} to do that.",
+    },
+    { text: "The party's turn has moved past that, so it's too late for {character|member} to do that." },
+  ],
+  'tactical.round.already_open': "The round isn't over yet.",
+  'tactical.round.not_open': "The round hasn't started.",
+  'tactical.target.unknown': [
+    { when: ['character'], text: "{character|member} can't see that target on the battlefield." },
+    { text: "That target isn't on the battlefield." },
+  ],
+  'tactical.turn.already_acting':
+    "{character|member} has already started their turn, so it's too late to delay.",
+  'tactical.turn.already_delayed': '{character|member} has already delayed this round.',
+  'tactical.turn.delay_needs_actor': 'Choose who delays.',
+  'tactical.turn.delay_side_initiative': 'With side initiative, nobody can delay.',
+  'tactical.turn.finished': '{character|member} has finished their turn this round.',
+  'tactical.turn.nobody_acting': 'No party member can act right now.',
+  'tactical.turn.not_yours': "It isn't {character|possessive} turn.",
+
   // Town -------------------------------------------------------------------------------------------------------
   // `coin` and `exact_amount` come with the code only when the coins to hand over are of one denomination.
   'town.exchange.inexact': [
@@ -763,6 +912,11 @@ export const OPTIONAL_PARAMS: Readonly<Record<string, readonly string[]>> = {
   'exploration.wake.not_enchanted': ['target'],
   'exploration.wake.target_petrified': ['target'],
   'party.member.dead': ['target'],
+  // osrlib passes `character` with these three through a params dict that `codes.json` doesn't record.
+  'tactical.action.slow_weapon_undeclared': ['character'],
+  'tactical.action.too_many_targets': ['character'],
+  'tactical.cast.undeclared': ['character'],
+  'tactical.declaration.not_a_scroll': ['character'],
 };
 
 /** The params that a declaration adds to a code, beyond those `data/codes.json` lists. */
@@ -822,7 +976,9 @@ function withContextParams(
   rejection: { code: string; params?: ParamMap | undefined },
   ctx: TextContext,
 ): ParamMap {
-  const params = rejection.params ?? {};
+  // A battle on the grid has its own wording for a few codes whose usual sentence describes the range track.
+  const params =
+    ctx.mode === 'tactical' ? { ...rejection.params, [GRID_PARAM]: 'yes' } : (rejection.params ?? {});
   if (rejection.code !== 'exploration.move.cannot_move' || params.reason !== 'overloaded') return params;
   const ids = (ctx.overloaded ?? []).filter((id) => ctx.members[id] !== undefined);
   if (ids.length === 0) return params;

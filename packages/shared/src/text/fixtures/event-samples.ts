@@ -198,6 +198,51 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
       magic_item_ids: ['magic-item-0001'],
     },
   },
+  battlefield_set: {
+    base: { width: 12, height: 8 },
+    codes: { 'tactical.field.derived': { width: null, height: null } },
+  },
+  combatant_blocked: {
+    base: { combatant_id: A, group_id: null, label: '', square: [6, 0], problem: 'wall', cost: 2 },
+  },
+  combatant_faced: {
+    base: { combatant_id: A, group_id: null, label: '', facing: 'east', toward_id: 'monster-0001' },
+  },
+  combatant_left: { base: { combatant_id: A, group_id: null, label: '', exit: '5,0:east' } },
+  combatant_moved: {
+    base: {
+      combatant_id: A,
+      group_id: null,
+      label: '',
+      path: [
+        [5, 0],
+        [6, 0],
+      ],
+      player_path: null,
+      player_cost: null,
+      facing: 'east',
+      cost: 2,
+      movement_left: 10,
+      move: null,
+    },
+  },
+  combatant_placed: {
+    base: { combatant_id: A, group_id: null, label: '', square: [5, 0], facing: 'east' },
+  },
+  tactical_initiative_rolled: {
+    base: {
+      mode: 'side',
+      entries: [
+        { key: 'party', rolls: [4], modifier: 0, total: 4 },
+        { key: 'monsters', rolls: [2], modifier: 0, total: 2 },
+      ],
+      order: [A, B, 'monster-0001'],
+      fixed: [],
+      unseen: [],
+    },
+  },
+  tactical_round: { base: { round: 2, moves: {} } },
+  tactical_turn: { base: { combatant_id: A, group_id: null, label: '' } },
   initiative_rolled: {
     base: {
       mode: 'side',

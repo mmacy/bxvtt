@@ -123,6 +123,11 @@ export interface TextContext {
    * members when a move is refused for the load, because the refusal names nobody.
    */
   overloaded?: string[];
+  /**
+   * The session mode of the latest player view, such as `tactical`, which `contextFromPlayerView` replaces with each
+   * view. A refusal reads differently in a battle on the grid, where a few codes mean something other than the usual.
+   */
+  mode?: string;
   /** The name of the base town, when known. */
   townName?: string;
   /**
@@ -235,6 +240,8 @@ export function stripArticle(text: string): string {
 
 /** Loose shape of the parts of a player view that the context reads. A `PlayerView` from bxapi fits it. */
 export interface PlayerViewLike {
+  /** The session mode. */
+  mode?: string;
   party?: ReadonlyArray<{
     id: string;
     name: string;
@@ -417,6 +424,7 @@ function registerItemNames(
  */
 export function contextFromPlayerView(view: PlayerViewLike, base?: TextContext): TextContext {
   const ctx = cloneContext(base ?? emptyContext());
+  if (view.mode !== undefined) ctx.mode = view.mode;
   if (view.clock_rounds !== undefined) ctx.startHour = clockStartHour(view.hour, view.clock_rounds);
   if (view.party !== undefined) {
     ctx.overloaded = view.party
@@ -1040,6 +1048,7 @@ export function cloneContext(ctx: TextContext): TextContext {
   if (ctx.valuablePhrases !== undefined) copy.valuablePhrases = { ...ctx.valuablePhrases };
   if (ctx.reversedSpells !== undefined) copy.reversedSpells = { ...ctx.reversedSpells };
   if (ctx.overloaded !== undefined) copy.overloaded = [...ctx.overloaded];
+  if (ctx.mode !== undefined) copy.mode = ctx.mode;
   if (ctx.townName !== undefined) copy.townName = ctx.townName;
   if (ctx.triggers !== undefined) copy.triggers = { ...ctx.triggers };
   if (ctx.flags !== undefined) copy.flags = { ...ctx.flags };
@@ -1066,6 +1075,7 @@ export function mergeContexts(...contexts: readonly TextContext[]): TextContext 
     if (ctx.reversedSpells !== undefined)
       merged.reversedSpells = { ...merged.reversedSpells, ...ctx.reversedSpells };
     if (ctx.overloaded !== undefined) merged.overloaded = [...ctx.overloaded];
+    if (ctx.mode !== undefined) merged.mode = ctx.mode;
     if (ctx.townName !== undefined) merged.townName = ctx.townName;
     if (ctx.triggers !== undefined) merged.triggers = { ...merged.triggers, ...ctx.triggers };
     if (ctx.flags !== undefined) merged.flags = { ...merged.flags, ...ctx.flags };

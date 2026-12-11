@@ -50,17 +50,22 @@ export const SERVER_VERSION = (
  * adventure can have text for the referee (`referee_notes` on the town, a dungeon, a level, and an area,
  * `referee_sections`, and a `roster` of NPCs and factions), a dungeon can have a `description` and a level a `name`
  * and a `description`, which the player view states once the party reaches the place, and a wandering monster table
- * can be rolled on other dice than a d20 (`EncounterTable.dice`, `EncounterTableRow.roll_max`).
+ * can be rolled on other dice than a d20 (`EncounterTable.dice`, `EncounterTableRow.roll_max`). Since osrlib 2.25.0, a
+ * tactical battle (`Ruleset.combat_mode` of `tactical`, from osrlib 2.24.0) answers in time that depends on its
+ * target's distance, not the battlefield's area, states each group's distance on the grid, and walks a move across
+ * ground the party hasn't seen until the terrain refuses a step.
  */
-export const MIN_ENGINE_VERSION = '2.22.0';
+export const MIN_ENGINE_VERSION = '2.25.0';
 
 /**
- * The oldest bxapi that bxvtt runs with. bxapi 0.12.0 and 0.13.0 both run osrlib 2.22.0, so the engine's version
- * alone can't tell them apart. Since bxapi 0.13.0, `GET /v1/rules/encounter-table` returns the built-in wandering
+ * The oldest bxapi that bxvtt runs with. bxapi 0.15.0 requires osrlib 2.25.0, so the engine's version alone settles
+ * it, and the bxapi version is checked as well. Since bxapi 0.14.0, the `tactical` session mode, the five tactical
+ * commands, and four more previews exist, and the error for an operation in the wrong mode is `wrong_mode`. Since
+ * bxapi 0.13.0, `GET /v1/rules/encounter-table` returns the built-in wandering
  * monster table for a level number, a refused adventure has `errors` and `error_count`, and
  * `GET /v1/adventures/{adventure_id}/parsed` returns an adventure as osrlib reads it.
  */
-export const MIN_BXAPI_VERSION = '0.13.0';
+export const MIN_BXAPI_VERSION = '0.15.0';
 
 /**
  * Whether a dotted numeric version, such as `2.10.0`, is at least another. Missing parts count as zero, so `2.8`
