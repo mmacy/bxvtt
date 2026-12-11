@@ -883,7 +883,10 @@ describe('flags in words (referee confirmations)', () => {
   it('names a flag by its key as written and writes the value in words', () => {
     // Reported: "The referee sets the flag priory.lever to true".
     expect(describeEvent(flagSet('priory.lever', true), emptyContext()).text).toBe(
-      'The referee sets priory.lever to true.',
+      'The flag priory.lever is now true.',
+    );
+    expect(describeEvent(flagSet('priory.lever', null), emptyContext()).text).toBe(
+      'The flag priory.lever is now cleared.',
     );
     expect(flagValueText(false)).toBe('false');
     expect(flagValueText('laid_to_rest')).toBe('"laid_to_rest"');
@@ -909,23 +912,23 @@ describe('flags in words (referee confirmations)', () => {
       adventure: { triggers: [...triggers, ...readers], quests: [], dungeons: [] },
     } as never);
     expect(describeEvent(flagSet('k.many', 'x'), ctx).detail).toBe(
-      'Also set by the trigger T00, the trigger T01, the trigger T02, and 23 more. ' +
+      'Can be set by the trigger T00, the trigger T01, the trigger T02, and 23 more. ' +
         'Checked by the trigger R0, the trigger R1, the trigger R2, and 1 more.',
     );
     const three = extendContextWithReferee(emptyContext(), {
       adventure: { triggers: triggers.slice(0, 3), quests: [], dungeons: [] },
     } as never);
     expect(describeEvent(flagSet('k.many', 'x'), three).detail).toBe(
-      'Also set by the trigger T00, the trigger T01, and the trigger T02.',
+      'Can be set by the trigger T00, the trigger T01, and the trigger T02.',
     );
   });
 
   it('says what sets and reads a flag, from the adventure', () => {
     const priory = extendContextWithReferee(emptyContext(), { adventure: bell.payload } as never);
     const sluice = describeEvent(flagSet('priory.sluice', 'open'), priory);
-    expect(sluice.text).toBe('The referee sets priory.sluice to "open".');
+    expect(sluice.text).toBe('The flag priory.sluice is now "open".');
     expect(sluice.detail).toBe(
-      'Also set by the trigger Sluice runs. Checked by the gate Stairs down in the flooded stair.',
+      'Can be set by the trigger Sluice runs. Checked by the gate Stairs down in the flooded stair.',
     );
     const toll = extendContextWithReferee(emptyContext(), { adventure: bridge.payload } as never);
     expect(describeEvent(flagSet('bridge.captain', 'beaten'), toll).detail).toMatch(

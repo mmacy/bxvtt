@@ -1,4 +1,4 @@
-import { useCommandCatalog, useGameMode, useIsReferee, useLegalCommands } from '@/app';
+import { useCommandCatalog, useGameMode, useLegalCommands, useRefereeLens } from '@/app';
 import type { CommandSummary } from '@bxvtt/shared/bxapi';
 import { commandInfo, sessionModeLabel, sessionModeWhen } from '@bxvtt/shared/text';
 import { Badge, DataTable, SearchInput, SegmentedControl, type DataColumn } from '@/ui';
@@ -29,7 +29,8 @@ function modeLabels(modes: readonly string[]): string {
 /** What the party can do, and in which mode of the game. Read from the command catalog. */
 export function CommandsSection() {
   const commands = useCommandCatalog();
-  const isReferee = useIsReferee();
+  // With the lens off, a referee reads the party's actions as a player does.
+  const lens = useRefereeLens();
   const legal = useLegalCommands();
   const mode = useGameMode();
   const { go } = useNavigation();
@@ -38,7 +39,7 @@ export function CommandsSection() {
   const set = (patch: Partial<typeof filter>) => setIndex({ commands: { ...filter, ...patch } });
 
   const legalNow = useMemo(() => new Set(legal.map((command) => command.command_type)), [legal]);
-  const scope = isReferee && filter.scope === 'referee' ? 'referee' : 'play';
+  const scope = lens && filter.scope === 'referee' ? 'referee' : 'play';
   const inScope = useMemo(
     () =>
       (commands.data ?? []).filter((command) =>
@@ -93,7 +94,7 @@ export function CommandsSection() {
 
   const toolbar = (
     <>
-      {isReferee && (
+      {lens && (
         <SegmentedControl
           aria-label="Action scope"
           size="sm"

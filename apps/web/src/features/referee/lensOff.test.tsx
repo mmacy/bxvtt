@@ -40,9 +40,9 @@ beforeEach(() => {
 
 describe('a referee with the lens off', () => {
   it('has a referee command with a control to find, with the lens on', async () => {
-    useTownUi.getState().setSection('rest');
-    renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('town', 'referee') });
-    await screen.findByText('Other town actions');
+    const { user } = renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('town', 'referee') });
+    await user.click(await screen.findByRole('tab', { name: /^Referee/ }));
+    await user.click(await screen.findByRole('tab', { name: 'Quick actions' }));
     expect(refereeControls()).toContain('Place the party');
   });
 

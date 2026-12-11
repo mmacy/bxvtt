@@ -75,14 +75,22 @@ function stubRules(api: FakeApi, overrides: Record<string, () => unknown> = {}) 
   });
 }
 
-function setup(options: { role?: 'player' | 'referee'; entry?: CompendiumEntry | null; api?: FakeApi } = {}) {
+function setup(
+  options: {
+    role?: 'player' | 'referee';
+    entry?: CompendiumEntry | null;
+    api?: FakeApi;
+    /** Whether a referee's lens is on. */
+    refereeLens?: boolean;
+  } = {},
+) {
   const api = options.api ?? createFakeApi();
   if (!options.api) stubRules(api);
   const onOpenChange = vi.fn();
   const snapshot = fixtureSnapshot('exploring', options.role ?? 'referee');
   const view = renderWithTable(
     <Compendium open onOpenChange={onOpenChange} entry={options.entry ?? null} />,
-    { snapshot, api },
+    { snapshot, api, preferences: { refereeLens: options.refereeLens ?? true } },
   );
   return { ...view, onOpenChange };
 }
@@ -266,6 +274,14 @@ describe('Compendium actions', () => {
     await user.click(screen.getByRole('tab', { name: 'Actions' }));
     await user.click(await screen.findByRole('radio', { name: 'Referee actions' }));
     expect(await screen.findByRole('button', { name: 'Grant coins' })).toBeInTheDocument();
+  });
+
+  it('lists only the party actions for a referee with the lens off', async () => {
+    const { user } = setup({ role: 'referee', refereeLens: false });
+    await user.click(screen.getByRole('tab', { name: 'Actions' }));
+    expect(await screen.findByRole('button', { name: 'Search' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Referee actions' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Grant coins')).not.toBeInTheDocument();
   });
 
   it('opens an action by deep link', async () => {

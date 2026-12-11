@@ -2655,11 +2655,12 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     case 'flag_set': {
       const info = ctx.flags?.[event.key];
       const uses = [
-        ...(info && info.setBy.length > 0 ? [`Also set by ${namedParts(info.setBy)}.`] : []),
+        ...(info && info.setBy.length > 0 ? [`Can be set by ${namedParts(info.setBy)}.`] : []),
         ...(info && info.readBy.length > 0 ? [`Checked by ${namedParts(info.readBy)}.`] : []),
       ];
       return {
-        text: `The referee sets ${flagName(event.key)} to ${flagValueText(event.value)}.`,
+        // The event doesn't say whether a trigger or the referee set the flag, so the line names neither.
+        text: `The flag ${flagName(event.key)} is now ${flagValueText(event.value)}.`,
         detail: uses.length > 0 ? uses.join(' ') : undefined,
         category: 'referee',
         tone: 'info',

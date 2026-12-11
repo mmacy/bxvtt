@@ -2,7 +2,6 @@ import type { FeedEntry, GameEntry } from '@bxvtt/shared/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   useGame,
-  useIsReferee,
   usePreferences,
   useFeed,
   useMembers,
@@ -92,7 +91,6 @@ export function FeedPanel() {
 
   const [filter, setFilter] = useState<FeedFilter>('all');
   const [whose, setWhose] = useState<RollsWhose>('everyone');
-  const referee = useIsReferee();
   const seats = useGame()?.seats;
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -169,8 +167,9 @@ export function FeedPanel() {
   );
   // The engine rolls of each game entry, worked out once per entry while the reader stays the same.
   const rollsOf = useMemo(
-    () => rollLister(ctx, lens, whose, { userId: selfId, referee, seats: seats ?? [] }),
-    [ctx, lens, whose, selfId, referee, seats],
+    // With the lens off, a referee's rolls are those of the characters they play, as a player's are.
+    () => rollLister(ctx, lens, whose, { userId: selfId, referee: lens, seats: seats ?? [] }),
+    [ctx, lens, whose, selfId, seats],
   );
   const showRolls = activeFilter === 'rolls';
 
@@ -303,7 +302,7 @@ export function FeedPanel() {
     } else if (activeFilter === 'rolls' && whose === 'yours') {
       empty = {
         title: 'None of your rolls yet',
-        description: referee
+        description: lens
           ? 'Rolls you make and rolls for the monsters show here.'
           : 'Rolls you make and rolls for your characters show here.',
       };
