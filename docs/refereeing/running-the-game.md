@@ -264,6 +264,8 @@ With the **Referee lens** on, the board shows what the party can't:
 - **Hit points:** A bar shows over every monster, and the tip adds "{hp} of {max} hit points" and, for an unseen monster, "The party can't see it."
 - **Squares the party hasn't seen:** They are drawn darker, not hidden.
 
+![The referee's board with the Referee lens on: Goblin 3 is dimmed with an eye-slash icon because the party can't see it, a hit point bar shows over each goblin, and the Battle tab heading carries the Referee lens badge](../images/grid-lens.webp)
+
 The **Battle** tab adds the **Referee lens** badge to its heading, and the **Referee** tab shows the monster roster with hit points, morale, and the referee tools. With the lens off, your screen matches a player's. None of this reaches a player's browser.
 
 ### Start the rounds

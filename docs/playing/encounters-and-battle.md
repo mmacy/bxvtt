@@ -43,6 +43,8 @@ The compendium has the rules in full. Open it with `B` and choose **Battles on a
 
 ### Read the screen
 
+![A battle on a grid in round 1: the order strip shows the Party segment with its Movement phase highlighted and a Monsters segment, the board shows two goblins up a corridor and the squares Flarg can move to, and the Battle tab shows Flarg's turn above the Party list](../images/grid-battle.webp)
+
 - **Board:** The map fills the stage. It shows the ground the party has seen, the party, and the monsters the party can see. Walls, closed doors, and solid rock block movement and sight. An exit is an edge of the map that a combatant crosses to leave the battle. Drag to pan, scroll the wheel or pinch to zoom, and use the **Board view** buttons at the bottom right to zoom, show the whole battlefield, centre on the selected character, or follow the fight.
 - **Order strip:** Across the top of the stage, it reads **Before round 1** until the round starts and **Round 1** during it. With individual initiative, it lists every combatant in the order the dice set. With side initiative, it shows a **Party** segment and a **Monsters** segment, and a **Free round** badge marks the side that surprised the other. When your table plays the party's turn in phases, the **Party** segment also lists **Movement**, **Missile fire**, **Spells**, and **Melee**: past phases are greyed, and the current one is highlighted. The combatant whose turn it is, or the side whose turn it is, is highlighted.
 - **Battle tab:** It takes the place of **Party** in the dock, with the same key, `Alt+1`. The heading reads **Declare round 1** between rounds, **Round 1** during a round, and **The monsters are acting** while the monsters' turns play. Below the heading is the declare step or the turn panel, and under that is the **Party** list: every character with their hit points and a status of **Acting**, **Done**, **Waiting**, **Delayed**, **Waiting to enter**, **Left the battle**, or **Spell disrupted**. Select a row to select that character. The icon button at the end of a row, named "Open Wren's character sheet" for a character called Wren, opens the sheet.
@@ -55,14 +57,16 @@ A character who waits off the battlefield to enter later shows **Waiting to ente
 
 Between rounds, the **Battle** tab shows **Declare round 2**, or the number of the round to come, and one row for each character who is on the field, in marching order. Your characters' rows show only the choices the game offers that character. A choice saves the moment you make it, and you can change it until the round starts.
 
+![The Battle tab at the declare step for round 1: Flarg's row has the guard against a gaze open with Avert eyes chosen, Tinks's row has it closed, Clarence's row reads Nothing to declare, and Mazpar's row reads Not decided yet](../images/grid-declare.webp)
+
 - **Cast:** Choose **No spell**, a memorized spell such as **Sleep**, or a scroll such as **Read scroll of light**. A character who declares a spell or scroll can't move that round, and the cast is the only thing the character does.
 - **Slow weapon:** Choose **Not this round** or one of the character's slow weapons, such as a two-handed sword. When a character declared a slow weapon last round, or has only that weapon to use, the field already shows it. Change it or clear it like any other choice. Choosing a spell or a scroll clears it, because a character can't declare both.
 - **Movement in melee:** Choose **Stay**, **Fighting withdrawal**, or **Retreat**. A character next to an enemy sees this field, because that character can't move at all without a fighting withdrawal or a retreat.
 - **Guard against a gaze:** Open this field to choose **No guard**, **Avert eyes**, or **Use a mirror**. It matters only against a monster with a gaze.
 
-A character with nothing to choose shows **Nothing to declare**. A character who can choose shows a **Nothing this round** button (`N` for the selected character), which saves an empty declaration. The row then reads **Nothing this round** with a **Change** button that opens the choices again. Once a character has a declaration, the clear button, named "Clear Wren's declaration" for a character called Wren, returns the character to undecided. A character who declares nothing can still move and act on their turn.
+A character with nothing to choose shows **Nothing to declare**. A character whose only choice is the guard against a gaze shows just the **Guard against a gaze** field, with no **Nothing this round** button, because that choice never holds up the round. A character with any other choice shows a **Nothing this round** button (`N` for the selected character), which saves an empty declaration. The row then reads **Nothing this round** with a **Change** button that opens the choices again. Once a character has a declaration, the clear button, named "Clear Wren's declaration" for a character called Wren, returns the character to undecided. A character who declares nothing can still move and act on their turn.
 
-You see other players' characters read-only, with the player's avatar and one status: **Not decided yet**, **Nothing this round**, or **Declared:** followed by what the player chose, such as "Declared: Sleep" or "Declared: Two-handed sword, fighting withdrawal". A declaration that the game would refuse shows **Won't work:** and the reason in place of the status. Only its owner and the referee can change it, and the round can't start until someone does.
+You see other players' characters read-only, with the player's avatar and one status: **Not decided yet**, **Nothing this round**, or **Declared:** followed by what the player chose, such as "Declared: Sleep" or "Declared: Two-handed sword, fighting withdrawal". Another player's character that has nothing to choose, or only a guard against a gaze, reads **Nothing to declare** until a guard is chosen, and then "Declared: Averting eyes". A declaration that the game would refuse shows **Won't work:** and the reason in place of the status. Only its owner and the referee can change it, and the round can't start until someone does.
 
 The caller or the referee starts the round with **Start round** and its number in the action bar (`Ctrl+Enter`, or `Cmd+Enter` on macOS). At a table where **Who moves the party** is **Anyone with a character**, any player with a seated character can start it. Everyone else sees "Waiting for" the caller or the referee. The round never starts by itself. If another player's character has choices and no decision, the game asks **Start round 2?** and names who hasn't decided yet. A character set to **Nothing this round**, or one that has only a guard against a gaze to choose, doesn't count. When the game would refuse a declared action, **Start round** is unavailable and says "A declared action won't work. Change it before you start the round."
 
@@ -81,6 +85,8 @@ The turn panel shows, from top to bottom:
 5. **Other actions:** **Hide in shadows**, a door, an exit, **Strike a body**, and **Give an item**, where they apply.
 
 Everything you can do on the board you can also do from this panel.
+
+On the board, `Enter` with the cursor on another party member wakes that member when the selected character can, or gives the one item the selected character has to give. The board announces what `Enter` does before you press it, and `Shift+F10` lists every choice there. Clicking a party member selects that member instead.
 
 Taking an action ends the character's turn, but moving doesn't, so a character can move and then act. Select **End Wren's turn** (`E`) to end a turn without acting. If the character still has something to do, the game asks first.
 
@@ -112,7 +118,9 @@ The buttons for the declared spell (**Cast Sleep**), the declared scroll (**Read
 
 - **One target:** The heading reads **Choose a target for Sleep**. Select a marked creature on the board to act.
 - **Several targets:** The heading reads **Choose 3 targets for Sleep**, with the number the game requires. Select creatures to add or remove them, then select **Cast** (`Enter`).
-- **An area:** The heading reads **Aim fire ball**. Move the pointer or the cursor, and the board shades the squares the area covers and outlines the creatures it catches. A sentence in the panel names who the area catches, such as "Catches Goblin 1 and Goblin 2.", or says "Catches no one." When the area catches party members, the sentence names them first and takes a warning tone, but no dialog stops you. An area catches party members only at a table that allows friendly fire. Select **Cast** to commit. A line or a cone takes a hint for each choice, such as "Choose the square where the line starts."
+- **An area:** The heading names the spell or the item, such as **Aim fire ball** or **Aim wand of fire balls**. Move the pointer or the cursor, and the board shades the squares the area covers and outlines the creatures it catches. A sentence in the panel names who the area catches, such as "Catches Goblin 1 and Goblin 2.", or says "Catches no one." When the area catches party members, the sentence names them first and takes a warning tone, but no dialog stops you. An area catches party members only at a table that allows friendly fire. Select **Cast** to commit. A line or a cone takes a hint for each choice, such as "Choose the square where the line starts."
+
+![Mazpar aiming a wand of fire balls: the board shades the squares the fire ball covers and outlines Goblin 1 and Goblin 2, and the panel says Catches Goblin 1 and Goblin 2 above the Cast and Cancel buttons](../images/grid-area.webp)
 
 Select **Cancel** or press `Esc` to back out of a pick. Using **Turn undead** when the party sees no undead, or using a magic item the party hasn't identified, asks first.
 
@@ -149,7 +157,9 @@ At any width under 1100 pixels, a battle on a grid fills the screen between the 
 A **Battle** sheet slides up over the board and holds what the **Battle** tab holds. The board stays usable beside it:
 
 - **Peek:** About 120 pixels tall, it shows the round's heading, the selected character's name and status, and one line: the first line of the monsters' account, the move hint, or what the table is waiting for. It opens to peek when a character you control starts a turn.
-- **Expanded:** Select **Expand** on its handle to fill up to 70 percent of the screen, and **Collapse** to return to peek. Between rounds, it opens expanded for a player who has something to declare.
+- **Expanded:** Select **Expand** on its handle to fill up to 70 percent of the screen, and **Collapse** to return to peek. Between rounds, it opens expanded for a player who has something to declare, and it stays at peek for a player whose characters have only a guard against a gaze to choose.
+
+![A battle on a grid at 390 pixels wide: the board fills the screen with the squares Flarg can move to, and the Battle sheet at its short height shows Round 1, Flarg with Eyes averted, and the move hint](../images/grid-phone.webp)
 
 The **Feed**, **Journal**, and **Referee** tabs open from **Open table panels** in the top bar.
 
