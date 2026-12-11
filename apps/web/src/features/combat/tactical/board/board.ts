@@ -1,0 +1,1643 @@
+/**
+ * Draws the battlefield in an oblique view: the floor seen from above, and walls, columns, and figures that stand
+ * up from it. Rows are painted from north to south, so whatever stands nearer the viewer covers what is behind it.
+ *
+ * The picture is pixel art, and one unit of the battlefield is one pixel of that art. The board paints it at a
+ * whole number of screen pixels to the unit, so every pixel of the art is a square, and then scales that picture
+ * down to the size the camera asks for. Names and numbers go on afterward, as ordinary text.
+ *
+ * The board owns its canvas, its listeners, its timers, and its animation frame. Call `destroy` when the canvas goes
+ * away, and the board releases all of them.
+ */
+import {
+  feetOf,
+  fitCamera,
+  frameCamera,
+  revealCamera,
+  seesSquares,
+  squareCentre,
+  zoomCamera,
+  type Camera,
+} from './camera';
+import {
+  canStandOn,
+  clampCursor,
+  describeSquare,
+  exitPast,
+  startCursor,
+  stepCursor,
+  tokenOn,
+  ARROW_STEPS,
+} from './cursor';
+import { hitTest, tokenBox } from './hit';
+import { TILE_H, TILE_W } from './metrics';
+import { fieldOf, planScenery, type SceneField, type ScenePlan } from './plan';
+import { buildScenery, flames, pixelArt, type Scenery } from './scenery';
+import type {
+  BoardBody,
+  BoardClick,
+  BoardCursor,
+  BoardEffect,
+  BoardField,
+  BoardHandlers,
+  BoardHighlights,
+  BoardHit,
+  BoardToken,
+  Facing,
+  Point,
+  Side,
+  Square,
+} from './types';
+import { at, context2d, keyOfSquare, squareKey, squareOfKey } from './util';
+
+export { TILE_H, TILE_W };
+
+type Rgb = readonly [number, number, number];
+type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+// The board's own marks are art, as the figures are, so these stay the same whatever the theme of the page.
+const COLOURS = {
+  void: '#08070d',
+  party: [92, 200, 255] as Rgb,
+  monsters: [255, 93, 93] as Rgb,
+  selected: [255, 215, 94] as Rgb,
+  target: [255, 255, 255] as Rgb,
+  move: [96, 190, 255] as Rgb,
+  moveEnds: [255, 176, 72] as Rgb,
+  area: [255, 120, 50] as Rgb,
+  cursor: '#fff3b0',
+  cursorEdge: 'rgba(8, 7, 13, 0.9)',
+};
+const rgba = ([red, green, blue]: Rgb, alpha: number): string => `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+
+const FACING_VECTORS: Record<Facing, Point> = {
+  north: [0, -1],
+  northeast: [0.7, -0.7],
+  east: [1, 0],
+  southeast: [0.7, 0.7],
+  south: [0, 1],
+  southwest: [-0.7, 0.7],
+  west: [-1, 0],
+  northwest: [-0.7, -0.7],
+};
+
+const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+
+/** How far, in screen pixels, a Shift and arrow key press moves the camera. */
+const PAN_STEP = 72;
+
+interface Remains {
+  canvas: OffscreenCanvas | null;
+}
+const remains: Remains = { canvas: null };
+
+/** The pile of bones that marks a fallen creature. */
+function remainsPicture(): OffscreenCanvas {
+  remains.canvas ??= pixelArt(
+    `
+.ccc.......
+ckckc.c...c
+ccccc..cCc.
+.c.c..c...c`,
+    { c: '#d9d2bd', C: '#a9a28f', k: '#17131c' },
+  );
+  return remains.canvas;
+}
+
+interface Ellipse {
+  fill: [number, number, number][];
+  edge: [number, number][];
+}
+const ellipses = new Map<string, Ellipse>();
+
+/** Return the pixels of an ellipse as runs: `fill` has [dx, dy, width] and `edge` has [dx, dy]. */
+function ellipseOf(rx: number, ry: number): Ellipse {
+  const id = `${rx},${ry}`;
+  let found = ellipses.get(id);
+  if (!found) {
+    const half = (dy: number): number =>
+      Math.abs(dy) > ry ? 0 : Math.round(rx * Math.sqrt(Math.max(0, 1 - (dy / (ry + 0.5)) ** 2)));
+    const fill: Ellipse['fill'] = [];
+    const edge: Ellipse['edge'] = [];
+    for (let dy = -ry; dy <= ry; dy++) {
+      const width = half(dy);
+      if (!width) continue;
+      fill.push([-width, dy, width * 2]);
+      const inner = Math.min(half(dy - 1), half(dy + 1));
+      for (let dx = -width; dx < width; dx++) {
+        if (dx < -inner || dx >= inner || dx === -width || dx === width - 1) edge.push([dx, dy]);
+      }
+    }
+    found = { fill, edge };
+    ellipses.set(id, found);
+  }
+  return found;
+}
+
+function phaseOf(id: string): number {
+  let sum = 0;
+  for (const char of id) sum += char.charCodeAt(0);
+  return sum;
+}
+
+/** A figure on the board: what the screen gave it, and what the animations change. */
+interface Placed extends BoardToken {
+  size: number;
+  alpha: number;
+  offset: [number, number];
+  hurt: number;
+  /** Where the figure is drawn now, which moves between squares in a walk. */
+  pos: [number, number];
+  flip: boolean;
+  phase: number;
+  /** How many animations are running on the figure. While there are any, a new set of figures leaves its motion alone. */
+  busy: number;
+  /** Set while the figure fades out, and cleared when a figure of the same id is set again. */
+  leaving: boolean;
+}
+
+interface Tween {
+  start: number;
+  duration: number;
+  step: (t: number) => void;
+  done: () => void;
+}
+
+interface Sleeper {
+  done: () => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+interface Shot {
+  from: Point;
+  to: Point;
+  t: number;
+}
+
+type SparkShape =
+  | { kind: 'cut'; x: number; y: number; flip: boolean }
+  | { kind: 'chip'; x: number; y: number; vx: number; vy: number }
+  | { kind: 'ring'; x: number; y: number; colour: string };
+
+type Spark = SparkShape & { start: number; duration: number };
+
+interface Floater {
+  x: number;
+  base: number;
+  y: number;
+  text: string;
+  colour: string;
+  start: number;
+  duration: number;
+}
+
+type Drag =
+  | { kind: 'pan'; start: Point; last: Point; moved: boolean }
+  | { kind: 'pinch'; spread: { distance: number; centre: Point } };
+
+export class Board {
+  readonly canvas: HTMLCanvasElement;
+  private currentSpeed = 1;
+  /** Set by `rush` and cleared by the next change of speed. While set, every animation and pause is instant. */
+  private rushing = false;
+  /** While set, the camera keeps the squares it was last asked to frame in view, whatever size the canvas becomes. */
+  follow = true;
+  followed: Square[] | null = null;
+  /** Set while the camera shows the whole battlefield. The user's own pan or zoom clears it and `follow`. */
+  framed = false;
+
+  private readonly context: CanvasRenderingContext2D;
+  private readonly scene = new OffscreenCanvas(1, 1);
+  private readonly sceneContext: OffscreenCanvasRenderingContext2D;
+  private handlers: BoardHandlers;
+  private field: SceneField | null = null;
+  private plan: ScenePlan | null = null;
+  private scenery: Scenery | null = null;
+  private signature: string | null = null;
+  private fires = new Map<number, { x: number; y: number; row: number; index: number }[]>();
+  private placed = new Map<string, Placed>();
+  private highlights: BoardHighlights = {};
+  private bodies: readonly BoardBody[] = [];
+  private effects: readonly BoardEffect[] = [];
+  private floaters: Floater[] = [];
+  private sparks: Spark[] = [];
+  private shot: Shot | null = null;
+  private tweens = new Set<Tween>();
+  private sleepers = new Set<Sleeper>();
+  private frame: number | null = null;
+  private pointers = new Map<number, Point>();
+  private drag: Drag | null = null;
+  private pointed: string | null = null;
+  /** Which of the pointer and the keyboard cursor moved last, which decides whose figure shows its name. */
+  private lastPointed: 'hover' | 'cursor' = 'hover';
+  private stopRatio: (() => void) | null = null;
+  private cursorSquare: Square | null = null;
+  private destroyed = false;
+  private cam: Camera = { scale: 1, x: 0, y: 0 };
+  // Flames flicker and marks pulse, unless the user asked their system for less motion. A figure moves only when it
+  // acts.
+  private readonly ambient: boolean;
+  private readonly cleanup: (() => void)[] = [];
+
+  constructor(canvas: HTMLCanvasElement, handlers: BoardHandlers = {}) {
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('The browser gave no 2D drawing context.');
+    this.canvas = canvas;
+    this.context = context;
+    this.sceneContext = context2d(this.scene);
+    this.handlers = handlers;
+    this.ambient = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const ticker = setInterval(() => {
+      if (this.ambient && canvas.isConnected && !document.hidden) this.redraw();
+    }, 125);
+    this.cleanup.push(() => clearInterval(ticker));
+
+    this.#listen();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(() => this.#resize());
+      observer.observe(canvas);
+      this.cleanup.push(() => observer.disconnect());
+    }
+
+    this.#watchRatio();
+    this.cleanup.push(() => this.stopRatio?.());
+  }
+
+  /** Redraw at the new density when the canvas moves to a screen with another pixel ratio, or the page is zoomed. */
+  #watchRatio(): void {
+    this.stopRatio?.();
+    this.stopRatio = null;
+    if (this.destroyed || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    const changed = (): void => {
+      this.#resize();
+      // The query names the ratio it was made for, so the next change needs a new one.
+      this.#watchRatio();
+    };
+    query.addEventListener('change', changed);
+    this.stopRatio = () => query.removeEventListener('change', changed);
+  }
+
+  /** The camera: `screen = world * scale + [x, y]`. */
+  get camera(): Camera {
+    return this.cam;
+  }
+
+  /** The figures on the board. */
+  get tokens(): ReadonlyMap<string, BoardToken> {
+    return this.placed;
+  }
+
+  /** Animation speed: 1 is normal, 0 shows each result at once, and more than 1 is slower. */
+  get speed(): number {
+    return this.currentSpeed;
+  }
+
+  /** Setting the speed also ends the instant playback that `rush` started. */
+  set speed(speed: number) {
+    this.currentSpeed = speed;
+    this.rushing = false;
+  }
+
+  setSpeed(speed: number): void {
+    this.speed = speed;
+  }
+
+  /** Whether animations and pauses take no time. */
+  get instant(): boolean {
+    return this.rushing || this.currentSpeed === 0;
+  }
+
+  /** Replace the handlers, such as when the screen's callbacks change. */
+  setHandlers(handlers: BoardHandlers): void {
+    this.handlers = handlers;
+  }
+
+  /** Stop everything the board started: its timers, listeners, observer, and animation frame. */
+  destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    for (const undo of this.cleanup.splice(0)) undo();
+    if (this.frame !== null) cancelAnimationFrame(this.frame);
+    this.frame = null;
+    // Whatever awaits an animation or a pause goes on.
+    for (const sleeper of this.sleepers) {
+      clearTimeout(sleeper.timer);
+      sleeper.done();
+    }
+    this.sleepers.clear();
+    for (const tween of this.tweens) {
+      tween.step(1);
+      tween.done();
+    }
+    this.tweens.clear();
+    this.pointers.clear();
+    this.drag = null;
+    delete this.canvas.dataset['boardCursor'];
+  }
+
+  // Scene
+
+  /**
+   * Set the battlefield. Setting the same one again does nothing. A new size reframes the camera when it was showing
+   * the whole battlefield.
+   */
+  setField(field: BoardField): void {
+    const origin = field.origin ?? [0, 0];
+    const signature = JSON.stringify([
+      field.width,
+      field.height,
+      origin,
+      field.blocked,
+      field.walls,
+      field.exits,
+      field.seen ?? null,
+      field.doors ?? [],
+      Boolean(field.derived),
+    ]);
+    if (signature === this.signature) return;
+    const first = !this.field;
+    const sizeChanged = !this.field || this.field.width !== field.width || this.field.height !== field.height;
+    this.field = fieldOf({ ...field, origin });
+    this.plan = planScenery(this.field);
+    this.signature = signature;
+    this.scenery = buildScenery(this.plan);
+    this.fires = new Map();
+    this.scenery.fires.forEach((fire, index) => {
+      const row = this.fires.get(fire.row) ?? [];
+      row.push({ ...fire, index });
+      this.fires.set(fire.row, row);
+    });
+    if (sizeChanged && !this.follow) this.framed = true;
+    // The first battlefield shows whole until the screen frames something or the user moves the camera.
+    if (first && !this.followed) this.framed = true;
+    this.#resize();
+    // A cursor that is now off the battlefield comes back to it, and the screen hears of it.
+    if (this.cursorSquare && !canStandOn(this.field, this.cursorSquare)) {
+      this.cursorSquare = clampCursor(this.field, this.cursorSquare);
+      this.#cursorMoved();
+    }
+  }
+
+  /**
+   * Replace the figures on the board with the settled state. A figure that is already there keeps the motion of an
+   * animation that is running on it, and a figure that fades out stays until it has gone.
+   */
+  setTokens(tokens: readonly BoardToken[]): void {
+    const heard = this.#cursorFigure();
+    const next = new Map<string, Placed>();
+    for (const token of tokens) {
+      const before = this.placed.get(token.id);
+      next.set(token.id, before ? this.#updated(before, token) : this.#placed(token, undefined));
+    }
+    for (const [id, token] of this.placed) if (token.leaving && !next.has(id)) next.set(id, token);
+    this.placed = next;
+    this.#cursorFigureChanged(heard);
+    this.redraw();
+  }
+
+  /** Change fields of one figure, like its facing or hit points. */
+  patchToken(id: string, changes: Partial<Omit<BoardToken, 'id'>>): void {
+    const token = this.placed.get(id);
+    if (!token) return;
+    const heard = this.#cursorFigure();
+    Object.assign(token, changes);
+    if (changes.facing) token.flip = this.#flip(token, token);
+    if (changes.square) token.pos = [changes.square[0], changes.square[1]];
+    this.#cursorFigureChanged(heard);
+    this.redraw();
+  }
+
+  hasToken(id: string): boolean {
+    return this.placed.has(id);
+  }
+
+  addToken(token: BoardToken): void {
+    const heard = this.#cursorFigure();
+    this.placed.set(token.id, this.#placed(token, undefined));
+    this.#cursorFigureChanged(heard);
+    this.redraw();
+  }
+
+  setBodies(bodies: readonly BoardBody[]): void {
+    this.bodies = bodies;
+    this.redraw();
+  }
+
+  /** Leave a body on a square, until the next `setBodies`. */
+  addBody(square: Square, name?: string): void {
+    this.bodies = [...this.bodies, { square, name }];
+    this.redraw();
+  }
+
+  setEffects(effects: readonly BoardEffect[]): void {
+    this.effects = effects;
+    this.redraw();
+  }
+
+  /** Set what the floor shows: the squares a move reaches, a route, an area, the square pointed at, and an aim. */
+  setHighlights(highlights: BoardHighlights): void {
+    const hover = highlights.hover;
+    if (hover && (!this.highlights.hover || keyOfSquare(hover) !== keyOfSquare(this.highlights.hover))) {
+      this.lastPointed = 'hover';
+    }
+    this.highlights = highlights;
+    this.redraw();
+  }
+
+  #placed(token: BoardToken, before: Placed | undefined): Placed {
+    return {
+      alpha: 1,
+      offset: [0, 0],
+      hurt: 0,
+      ...token,
+      size: token.size ?? 1,
+      pos: [token.square[0], token.square[1]],
+      flip: this.#flip(token, before),
+      phase: phaseOf(token.id),
+      busy: 0,
+      leaving: false,
+    };
+  }
+
+  /** Give a figure that is on the board the display fields of a new one, and leave the motion of its animations. */
+  #updated(placed: Placed, token: BoardToken): Placed {
+    placed.side = token.side;
+    placed.name = token.name;
+    placed.badge = token.badge;
+    placed.sprite = token.sprite;
+    placed.facing = token.facing;
+    placed.size = token.size ?? 1;
+    placed.hp = token.hp;
+    placed.able = token.able;
+    placed.turnOver = token.turnOver;
+    placed.acting = token.acting;
+    placed.selected = token.selected;
+    placed.target = token.target;
+    placed.unseen = token.unseen;
+    if (placed.leaving) {
+      // A figure of the same id has come back, so the one that was fading stays.
+      placed.leaving = false;
+      placed.alpha = 1;
+      placed.offset = [0, 0];
+    }
+    if (placed.busy === 0) {
+      placed.square = token.square;
+      placed.pos = [token.square[0], token.square[1]];
+      placed.offset = [0, 0];
+      placed.hurt = 0;
+      placed.alpha = 1;
+      placed.flip = this.#flip(token, placed);
+    }
+    return placed;
+  }
+
+  /** Run an animation that moves a figure, and keep a new set of figures from undoing it. */
+  async #hold(token: Placed, work: () => Promise<void>): Promise<void> {
+    token.busy += 1;
+    try {
+      await work();
+    } finally {
+      token.busy -= 1;
+    }
+  }
+
+  #flip(token: BoardToken, before: Placed | undefined): boolean {
+    if (token.facing?.includes('west')) return true;
+    if (token.facing?.includes('east')) return false;
+    return before ? before.flip : token.side === 'monsters';
+  }
+
+  // Animation
+
+  #tween(duration: number, step: (t: number) => void): Promise<void> {
+    if (this.destroyed || this.instant || duration <= 0) {
+      step(1);
+      this.redraw();
+      return Promise.resolve();
+    }
+    return new Promise((done) => {
+      this.tweens.add({ start: performance.now(), duration: duration * this.currentSpeed, step, done });
+      this.redraw();
+    });
+  }
+
+  /** Walk a figure along a path of squares. */
+  async walk(id: string, path: readonly Square[]): Promise<void> {
+    const token = this.placed.get(id);
+    if (!token || path.length === 0) return;
+    await this.#hold(token, () => this.#walk(token, path));
+  }
+
+  async #walk(token: Placed, path: readonly Square[]): Promise<void> {
+    const perStep = Math.min(120, 760 / path.length);
+    let from: Point = token.pos;
+    for (const square of path) {
+      const start: Point = [from[0], from[1]];
+      if (square[0] !== start[0]) token.flip = square[0] < start[0];
+      await this.#tween(perStep, (t) => {
+        token.pos = [start[0] + (square[0] - start[0]) * t, start[1] + (square[1] - start[1]) * t];
+        // Each step is a small hop.
+        token.offset = [0, -Math.sin(t * Math.PI) * 1.6];
+      });
+      from = square;
+    }
+    const heard = this.#cursorFigure();
+    token.square = [from[0], from[1]];
+    token.pos = [from[0], from[1]];
+    token.offset = [0, 0];
+    this.#cursorFigureChanged(heard);
+  }
+
+  /** Show an attack: a lunge and a cut in melee, or a missile that flies to the defender. */
+  async strike(attackerId: string, defenderId: string, missile: boolean): Promise<void> {
+    const attacker = this.placed.get(attackerId);
+    const defender = this.placed.get(defenderId);
+    if (!attacker || !defender || !this.field) return;
+    await this.#hold(attacker, () => this.#strike(attacker, defender, missile));
+  }
+
+  async #strike(attacker: Placed, defender: Placed, missile: boolean): Promise<void> {
+    const dx = defender.pos[0] - attacker.pos[0];
+    const dy = defender.pos[1] - attacker.pos[1];
+    if (dx !== 0) attacker.flip = dx < 0;
+    if (missile) {
+      const shot: Shot = {
+        from: this.#feet(attacker.pos),
+        to: this.#feet(defender.pos),
+        t: 0,
+      };
+      this.shot = shot;
+      await this.#tween(Math.min(460, 140 + Math.hypot(dx, dy) * 24), (t) => (shot.t = t));
+      if (this.shot === shot) this.shot = null;
+    } else {
+      const reach = 0.36 / Math.max(1, Math.hypot(dx, dy));
+      let cut = false;
+      await this.#tween(190, (t) => {
+        const swing = Math.sin(t * Math.PI);
+        attacker.offset = [dx * reach * swing * TILE_W, dy * reach * swing * TILE_H];
+        if (t > 0.4 && !cut) {
+          cut = true;
+          const [x, y] = this.#feet(defender.pos);
+          this.#spark({ kind: 'cut', x, y: y - 10, duration: 200, flip: dx < 0 });
+        }
+      });
+      attacker.offset = [0, 0];
+    }
+    this.redraw();
+  }
+
+  /** Flash and shake a figure that took a hit. */
+  async flinch(id: string): Promise<void> {
+    const token = this.placed.get(id);
+    if (!token || !this.field) return;
+    await this.#hold(token, () => this.#flinch(token));
+  }
+
+  async #flinch(token: Placed): Promise<void> {
+    const [x, y] = this.#feet(token.pos);
+    for (let index = 0; index < 7; index++) {
+      const angle = (index / 7) * Math.PI * 2 + token.phase;
+      this.#spark({
+        kind: 'chip',
+        x,
+        y: y - 11,
+        vx: Math.cos(angle) * 26,
+        vy: Math.sin(angle) * 20 - 14,
+        duration: 360,
+      });
+    }
+    await this.#tween(200, (t) => {
+      token.hurt = 1 - t;
+      token.offset = [Math.sin(t * Math.PI * 4) * 1.6 * (1 - t), 0];
+    });
+    token.offset = [0, 0];
+    token.hurt = 0;
+    this.redraw();
+  }
+
+  /** Fade a figure out and take it off the board. */
+  async remove(id: string): Promise<void> {
+    const token = this.placed.get(id);
+    if (!token) return;
+    token.leaving = true;
+    await this.#tween(300, (t) => {
+      // A figure of the same id may have been set again, and then it stays as it is.
+      if (!token.leaving) return;
+      token.alpha = 1 - t;
+      token.offset = [0, t * 3];
+    });
+    // The figure goes unless a figure of the same id came back while it faded.
+    if (token.leaving && this.placed.get(id) === token) {
+      const heard = this.#cursorFigure();
+      this.placed.delete(id);
+      this.#cursorFigureChanged(heard);
+    }
+    this.redraw();
+  }
+
+  /** Send a ring of light out from a figure, as when it casts a spell. */
+  flare(id: string, colour: string): void {
+    const token = this.placed.get(id);
+    if (!token || this.instant || !this.field) return;
+    const [x, y] = this.#feet(token.pos);
+    this.#spark({ kind: 'ring', x, y: y - 1, duration: 520, colour });
+  }
+
+  /** Float a short text up from a figure or a square. It shows at every speed, so no result goes by unseen. */
+  floater(where: string | Square, text: string, colour: string): void {
+    const pos = typeof where === 'string' ? this.placed.get(where)?.pos : where;
+    if (!pos || !this.field) return;
+    const [x, y] = this.#feet(pos);
+    // Texts that start on the same spot stack upward, so one doesn't cover another.
+    const now = performance.now();
+    const stacked = this.floaters.filter(
+      (other) => other.x === x && other.base === y && now - other.start < 500,
+    ).length;
+    this.floaters.push({
+      x,
+      base: y,
+      y: y - 26 - stacked * 9,
+      text,
+      colour,
+      start: now,
+      duration: 1100 * Math.max(0.8, this.currentSpeed),
+    });
+    this.redraw();
+  }
+
+  /** Wait, at the animation speed. */
+  pause(ms: number): Promise<void> {
+    if (this.destroyed || this.instant) return Promise.resolve();
+    return new Promise((done) => {
+      const sleeper: Sleeper = {
+        done,
+        timer: setTimeout(() => {
+          this.sleepers.delete(sleeper);
+          done();
+        }, ms * this.currentSpeed),
+      };
+      this.sleepers.add(sleeper);
+    });
+  }
+
+  /**
+   * Skip the playback: finish every movement and pause that's under way, and make each one that follows take no
+   * time, until `endRush` or the next `setSpeed`.
+   */
+  rush(): void {
+    this.rushing = true;
+    for (const sleeper of this.sleepers) {
+      clearTimeout(sleeper.timer);
+      sleeper.done();
+    }
+    this.sleepers.clear();
+    const running = [...this.tweens];
+    this.tweens.clear();
+    for (const tween of running) {
+      tween.step(1);
+      tween.done();
+    }
+    this.sparks = [];
+    this.redraw();
+  }
+
+  /** Go back to the animation speed after a `rush`. */
+  endRush(): void {
+    this.rushing = false;
+  }
+
+  #spark(spark: SparkShape & { duration: number }): void {
+    if (this.instant) return;
+    this.sparks.push({
+      ...spark,
+      start: performance.now(),
+      duration: spark.duration * Math.max(0.6, this.currentSpeed),
+    });
+  }
+
+  // Camera
+
+  #viewport(): { width: number; height: number } {
+    return { width: this.canvas.clientWidth, height: this.canvas.clientHeight };
+  }
+
+  #resize(): void {
+    if (this.destroyed) return;
+    const ratio = window.devicePixelRatio || 1;
+    const { width, height } = this.#viewport();
+    if (width === 0 || height === 0) return;
+    this.canvas.width = Math.round(width * ratio);
+    this.canvas.height = Math.round(height * ratio);
+    if (this.follow && this.followed && this.field) this.frameOn(this.followed);
+    else if (this.framed && this.field) this.fit();
+    this.redraw();
+  }
+
+  /** Show the whole battlefield. */
+  fit(): void {
+    if (!this.field) return;
+    const view = this.#viewport();
+    if (view.width === 0) return;
+    this.cam = fitCamera(this.field, view);
+    this.framed = true;
+    this.follow = false;
+    this.redraw();
+  }
+
+  /**
+   * Show a group of squares with room around them, no nearer than `maxScale` and no farther than the whole
+   * battlefield. The camera then follows them until the user moves it.
+   */
+  frameOn(squares: readonly Square[], maxScale = 3): void {
+    if (squares.length === 0) return;
+    // The squares are kept even before the canvas has a size, so the first layout frames them.
+    this.follow = true;
+    this.followed = squares.map((square) => [square[0], square[1]]);
+    this.framed = false;
+    const view = this.#viewport();
+    if (!this.field || view.width === 0) return;
+    this.cam = frameCamera(this.field, view, squares, maxScale);
+    this.redraw();
+  }
+
+  /** Whether every one of the squares is in view, at least `margin` squares from the edge. */
+  sees(squares: readonly Square[], margin = 1): boolean {
+    if (!this.field) return true;
+    return seesSquares(this.cam, this.field, this.#viewport(), squares, margin);
+  }
+
+  /** The point of the canvas over a square's middle, or over a figure's head. */
+  pointOf(where: string | Square): Point | null {
+    if (!this.field) return null;
+    if (typeof where !== 'string') return squareCentre(this.cam, this.field, where);
+    const token = this.placed.get(where);
+    if (!token) return null;
+    const box = tokenBox(token, this.field.origin);
+    return [box.feetX * this.cam.scale + this.cam.x, box.head * this.cam.scale + this.cam.y];
+  }
+
+  zoom(factor: number, centre?: Point): void {
+    const { width, height } = this.#viewport();
+    this.cam = zoomCamera(this.cam, factor, centre ?? [width / 2, height / 2]);
+    this.#freed();
+    this.redraw();
+  }
+
+  /** Move the camera by a number of screen pixels. */
+  pan(dx: number, dy: number): void {
+    this.cam = { ...this.cam, x: this.cam.x + dx, y: this.cam.y + dy };
+    this.#freed();
+    this.redraw();
+  }
+
+  #freed(): void {
+    const was = this.follow || this.framed;
+    this.framed = false;
+    this.follow = false;
+    if (was) this.handlers.onCamera?.();
+  }
+
+  /** Bring a square into the middle of the view when it's near the edge or off it. */
+  reveal(square: Square): void {
+    if (!this.field) return;
+    this.cam = revealCamera(this.cam, this.field, this.#viewport(), square);
+    this.framed = false;
+    this.redraw();
+  }
+
+  // Keyboard cursor
+
+  /** The square the keyboard cursor is on, or null while it isn't showing. */
+  get cursor(): Square | null {
+    return this.cursorSquare;
+  }
+
+  /** Put the keyboard cursor on a square, keep it in view, and report it. Null takes the cursor away. */
+  setCursor(square: Square | null): void {
+    if (!square || !this.field) {
+      this.#hideCursor();
+      return;
+    }
+    this.cursorSquare = canStandOn(this.field, square)
+      ? [square[0], square[1]]
+      : clampCursor(this.field, square);
+    this.#cursorMoved();
+  }
+
+  #showCursor(): void {
+    if (!this.field) return;
+    const middle = this.#viewport();
+    const centre = hitTest([middle.width / 2, middle.height / 2], this.cam, this.field, []).cell;
+    this.cursorSquare = startCursor(this.field, this.placed.values(), centre ?? this.field.origin);
+    this.#cursorMoved();
+  }
+
+  #hideCursor(): void {
+    if (!this.cursorSquare) return;
+    this.cursorSquare = null;
+    delete this.canvas.dataset['boardCursor'];
+    this.handlers.onCursor?.(null);
+    this.redraw();
+  }
+
+  /** Bring the cursor's square into view the way the screen does for a square it names. */
+  #keepInView(square: Square): void {
+    if (this.sees([square], 1)) return;
+    if (this.follow && this.followed) this.frameOn([...this.followed, square]);
+    else this.reveal(square);
+  }
+
+  #cursorMoved(): void {
+    const square = this.cursorSquare;
+    if (!square || !this.field) return;
+    this.lastPointed = 'cursor';
+    this.#keepInView(square);
+    this.#announceCursor(square);
+  }
+
+  #announceCursor(square: Square): void {
+    this.canvas.dataset['boardCursor'] = 'on';
+    this.handlers.onCursor?.(this.#cursorInfo(square));
+    this.redraw();
+  }
+
+  /** The figure on the cursor's square, which is what the screen reader hears first. */
+  #cursorFigure(): string | null {
+    const square = this.cursorSquare;
+    return square ? (tokenOn(this.placed.values(), square)?.id ?? null) : null;
+  }
+
+  /** Announce the cursor's square again when a figure came onto it or left it. */
+  #cursorFigureChanged(before: string | null): void {
+    const square = this.cursorSquare;
+    if (square && this.#cursorFigure() !== before) this.#announceCursor(square);
+  }
+
+  #cursorInfo(square: Square): BoardCursor {
+    const token = tokenOn(this.placed.values(), square);
+    return {
+      square: this.#inField(square) ? square : null,
+      cell: square,
+      exitEdge: this.#exitEdge(square),
+      tokenId: token?.id ?? null,
+      point: token ? this.pointOf(token.id) : this.pointOf(square),
+      text: this.plan
+        ? describeSquare(
+            { plan: this.plan, tokens: this.placed.values(), bodies: this.bodies, effects: this.effects },
+            square,
+          )
+        : '',
+    };
+  }
+
+  #inField(square: Square): boolean {
+    const field = this.field;
+    if (!field) return false;
+    const [ox, oy] = field.origin;
+    return (
+      square[0] >= ox && square[1] >= oy && square[0] < ox + field.width && square[1] < oy + field.height
+    );
+  }
+
+  // Input
+
+  #listen(): void {
+    const canvas = this.canvas;
+    const on = <K extends keyof HTMLElementEventMap>(
+      type: K,
+      handler: (event: HTMLElementEventMap[K]) => void,
+      options?: AddEventListenerOptions,
+    ): void => {
+      canvas.addEventListener(type, handler, options);
+      this.cleanup.push(() => canvas.removeEventListener(type, handler, options));
+    };
+    const point = (event: { clientX: number; clientY: number }): Point => {
+      const box = canvas.getBoundingClientRect();
+      return [event.clientX - box.left, event.clientY - box.top];
+    };
+    canvas.style.touchAction = 'none';
+
+    on('pointerdown', (event) => {
+      try {
+        canvas.setPointerCapture(event.pointerId);
+      } catch {
+        // A pointer that is no longer active can't be captured. The gesture goes on without it.
+      }
+      // The pointer is in use, so the keyboard cursor steps aside until the next arrow key.
+      this.#hideCursor();
+      this.pointers.set(event.pointerId, point(event));
+      if (this.pointers.size === 1) {
+        this.drag = { kind: 'pan', start: point(event), last: point(event), moved: false };
+      } else this.drag = { kind: 'pinch', spread: this.#spread() };
+    });
+    on('pointermove', (event) => {
+      const at = point(event);
+      if (!this.pointers.has(event.pointerId)) {
+        this.handlers.onHover?.(this.hit(at));
+        return;
+      }
+      this.pointers.set(event.pointerId, at);
+      const drag = this.drag;
+      if (this.pointers.size >= 2 && drag?.kind === 'pinch') {
+        const spread = this.#spread();
+        this.zoom(spread.distance / drag.spread.distance, spread.centre);
+        this.cam = {
+          ...this.cam,
+          x: this.cam.x + spread.centre[0] - drag.spread.centre[0],
+          y: this.cam.y + spread.centre[1] - drag.spread.centre[1],
+        };
+        drag.spread = spread;
+        return;
+      }
+      if (drag?.kind !== 'pan') return;
+      const [dx, dy] = [at[0] - drag.start[0], at[1] - drag.start[1]];
+      if (!drag.moved && Math.hypot(dx, dy) > 6) drag.moved = true;
+      if (drag.moved) this.pan(at[0] - drag.last[0], at[1] - drag.last[1]);
+      drag.last = at;
+    });
+    const release = (event: PointerEvent): void => {
+      if (!this.pointers.has(event.pointerId)) return;
+      const where = point(event);
+      this.pointers.delete(event.pointerId);
+      const drag = this.drag;
+      if (this.pointers.size === 0) this.drag = null;
+      if (event.type === 'pointerup' && drag?.kind === 'pan' && !drag.moved) {
+        this.handlers.onClick?.({
+          ...this.hit(where),
+          touch: event.pointerType === 'touch',
+          keyboard: false,
+        });
+      }
+    };
+    on('pointerup', release);
+    on('pointercancel', release);
+    on('pointerleave', (event) => {
+      // A finger leaves the board each time it lifts, and what it tapped stays the thing pointed at.
+      if (event.pointerType !== 'touch') {
+        this.handlers.onHover?.({ square: null, cell: null, exitEdge: null, tokenId: null, point: null });
+      }
+    });
+    on(
+      'wheel',
+      (event) => {
+        event.preventDefault();
+        this.zoom(Math.exp(-event.deltaY * 0.0015), point(event));
+      },
+      { passive: false },
+    );
+    on('focus', () => {
+      // A keyboard user who tabs to the board gets the cursor at once.
+      if (focusVisible(canvas)) this.#showCursor();
+    });
+    on('blur', () => {
+      this.#hideCursor();
+    });
+
+    // The keys run in the capture phase on the window, before an ancestor's own key handlers, such as a battle
+    // screen that has keys of its own.
+    const win = canvas.ownerDocument.defaultView;
+    if (win) {
+      const capture = (event: KeyboardEvent): void => {
+        if (event.target !== canvas || !this.#key(event)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      };
+      win.addEventListener('keydown', capture, true);
+      this.cleanup.push(() => win.removeEventListener('keydown', capture, true));
+    }
+  }
+
+  #spread(): { distance: number; centre: Point } {
+    const [a, b] = [...this.pointers.values()];
+    if (!a || !b) return { distance: 1, centre: a ?? [0, 0] };
+    return {
+      distance: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])),
+      centre: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+    };
+  }
+
+  /**
+   * Handle a key on the focused board and return whether it was used. The arrow keys move the cursor, and Shift and
+   * an arrow key pan. Enter chooses the cursor's square when it is showing, and Escape takes the cursor away. Plus and minus zoom, and
+   * zero shows the whole battlefield. Every other key, and every key with Ctrl, Cmd, or Alt, goes on to the screen.
+   */
+  #key(event: KeyboardEvent): boolean {
+    if (event.metaKey || event.ctrlKey || event.altKey || !this.field) return false;
+    const key = event.key;
+    const arrow = ARROW_STEPS.get(key);
+    if (arrow) {
+      if (event.shiftKey) {
+        this.pan(-arrow[0] * PAN_STEP, -arrow[1] * PAN_STEP);
+        return true;
+      }
+      const from = this.cursorSquare;
+      if (!from) this.#showCursor();
+      else {
+        this.cursorSquare = stepCursor(this.field, from, key);
+        this.#cursorMoved();
+      }
+      return true;
+    }
+    if (key === 'Enter') {
+      // With no cursor showing, Enter belongs to the screen, such as to confirm what a click picked.
+      const square = this.cursorSquare;
+      if (!square) return false;
+      const info = this.#cursorInfo(square);
+      const click: BoardClick = { ...info, touch: false, keyboard: true };
+      this.handlers.onClick?.(click);
+      return true;
+    }
+    if (key === 'Escape' && this.cursorSquare) {
+      this.#hideCursor();
+      this.handlers.onCancel?.();
+      return true;
+    }
+    if (key === '+' || key === '=') this.zoom(1.25);
+    else if (key === '-' || key === '_') this.zoom(0.8);
+    else if (key === '0') this.fit();
+    else return false;
+    return true;
+  }
+
+  /**
+   * Return what's under a point of the canvas: `square` is the battlefield's square there, or null off the
+   * battlefield. `cell` is the square the grid would have there either way, which is how a click just past an exit is
+   * told from a click on nothing.
+   */
+  hit(point: Point): BoardHit {
+    if (!this.field) return { square: null, cell: null, exitEdge: null, tokenId: null, point };
+    const hit = hitTest(point, this.cam, this.field, this.placed.values());
+    return { ...hit, exitEdge: this.#exitEdge(hit.cell) };
+  }
+
+  /** The exit that a square lies just past, by its edge key. */
+  #exitEdge(cell: Square | null): string | null {
+    return cell && this.plan ? exitPast(this.plan, cell) : null;
+  }
+
+  // Drawing
+
+  /** Draw at the next animation frame. */
+  redraw(): void {
+    if (this.destroyed || this.frame !== null) return;
+    this.frame = requestAnimationFrame((now) => {
+      this.frame = null;
+      if (this.destroyed) return;
+      for (const tween of [...this.tweens]) {
+        const t = Math.min(1, (now - tween.start) / tween.duration);
+        tween.step(t);
+        if (t >= 1) {
+          this.tweens.delete(tween);
+          tween.done();
+        }
+      }
+      this.floaters = this.floaters.filter((floater) => now - floater.start < floater.duration);
+      this.sparks = this.sparks.filter((spark) => now - spark.start < spark.duration);
+      this.#draw(now);
+      if (this.tweens.size || this.floaters.length || this.sparks.length) this.redraw();
+    });
+  }
+
+  /** The point on the floor where a figure on a square stands, in units of the art. */
+  #feet(square: Point): Point {
+    return feetOf(square, this.field?.origin ?? [0, 0]);
+  }
+
+  #draw(now: number): void {
+    const main = this.context;
+    const ratio = window.devicePixelRatio || 1;
+    const { width: clientWidth, height: clientHeight } = this.#viewport();
+    main.setTransform(1, 0, 0, 1, 0, 0);
+    main.fillStyle = COLOURS.void;
+    main.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    if (!this.field || !this.scenery) return;
+
+    // Paint the scene at a whole number of pixels to the unit, covering what the camera sees.
+    const { scale, x: camX, y: camY } = this.cam;
+    const density = scale * ratio;
+    const whole = Math.max(1, Math.ceil(density - 0.02));
+    const view = {
+      left: -camX / scale,
+      top: -camY / scale,
+      width: clientWidth / scale,
+      height: clientHeight / scale,
+    };
+    const left = Math.floor(view.left * whole) / whole;
+    const top = Math.floor(view.top * whole) / whole;
+    const sceneW = Math.ceil(view.width * whole) + whole + 1;
+    const sceneH = Math.ceil(view.height * whole) + whole + 1;
+    if (this.scene.width !== sceneW || this.scene.height !== sceneH) {
+      this.scene.width = sceneW;
+      this.scene.height = sceneH;
+    }
+    const hover = this.highlights.hover ?? null;
+    const pointed =
+      hover && this.cursorSquare
+        ? this.lastPointed === 'hover'
+          ? hover
+          : this.cursorSquare
+        : (hover ?? this.cursorSquare);
+    this.pointed = pointed ? keyOfSquare(pointed) : null;
+    const scene = this.sceneContext;
+    scene.setTransform(1, 0, 0, 1, 0, 0);
+    scene.clearRect(0, 0, sceneW, sceneH);
+    scene.setTransform(whole, 0, 0, whole, -left * whole, -top * whole);
+    scene.imageSmoothingEnabled = false;
+    this.#drawScene(scene, this.scenery, this.field, now, view);
+
+    main.imageSmoothingEnabled = true;
+    main.imageSmoothingQuality = 'high';
+    const shrink = density / whole;
+    main.drawImage(
+      this.scene,
+      (left - view.left) * density,
+      (top - view.top) * density,
+      sceneW * shrink,
+      sceneH * shrink,
+    );
+
+    main.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const shadow = main.createRadialGradient(
+      clientWidth / 2,
+      clientHeight / 2,
+      Math.min(clientWidth, clientHeight) * 0.42,
+      clientWidth / 2,
+      clientHeight / 2,
+      Math.hypot(clientWidth, clientHeight) * 0.6,
+    );
+    shadow.addColorStop(0, 'rgba(4, 3, 9, 0)');
+    shadow.addColorStop(1, 'rgba(4, 3, 9, 0.62)');
+    main.fillStyle = shadow;
+    main.fillRect(0, 0, clientWidth, clientHeight);
+    this.#drawCursor(main, this.field);
+    this.#drawText(main, this.field, now);
+  }
+
+  #drawScene(
+    scene: Ctx,
+    scenery: Scenery,
+    field: SceneField,
+    now: number,
+    view: { left: number; top: number; width: number; height: number },
+  ): void {
+    const { height } = field;
+    const [, oy] = field.origin;
+    const { floor, left, top, rows } = scenery;
+    const beat = Math.floor(now / 125);
+    scene.drawImage(floor, left, top);
+    this.#drawFires(scene, -1, beat, view);
+    this.#drawFloorMarks(scene, field, now);
+
+    const firstRow = Math.max(0, Math.floor(view.top / TILE_H) - 1);
+    const lastRow = Math.min(height - 1, Math.ceil((view.top + view.height) / TILE_H) + 2);
+    const standing = new Map<number, Placed[]>();
+    for (const token of this.placed.values()) {
+      const row = Math.round(token.pos[1]) - oy;
+      const list = standing.get(row) ?? [];
+      list.push(token);
+      standing.set(row, list);
+    }
+    for (let row = firstRow; row <= lastRow; row++) {
+      const strip = rows[row];
+      if (strip) scene.drawImage(strip.canvas, left, strip.top);
+      this.#drawFires(scene, row, beat, view);
+      const tokens = standing.get(row);
+      if (!tokens) continue;
+      tokens.sort((a, b) => a.pos[0] - b.pos[0]);
+      for (const token of tokens) this.#drawToken(scene, field, token, now);
+    }
+    this.#drawFires(scene, height, beat, view);
+    // Hit points go on top of every figure, so a figure in the next row doesn't cover them.
+    for (const token of this.placed.values()) this.#drawHitPoints(scene, field, token);
+    this.#drawSparks(scene, now);
+  }
+
+  #drawFires(
+    scene: Ctx,
+    row: number,
+    beat: number,
+    view: { left: number; top: number; width: number; height: number },
+  ): void {
+    const fires = this.fires.get(row);
+    if (!fires) return;
+    const pictures = flames();
+    for (const fire of fires) {
+      if (fire.x < view.left - 40 || fire.x > view.left + view.width + 40) continue;
+      if (fire.y < view.top - 40 || fire.y > view.top + view.height + 40) continue;
+      const flicker = this.ambient ? (Math.imul(beat + fire.index * 7, 2654435761) >>> 16) % 6 : 0;
+      const reach = 19 + flicker * 0.7;
+      const glow = scene.createRadialGradient(fire.x, fire.y - 3, 0, fire.x, fire.y - 3, reach);
+      glow.addColorStop(0, 'rgba(255, 176, 84, 0.34)');
+      glow.addColorStop(0.5, 'rgba(255, 140, 60, 0.12)');
+      glow.addColorStop(1, 'rgba(255, 120, 40, 0)');
+      scene.globalCompositeOperation = 'lighter';
+      scene.fillStyle = glow;
+      scene.fillRect(fire.x - reach, fire.y - 3 - reach, reach * 2, reach * 2);
+      scene.globalCompositeOperation = 'source-over';
+      scene.drawImage(at(pictures, flicker % pictures.length), fire.x - 2, fire.y - 7);
+    }
+  }
+
+  #drawFloorMarks(scene: Ctx, field: SceneField, now: number): void {
+    const [ox, oy] = field.origin;
+    const corner = ([x, y]: Square): Point => [(x - ox) * TILE_W, (y - oy) * TILE_H];
+    const fill = (square: Square, colour: string): void => {
+      const [x, y] = corner(square);
+      scene.fillStyle = colour;
+      scene.fillRect(x + 1, y + 1, TILE_W - 1, TILE_H - 1);
+    };
+    // Draw a line along each side of a group of squares that has no square of the group beyond it.
+    const outline = (
+      squares: readonly Square[],
+      has: (x: number, y: number) => boolean,
+      colour: string,
+    ): void => {
+      scene.fillStyle = colour;
+      for (const [sx, sy] of squares) {
+        const [x, y] = corner([sx, sy]);
+        if (!has(sx, sy - 1)) scene.fillRect(x + 1, y + 1, TILE_W - 1, 1);
+        if (!has(sx, sy + 1)) scene.fillRect(x + 1, y + TILE_H - 1, TILE_W - 1, 1);
+        if (!has(sx - 1, sy)) scene.fillRect(x + 1, y + 1, 1, TILE_H - 1);
+        if (!has(sx + 1, sy)) scene.fillRect(x + TILE_W - 1, y + 1, 1, TILE_H - 1);
+      }
+    };
+    const brackets = (square: Square, colour: string, length = 4, inset = 1): void => {
+      const [x, y] = corner(square);
+      const [l, t, r, b] = [x + inset, y + inset, x + TILE_W - inset + 1, y + TILE_H - inset + 1];
+      scene.fillStyle = colour;
+      const corners: readonly (readonly [number, number, number, number])[] = [
+        [l, t, 1, 1],
+        [r, t, -1, 1],
+        [l, b, 1, -1],
+        [r, b, -1, -1],
+      ];
+      for (const [cx, cy, dx, dy] of corners) {
+        scene.fillRect(dx > 0 ? cx : cx - length, dy > 0 ? cy : cy - 1, length, 1);
+        scene.fillRect(dx > 0 ? cx : cx - 1, dy > 0 ? cy : cy - length, 1, length);
+      }
+    };
+    const pulse = this.ambient ? 0.5 + 0.5 * Math.sin(now / 260) : 0.5;
+    const { moves, path, area, hover, aim } = this.highlights;
+
+    for (const body of this.bodies) {
+      const [x, y] = this.#feet(body.square);
+      scene.fillStyle = 'rgba(96, 14, 20, 0.5)';
+      scene.beginPath();
+      scene.ellipse(x, y - 2, 8, 3.5, 0, 0, Math.PI * 2);
+      scene.fill();
+      scene.drawImage(remainsPicture(), Math.round(x) - 5, Math.round(y) - 5);
+    }
+    for (const effect of this.effects) {
+      for (const square of effect.squares) {
+        if (effect.kind === 'web') this.#drawWeb(scene, corner(square));
+        else this.#drawBurning(scene, corner(square), now);
+      }
+    }
+    if (moves) {
+      for (const ends of [false, true]) {
+        const squares: Square[] = [];
+        for (const [key, move] of moves) if (move.endsMove === ends) squares.push(squareOfKey(key));
+        const colour = ends ? COLOURS.moveEnds : COLOURS.move;
+        for (const square of squares) fill(square, rgba(colour, 0.13));
+        outline(squares, (x, y) => moves.get(squareKey(x, y))?.endsMove === ends, rgba(colour, 0.85));
+      }
+    }
+    if (area) {
+      const within = new Set(area.map(([x, y]) => squareKey(x, y)));
+      for (const square of area) fill(square, rgba(COLOURS.area, 0.22 + pulse * 0.14));
+      outline(area, (x, y) => within.has(squareKey(x, y)), rgba(COLOURS.area, 0.95));
+    }
+    if (path && path.length > 1) {
+      scene.fillStyle = '#ffffff';
+      const centres = path.map((square): Point => {
+        const [x, y] = corner(square);
+        return [x + TILE_W / 2, y + TILE_H / 2 + 1];
+      });
+      for (let index = 1; index < centres.length; index++) {
+        const [ax, ay] = at(centres, index - 1);
+        const [bx, by] = at(centres, index);
+        scene.fillRect(Math.round((ax + bx) / 2) - 1, Math.round((ay + by) / 2) - 1, 2, 2);
+        if (index < centres.length - 1) scene.fillRect(bx - 2, by - 2, 3, 3);
+      }
+      const goal = at(path, path.length - 1);
+      brackets(goal, '#ffffff', 5);
+      const [gx, gy] = this.#feet(goal);
+      for (const [dx, dy] of ellipseOf(8, 4).edge) scene.fillRect(gx + dx, gy - 1 + dy, 1, 1);
+    }
+    if (aim) brackets(aim, '#ffb347', 6, 0);
+    if (hover) brackets(hover, 'rgba(255, 255, 255, 0.8)');
+  }
+
+  #drawWeb(scene: Ctx, [x, y]: Point): void {
+    const cx = x + TILE_W / 2;
+    const cy = y + TILE_H / 2;
+    scene.strokeStyle = 'rgba(236, 240, 250, 0.62)';
+    scene.lineWidth = 0.75;
+    scene.beginPath();
+    const spokes: readonly Point[] = [
+      [0, 0],
+      [TILE_W / 2, 0],
+      [TILE_W, 0],
+      [TILE_W, TILE_H / 2],
+    ];
+    for (const [ex, ey] of spokes) {
+      scene.moveTo(x + ex, y + ey);
+      scene.lineTo(x + TILE_W - ex, y + TILE_H - ey);
+    }
+    for (const size of [0.33, 0.66, 1]) {
+      scene.moveTo(cx - (TILE_W / 2) * size, cy);
+      scene.lineTo(cx, cy - (TILE_H / 2) * size);
+      scene.lineTo(cx + (TILE_W / 2) * size, cy);
+      scene.lineTo(cx, cy + (TILE_H / 2) * size);
+      scene.closePath();
+    }
+    scene.stroke();
+    scene.fillStyle = 'rgba(236, 240, 250, 0.1)';
+    scene.fillRect(x + 1, y + 1, TILE_W - 1, TILE_H - 1);
+  }
+
+  #drawBurning(scene: Ctx, [x, y]: Point, now: number): void {
+    scene.fillStyle = 'rgba(24, 14, 10, 0.55)';
+    scene.beginPath();
+    scene.ellipse(x + TILE_W / 2, y + TILE_H / 2 + 1, 10, 6, 0, 0, Math.PI * 2);
+    scene.fill();
+    const glow = scene.createRadialGradient(x + 12, y + 8, 0, x + 12, y + 8, 16);
+    glow.addColorStop(0, 'rgba(255, 150, 60, 0.4)');
+    glow.addColorStop(1, 'rgba(255, 110, 30, 0)');
+    scene.globalCompositeOperation = 'lighter';
+    scene.fillStyle = glow;
+    scene.fillRect(x - 4, y - 8, TILE_W + 8, TILE_H + 16);
+    scene.globalCompositeOperation = 'source-over';
+    const beat = this.ambient ? Math.floor(now / 125) : 0;
+    const pictures = flames();
+    const spots: readonly Point[] = [
+      [4, 12],
+      [10, 9],
+      [16, 13],
+      [13, 16],
+      [7, 16],
+    ];
+    spots.forEach(([dx, dy], index) => {
+      scene.drawImage(at(pictures, (beat + index + x) % pictures.length), x + dx - 2, y + dy - 7);
+    });
+  }
+
+  #drawToken(scene: Ctx, field: SceneField, token: Placed, now: number): void {
+    const box = tokenBox(token, field.origin);
+    const [fx, fy] = [box.feetX + token.offset[0], box.feetY];
+    const side = COLOURS[token.side];
+    const size = token.size;
+    const pulse = this.ambient ? 0.5 + 0.5 * Math.sin(now / 200) : 1;
+    const rx = Math.min(11, Math.round(8 * Math.sqrt(size)));
+    const ry = Math.round(rx / 2);
+    const fade = token.alpha * (token.unseen ? 0.55 : 1);
+
+    // The disc a figure stands on shows its side, and the stud on its rim shows its facing.
+    scene.globalAlpha = fade;
+    scene.fillStyle = 'rgba(6, 5, 12, 0.42)';
+    scene.beginPath();
+    scene.ellipse(fx + 1, fy, rx + 1.5, ry + 1.5, 0, 0, Math.PI * 2);
+    scene.fill();
+    const disc = ellipseOf(rx, ry);
+    const ring = token.target ? COLOURS.target : token.selected ? COLOURS.selected : side;
+    const live = token.selected || token.target || token.acting;
+    scene.fillStyle = rgba(ring, token.selected ? 0.3 + pulse * 0.2 : live ? 0.3 : 0.16);
+    for (const [dx, dy, width] of disc.fill) scene.fillRect(fx + dx, fy - 1 + dy, width, 1);
+    scene.fillStyle = rgba(ring, token.target ? 0.55 + pulse * 0.45 : live ? 1 : 0.6);
+    disc.edge.forEach(([dx, dy], index) => {
+      if (token.unseen && index % 3 === 0) return;
+      scene.fillRect(fx + dx, fy - 1 + dy, 1, 1);
+    });
+    if (token.selected) {
+      scene.fillStyle = rgba(ring, 0.35 + pulse * 0.35);
+      for (const [dx, dy] of ellipseOf(rx + 2, ry + 1).edge) scene.fillRect(fx + dx, fy - 1 + dy, 1, 1);
+    }
+    const [vx, vy] = (token.facing ? FACING_VECTORS[token.facing] : undefined) ?? [0, 0];
+    if (vx || vy) {
+      // A small arrowhead on the rim points the way the figure faces.
+      const [sx, sy] = [Math.round(fx + vx * (rx + 1)), Math.round(fy - 1 + vy * (ry + 1))];
+      const [ax, ay] = [Math.sign(Math.round(vx)), Math.sign(Math.round(vy))];
+      const head = (grow: number, colour: string): void => {
+        scene.fillStyle = colour;
+        if (ax && ay) scene.fillRect(sx - 1 - grow, sy - 1 - grow, 2 + grow * 2, 2 + grow * 2);
+        else {
+          scene.fillRect(
+            sx - (ay ? 1 : 0) - grow,
+            sy - (ax ? 1 : 0) - grow,
+            (ay ? 3 : 1) + grow * 2,
+            (ax ? 3 : 1) + grow * 2,
+          );
+          scene.fillRect(sx + ax - grow, sy + ay - grow, 1 + grow * 2, 1 + grow * 2);
+        }
+      };
+      head(1, 'rgba(6, 5, 12, 0.85)');
+      head(0, rgba(ring, 1));
+    }
+    if (token.target) {
+      // Four marks close in on a figure the selected member can attack or choose: red on a monster, and blue on
+      // one of the party, so a spell that would take a friend doesn't look like an attack on an enemy.
+      const gap = Math.round(pulse * 2);
+      scene.fillStyle = rgba(COLOURS[token.side], 1);
+      const corners: readonly Point[] = [
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+        [1, 1],
+      ];
+      for (const [dx, dy] of corners) {
+        const cx = Math.round(fx) + dx * (rx + 1 + gap);
+        const cy = Math.round((box.head + fy) / 2) + dy * (Math.round((fy - box.head) / 2) + gap);
+        scene.fillRect(dx < 0 ? cx : cx - 4, dy < 0 ? cy : cy - 1, 4, 2);
+        scene.fillRect(dx < 0 ? cx : cx - 2, dy < 0 ? cy : cy - 3, 2, 4);
+      }
+    }
+
+    // A member whose turn is over goes dark. The monsters stay bright, so they're easy to find.
+    const resting = (token.turnOver && token.side === 'party') || token.able === false;
+    const image = resting ? token.sprite.dim : token.sprite.figure;
+    const paint = (picture: OffscreenCanvas, alpha: number): void => {
+      scene.save();
+      scene.globalAlpha = fade * alpha;
+      if (token.able === false) {
+        // A helpless figure lies on its side.
+        scene.translate(fx, fy - 4 * size + token.offset[1]);
+        scene.rotate(Math.PI / 2);
+        scene.drawImage(picture, -box.w / 2, -box.h / 2, box.w, box.h);
+      } else {
+        if (token.flip) {
+          scene.translate(box.x + box.w, box.y);
+          scene.scale(-1, 1);
+        } else scene.translate(box.x, box.y);
+        scene.drawImage(picture, 0, 0, box.w, box.h);
+      }
+      scene.restore();
+    };
+    paint(image, 1);
+    if (token.hurt > 0) paint(token.sprite.flash, Math.min(1, token.hurt * 1.4));
+    scene.globalAlpha = 1;
+  }
+
+  #drawHitPoints(scene: Ctx, field: SceneField, token: Placed): void {
+    const hp = token.hp;
+    if (!hp) return;
+    const box = tokenBox(token, field.origin);
+    const x = Math.round(box.feetX + token.offset[0]);
+    const y = Math.round(box.head) - 5;
+    scene.globalAlpha = token.alpha * (token.unseen ? 0.6 : 1);
+    // A bar over every head hides the figures behind, so a whole figure shows its bar only when it's picked out.
+    const noted = token.selected || token.target || keyOfSquare(token.square) === this.pointed;
+    if (noted || hp.current < hp.max) {
+      const fraction = Math.max(0, Math.min(1, hp.current / Math.max(1, hp.max)));
+      const lit = hp.current > 0 ? Math.max(1, Math.round(12 * fraction)) : 0;
+      scene.fillStyle = '#0e0c14';
+      scene.fillRect(x - 7, y, 14, 4);
+      scene.fillStyle = '#3a2f38';
+      scene.fillRect(x - 6, y + 1, 12, 2);
+      scene.fillStyle = fraction > 0.5 ? '#6fdc6c' : fraction > 0.25 ? '#f0bd3e' : '#f0574d';
+      scene.fillRect(x - 6, y + 1, lit, 2);
+      scene.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      scene.fillRect(x - 6, y + 1, lit, 1);
+    }
+    scene.globalAlpha = 1;
+  }
+
+  #drawSparks(scene: Ctx, now: number): void {
+    const shot = this.shot;
+    if (shot) {
+      const [dx, dy] = [shot.to[0] - shot.from[0], shot.to[1] - shot.from[1]];
+      const rise = Math.min(14, 4 + Math.hypot(dx, dy) * 0.06);
+      const x = shot.from[0] + dx * shot.t;
+      const y = shot.from[1] + dy * shot.t - 11 - Math.sin(shot.t * Math.PI) * rise;
+      scene.save();
+      scene.translate(x, y);
+      scene.rotate(Math.atan2(dy - Math.cos(shot.t * Math.PI) * rise * 2, dx));
+      scene.fillStyle = '#0e0c14';
+      scene.fillRect(-6, -1.5, 12, 3);
+      scene.fillStyle = '#d9c59a';
+      scene.fillRect(-5, -0.5, 9, 1);
+      scene.fillStyle = '#eef2f6';
+      scene.fillRect(3, -1, 2, 2);
+      scene.fillStyle = '#d4523f';
+      scene.fillRect(-5, -1, 2, 2);
+      scene.restore();
+    }
+    for (const spark of this.sparks) {
+      const t = (now - spark.start) / spark.duration;
+      if (spark.kind === 'cut') {
+        scene.strokeStyle = `rgba(255, 255, 255, ${1 - t})`;
+        scene.lineWidth = 2.5 * (1 - t) + 0.5;
+        scene.beginPath();
+        const from = spark.flip ? Math.PI * 0.65 : -Math.PI * 0.35;
+        scene.arc(spark.x, spark.y, 8, from + t * 0.8, from + 1.2 + t * 1.6);
+        scene.stroke();
+      } else if (spark.kind === 'chip') {
+        const seconds = (t * spark.duration) / 1000;
+        scene.fillStyle = `rgba(255, 236, 170, ${1 - t * t})`;
+        scene.fillRect(
+          spark.x + spark.vx * seconds - 0.5,
+          spark.y + spark.vy * seconds + 60 * seconds * seconds - 0.5,
+          1.5,
+          1.5,
+        );
+      } else {
+        scene.strokeStyle = spark.colour;
+        scene.globalAlpha = (1 - t) * 0.9;
+        scene.lineWidth = 1.5;
+        for (const lag of [0, 0.25]) {
+          const grown = Math.max(0, t - lag);
+          scene.beginPath();
+          scene.ellipse(spark.x, spark.y, 6 + grown * 22, 3 + grown * 11, 0, 0, Math.PI * 2);
+          scene.stroke();
+        }
+        scene.globalAlpha = 1;
+      }
+    }
+  }
+
+  /** The keyboard cursor: a frame around its square, in screen pixels so it reads at every zoom. */
+  #drawCursor(main: CanvasRenderingContext2D, field: SceneField): void {
+    const square = this.cursorSquare;
+    if (!square) return;
+    const { scale, x: camX, y: camY } = this.cam;
+    const [ox, oy] = field.origin;
+    const x = (square[0] - ox) * TILE_W * scale + camX;
+    const y = (square[1] - oy) * TILE_H * scale + camY;
+    const w = TILE_W * scale;
+    const h = TILE_H * scale;
+    main.save();
+    main.fillStyle = 'rgba(255, 243, 176, 0.16)';
+    main.fillRect(x, y, w, h);
+    main.lineJoin = 'miter';
+    main.lineWidth = 5;
+    main.strokeStyle = COLOURS.cursorEdge;
+    main.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+    main.lineWidth = 2.5;
+    main.strokeStyle = COLOURS.cursor;
+    main.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+    main.restore();
+  }
+
+  /** Names and floating numbers, drawn as text over the finished picture. */
+  #drawText(main: CanvasRenderingContext2D, field: SceneField, now: number): void {
+    const { scale, x: camX, y: camY } = this.cam;
+    const place = (x: number, y: number): Point => [x * scale + camX, y * scale + camY];
+    main.textAlign = 'center';
+    main.lineJoin = 'round';
+    // A name takes more room than a square has, so only the figure under the pointer shows its name. The rest
+    // show a short badge in the corner of their square.
+    const size = Math.max(11, Math.min(14, Math.round(scale * 4.4)));
+    const [ox, oy] = field.origin;
+    const sideColour: Record<Side, string> = { party: '#eef3f8', monsters: '#ffd9d4' };
+    for (const token of this.placed.values()) {
+      const named = keyOfSquare(token.square) === this.pointed;
+      main.globalAlpha = token.alpha * (token.unseen ? 0.6 : 1);
+      main.strokeStyle = 'rgba(8, 7, 13, 0.92)';
+      main.fillStyle = sideColour[token.side];
+      if (named && token.name) {
+        // The name goes over the head and the hit points, where it covers only the feet of a figure behind.
+        const box = tokenBox(token, field.origin);
+        const [x, y] = place(box.feetX + token.offset[0], box.head - 6.5);
+        main.font = `600 ${size}px ${FONT}`;
+        main.textAlign = 'center';
+        main.textBaseline = 'bottom';
+        main.lineWidth = 3.5;
+        main.strokeText(token.name, x, y);
+        main.fillText(token.name, x, y);
+      } else if (token.badge && scale >= 1.25) {
+        const [x, y] = place((token.pos[0] - ox + 1) * TILE_W - 1, (token.pos[1] - oy + 1) * TILE_H - 1);
+        main.font = `700 ${size - 2}px ${FONT}`;
+        main.textAlign = 'right';
+        main.textBaseline = 'bottom';
+        main.lineWidth = 3;
+        main.strokeText(token.badge, x, y);
+        main.fillText(token.badge, x, y);
+      }
+    }
+    main.textAlign = 'center';
+    main.textBaseline = 'alphabetic';
+    main.font = `800 ${Math.max(14, Math.min(22, Math.round(scale * 6.5)))}px ${FONT}`;
+    for (const floater of this.floaters) {
+      const t = (now - floater.start) / floater.duration;
+      const [x, y] = place(floater.x, floater.y - Math.sin(Math.min(1, t * 1.4) * Math.PI * 0.5) * 12);
+      main.globalAlpha = Math.max(0, 1 - t ** 3);
+      main.lineWidth = 4;
+      main.strokeStyle = 'rgba(8, 7, 13, 0.95)';
+      main.strokeText(floater.text, x, y);
+      main.fillStyle = floater.colour;
+      main.fillText(floater.text, x, y);
+    }
+    main.globalAlpha = 1;
+  }
+}
+
+/** Whether the element shows keyboard focus. Old engines without `:focus-visible` count every focus. */
+function focusVisible(element: HTMLElement): boolean {
+  try {
+    return element.matches(':focus-visible');
+  } catch {
+    return true;
+  }
+}
