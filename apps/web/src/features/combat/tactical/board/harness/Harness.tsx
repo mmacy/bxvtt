@@ -167,7 +167,7 @@ export function Harness() {
             size="sm"
             disabled={!ready || !party}
             onClick={() =>
-              run((b) => party && (b.flare(party.id, '#b9a4ff'), b.floater(party.id, 'sleep', '#b9a4ff')))
+              run((b) => party && (b.flare(party.id, '#b9a4ff'), b.floater(party.id, 'Sleep', '#b9a4ff')))
             }
           >
             Cast
@@ -175,7 +175,7 @@ export function Harness() {
           <Button
             size="sm"
             disabled={!ready || !foe}
-            onClick={() => run((b) => foe && b.floater(foe.id, 'miss', '#c9c5b8'))}
+            onClick={() => run((b) => foe && b.floater(foe.id, 'Miss', '#c9c5b8'))}
           >
             Text
           </Button>

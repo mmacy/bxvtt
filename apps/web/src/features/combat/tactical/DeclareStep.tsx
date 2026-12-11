@@ -17,6 +17,7 @@ import {
   hasSomethingToDeclare,
   isDeclared,
   partyOnField,
+  roundToShow,
 } from './model';
 import { useTacticalUi } from './state';
 import styles from './tactical.module.css';
@@ -198,6 +199,8 @@ function DeclareRow({ member }: { member: MemberView }) {
   const declaration = state.declarations[member.id];
   const status = declarationState(declaration);
   const something = hasSomethingToDeclare(option);
+  // A member whose only choice is a guard against a gaze has nothing to decide, so the row shows the guard alone.
+  const onlyGuard = !something && (option?.gaze_defenses.length ?? 0) > 0;
   const owner = people.ownerOf(member.id);
   const refusal = refusalTexts(state.refusals, ctx).byMember[member.id]?.[0];
   const yours = mine.includes(member.id);
@@ -240,12 +243,15 @@ function DeclareRow({ member }: { member: MemberView }) {
   }
 
   const showFields =
-    yours && option && (status !== 'nothing' || editing) && (something || option.gaze_defenses.length > 0);
+    yours &&
+    option &&
+    (status !== 'nothing' || editing || onlyGuard) &&
+    (something || option.gaze_defenses.length > 0);
   return (
     <li className={styles.declareRow} aria-label={member.name}>
       {header}
       {status_}
-      {yours && !something && status === 'undecided' && (
+      {yours && !something && !onlyGuard && status === 'undecided' && (
         <Badge appearance="outline">Nothing to declare</Badge>
       )}
       {yours && something && status === 'nothing' && !editing && (
@@ -297,7 +303,9 @@ export function DeclareStep({ party }: { party: readonly MemberView[] }) {
   const { state } = useTacticalSlice();
   if (view === null) return null;
   if (state?.unavailable)
-    return <p className={styles.hint}>This round&apos;s choices didn&apos;t load. Trying again.</p>;
+    return (
+      <p className={styles.hint}>The choices for round {roundToShow(view)} didn&apos;t load. Trying again.</p>
+    );
   const onField = new Set(partyOnField(view));
   const members = party.filter((member) => onField.has(member.id));
   return (

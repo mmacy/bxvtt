@@ -4,6 +4,7 @@ import styles from './TacticalBoard.module.css';
 import type {
   BoardBody,
   BoardClick,
+  BoardContext,
   BoardCursor,
   BoardEffect,
   BoardField,
@@ -57,6 +58,10 @@ export interface TacticalBoardProps {
   onCursor?: (cursor: BoardCursor | null) => void;
   /** Escape, with the keyboard cursor showing. */
   onCancel?: () => void;
+  /** A right-click, a long press, or Shift+F10 on the keyboard cursor's square. */
+  onContext?: (context: BoardContext) => void;
+  /** Space on the keyboard cursor's square. Return true when the screen used it. */
+  onChoose?: (cursor: BoardCursor) => boolean;
 }
 
 function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
@@ -115,6 +120,8 @@ export function TacticalBoard(props: TacticalBoardProps) {
       onClick: (click) => latest.current.onClick?.(click),
       onCamera: () => latest.current.onCamera?.(),
       onCancel: () => latest.current.onCancel?.(),
+      onContext: (context) => latest.current.onContext?.(context),
+      onChoose: (cursor) => latest.current.onChoose?.(cursor) ?? false,
       onCursor: (cursor) => {
         const extra = cursor ? latest.current.describeCursor?.(cursor) : undefined;
         announceSoon(cursor ? [cursor.text, extra].filter(Boolean).join(' ') : '');

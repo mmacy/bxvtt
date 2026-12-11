@@ -13,16 +13,13 @@ import { Avatar, Badge, Banner, Button, ConditionChip, DropdownMenu, HpBar, type
 import { memberClassName, toParamMap, useTextContext } from '@/app';
 import { conditionTone } from '@/features/sheet/SheetSections';
 import { useCombatPeople } from '../people';
-import {
-  useMyCombatants,
-  useTacticalCommands,
-  useTacticalSlice,
-  useTacticalView,
-  type AttackChoice,
-  type TacticalCommands,
-} from './hooks';
-import { anyMoveEnds, declaredBadges, groupAttacks, memberStatus, STATUS_LABELS, weaponLabel } from './model';
+import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
+import { anyMoveEnds, attackEntries, declaredBadges, groupAttacks, memberStatus, weaponLabel } from './model';
+import { ActionSections } from './ActionSections';
+import { PickPanel } from './PickPanel';
+import { usePickState } from './pick';
 import { useTacticalUi } from './state';
+import { useTurnActions, type TurnActions } from './useTurnActions';
 import styles from './tactical.module.css';
 
 /** The sentence under the card that says how to move, or why the member can't. */
@@ -37,57 +34,67 @@ function useMoveHint(preview: TacticalTurnPreview): string | null {
   return why ? describeRejection({ code: why.code, params: toParamMap(why.params) }, ctx) : null;
 }
 
-function choiceOf(option: TacticalAttackOption): AttackChoice {
-  return {
-    target_id: option.target_id,
-    weapon_id: option.weapon_id,
-    ammunition_id: option.ammunition_id,
-    back_stab: option.back_stab != null,
-  };
-}
-
-/** The buttons for one target: a button for one melee weapon, and a menu when there is a choice. */
+/**
+ * The buttons for one target: a button for one weapon, and a menu when there is a choice. A button for one weapon
+ * shows the weapon and the range band under its label, because a touch screen has no tooltip, and its accessible name
+ * includes them. Its verb is Attack for a blow, a shot, and a throw alike, so the buttons read alike. The menu names
+ * the ammunition of a weapon that fires several kinds, and lists two choices that read the same once.
+ */
 function AttackButtons({
-  memberId,
   targetId,
   options,
-  commands,
+  turn,
 }: {
-  memberId: string;
   targetId: string;
   options: readonly TacticalAttackOption[];
-  commands: TacticalCommands;
+  turn: TurnActions;
 }) {
   const ctx = useTextContext();
   const target = capitalizeFirst(entityName(targetId, ctx));
-  const plain = options.filter((option) => option.back_stab == null);
-  const stabs = options.filter((option) => option.back_stab != null);
-  const buttons: { label: string; options: readonly TacticalAttackOption[] }[] = [
-    { label: `Attack ${target}`, options: plain },
-    { label: `Back-stab ${target}`, options: stabs },
+  const text = (option: TacticalAttackOption, ammunition: boolean) => weaponLabel(option, ctx, ammunition);
+  const buttons = [
+    {
+      label: `Attack ${target}`,
+      entries: attackEntries(
+        options.filter((option) => option.back_stab == null),
+        text,
+      ),
+    },
+    {
+      label: `Back-stab ${target}`,
+      entries: attackEntries(
+        options.filter((option) => option.back_stab != null),
+        text,
+      ),
+    },
   ];
   return (
     <>
-      {buttons.map(({ label, options: list }) => {
-        const only = list.length === 1 ? list[0] : undefined;
-        if (list.length === 0) return null;
-        if (only && only.kind === 'melee') {
+      {buttons.map(({ label, entries }) => {
+        const only = entries.length === 1 ? entries[0] : undefined;
+        if (entries.length === 0) return null;
+        if (only) {
           return (
             <Button
               key={label}
               size="sm"
               variant="secondary"
-              icon="weapon-sword"
-              disabled={commands.pending}
-              onClick={() => void commands.attack(memberId, choiceOf(only))}
+              className={styles.attackButton}
+              icon={only.option.kind === 'melee' ? 'weapon-sword' : 'weapon-bow'}
+              aria-label={`${label}, ${only.label}`}
+              disabled={turn.pending}
+              onClick={() => turn.attack(only.option)}
             >
-              {label}
+              <span className={styles.attackLine}>
+                {label}
+                <span className={styles.attackDetail}>{only.label}</span>
+              </span>
             </Button>
           );
         }
-        const items: MenuEntry[] = list.map((option) => ({
-          label: weaponLabel(option, ctx),
-          onSelect: () => void commands.attack(memberId, choiceOf(option)),
+        const items: MenuEntry[] = entries.map(({ option, label: entry }) => ({
+          label: entry,
+          onSelect: () => turn.attack(option),
         }));
         return (
           <DropdownMenu
@@ -99,7 +106,7 @@ function AttackButtons({
                 variant="secondary"
                 icon="weapon-bow"
                 iconEnd="chevron-down"
-                disabled={commands.pending}
+                disabled={turn.pending}
               >
                 {label}
               </Button>
@@ -121,9 +128,8 @@ function Choices({
   preview: TacticalTurnPreview;
   stale: boolean;
 }) {
-  const sent = useTacticalCommands();
-  // While the choices are older than the game, the buttons wait, with no reason text.
-  const commands = stale ? { ...sent, pending: true } : sent;
+  // While the choices are older than the game, every button waits, with no reason text. The turn's actions say so.
+  const turn = useTurnActions(member.id, preview);
   const hint = useMoveHint(preview);
   const groups = groupAttacks(preview);
   return (
@@ -134,14 +140,14 @@ function Choices({
           {groups.map((group) => (
             <AttackButtons
               key={group.targetId}
-              memberId={member.id}
               targetId={group.targetId}
               options={group.options}
-              commands={commands}
+              turn={turn}
             />
           ))}
         </div>
       )}
+      <ActionSections member={member} preview={preview} />
     </>
   );
 }
@@ -155,6 +161,7 @@ export function TurnPanel({ member }: { member: MemberView }) {
   const ctx = useTextContext();
   const refusal = useTacticalUi((s) => s.refusal);
   const setRefusal = useTacticalUi((s) => s.setRefusal);
+  const pick = usePickState((s) => s.pick);
   if (view === null || state === null) return null;
 
   const status = memberStatus(view, member.id);
@@ -178,14 +185,19 @@ export function TurnPanel({ member }: { member: MemberView }) {
     if (state.unavailable || !preview) {
       body = <p className={styles.hint}>This turn&apos;s choices didn&apos;t load. Trying again.</p>;
     } else {
-      body = <Choices member={member} preview={preview} stale={!fresh} />;
+      body =
+        pick?.memberId === member.id ? (
+          <PickPanel pick={pick} />
+        ) : (
+          <Choices member={member} preview={preview} stale={!fresh} />
+        );
     }
   }
 
   return (
     <section className={styles.section} aria-label={`${member.name}'s turn`}>
       {refusal && (
-        <Banner key={refusal.id} tone="danger" onDismiss={() => setRefusal(null)} dismissLabel="Dismiss">
+        <Banner key={refusal.id} tone="danger" onDismiss={() => setRefusal(null)} dismissLabel="Close">
           {refusal.text}
         </Banner>
       )}
@@ -212,14 +224,7 @@ export function TurnPanel({ member }: { member: MemberView }) {
               tone={conditionTone(condition)}
             />
           ))}
-          {disrupted ? (
-            <Badge tone="danger">{STATUS_LABELS.disrupted}</Badge>
-          ) : (
-            badges.map((badge) => <Badge key={badge}>{badge}</Badge>)
-          )}
-          {status !== null && status !== 'disrupted' && conditions.length === 0 && !dead && (
-            <Badge tone={status === 'acting' ? 'accent' : 'neutral'}>{STATUS_LABELS[status]}</Badge>
-          )}
+          {!disrupted && badges.map((badge) => <Badge key={badge}>{badge}</Badge>)}
         </div>
       </div>
       {body}

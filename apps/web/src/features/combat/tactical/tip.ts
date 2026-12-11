@@ -1,0 +1,102 @@
+/**
+ * The lines of the pointer tip (spec 4.4): the first line names what is under the pointer, and the others say what a
+ * click does or why it does nothing. The lines come from the same choices that the click and the menu use, so the tip
+ * never promises what a click won't do.
+ */
+import type { MemberView, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
+import { conditionLabel, type TextContext } from '@bxvtt/shared/text';
+import { memberClassName } from '@/app/display';
+import { choiceTipLine, menuChoices, noChoiceReason, type BodyAt, type Choice, type Place } from './choices';
+
+/** The most lines a tip shows. */
+export const TIP_LINES = 4;
+
+/** What the tip may say about the figure under the pointer, from the board's own figures. */
+export interface TipToken {
+  name: string;
+  side: 'party' | 'monsters';
+  /** A monster's hit points, which the board gives only to a referee with the lens on. */
+  hp?: { current: number; max: number } | null;
+  unseen?: boolean;
+}
+
+export interface TipInput {
+  place: Place;
+  /** Whether the last touch of the board, rather than the pointer, made it. */
+  touch: boolean;
+  ctx: TextContext;
+  /** The selected member's name, or `null` when the person has no member's turn to act on. */
+  selectedName: string | null;
+  /** The selected member's turn preview, or `undefined` when it isn't theirs to act on now. */
+  preview: TacticalTurnPreview | undefined;
+  /** Every choice at the place. */
+  choices: readonly Choice[];
+  token: TipToken | undefined;
+  /** The party member's sheet, when the figure is one. */
+  member: MemberView | undefined;
+  body: (BodyAt & { name: string }) | undefined;
+  /** What the board says the terrain of the place is, such as `Floor`, `Door, closed`, or `Exit`. */
+  terrain: readonly string[];
+  /** The area sentence while a pick aims an area, which replaces every other line. */
+  aiming: string | null;
+}
+
+const HAZARDS: Record<string, string> = {
+  web: 'The way crosses a web.',
+  burning_oil_pool: 'The way crosses burning oil.',
+};
+
+/** The lines of the tip for a place, at most {@link TIP_LINES}. */
+export function tipLines(input: TipInput): string[] {
+  const { place, ctx, preview, choices, token, touch } = input;
+  if (input.aiming !== null) return input.aiming === '' ? [] : [input.aiming];
+  const lines: string[] = [];
+  const more = touch ? 'Press and hold for more choices' : 'Right-click for more choices';
+  const name = input.selectedName ?? '';
+  const several = menuChoices(choices, ctx).length > 1;
+
+  if (token) {
+    lines.push(token.name);
+    if (token.side === 'monsters') {
+      const attack = choices.find((choice) => choice.kind === 'attack');
+      if (attack) lines.push(choiceTipLine(attack, ctx));
+      else if (preview && name) lines.push(`Out of ${name}'s reach.`);
+      if (several) lines.push(more);
+      if (token.hp) lines.push(`${Math.max(0, token.hp.current)} of ${token.hp.max} hit points`);
+      if (token.unseen) lines.push("The party can't see it.");
+    } else if (input.member) {
+      const { member } = input;
+      lines.push(`Level ${member.level} ${memberClassName(member)}`);
+      lines.push(`${Math.max(0, member.current_hp)} of ${member.max_hp} hit points`);
+      const conditions = member.conditions.map(conditionLabel);
+      if (conditions.length > 0) lines.push(conditions.join(', '));
+    }
+    return lines.slice(0, TIP_LINES);
+  }
+
+  if (input.body) {
+    lines.push(`Body of ${input.body.name}`);
+    const strike = choices.find((choice) => choice.kind === 'body');
+    if (strike) lines.push(choiceTipLine(strike, ctx));
+    if (several) lines.push(more);
+    return lines.slice(0, TIP_LINES);
+  }
+
+  const move = choices.find((choice) => choice.kind === 'move');
+  if (move && move.kind === 'move') {
+    lines.push(touch ? 'Tap again to move here' : 'Move here');
+    if (move.option.ends_move) lines.push('The move ends here, next to an enemy.');
+    for (const hazard of move.option.hazards) {
+      const text = HAZARDS[hazard];
+      if (text) lines.push(text);
+    }
+    return lines.slice(0, TIP_LINES);
+  }
+  if (choices.some((choice) => choice.kind === 'exit')) return ['Exit'];
+
+  const terrain = input.terrain[0];
+  if (terrain === 'Pillar') return ['Solid rock'];
+  if (terrain && terrain !== 'Floor') return [terrain];
+  if (preview && name) return [noChoiceReason(preview, place, name, ctx, ' this turn')];
+  return [];
+}

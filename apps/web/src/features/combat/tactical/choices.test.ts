@@ -1,0 +1,215 @@
+import type { TacticalTurnPreview } from '@bxvtt/shared/bxapi';
+import { emptyContext } from '@bxvtt/shared/text';
+import { describe, expect, it } from 'vitest';
+import {
+  attackText,
+  choiceLabel,
+  choicesAt,
+  enterChoice,
+  enterSentence,
+  menuChoices,
+  noChoiceReason,
+  type Place,
+} from './choices';
+
+const ctx = emptyContext();
+ctx.members['character-0002'] = { name: 'Wren' };
+ctx.members['character-0003'] = { name: 'Osric' };
+ctx.monsters['monster-0001'] = { label: 'goblin', labelPlural: 'goblins', tableName: 'Goblin' };
+
+function preview(patch: Record<string, unknown>): TacticalTurnPreview {
+  return {
+    character_id: 'character-0001',
+    rejection: null,
+    move_rejection: null,
+    moves: [],
+    pass_through: [],
+    exits: [],
+    attacks: [],
+    body_attacks: [],
+    can_hide: false,
+    doors: [],
+    disrupted: false,
+    magic: [],
+    ...patch,
+  } as unknown as TacticalTurnPreview;
+}
+
+const at = (patch: Partial<Place>): Place => ({
+  square: null,
+  cell: null,
+  exitEdge: null,
+  tokenId: null,
+  ...patch,
+});
+
+const party = new Set(['character-0001', 'character-0002', 'character-0003']);
+
+describe('the choices at a place', () => {
+  it('offers each attack on a monster, and a back-stab as its own choice', () => {
+    const turn = preview({
+      attacks: [
+        { target_id: 'monster-0001', kind: 'melee', weapon_id: 'sword', back_stab: null },
+        { target_id: 'monster-0001', kind: 'melee', weapon_id: 'dagger', back_stab: 'x2' },
+      ],
+    });
+    const found = choicesAt(turn, at({ tokenId: 'monster-0001' }), [], party);
+    expect(found.map((choice) => choiceLabel(choice, ctx))).toEqual([
+      'Attack with the sword',
+      'Back-stab with the dagger',
+    ]);
+    const stab = found[1];
+    expect(stab && enterSentence(stab, 'Brenna', ctx)).toBe('Enter back-stabs with the dagger.');
+  });
+
+  it('offers a blow at the body on a square, and nothing at a body for a move', () => {
+    const turn = preview({
+      body_attacks: [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'sword' }],
+      moves: [{ square: [3, 3], via: null, cost: 1, ends_move: false, hazards: [] }],
+    });
+    const place = at({ square: [3, 3], cell: [3, 3] });
+    const found = choicesAt(turn, place, [{ id: 'monster-0001', square: [3, 3] }], party);
+    expect(found.map((choice) => choice.kind)).toEqual(['body']);
+    expect(found[0] && choiceLabel(found[0], ctx)).toBe('Strike the body with the sword');
+  });
+
+  it('offers a gift and a wake on a member of the party, and neither on a monster', () => {
+    const turn = preview({
+      magic: [
+        { action: 'give_item', item_id: 'torch', targets: ['character-0002'], accepted_untargeted: false },
+        { action: 'wake', item_id: null, targets: ['character-0003'], accepted_untargeted: false },
+      ],
+    });
+    const gift = choicesAt(turn, at({ tokenId: 'character-0002' }), [], party);
+    expect(gift.map((choice) => choice.kind)).toEqual(['give']);
+    expect(gift[0] && choiceLabel(gift[0], ctx)).toMatch(/^Give .* to Wren$/);
+    const wake = choicesAt(turn, at({ tokenId: 'character-0003' }), [], party);
+    expect(wake[0] && choiceLabel(wake[0], ctx)).toBe('Wake Osric');
+    expect(choicesAt(turn, at({ tokenId: 'monster-0001' }), [], party)).toEqual([]);
+  });
+
+  it('offers a move on a listed square and says an unlisted square is out of reach', () => {
+    const turn = preview({
+      moves: [{ square: [3, 3], via: null, cost: 1, ends_move: true, hazards: [] }],
+    });
+    const found = choicesAt(turn, at({ square: [3, 3], cell: [3, 3] }), [], party);
+    expect(found[0] && enterSentence(found[0], 'Brenna', ctx)).toBe(
+      'Enter moves Brenna here. The move ends next to an enemy.',
+    );
+    expect(choicesAt(turn, at({ square: [4, 4], cell: [4, 4] }), [], party)).toEqual([]);
+    expect(noChoiceReason(turn, at({ square: [4, 4] }), 'Brenna', ctx)).toBe("Out of Brenna's reach.");
+  });
+});
+
+describe('the words of an attack', () => {
+  it('says a shot with its range, and an unarmed blow', () => {
+    expect(
+      attackText(
+        {
+          target_id: 'monster-0001',
+          kind: 'missile',
+          weapon_id: 'sling',
+          ammunition_id: 'stones',
+          range_band: 'short',
+        } as never,
+        ctx,
+      ),
+    ).toBe('Shoot with the sling, short range');
+    expect(attackText({ target_id: 'monster-0001', kind: 'melee', weapon_id: null } as never, ctx)).toBe(
+      'Attack unarmed',
+    );
+  });
+});
+
+describe('shoot, throw, or attack', () => {
+  const option = (patch: Record<string, unknown>) =>
+    ({ target_id: 'monster-0001', kind: 'missile', range_band: 'short', ...patch }) as never;
+
+  it('reads a missile option with ammunition as a shot, and one without as a throw', () => {
+    const shot = option({ weapon_id: 'sling', ammunition_id: 'stones' });
+    const thrown = option({ weapon_id: 'dagger', ammunition_id: null });
+    expect(attackText(shot, ctx)).toBe('Shoot with the sling, short range');
+    expect(attackText(thrown, ctx)).toBe('Throw the dagger, short range');
+    expect(attackText(option({ kind: 'melee', weapon_id: 'dagger', range_band: null }), ctx)).toBe(
+      'Attack with the dagger',
+    );
+    const turn = preview({ attacks: [shot, thrown].map((entry) => entry) });
+    const found = choicesAt(turn, at({ tokenId: 'monster-0001' }), [], party);
+    expect(menuChoices(found, ctx).map((entry) => entry.label)).toEqual([
+      'Shoot with the sling',
+      'Throw the dagger',
+    ]);
+    expect(found.map((choice) => enterSentence(choice, 'Brenna', ctx))).toEqual([
+      'Enter shoots with the sling, short range.',
+      'Enter throws the dagger, short range.',
+    ]);
+  });
+
+  it('names the ammunition when a weapon fires more than one kind, and lists identical choices once', () => {
+    const turn = preview({
+      attacks: [
+        option({ weapon_id: 'short_bow', ammunition_id: 'arrows' }),
+        option({ weapon_id: 'short_bow', ammunition_id: 'arrows' }),
+        option({ weapon_id: 'short_bow', ammunition_id: 'quarrels' }),
+        option({ weapon_id: 'dagger', ammunition_id: null }),
+        option({ weapon_id: 'dagger', ammunition_id: null }),
+      ],
+    });
+    const found = choicesAt(turn, at({ tokenId: 'monster-0001' }), [], party);
+    const labels = menuChoices(found, ctx).map((entry) => entry.label);
+    expect(labels).toHaveLength(3);
+    expect(labels[0]).toMatch(/^Shoot with the short bow, .+$/);
+    expect(labels[1]).toMatch(/^Shoot with the short bow, .+$/);
+    expect(labels[0]).not.toBe(labels[1]);
+    expect(labels[2]).toBe('Throw the dagger');
+  });
+
+  it('leaves the ammunition out when a weapon fires only one kind', () => {
+    const turn = preview({ attacks: [option({ weapon_id: 'sling', ammunition_id: 'stones' })] });
+    const found = choicesAt(turn, at({ tokenId: 'monster-0001' }), [], party);
+    expect(menuChoices(found, ctx).map((entry) => entry.label)).toEqual(['Shoot with the sling']);
+  });
+});
+
+describe('the sentences that say what Enter does', () => {
+  it('takes an exit, and strikes a body', () => {
+    const turn = preview({
+      exits: [{ exit: '0,3:west', square: [0, 3], cost: 2, movement_left: 4 }],
+      body_attacks: [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'sword' }],
+    });
+    const out = choicesAt(turn, at({ cell: [-1, 3], exitEdge: '0,3:west' }), [], party);
+    expect(out.map((choice) => choice.kind)).toEqual(['exit']);
+    expect(enterSentence(enterChoice(out), 'Brenna', ctx)).toBe('Enter takes Brenna out of the battle.');
+    const body = choicesAt(
+      turn,
+      at({ square: [3, 3], cell: [3, 3] }),
+      [{ id: 'monster-0001', square: [3, 3] }],
+      party,
+    );
+    expect(enterSentence(enterChoice(body), 'Brenna', ctx)).toBe('Enter strikes the body with the sword.');
+  });
+
+  it('gives one item, or points to the menu for several, and wakes a member', () => {
+    const one = preview({
+      magic: [
+        { action: 'give_item', item_id: 'torch', targets: ['character-0002'], accepted_untargeted: false },
+      ],
+    });
+    const gift = choicesAt(one, at({ tokenId: 'character-0002' }), [], party);
+    expect(enterSentence(enterChoice(gift), 'Brenna', ctx, gift)).toMatch(/^Enter gives the .+ to Wren\.$/);
+    const several = preview({
+      magic: [
+        { action: 'give_item', item_id: 'torch', targets: ['character-0002'], accepted_untargeted: false },
+        { action: 'give_item', item_id: 'rope', targets: ['character-0002'], accepted_untargeted: false },
+      ],
+    });
+    const gifts = choicesAt(several, at({ tokenId: 'character-0002' }), [], party);
+    expect(enterChoice(gifts)).toBeUndefined();
+    expect(enterSentence(gifts[0], 'Brenna', ctx, gifts)).toBe('Shift+F10 lists what Brenna can give.');
+    const sleeper = preview({
+      magic: [{ action: 'wake', item_id: null, targets: ['character-0003'], accepted_untargeted: false }],
+    });
+    const wake = choicesAt(sleeper, at({ tokenId: 'character-0003' }), [], party);
+    expect(enterSentence(enterChoice(wake), 'Brenna', ctx, wake)).toBe('Enter wakes Osric.');
+  });
+});

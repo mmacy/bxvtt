@@ -1,0 +1,243 @@
+/**
+ * A pick on the board (spec 3.6): choosing one target, several targets, or the square an area is aimed at for a
+ * spell or an item. The pick, the menu of choices at a square, and the confirmation that waits for a yes live here,
+ * apart from the battle's own interface state, because they belong to this browser and to this one member's turn.
+ */
+import type { TacticalMagicOption, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
+import type { TacticalActionBody, TacticalAreaResult } from '@bxvtt/shared/protocol';
+import { joinList, entityName, type TextContext } from '@bxvtt/shared/text';
+import { create } from 'zustand';
+import { why } from './actions';
+import type { Square } from './board';
+import { keyOfSquare } from './board/util';
+import type { Confirmation } from './confirm';
+import { usable } from './tactics';
+
+export type PickKind = 'target' | 'multi' | 'aim';
+
+export interface Pick {
+  kind: PickKind;
+  memberId: string;
+  option: TacticalMagicOption;
+  /** The spell or item the heading names, such as "Sleep" or "torch". */
+  name: string;
+  /** The action the pick builds on: the option's own fields, with no targets and no aim. */
+  base: TacticalActionBody;
+  /** The creatures a target or a multi-target pick may choose, from the option. Empty for an aim. */
+  candidates: readonly string[];
+  /** For several targets: how many, or `null` for as many as the spell takes. */
+  want: number | null;
+  /** Whether a creature may be chosen again, as a spell with one missile for each target allows. */
+  repeat: boolean;
+  /** The creatures chosen, in the order chosen. */
+  picks: readonly string[];
+  /** For an area that runs as a line: the square it starts on, once chosen. */
+  start: Square | null;
+  /** How an aim is placed, from the option. */
+  aimKind: 'point' | 'line' | 'direction' | null;
+}
+
+/** The menu of every choice at a place, anchored at a point of the window. */
+export interface SquareMenu {
+  place: { square: Square | null; cell: Square | null; exitEdge: string | null; tokenId: string | null };
+  at: readonly [number, number];
+}
+
+interface PickState {
+  pick: Pick | null;
+  startPick: (pick: Pick) => void;
+  cancelPick: () => void;
+  setPicks: (picks: readonly string[]) => void;
+  setStart: (start: Square | null) => void;
+  /** The square the aim is on: the pointer's last square on the board, or the keyboard cursor's. */
+  aim: Square | null;
+  setAim: (aim: Square | null) => void;
+  menu: SquareMenu | null;
+  openMenu: (menu: SquareMenu | null) => void;
+  confirmation: Confirmation | null;
+  ask: (confirmation: Confirmation | null) => void;
+  /** The latest answer of the area preview, by the key of the action it was asked for. */
+  area: { key: string; result: TacticalAreaResult | null; failed: boolean } | null;
+  setArea: (area: PickState['area']) => void;
+}
+
+export const usePickState = create<PickState>()((set) => ({
+  pick: null,
+  startPick: (pick) => set({ pick, aim: null, area: null }),
+  cancelPick: () => set({ pick: null, aim: null, area: null }),
+  setPicks: (picks) => set((state) => (state.pick ? { pick: { ...state.pick, picks } } : state)),
+  setStart: (start) => set((state) => (state.pick ? { pick: { ...state.pick, start } } : state)),
+  aim: null,
+  setAim: (aim) =>
+    set((state) => {
+      const was = state.aim;
+      if (was === aim || (was !== null && aim !== null && keyOfSquare(was) === keyOfSquare(aim)))
+        return state;
+      return { aim };
+    }),
+  menu: null,
+  openMenu: (menu) => set({ menu }),
+  confirmation: null,
+  ask: (confirmation) => set({ confirmation }),
+  area: null,
+  setArea: (area) => set({ area }),
+}));
+
+/** Clears the pick, the menu, and the confirmation, when the battle ends and in tests. */
+export function resetPickState(): void {
+  usePickState.setState({ pick: null, aim: null, menu: null, confirmation: null, area: null });
+}
+
+// The area preview's action ---------------------------------------------------------------------------------
+
+/**
+ * The action to ask the area preview about, or `null` while the pick lacks what the preview needs: an aim, the second
+ * square of a line, or a first chosen target.
+ */
+export function areaAction(pick: Pick | null, aim: Square | null): TacticalActionBody | null {
+  if (!pick) return null;
+  if (pick.kind === 'multi') return pick.picks.length > 0 ? { ...pick.base, targets: [...pick.picks] } : null;
+  if (pick.kind !== 'aim') return null;
+  if (pick.aimKind === 'line') {
+    if (!pick.start || !aim || keyOfSquare(aim) === keyOfSquare(pick.start)) return null;
+    return { ...pick.base, aim: [pick.start[0], pick.start[1]], toward: [aim[0], aim[1]] };
+  }
+  return aim ? { ...pick.base, aim: [aim[0], aim[1]] } : null;
+}
+
+/**
+ * A stable key for an action at a revision of the battle, so the same question is asked once, and an answer from an
+ * earlier revision is never taken for the current one.
+ */
+export function actionKey(action: TacticalActionBody | null, revision: number | null): string | null {
+  return action === null ? null : `${revision ?? ''}|${JSON.stringify(action)}`;
+}
+
+/** What the area preview has said about the pick's current action. */
+export interface AreaAnswer {
+  result: TacticalAreaResult | null;
+  /** Whether the preview failed or said it couldn't tell, so the pick waits and the question is asked again. */
+  failed: boolean;
+  /** Whether the pick has an action to ask about. */
+  asked: boolean;
+}
+
+/** The answer for the action the pick and the aim give at the revision, or an empty answer while it isn't in. */
+export function areaAnswer(
+  pick: Pick | null,
+  aim: Square | null,
+  area: PickState['area'],
+  revision: number | null,
+): AreaAnswer {
+  const key = actionKey(areaAction(pick, aim), revision);
+  if (key === null) return { result: null, failed: false, asked: false };
+  if (area?.key !== key) return { result: null, failed: false, asked: true };
+  if (area.failed || area.result?.unavailable === true) return { result: null, failed: true, asked: true };
+  return { result: area.result, failed: false, asked: true };
+}
+
+/** The sentence a pick shows while the area preview hasn't loaded. */
+export const CHOICES_DIDNT_LOAD = "This turn's choices didn't load. Trying again.";
+
+/**
+ * What a pick sends with Cast, Enter, or a second tap, and whether it may go now: it has what it needs, and the area
+ * preview has answered for this action at this revision and doesn't refuse it.
+ */
+export function pickCommit(
+  pick: Pick,
+  aim: Square | null,
+  answer: AreaAnswer,
+  partyIds: ReadonlySet<string>,
+  ctx: TextContext,
+): { action: TacticalActionBody | null; ready: boolean; sentence: AreaSentence | null } {
+  const action = pick.kind === 'target' ? null : areaAction(pick, aim);
+  const sentence = answer.result ? areaSentence(answer.result, partyIds, ctx) : null;
+  const counted = pick.kind !== 'multi' || pick.want === null || pick.picks.length === pick.want;
+  return {
+    action,
+    sentence,
+    ready: action !== null && counted && sentence !== null && !sentence.refused,
+  };
+}
+
+/** Whether the member's turn still offers the option the pick came from. */
+export function stillOffered(pick: Pick, preview: TacticalTurnPreview | undefined): boolean {
+  const wanted = pick.option;
+  return (
+    preview?.magic.some(
+      (option) =>
+        option.action === wanted.action &&
+        (option.spell_id ?? null) === (wanted.spell_id ?? null) &&
+        (option.spell_mode ?? null) === (wanted.spell_mode ?? null) &&
+        Boolean(option.reversed) === Boolean(wanted.reversed) &&
+        (option.item_id ?? null) === (wanted.item_id ?? null) &&
+        usable(option),
+    ) ?? false
+  );
+}
+
+/** Adds a creature to a multi-target pick, or takes one out. Returns the new list. */
+export function togglePick(pick: Pick, id: string): readonly string[] {
+  if (!pick.candidates.includes(id)) return pick.picks;
+  const at = pick.picks.lastIndexOf(id);
+  const full = pick.want !== null && pick.picks.length >= pick.want;
+  if (pick.repeat) {
+    if (!full) return [...pick.picks, id];
+    return at >= 0 ? pick.picks.filter((_, index) => index !== at) : pick.picks;
+  }
+  if (at >= 0) return pick.picks.filter((_, index) => index !== at);
+  return full ? pick.picks : [...pick.picks, id];
+}
+
+/** Whether Space on a creature would add it to the pick or take it out, or `null` when it does nothing. */
+export function spaceEffect(pick: Pick, id: string): 'adds' | 'removes' | null {
+  const next = togglePick(pick, id);
+  if (next.length === pick.picks.length && next.every((entry, index) => entry === pick.picks[index]))
+    return null;
+  return next.length > pick.picks.length ? 'adds' : 'removes';
+}
+
+/**
+ * The sentence that says what Enter does at a creature while a single-target pick waits: "Enter casts Sleep on
+ * Goblin 1." for a spell or a scroll, or "Enter uses the wand of sleep on Goblin 1." for an item. It is `null` for a
+ * creature the pick doesn't offer.
+ */
+export function targetEnterSentence(pick: Pick, creatureId: string, ctx: TextContext): string | null {
+  if (pick.kind !== 'target' || !pick.candidates.includes(creatureId)) return null;
+  const who = entityName(creatureId, ctx);
+  return pick.option.spell_id
+    ? `Enter casts ${pick.name} on ${who}.`
+    : `Enter uses the ${pick.name} on ${who}.`;
+}
+
+// The area sentence -----------------------------------------------------------------------------------------
+
+export interface AreaSentence {
+  text: string;
+  /** Whether the area catches a member of the party, which takes the warning tone. */
+  warning: boolean;
+  /** Whether the preview refuses the action, so Cast stays off. */
+  refused: boolean;
+}
+
+/**
+ * The area preview's answer as one sentence: "Catches {names}." with the party's members first, "Catches no one.", or
+ * the refusal's own text.
+ */
+export function areaSentence(
+  result: TacticalAreaResult,
+  partyIds: ReadonlySet<string>,
+  ctx: TextContext,
+): AreaSentence {
+  // A preview that failed says nothing, and the cast waits.
+  if (result.unavailable) return { text: '', warning: false, refused: true };
+  if (result.rejections.length > 0) {
+    const texts = [...new Set(result.rejections.map((rejection) => why(rejection, ctx)))];
+    return { text: texts.join(' '), warning: false, refused: true };
+  }
+  if (result.affected.length === 0) return { text: 'Catches no one.', warning: false, refused: false };
+  const friends = result.affected.filter((id) => partyIds.has(id));
+  const foes = result.affected.filter((id) => !partyIds.has(id));
+  const names = [...friends, ...foes].map((id) => entityName(id, ctx));
+  return { text: `Catches ${joinList(names)}.`, warning: friends.length > 0, refused: false };
+}

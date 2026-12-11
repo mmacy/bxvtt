@@ -162,7 +162,7 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
         };
       },
       spellName: (spellId, reversed) => spellFormName(spellId, reversed, names),
-      conditionWord: (condition) => conditionLabel(condition).toLowerCase(),
+      conditionWord: (condition) => conditionLabel(condition),
       nameOf: (id) => entityName(id, names),
     };
   }, []);

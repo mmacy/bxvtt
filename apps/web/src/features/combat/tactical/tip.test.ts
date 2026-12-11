@@ -1,0 +1,113 @@
+import { emptyContext } from '@bxvtt/shared/text';
+import { describe, expect, it } from 'vitest';
+import type { Choice, Place } from './choices';
+import { tipLines, TIP_LINES, type TipInput } from './tip';
+
+const ctx = emptyContext();
+ctx.monsters['monster-0001'] = { label: 'goblin', labelPlural: 'goblins', tableName: 'Goblin' };
+
+const place: Place = { square: [3, 3], cell: [3, 3], exitEdge: null, tokenId: null };
+
+function input(patch: Partial<TipInput>): TipInput {
+  return {
+    place,
+    touch: false,
+    ctx,
+    selectedName: 'Brenna',
+    preview: undefined,
+    choices: [],
+    token: undefined,
+    member: undefined,
+    body: undefined,
+    terrain: ['Floor'],
+    aiming: null,
+    ...patch,
+  };
+}
+
+const attack = {
+  kind: 'attack',
+  option: { target_id: 'monster-0001', kind: 'melee', weapon_id: 'sword' },
+} as unknown as Choice;
+const move = {
+  kind: 'move',
+  option: { square: [3, 3], via: null, cost: 1, ends_move: false, hazards: ['web'] },
+} as unknown as Choice;
+
+describe('the pointer tip', () => {
+  it("never gives a player a monster's hit points, because the board gives a player none", () => {
+    const lines = tipLines(
+      input({ token: { name: 'Goblin 1', side: 'monsters', hp: null }, choices: [attack] }),
+    );
+    expect(lines).toEqual(['Goblin 1', 'Attack with the sword']);
+    expect(lines.join(' ')).not.toMatch(/hit points/);
+  });
+
+  it('gives the hit points the board gives, to a referee with the lens on', () => {
+    const lines = tipLines(
+      input({ token: { name: 'Goblin 1', side: 'monsters', hp: { current: 3, max: 5 } }, choices: [attack] }),
+    );
+    expect(lines).toContain('3 of 5 hit points');
+  });
+
+  it('says a move, a hazard on the way, and what a touch does', () => {
+    expect(tipLines(input({ choices: [move] }))).toEqual(['Move here', 'The way crosses a web.']);
+    expect(tipLines(input({ choices: [move], touch: true }))[0]).toBe('Tap again to move here');
+  });
+
+  it('offers the menu on a figure with more than one choice, by pointer or by press', () => {
+    const dagger = {
+      kind: 'attack',
+      option: { target_id: 'monster-0001', kind: 'melee', weapon_id: 'dagger' },
+    } as unknown as Choice;
+    const two = [attack, dagger];
+    const token = { name: 'Goblin 1', side: 'monsters' as const };
+    expect(tipLines(input({ token, choices: two }))).toContain('Right-click for more choices');
+    expect(tipLines(input({ token, choices: two, touch: true }))).toContain(
+      'Press and hold for more choices',
+    );
+  });
+
+  it('shows choices that read the same as one, so it offers no menu for them', () => {
+    const token = { name: 'Goblin 1', side: 'monsters' as const };
+    const lines = tipLines(input({ token, choices: [attack, { ...attack }] }));
+    expect(lines).toEqual(['Goblin 1', 'Attack with the sword']);
+  });
+
+  it('says a missile with no ammunition is thrown, and a shot from a weapon is shot', () => {
+    const missile = (patch: Record<string, unknown>) =>
+      ({
+        kind: 'attack',
+        option: { target_id: 'monster-0001', kind: 'missile', range_band: 'long', ...patch },
+      }) as unknown as Choice;
+    const token = { name: 'Goblin 1', side: 'monsters' as const };
+    expect(
+      tipLines(input({ token, choices: [missile({ weapon_id: 'dagger', ammunition_id: null })] }))[1],
+    ).toBe('Throw the dagger, long range');
+    expect(
+      tipLines(input({ token, choices: [missile({ weapon_id: 'sling', ammunition_id: 'stones' })] }))[1],
+    ).toBe('Shoot with the sling, long range');
+  });
+
+  it('says a figure is out of reach when the preview lists no attack on it', () => {
+    const lines = tipLines(
+      input({ token: { name: 'Goblin 1', side: 'monsters' }, preview: {} as never, choices: [] }),
+    );
+    expect(lines).toEqual(['Goblin 1', "Out of Brenna's reach."]);
+  });
+
+  it('shows only the area sentence while aiming, and nothing for an empty one', () => {
+    expect(tipLines(input({ aiming: 'Catches Goblin 1.', choices: [move] }))).toEqual(['Catches Goblin 1.']);
+    expect(tipLines(input({ aiming: '' }))).toEqual([]);
+  });
+
+  it('keeps to the most lines a tip shows', () => {
+    const lines = tipLines(
+      input({
+        token: { name: 'Goblin 1', side: 'monsters', hp: { current: 1, max: 2 }, unseen: true },
+        choices: [attack, { ...attack }],
+      }),
+    );
+    expect(lines.length).toBeLessThanOrEqual(TIP_LINES);
+  });
+});

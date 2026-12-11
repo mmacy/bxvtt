@@ -9,8 +9,10 @@ import { describe, expect, it } from 'vitest';
 import {
   asPhase,
   beyond,
+  attackVerb,
   doorways,
   exitEdge,
+  exitSide,
   hasWork,
   leftBehind,
   nextMember,
@@ -175,6 +177,48 @@ describe('doorways', () => {
       ['north', '5,0:north', 1],
       ['west', '0,4:west', 2],
     ]);
+  });
+
+  it('names each doorway by its end when a side has two or three', () => {
+    const two: TacticalExitOption[] = [
+      { exit: '0,3:west', square: [0, 3], cost: 7, movement_left: 1 },
+      { exit: '0,9:west', square: [0, 9], cost: 6, movement_left: 2 },
+    ];
+    expect(doorways(two).map((way) => [way.best.exit, way.end])).toEqual([
+      ['0,9:west', 'south'],
+      ['0,3:west', 'north'],
+    ]);
+    const three: TacticalExitOption[] = [
+      ...two,
+      { exit: '0,6:west', square: [0, 6], cost: 8, movement_left: 0 },
+    ];
+    expect(doorways(three).map((way) => [way.best.exit, way.end])).toEqual([
+      ['0,9:west', 'south'],
+      ['0,3:west', 'north'],
+      ['0,6:west', 'middle'],
+    ]);
+    const along: TacticalExitOption[] = [
+      { exit: '2,0:north', square: [2, 0], cost: 3, movement_left: 1 },
+      { exit: '9,0:north', square: [9, 0], cost: 4, movement_left: 1 },
+    ];
+    expect(doorways(along).map((way) => [way.best.exit, way.end])).toEqual([
+      ['2,0:north', 'west'],
+      ['9,0:north', 'east'],
+    ]);
+  });
+
+  it('names no end for a side with one doorway, and tells the east and south edges from the west and north', () => {
+    expect(doorways(exits).map((way) => way.end)).toEqual([null, null]);
+    expect(exitSide({ exit: '8,2:west', square: [7, 2] })).toBe('east');
+    expect(exitSide({ exit: '4,9:north', square: [4, 8] })).toBe('south');
+    expect(exitSide({ exit: '0,3:west', square: [0, 3] })).toBe('west');
+  });
+
+  it('says shoot for a missile with ammunition, throw for one without, and attack for a blow', () => {
+    expect(attackVerb({ kind: 'missile', ammunition_id: 'arrows' })).toBe('Shoot');
+    expect(attackVerb({ kind: 'missile', ammunition_id: null })).toBe('Throw');
+    expect(attackVerb({ kind: 'missile' })).toBe('Throw');
+    expect(attackVerb({ kind: 'melee', ammunition_id: null })).toBe('Attack');
   });
 
   it('splits an exit key and finds the square past it', () => {

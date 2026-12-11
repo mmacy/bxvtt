@@ -73,7 +73,7 @@ async function burst(board: Board, results: readonly GameEvent[], helpers: Stage
     else if (result.event_type === 'condition_gained' && !result.target_dead) {
       board.floater(result.target_id, helpers.conditionWord(result.condition), MAGIC);
     } else if (result.event_type === 'saving_throw_rolled' && !result.code.endsWith('.failed')) {
-      board.floater(result.target_id, 'saved', MUTED);
+      board.floater(result.target_id, 'Saved', MUTED);
     }
   }
   await Promise.all([...hurt].map((id) => board.flinch(id)));
@@ -112,13 +112,13 @@ export async function stageEvent(board: Board, event: GameEvent, helpers: StageH
       await board.remove(event.combatant_id);
       break;
     case 'combatant_blocked':
-      board.floater(event.combatant_id, 'blocked', WARN);
+      board.floater(event.combatant_id, 'Blocked', WARN);
       await board.pause(BEAT.blocked);
       break;
     case 'attack_rolled': {
       const hit = event.code.endsWith('.hit');
       await board.strike(event.attacker_id, event.defender_id, Boolean(event.missile));
-      if (!hit) board.floater(event.defender_id, 'miss', MUTED);
+      if (!hit) board.floater(event.defender_id, 'Miss', MUTED);
       await board.pause(hit ? BEAT.hit : BEAT.miss);
       break;
     }
@@ -131,7 +131,7 @@ export async function stageEvent(board: Board, event: GameEvent, helpers: StageH
       if (!event.target_dead) board.floater(event.target_id, helpers.conditionWord(event.condition), MAGIC);
       break;
     case 'saving_throw_rolled':
-      if (!event.code.endsWith('.failed')) board.floater(event.target_id, 'saved', MUTED);
+      if (!event.code.endsWith('.failed')) board.floater(event.target_id, 'Saved', MUTED);
       break;
     case 'death':
       await fall(board, event.target_id, helpers.nameOf);
@@ -144,7 +144,7 @@ export async function stageEvent(board: Board, event: GameEvent, helpers: StageH
       await board.pause(BEAT.cast);
       break;
     case 'spell_disrupted':
-      if (event.caster_id) board.floater(event.caster_id, 'spell lost', HARM);
+      if (event.caster_id) board.floater(event.caster_id, 'Disrupted', HARM);
       await board.pause(BEAT.disrupted);
       break;
     case 'undead_turned':

@@ -116,11 +116,29 @@ describe('stageEvents', () => {
     );
     expect(calls).toEqual([
       'strike monster-0001 character-0001',
-      'float character-0001 miss',
+      'float character-0001 Miss',
       'strike monster-0001 character-0001',
       'float character-0001 -2',
       'patch character-0001 hp',
       'flinch character-0001',
+    ]);
+  });
+
+  it('words the floating labels in sentence case, with one word for a disrupted spell', async () => {
+    const { board, calls } = recordingBoard({ 'character-0001': [1, 1], 'monster-0001': [1, 2] });
+    await stageEvents(
+      board,
+      [
+        event({ event_type: 'combatant_blocked', combatant_id: 'character-0001' }),
+        event({ event_type: 'saving_throw_rolled', code: 'save.passed', target_id: 'monster-0001' }),
+        event({ event_type: 'spell_disrupted', caster_id: 'character-0001' }),
+      ],
+      helpers,
+    );
+    expect(calls.filter((call) => call.startsWith('float'))).toEqual([
+      'float character-0001 Blocked',
+      'float monster-0001 Saved',
+      'float character-0001 Disrupted',
     ]);
   });
 

@@ -173,12 +173,56 @@ describe('members and spectators', () => {
     expect(within(party).getAllByText('Acting')).toHaveLength(1);
   });
 
-  it('says a person with no character has none, and shows no chips that select', () => {
+  it('says a person with no character has none', () => {
     const snapshot = fixtureSnapshot('tactical-round', 'player');
     for (const seat of snapshot.game?.seats ?? []) seat.user_id = 'someone-else';
     renderWithTable(<BattleTab />, { snapshot });
     expect(screen.getByText("You don't have a character in this battle.")).toBeInTheDocument();
+  });
+
+  it('has no row of chips, and each Party row selects its member with the status badge on the row', async () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    useTacticalUi.setState({ selected: 'character-0001' });
+    const { user } = renderWithTable(<BattleTab />, { snapshot });
     expect(screen.queryByRole('group', { name: 'Characters who can act' })).not.toBeInTheDocument();
+    const party = screen.getByRole('region', { name: 'Party' });
+    const brenna = within(party).getByRole('button', { name: 'Brenna, acting' });
+    expect(brenna).toHaveAttribute('aria-pressed', 'true');
+    expect(within(brenna.closest('li') as HTMLElement).getByText('Acting')).toBeInTheDocument();
+    const wren = within(party).getByRole('button', { name: /^Wren, / });
+    expect(wren).toHaveAttribute('aria-pressed', 'false');
+    await user.click(wren);
+    expect(useTacticalUi.getState().selected).toBe('character-0002');
+    expect(wren).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('opens the character sheet from a separate button at the end of the row, and a row names a member with no status by name', async () => {
+    const { user } = renderWithTable(<BattleTab />, {
+      snapshot: fixtureSnapshot('tactical-declare', 'player'),
+    });
+    const party = screen.getByRole('region', { name: 'Party' });
+    expect(within(party).getByRole('button', { name: 'Brenna' })).toBeInTheDocument();
+    expect(within(party).queryByText('On the field')).not.toBeInTheDocument();
+    await user.click(within(party).getByRole('button', { name: "Open Wren's character sheet" }));
+    expect(useTableUi.getState().sheetMemberId).toBe('character-0002');
+  });
+
+  it('reaches each row and its sheet button from the keyboard, and leaves the selected card with no status badge', async () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    useTacticalUi.setState({ selected: 'character-0001' });
+    const { user } = renderWithTable(<BattleTab />, { snapshot });
+    const card = screen.getByRole('region', { name: "Brenna's turn" });
+    expect(within(card).queryByText('Acting')).not.toBeInTheDocument();
+    const party = screen.getByRole('region', { name: 'Party' });
+    const names = within(party)
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label'));
+    expect(names.slice(0, 2)).toEqual(['Brenna, acting', "Open Brenna's character sheet"]);
+    within(party).getByRole('button', { name: 'Brenna, acting' }).focus();
+    await user.tab();
+    expect(within(party).getByRole('button', { name: "Open Brenna's character sheet" })).toHaveFocus();
+    await user.tab();
+    expect(within(party).getByRole('button', { name: /^Wren/ })).toHaveFocus();
   });
 
   it('says a member waiting off the field waits, when selected between rounds', () => {
@@ -199,7 +243,8 @@ describe('members and spectators', () => {
       snapshot.tactical.options = null;
     }
     renderWithTable(<BattleTab />, { snapshot });
-    expect(screen.getByText("This turn's choices didn't load. Trying again.")).toBeInTheDocument();
+    expect(screen.getByText("The choices for round 1 didn't load. Trying again.")).toBeInTheDocument();
+    expect(screen.queryByText(/This turn's choices/)).not.toBeInTheDocument();
   });
 });
 

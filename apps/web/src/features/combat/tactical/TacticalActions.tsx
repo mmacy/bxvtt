@@ -20,7 +20,9 @@ import {
   useTacticalView,
   useWorkOf,
 } from './hooks';
-import { roundToShow } from './model';
+import * as confirm from './confirm';
+import { declarationState, hasSomethingToDeclare, roundToShow } from './model';
+import { usePickState } from './pick';
 import { useTacticalUi } from './state';
 import { hasWork } from './tactics';
 import styles from '../combat.module.css';
@@ -102,6 +104,8 @@ export function TacticalActions() {
   const monstersActing = useTacticalUi((s) => s.monstersActing);
   const skip = useCombatUi((s) => s.skip);
   const waiting = useWaiting();
+  const people = useCombatPeople();
+  const ask = usePickState((s) => s.ask);
 
   const round = view ? roundToShow(view) : 0;
   const between = view !== null && !view.round_open;
@@ -113,17 +117,46 @@ export function TacticalActions() {
   const busy = commands.pending || declare.pending;
 
   const startReason = state && state.refusals.length > 0 ? DECLARATION_REFUSED : null;
+  // C1 names the other people who haven't decided for a member with something to declare. A starter's own members
+  // never count: their own seats, and the empty seats too for a referee.
+  const undecided = (() => {
+    const byOwner = new Map<string, string[]>();
+    for (const member of state?.options?.members ?? []) {
+      if (people.isMine(member.character_id) || !hasSomethingToDeclare(member)) continue;
+      if (declarationState(state?.declarations[member.character_id]) !== 'undecided') continue;
+      const owner = people.ownerOf(member.character_id)?.name ?? 'The referee';
+      byOwner.set(owner, [...(byOwner.get(owner) ?? []), memberName(member.character_id, ctx)]);
+    }
+    return [...byOwner].map(([owner, members]) => ({ owner, members }));
+  })();
   const unavailable = state?.unavailable === true;
   const startRound = () => {
     if (!between || !ready || unavailable || startReason !== null || busy) return;
+    if (undecided.length > 0) {
+      ask({ ...confirm.startRound(round, undecided), run: () => void declare.startRound() });
+      return;
+    }
     void declare.startRound();
   };
   const endTurn = () => {
     if (current === null || !ready || busy || preview?.rejection) return;
+    const left = workOf(current);
+    if (hasWork(left)) {
+      ask({ ...confirm.endTurn(memberName(current, ctx), left), run: () => void commands.endTurn(current) });
+      return;
+    }
     void commands.endTurn(current);
   };
   const endParty = () => {
     if (myActing.length === 0 || acting.length < 2 || !ready || busy) return;
+    const busyOnes = acting.filter((id) => hasWork(workOf(id)));
+    if (busyOnes.length > 0) {
+      ask({
+        ...confirm.endPartyTurn(busyOnes.map((id) => memberName(id, ctx))),
+        run: () => void commands.endPartyTurn(),
+      });
+      return;
+    }
     void commands.endPartyTurn();
   };
   const delayed = current !== null && view?.delayed.includes(current) === true;
