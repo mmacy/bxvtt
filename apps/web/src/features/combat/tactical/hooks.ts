@@ -8,10 +8,12 @@
 import type { EncounterGroupView, TacticalView } from '@bxvtt/shared/bxapi';
 import { isProblem } from '@bxvtt/shared/client';
 import type { TacticalDeclarationBody, TacticalState } from '@bxvtt/shared/protocol';
-import { memberName } from '@bxvtt/shared/text';
-import { useCallback, useEffect, useMemo } from 'react';
+import { describeRejections, memberName } from '@bxvtt/shared/text';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
+  describeProblem,
   getApi,
+  toParamMap,
   useControllableMembers,
   useEncounter,
   useSendCommand,
@@ -59,17 +61,19 @@ export function useTacticalSlice(): TacticalSlice {
 }
 
 /**
- * The party members on the field that the person may command: their seats, and for a referee every member. The
- * order is the combatants' order in the view.
+ * The party members in the battle that the person may command: their seats, and for a referee every member. The
+ * members on the field come first, in the combatants' order in the view, then those waiting to enter and those who
+ * left.
  */
 export function useMyCombatants(): readonly string[] {
   const view = useTacticalView();
   const controllable = useControllableMembers();
   return useMemo(() => {
     const mine = new Set(controllable);
-    return (view?.combatants ?? [])
+    const onField = (view?.combatants ?? [])
       .filter((combatant) => combatant.side === 'party' && mine.has(combatant.id))
       .map((combatant) => combatant.id);
+    return [...onField, ...[...(view?.waiting ?? []), ...(view?.left ?? [])].filter((id) => mine.has(id))];
   }, [view, controllable]);
 }
 
@@ -121,11 +125,22 @@ export function useTacticalSelection(): void {
   const setSelected = useTacticalUi((s) => s.setSelected);
   const setReselect = useTacticalUi((s) => s.setReselect);
   const announce = useTacticalUi((s) => s.announce);
+  const acted = useRef<readonly string[] | null>(null);
 
   useEffect(() => {
     if (view === null || !fresh || state === null) return;
-    const onField = new Set(view.combatants.filter((c) => c.side === 'party').map((c) => c.id));
+    const onField = new Set([
+      ...view.combatants.filter((c) => c.side === 'party').map((c) => c.id),
+      ...view.waiting,
+    ]);
     const mineActing = view.acting.filter((id) => mine.includes(id));
+    // A member who starts acting, after someone else's command or in a new round, takes the selection from one who isn't.
+    const started = mineActing.filter((id) => acted.current !== null && !acted.current.includes(id));
+    acted.current = mineActing;
+    if (!reselect && started[0] !== undefined && selected !== null && !mineActing.includes(selected)) {
+      setSelected(started[0]);
+      return;
+    }
     if (reselect) {
       setReselect(false);
       const next = nextMember({ acting: mineActing, selected, phase, workOf });
@@ -215,7 +230,7 @@ export function useTacticalCommands(): TacticalCommands {
 }
 
 /** What happened to a request about a declaration or the start of a round. */
-export type DeclareResult = { status: 'done' } | { status: 'failed'; message: string };
+export type DeclareResult = { status: 'done' } | { status: 'failed' };
 
 export interface DeclareCommands {
   /** Whether a request is on its way. */
@@ -235,25 +250,36 @@ export const DECLARATION_CHANGED = 'A declaration changed. Check the round and s
 export function useDeclareCommands(): DeclareCommands {
   const storeApi = useTableStoreApi();
   const pending = useTableStore((s) => s.pendingDeclaration);
+  const ctx = useTextContext();
   const failed = useCallback(
     async (work: () => Promise<DeclareResult>): Promise<DeclareResult> => {
-      if (storeApi.getState().pendingDeclaration) return { status: 'failed', message: 'Wait a moment.' };
+      if (storeApi.getState().pendingDeclaration) return { status: 'failed' };
       storeApi.setState({ pendingDeclaration: true });
       try {
         return await work();
       } catch (error) {
         if (isProblem(error, 'revision_conflict')) {
           toast.info(DECLARATION_CHANGED, { id: 'declaration-changed' });
-          return { status: 'failed', message: DECLARATION_CHANGED };
+          return { status: 'failed' };
         }
-        const message = error instanceof Error ? error.message : 'The request failed.';
-        toast.error(message);
-        return { status: 'failed', message };
+        // A refusal reads in the game's words, as a command's does, and any other failure as the app words it.
+        const rejections = isProblem(error) ? error.problem.rejections : undefined;
+        if (rejections && rejections.length > 0) {
+          const [first = '', ...rest] = describeRejections(
+            rejections.map((r) => ({ code: r.code, params: toParamMap(r.params) })),
+            ctx,
+          );
+          toast.warning(first, { description: rest.join(' ') || undefined, id: 'declaration-refused' });
+        } else {
+          const problem = describeProblem(error);
+          toast.error(problem.title, { description: problem.detail, id: `problem-${problem.code}` });
+        }
+        return { status: 'failed' };
       } finally {
         storeApi.setState({ pendingDeclaration: false });
       }
     },
-    [storeApi],
+    [storeApi, ctx],
   );
   return useMemo(
     () => ({
