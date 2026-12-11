@@ -376,7 +376,7 @@ describe('a refused adventure file lists each problem in its place', () => {
       valid: false,
       code: 'version_unsupported',
       detail: REFUSED_DOCUMENT.newerAdventureFile,
-      engine_detail: 'document schema_version 99 is newer than the supported 4',
+      engine_detail: 'document schema_version 99 is newer than the supported 5',
       unknown_fields: [],
       unknown_field_count: 0,
     });
