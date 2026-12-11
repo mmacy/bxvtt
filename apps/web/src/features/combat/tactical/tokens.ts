@@ -1,0 +1,173 @@
+/**
+ * The figures of a battle on the grid, from the party's view of it. A party member's figure comes from the member's
+ * class, and a monster's from its family. A monster's name comes from `creatureNames`, and its hit points go on the
+ * token only for a referee with the lens on: the token's `hp` is whatever this module passes, and a player's board
+ * never gets a monster's.
+ */
+import type {
+  EncounterGroupView,
+  MemberView,
+  MonsterInstance,
+  TacticalBattle,
+  TacticalView,
+} from '@bxvtt/shared/bxapi';
+import type { RefereeState } from '@bxvtt/shared/protocol';
+import { creatureNames } from '@bxvtt/shared/text';
+import { spriteFor, type BoardToken, type Facing } from './board';
+
+const FACINGS: readonly Facing[] = [
+  'north',
+  'northeast',
+  'east',
+  'southeast',
+  'south',
+  'southwest',
+  'west',
+  'northwest',
+];
+
+/** Reads a facing off a bxapi string, or `null` for one the board doesn't draw. */
+export function asFacing(facing: string | null | undefined): Facing | null {
+  return (FACINGS as readonly string[]).includes(facing ?? '') ? (facing as Facing) : null;
+}
+
+/** How large a monster's figure is drawn, from its hit dice. A creature of up to 3 hit dice is ordinary size. */
+export function tokenSize(hitDice: number | undefined): number {
+  if (hitDice === undefined || hitDice <= 3) return 1;
+  if (hitDice <= 6) return 1.25;
+  if (hitDice <= 10) return 1.5;
+  return 1.75;
+}
+
+/** The number a monster carries in the corner of its square: `monster-0004` is 4. */
+export function monsterBadge(id: string): string {
+  return String(Number(id.split('-')[1] ?? 0));
+}
+
+/** Names a creature that the referee sees and the party doesn't, from its template. */
+function templateName(instance: MonsterInstance): string {
+  const name = instance.template.name;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+function conditionsOf(instance: MonsterInstance): string[] {
+  return instance.conditions.map((entry) => entry.condition);
+}
+
+export interface TokenInput {
+  view: TacticalView;
+  party: readonly MemberView[];
+  /** The player view's encounter groups, which name each monster and say what it is. */
+  groups: readonly EncounterGroupView[] | undefined;
+  /** The referee's state, for a referee with the lens on, and `null` for everyone else. */
+  referee: RefereeState | null;
+  /** The hit dice of a monster by its family or template ID, from the rules catalog. */
+  hitDiceOf?: (familyId: string | undefined) => number | undefined;
+  /** The member the person selected. */
+  selected?: string | null;
+  /** The creatures the selected member can attack or choose, or that an open pick marks. */
+  targets?: ReadonlySet<string>;
+}
+
+/** What names a monster that has just come into view, for a figure that playback adds before the view does. */
+export function monsterLook(
+  groups: readonly EncounterGroupView[] | undefined,
+  groupId: string | null | undefined,
+  hitDiceOf?: TokenInput['hitDiceOf'],
+): Pick<BoardToken, 'sprite' | 'size'> {
+  const group = groups?.find((entry) => entry.id === groupId);
+  return {
+    sprite: spriteFor({
+      side: 'monsters',
+      familyId: group?.family_id ?? undefined,
+      categories: group?.categories ?? undefined,
+    }),
+    size: tokenSize(hitDiceOf?.(group?.family_id ?? undefined)),
+  };
+}
+
+/** The monsters of the referee's grid that the party can't see and that still stand. */
+export function unseenMonsters(
+  grid: TacticalBattle | null | undefined,
+  monsters: readonly MonsterInstance[] | undefined,
+  seen: ReadonlySet<string>,
+): { instance: MonsterInstance; square: [number, number]; facing: string }[] {
+  const found: { instance: MonsterInstance; square: [number, number]; facing: string }[] = [];
+  const byId = new Map((monsters ?? []).map((monster) => [monster.id, monster]));
+  for (const [id, position] of Object.entries(grid?.positions ?? {})) {
+    const instance = byId.get(id);
+    if (seen.has(id) || !instance || instance.current_hp <= 0 || conditionsOf(instance).includes('dead'))
+      continue;
+    found.push({ instance, square: position.square, facing: position.facing });
+  }
+  return found;
+}
+
+/** Every figure on the board, in the order the view lists them. */
+export function tacticalTokens(input: TokenInput): BoardToken[] {
+  const { view, party, groups, referee, hitDiceOf } = input;
+  const names = new Map(creatureNames(groups).map((creature) => [creature.id, creature.name]));
+  const monsters = new Map((referee?.monsters ?? []).map((monster) => [monster.id, monster]));
+  const targets = input.targets ?? new Set<string>();
+  const tokens: BoardToken[] = [];
+  const present = new Set<string>();
+  for (const combatant of view.combatants) {
+    present.add(combatant.id);
+    const base = {
+      id: combatant.id,
+      square: combatant.square,
+      facing: asFacing(combatant.facing),
+      side: combatant.side,
+      able: combatant.able,
+      turnOver: combatant.turn_over,
+      acting: view.acting.includes(combatant.id),
+      selected: combatant.id === input.selected,
+      target: targets.has(combatant.id),
+    } satisfies Partial<BoardToken>;
+    if (combatant.side === 'party') {
+      const member = party.find((entry) => entry.id === combatant.id);
+      tokens.push({
+        ...base,
+        name: member?.name ?? 'Party member',
+        sprite: spriteFor({ side: 'party', classId: member?.class_id }),
+        hp: member ? { current: member.current_hp, max: member.max_hp } : null,
+      });
+      continue;
+    }
+    const instance = monsters.get(combatant.id);
+    tokens.push({
+      ...base,
+      name: names.get(combatant.id) ?? 'Monster',
+      badge: monsterBadge(combatant.id),
+      ...monsterLook(groups, combatant.group_id, hitDiceOf),
+      // Only the referee's state has a monster's hit points, so a player's token never has them.
+      hp: instance ? { current: instance.current_hp, max: instance.max_hp } : null,
+    });
+  }
+  // A referee with the lens on also sees the monsters the party can't.
+  for (const { instance, square, facing } of unseenMonsters(
+    referee?.battle?.grid,
+    referee?.monsters,
+    present,
+  )) {
+    const family = instance.template.family_id ?? instance.template.id;
+    tokens.push({
+      id: instance.id,
+      square,
+      facing: asFacing(facing),
+      side: 'monsters',
+      able: true,
+      unseen: true,
+      name: templateName(instance),
+      badge: monsterBadge(instance.id),
+      sprite: spriteFor({
+        side: 'monsters',
+        familyId: family,
+        categories: instance.template.categories,
+      }),
+      size: tokenSize(hitDiceOf?.(family)),
+      hp: { current: instance.current_hp, max: instance.max_hp },
+    });
+  }
+  return tokens;
+}

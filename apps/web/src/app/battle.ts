@@ -10,13 +10,21 @@
 import { useTableStore } from './table/context';
 
 /**
- * The round being declared for an encounter view.
+ * The round being declared for an encounter view, or the open round of a battle on the grid.
  *
  * @param encounter - The player view's encounter, or `null`.
  * @returns The round number, from 1, or `null` when no battle is open.
  */
-export function battleRound(encounter: { battle_round?: number | null } | null | undefined): number | null {
+export function battleRound(
+  encounter:
+    | { battle_round?: number | null; tactical?: { round: number; round_open: boolean } | null }
+    | null
+    | undefined,
+): number | null {
   if (encounter === null || encounter === undefined) return null;
+  // A battle on the grid counts the rounds it has opened: the open round is that number, and the next one follows.
+  const grid = encounter.tactical;
+  if (grid !== null && grid !== undefined) return grid.round_open ? grid.round : grid.round + 1;
   const resolved = encounter.battle_round;
   return resolved === null || resolved === undefined ? null : resolved + 1;
 }

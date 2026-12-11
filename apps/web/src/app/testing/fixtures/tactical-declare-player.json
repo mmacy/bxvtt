@@ -1,0 +1,2155 @@
+{
+  "type": "snapshot",
+  "user": {
+    "id": "usr_MSXDMlByXi-_ERBZpIt6YQ",
+    "name": "Sam",
+    "color": "#3fa7d6",
+    "created_at": "2026-12-11T04:03:12Z"
+  },
+  "role": "player",
+  "table": {
+    "id": "tbl_VblAFO5n9vBfxwMHz2CBjw",
+    "name": "Thursday at the Drowned Bell",
+    "phase": "playing",
+    "settings": {
+      "party_control": "caller",
+      "caller_user_id": "usr_MSXDMlByXi-_ERBZpIt6YQ",
+      "auto_resolve": true,
+      "autosave": true,
+      "ruleset": {
+        "hp_reroll_at_first_level": true,
+        "max_hp_at_first_level": false,
+        "ability_score_method": "3d6",
+        "encumbrance": "basic",
+        "variable_weapon_damage": true,
+        "individual_initiative": false,
+        "thac0_arithmetic": false,
+        "weapon_reload": false,
+        "hd5_counts_as_magical": false,
+        "magic_item_death_save": true,
+        "xp_award_timing": "on_return",
+        "deprivation_penalties": false,
+        "aoe_friendly_fire": true,
+        "formation_width_limit": true,
+        "failed_trap_removal_springs": true,
+        "back_stab_engaged_foe": true,
+        "back_stab_needs_both_skills": true,
+        "combat_mode": "tactical",
+        "tactical_side_turns": "phases"
+      },
+      "ability_score_rerolls": 0,
+      "sub_par_restart": false
+    },
+    "members": [
+      {
+        "user_id": "usr_j2DAm0i-3NpjPdUpQncgLw",
+        "name": "Ruth",
+        "color": "#2bb3a3",
+        "role": "referee",
+        "joined_at": "2026-12-11T04:03:12Z"
+      },
+      {
+        "user_id": "usr_MSXDMlByXi-_ERBZpIt6YQ",
+        "name": "Sam",
+        "color": "#3fa7d6",
+        "role": "player",
+        "joined_at": "2026-12-11T04:03:12Z"
+      }
+    ],
+    "roster": [
+      {
+        "id": "ros_7TJCMNssiZzirJXZ-RUncA",
+        "character_id": "chr_V02qBRqj7piZ7N-jGNc-Pw",
+        "owner_user_id": "usr_MSXDMlByXi-_ERBZpIt6YQ",
+        "name": "Brenna",
+        "class_id": "fighter",
+        "level": 1,
+        "added_at": "2026-12-11T04:03:12Z",
+        "creation_rules": {
+          "ability_score_method": "3d6",
+          "hp_reroll_at_first_level": true,
+          "max_hp_at_first_level": false,
+          "ability_score_rerolls": 0,
+          "sub_par_restart": false
+        },
+        "rolled_at_other_table": false,
+        "member_id": "character-0001",
+        "left_game": false
+      },
+      {
+        "id": "ros_gbS6S6I2ww92Pxoz_w2yXQ",
+        "character_id": "chr_66MnVm3NmrGIH0V1e-MY6w",
+        "owner_user_id": "usr_MSXDMlByXi-_ERBZpIt6YQ",
+        "name": "Wren",
+        "class_id": "thief",
+        "level": 1,
+        "added_at": "2026-12-11T04:03:12Z",
+        "creation_rules": {
+          "ability_score_method": "3d6",
+          "hp_reroll_at_first_level": true,
+          "max_hp_at_first_level": false,
+          "ability_score_rerolls": 0,
+          "sub_par_restart": false
+        },
+        "rolled_at_other_table": false,
+        "member_id": "character-0002",
+        "left_game": false
+      },
+      {
+        "id": "ros_p4cmskq9vWOAg7YdapnsPw",
+        "character_id": "chr_FvuWGnt76Yk0PE0WMV_0ZQ",
+        "owner_user_id": "usr_j2DAm0i-3NpjPdUpQncgLw",
+        "name": "Osric",
+        "class_id": "cleric",
+        "level": 1,
+        "added_at": "2026-12-11T04:03:12Z",
+        "creation_rules": {
+          "ability_score_method": "3d6",
+          "hp_reroll_at_first_level": true,
+          "max_hp_at_first_level": false,
+          "ability_score_rerolls": 0,
+          "sub_par_restart": false
+        },
+        "rolled_at_other_table": false,
+        "member_id": "character-0003",
+        "left_game": false
+      },
+      {
+        "id": "ros_ubTY0wF7633izsiZcPQ9hg",
+        "character_id": "chr_8sMyDcj44jbkQvZ2JOczow",
+        "owner_user_id": "usr_j2DAm0i-3NpjPdUpQncgLw",
+        "name": "Tamsin",
+        "class_id": "fighter",
+        "level": 1,
+        "added_at": "2026-12-11T04:03:12Z",
+        "creation_rules": {
+          "ability_score_method": "3d6",
+          "hp_reroll_at_first_level": true,
+          "max_hp_at_first_level": false,
+          "ability_score_rerolls": 0,
+          "sub_par_restart": false
+        },
+        "rolled_at_other_table": false,
+        "member_id": "character-0004",
+        "left_game": false
+      }
+    ],
+    "game": {
+      "session_id": "ses_pxLAmqM4isGrMlpesGXh-Q",
+      "adventure_id": "sample:the-drowned-bell",
+      "adventure_name": "The Drowned Bell",
+      "mode": "tactical",
+      "ended": false,
+      "started_at": "2026-12-11T04:03:12Z",
+      "missing": false
+    },
+    "created_by": "usr_j2DAm0i-3NpjPdUpQncgLw",
+    "created_at": "2026-12-11T04:03:12Z"
+  },
+  "presence": {
+    "online": ["usr_MSXDMlByXi-_ERBZpIt6YQ"]
+  },
+  "game": {
+    "table_id": "tbl_VblAFO5n9vBfxwMHz2CBjw",
+    "session_id": "ses_pxLAmqM4isGrMlpesGXh-Q",
+    "adventure_id": "sample:the-drowned-bell",
+    "adventure_name": "The Drowned Bell",
+    "mode": "tactical",
+    "ended": false,
+    "revision": 5,
+    "view": {
+      "adventure_name": "The Drowned Bell",
+      "adventure_description": "On still nights, the people of Hollin Ferry hear a bell tolling under the Grey Mere, from the sunken priory on Corvane's Holm. Since it began, the drowned dead have been seen walking on the causeway. An introductory adventure for three to six characters of first level.",
+      "town_name": "Hollin Ferry",
+      "town_description": "A huddle of reed-thatched houses and smokehouses on the shore of the Grey Mere. A flat-bottomed ferry crosses to Corvane's Holm when the ferryman can be paid to go. The temple of the Lantern stands at the top of the street, and its own bell has hung silent since the drowned bell began to toll.",
+      "town_services": [
+        "Ostler's store: weapons, armour, and adventuring gear",
+        "Temple of the Lantern: cure light wounds, cure serious wounds, cure disease, neutralize poison, remove curse, and raise dead",
+        "Widow Marl, moneychanger: buys gems, jewellery, and coin",
+        "The Smoked Eel: beds, hot food, and a quiet corner to study spells"
+      ],
+      "town_healing_prices": {
+        "cure_light_wounds": 20,
+        "cure_serious_wounds": 100,
+        "cure_disease": 150,
+        "neutralize_poison": 150,
+        "remove_curse": 200,
+        "raise_dead": 1000
+      },
+      "town_healing_rejections": {},
+      "town_healing_caster_levels": {},
+      "town_healing_mode_rejections": {},
+      "town_healing_mode_names": {
+        "cure_light_wounds": {
+          "heal": "Heal a living subject",
+          "cure_paralysis": "Cure paralysis"
+        }
+      },
+      "town_healing_funds_gp": 300,
+      "party": [
+        {
+          "id": "character-0001",
+          "name": "Brenna",
+          "class_id": "fighter",
+          "class_name": "Fighter",
+          "level": 1,
+          "current_hp": 5,
+          "max_hp": 5,
+          "conditions": [],
+          "inventory": {
+            "items": [
+              {
+                "instance_type": "item",
+                "template": {
+                  "item_type": "gear",
+                  "id": "torch",
+                  "name": "Torches (6)",
+                  "display_name": "torch",
+                  "display_name_plural": "torches",
+                  "cost_gp": 1,
+                  "lot_size": 6,
+                  "capacity_coins": null,
+                  "combat": {
+                    "damage": "1d4",
+                    "qualities": ["melee"],
+                    "missile_ranges": null
+                  },
+                  "params": {
+                    "brightness": "flame",
+                    "burn_turns": 6,
+                    "light_radius_feet": 30
+                  },
+                  "overrides_applied": ["display_name", "display_name_plural"]
+                },
+                "quantity": 5
+              },
+              {
+                "instance_type": "item",
+                "template": {
+                  "item_type": "gear",
+                  "id": "tinder_box",
+                  "name": "Tinder box (flint & steel)",
+                  "display_name": "tinder box",
+                  "display_name_plural": "tinder boxes",
+                  "cost_gp": 3,
+                  "lot_size": 1,
+                  "capacity_coins": null,
+                  "combat": null,
+                  "params": {
+                    "light_chance_in_six": 2
+                  },
+                  "overrides_applied": []
+                },
+                "quantity": 1
+              }
+            ],
+            "purse": {
+              "pp": 0,
+              "gp": 56,
+              "ep": 0,
+              "sp": 0,
+              "cp": 0
+            },
+            "valuables": [],
+            "worn_armour": {
+              "instance_type": "item",
+              "template": {
+                "item_type": "armour",
+                "id": "leather",
+                "name": "Leather",
+                "display_name": "suit of leather armour",
+                "display_name_plural": "suits of leather armour",
+                "cost_gp": 20,
+                "weight_coins": 200,
+                "ac": 7,
+                "ac_ascending": 12,
+                "ac_bonus": null,
+                "category": "light",
+                "overrides_applied": ["display_name", "display_name_plural"]
+              },
+              "quantity": 1
+            },
+            "shield": null,
+            "wielded": [
+              {
+                "instance_type": "item",
+                "template": {
+                  "item_type": "weapon",
+                  "id": "sword",
+                  "name": "Sword",
+                  "display_name": "sword",
+                  "display_name_plural": "swords",
+                  "cost_gp": 10,
+                  "weight_coins": 60,
+                  "damage": "1d8",
+                  "qualities": ["melee"],
+                  "missile_ranges": null,
+                  "material": "standard",
+                  "overrides_applied": []
+                },
+                "quantity": 1
+              }
+            ],
+            "rings": []
+          },
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Veteran",
+          "xp": 0,
+          "xp_next_level": 2000,
+          "scores": {
+            "str": 7,
+            "int": 11,
+            "wis": 9,
+            "dex": 8,
+            "con": 17,
+            "cha": 14
+          },
+          "effective_strength": 7,
+          "melee_modifier": -1,
+          "missile_modifier": -1,
+          "initiative_modifier": -1,
+          "hit_point_modifier": 2,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 1,
+          "open_doors_chance": 1,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 8,
+          "armour_class_ascending": 11,
+          "saves": {
+            "death": 12,
+            "wands": 13,
+            "paralysis": 14,
+            "breath": 15,
+            "spells": 16
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 56,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1544
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {}
+        },
+        {
+          "id": "character-0002",
+          "name": "Wren",
+          "class_id": "thief",
+          "class_name": "Thief",
+          "level": 1,
+          "current_hp": 3,
+          "max_hp": 3,
+          "conditions": [],
+          "inventory": {
+            "items": [],
+            "purse": {
+              "pp": 0,
+              "gp": 73,
+              "ep": 0,
+              "sp": 0,
+              "cp": 0
+            },
+            "valuables": [],
+            "worn_armour": {
+              "instance_type": "item",
+              "template": {
+                "item_type": "armour",
+                "id": "leather",
+                "name": "Leather",
+                "display_name": "suit of leather armour",
+                "display_name_plural": "suits of leather armour",
+                "cost_gp": 20,
+                "weight_coins": 200,
+                "ac": 7,
+                "ac_ascending": 12,
+                "ac_bonus": null,
+                "category": "light",
+                "overrides_applied": ["display_name", "display_name_plural"]
+              },
+              "quantity": 1
+            },
+            "shield": null,
+            "wielded": [
+              {
+                "instance_type": "item",
+                "template": {
+                  "item_type": "weapon",
+                  "id": "short_sword",
+                  "name": "Short sword",
+                  "display_name": "short sword",
+                  "display_name_plural": "short swords",
+                  "cost_gp": 7,
+                  "weight_coins": 30,
+                  "damage": "1d6",
+                  "qualities": ["melee"],
+                  "missile_ranges": null,
+                  "material": "standard",
+                  "overrides_applied": []
+                },
+                "quantity": 1
+              }
+            ],
+            "rings": []
+          },
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "neutral",
+          "title": "Apprentice",
+          "xp": 0,
+          "xp_next_level": 1200,
+          "scores": {
+            "str": 12,
+            "int": 7,
+            "wis": 12,
+            "dex": 9,
+            "con": 11,
+            "cha": 16
+          },
+          "effective_strength": 12,
+          "melee_modifier": 0,
+          "missile_modifier": 0,
+          "initiative_modifier": 0,
+          "hit_point_modifier": 0,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 1,
+          "open_doors_chance": 2,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 7,
+          "armour_class_ascending": 12,
+          "saves": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 73,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1527
+          },
+          "languages": ["alignment_neutral", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {
+            "climb_sheer_surfaces": 87,
+            "find_remove_treasure_traps": 10,
+            "hear_noise": 2,
+            "hide_in_shadows": 10,
+            "move_silently": 20,
+            "open_locks": 15,
+            "pick_pockets": 20
+          }
+        },
+        {
+          "id": "character-0003",
+          "name": "Osric",
+          "class_id": "cleric",
+          "class_name": "Cleric",
+          "level": 1,
+          "current_hp": 4,
+          "max_hp": 4,
+          "conditions": [],
+          "inventory": {
+            "items": [],
+            "purse": {
+              "pp": 0,
+              "gp": 45,
+              "ep": 0,
+              "sp": 0,
+              "cp": 0
+            },
+            "valuables": [],
+            "worn_armour": {
+              "instance_type": "item",
+              "template": {
+                "item_type": "armour",
+                "id": "leather",
+                "name": "Leather",
+                "display_name": "suit of leather armour",
+                "display_name_plural": "suits of leather armour",
+                "cost_gp": 20,
+                "weight_coins": 200,
+                "ac": 7,
+                "ac_ascending": 12,
+                "ac_bonus": null,
+                "category": "light",
+                "overrides_applied": ["display_name", "display_name_plural"]
+              },
+              "quantity": 1
+            },
+            "shield": null,
+            "wielded": [
+              {
+                "instance_type": "item",
+                "template": {
+                  "item_type": "weapon",
+                  "id": "mace",
+                  "name": "Mace",
+                  "display_name": "mace",
+                  "display_name_plural": "maces",
+                  "cost_gp": 5,
+                  "weight_coins": 30,
+                  "damage": "1d6",
+                  "qualities": ["blunt", "melee"],
+                  "missile_ranges": null,
+                  "material": "standard",
+                  "overrides_applied": []
+                },
+                "quantity": 1
+              }
+            ],
+            "rings": []
+          },
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "lawful",
+          "title": "Acolyte",
+          "xp": 0,
+          "xp_next_level": 1500,
+          "scores": {
+            "str": 13,
+            "int": 11,
+            "wis": 14,
+            "dex": 14,
+            "con": 10,
+            "cha": 7
+          },
+          "effective_strength": 13,
+          "melee_modifier": 1,
+          "missile_modifier": 1,
+          "initiative_modifier": 1,
+          "hit_point_modifier": 0,
+          "magic_save_modifier": 1,
+          "npc_reaction_modifier": -1,
+          "open_doors_chance": 3,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 6,
+          "armour_class_ascending": 13,
+          "saves": {
+            "death": 11,
+            "wands": 12,
+            "paralysis": 14,
+            "breath": 16,
+            "spells": 15
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 45,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1555
+          },
+          "languages": ["alignment_lawful", "common"],
+          "spell_book": [],
+          "spell_slots": [0, 0, 0, 0, 0],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": "cast",
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": true,
+          "thief_skills": {}
+        },
+        {
+          "id": "character-0004",
+          "name": "Tamsin",
+          "class_id": "fighter",
+          "class_name": "Fighter",
+          "level": 1,
+          "current_hp": 4,
+          "max_hp": 4,
+          "conditions": [],
+          "inventory": {
+            "items": [
+              {
+                "instance_type": "item",
+                "template": {
+                  "item_type": "gear",
+                  "id": "torch",
+                  "name": "Torches (6)",
+                  "display_name": "torch",
+                  "display_name_plural": "torches",
+                  "cost_gp": 1,
+                  "lot_size": 6,
+                  "capacity_coins": null,
+                  "combat": {
+                    "damage": "1d4",
+                    "qualities": ["melee"],
+                    "missile_ranges": null
+                  },
+                  "params": {
+                    "brightness": "flame",
+                    "burn_turns": 6,
+                    "light_radius_feet": 30
+                  },
+                  "overrides_applied": ["display_name", "display_name_plural"]
+                },
+                "quantity": 6
+              }
+            ],
+            "purse": {
+              "pp": 0,
+              "gp": 126,
+              "ep": 0,
+              "sp": 0,
+              "cp": 0
+            },
+            "valuables": [],
+            "worn_armour": {
+              "instance_type": "item",
+              "template": {
+                "item_type": "armour",
+                "id": "leather",
+                "name": "Leather",
+                "display_name": "suit of leather armour",
+                "display_name_plural": "suits of leather armour",
+                "cost_gp": 20,
+                "weight_coins": 200,
+                "ac": 7,
+                "ac_ascending": 12,
+                "ac_bonus": null,
+                "category": "light",
+                "overrides_applied": ["display_name", "display_name_plural"]
+              },
+              "quantity": 1
+            },
+            "shield": null,
+            "wielded": [
+              {
+                "instance_type": "item",
+                "template": {
+                  "item_type": "weapon",
+                  "id": "spear",
+                  "name": "Spear",
+                  "display_name": "spear",
+                  "display_name_plural": "spears",
+                  "cost_gp": 3,
+                  "weight_coins": 30,
+                  "damage": "1d6",
+                  "qualities": ["brace", "melee", "missile"],
+                  "missile_ranges": {
+                    "short": {
+                      "min_feet": 5,
+                      "max_feet": 20
+                    },
+                    "medium": {
+                      "min_feet": 21,
+                      "max_feet": 40
+                    },
+                    "long": {
+                      "min_feet": 41,
+                      "max_feet": 60
+                    }
+                  },
+                  "material": "standard",
+                  "overrides_applied": []
+                },
+                "quantity": 1
+              }
+            ],
+            "rings": []
+          },
+          "memorized_spells": [],
+          "encounter_rate_feet": 30,
+          "race": "human",
+          "alignment": "neutral",
+          "title": "Veteran",
+          "xp": 0,
+          "xp_next_level": 2000,
+          "scores": {
+            "str": 8,
+            "int": 11,
+            "wis": 12,
+            "dex": 16,
+            "con": 11,
+            "cha": 12
+          },
+          "effective_strength": 8,
+          "melee_modifier": -1,
+          "missile_modifier": 2,
+          "initiative_modifier": 1,
+          "hit_point_modifier": 0,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": 0,
+          "open_doors_chance": 1,
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 5,
+          "armour_class_ascending": 14,
+          "saves": {
+            "death": 12,
+            "wands": 13,
+            "paralysis": 14,
+            "breath": 15,
+            "spells": 16
+          },
+          "movement_rate_feet": 90,
+          "encumbrance": {
+            "mode": "basic",
+            "carried_coins": 126,
+            "max_load_coins": 1600,
+            "movement_bands": [],
+            "carrying_treasure": false,
+            "treasure_room_coins": 1474
+          },
+          "languages": ["alignment_neutral", "common"],
+          "spell_book": [],
+          "spell_slots": [],
+          "preparable_spells": [],
+          "learnable_spells": [],
+          "missile_counts": {},
+          "reversed_missile_counts": {},
+          "mode_missile_counts": {},
+          "reversed_mode_missile_counts": {},
+          "reverses_at": null,
+          "can_prepare_now": false,
+          "needs_sleep_to_prepare": false,
+          "thief_skills": {}
+        }
+      ],
+      "party_columns": null,
+      "party_columns_rejections": {
+        "1": [
+          {
+            "code": "session.command.wrong_mode",
+            "params": {
+              "command": "set_party_columns",
+              "mode": "tactical"
+            }
+          }
+        ],
+        "2": [
+          {
+            "code": "session.command.wrong_mode",
+            "params": {
+              "command": "set_party_columns",
+              "mode": "tactical"
+            }
+          }
+        ],
+        "3": [
+          {
+            "code": "session.command.wrong_mode",
+            "params": {
+              "command": "set_party_columns",
+              "mode": "tactical"
+            }
+          }
+        ],
+        "4": [
+          {
+            "code": "session.command.wrong_mode",
+            "params": {
+              "command": "set_party_columns",
+              "mode": "tactical"
+            }
+          }
+        ],
+        "none": [
+          {
+            "code": "session.command.wrong_mode",
+            "params": {
+              "command": "set_party_columns",
+              "mode": "tactical"
+            }
+          }
+        ]
+      },
+      "rank_width": 2,
+      "location": {
+        "kind": "dungeon",
+        "dungeon_id": "priory",
+        "level_number": 1,
+        "position": [8, 12],
+        "facing": "north"
+      },
+      "clock_rounds": 181,
+      "hour": 8,
+      "daytime": true,
+      "mode": "tactical",
+      "explored": [
+        {
+          "dungeon_id": "priory",
+          "level_number": 1,
+          "name": "The Undercroft",
+          "description": "Low vaults of grey stone run under the ruined cloister, their joints furred with green. The floor is worn into hollows where the brothers walked, and water stands in every one.",
+          "cells": [
+            [14, 23],
+            [8, 12],
+            [7, 11],
+            [8, 9],
+            [8, 10],
+            [8, 11],
+            [8, 13],
+            [8, 14],
+            [8, 15],
+            [9, 15],
+            [10, 15],
+            [11, 15]
+          ],
+          "edges": {
+            "14,23:north": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "15,23:west": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "14,24:north": {
+              "kind": "wall",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "14,23:west": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "8,12:north": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "9,12:west": {
+              "kind": "wall",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "8,13:north": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "8,12:west": {
+              "kind": "wall",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "7,11:north": {
+              "kind": "wall",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "8,11:west": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "7,12:north": {
+              "kind": "wall",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "7,11:west": {
+              "kind": "door",
+              "door_open": false,
+              "door_wedged": false,
+              "door_held": false,
+              "door_wizard_locked": false,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "8,9:north": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "9,9:west": {
+              "kind": "wall",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "8,10:north": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "8,9:west": {
+              "kind": "wall",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "9,10:west": {
+              "kind": "wall",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "8,11:north": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "8,10:west": {
+              "kind": "wall",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "9,11:west": {
+              "kind": "wall",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "9,13:west": {
+              "kind": "wall",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "8,14:north": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "8,13:west": {
+              "kind": "wall",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "9,14:west": {
+              "kind": "wall",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "8,15:north": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "8,14:west": {
+              "kind": "wall",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "9,15:west": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "8,16:north": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "8,15:west": {
+              "kind": "wall",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "9,15:north": {
+              "kind": "wall",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "10,15:west": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "9,16:north": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "10,15:north": {
+              "kind": "wall",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "11,15:west": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "10,16:north": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "11,15:north": {
+              "kind": "wall",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "12,15:west": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            },
+            "11,16:north": {
+              "kind": "open",
+              "door_open": null,
+              "door_wedged": null,
+              "door_held": null,
+              "door_wizard_locked": null,
+              "trap_state": null,
+              "listen_rejections": {},
+              "pick_lock_rejections": {}
+            }
+          },
+          "areas": [
+            {
+              "id": "gatehouse_stair",
+              "name": "Gatehouse stair",
+              "description": "A flight of worn steps runs down from the roofless gatehouse into the undercroft of the priory. A stone statue of a hooded monk lies face down across the bottom steps, broken at the knees. Lake water drips from the vault, and the air smells of reeds and old smoke. A wide archway opens to the north.",
+              "cells": [[14, 23]],
+              "handle": "area:293671641f65ba6c3a75d25ac7b546f58466213d1c9ad18cbddc4fbe0d72b90f",
+              "trap_state": null
+            }
+          ],
+          "features": [
+            {
+              "id": "feature:649847dc0d36d423e06516d2d788c7f8b8fc8194bea20eadb159555e8fcc4a90",
+              "kind": "custom",
+              "description": "A niche in the wall of the cloister walk holds a hundred stubs of votive candles, melted into one grey lump.",
+              "cell": [8, 12],
+              "area_id": null,
+              "trap_state": null,
+              "emptied": false,
+              "guarded": false,
+              "inspect_rejections": {},
+              "remove_trap_rejections": {}
+            },
+            {
+              "id": "feature:99e5bce511a08963c339d08038266b934d8c1b29c9c7b41c218e5bf5b2cb8300",
+              "kind": "custom",
+              "description": "The statue is Saint Corvane, holding up a lantern. Someone has chipped the glass out of the lantern to see whether there was silver inside it.",
+              "cell": null,
+              "area_id": "gatehouse_stair",
+              "trap_state": null,
+              "emptied": false,
+              "guarded": false,
+              "inspect_rejections": {},
+              "remove_trap_rejections": {}
+            }
+          ],
+          "transitions": [],
+          "entrance": [14, 23],
+          "light": "dark"
+        }
+      ],
+      "dungeons": [
+        {
+          "id": "priory",
+          "name": "The priory on Corvane's Holm",
+          "description": "Corvane's Holm is a low island of reeds and fallen walls, a long pull across the Grey Mere from Hollin Ferry. The priory's cloister stands roofless, and at its west end the stump of the bell tower ends in a ragged crown of stone. Grey water fills every hollow in the ground. A path of old flagstones runs up from the shore to the gatehouse."
+        }
+      ],
+      "can_travel_to_town": false,
+      "door_targets": [],
+      "features_here": [],
+      "search_rejections": {},
+      "piles": {},
+      "emptied_caches": [],
+      "effects": [
+        {
+          "character_id": "character-0001",
+          "kind": "light",
+          "remaining_rounds": 359,
+          "light_source": "torch",
+          "in_hand": false
+        }
+      ],
+      "spell_names": {},
+      "reversed_spell_names": {},
+      "spell_levels": {},
+      "spell_ranges": {},
+      "reversed_spell_ranges": {},
+      "spell_range_texts": {},
+      "reversed_spell_range_texts": {},
+      "spell_modes": {},
+      "reversed_spell_modes": {},
+      "item_names": {
+        "torch": "torch",
+        "tinder_box": "tinder box",
+        "leather": "suit of leather armour",
+        "sword": "sword",
+        "short_sword": "short sword",
+        "mace": "mace",
+        "spear": "spear"
+      },
+      "item_names_plural": {
+        "torch": "torches",
+        "tinder_box": "tinder boxes",
+        "leather": "suits of leather armour",
+        "sword": "swords",
+        "short_sword": "short swords",
+        "mace": "maces",
+        "spear": "spears"
+      },
+      "valuable_names": {},
+      "valuable_phrases": {},
+      "fatigued": false,
+      "exhausted": false,
+      "deprivation": {},
+      "journal": [
+        {
+          "text": "The ferry grounds at the landing stage of Corvane's Holm. As you step ashore, a bell tolls once, somewhere beneath your feet.",
+          "rounds": 180,
+          "speaker": null
+        },
+        {
+          "text": "As the ferry grounds, the ferryman tells you about the priory's relic, the Hand of Saint Corvane, lost in the flood. The temple would pay well to have it back.",
+          "rounds": 180,
+          "speaker": "the ferryman"
+        }
+      ],
+      "quests": [
+        {
+          "id": "red_thumbs",
+          "name": "Break the Red Thumbs",
+          "narrative": "Reeve Tamsin Hale has posted a bounty on the ferry house door: 100 gp for the death of Gashnak One-Ear, the hobgoblin whose goblins rob the ferry and the eel traps.",
+          "speaker": "Reeve Tamsin Hale",
+          "objectives": [
+            {
+              "id": "kill_gashnak",
+              "name": "Kill Gashnak One-Ear",
+              "state": "incomplete"
+            },
+            {
+              "id": "report_to_reeve",
+              "name": "Report to Reeve Tamsin Hale",
+              "state": "incomplete"
+            }
+          ]
+        },
+        {
+          "id": "saints_hand",
+          "name": "The Hand of Saint Corvane",
+          "narrative": "As the ferry grounds, the ferryman tells you about the priory's relic, the Hand of Saint Corvane, lost in the flood. The temple would pay well to have it back.",
+          "speaker": "the ferryman",
+          "objectives": [
+            {
+              "id": "find_hand",
+              "name": "Recover the Hand",
+              "state": "incomplete"
+            },
+            {
+              "id": "return_hand",
+              "name": "Return the Hand to the temple",
+              "state": "incomplete"
+            }
+          ]
+        },
+        {
+          "id": "silence_the_bell",
+          "name": "Silence the drowned bell",
+          "narrative": "Mother Aldis asks you to cross to the priory on Corvane's Holm, find the bell that tolls under the water, and bring back its tongue so the temple can melt it down.",
+          "speaker": "Mother Aldis",
+          "objectives": [
+            {
+              "id": "find_belfry",
+              "name": "Find the drowned belfry",
+              "state": "incomplete"
+            },
+            {
+              "id": "take_tongue",
+              "name": "Take the tongue of Mercy",
+              "state": "incomplete"
+            },
+            {
+              "id": "bring_tongue",
+              "name": "Bring the tongue to Hollin Ferry",
+              "state": "incomplete"
+            }
+          ]
+        }
+      ],
+      "encounter": {
+        "groups": [
+          {
+            "id": "group-0001",
+            "label": "goblin",
+            "label_plural": "goblins",
+            "family_id": "goblin",
+            "categories": ["person"],
+            "count": 2,
+            "distance_feet": 25,
+            "visible_conditions": [],
+            "condition_counts": {},
+            "fled": false,
+            "fleeing": false,
+            "pursuing": false,
+            "member_distance_feet": {},
+            "front_rank": [],
+            "lit": true,
+            "seen_by": ["character-0001", "character-0002", "character-0003", "character-0004"],
+            "members": [
+              {
+                "id": "monster-0001",
+                "status": "alive",
+                "helpless": false
+              },
+              {
+                "id": "monster-0002",
+                "status": "alive",
+                "helpless": false
+              }
+            ]
+          }
+        ],
+        "stance": "uncertain",
+        "in_battle": true,
+        "battle_round": 0,
+        "pursuit_gap_feet": null,
+        "declarers": [],
+        "front_rank": [],
+        "immobile": [],
+        "reloading": [],
+        "can_hide": [],
+        "hiding": [],
+        "can_back_stab": [],
+        "ranks": [],
+        "advance_feet": {},
+        "formation_width": 2,
+        "party_free_round": false,
+        "evade_rejections": {},
+        "turn_undead_rejections": {},
+        "engage_rejections": [],
+        "tactical": {
+          "width": null,
+          "height": null,
+          "origin": null,
+          "seen": [
+            [16, 18],
+            [17, 18],
+            [16, 19],
+            [17, 19],
+            [16, 20],
+            [17, 20],
+            [16, 21],
+            [17, 21],
+            [14, 22],
+            [15, 22],
+            [16, 22],
+            [17, 22],
+            [14, 23],
+            [15, 23],
+            [16, 23],
+            [17, 23],
+            [16, 24],
+            [17, 24],
+            [16, 25],
+            [17, 25],
+            [16, 26],
+            [17, 26],
+            [16, 27],
+            [17, 27],
+            [16, 28],
+            [17, 28],
+            [16, 29],
+            [17, 29],
+            [16, 30],
+            [17, 30],
+            [18, 30],
+            [19, 30],
+            [20, 30],
+            [21, 30],
+            [22, 30],
+            [23, 30],
+            [16, 31],
+            [17, 31],
+            [18, 31],
+            [19, 31],
+            [20, 31],
+            [21, 31],
+            [22, 31],
+            [23, 31]
+          ],
+          "blocked": [],
+          "walls": ["14,22:west", "14,23:west", "22,32:north", "23,32:north"],
+          "exits": ["24,30:west", "24,31:west", "22,32:north", "23,32:north"],
+          "combatants": [
+            {
+              "id": "character-0001",
+              "group_id": null,
+              "square": [16, 24],
+              "facing": "north",
+              "side": "party",
+              "able": true,
+              "turn_over": false
+            },
+            {
+              "id": "character-0002",
+              "group_id": null,
+              "square": [17, 24],
+              "facing": "north",
+              "side": "party",
+              "able": true,
+              "turn_over": false
+            },
+            {
+              "id": "character-0003",
+              "group_id": null,
+              "square": [16, 25],
+              "facing": "north",
+              "side": "party",
+              "able": true,
+              "turn_over": false
+            },
+            {
+              "id": "character-0004",
+              "group_id": null,
+              "square": [17, 25],
+              "facing": "north",
+              "side": "party",
+              "able": true,
+              "turn_over": false
+            },
+            {
+              "id": "monster-0001",
+              "group_id": "group-0001",
+              "square": [16, 18],
+              "facing": "south",
+              "side": "monsters",
+              "able": true,
+              "turn_over": false
+            },
+            {
+              "id": "monster-0002",
+              "group_id": "group-0001",
+              "square": [16, 19],
+              "facing": "south",
+              "side": "monsters",
+              "able": true,
+              "turn_over": false
+            }
+          ],
+          "waiting": [],
+          "left": [],
+          "round_open": false,
+          "acting": [],
+          "movement_left": {
+            "character-0001": 12,
+            "character-0002": 12,
+            "character-0003": 12,
+            "character-0004": 12
+          },
+          "phase": null,
+          "casting": [],
+          "npc_casting": [],
+          "disrupted": [],
+          "declarations": {},
+          "delayed": [],
+          "round": 0,
+          "order": [],
+          "side_acting": null,
+          "doors": [
+            {
+              "squares": [
+                [14, 22],
+                [14, 23]
+              ],
+              "sides": ["west", "west"],
+              "open": false
+            }
+          ],
+          "effects": [],
+          "bodies": []
+        }
+      },
+      "supplies": {
+        "light_burning_rounds": 359,
+        "light_permanent": false,
+        "light_reserve_rounds": 3960,
+        "light_reserve_usable": true,
+        "torches": 11,
+        "oil_flasks": 0,
+        "lanterns": 0,
+        "rations": 0,
+        "rations_standard": 0,
+        "rations_iron": 0,
+        "food_days": 0,
+        "food_days_shared": 0,
+        "food_short_first_ids": ["character-0001", "character-0002", "character-0003", "character-0004"],
+        "waterskins": 0,
+        "water_short_ids": ["character-0001", "character-0002", "character-0003", "character-0004"]
+      },
+      "take_items_rejections": {},
+      "wake_member_rejections": {}
+    },
+    "commands": [
+      {
+        "command_type": "declare_tactical_round",
+        "kind": "play",
+        "class": "battle",
+        "member_field": null
+      },
+      {
+        "command_type": "move_combatant",
+        "kind": "play",
+        "class": "member",
+        "member_field": "character_id"
+      },
+      {
+        "command_type": "end_tactical_turn",
+        "kind": "play",
+        "class": "party",
+        "member_field": "character_id"
+      },
+      {
+        "command_type": "take_tactical_action",
+        "kind": "play",
+        "class": "member",
+        "member_field": "action.character_id"
+      }
+    ],
+    "seats": [
+      {
+        "member_id": "character-0001",
+        "name": "Brenna",
+        "user_id": "usr_MSXDMlByXi-_ERBZpIt6YQ"
+      },
+      {
+        "member_id": "character-0002",
+        "name": "Wren",
+        "user_id": "usr_MSXDMlByXi-_ERBZpIt6YQ"
+      },
+      {
+        "member_id": "character-0003",
+        "name": "Osric",
+        "user_id": "usr_j2DAm0i-3NpjPdUpQncgLw"
+      },
+      {
+        "member_id": "character-0004",
+        "name": "Tamsin",
+        "user_id": "usr_j2DAm0i-3NpjPdUpQncgLw"
+      }
+    ],
+    "caller_user_id": "usr_MSXDMlByXi-_ERBZpIt6YQ",
+    "referee": null,
+    "start_hour": 8,
+    "arrival": null
+  },
+  "declarations": null,
+  "tactical": {
+    "active": true,
+    "revision": 5,
+    "round": 0,
+    "round_open": false,
+    "options": {
+      "rejection": null,
+      "members": [
+        {
+          "character_id": "character-0001",
+          "moves": [],
+          "weapons": ["sword", "torch"],
+          "slow_weapons": [],
+          "spells": [],
+          "scrolls": [],
+          "gaze_defenses": ["avert_eyes"]
+        },
+        {
+          "character_id": "character-0002",
+          "moves": [],
+          "weapons": ["short_sword"],
+          "slow_weapons": [],
+          "spells": [],
+          "scrolls": [],
+          "gaze_defenses": ["avert_eyes"]
+        },
+        {
+          "character_id": "character-0003",
+          "moves": [],
+          "weapons": ["mace"],
+          "slow_weapons": [],
+          "spells": [],
+          "scrolls": [],
+          "gaze_defenses": ["avert_eyes"]
+        },
+        {
+          "character_id": "character-0004",
+          "moves": [],
+          "weapons": ["spear"],
+          "slow_weapons": [],
+          "spells": [],
+          "scrolls": [],
+          "gaze_defenses": ["avert_eyes"]
+        }
+      ]
+    },
+    "declarations": {},
+    "declared_by": {},
+    "refusals": [],
+    "previous": {},
+    "turns": {},
+    "unavailable": false
+  },
+  "feed": {
+    "entries": [
+      {
+        "seq": 80,
+        "created_at": "2026-12-11T04:03:12Z",
+        "user_id": "usr_MSXDMlByXi-_ERBZpIt6YQ",
+        "visibility": "everyone",
+        "to": [],
+        "kind": "system",
+        "code": "member_joined",
+        "params": {
+          "user_id": "usr_MSXDMlByXi-_ERBZpIt6YQ"
+        }
+      },
+      {
+        "seq": 81,
+        "created_at": "2026-12-11T04:03:12Z",
+        "user_id": "usr_j2DAm0i-3NpjPdUpQncgLw",
+        "visibility": "everyone",
+        "to": [],
+        "kind": "system",
+        "code": "game_started",
+        "params": {
+          "session_id": "ses_pxLAmqM4isGrMlpesGXh-Q",
+          "adventure_name": "The Drowned Bell",
+          "adventure_description": "On still nights, the people of Hollin Ferry hear a bell tolling under the Grey Mere, from the sunken priory on Corvane's Holm. Since it began, the drowned dead have been seen walking on the causeway. An introductory adventure for three to six characters of first level."
+        }
+      },
+      {
+        "seq": 82,
+        "created_at": "2026-12-11T04:03:12Z",
+        "user_id": "usr_MSXDMlByXi-_ERBZpIt6YQ",
+        "visibility": "everyone",
+        "to": [],
+        "kind": "game",
+        "command_type": "enter_dungeon",
+        "revision": 1,
+        "session_id": "ses_pxLAmqM4isGrMlpesGXh-Q",
+        "events": [
+          {
+            "code": "exploration.location.entered",
+            "visibility": "player",
+            "event_type": "location_entered",
+            "location_kind": "dungeon",
+            "location_id": "priory",
+            "display_name": "The priory on Corvane's Holm",
+            "area_name": "",
+            "level_number": 1,
+            "dungeon_id": null,
+            "narrative": null,
+            "via": "entrance",
+            "transition_ref": null
+          },
+          {
+            "code": "exploration.location.entered",
+            "visibility": "player",
+            "event_type": "location_entered",
+            "location_kind": "area",
+            "location_id": "gatehouse_stair",
+            "display_name": "",
+            "area_name": "Gatehouse stair",
+            "level_number": 1,
+            "dungeon_id": "priory",
+            "narrative": null,
+            "via": null,
+            "transition_ref": null
+          },
+          {
+            "code": "session.journal.entry_added",
+            "visibility": "player",
+            "event_type": "journal_entry_added",
+            "text": "The ferry grounds at the landing stage of Corvane's Holm. As you step ashore, a bell tolls once, somewhere beneath your feet.",
+            "rounds": 180,
+            "speaker": null
+          },
+          {
+            "code": "session.quest.activated",
+            "visibility": "player",
+            "event_type": "quest_activated",
+            "quest_id": "saints_hand",
+            "name": "The Hand of Saint Corvane",
+            "narrative": "As the ferry grounds, the ferryman tells you about the priory's relic, the Hand of Saint Corvane, lost in the flood. The temple would pay well to have it back.",
+            "speaker": "the ferryman"
+          }
+        ],
+        "messages": [
+          "The party enters The priory on Corvane's Holm (level 1).",
+          "The party enters the area \"Gatehouse stair\" (level 1).",
+          "Journal: The ferry grounds at the landing stage of Corvane's Holm. As you step ashore, a bell tolls once, somewhere beneath your feet.",
+          "A new quest: The Hand of Saint Corvane. As the ferry grounds, the ferryman tells you about the priory's relic, the Hand of Saint Corvane, lost in the flood. The temple would pay well to have it back."
+        ],
+        "clock_rounds": 180,
+        "start_hour": 8,
+        "names": {
+          "members": {},
+          "groups": {},
+          "monsters": {},
+          "items": {},
+          "items_plural": {},
+          "valuable_phrases": {},
+          "dungeons": {
+            "priory": "The priory on Corvane's Holm"
+          },
+          "levels": {
+            "priory:1": "The Undercroft"
+          }
+        },
+        "actor_id": null,
+        "xp_gained": {},
+        "arrival": {
+          "dungeon": {
+            "id": "priory",
+            "name": "The priory on Corvane's Holm",
+            "description": "Corvane's Holm is a low island of reeds and fallen walls, a long pull across the Grey Mere from Hollin Ferry. The priory's cloister stands roofless, and at its west end the stump of the bell tower ends in a ragged crown of stone. Grey water fills every hollow in the ground. A path of old flagstones runs up from the shore to the gatehouse."
+          },
+          "level": {
+            "dungeon_id": "priory",
+            "level_number": 1,
+            "name": "The Undercroft",
+            "description": "Low vaults of grey stone run under the ruined cloister, their joints furred with green. The floor is worn into hollows where the brothers walked, and water stands in every one."
+          },
+          "area_id": "gatehouse_stair"
+        }
+      },
+      {
+        "seq": 83,
+        "created_at": "2026-12-11T04:03:12Z",
+        "user_id": null,
+        "visibility": "everyone",
+        "to": [],
+        "kind": "system",
+        "code": "save_created",
+        "params": {
+          "save_id": "sav_WXpQoIWcR8TuoLxSmnLhQg",
+          "label": "Autosave: Entered the priory on Corvane's Holm",
+          "autosave": true
+        }
+      },
+      {
+        "seq": 84,
+        "created_at": "2026-12-11T04:03:12Z",
+        "user_id": "usr_j2DAm0i-3NpjPdUpQncgLw",
+        "visibility": "everyone",
+        "to": [],
+        "kind": "game",
+        "command_type": null,
+        "revision": 2,
+        "session_id": "ses_pxLAmqM4isGrMlpesGXh-Q",
+        "events": [
+          {
+            "code": "exploration.party.placed",
+            "visibility": "player",
+            "event_type": "party_moved",
+            "x": 8,
+            "y": 12,
+            "facing": "north",
+            "narrative": null
+          }
+        ],
+        "messages": ["The party is now at (8, 12), facing north."],
+        "clock_rounds": 180,
+        "start_hour": 8,
+        "names": {
+          "members": {},
+          "groups": {},
+          "monsters": {},
+          "items": {},
+          "items_plural": {},
+          "valuable_phrases": {},
+          "dungeons": {},
+          "levels": {}
+        },
+        "actor_id": null,
+        "xp_gained": {}
+      },
+      {
+        "seq": 85,
+        "created_at": "2026-12-11T04:03:12Z",
+        "user_id": "usr_MSXDMlByXi-_ERBZpIt6YQ",
+        "visibility": "everyone",
+        "to": [],
+        "kind": "game",
+        "command_type": "light_source",
+        "revision": 3,
+        "session_id": "ses_pxLAmqM4isGrMlpesGXh-Q",
+        "events": [
+          {
+            "code": "exploration.light.lit",
+            "visibility": "player",
+            "event_type": "light",
+            "character_id": "character-0001",
+            "source": "torch",
+            "tries": 1,
+            "rounds": 1,
+            "stopped_by": null
+          }
+        ],
+        "messages": ["character-0001 lights a torch."],
+        "clock_rounds": 181,
+        "start_hour": 8,
+        "names": {
+          "members": {
+            "character-0001": "Brenna"
+          },
+          "groups": {},
+          "monsters": {},
+          "items": {
+            "torch": "torch"
+          },
+          "items_plural": {
+            "torch": "torches"
+          },
+          "valuable_phrases": {},
+          "dungeons": {},
+          "levels": {}
+        },
+        "actor_id": "character-0001",
+        "xp_gained": {}
+      },
+      {
+        "seq": 86,
+        "created_at": "2026-12-11T04:03:12Z",
+        "user_id": "usr_j2DAm0i-3NpjPdUpQncgLw",
+        "visibility": "everyone",
+        "to": [],
+        "kind": "game",
+        "command_type": null,
+        "revision": 4,
+        "session_id": "ses_pxLAmqM4isGrMlpesGXh-Q",
+        "events": [
+          {
+            "code": "encounter.started",
+            "visibility": "player",
+            "event_type": "encounter_started",
+            "monster_name": "goblin",
+            "monster_name_plural": "goblins",
+            "count": 2,
+            "distance_feet": 30,
+            "party_surprised": false,
+            "monsters_surprised": false,
+            "group_labels": ["goblin"],
+            "group_labels_plural": ["goblins"],
+            "group_counts": [2]
+          },
+          {
+            "code": "encounter.stance.changed",
+            "visibility": "player",
+            "event_type": "stance_changed",
+            "stance": "uncertain"
+          }
+        ],
+        "messages": ["Encounter: 2 goblins at 30'.", "The monsters' bearing: uncertain."],
+        "clock_rounds": 181,
+        "start_hour": 8,
+        "names": {
+          "members": {},
+          "groups": {
+            "group-0001": {
+              "label": "goblin",
+              "label_plural": "goblins",
+              "count": 2,
+              "size": 2
+            }
+          },
+          "monsters": {},
+          "items": {},
+          "items_plural": {},
+          "valuable_phrases": {},
+          "dungeons": {},
+          "levels": {}
+        },
+        "actor_id": null,
+        "xp_gained": {}
+      },
+      {
+        "seq": 87,
+        "created_at": "2026-12-11T04:03:12Z",
+        "user_id": null,
+        "visibility": "everyone",
+        "to": [],
+        "kind": "system",
+        "code": "save_created",
+        "params": {
+          "save_id": "sav_0b9ZqmGUo6ej7o6bCEhJ8w",
+          "label": "Autosave: Met 2 goblins in the priory on Corvane's Holm, level 1",
+          "autosave": true
+        }
+      },
+      {
+        "seq": 88,
+        "created_at": "2026-12-11T04:03:12Z",
+        "user_id": "usr_MSXDMlByXi-_ERBZpIt6YQ",
+        "visibility": "everyone",
+        "to": [],
+        "kind": "game",
+        "command_type": "engage_battle",
+        "revision": 5,
+        "session_id": "ses_pxLAmqM4isGrMlpesGXh-Q",
+        "events": [
+          {
+            "code": "battle.started",
+            "visibility": "player",
+            "event_type": "battle_started",
+            "advance_feet": {
+              "character-0001": 0,
+              "character-0002": 0,
+              "character-0003": 0,
+              "character-0004": 0
+            },
+            "group_distance_feet": {
+              "group-0001": 30
+            },
+            "group_member_ids": {
+              "group-0001": ["monster-0001", "monster-0002"]
+            }
+          },
+          {
+            "code": "tactical.field.derived",
+            "visibility": "player",
+            "event_type": "battlefield_set",
+            "width": null,
+            "height": null
+          },
+          {
+            "code": "tactical.combatant.placed",
+            "visibility": "player",
+            "event_type": "combatant_placed",
+            "combatant_id": "character-0001",
+            "group_id": null,
+            "label": "",
+            "square": [16, 24],
+            "facing": "north"
+          },
+          {
+            "code": "tactical.combatant.placed",
+            "visibility": "player",
+            "event_type": "combatant_placed",
+            "combatant_id": "character-0002",
+            "group_id": null,
+            "label": "",
+            "square": [17, 24],
+            "facing": "north"
+          },
+          {
+            "code": "tactical.combatant.placed",
+            "visibility": "player",
+            "event_type": "combatant_placed",
+            "combatant_id": "character-0003",
+            "group_id": null,
+            "label": "",
+            "square": [16, 25],
+            "facing": "north"
+          },
+          {
+            "code": "tactical.combatant.placed",
+            "visibility": "player",
+            "event_type": "combatant_placed",
+            "combatant_id": "character-0004",
+            "group_id": null,
+            "label": "",
+            "square": [17, 25],
+            "facing": "north"
+          },
+          {
+            "code": "tactical.combatant.placed",
+            "visibility": "player",
+            "event_type": "combatant_placed",
+            "combatant_id": "monster-0001",
+            "group_id": "group-0001",
+            "label": "goblin",
+            "square": [16, 18],
+            "facing": "south"
+          },
+          {
+            "code": "tactical.combatant.placed",
+            "visibility": "player",
+            "event_type": "combatant_placed",
+            "combatant_id": "monster-0002",
+            "group_id": "group-0001",
+            "label": "goblin",
+            "square": [16, 19],
+            "facing": "south"
+          }
+        ],
+        "messages": [
+          "Battle is joined!",
+          "The fight spreads across the ground around the party.",
+          "character-0001 stands at (16, 24), facing north.",
+          "character-0002 stands at (17, 24), facing north.",
+          "character-0003 stands at (16, 25), facing north.",
+          "character-0004 stands at (17, 25), facing north.",
+          "The goblin monster-0001 stands at (16, 18), facing south.",
+          "The goblin monster-0002 stands at (16, 19), facing south."
+        ],
+        "clock_rounds": 181,
+        "start_hour": 8,
+        "names": {
+          "members": {
+            "character-0001": "Brenna",
+            "character-0002": "Wren",
+            "character-0003": "Osric",
+            "character-0004": "Tamsin"
+          },
+          "groups": {
+            "group-0001": {
+              "label": "goblin",
+              "label_plural": "goblins",
+              "count": 2,
+              "size": 2,
+              "count_before": 2
+            }
+          },
+          "monsters": {
+            "monster-0001": {
+              "label": "goblin",
+              "label_plural": "goblins",
+              "name": "Goblin 1",
+              "group_id": "group-0001"
+            },
+            "monster-0002": {
+              "label": "goblin",
+              "label_plural": "goblins",
+              "name": "Goblin 2",
+              "group_id": "group-0001"
+            }
+          },
+          "items": {},
+          "items_plural": {},
+          "valuable_phrases": {},
+          "dungeons": {},
+          "levels": {}
+        },
+        "actor_id": null,
+        "xp_gained": {}
+      }
+    ],
+    "has_more": false
+  },
+  "annotations": {
+    "dungeon_id": "priory",
+    "level_number": 1,
+    "items": []
+  },
+  "notes": {
+    "party": {
+      "kind": "party",
+      "text": "",
+      "version": 0,
+      "updated_by": null,
+      "updated_at": null
+    },
+    "referee": null
+  },
+  "server_time": "2026-12-11T04:03:12Z"
+}

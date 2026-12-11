@@ -269,7 +269,7 @@ export function MapStage() {
   const exploring = mode === 'exploring';
   const canMove = exploring && can('move_party');
   const canTurn = exploring && can('turn_party');
-  const combat = mode === 'encounter' || mode === 'battle';
+  const combat = mode === 'encounter' || mode === 'battle' || mode === 'tactical';
   // The after-fight summary takes the bottom of the stage, so the minimap and the light chip step aside.
   const aftermath = useCombatStage((s) => s.aftermath !== null);
   const bottomFree = !combat && !aftermath;

@@ -90,6 +90,9 @@ function slotWait(store: TableStore, now: number): number {
   return Math.max(1, (recent[0] ?? now) + 1000 - now);
 }
 
+/** The toast for a command built from a battle state that has moved on. */
+export const TACTICAL_CONFLICT = 'The battle moved on before your action arrived. Choose again.';
+
 /** What happened to a command. */
 export type SendResult =
   /** bxapi accepted it. The store already holds the new game state. */
@@ -177,6 +180,7 @@ function situationOf(store: TableStore, commandType: string): Situation {
 const MODE_CHANGES: Record<string, string> = {
   encounter: 'monsters appeared',
   battle: 'a battle began',
+  tactical: 'a battle began',
   exploring: 'the fight ended',
   town: 'the party returned to town',
   game_over: 'the game ended',
@@ -271,7 +275,9 @@ function transmit(
       return { status: 'accepted', result };
     } catch (error) {
       if (isProblem(error, 'revision_conflict')) {
-        announceNotice('table_changed');
+        // A battle on the grid answers in its own words, because the player chose from a state that has moved on.
+        if (game.mode === 'tactical') toast.info(TACTICAL_CONFLICT, { id: 'command-conflict' });
+        else announceNotice('table_changed');
         await refreshGame(store);
         return { status: 'conflict' };
       }

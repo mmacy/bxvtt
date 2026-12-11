@@ -115,6 +115,28 @@ describe('useSendCommand', () => {
     expect(screen.getByLabelText('status')).toHaveTextContent('conflict');
   });
 
+  it('says the battle moved on when a command built from an older state of a battle on the grid conflicts', async () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    const { api, store, user } = renderWithTable(<SearchButton />, { snapshot });
+    const game = store.getState().game as GameState;
+    api.sendCommand.mockRejectedValue(
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: 'Conflict',
+        status: 409,
+        code: 'revision_conflict',
+        detail: 'The game moved on.',
+        revision: game.revision + 1,
+      }),
+    );
+    api.getGame.mockResolvedValue({ ...game, revision: game.revision + 1 });
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    expect(
+      (await screen.findAllByText('The battle moved on before your action arrived. Choose again.')).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText('The table changed')).toBeNull();
+  });
+
   it('sends once on a double click', async () => {
     const { api, store, user } = renderWithTable(<SearchButton />);
     const reply = deferred<CommandResult>();

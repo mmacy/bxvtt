@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   getApi,
   useAction,
@@ -20,7 +20,7 @@ import {
   type DockTabId,
 } from '@/app';
 import { Dock, ErrorBoundary, TableLayout, toast, type DockTab } from '@/ui';
-import { usePhoneBattleView } from '@/features/combat';
+import { BattleTab, usePhoneBattleView } from '@/features/combat';
 import { FeedPanel } from '@/features/feed';
 import { JournalPanel } from '@/features/journal';
 import { SavesDialog } from '@/features/referee';
@@ -238,6 +238,16 @@ export function PlayShell() {
   const ended = mode === 'game_over' || mode === 'victory';
   const phoneBattle = usePhoneBattleView(mode);
   const inDungeon = location?.kind === 'dungeon';
+  const tactical = mode === 'tactical';
+  // When a battle on the grid starts, the dock opens on the Battle tab. After that it stays as the person leaves it.
+  const wasTactical = useRef(tactical);
+  useEffect(() => {
+    if (tactical && !wasTactical.current) {
+      setPreference('dockTab', 'party');
+      setPreference('dockCollapsed', false);
+    }
+    wasTactical.current = tactical;
+  }, [tactical, setPreference]);
   const selectTab = (next: string) => {
     if (next === 'party' || next === 'feed' || next === 'journal' || next === 'referee') {
       setPreference('dockTab', next);
@@ -246,7 +256,9 @@ export function PlayShell() {
   };
 
   const tabs: DockTab[] = [
-    { value: 'party', label: 'Party', icon: 'users', content: panel('The party panel', <PartyPanel />) },
+    tactical
+      ? { value: 'party', label: 'Battle', icon: 'battle', content: panel('The battle', <BattleTab />) }
+      : { value: 'party', label: 'Party', icon: 'users', content: panel('The party panel', <PartyPanel />) },
     {
       value: 'feed',
       label: 'Feed',
@@ -279,7 +291,7 @@ export function PlayShell() {
       <TableLayout
         topBar={<ShellTopBar />}
         // The phone battle view covers the stage, and the map tools have nothing to act on.
-        toolRail={phoneBattle ? undefined : <MapToolRail mapTools={inDungeon && !ended} />}
+        toolRail={phoneBattle ? undefined : <MapToolRail mapTools={inDungeon && !ended && !tactical} />}
         stage={panel('The stage', <Stage />)}
         dock={<Dock aria-label="Table panels" tabs={tabs} value={tab} onValueChange={selectTab} />}
         dockLabel="Table panels"

@@ -37,6 +37,8 @@ export function usePhoneBattleView(mode: string | null): boolean {
   const mapShown = useCombatUi((s) => s.mapShown);
   const aftermath = useCombatStage((s) => s.aftermath);
   if (!phone) return false;
+  // The board is the map during a battle on the grid, so it has no Map button and no tool rail.
+  if (mode === 'tactical') return true;
   if (mode === 'battle') return !mapShown;
   return aftermath !== null && (mode === 'exploring' || mode === 'town');
 }

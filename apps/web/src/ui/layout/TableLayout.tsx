@@ -260,7 +260,7 @@ export function TableLayout({
   );
 }
 
-export type GameMode = 'town' | 'exploring' | 'encounter' | 'battle' | 'game_over' | 'victory';
+export type GameMode = 'town' | 'exploring' | 'encounter' | 'battle' | 'tactical' | 'game_over' | 'victory';
 
 const modeInfo: Record<
   GameMode,
@@ -270,6 +270,8 @@ const modeInfo: Record<
   exploring: { label: 'Exploring', icon: 'compass', tone: 'info' },
   encounter: { label: 'Encounter', icon: 'eye', tone: 'warning' },
   battle: { label: 'Battle', icon: 'battle', tone: 'danger' },
+  // A table plays one combat mode, so a battle on the grid reads like any other battle.
+  tactical: { label: 'Battle', icon: 'battle', tone: 'danger' },
   game_over: { label: 'Game over', icon: 'skull', tone: 'neutral' },
   victory: { label: 'Victory', icon: 'referee', tone: 'gold' },
 };

@@ -42,7 +42,15 @@ export interface SavesDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-const MODES: readonly GameMode[] = ['town', 'exploring', 'encounter', 'battle', 'game_over', 'victory'];
+const MODES: readonly GameMode[] = [
+  'town',
+  'exploring',
+  'encounter',
+  'battle',
+  'tactical',
+  'game_over',
+  'victory',
+];
 
 function asMode(mode: string): GameMode | null {
   return (MODES as readonly string[]).includes(mode) ? (mode as GameMode) : null;

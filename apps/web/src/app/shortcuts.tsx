@@ -31,6 +31,11 @@ export interface ShortcutDefinition {
   enabled?: boolean;
   /** Fires even while focus is in a text field. */
   allowInInputs?: boolean;
+  /**
+   * Leaves the shortcut out of the help dialog, for one of several keys that share one entry, such as the nine
+   * number keys that select a character. Defaults to listed.
+   */
+  unlisted?: boolean;
   run: (event: KeyboardEvent) => void;
 }
 
@@ -169,7 +174,7 @@ export function useShortcut(definition: ShortcutDefinition): void {
   useEffect(() => {
     runRef.current = definition.run;
   });
-  const { id, keys, label, group, enabled, allowInInputs } = definition;
+  const { id, keys, label, group, enabled, allowInInputs, unlisted } = definition;
   useEffect(() => {
     const entry: ShortcutDefinition = {
       id,
@@ -178,6 +183,7 @@ export function useShortcut(definition: ShortcutDefinition): void {
       group,
       enabled,
       allowInInputs,
+      unlisted,
       run: (event) => runRef.current(event),
     };
     useRegistry.setState((state) => ({ shortcuts: { ...state.shortcuts, [id]: entry } }));
@@ -188,7 +194,7 @@ export function useShortcut(definition: ShortcutDefinition): void {
         return { shortcuts: rest };
       });
     };
-  }, [id, keys, label, group, enabled, allowInInputs]);
+  }, [id, keys, label, group, enabled, allowInInputs, unlisted]);
 }
 
 /**
@@ -293,7 +299,7 @@ function ShortcutHelpDialog() {
   const groups = useMemo(() => {
     const byGroup = new Map<string, ShortcutDefinition[]>();
     for (const shortcut of shortcuts) {
-      if (shortcut.enabled === false) continue;
+      if (shortcut.enabled === false || shortcut.unlisted === true) continue;
       const group = shortcut.group ?? 'General';
       byGroup.set(group, [...(byGroup.get(group) ?? []), shortcut]);
     }

@@ -1,0 +1,179 @@
+/**
+ * The keys of a battle on the grid and the announcements for a screen reader that no single control owns. The keys
+ * are registered in the group "Battle" while the stage is mounted, which is while the mode is `tactical`. The
+ * command keys (Mod+Enter, E, Shift+E, D, Escape) live with their buttons in the action bar.
+ */
+import { memberName, joinList } from '@bxvtt/shared/text';
+import { useEffect, useRef } from 'react';
+import { useShortcut, useTextContext } from '@/app';
+import { centreOnSelected, toggleFollow } from './camera';
+import {
+  useDeclareCommands,
+  useMyCombatants,
+  usePhase,
+  useTacticalSlice,
+  useTacticalView,
+  useWorkOf,
+} from './hooks';
+import { attackTargetIds, declarationState, partyOnField } from './model';
+import { nextMember } from './tactics';
+import { useTacticalUi } from './state';
+
+const GROUP = 'Battle';
+
+/** The nine number keys, each selecting a character by marching order. */
+function SelectKey({ slot, memberId }: { slot: number; memberId: string }) {
+  const setSelected = useTacticalUi((s) => s.setSelected);
+  useShortcut({
+    id: `tactical.select.${slot}`,
+    keys: String(slot),
+    label: 'Select a character by marching order',
+    group: GROUP,
+    // The help dialog lists the nine keys once.
+    unlisted: slot > 1,
+    run: () => setSelected(memberId),
+  });
+  return null;
+}
+
+/** Says whose turn it is and when the monsters act, once each. */
+function useTurnAnnouncements(): void {
+  const view = useTacticalView();
+  const mine = useMyCombatants();
+  const ctx = useTextContext();
+  const announce = useTacticalUi((s) => s.announce);
+  const monstersActing = useTacticalUi((s) => s.monstersActing);
+  const last = useRef('');
+  const acting = view?.acting ?? [];
+  const yours = acting.filter((id) => mine.includes(id));
+  const text = yours.length === 0 ? '' : `Your turn: ${joinList(yours.map((id) => memberName(id, ctx)))}.`;
+  const key = `${view?.round ?? 0}:${view?.round_open ?? false}:${yours.join(',')}:${view?.phase ?? ''}`;
+  const phase = view?.phase ?? null;
+  const lastPhase = useRef<string | null>(null);
+  useEffect(() => {
+    if (key === last.current) return;
+    last.current = key;
+    if (text !== '') announce(text);
+  }, [key, text, announce]);
+  useEffect(() => {
+    if (monstersActing) announce('The monsters are acting.');
+  }, [monstersActing, announce]);
+  useEffect(() => {
+    if (
+      phase !== null &&
+      lastPhase.current !== null &&
+      phase !== lastPhase.current &&
+      view?.side_acting === 'party'
+    ) {
+      announce(`The party's turn reaches ${phase === 'missiles' ? 'missile fire' : phase}.`);
+    }
+    lastPhase.current = phase;
+  }, [phase, view?.side_acting, announce]);
+}
+
+/** Registers the board's keys. Renders nothing. */
+export function TacticalShortcuts() {
+  const view = useTacticalView();
+  const { state } = useTacticalSlice();
+  const mine = useMyCombatants();
+  const workOf = useWorkOf();
+  const phase = usePhase();
+  const ctx = useTextContext();
+  const selected = useTacticalUi((s) => s.selected);
+  const setSelected = useTacticalUi((s) => s.setSelected);
+  const announce = useTacticalUi((s) => s.announce);
+  const board = useTacticalUi((s) => s.board);
+  const declare = useDeclareCommands();
+  useTurnAnnouncements();
+
+  const onField = view ? partyOnField(view) : [];
+
+  useShortcut({
+    id: 'tactical.next',
+    keys: 'a',
+    label: 'Select your next character with something to do',
+    group: GROUP,
+    run: () => {
+      if (!view) return;
+      const acting = view.acting.filter((id) => mine.includes(id));
+      const next = nextMember({ acting, selected, phase, workOf });
+      if (next !== null && next !== selected) {
+        setSelected(next);
+        announce(`${memberName(next, ctx)} selected.`);
+      }
+    },
+  });
+  useShortcut({
+    id: 'tactical.board',
+    keys: 'm',
+    label: 'Go to the board',
+    group: GROUP,
+    run: () => board?.canvas.focus(),
+  });
+  useShortcut({
+    id: 'tactical.nothing',
+    keys: 'n',
+    label: 'Nothing this round for the selected character',
+    group: GROUP,
+    enabled: view !== null && !view.round_open,
+    run: () => {
+      if (!state || selected === null || !mine.includes(selected)) return;
+      if (declarationState(state.declarations[selected]) !== 'undecided') return;
+      void declare.store(selected, {});
+    },
+  });
+  const step = (direction: 1 | -1) => {
+    if (!view || !state || selected === null || !board) return;
+    const preview = state.turns[selected];
+    const squares = attackTargetIds(preview).flatMap((id) => {
+      const found = view.combatants.find((combatant) => combatant.id === id);
+      return found ? [found.square] : [];
+    });
+    if (squares.length === 0) return;
+    const cursor = board.cursor;
+    const at = cursor
+      ? squares.findIndex((square) => square[0] === cursor[0] && square[1] === cursor[1])
+      : -1;
+    const next = squares[(at + direction + squares.length) % squares.length];
+    if (next) {
+      board.canvas.focus();
+      board.setCursor(next);
+    }
+  };
+  useShortcut({
+    id: 'tactical.target.next',
+    keys: 't',
+    label: 'Next creature to attack or choose',
+    group: GROUP,
+    run: () => step(1),
+  });
+  useShortcut({
+    id: 'tactical.target.previous',
+    keys: 'shift+t',
+    label: 'Previous creature to attack or choose',
+    group: GROUP,
+    run: () => step(-1),
+  });
+  useShortcut({
+    id: 'tactical.centre',
+    keys: 'c',
+    label: 'Centre on the selected character',
+    group: GROUP,
+    run: centreOnSelected,
+  });
+  useShortcut({
+    id: 'tactical.follow',
+    keys: 'f',
+    label: 'Follow the fight',
+    group: GROUP,
+    run: toggleFollow,
+  });
+
+  return (
+    <>
+      {onField.slice(0, 9).map((id, index) => (
+        <SelectKey key={id} slot={index + 1} memberId={id} />
+      ))}
+    </>
+  );
+}

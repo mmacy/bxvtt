@@ -1,0 +1,218 @@
+/**
+ * The turn panel of the Battle tab: the selected member's card, the move hint, and the attacks the preview offers.
+ * An option exists here only when the preview lists it, so nothing is judged in the browser. A member that the
+ * person doesn't command shows the card alone.
+ *
+ * Hook points for the rest of a turn (2.2, 3.5): the preview's `magic`, `doors`, `exits`, `body_attacks`, and
+ * `can_hide` options belong below the attacks, in a section each, and a pick on the board (3.6) takes over this
+ * panel's body with its own heading.
+ */
+import type { MemberView, TacticalAttackOption, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
+import { capitalizeFirst, conditionLabel, describeRejection, entityName } from '@bxvtt/shared/text';
+import { Avatar, Badge, Banner, Button, ConditionChip, DropdownMenu, HpBar, type MenuEntry } from '@/ui';
+import { memberClassName, toParamMap, useTextContext } from '@/app';
+import { conditionTone } from '@/features/sheet/SheetSections';
+import { useCombatPeople } from '../people';
+import {
+  useMyCombatants,
+  useTacticalCommands,
+  useTacticalSlice,
+  useTacticalView,
+  type AttackChoice,
+  type TacticalCommands,
+} from './hooks';
+import { anyMoveEnds, declaredBadges, groupAttacks, memberStatus, STATUS_LABELS, weaponLabel } from './model';
+import { useTacticalUi } from './state';
+import styles from './tactical.module.css';
+
+/** The sentence under the card that says how to move, or why the member can't. */
+function useMoveHint(preview: TacticalTurnPreview): string | null {
+  const ctx = useTextContext();
+  if (preview.moves.length > 0) {
+    return anyMoveEnds(preview)
+      ? 'Select a highlighted square to move. A move ends next to an enemy.'
+      : 'Select a highlighted square to move.';
+  }
+  const why = preview.move_rejection;
+  return why ? describeRejection({ code: why.code, params: toParamMap(why.params) }, ctx) : null;
+}
+
+function choiceOf(option: TacticalAttackOption): AttackChoice {
+  return {
+    target_id: option.target_id,
+    weapon_id: option.weapon_id,
+    ammunition_id: option.ammunition_id,
+    back_stab: option.back_stab != null,
+  };
+}
+
+/** The buttons for one target: a button for one melee weapon, and a menu when there is a choice. */
+function AttackButtons({
+  memberId,
+  targetId,
+  options,
+  commands,
+}: {
+  memberId: string;
+  targetId: string;
+  options: readonly TacticalAttackOption[];
+  commands: TacticalCommands;
+}) {
+  const ctx = useTextContext();
+  const target = capitalizeFirst(entityName(targetId, ctx));
+  const plain = options.filter((option) => option.back_stab == null);
+  const stabs = options.filter((option) => option.back_stab != null);
+  const buttons: { label: string; options: readonly TacticalAttackOption[] }[] = [
+    { label: `Attack ${target}`, options: plain },
+    { label: `Back-stab ${target}`, options: stabs },
+  ];
+  return (
+    <>
+      {buttons.map(({ label, options: list }) => {
+        const only = list.length === 1 ? list[0] : undefined;
+        if (list.length === 0) return null;
+        if (only && only.kind === 'melee') {
+          return (
+            <Button
+              key={label}
+              size="sm"
+              variant="secondary"
+              icon="weapon-sword"
+              disabled={commands.pending}
+              onClick={() => void commands.attack(memberId, choiceOf(only))}
+            >
+              {label}
+            </Button>
+          );
+        }
+        const items: MenuEntry[] = list.map((option) => ({
+          label: weaponLabel(option, ctx),
+          onSelect: () => void commands.attack(memberId, choiceOf(option)),
+        }));
+        return (
+          <DropdownMenu
+            key={label}
+            items={items}
+            trigger={
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="weapon-bow"
+                iconEnd="chevron-down"
+                disabled={commands.pending}
+              >
+                {label}
+              </Button>
+            }
+          />
+        );
+      })}
+    </>
+  );
+}
+
+/** What the member can do now, from the preview. */
+function Choices({ member, preview }: { member: MemberView; preview: TacticalTurnPreview }) {
+  const commands = useTacticalCommands();
+  const hint = useMoveHint(preview);
+  const groups = groupAttacks(preview);
+  return (
+    <>
+      {hint && <p className={styles.hint}>{hint}</p>}
+      {groups.length > 0 && (
+        <div className={styles.actions}>
+          {groups.map((group) => (
+            <AttackButtons
+              key={group.targetId}
+              memberId={member.id}
+              targetId={group.targetId}
+              options={group.options}
+              commands={commands}
+            />
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The selected member's card and what they can do. */
+export function TurnPanel({ member }: { member: MemberView }) {
+  const view = useTacticalView();
+  const { state, fresh } = useTacticalSlice();
+  const mine = useMyCombatants();
+  const people = useCombatPeople();
+  const ctx = useTextContext();
+  const refusal = useTacticalUi((s) => s.refusal);
+  const setRefusal = useTacticalUi((s) => s.setRefusal);
+  if (view === null || state === null) return null;
+
+  const status = memberStatus(view, member.id);
+  const owner = people.ownerOf(member.id);
+  const yours = mine.includes(member.id);
+  const preview = state.turns[member.id];
+  const badges = declaredBadges(state.previous[member.id], ctx);
+  const disrupted = view.disrupted.includes(member.id);
+  const dead = member.conditions.includes('dead');
+  const conditions = member.conditions.filter((condition) => condition !== 'dead');
+  const acting = view.acting.includes(member.id);
+
+  let body: React.ReactNode = null;
+  if (status === 'entering') {
+    body = (
+      <p className={styles.hint}>{describeRejection({ code: 'tactical.actor.waiting', params: {} }, ctx)}</p>
+    );
+  } else if (status === 'left') {
+    body = null;
+  } else if (yours && acting) {
+    if (state.unavailable || !preview) {
+      body = <p className={styles.hint}>This turn&apos;s choices didn&apos;t load. Trying again.</p>;
+    } else if (fresh) {
+      body = <Choices member={member} preview={preview} />;
+    }
+  }
+
+  return (
+    <section className={styles.section} aria-label={`${member.name}'s turn`}>
+      {refusal && (
+        <Banner key={refusal.id} tone="danger" onDismiss={() => setRefusal(null)} dismissLabel="Dismiss">
+          {refusal.text}
+        </Banner>
+      )}
+      <div className={styles.card}>
+        <div className={styles.cardHead}>
+          <h3 className={styles.name}>{member.name}</h3>
+          {owner && !yours && <Avatar name={owner.name} color={owner.color} size="xs" />}
+        </div>
+        <span className={styles.meta}>
+          Level {member.level} {memberClassName(member)}
+        </span>
+        <HpBar
+          current={member.current_hp}
+          max={member.max_hp}
+          size="sm"
+          label={`${member.name}'s hit points`}
+        />
+        <div className={styles.chips}>
+          {dead && <ConditionChip label="Dead" tone="harm" icon="skull" />}
+          {conditions.map((condition) => (
+            <ConditionChip
+              key={condition}
+              label={conditionLabel(condition)}
+              tone={conditionTone(condition)}
+            />
+          ))}
+          {disrupted ? (
+            <Badge tone="danger">{STATUS_LABELS.disrupted}</Badge>
+          ) : (
+            badges.map((badge) => <Badge key={badge}>{badge}</Badge>)
+          )}
+          {status !== null && status !== 'disrupted' && conditions.length === 0 && !dead && (
+            <Badge tone={status === 'acting' ? 'accent' : 'neutral'}>{STATUS_LABELS[status]}</Badge>
+          )}
+        </div>
+      </div>
+      {body}
+    </section>
+  );
+}
