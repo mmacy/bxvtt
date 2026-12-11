@@ -50,6 +50,19 @@ export function templateName(instance: MonsterInstance): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+/**
+ * Names a monster as the referee's roster does: its group's label and its place in the group, such as "Goblin 3".
+ * A monster the referee state doesn't place in a group takes its template's name, and one it doesn't know is `null`.
+ */
+export function refereeMonsterName(referee: RefereeState | null | undefined, id: string): string | null {
+  for (const group of referee?.encounter?.groups ?? []) {
+    const index = group.monster_ids.indexOf(id);
+    if (index >= 0) return `${group.label.charAt(0).toUpperCase()}${group.label.slice(1)} ${index + 1}`;
+  }
+  const instance = referee?.monsters.find((monster) => monster.id === id);
+  return instance ? templateName(instance) : null;
+}
+
 function conditionsOf(instance: MonsterInstance): string[] {
   return instance.conditions.map((entry) => entry.condition);
 }
@@ -159,7 +172,7 @@ export function tacticalTokens(input: TokenInput): BoardToken[] {
       side: 'monsters',
       able: true,
       unseen: true,
-      name: templateName(instance),
+      name: refereeMonsterName(referee, instance.id) ?? templateName(instance),
       badge: monsterBadge(instance.id),
       sprite: spriteFor({
         side: 'monsters',

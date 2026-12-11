@@ -1,9 +1,10 @@
+import type { RefereeState } from '@bxvtt/shared/protocol';
 import type { TacticalBattle } from '@bxvtt/shared/bxapi';
 import { beforeEach, afterEach, describe, expect, it } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { installCanvas } from './board/testSupport';
 import { boardField } from './field';
-import { tacticalTokens } from './tokens';
+import { refereeMonsterName, tacticalTokens } from './tokens';
 
 let restore: () => void;
 beforeEach(() => {
@@ -77,5 +78,20 @@ describe('the hit points on a monster', () => {
     const seen = asReferee.filter((token) => token.side === 'monsters');
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((token) => token.hp !== null && token.showHp === true)).toBe(true);
+  });
+});
+
+describe('the name of a monster the party cannot see', () => {
+  it("is the roster's: its group's label and its place in the group, then its template, then nothing", () => {
+    const referee = {
+      encounter: {
+        groups: [{ label: 'goblin', monster_ids: ['monster-0001', 'monster-0002', 'monster-0003'] }],
+      },
+      monsters: [{ id: 'monster-0009', template: { name: 'ogre' } }],
+    } as unknown as RefereeState;
+    expect(refereeMonsterName(referee, 'monster-0003')).toBe('Goblin 3');
+    expect(refereeMonsterName(referee, 'monster-0009')).toBe('Ogre');
+    expect(refereeMonsterName(referee, 'monster-0042')).toBeNull();
+    expect(refereeMonsterName(null, 'monster-0001')).toBeNull();
   });
 });

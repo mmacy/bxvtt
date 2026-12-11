@@ -11,7 +11,7 @@ ctx.members['character-0003'] = { name: 'Brenna' };
 function attack(hit: boolean, defender = 'character-0001'): GameEvent {
   return {
     event_type: 'attack_rolled',
-    code: hit ? 'combat.attack.hit' : 'combat.attack.miss',
+    code: hit ? 'combat.attack.hit' : 'combat.attack.missed',
     attacker_id: 'monster-0001',
     defender_id: defender,
   } as GameEvent;
@@ -54,6 +54,23 @@ describe('monstersAccount', () => {
     expect(monstersAccount([turn, attack(true), attack(false), attack(false)], ctx)[0]).toBe(
       'The monsters attacked 3 times and hit once.',
     );
+  });
+
+  it('counts a blow on a helpless member as a hit', () => {
+    const blow = { ...attack(true), code: 'combat.attack.auto_hit' } as GameEvent;
+    expect(monstersAccount([turn, blow], ctx)[0]).toBe('A monster attacked once and hit.');
+    expect(monstersAccount([turn, blow, attack(false)], ctx)[0]).toBe(
+      'The monsters attacked twice and hit once.',
+    );
+  });
+
+  it('counts an NPC adventurer on the monsters side as a monster', () => {
+    const npcTurn = { ...turn, combatant_id: 'npc-0001' } as GameEvent;
+    const npcAttack = { ...attack(true), attacker_id: 'npc-0001' } as GameEvent;
+    expect(monstersAccount([npcTurn, npcAttack, damage('character-0001', 2)], ctx)).toEqual([
+      'A monster attacked once and hit.',
+      'Wren lost 2 hit points.',
+    ]);
   });
 
   it('adds up damage for each member, and says who died', () => {

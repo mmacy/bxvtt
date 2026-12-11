@@ -6,7 +6,8 @@
 import type { GameEvent } from '@bxvtt/shared/protocol';
 import { conditionGained, memberName, type TextContext } from '@bxvtt/shared/text';
 
-const isMonster = (id: string | null | undefined): boolean => id?.startsWith('monster-') === true;
+/** Anyone who isn't a party member fights for the monsters, as an NPC adventurer does. */
+const isMonster = (id: string | null | undefined): boolean => !!id && !id.startsWith('character-');
 const isMember = (id: string | null | undefined): boolean => id?.startsWith('character-') === true;
 
 /** "once", "twice", then numerals from 3: "3 times". */
@@ -48,7 +49,8 @@ export function monstersAccount(events: readonly GameEvent[], ctx: TextContext):
       case 'attack_rolled':
         if (isMonster(event.attacker_id) && isMember(event.defender_id)) {
           attacks += 1;
-          if (event.code.endsWith('.hit')) hits += 1;
+          // A blow on a helpless member is `combat.attack.auto_hit`, so every code but a miss is a hit.
+          if (event.code !== 'combat.attack.missed') hits += 1;
         }
         break;
       case 'damage_dealt':

@@ -99,13 +99,13 @@ describe('the strip under individual initiative', () => {
 });
 
 describe('the strip under side initiative', () => {
-  it('shows the party first with its phases, the current one marked', () => {
+  it('shows the party and the monsters in that order, and marks only the side the view names', () => {
     const view = viewOf({ side_acting: 'party', phase: 'spells', acting: ['character-0001'] });
     const strip = buildStrip({ view, ...sides });
     if (strip.kind !== 'sides') throw new Error('Expected sides.');
     expect(strip.segments.map((s) => [s.side, s.state])).toEqual([
       ['party', 'acting'],
-      ['monsters', 'waiting'],
+      ['monsters', null],
     ]);
     expect(strip.segments[0]?.phases?.map((p) => [p.phase, p.state])).toEqual([
       ['movement', 'past'],
@@ -122,34 +122,33 @@ describe('the strip under side initiative', () => {
     expect(strip.kind === 'sides' && strip.segments[0]?.phases).toBeNull();
   });
 
-  it('puts the monsters first when their turns are over and the party acts, and greys the done side', () => {
-    const view = viewOf({ side_acting: 'party', phase: 'movement' });
+  it('keeps the fixed order and infers nothing from who has finished or from the grid', () => {
+    const view = viewOf({ side_acting: 'monsters', phase: null });
     view.combatants[2] = { ...view.combatants[2]!, turn_over: true };
-    const strip = buildStrip({ view, ...sides });
-    expect(strip.kind === 'sides' && strip.segments.map((s) => [s.side, s.state])).toEqual([
-      ['monsters', 'done'],
-      ['party', 'acting'],
-    ]);
-  });
-
-  it('reads the first side from the grid for a referee with the lens on', () => {
-    const view = viewOf({ side_acting: 'party', phase: 'movement' });
     const grid = {
       round: { order: ['monster-0009', 'character-0001'], finished: [] },
     } as unknown as TacticalBattle;
-    const strip = buildStrip({ view, grid, ...sides });
-    expect(strip.kind === 'sides' && strip.segments.map((s) => s.side)).toEqual(['monsters', 'party']);
+    for (const input of [
+      { view, ...sides },
+      { view, grid, ...sides },
+    ]) {
+      const strip = buildStrip(input);
+      expect(strip.kind === 'sides' && strip.segments.map((s) => [s.side, s.state])).toEqual([
+        ['party', null],
+        ['monsters', 'acting'],
+      ]);
+    }
   });
 
-  it('highlights the Monsters segment while a monster turn plays, and finishes the party segment', () => {
+  it('highlights the Monsters segment while a monster turn plays, and no phase of the party', () => {
     const view = viewOf({ side_acting: 'party', phase: 'melee' });
     const strip = buildStrip({ view, ...sides, playing: 'monster-0001' });
     if (strip.kind !== 'sides') throw new Error('Expected sides.');
     expect(strip.segments.map((s) => [s.side, s.state])).toEqual([
-      ['party', 'done'],
+      ['party', null],
       ['monsters', 'acting'],
     ]);
-    expect(strip.segments[0]?.phases?.every((p) => p.state === 'past')).toBe(true);
+    expect(strip.segments[0]?.phases?.every((p) => p.state === 'later')).toBe(true);
   });
 });
 
@@ -176,6 +175,27 @@ describe('between rounds', () => {
       'Before round 3',
     );
     expect(side.kind === 'sides' && side.segments.every((s) => s.state === 'done')).toBe(true);
+  });
+});
+
+describe('the greyed strip', () => {
+  const entries = (strip: ReturnType<typeof greyed>) =>
+    strip.kind === 'order' ? strip.entries.map((e) => e.id) : [];
+  const lensed = () => {
+    const view = viewOf({ order: ['character-0001', 'monster-0001'] });
+    const grid = {
+      round: { order: ['monster-0009', 'character-0001', 'monster-0001'], finished: [] },
+    } as unknown as TacticalBattle;
+    return buildStrip({ view, grid, unseen: new Set(['monster-0009']), individual: true, phases: false });
+  };
+
+  it('leaves out a monster the party cannot see unless the lens is on now', () => {
+    expect(entries(greyed(lensed(), 'Before round 3'))).toEqual(['character-0001', 'monster-0001']);
+    expect(entries(greyed(lensed(), 'Before round 3', null, true))).toEqual([
+      'monster-0009',
+      'character-0001',
+      'monster-0001',
+    ]);
   });
 });
 

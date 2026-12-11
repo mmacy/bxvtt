@@ -1,7 +1,7 @@
 import type { TacticalView } from '@bxvtt/shared/bxapi';
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ShortcutLayer, useTableUi } from '@/app';
+import { ShortcutLayer, useRefereeState, usePreferences, useTableUi } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { ActionBar } from '@/ui';
@@ -10,6 +10,9 @@ import { BattleSheet } from './BattleSheet';
 import { BattleTab } from './BattleTab';
 import { resetFrame, useFrame } from './frame';
 import { OrderStrip } from './OrderStrip';
+import { useTacticalView } from './hooks';
+import { useResetFrame } from './frameHooks';
+import type { Strip } from './order';
 import { resetTacticalUi, useTacticalUi } from './state';
 import { TacticalActions } from './TacticalActions';
 
@@ -31,9 +34,7 @@ describe('the order strip', () => {
     const order = screen.getByRole('list', { name: 'Turn order, round 1' });
     const party = within(order).getByRole('listitem', { name: 'Party, acting' });
     expect(party).toHaveAttribute('aria-current', 'step');
-    expect(within(order).getByRole('listitem', { name: 'Monsters, waiting' })).not.toHaveAttribute(
-      'aria-current',
-    );
+    expect(within(order).getByRole('listitem', { name: 'Monsters' })).not.toHaveAttribute('aria-current');
     const phases = within(party).getByRole('list', { name: "Phases of the party's turn" });
     expect(
       within(phases)
@@ -75,6 +76,70 @@ describe('the order strip', () => {
     renderWithTable(<OrderStrip view={viewOf(snapshot)} referee={null} />, { snapshot });
     const party = screen.getByRole('listitem', { name: 'Party, acting' });
     expect(within(party).getByText('Free round')).toBeInTheDocument();
+  });
+});
+
+function LensedStrip() {
+  const view = useTacticalView();
+  const referee = useRefereeState();
+  return view ? <OrderStrip view={view} referee={referee} /> : null;
+}
+
+const lastOrder: Strip = {
+  kind: 'order',
+  label: 'Round 1',
+  entries: [
+    { id: 'character-0001', side: 'party', state: 'done', unseen: false },
+    { id: 'monster-0099', side: 'monsters', state: 'done', unseen: true },
+  ],
+};
+
+describe('the strip between rounds', () => {
+  function betweenRounds(round: number) {
+    const snapshot = fixtureSnapshot('tactical-round', 'referee');
+    if (snapshot.table) snapshot.table.settings.ruleset.individual_initiative = true;
+    const view = viewOf(snapshot);
+    view.round = round;
+    view.round_open = false;
+    view.order = [];
+    view.acting = [];
+    return snapshot;
+  }
+
+  it('greys the last order, and drops a monster the party cannot see when the lens turns off', () => {
+    useFrame.getState().setLastStrip(lastOrder);
+    renderWithTable(<LensedStrip />, { snapshot: betweenRounds(1) });
+    const order = screen.getByRole('list', { name: 'Turn order, round 1' });
+    expect(within(order).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(order).getByRole('listitem', { name: 'Monster, done' })).toBeInTheDocument();
+    act(() => usePreferences.setState({ refereeLens: false }));
+    const plain = screen.getByRole('list', { name: 'Turn order, round 1' });
+    expect(within(plain).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(plain).queryByRole('listitem', { name: 'Monster, done' })).not.toBeInTheDocument();
+  });
+
+  it("shows no order before a battle's first round, whatever the last battle left", () => {
+    useFrame.getState().setLastStrip(lastOrder);
+    renderWithTable(<LensedStrip />, { snapshot: betweenRounds(0) });
+    expect(screen.getByText('Before round 1')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: /^Turn order/ })).not.toBeInTheDocument();
+  });
+
+  it('clears the last battle when the stage mounts and when the game session changes', () => {
+    function Reset() {
+      useResetFrame();
+      return null;
+    }
+    useFrame.getState().setLastStrip(lastOrder);
+    useFrame.getState().showAccount(['The monsters attacked once and hit.']);
+    const { store } = renderWithTable(<Reset />, { snapshot: fixtureSnapshot('tactical-round', 'player') });
+    expect(useFrame.getState().lastStrip).toBeNull();
+    expect(useFrame.getState().account).toBeNull();
+    useFrame.getState().setLastStrip(lastOrder);
+    const game = store.getState().game;
+    if (!game) throw new Error('The fixture has no game.');
+    act(() => store.setState({ game: { ...game, session_id: 'another-session' } }));
+    expect(useFrame.getState().lastStrip).toBeNull();
   });
 });
 

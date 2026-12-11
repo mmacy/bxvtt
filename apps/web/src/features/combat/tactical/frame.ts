@@ -38,7 +38,7 @@ export const useFrame = create<FrameState>()((set) => ({
   setLastStrip: (lastStrip) => set({ lastStrip }),
 }));
 
-/** Resets the frame's state, when the battle ends and in tests. */
+/** Resets the frame's state, when the stage mounts or unmounts, when the table or its session changes, and in tests. */
 export function resetFrame(): void {
   useFrame.setState({ account: null, playingTurn: null, sheetExpanded: false, lastStrip: null });
 }
@@ -49,5 +49,5 @@ export function resetFrame(): void {
  */
 export function trackTurn(event: GameEvent): void {
   if (event.event_type !== 'tactical_turn' || event.code !== 'tactical.turn.started') return;
-  useFrame.getState().setPlayingTurn(event.combatant_id.startsWith('monster-') ? event.combatant_id : null);
+  useFrame.getState().setPlayingTurn(event.combatant_id.startsWith('character-') ? null : event.combatant_id);
 }

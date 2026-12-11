@@ -43,7 +43,8 @@ export interface PhaseStep {
 /** One side's segment of the strip under side initiative. */
 export interface Segment {
   side: 'party' | 'monsters';
-  state: PlaceState;
+  /** `acting` for the side the view names, `done` for a greyed last round, and `null` otherwise: the view states no more. */
+  state: 'acting' | 'done' | null;
   /** The phases of the party's turn, on the party's segment when the table plays them. */
   phases: PhaseStep[] | null;
 }
@@ -67,7 +68,8 @@ export interface StripInput {
   playing?: string | null;
 }
 
-const isMonster = (id: string): boolean => id.startsWith('monster-');
+/** A combatant that isn't a party member is on the monsters' side, as an NPC adventurer is. */
+const sideOf = (id: string): 'party' | 'monsters' => (id.startsWith('character-') ? 'party' : 'monsters');
 
 /** The label over the strip: the round in progress, or the one that starts next. */
 export function stripLabel(view: TacticalView): string {
@@ -89,36 +91,25 @@ function orderEntries(input: StripInput): OrderEntry[] {
       if (playing === id || view.acting.includes(id)) state = 'acting';
       else if (view.delayed.includes(id)) state = 'delayed';
       else if (combatant ? combatant.turn_over : finished.has(id)) state = 'done';
-      return { id, side: isMonster(id) ? 'monsters' : 'party', state, unseen: !combatant };
+      return { id, side: combatant?.side ?? sideOf(id), state, unseen: !combatant };
     });
 }
 
-/** Which side takes its turn first, read from the order a referee's grid gives or from whose turns are over. */
-function firstSide(input: StripInput): 'party' | 'monsters' {
-  const { view, grid } = input;
-  const lead = grid?.round?.order?.find((id) => !view.left.includes(id));
-  if (lead) return isMonster(lead) ? 'monsters' : 'party';
-  const overOf = (side: 'party' | 'monsters') =>
-    view.combatants.some((combatant) => combatant.side === side && combatant.turn_over);
-  if (view.side_acting === 'monsters') return overOf('party') ? 'party' : 'monsters';
-  return overOf('monsters') ? 'monsters' : 'party';
-}
-
-/** The two sides under side initiative, in the order they act. */
+/**
+ * The two sides under side initiative, Party then Monsters. The view names the side that acts and says nothing of
+ * the order or of the side that is waiting, so a segment is highlighted when it acts and has no state otherwise.
+ */
 function sideSegments(input: StripInput): Segment[] {
   const { view, playing } = input;
-  const first = firstSide(input);
-  const order: ('party' | 'monsters')[] = first === 'party' ? ['party', 'monsters'] : ['monsters', 'party'];
   const acting: 'party' | 'monsters' | null = playing ? 'monsters' : (view.side_acting ?? null);
-  const reached = acting === null ? -1 : order.indexOf(acting);
-  return order.map((side, index): Segment => {
-    const state: PlaceState = index === reached ? 'acting' : index < reached ? 'done' : 'waiting';
+  return (['party', 'monsters'] as const).map((side): Segment => {
+    const state = acting === side ? 'acting' : null;
     let phases: PhaseStep[] | null = null;
     if (side === 'party' && input.phases) {
       const at = state === 'acting' ? PHASES.indexOf(asPhase(view.phase) ?? 'movement') : -1;
       phases = PHASES.map((phase, position): PhaseStep => ({
         phase,
-        state: state === 'done' || position < at ? 'past' : position === at ? 'current' : 'later',
+        state: position < at ? 'past' : position === at ? 'current' : 'later',
       }));
     }
     return { side, state, phases };
@@ -134,12 +125,20 @@ export function buildStrip(input: StripInput): Strip {
 }
 
 /** The same strip with every place greyed, for the last round's order before the next one starts. */
-export function greyed(strip: Strip, label: string, playing?: string | null): Strip {
+export function greyed(
+  strip: Strip,
+  label: string,
+  playing?: string | null,
+  /** Whether the lens is on now, which alone shows a monster the party can't see. */
+  lens = false,
+): Strip {
   if (strip.kind === 'order') {
     return {
       kind: 'order',
       label,
-      entries: strip.entries.map((entry) => ({ ...entry, state: entry.id === playing ? 'acting' : 'done' })),
+      entries: strip.entries
+        .filter((entry) => lens || !entry.unseen)
+        .map((entry) => ({ ...entry, state: entry.id === playing ? 'acting' : 'done' })),
     };
   }
   if (strip.kind === 'sides') {

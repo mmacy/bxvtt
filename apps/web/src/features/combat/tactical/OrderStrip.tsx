@@ -23,7 +23,7 @@ import {
   type Segment,
   type Strip,
 } from './order';
-import { templateName, unseenMonsters } from './tokens';
+import { refereeMonsterName, unseenMonsters } from './tokens';
 import styles from './frame.module.css';
 
 /** Keeps the acting place in view by scrolling the strip itself and nothing around it. */
@@ -74,11 +74,16 @@ function Entry({ entry, name }: { entry: OrderEntry; name: string }) {
 
 function SegmentPlace({ segment, free }: { segment: Segment; free: boolean }) {
   const name = segment.side === 'party' ? 'Party' : 'Monsters';
-  const classes = [styles.place, styles.segment, styles[segment.side], stateClass(segment.state)];
+  const classes = [
+    styles.place,
+    styles.segment,
+    styles[segment.side],
+    segment.state === null ? undefined : stateClass(segment.state),
+  ];
   return (
     <li
       className={classes.filter(Boolean).join(' ')}
-      aria-label={placeName(name, segment.state)}
+      aria-label={segment.state === null ? name : placeName(name, segment.state)}
       aria-current={segment.state === 'acting' ? 'step' : undefined}
     >
       <span aria-hidden="true">{name}</span>
@@ -132,15 +137,15 @@ export function OrderStrip({ view, referee }: { view: TacticalView; referee: Ref
     if (id.startsWith('character-')) return memberName(id, ctx);
     const known = names.get(id);
     if (known) return known;
-    const instance = referee?.monsters.find((monster) => monster.id === id);
-    return instance ? templateName(instance) : 'Monster';
+    return refereeMonsterName(referee, id) ?? 'Monster';
   };
 
   const strip: Strip = useMemo(() => {
     const live = buildStrip({ view, grid, unseen, individual, phases, playing });
     if (live.kind !== 'none') return live;
-    return lastStrip ? greyed(lastStrip, live.label, playing) : live;
-  }, [view, grid, unseen, individual, phases, playing, lastStrip]);
+    // Round 0 has no last round, and a monster the party can't see shows only while the lens is on.
+    return lastStrip && view.round > 0 ? greyed(lastStrip, live.label, playing, referee !== null) : live;
+  }, [view, grid, unseen, individual, phases, playing, lastStrip, referee]);
 
   // The round that is open becomes the last round's order when it ends.
   useEffect(() => {
@@ -158,13 +163,7 @@ export function OrderStrip({ view, referee }: { view: TacticalView; referee: Ref
 
   return (
     <div className={styles.strip}>
-      <div
-        ref={host}
-        className={styles.scroller}
-        tabIndex={scrolls ? 0 : undefined}
-        role={scrolls ? 'group' : undefined}
-        aria-label={scrolls ? 'Turn order' : undefined}
-      >
+      <div ref={host} className={styles.scroller} tabIndex={scrolls ? 0 : undefined}>
         <span className={styles.label} data-strip-label>
           {strip.label}
           {free && strip.kind === 'order' && <Badge tone="info">Free round</Badge>}

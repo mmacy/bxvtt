@@ -36,8 +36,8 @@
 }
 
 .scroller:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
+  outline: none;
+  box-shadow: var(--focus-ring-inset);
 }
 
 .label {
@@ -97,13 +97,16 @@
 }
 
 .past {
-  opacity: 0.55;
+  color: var(--color-text-subtle);
 }
 
 /* A creature that only a referee with the lens on sees: dimmed, with an eye-slash after its name. */
 .unseen {
-  opacity: 0.6;
   border-style: dashed;
+}
+
+.unseen:not(.now) {
+  color: var(--color-text-subtle);
 }
 
 .segment {
@@ -126,7 +129,7 @@
 }
 
 .phases > li.past {
-  opacity: 0.55;
+  color: var(--color-text-subtle);
 }
 
 .phases > li.phaseNow {

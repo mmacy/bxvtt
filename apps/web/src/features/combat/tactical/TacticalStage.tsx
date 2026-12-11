@@ -37,6 +37,7 @@ import {
 import { attackTargetIds, groupAttacks, moveHighlights, moveTo, pathTo, weaponLabel } from './model';
 import { BattleKeys } from './BattleKeys';
 import { BattleSheet, useCompactBattle } from './BattleSheet';
+import { useResetFrame } from './frameHooks';
 import { useLensFraming } from './lensFraming';
 import { OrderStrip } from './OrderStrip';
 import { TacticalShortcuts } from './TacticalShortcuts';
@@ -333,6 +334,7 @@ export function TacticalStage() {
   );
   const playback = useTacticalPlayback({ latest, boardRef, hitDiceOf });
   useTacticalSelection();
+  useResetFrame();
   useMonstersAccount(playback.playing);
 
   // When the battle ends and its last round has played, the board stays, and the summary takes the map's place over

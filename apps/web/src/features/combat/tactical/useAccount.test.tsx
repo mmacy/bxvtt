@@ -30,7 +30,7 @@ const events = [
   },
   {
     event_type: 'attack_rolled',
-    code: 'combat.attack.miss',
+    code: 'combat.attack.missed',
     attacker_id: 'monster-0001',
     defender_id: 'character-0001',
     visibility: 'player',
@@ -90,5 +90,56 @@ describe('the monsters account', () => {
       vi.advanceTimersByTime(ACCOUNT_GRACE_MS + 10);
     });
     expect(useFrame.getState().account).not.toBeNull();
+  });
+
+  it('merges the entries that arrive before the first one shows into one account', () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    const { store } = renderWithTable(<Probe />, { snapshot });
+    const game = store.getState().game;
+    const seq = (store.getState().feed.at(-1)?.seq ?? 0) + 1;
+    act(() => setPlaying(true));
+    act(() => {
+      for (const [offset, hit] of [
+        [0, true],
+        [1, false],
+      ] as const) {
+        store.getState().receive({
+          type: 'feed',
+          entry: {
+            ...monstersEntry(seq + offset, game?.session_id ?? '', (game?.revision ?? 0) + 1 + offset),
+            events: events.map((event) =>
+              event.event_type === 'attack_rolled'
+                ? ({ ...event, code: hit ? 'combat.attack.hit' : 'combat.attack.missed' } as GameEvent)
+                : event,
+            ),
+          },
+        } as never);
+      }
+    });
+    act(() => setPlaying(false));
+    expect(useFrame.getState().account?.lines).toEqual(['The monsters attacked twice and hit once.']);
+  });
+
+  it('stays when the round closes and closes when the next round opens', () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    const { store } = renderWithTable(<Probe />, { snapshot });
+    act(() => useFrame.getState().showAccount(['The monsters attacked once and hit.']));
+    const move = (fields: { round: number; round_open: boolean }) => {
+      const game = store.getState().game;
+      const tactical = game?.view.encounter?.tactical;
+      if (!game || !tactical) throw new Error('The fixture has no battle on the grid.');
+      act(() =>
+        store.getState().receiveGame({
+          ...game,
+          revision: game.revision + 1,
+          view: { ...game.view, encounter: { ...game.view.encounter, tactical: { ...tactical, ...fields } } },
+        } as never),
+      );
+    };
+    const round = store.getState().game?.view.encounter?.tactical?.round ?? 1;
+    move({ round, round_open: false });
+    expect(useFrame.getState().account).not.toBeNull();
+    move({ round: round + 1, round_open: true });
+    expect(useFrame.getState().account).toBeNull();
   });
 });

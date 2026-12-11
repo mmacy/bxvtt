@@ -3,10 +3,10 @@
  * has finished or been skipped. A player's account comes from the player's copy of the events. The account stays
  * until the person closes it, the monsters act again, or the next round starts.
  */
-import { memberTest, redactForPlayers, type GameEntry } from '@bxvtt/shared/protocol';
+import { memberTest, redactForPlayers, type GameEntry, type GameEvent } from '@bxvtt/shared/protocol';
 import { useEffect, useRef } from 'react';
 import { useFeed, useGame, useRefereeLens, useTextContext } from '@/app';
-import { monstersAccount } from './account';
+import { monsterActed, monstersAccount } from './account';
 import { useFrame } from './frame';
 import { useTacticalView } from './hooks';
 import { useTacticalUi } from './state';
@@ -34,7 +34,8 @@ export function useMonstersAccount(playing: boolean): void {
 
   // The entries in the feed when the screen mounted were played, or never will be.
   const lastSeq = useRef(feed.at(-1)?.seq ?? 0);
-  const pending = useRef<string[] | null>(null);
+  // The events of every entry whose monsters' turns have not shown yet, which make one account.
+  const pending = useRef<GameEvent[] | null>(null);
   const sawPlaying = useRef(false);
   const live = useRef({ ctx, lens, party });
   useEffect(() => {
@@ -50,7 +51,7 @@ export function useMonstersAccount(playing: boolean): void {
     );
     lastSeq.current = newest;
     for (const entry of arrived) {
-      const { ctx: names, lens: seeAll, party: members } = live.current;
+      const { lens: seeAll, party: members } = live.current;
       const events = seeAll
         ? entry.events
         : redactForPlayers(
@@ -58,9 +59,8 @@ export function useMonstersAccount(playing: boolean): void {
             [],
             memberTest((members ?? []).map((member) => member.id)),
           ).events;
-      const lines = monstersAccount(events, names);
-      if (lines.length > 0) {
-        pending.current = lines;
+      if (events.some(monsterActed)) {
+        pending.current = [...(pending.current ?? []), ...events];
         sawPlaying.current = false;
       }
     }
@@ -73,9 +73,10 @@ export function useMonstersAccount(playing: boolean): void {
       return;
     }
     const reveal = () => {
-      const lines = pending.current;
-      if (lines === null) return;
+      const events = pending.current;
+      if (events === null) return;
       pending.current = null;
+      const lines = monstersAccount(events, live.current.ctx);
       showAccount(lines);
       announce(lines.join(' '));
     };
@@ -93,9 +94,12 @@ export function useMonstersAccount(playing: boolean): void {
     if (!playing) setPlayingTurn(null);
   }, [playing, setPlayingTurn]);
 
-  // The next round closes the account of the last one.
-  const roundKey = view === null ? null : `${view.round}:${view.round_open}`;
+  // The next round to open closes the account of the one before. A round closing does not.
+  const openRound = view?.round_open ? view.round : null;
+  const lastOpen = useRef(openRound);
   useEffect(() => {
+    if (openRound === null || openRound === lastOpen.current) return;
+    lastOpen.current = openRound;
     if (pending.current === null) closeAccount();
-  }, [roundKey, closeAccount]);
+  }, [openRound, closeAccount]);
 }
