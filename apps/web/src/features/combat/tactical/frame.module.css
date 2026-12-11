@@ -20,19 +20,54 @@
 
 /* The order strip */
 .strip {
+  position: relative;
   flex: none;
   min-width: 0;
   border-bottom: var(--border-hair) solid var(--color-border);
   background: var(--color-surface-1);
 }
 
+/* A fade over each edge that hides places. The start fade begins after the sticky label. */
+.strip::before,
+.strip::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: var(--z-raised);
+  width: var(--space-8);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.strip::before {
+  left: var(--strip-label, 0px);
+  background: linear-gradient(to right, var(--color-surface-1), transparent);
+}
+
+.strip::after {
+  right: 0;
+  background: linear-gradient(to left, var(--color-surface-1), transparent);
+}
+
+.strip[data-fade-start]::before,
+.strip[data-fade-end]::after {
+  opacity: 1;
+}
+
 .scroller {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
   overflow-x: auto;
   scrollbar-width: thin;
+}
+
+/* The label carries the left padding, so places that scroll under it never show in a gutter beside it. */
+.scroller > :not(.label):first-child {
+  margin-inline-start: var(--space-3);
 }
 
 .scroller:focus-visible {
@@ -45,7 +80,9 @@
   left: 0;
   z-index: var(--z-raised);
   flex: none;
-  padding-right: var(--space-2);
+  /* As tall as the places, so a place that scrolls under the label never shows above or below it. */
+  align-self: stretch;
+  padding-inline: var(--space-3) var(--space-2);
   background: var(--color-surface-1);
   display: inline-flex;
   align-items: center;
@@ -190,9 +227,17 @@
 
 .sheetHead {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
+}
+
+/* What the sheet says at rest, which shares its row with the toggle. */
+.sheetMain {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .sheetBody {

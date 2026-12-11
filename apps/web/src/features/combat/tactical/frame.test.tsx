@@ -27,6 +27,12 @@ beforeEach(() => {
   resetFrame();
 });
 
+/** The table plays one combatant at a time, so Acting singles out a member. */
+function individually(snapshot: Snapshot): Snapshot {
+  if (snapshot.table) snapshot.table.settings.ruleset.individual_initiative = true;
+  return snapshot;
+}
+
 describe('the order strip', () => {
   it('names the sides and the phases of the party turn, and marks the ones that are acting', () => {
     const snapshot = fixtureSnapshot('tactical-round', 'player');
@@ -62,11 +68,33 @@ describe('the order strip', () => {
     expect(entries[0]).toHaveAttribute('aria-current', 'step');
   });
 
-  it('says which round comes next, with the last order greyed, between rounds', () => {
+  it('says which round comes next between rounds, where the Battle tab does not already', () => {
     const snapshot = fixtureSnapshot('tactical-declare', 'player');
-    renderWithTable(<OrderStrip view={viewOf(snapshot)} referee={null} />, { snapshot });
+    renderWithTable(<OrderStrip view={viewOf(snapshot)} referee={null} />, {
+      snapshot,
+      preferences: { dockCollapsed: true },
+    });
     expect(screen.getByText('Before round 1')).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: /^Turn order/ })).not.toBeInTheDocument();
+  });
+
+  it('leaves the next round to the heading of the Battle tab while that tab is open beside the stage', () => {
+    const snapshot = fixtureSnapshot('tactical-declare', 'player');
+    renderWithTable(
+      <>
+        <OrderStrip view={viewOf(snapshot)} referee={null} />
+        <BattleTab />
+      </>,
+      { snapshot },
+    );
+    expect(screen.queryByText('Before round 1')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Declare round 1' })).toBeInTheDocument();
+  });
+
+  it('keeps the round in progress on the strip', () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    renderWithTable(<OrderStrip view={viewOf(snapshot)} referee={null} />, { snapshot });
+    expect(screen.getByText('Round 1')).toBeInTheDocument();
   });
 
   it('shows the free round badge on the party segment', () => {
@@ -120,7 +148,7 @@ describe('the strip between rounds', () => {
 
   it("shows no order before a battle's first round, whatever the last battle left", () => {
     useFrame.getState().setLastStrip(lastOrder);
-    renderWithTable(<LensedStrip />, { snapshot: betweenRounds(0) });
+    renderWithTable(<LensedStrip />, { snapshot: betweenRounds(0), preferences: { dockCollapsed: true } });
     expect(screen.getByText('Before round 1')).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: /^Turn order/ })).not.toBeInTheDocument();
   });
@@ -166,11 +194,28 @@ describe('members and spectators', () => {
     view.combatants = view.combatants.filter((c) => c.id !== 'character-0003' && c.id !== 'character-0004');
     view.acting = ['character-0001'];
     useTacticalUi.setState({ selected: 'character-0001' });
-    renderWithTable(<BattleTab />, { snapshot });
+    renderWithTable(<BattleTab />, { snapshot: individually(snapshot) });
     const party = screen.getByRole('region', { name: 'Party' });
     expect(within(party).getByText('Waiting to enter')).toBeInTheDocument();
     expect(within(party).getByText('Left the battle')).toBeInTheDocument();
     expect(within(party).getAllByText('Acting')).toHaveLength(1);
+  });
+
+  it('shows only Done on a row while the party acts in phases, and Acting under individual initiative', () => {
+    const phases = fixtureSnapshot('tactical-round', 'player');
+    const view = viewOf(phases);
+    view.acting = ['character-0001', 'character-0002'];
+    const done = view.combatants.find((c) => c.id === 'character-0003');
+    if (done) done.turn_over = true;
+    const first = renderWithTable(<BattleTab />, { snapshot: phases });
+    const party = within(screen.getByRole('region', { name: 'Party' }));
+    expect(party.queryByText(/^(Acting|Waiting)$/)).not.toBeInTheDocument();
+    expect(party.getByText('Done')).toBeInTheDocument();
+    expect(party.getByRole('button', { name: 'Brenna' })).toBeInTheDocument();
+    first.unmount();
+
+    renderWithTable(<BattleTab />, { snapshot: individually(phases) });
+    expect(within(screen.getByRole('region', { name: 'Party' })).getAllByText('Acting')).toHaveLength(2);
   });
 
   it('says a person with no character has none', () => {
@@ -183,7 +228,7 @@ describe('members and spectators', () => {
   it('has no row of chips, and each Party row selects its member with the status badge on the row', async () => {
     const snapshot = fixtureSnapshot('tactical-round', 'player');
     useTacticalUi.setState({ selected: 'character-0001' });
-    const { user } = renderWithTable(<BattleTab />, { snapshot });
+    const { user } = renderWithTable(<BattleTab />, { snapshot: individually(snapshot) });
     expect(screen.queryByRole('group', { name: 'Characters who can act' })).not.toBeInTheDocument();
     const party = screen.getByRole('region', { name: 'Party' });
     const brenna = within(party).getByRole('button', { name: 'Brenna, acting' });
@@ -210,7 +255,7 @@ describe('members and spectators', () => {
   it('reaches each row and its sheet button from the keyboard, and leaves the selected card with no status badge', async () => {
     const snapshot = fixtureSnapshot('tactical-round', 'player');
     useTacticalUi.setState({ selected: 'character-0001' });
-    const { user } = renderWithTable(<BattleTab />, { snapshot });
+    const { user } = renderWithTable(<BattleTab />, { snapshot: individually(snapshot) });
     const card = screen.getByRole('region', { name: "Brenna's turn" });
     expect(within(card).queryByText('Acting')).not.toBeInTheDocument();
     const party = screen.getByRole('region', { name: 'Party' });
@@ -268,7 +313,9 @@ describe('the battle sheet', () => {
     useTacticalUi.setState({ selected: 'character-0001' });
     const { user } = renderWithTable(<BattleSheet />, { snapshot });
     const sheet = screen.getByRole('region', { name: 'Battle' });
-    expect(within(sheet).getByRole('heading', { name: 'Round 1' })).toBeInTheDocument();
+    // The order strip names the round, so the sheet doesn't.
+    expect(within(sheet).queryByRole('heading')).not.toBeInTheDocument();
+    expect(within(sheet).queryByText(/Round 1/)).not.toBeInTheDocument();
     expect(within(sheet).getByText('Brenna')).toBeInTheDocument();
     expect(within(sheet).getByText(/^Select a highlighted square to move\./)).toBeInTheDocument();
     expect(within(sheet).queryByRole('region', { name: "Brenna's turn" })).not.toBeInTheDocument();

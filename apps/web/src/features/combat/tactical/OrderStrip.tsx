@@ -7,13 +7,17 @@ import type { TacticalView } from '@bxvtt/shared/bxapi';
 import type { RefereeState } from '@bxvtt/shared/protocol';
 import { creatureNames, memberName } from '@bxvtt/shared/text';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useEncounter, useTextContext } from '@/app';
-import { Badge, Icon } from '@/ui';
+import { useEncounter, usePreferences, useRefereeLens, useTextContext } from '@/app';
+import { Badge, Icon, useReducedMotion } from '@/ui';
+import { useCompactBattle } from './BattleSheet';
 import { useFrame } from './frame';
 import { useSideTurns } from './frameHooks';
 import { useIndividualInitiative } from './hooks';
 import {
   buildStrip,
+  clipOf,
+  NOT_CLIPPED,
+  type Clip,
   greyed,
   PHASE_NAMES,
   placeName,
@@ -26,18 +30,38 @@ import {
 import { refereeMonsterName, unseenMonsters } from './tokens';
 import styles from './frame.module.css';
 
-/** Keeps the acting place in view by scrolling the strip itself and nothing around it. */
-function useKeepInView(host: React.RefObject<HTMLDivElement | null>, key: string): boolean {
-  const [scrolls, setScrolls] = useState(false);
+/**
+ * Keeps the acting place in view by scrolling the strip itself and nothing around it, and reports where the strip is
+ * clipped so the strip can fade those edges. The scroll is smooth unless the person asked for reduced motion.
+ */
+function useKeepInView(host: React.RefObject<HTMLDivElement | null>, key: string): Clip {
+  const [clip, setClip] = useState<Clip>(NOT_CLIPPED);
+  const reduced = useReducedMotion();
   useEffect(() => {
     const element = host.current;
     if (!element) return;
-    const measure = () => setScrolls(element.scrollWidth > element.clientWidth + 1);
+    const measure = () => {
+      const labelWidth = element.querySelector<HTMLElement>('[data-strip-label]')?.offsetWidth ?? 0;
+      const next = clipOf(element.scrollLeft, element.clientWidth, element.scrollWidth, labelWidth);
+      setClip((was) =>
+        was.scrolls === next.scrolls &&
+        was.start === next.start &&
+        was.end === next.end &&
+        was.labelWidth === next.labelWidth
+          ? was
+          : next,
+      );
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
-    return () => observer.disconnect();
-  }, [host]);
+    for (const child of Array.from(element.children)) observer.observe(child);
+    element.addEventListener('scroll', measure, { passive: true });
+    return () => {
+      observer.disconnect();
+      element.removeEventListener('scroll', measure);
+    };
+  }, [host, key]);
   useEffect(() => {
     const element = host.current;
     const steps = element?.querySelectorAll<HTMLElement>('[aria-current="step"]');
@@ -49,9 +73,9 @@ function useKeepInView(host: React.RefObject<HTMLDivElement | null>, key: string
     const room = element.clientWidth - labelWidth;
     const x = now.getBoundingClientRect().left - element.getBoundingClientRect().left;
     const left = element.scrollLeft + x - (labelWidth + (room - now.offsetWidth) / 2);
-    element.scrollTo({ left: Math.max(0, left), behavior: 'auto' });
-  }, [host, key]);
-  return scrolls;
+    element.scrollTo({ left: Math.max(0, left), behavior: reduced ? 'auto' : 'smooth' });
+  }, [host, key, reduced]);
+  return clip;
 }
 
 function stateClass(state: PlaceState): string | undefined {
@@ -107,6 +131,16 @@ function SegmentPlace({ segment, free }: { segment: Segment; free: boolean }) {
   );
 }
 
+/** Whether the dock's Battle tab is open beside the stage, where it names the round in its own heading. */
+function usePanelHeading(): boolean {
+  const compact = useCompactBattle();
+  const collapsed = usePreferences((s) => s.dockCollapsed);
+  const tab = usePreferences((s) => s.dockTab);
+  const lens = useRefereeLens();
+  // A stored Referee tab shows the Battle tab for someone without the lens.
+  return !compact && !collapsed && (tab === 'party' || (tab === 'referee' && !lens));
+}
+
 /**
  * The strip for the scene on the board.
  *
@@ -158,16 +192,29 @@ export function OrderStrip({ view, referee }: { view: TacticalView; referee: Ref
       : strip.kind === 'sides'
         ? strip.segments.find((segment) => segment.state === 'acting')?.side
         : undefined;
-  const scrolls = useKeepInView(host, `${strip.label}:${acting ?? ''}:${view.phase ?? ''}`);
   const free = encounter?.party_free_round === true;
+  // Between rounds, the dock's Battle tab heads the round when it is open beside the stage, so the strip doesn't.
+  const panelHeads = usePanelHeading();
+  const label = view.round_open || !panelHeads ? strip.label : '';
+  const freeBadge = free && strip.kind === 'order';
+  const clip = useKeepInView(host, `${strip.label}:${acting ?? ''}:${view.phase ?? ''}:${label}`);
+  const empty = label === '' && !freeBadge && strip.kind === 'none';
 
   return (
-    <div className={styles.strip}>
-      <div ref={host} className={styles.scroller} tabIndex={scrolls ? 0 : undefined}>
-        <span className={styles.label} data-strip-label>
-          {strip.label}
-          {free && strip.kind === 'order' && <Badge tone="info">Free round</Badge>}
-        </span>
+    <div
+      className={styles.strip}
+      hidden={empty}
+      data-fade-start={clip.start || undefined}
+      data-fade-end={clip.end || undefined}
+      style={{ '--strip-label': `${clip.labelWidth}px` } as React.CSSProperties}
+    >
+      <div ref={host} className={styles.scroller} tabIndex={clip.scrolls ? 0 : undefined}>
+        {(label !== '' || freeBadge) && (
+          <span className={styles.label} data-strip-label>
+            {label}
+            {freeBadge && <Badge tone="info">Free round</Badge>}
+          </span>
+        )}
         {strip.kind === 'order' && (
           <ol className={styles.places} aria-label={`Turn order, round ${view.round}`}>
             {strip.entries.map((entry) => (

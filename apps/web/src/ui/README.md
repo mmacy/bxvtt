@@ -108,7 +108,7 @@ Hover help is the tooltip that appears when someone hovers over a control or mov
 | Keyboard shortcut                               | `shortcut`                                         | `<ToolRailButton icon="ping" label="Ping" shortcut="P" />`                                           |
 | Unavailable menu item                           | `disabled` and `disabledReason` on the `MenuEntry` | `{ label: 'Make player', disabled: true, disabledReason: 'Make another member a referee first.' }`   |
 | Unavailable list item                           | `disabled` and `disabledReason` on the `ListItem`  | `<ListItem value={id} title="Osric" disabled disabledReason={permission.reason} />`                  |
-| Tooltip on another side                         | `tooltipSide`                                      | `<IconButton icon="dock-close" label="Hide table panels" tooltipSide="bottom" />`                    |
+| Tooltip on another side                         | `tooltipSide`                                      | `<IconButton icon="dock-close" label="Collapse table panels" tooltipSide="bottom" />`                |
 
 These controls take the props:
 
@@ -166,7 +166,7 @@ Put help in visible text instead of a tooltip when any of these is true:
 | Control                               | Weak              | Better                                                                         |
 | ------------------------------------- | ----------------- | ------------------------------------------------------------------------------ |
 | "Search" button in the action bar     | "Search"          | "Search the room for secret doors and traps"                                   |
-| Icon button that opens the dock       | "Click to toggle" | Label "Hide table panels", no `tooltip`                                        |
+| Icon button that opens the dock       | "Click to toggle" | Label "Collapse table panels", no `tooltip`                                    |
 | "Start game" while the party is empty | (none)            | `disabledReason`: "Add at least one character to the party to start the game." |
 | "Move up" on the first character      | (none)            | `disabledReason`: "Wren is already first in the marching order."               |
 | "Rest" when another player is caller  | "Not allowed"     | `disabledReason`: "Only the caller can rest the party. Wren is the caller."    |

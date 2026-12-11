@@ -14,7 +14,14 @@ import { arrivalPlaces, currentGameStart, roomTextLookup, startDescription } fro
 import { addDie, EMPTY_TRAY, parseDiceExpression, rollSentence, rollView, trayExpression } from './dice';
 import { markupText, parseMarkup } from './markup';
 import { movementRunText, movementSteps, narrateEntry } from './narrate';
-import { buildRows, estimateRowHeight, isEntryVisible, type FeedRow, type RowOptions } from './rows';
+import {
+  buildRows,
+  commandLabel,
+  estimateRowHeight,
+  isEntryVisible,
+  type FeedRow,
+  type RowOptions,
+} from './rows';
 import { systemSentence } from './text';
 import { soundFor } from '../sounds';
 
@@ -816,5 +823,69 @@ describe('the start divider', () => {
       entry: system('game_started', { adventure_description: PRIORY.repeat(6) }),
     };
     expect(estimateRowHeight(described) - estimateRowHeight(plain)).toBeGreaterThan(200);
+  });
+});
+
+describe('a battle on a grid', () => {
+  const opened = (moves: Record<string, string> = {}) =>
+    game(SAM, 'declare_tactical_round', [
+      { event_type: 'tactical_round', code: 'tactical.round.opened', visibility: 'player', round: 3, moves },
+    ]);
+
+  it('heads a round that opens with the round number and gives each round its own heading', () => {
+    const list = rows([opened(), opened()]);
+    const commands = list.filter((row) => row.type === 'command');
+    expect(commands.map((row) => row.group)).toEqual(['round', 'round']);
+    expect(narrateEntry(opened(), ctx, { lens: false }).headline).toBe('Round 3');
+    expect(commandLabel(opened(), ctx)).toBe('Battle round');
+  });
+
+  it('keeps a declared move under the heading', () => {
+    const narration = narrateEntry(opened({ 'character-0001': 'fighting_withdrawal' }), ctx, { lens: false });
+    expect(narration.headline).toBe('Round 3');
+    expect(narration.items).toHaveLength(1);
+    expect(narration.text).toContain('Brenna declares a fighting withdrawal.');
+    expect(narration.text).not.toContain('begins');
+  });
+
+  it('names the member whose turn ended, or the party', () => {
+    const one = game(SAM, 'end_tactical_turn', [], { actor_id: 'character-0001' });
+    expect(commandLabel(one, ctx)).toBe("End Brenna's turn");
+    expect(commandLabel(game(SAM, 'end_tactical_turn', []), ctx)).toBe("End the party's turn");
+    const named = game(SAM, 'end_tactical_turn', [], {
+      actor_id: 'character-0009',
+      names: { members: { 'character-0009': 'Mazpar' }, groups: {}, monsters: {}, items: {} },
+    });
+    expect(commandLabel(named, ctx)).toBe("End Mazpar's turn");
+    const plural = game(SAM, 'end_tactical_turn', [], {
+      actor_id: 'character-0009',
+      names: { members: { 'character-0009': 'Silas' }, groups: {}, monsters: {}, items: {} },
+    });
+    expect(commandLabel(plural, ctx)).toBe("End Silas's turn");
+  });
+
+  const turn = (code: string, id: string) => ({
+    event_type: 'tactical_turn',
+    code,
+    visibility: 'player',
+    combatant_id: id,
+    label: '',
+  });
+
+  it('names a delay as a delay', () => {
+    const delayed = game(SAM, 'end_tactical_turn', [turn('tactical.turn.delayed', 'character-0001')], {
+      actor_id: 'character-0001',
+    });
+    expect(commandLabel(delayed, ctx)).toBe("Delay Brenna's turn");
+  });
+
+  it('gives the ends of different turns headings of their own, so each heading names its own turn', () => {
+    const ended = (actor: string | null) =>
+      game(SAM, 'end_tactical_turn', [turn('tactical.turn.ended', actor ?? 'character-0002')], {
+        actor_id: actor,
+      });
+    const list = rows([ended('character-0001'), ended('character-0002'), ended(null), ended(null)]);
+    const commands = list.filter((row) => row.type === 'command');
+    expect(commands.map((row) => row.entries.length)).toEqual([1, 1, 2]);
   });
 });

@@ -8,6 +8,7 @@ import {
   declarationSummary,
   groupAttacks,
   hasSomethingToDeclare,
+  listedStatus,
   memberStatus,
   moveTo,
   pathTo,
@@ -117,6 +118,17 @@ describe('the first round of the fixture', () => {
     expect(roundToShow(view)).toBe(1);
     expect(memberStatus(view, 'character-0001')).toBe('acting');
     expect(memberStatus(view, 'monster-0001')).toBe('waiting');
+  });
+
+  it('lists only the statuses that single a member out while the party acts in phases', () => {
+    expect(listedStatus('acting', true)).toBeNull();
+    expect(listedStatus('waiting', true)).toBeNull();
+    for (const status of ['done', 'delayed', 'disrupted', 'entering', 'left'] as const) {
+      expect(listedStatus(status, true)).toBe(status);
+    }
+    expect(listedStatus('acting', false)).toBe('acting');
+    expect(listedStatus('waiting', false)).toBe('waiting');
+    expect(listedStatus(null, true)).toBeNull();
   });
 
   it('names the next round between rounds', () => {

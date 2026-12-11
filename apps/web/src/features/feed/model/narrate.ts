@@ -125,7 +125,8 @@ export function readerEntry(entry: GameEntry, lens: boolean, ctx: TextContext): 
   return { ...entry, ...redactForPlayers(entry.events, entry.messages, members) };
 }
 
-const ROUND = /^Round (\d+) begins\.$/;
+/** A round's opening line: its number, and any declarations the text layer adds after it. */
+const ROUND = /^Round (\d+) begins\.\s*(.*)$/;
 
 /**
  * Describes a game entry for the feed.
@@ -145,11 +146,15 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
   const places = linePlaces(visibleEvents(reader, options.lens));
   let headline: string | null = null;
   const lines: NarratedLine[] = [];
-  described.forEach((line, index) => {
+  described.forEach((original, index) => {
+    let line = original;
     const round = ROUND.exec(line.text);
     if (round && headline === null) {
       headline = `Round ${round[1]}`;
-      return;
+      // A battle on a grid adds each declared move to the line, and those stay in the feed under the heading.
+      const remainder = round[2] ?? '';
+      if (remainder === '') return;
+      line = { ...line, text: remainder };
     }
     // The cell of a step or a door is for a referee with the lens on.
     const { refereeDetail, ...rest } = line;
