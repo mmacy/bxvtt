@@ -7,15 +7,17 @@ import { renderWithTable } from '@/app/testing/renderWithTable';
 import { resetFrame, useFrame } from './frame';
 import { resetTacticalUi, useTacticalUi } from './state';
 import { ACCOUNT_GRACE_MS, useMonstersAccount } from './useAccount';
+import { openingEntry } from './playbackOpening.fixtures';
+import type { GameState } from '@bxvtt/shared/protocol';
 
 const playingBox: { set: (playing: boolean) => void } = { set: () => {} };
 
-function Probe() {
+function Probe({ opening = null }: { opening?: GameEntry | null }) {
   const [playing, set] = useState(false);
   useEffect(() => {
     playingBox.set = set;
   }, [set]);
-  useMonstersAccount(playing);
+  useMonstersAccount(playing, opening);
   return null;
 }
 
@@ -141,5 +143,23 @@ describe('the monsters account', () => {
     expect(useFrame.getState().account).not.toBeNull();
     move({ round: round + 1, round_open: true });
     expect(useFrame.getState().account).toBeNull();
+  });
+
+  it('shows the free round that opened the battle after its playback, saying first that the party was surprised', () => {
+    const snapshot = fixtureSnapshot('tactical-declare', 'player');
+    const game = snapshot.game as GameState;
+    const entry = openingEntry(game, (snapshot.feed.entries.at(-1)?.seq ?? 0) + 1);
+    renderWithTable(<Probe opening={entry} />, {
+      snapshot,
+      data: { feed: [...snapshot.feed.entries, entry] },
+    });
+    act(() => setPlaying(true));
+    expect(useFrame.getState().account).toBeNull();
+    act(() => setPlaying(false));
+    expect(useFrame.getState().account?.lines).toEqual([
+      "The party was surprised and couldn't act in the first round.",
+      'A monster attacked once and hit.',
+      `${game.view.party[0]?.name ?? ''} lost 2 hit points.`,
+    ]);
   });
 });

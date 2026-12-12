@@ -1,0 +1,91 @@
+import type { FeedEntry, GameEntry, GameEvent, GameState } from '@bxvtt/shared/protocol';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { freeRoundEvents, openingEntry } from './playbackOpening.fixtures';
+import { markOpeningPlayed, openingToPlay, sceneBefore, viewerEvents } from './playbackOpening';
+import type { Scene } from './usePlayback';
+
+const snapshot = fixtureSnapshot('tactical-declare', 'player');
+const game = snapshot.game as GameState;
+const feed = snapshot.feed.entries as FeedEntry[];
+const nextSeq = (feed.at(-1)?.seq ?? 0) + 1;
+const see = (entry: GameEntry) => viewerEvents(entry, false, ['character-0001']);
+
+function scene(): Scene {
+  const view = game.view.encounter?.tactical;
+  if (!view) throw new Error('The fixture has no battle on the grid.');
+  return { view, party: game.view.party, groups: undefined, referee: null };
+}
+
+beforeEach(() => sessionStorage.clear());
+
+describe('openingToPlay', () => {
+  it('finds the entry that opened the battle with the free round, while the game is still at its revision', () => {
+    const entry = openingEntry(game, nextSeq);
+    expect(openingToPlay([...feed, entry], game.session_id, game.revision, see)).toBe(entry);
+  });
+
+  it('finds it under an entry that is not a game entry, such as an autosave', () => {
+    const entry = openingEntry(game, nextSeq);
+    const autosave = { kind: 'system', seq: nextSeq + 1, code: 'save_created' } as unknown as FeedEntry;
+    expect(openingToPlay([...feed, entry, autosave], game.session_id, game.revision, see)).toBe(entry);
+  });
+
+  it('plays nothing once the game has moved past the entry, as in a later round', () => {
+    const entry = openingEntry(game, nextSeq);
+    expect(openingToPlay([...feed, entry], game.session_id, game.revision + 1, see)).toBeNull();
+  });
+
+  it('plays nothing that this tab has played before, as after a reload', () => {
+    const entry = openingEntry(game, nextSeq);
+    markOpeningPlayed(entry);
+    expect(openingToPlay([...feed, entry], game.session_id, game.revision, see)).toBeNull();
+  });
+
+  it('plays nothing for a battle that opened before the monsters acted', () => {
+    const acts = new Set(['tactical_turn', 'combatant_moved', 'attack_rolled']);
+    const calm = freeRoundEvents().filter((event) => !acts.has(event.event_type));
+    expect(
+      openingToPlay([...feed, openingEntry(game, nextSeq, calm)], game.session_id, game.revision, see),
+    ).toBeNull();
+  });
+
+  it('plays nothing for an entry that did not open the battle', () => {
+    const later = freeRoundEvents().filter((event) => event.event_type !== 'battle_started');
+    expect(
+      openingToPlay([...feed, openingEntry(game, nextSeq, later)], game.session_id, game.revision, see),
+    ).toBeNull();
+  });
+});
+
+describe('sceneBefore', () => {
+  it('puts each combatant where the entry placed it and gives back the damage it dealt', () => {
+    const after = scene();
+    const before = sceneBefore(after, freeRoundEvents());
+    const at = (id: string) => before.view.combatants.find((combatant) => combatant.id === id);
+    expect(at('monster-0001')?.square).toEqual([16, 12]);
+    expect(at('monster-0002')?.square).toEqual([16, 13]);
+    expect(at('character-0001')?.square).toEqual([16, 24]);
+    // The members the entry didn't place stay where the view has them.
+    expect(at('character-0004')?.square).toEqual([17, 25]);
+    const hp = (s: Scene) => s.party.find((member) => member.id === 'character-0001')?.current_hp ?? 0;
+    expect(hp(before)).toBe(hp(after) + 2);
+    expect(before.view.acting).toEqual([]);
+  });
+
+  it('leaves out the body of a creature that died in the entry', () => {
+    const after = scene();
+    const fallen: Scene = {
+      ...after,
+      view: { ...after.view, bodies: [{ id: 'character-0001', group_id: '', square: [16, 24] }] },
+    };
+    const death = {
+      visibility: 'player',
+      event_type: 'death',
+      code: 'combat.death',
+      target_id: 'character-0001',
+    };
+    const before = sceneBefore(fallen, [...freeRoundEvents(), death as unknown as GameEvent]);
+    expect(before.view.bodies).toEqual([]);
+  });
+});

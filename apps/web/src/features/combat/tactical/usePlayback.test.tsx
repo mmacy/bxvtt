@@ -1,4 +1,4 @@
-import type { GameState } from '@bxvtt/shared/protocol';
+import type { FeedEntry, GameState } from '@bxvtt/shared/protocol';
 import { act, waitFor } from '@testing-library/react';
 import { useEffect, useMemo, useRef } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,8 @@ import type { Board } from './board';
 import { useTacticalView } from './hooks';
 import { resetTacticalUi, useTacticalUi } from './state';
 import { HOLD_GRACE_MS, useTacticalPlayback, type Scene, type TacticalPlayback } from './usePlayback';
+import { markOpeningPlayed } from './playbackOpening';
+import { openingEntry } from './playbackOpening.fixtures';
 
 /** A board whose animations wait until the test lets them finish, and that finishes them all when it is rushed. */
 function gatedBoard() {
@@ -32,7 +34,9 @@ function gatedBoard() {
     addToken: () => undefined,
     addBody: () => undefined,
     patchToken: () => undefined,
-    walk: (id: string) => {
+    // As the board does, a walk of no squares is over at once.
+    walk: (id: string, path: readonly unknown[]) => {
+      if (path.length === 0) return Promise.resolve();
       calls.push(`walk ${id}`);
       return hold('walk');
     },
@@ -347,5 +351,80 @@ describe('tactical playback', () => {
     await waitFor(() => expect(seen.current?.playback.playing).toBe(false));
     expect(acting()).toBe(false);
     expect(useCombatStage.getState().beat).toBeNull();
+  });
+
+  describe('a battle that opens with the monsters already acting', () => {
+    const declare = fixtureSnapshot('tactical-declare', 'player');
+    const game = declare.game as GameState;
+    const feed = declare.feed.entries as FeedEntry[];
+    const seq = (feed.at(-1)?.seq ?? 0) + 1;
+    const square = (id: string) =>
+      seen.current?.playback.scene?.view.combatants.find((combatant) => combatant.id === id)?.square;
+
+    function mountWith(entries: FeedEntry[], board: Board) {
+      const screen = renderWithTable(<Harness board={board} />, {
+        snapshot: declare,
+        data: { feed: entries },
+      });
+      const send = (entry: FeedEntry) =>
+        act(() => screen.store.getState().receive({ type: 'feed', entry } as never));
+      return { ...screen, send };
+    }
+
+    beforeEach(() => sessionStorage.clear());
+
+    it('plays the free round once, from where the monsters stood, and then shows the scene after it', async () => {
+      const { board, calls, finish, current } = gatedBoard();
+      const entry = openingEntry(game, seq);
+      mountWith([...feed, entry], board);
+      expect(square('monster-0001')).toEqual([16, 12]);
+      await waitFor(() => expect(current()).toBe('walk'));
+      expect(calls).toEqual(['walk monster-0001']);
+      expect(seen.current?.playback.opening).toBe(entry);
+      finish();
+      await waitFor(() => expect(current()).toBe('strike'));
+      finish();
+      await waitFor(() => expect(current()).toBe('flinch'));
+      finish();
+      await waitFor(() => expect(seen.current?.playback.playing).toBe(false));
+      expect(held()).toBe(false);
+      expect(square('monster-0001')).toEqual([16, 18]);
+    });
+
+    it('plays nothing on a reload of the tab that played it', async () => {
+      const { board, calls } = gatedBoard();
+      const entry = openingEntry(game, seq);
+      markOpeningPlayed(entry);
+      mountWith([...feed, entry], board);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(calls).toEqual([]);
+      expect(held()).toBe(false);
+      expect(seen.current?.playback.opening).toBeNull();
+    });
+
+    it('plays nothing once the battle has moved on, as for a person who joins in a later round', async () => {
+      const { board, calls } = gatedBoard();
+      const entry = openingEntry({ ...game, revision: game.revision - 1 }, seq);
+      mountWith([...feed, entry], board);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(calls).toEqual([]);
+      expect(held()).toBe(false);
+    });
+
+    it('goes back to where the monsters stood when the entry arrives after the game state that opened the battle', async () => {
+      const { board, finish, current } = gatedBoard();
+      const { send } = mountWith(feed, board);
+      expect(square('monster-0001')).toEqual([16, 18]);
+      send(openingEntry(game, seq));
+      await waitFor(() => expect(current()).toBe('walk'));
+      expect(held()).toBe(true);
+      expect(square('monster-0001')).toEqual([16, 12]);
+      for (const step of ['strike', 'flinch']) {
+        finish();
+        await waitFor(() => expect(current()).toBe(step));
+      }
+      finish();
+      await waitFor(() => expect(held()).toBe(false));
+    });
   });
 });
