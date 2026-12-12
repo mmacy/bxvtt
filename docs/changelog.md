@@ -12,6 +12,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-11
+
+This release needs `bxapi` 0.17.0 or later, which runs `osrlib` 2.27.0 or later. Release 0.13.1 needed `bxapi` 0.15.0 on `osrlib` 2.25.0. It was built and tested against `bxapi` 0.17.0 (tag `v0.17.0`, commit `3efefd7`), and the file `.bxapi-version` names that release. Update and restart `bxapi` before you start this version. With an older `bxapi` or engine, the server logs an error at startup, refuses every game request, ability roll, and WebSocket snapshot with `503 bxapi_outdated`, and `GET /api/health` reports `bxapi.outdated`. `SCHEMA_VERSION` stays at 13. The only change in `@bxvtt/server` is that raised minimum, and nothing in `@bxvtt/shared/protocol` changed, so a client of the server's HTTP and WebSocket interface needs no change.
+
+### Changed
+
+- **The server requires `bxapi` 0.17.0 and `osrlib` 2.27.0 (`@bxvtt/server`):** The minimums were `bxapi` 0.15.0 and `osrlib` 2.25.0. On `bxapi` before 0.17.0, the game doesn't list the walls beside ground the party hasn't seen, so the battle board would draw rooms without walls. The messages in the startup log, the health report, and the game refusals name the new versions. The hosting guide and the API reference state them.
+- **Every monster in an encounter is on the battle map unless it is invisible (`@bxvtt/web`, `@bxvtt/shared`):** When a battle on a grid opens, the board shows every monster, in the party's light or beyond it. Only invisibility hides one, and the monster appears when its invisibility ends. Before, the map left out a monster that stood in the dark. The compendium, the tips, and the docs describe the new rule. Closes [#218](https://github.com/mmacy/bxvtt/issues/218).
+- **A distance the referee gives when adding monsters is a ceiling (`@bxvtt/web`):** When you add monsters or an NPC party, the game places them no farther away than the distance you give. In a keyed room it shortens the distance to fit the room, and elsewhere to the party's longest straight sight line. The distance hint and the trigger descriptions read "up to". Closes [#218](https://github.com/mmacy/bxvtt/issues/218).
+
+### Fixed
+
+- **Ground the party hasn't seen is dark, and the map draws a wall only where the party has seen one (`@bxvtt/web`):** The board used to draw every square the party hadn't seen as rock with a brick face, so a two-wide corridor looked narrower and open ground looked walled off. Now unseen ground is dark, and a wall appears only where the game lists one. The keyboard cursor reads "Out of sight" for a dark square, and "Out of sight behind a wall" when a wall the party has seen stands between the square and the party. Closes [#220](https://github.com/mmacy/bxvtt/issues/220).
+- **The monsters' free round plays back when the party is surprised (`@bxvtt/web`):** When a battle on a grid opens with the party surprised, the board shows where the monsters started, plays their free round, and then shows the account, which opens with "The party was surprised and couldn't act in the first round." Before, the player went straight to "Declare round 2" with wounds and no explanation. Closes [#221](https://github.com/mmacy/bxvtt/issues/221).
+- **A member's turn panel no longer shows a "too late" line before the player tries anything (`@bxvtt/web`):** The panel used to read "it's too late for Tinks to do that" as soon as it opened. It now shows no hint once the party's turn has passed the movement phase, because the order strip already shows the phase. Closes [#219](https://github.com/mmacy/bxvtt/issues/219).
+- **Token numbers match the monsters' names (`@bxvtt/web`):** In a game's second battle, the tokens read 5 to 8 while the feed said "Wolf 1". Both now use the monster's place in its group. Closes [#222](https://github.com/mmacy/bxvtt/issues/222).
+
 ## [0.13.1] - 2026-12-11
 
 This release needs the same `bxapi` as 0.13.0: `bxapi` 0.15.0 or later, built on `osrlib` 2.25.0. Nothing in `@bxvtt/shared/protocol` or `@bxvtt/server` changed, so a client of the server's HTTP and WebSocket interface needs no change.
@@ -714,7 +731,8 @@ This release needs a `bxapi` built on `osrlib` 2.8, which is `bxapi` `main` from
 - **Bundled adventures, authoring builder, and automated verifier (`adventures/`):** Every server offers two original `osrlib` modules compiled from `adventures/src/*.mjs` (*The Drowned Bell*, a 3-level, 36-area campaign dungeon, and *The Toll at Crookback Bridge*, a 1-level, 13-area single-session module) alongside `bxapi`'s built-in *The Barrow of the Forgotten King*, plus per-table custom `.json` upload validation (up to 8 MiB) and live `adventures/` directory scanning. Zero-dependency scripts in `adventures/tools/` provide an ASCII grid compiler (`LevelBuilder` in `build.mjs`) and an automated static and live `bxapi` verifier (`check.mjs`) that checks schema validity, entrance reachability, level transitions, keyed encounters, triggers, and quests. See [Included and custom adventures](adventures/included-adventures.md) and [Author and validate adventures](adventures/authoring-and-checking.md).
 - **Design system, verification suites, and documentation site:** `@bxvtt/web` builds on a token-driven UI kit (`apps/web/src/ui`, with component galleries at `/kit` and `/kit/table`) using Radix UI primitives, self-hosted Fraunces, Atkinson Hyperlegible Next, and Rokkitt variable fonts, custom B/X class, equipment, and die SVGs, full keyboard navigation, code-split client bundles, and in-memory Brotli and gzip asset serving. Automated checks cover TypeScript, ESLint, Prettier, Vitest unit and live-`bxapi` server integration suites (including scans ensuring player responses never include referee data), multi-browser Playwright end-to-end game and `axe-core` accessibility suites (`e2e/`), GitHub Actions CI against production bundles, and a Docusaurus 3.10 documentation site (`website/` and `docs/`) with light and dark torch-ember themes.
 
-[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.13.1...HEAD
+[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/mmacy/bxvtt/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/mmacy/bxvtt/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/mmacy/bxvtt/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/mmacy/bxvtt/compare/v0.12.0...v0.12.1
