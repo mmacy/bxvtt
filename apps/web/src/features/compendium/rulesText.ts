@@ -142,7 +142,7 @@ export const BATTLES_ON_A_GRID: RulePage = {
       title: 'What the party can see',
       parts: [
         paragraph(
-          "The board shows only what the party sees. A monster beyond the party's light, or an invisible one, isn't on the board, and something unseen can stop a member's move.",
+          "The board shows every monster in the battle except an invisible one, which can still stop a member's move. A monster on the board can be out of a member's sight, behind a wall or around a corner, and that member can't fire a missile or cast a spell at it. The board shows the ground the party has explored or lit and the ground along each member's view of a monster. The rest is dark.",
         ),
       ],
     },

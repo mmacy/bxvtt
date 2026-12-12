@@ -31,3 +31,14 @@ describe('the adventure parts osrlib 2.19.0 to 2.21.0 add', () => {
     expect(consequenceText(time, ctx, null)).toBe('Advance the clock 1d4 turns.');
   });
 });
+
+describe('a trigger that spawns creatures', () => {
+  const ctx = emptyContext();
+
+  it('reads its distance as the farthest the creatures appear, and 0 as next to the party', () => {
+    const party = { command_type: 'spawn_npc_party', distance_feet: 40 } as unknown as Consequence;
+    expect(consequenceText(party, ctx, null)).toBe('Spawn a party of NPC adventurers up to 40 feet away.');
+    const beside = { ...party, distance_feet: 0 } as unknown as Consequence;
+    expect(consequenceText(beside, ctx, null)).toBe('Spawn a party of NPC adventurers next to the party.');
+  });
+});

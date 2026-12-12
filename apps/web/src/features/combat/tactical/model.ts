@@ -11,9 +11,16 @@ import type {
   TacticalTurnPreview,
   TacticalView,
 } from '@bxvtt/shared/bxapi';
-import { battleMoveLabel, itemNoun, spellFormName, type TextContext } from '@bxvtt/shared/text';
+import {
+  battleMoveLabel,
+  describeRejection,
+  itemNoun,
+  spellFormName,
+  type TextContext,
+} from '@bxvtt/shared/text';
 import type { BoardHighlights, Square } from './board';
 import { keyOfSquare } from './board/util';
+import { toParamMap } from '@/app/params';
 import { readInventory } from '@/features/sheet/model';
 import { attackPhase, type Phase } from './tactics';
 
@@ -202,6 +209,28 @@ export function moveHighlights(preview: TacticalTurnPreview): NonNullable<BoardH
 /** Whether any square the member can move to ends the move. */
 export function anyMoveEnds(preview: TacticalTurnPreview): boolean {
   return preview.moves.some((move) => move.ends_move);
+}
+
+/**
+ * The codes of a `move_rejection` whose refusal answers an action the person tried, such as "it's too late for Tinks
+ * to do that". The move hint shows before the person has tried anything, so that text refers to nothing there.
+ */
+const ANSWERS_AN_ACTION: ReadonlySet<string> = new Set(['tactical.phase.passed']);
+
+/**
+ * The standing line under a member's card: how to move, why the member can't move, or `null` for no line. The turn
+ * panel and the phone's battle sheet show the same line. A reason whose refusal answers an action the person tried
+ * gives no line, and the choices that remain on screen show what the member can still do.
+ */
+export function moveHint(preview: TacticalTurnPreview, ctx: TextContext): string | null {
+  if (preview.moves.length > 0) {
+    return anyMoveEnds(preview)
+      ? 'Select a highlighted square to move. A move ends next to an enemy.'
+      : 'Select a highlighted square to move.';
+  }
+  const why = preview.move_rejection;
+  if (!why || ANSWERS_AN_ACTION.has(why.code)) return null;
+  return describeRejection({ code: why.code, params: toParamMap(why.params) }, ctx);
 }
 
 // Attacks ---------------------------------------------------------------------------------------------------

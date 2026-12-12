@@ -59,6 +59,20 @@ describe("a player's copy of a tactical battle against bxapi's", () => {
       );
       await alice.client.addToRoster(table.id, fighter.id);
     }
+    const mage = await createFromRoll(
+      alice,
+      {
+        name: 'Mage',
+        class_id: 'magic_user',
+        alignment: 'neutral',
+        starting_spell_ids: ['sleep'],
+        purchases: [{ item_id: 'dagger' }],
+        equip_item_ids: ['dagger'],
+      },
+      80,
+      table.id,
+    );
+    await alice.client.addToRoster(table.id, mage.id);
     const started = await referee.client.startGame(table.id, { adventure_id: 'builtin-barrow', seed: 5 });
     const send = (command: Record<string, unknown>) => referee.client.sendCommand(table.id, command as never);
 
@@ -73,7 +87,26 @@ describe("a player's copy of a tactical battle against bxapi's", () => {
       if (lit.messages.some((message) => message.includes('lights'))) break;
     }
     await send({ command_type: 'move_party', direction: 'east' });
-    await send({ command_type: 'move_party', direction: 'east' });
+    const met = await send({ command_type: 'move_party', direction: 'east' });
+    // Invisibility is the one thing that hides a monster on the map, so the mage reads a scroll of invisibility
+    // at one of the monsters before the battle opens.
+    const hidden = met.game.view.encounter?.groups[0]?.members[0]?.id ?? '';
+    expect(hidden).toMatch(/^monster-\d+$/);
+    const granted = await send({
+      command_type: 'grant_item',
+      character_id: 'character-0004',
+      item_id: 'spell_scroll_1',
+      spell_ids: ['invisibility'],
+    });
+    // The scroll is the party's one magic item.
+    const scroll = Object.keys(granted.game.view.item_names).find((id) => /^magic-item-\d+$/.test(id)) ?? '';
+    const read = await send({
+      command_type: 'use_item',
+      character_id: 'character-0004',
+      item_id: scroll,
+      targets: [hidden],
+    });
+    expect(read.rejections).toEqual([]);
     let game = (await send({ command_type: 'engage_battle' })).game;
     expect(game.mode).toBe('tactical');
     // Each round: open it, then each member in turn walks toward the nearest monster or strikes it.
@@ -131,9 +164,10 @@ describe("a player's copy of a tactical battle against bxapi's", () => {
     }
     expect(types.has('tactical_round')).toBe(true);
     expect(types.has('tactical_turn')).toBe(true);
-    // The referee's copy lists monsters the party couldn't see, and the player's copy of the same roll lists none.
+    // The referee's copy of a roll lists the invisible monster as unseen, and the player's copy of the same roll lists
+    // no monster the party can't see.
     const rolls = refereeCopies.filter((event) => event.event_type === 'tactical_initiative_rolled');
-    expect(rolls.some((event) => (event.unseen as string[]).length > 0)).toBe(true);
+    expect(rolls.some((event) => (event.unseen as string[]).includes(hidden))).toBe(true);
     expect(
       engine
         .filter((event) => event.event_type === 'tactical_initiative_rolled')

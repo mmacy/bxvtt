@@ -39,9 +39,10 @@ export interface BoardField {
   unseen?: readonly Square[];
   doors?: readonly BoardDoor[];
   /**
-   * Whether the battlefield was built from a dungeon map. Such a field is cut out of rock: everything that isn't
-   * floor the party has seen is rock. A field that a referee supplied (a hall) has a tall wall behind it and low
-   * walls at its sides.
+   * Whether the battlefield was built from a dungeon map. Such a field is cut out of rock. With `seen`, rock stands
+   * only behind the walls, doors, and blocked squares the view lists, and the rest of the ground the party hasn't
+   * seen is dark. Without it, everything that isn't floor is rock. A field that a referee supplied (a hall) has a
+   * tall wall behind it and low walls at its sides.
    */
   derived?: boolean;
 }

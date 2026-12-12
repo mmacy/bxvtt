@@ -433,7 +433,10 @@ export function useBoardInput({
       if (place.tokenId !== null && partyIds.has(place.tokenId)) return undefined;
       const own = scene.view.combatants.find((entry) => entry.id === selected)?.square;
       if (own && place.cell && keyOfSquare(own) === keyOfSquare(place.cell)) return undefined;
-      return `Out of ${name}'s reach.`;
+      // Off plain floor, the square's terrain word already says why Enter does nothing, as the pointer tip does.
+      const terrain = place.cell ? useTacticalUi.getState().board?.terrainOf(place.cell)[0] : undefined;
+      if (terrain !== 'Floor') return undefined;
+      return noChoiceReason(turn, place, name, ctx);
     },
     [
       pick,

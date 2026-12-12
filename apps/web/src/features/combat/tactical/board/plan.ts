@@ -2,8 +2,12 @@
  * What the scenery has to draw, decided from the battlefield without drawing anything: which squares are rock,
  * where the columns, doors, and passages are. A battlefield is one of two kinds. One that a referee supplied is a
  * hall: a tall wall stands behind it, low walls stand at its sides, and a blocked square with floor all around it is
- * a column. One that the session built from a dungeon map is cut out of rock, so everything that isn't open floor
- * the party has seen is rock, the ground around the battlefield included.
+ * a column. One that the session built from a dungeon map is cut out of rock.
+ *
+ * The referee sees all of a battlefield built from a map, so everything on it that isn't floor is rock, and so is
+ * the ground around it. The party sees only part of it. Its view lists a wall on each side of a seen square where the
+ * ground ends, so the party's board draws rock only behind a wall that the view lists, a door, or a blocked square.
+ * The rest of the ground the party hasn't seen is dark.
  */
 import type { BoardDoor, BoardField, Square } from './types';
 import { keyOfSquare, parseEdge, squareKey } from './util';
@@ -91,6 +95,13 @@ export interface ScenePlan {
   open(lx: number, ly: number): boolean;
   /** Whether the square is solid rock. */
   rock(lx: number, ly: number): boolean;
+  /** Whether rock stands against the side of the open floor at lx, ly that faces dx, dy, one step along an axis. */
+  walled(lx: number, ly: number, dx: number, dy: number): boolean;
+  /**
+   * Whether the side of the open floor at lx, ly that faces dx, dy looks out on ground the party hasn't seen, with
+   * no wall, door, or exit between them.
+   */
+  dark(lx: number, ly: number, dx: number, dy: number): boolean;
   /** Whether the square is rock whose south face is in view, because open floor lies south of it. */
   face(lx: number, ly: number): boolean;
   /** Whether a wall's top runs along the side of a square of rock that faces lx, ly, which is dx, dy from it. */
@@ -106,6 +117,19 @@ export interface ScenePlan {
 }
 
 const local = (lx: number, ly: number): string => squareKey(lx, ly);
+
+const SIDES: readonly Square[] = [
+  [0, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+];
+const DIAGONALS: readonly Square[] = [
+  [-1, -1],
+  [1, -1],
+  [-1, 1],
+  [1, 1],
+];
 
 export function planScenery(field: SceneField): ScenePlan {
   const { width, height, derived } = field;
@@ -175,16 +199,50 @@ export function planScenery(field: SceneField): ScenePlan {
     }
   }
   const passage = (lx: number, ly: number): boolean => passages.has(local(lx, ly));
-  // Rock fills whatever isn't floor: the blocked squares of a hall, and all the ground the party hasn't seen open
-  // in a battlefield cut out of rock.
-  const rock = (lx: number, ly: number): boolean =>
-    derived ? !open(lx, ly) && !passage(lx, ly) : blocked(lx, ly) && !column(lx, ly);
-  const face = (lx: number, ly: number): boolean => rock(lx, ly) && open(lx, ly + 1);
+  const shut = (lx: number, ly: number): boolean => !open(lx, ly) && !passage(lx, ly);
+  // The party's view of a battlefield built from a map. Rock comes from the walls it lists, not from the ground it
+  // hasn't seen.
+  const partial = derived && field.seen !== null;
+  /** Whether the view lists a wall or a door on the side of the square at lx, ly that faces dx, dy. */
+  const listed = (lx: number, ly: number, dx: number, dy: number): boolean => {
+    const [sx, sy] = dx > 0 || dy > 0 ? [lx + dx, ly + dy] : [lx, ly];
+    const side = dx === 0 ? 'north' : 'west';
+    if ((side === 'north' ? northWall : westWall)(sx, sy)) return true;
+    return doorEdges.has(`${key(sx, sy)}:${side}`);
+  };
+  const walled = (lx: number, ly: number, dx: number, dy: number): boolean => {
+    if (!derived || !open(lx, ly) || !shut(lx + dx, ly + dy)) return false;
+    return !partial || blocked(lx + dx, ly + dy) || listed(lx, ly, dx, dy);
+  };
+  const dark = (lx: number, ly: number, dx: number, dy: number): boolean =>
+    partial && open(lx, ly) && shut(lx + dx, ly + dy) && !walled(lx, ly, dx, dy);
+  // A wall's face, on the square north of the floor that the wall stands on.
+  const faced = (lx: number, ly: number): boolean => shut(lx, ly) && walled(lx, ly + 1, 0, -1);
+  // Whether the top of a wall runs along the side of the rock at lx - dx, ly - dy that faces lx, ly, on the party's
+  // board: along a wall the view lists, on top of a wall's face, and up beside a face where the wall at its side runs
+  // on past it. Where two of them meet at a corner, the top turns the corner.
+  const edged = (lx: number, ly: number, dx: number, dy: number): boolean => {
+    if (dx !== 0 && dy !== 0) return edged(lx, ly, dx, 0) && edged(lx, ly, 0, dy);
+    if (open(lx, ly)) return walled(lx, ly, -dx, -dy);
+    if (!faced(lx, ly)) return false;
+    return dy > 0 || (dx !== 0 && walled(lx, ly + 1, -dx, 0));
+  };
+  // Rock fills whatever isn't floor: the blocked squares of a hall, and all the ground the referee doesn't see open
+  // in a battlefield cut out of rock. On the party's board, rock is only where the top of a wall runs.
+  const rock = (lx: number, ly: number): boolean => {
+    if (!derived) return blocked(lx, ly) && !column(lx, ly);
+    if (!shut(lx, ly)) return false;
+    if (!partial || blocked(lx, ly)) return true;
+    return [...SIDES, ...DIAGONALS].some(([dx, dy]) => edged(lx + dx, ly + dy, dx, dy));
+  };
+  const face = (lx: number, ly: number): boolean =>
+    derived ? faced(lx, ly) : rock(lx, ly) && open(lx, ly + 1);
   const lined = (lx: number, ly: number, dx: number, dy: number): boolean => {
     const way = passages.get(local(lx, ly));
     if (way) return dx * way[0] + dy * way[1] === 0 && dx * dy === 0;
-    if (derived) return open(lx, ly) || face(lx, ly);
-    return inside(lx, ly) && (!rock(lx, ly) || face(lx, ly));
+    if (!derived) return inside(lx, ly) && (!rock(lx, ly) || face(lx, ly));
+    if (!partial) return open(lx, ly) || face(lx, ly);
+    return edged(lx, ly, dx, dy);
   };
   const doorFaces = new Set<string>();
   for (const { edges, far } of rockDoors) {
@@ -202,6 +260,8 @@ export function planScenery(field: SceneField): ScenePlan {
     column,
     open,
     rock,
+    walled,
+    dark,
     face,
     lined,
     thinDoors,

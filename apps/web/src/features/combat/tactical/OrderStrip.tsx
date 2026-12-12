@@ -87,7 +87,11 @@ function Entry({ entry, name }: { entry: OrderEntry; name: string }) {
   return (
     <li
       className={classes.filter(Boolean).join(' ')}
-      aria-label={placeName(name, entry.state)}
+      aria-label={
+        entry.unseen
+          ? `${placeName(name, entry.state)}, the party can't see it`
+          : placeName(name, entry.state)
+      }
       aria-current={entry.state === 'acting' ? 'step' : undefined}
     >
       <span aria-hidden="true">{name}</span>

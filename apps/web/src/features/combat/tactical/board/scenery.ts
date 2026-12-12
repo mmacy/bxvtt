@@ -281,6 +281,26 @@ function paintPassage(painter: Painter, lx: number, ly: number, dx: number, dy: 
   }
 }
 
+const DUSK = [0.3, 0.2, 0.12, 0.06];
+
+/** Fade the edges of a square of floor where the ground beyond is ground the party hasn't seen. */
+function paintDusk(
+  painter: Painter,
+  lx: number,
+  ly: number,
+  dark: (dx: number, dy: number) => boolean,
+): void {
+  const x0 = lx * TILE_W;
+  const y0 = ly * TILE_H;
+  DUSK.forEach((alpha, step) => {
+    const colour = shade(alpha);
+    if (dark(0, -1)) painter.rect(x0, y0 + step, TILE_W, 1, colour);
+    if (dark(0, 1)) painter.rect(x0, y0 + TILE_H - 1 - step, TILE_W, 1, colour);
+    if (dark(-1, 0)) painter.rect(x0 + step, y0, 1, TILE_H, colour);
+    if (dark(1, 0)) painter.rect(x0 + TILE_W - 1 - step, y0, 1, TILE_H, colour);
+  });
+}
+
 function paintPlanks(painter: Painter, x: number, y: number, width: number, height: number): void {
   painter.rect(x, y, width, height, WOOD.base);
   for (let plank = x + 4; plank < x + width - 1; plank += 5) painter.rect(plank, y, 1, height, WOOD.dark);
@@ -614,7 +634,8 @@ interface Light {
 export function buildScenery(plan: ScenePlan): Scenery {
   const { field } = plan;
   const { width, height, derived } = field;
-  const { inside, seen, blocked, northWall, westWall, exit, column, open, rock, face, lined } = plan;
+  const { inside, seen, blocked, northWall, westWall, exit, column, open, rock, walled, dark, face, lined } =
+    plan;
   const { thinDoors, rockDoors, passages, exitMarks, doorFaces } = plan;
   const [ox, oy] = field.origin;
   const local = (lx: number, ly: number): string => `${lx},${ly}`;
@@ -687,11 +708,13 @@ export function buildScenery(plan: ScenePlan): Scenery {
       if (!seen(lx, ly)) continue;
       paintFloorTile(floor, lx, ly);
       if (blocked(lx, ly)) continue;
-      const solid = (sx: number, sy: number): boolean => (derived ? rock(sx, sy) : blocked(sx, sy));
+      // Rock stands against a side of the floor, or a hall's blocked square does.
+      const solid = (dx: number, dy: number): boolean =>
+        derived ? walled(lx, ly, dx, dy) : blocked(lx + dx, ly + dy);
       const thinNorth = northWall(lx, ly) || thinDoors.get(`${local(lx, ly)}:north`)?.open === false;
       const thinWest = westWall(lx, ly) || thinDoors.get(`${local(lx, ly)}:west`)?.open === false;
-      const solidNorth = solid(lx, ly - 1) || (!derived && ly === 0);
-      const solidWest = solid(lx - 1, ly) || (!derived && lx === 0);
+      const solidNorth = solid(0, -1) || (!derived && ly === 0);
+      const solidWest = solid(-1, 0) || (!derived && lx === 0);
       const standsNorth = solidNorth || thinNorth;
       const standsWest = solidWest || thinWest;
       if (standsNorth || standsWest) paintMoss(floor, lx, ly, standsNorth);
@@ -701,10 +724,12 @@ export function buildScenery(plan: ScenePlan): Scenery {
         );
       }
       if (standsWest) WEST_SHADE.forEach((alpha, col) => floor.rect(x0 + col, y0, 1, TILE_H, shade(alpha)));
-      if (!standsNorth && !standsWest && solid(lx - 1, ly - 1)) {
+      const corner = derived ? rock(lx - 1, ly - 1) : blocked(lx - 1, ly - 1);
+      if (!standsNorth && !standsWest && corner) {
         for (let step = 0; step < 4; step++) floor.rect(x0, y0 + step, 4 - step, 1, shade(0.2));
       }
-      if (solid(lx + 1, ly)) floor.rect(x0 + TILE_W - 1, y0, 1, TILE_H, shade(0.24));
+      if (solid(1, 0)) floor.rect(x0 + TILE_W - 1, y0, 1, TILE_H, shade(0.24));
+      paintDusk(floor, lx, ly, (dx, dy) => dark(lx, ly, dx, dy));
     }
   }
 

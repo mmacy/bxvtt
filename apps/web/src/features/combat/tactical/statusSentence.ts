@@ -3,12 +3,12 @@
  * hint, or who the table waits for. The wording is the same as the action bar's and the turn panel's, so a person
  * reads the same sentence wherever it shows.
  */
-import { describeRejection, joinList, memberName } from '@bxvtt/shared/text';
-import { toParamMap, useCaller, useCanActForParty, useIsReferee, useTextContext } from '@/app';
+import { joinList, memberName } from '@bxvtt/shared/text';
+import { useCaller, useCanActForParty, useIsReferee, useTextContext } from '@/app';
 import { useCombatPeople } from '../people';
 import { useFrame } from './frame';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
-import { anyMoveEnds, roundToShow } from './model';
+import { moveHint, roundToShow } from './model';
 import { useTacticalUi } from './state';
 
 /**
@@ -61,13 +61,8 @@ export function useStatusSentence(): string | null {
   }
   const preview = selected !== null && mine.includes(selected) ? state.turns[selected] : undefined;
   if (preview && fresh) {
-    if (preview.moves.length > 0) {
-      return anyMoveEnds(preview)
-        ? 'Select a highlighted square to move. A move ends next to an enemy.'
-        : 'Select a highlighted square to move.';
-    }
-    const why = preview.move_rejection;
-    if (why) return describeRejection({ code: why.code, params: toParamMap(why.params) }, ctx);
+    const hint = moveHint(preview, ctx);
+    if (hint) return hint;
   }
   return waiting;
 }

@@ -139,11 +139,13 @@ describe('the strip between rounds', () => {
     renderWithTable(<LensedStrip />, { snapshot: betweenRounds(1) });
     const order = screen.getByRole('list', { name: 'Turn order, round 1' });
     expect(within(order).getAllByRole('listitem')).toHaveLength(2);
-    expect(within(order).getByRole('listitem', { name: 'Monster, done' })).toBeInTheDocument();
+    expect(
+      within(order).getByRole('listitem', { name: "Monster, done, the party can't see it" }),
+    ).toBeInTheDocument();
     act(() => usePreferences.setState({ refereeLens: false }));
     const plain = screen.getByRole('list', { name: 'Turn order, round 1' });
     expect(within(plain).getAllByRole('listitem')).toHaveLength(1);
-    expect(within(plain).queryByRole('listitem', { name: 'Monster, done' })).not.toBeInTheDocument();
+    expect(within(plain).queryByRole('listitem', { name: /^Monster, done/ })).not.toBeInTheDocument();
   });
 
   it("shows no order before a battle's first round, whatever the last battle left", () => {

@@ -46,6 +46,10 @@ export function useTipInput({
             side: found.side,
             hp: found.hp ?? null,
             unseen: found.unseen ?? false,
+            invisible:
+              scene.referee?.monsters
+                .find((monster) => monster.id === found.id)
+                ?.conditions.some((entry) => entry.condition === 'invisible') ?? false,
           }
         : undefined,
       member: found ? scene.party.find((member) => member.id === found.id) : undefined,

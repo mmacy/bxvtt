@@ -208,7 +208,7 @@ export function SpawnKeyedButton({
       {spawn && !resolved && (
         <span className={styles.secondary}>
           {available
-            ? `${SPAWN_FEET} feet away. Ending their encounter won't mark the area resolved.`
+            ? `Up to ${SPAWN_FEET} feet away. Ending their encounter won't mark the area resolved.`
             : reason}
         </span>
       )}

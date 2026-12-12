@@ -115,4 +115,36 @@ describe('monstersAccount', () => {
       'Wren lost 1 hit point.',
     );
   });
+  describe('after the monsters surprise the party', () => {
+    const started = (party: boolean, monsters: boolean) =>
+      ({
+        event_type: 'encounter_started',
+        code: 'encounter.started',
+        party_surprised: party,
+        monsters_surprised: monsters,
+      }) as GameEvent;
+    const surprise = "The party was surprised and couldn't act in the first round.";
+
+    it('says first that the party was surprised, then what the monsters did', () => {
+      expect(
+        monstersAccount([started(true, false), turn, attack(true), damage('character-0001', 3)], ctx),
+      ).toEqual([surprise, 'A monster attacked once and hit.', 'Wren lost 3 hit points.']);
+    });
+
+    it('still says the monsters harmed nobody when they only moved', () => {
+      expect(monstersAccount([started(true, false), turn], ctx)).toEqual([
+        surprise,
+        "The monsters didn't harm anyone.",
+      ]);
+    });
+
+    it('says nothing of surprise when both sides were surprised or the party was not', () => {
+      expect(monstersAccount([started(true, true), turn, attack(false)], ctx)).toEqual([
+        'A monster attacked once and missed.',
+      ]);
+      expect(monstersAccount([started(false, false), turn, attack(false)], ctx)).toEqual([
+        'A monster attacked once and missed.',
+      ]);
+    });
+  });
 });

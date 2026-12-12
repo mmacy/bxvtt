@@ -176,6 +176,59 @@ describe('the sentence for a square', () => {
     expect(describeSquare(doorScene, [2, 2])).toBe('Door, open.');
   });
 
+  it('names ground the party has not seen, and says so when only walls stand between it and the seen ground', () => {
+    // A corridor at x 1, from y 0 to y 3, with a wall on its west side and a door at its north end. The party sees
+    // the corridor and a square east of it, at 2, 3.
+    const corridor = planScenery(
+      fieldOf({
+        width: 3,
+        height: 4,
+        origin: [0, 0],
+        blocked: [],
+        walls: ['1,0:west', '1,1:west', '1,2:west', '1,3:west', '2,1:west', '2,2:west', '1,0:north'],
+        exits: [],
+        seen: [
+          [1, 0],
+          [1, 1],
+          [1, 2],
+          [1, 3],
+          [2, 3],
+        ],
+        doors: [{ edges: ['1,0:north'], open: false }],
+        derived: true,
+      }),
+    );
+    const at = (square: [number, number]) =>
+      describeSquare({ plan: corridor, tokens: [], bodies: [], effects: [] }, square);
+    expect(at([0, 1])).toBe('Out of sight behind a wall.');
+    expect(at([2, 1])).toBe('Out of sight behind a wall.');
+    // One side walled, and one open onto the seen square below.
+    expect(at([2, 2])).toBe('Out of sight.');
+    // No side shared with seen ground.
+    expect(at([2, 0])).toBe('Out of sight.');
+    // Past the door is the door.
+    expect(at([1, -1])).toBe('Door, closed.');
+    // Past the edge of what the party sees, the ground is unseen too, not rock.
+    expect(at([3, 3])).toBe('Out of sight.');
+    expect(at([-1, 1])).toBe('Out of sight.');
+    // The referee's whole field states its rock, inside it and past its edge.
+    const whole = planScenery(
+      fieldOf({
+        width: 3,
+        height: 1,
+        origin: [0, 0],
+        blocked: [[0, 0]],
+        walls: [],
+        exits: [],
+        derived: true,
+      }),
+    );
+    const onWhole = (square: [number, number]) =>
+      describeSquare({ plan: whole, tokens: [], bodies: [], effects: [] }, square);
+    expect(onWhole([0, 0])).toBe('Solid rock.');
+    expect(onWhole([5, 0])).toBe('Solid rock.');
+  });
+
   it('finds the exit a square lies past by its edge, inside or outside the battlefield', () => {
     expect(exitPast(plan, [-1, 2])).toBe('0,2:west');
     expect(exitPast(plan, [0, 2])).toBeNull();

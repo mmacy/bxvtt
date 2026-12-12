@@ -531,7 +531,7 @@ function NpcPartyGenerator() {
             </Button>
           </div>
           <p className={styles.secondaryLine}>
-            {available ? 'Spawns a new party of this type and size 60 feet away.' : reason}
+            {available ? 'Spawns a new party of this type and size, up to 60 feet away.' : reason}
           </p>
           <CommandOutcome outcome={outcome} onDismiss={clear} />
         </div>

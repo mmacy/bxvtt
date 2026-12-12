@@ -28,9 +28,23 @@ export function monsterActed(event: GameEvent): boolean {
 }
 
 /**
+ * Whether the events start an encounter in which the monsters surprised the party: the party is surprised and the
+ * monsters aren't, so the monsters' free round is in the same events. When both sides are surprised, nobody has one.
+ */
+export function partySurprised(events: readonly GameEvent[]): boolean {
+  return events.some(
+    (event) =>
+      event.event_type === 'encounter_started' &&
+      event.party_surprised === true &&
+      event.monsters_surprised !== true,
+  );
+}
+
+/**
  * The lines of the account for one command's events, in the order the spec gives, leaving out a line with nothing to
  * say. It is empty when no monster acted in the events, and says "The monsters didn't harm anyone." when they acted
- * and nothing happened to the party.
+ * and nothing happened to the party. The events that open a battle with the monsters' free round, after they
+ * surprised the party, start with a line that says so.
  *
  * @param events - The events of one feed entry, in the copy the person may see.
  * @param ctx - Names for the party's members.
@@ -81,7 +95,9 @@ export function monstersAccount(events: readonly GameEvent[], ctx: TextContext):
         break;
     }
   }
+  const surprised = partySurprised(events);
   const lines: string[] = [];
+  if (surprised) lines.push("The party was surprised and couldn't act in the first round.");
   if (attacks === 1) {
     lines.push(hits === 1 ? 'A monster attacked once and hit.' : 'A monster attacked once and missed.');
   } else if (attacks > 1) {
@@ -103,5 +119,6 @@ export function monstersAccount(events: readonly GameEvent[], ctx: TextContext):
   for (const id of died) if (!lost.has(id)) lines.push(`${memberName(id, ctx)} died.`);
   for (const id of disrupted) lines.push(`${memberName(id, ctx)}'s spell was disrupted.`);
   lines.push(...afflicted, ...left);
-  return lines.length > 0 ? lines : ["The monsters didn't harm anyone."];
+  const harmed = lines.length > (surprised ? 1 : 0);
+  return harmed ? lines : [...lines, "The monsters didn't harm anyone."];
 }

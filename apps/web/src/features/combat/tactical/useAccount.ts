@@ -1,13 +1,15 @@
 /**
  * Builds the monsters' account from the feed entries that run the monsters' turns, and shows it when their playback
  * has finished or been skipped. A player's account comes from the player's copy of the events. The account stays
- * until the person closes it, the monsters act again, or the next round starts.
+ * until the person closes it, the monsters act again, or the next round starts. The entry that opened the battle with
+ * the monsters' turns already played makes the first account, after the board has played it.
  */
-import { memberTest, redactForPlayers, type GameEntry, type GameEvent } from '@bxvtt/shared/protocol';
+import type { GameEntry, GameEvent } from '@bxvtt/shared/protocol';
 import { useEffect, useRef } from 'react';
 import { useFeed, useGame, useRefereeLens, useTextContext } from '@/app';
 import { monsterActed, monstersAccount } from './account';
 import { useFrame } from './frame';
+import { viewerEvents } from './playbackOpening';
 import { useTacticalView } from './hooks';
 import { useTacticalUi } from './state';
 
@@ -18,8 +20,10 @@ export const ACCOUNT_GRACE_MS = 1500;
  * Watches the feed for the entry whose monsters' turns just ran. Mount it once, with the stage.
  *
  * @param playing - Whether events are playing on the board.
+ * @param opening - The entry that opened the battle with the monsters' turns already played, which the board plays
+ *   when the screen mounts, or `null`.
  */
-export function useMonstersAccount(playing: boolean): void {
+export function useMonstersAccount(playing: boolean, opening: GameEntry | null = null): void {
   const feed = useFeed();
   const game = useGame();
   const lens = useRefereeLens();
@@ -32,10 +36,18 @@ export function useMonstersAccount(playing: boolean): void {
   const sessionId = game?.session_id ?? null;
   const party = game?.view.party;
 
-  // The entries in the feed when the screen mounted were played, or never will be.
+  // The entries in the feed when the screen mounted were played, or never will be, but for the opening.
   const lastSeq = useRef(feed.at(-1)?.seq ?? 0);
   // The events of every entry whose monsters' turns have not shown yet, which make one account.
-  const pending = useRef<GameEvent[] | null>(null);
+  const pending = useRef<GameEvent[] | null>(
+    opening === null
+      ? null
+      : viewerEvents(
+          opening,
+          lens,
+          (party ?? []).map((member) => member.id),
+        ),
+  );
   const sawPlaying = useRef(false);
   const live = useRef({ ctx, lens, party });
   useEffect(() => {
@@ -52,13 +64,11 @@ export function useMonstersAccount(playing: boolean): void {
     lastSeq.current = newest;
     for (const entry of arrived) {
       const { lens: seeAll, party: members } = live.current;
-      const events = seeAll
-        ? entry.events
-        : redactForPlayers(
-            entry.events.filter((event) => event.visibility !== 'referee'),
-            [],
-            memberTest((members ?? []).map((member) => member.id)),
-          ).events;
+      const events = viewerEvents(
+        entry,
+        seeAll,
+        (members ?? []).map((member) => member.id),
+      );
       if (events.some(monsterActed)) {
         pending.current = [...(pending.current ?? []), ...events];
         sawPlaying.current = false;

@@ -695,8 +695,8 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { text: "{target|entity} isn't close enough to strike." },
   ],
   'tactical.action.out_of_sight': [
-    { when: ['character'], text: "{character|member} can't see {target|entity} from there." },
-    { text: '{target|entity} is out of sight.' },
+    { when: ['character'], text: '{character|possessive} view of {target|entity} is blocked.' },
+    { text: 'The view of {target|entity} is blocked.' },
   ],
   'tactical.action.retreating': "{character|member} is retreating this round, so they can't do that.",
   'tactical.action.slow_weapon_undeclared': [

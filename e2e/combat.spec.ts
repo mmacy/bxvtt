@@ -1421,9 +1421,11 @@ test.describe('the label row under the track (spec 217, D-1 and D-2)', () => {
     await expectGapsAtEveryWidth(sam.page, track, 'corridor');
   });
 
+  // In the room the party stands against the refectory's south wall, so the room reaches the goblins' 40 feet. The
+  // game caps a spawn's distance at the room's extent from the party, which from the middle of the room is 30 feet.
   for (const [place, spot] of [
     ['corridor', { x: 8, y: 12 }],
-    ['room', { x: 3, y: 11 }],
+    ['room', { x: 3, y: 13 }],
   ] as const) {
     test(`at 390 px no planned mark comes within 4 px of a standing token or the band in a ${place} (ruling 2)`, async ({
       crew,

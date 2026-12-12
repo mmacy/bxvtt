@@ -11,16 +11,16 @@ import type { MemberView, TacticalAttackOption, TacticalTurnPreview } from '@bxv
 import { capitalizeFirst, conditionLabel, describeRejection, entityName } from '@bxvtt/shared/text';
 import { useMemo } from 'react';
 import { Avatar, Badge, Banner, Button, ConditionChip, DropdownMenu, HpBar, type MenuEntry } from '@/ui';
-import { memberClassName, toParamMap, useTextContext } from '@/app';
+import { memberClassName, useTextContext } from '@/app';
 import { conditionTone } from '@/features/sheet/SheetSections';
 import { useCombatPeople } from '../people';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
 import {
-  anyMoveEnds,
   attackEntries,
   declaredBadges,
   groupAttacks,
   memberStatus,
+  moveHint,
   sheetItemOrder,
   weaponLabel,
 } from './model';
@@ -30,18 +30,6 @@ import { usePickState } from './pick';
 import { useTacticalUi } from './state';
 import { useTurnActions, type TurnActions } from './useTurnActions';
 import styles from './tactical.module.css';
-
-/** The sentence under the card that says how to move, or why the member can't. */
-function useMoveHint(preview: TacticalTurnPreview): string | null {
-  const ctx = useTextContext();
-  if (preview.moves.length > 0) {
-    return anyMoveEnds(preview)
-      ? 'Select a highlighted square to move. A move ends next to an enemy.'
-      : 'Select a highlighted square to move.';
-  }
-  const why = preview.move_rejection;
-  return why ? describeRejection({ code: why.code, params: toParamMap(why.params) }, ctx) : null;
-}
 
 /**
  * The buttons for one target: a button for one weapon, and a menu when there is a choice. A button for one weapon
@@ -145,7 +133,8 @@ function Choices({
 }) {
   // While the choices are older than the game, every button waits, with no reason text. The turn's actions say so.
   const turn = useTurnActions(member.id, preview);
-  const hint = useMoveHint(preview);
+  const ctx = useTextContext();
+  const hint = moveHint(preview, ctx);
   const groups = groupAttacks(preview);
   const order = useMemo(() => sheetItemOrder(member.inventory), [member.inventory]);
   return (
@@ -194,7 +183,9 @@ export function TurnPanel({ member }: { member: MemberView }) {
   let body: React.ReactNode = null;
   if (status === 'entering') {
     body = (
-      <p className={styles.hint}>{describeRejection({ code: 'tactical.actor.waiting', params: {} }, ctx)}</p>
+      <p className={styles.hint}>
+        {describeRejection({ code: 'tactical.actor.waiting', params: { character: member.id } }, ctx)}
+      </p>
     );
   } else if (status === 'left') {
     body = null;

@@ -1279,18 +1279,19 @@ interface FleeSetup {
 }
 
 /**
- * Puts the party on the chapter house's south door in the priory, opens the door, and brings three hobgoblins up
- * from 180 feet away. With the session seed 2 they are hostile and give chase, and 180 feet is far enough that the
- * party isn't caught in the first round of the chase, when a spike or a spell goes in.
+ * Puts the party on the chapter house's south door in the priory, opens the door, and brings three skeletons up
+ * from 90 feet away, the party's longest straight line of sight there. The skeletons give chase. They run as fast
+ * as Flarg in chainmail, so they keep pace, and in the first round of the chase, while a spike or a spell goes in at
+ * the door, they close only 60 feet and don't catch the party.
  */
-async function meetHobgoblinsAtOpenDoor({ ruth, sam, id }: { ruth: Actor; sam: Actor; id: string }) {
+async function meetSkeletonsAtOpenDoor({ ruth, sam, id }: { ruth: Actor; sam: Actor; id: string }) {
   await placeParty(ruth.client, id, { dungeon: PRIORY, level: 1, x: 12, y: 15, facing: 'north' });
   await send(sam.client, id, { command_type: 'open_door', direction: 'north' });
   await send(ruth.client, id, {
     command_type: 'spawn_monsters',
-    template_id: 'hobgoblin',
+    template_id: 'skeleton',
     count_fixed: 3,
-    distance_feet: 180,
+    distance_feet: 90,
   });
 }
 
@@ -1368,7 +1369,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
   }) => {
     const table = await fleeTable(crew, { seed: 2, spell: 'sleep', spikes: true });
     const { sam, ruth, id } = table;
-    await meetHobgoblinsAtOpenDoor(table);
+    await meetSkeletonsAtOpenDoor(table);
     for (const member of ['character-0001', 'character-0002', 'character-0003', 'character-0004']) {
       await send(ruth.client, id, {
         command_type: 'set_member_condition',
@@ -1405,7 +1406,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
         viewport: { width, height: 844 },
       });
       const { sam, id } = table;
-      await meetHobgoblinsAtOpenDoor(table);
+      await meetSkeletonsAtOpenDoor(table);
       await openTable(sam.page, table.path);
       await expect(encounterPanel(sam.page)).toBeVisible();
 
@@ -1463,7 +1464,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
   }) => {
     const table = await fleeTable(crew, { seed: 2, spell: 'hold_portal' });
     const { sam, id } = table;
-    await meetHobgoblinsAtOpenDoor(table);
+    await meetSkeletonsAtOpenDoor(table);
     await openTable(sam.page, table.path);
     await expect(encounterPanel(sam.page)).toBeVisible();
     await sam.page.keyboard.press('Shift+F');
@@ -1481,7 +1482,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
     crew,
   }) => {
     const table = await fleeTable(crew, { seed: 2, spell: 'sleep' });
-    await meetHobgoblinsAtOpenDoor(table);
+    await meetSkeletonsAtOpenDoor(table);
     await openTable(table.sam.page, table.path);
     await expect(encounterPanel(table.sam.page)).toBeVisible();
     await table.sam.page.keyboard.press('Shift+F');
@@ -1497,7 +1498,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
   test('a wedge with no spike in the pack is refused to the caller alone', async ({ crew }) => {
     const table = await fleeTable(crew, { seed: 2, spell: 'sleep' });
     const { sam, ruth, id } = table;
-    await meetHobgoblinsAtOpenDoor(table);
+    await meetSkeletonsAtOpenDoor(table);
     await openTable(sam.page, table.path);
     await openTable(ruth.page, table.path);
     await expect(encounterPanel(ruth.page)).toBeVisible();

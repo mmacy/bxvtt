@@ -1,4 +1,5 @@
 import type { TacticalDeclaration, TacticalTurnPreview, TacticalView } from '@bxvtt/shared/bxapi';
+import { emptyContext } from '@bxvtt/shared/text';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { installCanvas } from './board/testSupport';
@@ -10,6 +11,7 @@ import {
   hasSomethingToDeclare,
   listedStatus,
   memberStatus,
+  moveHint,
   moveTo,
   pathTo,
   roundToShow,
@@ -73,6 +75,28 @@ describe('pathTo', () => {
       [1, 0],
       [2, 0],
     ]);
+  });
+});
+
+describe('the move hint', () => {
+  const ctx = emptyContext();
+  ctx.members['character-0001'] = { name: 'Tinks' };
+
+  it('says why the member can’t move when the reason is a standing one', () => {
+    const turn = preview({
+      move_rejection: { code: 'tactical.move.casting', params: { character: 'character-0001' } },
+    });
+    expect(moveHint(turn, ctx)).toBe("Tinks is casting a spell this round, so they can't move.");
+  });
+
+  it('shows no refusal of an action the person hasn’t tried, once the party’s turn has moved past movement', () => {
+    const turn = preview({
+      move_rejection: {
+        code: 'tactical.phase.passed',
+        params: { character: 'character-0001', phase: 'melee' },
+      },
+    });
+    expect(moveHint(turn, ctx)).toBeNull();
   });
 });
 

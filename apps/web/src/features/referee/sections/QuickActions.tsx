@@ -227,13 +227,20 @@ function DistanceField({
   value,
   onChange,
   error,
+  what,
 }: {
   value: number | null;
   onChange: (v: number | null) => void;
   error?: string;
+  /** What the form spawns, in the plural: `monsters` or `adventurers`. */
+  what: 'monsters' | 'adventurers';
 }) {
   return (
-    <Field label="Distance in feet" hint="A wandering encounter is usually 2d6 × 10 feet away." error={error}>
+    <Field
+      label="Distance in feet"
+      hint={`The ${what} start this far away, or closer when the room or the party's line of sight is shorter.`}
+      error={error}
+    >
       <div className={styles.rowActions}>
         <NumberInput value={value} min={0} step={10} onChange={onChange} width={104} />
         {DISTANCES.map((d) => (
@@ -318,7 +325,7 @@ export function SpawnMonstersForm({
         onDiceChange={setDice}
         error={errors.count}
       />
-      <DistanceField value={distance} onChange={setDistance} error={errors.distance} />
+      <DistanceField what="monsters" value={distance} onChange={setDistance} error={errors.distance} />
       <div className={styles.rowActions}>
         <Button
           size="sm"
@@ -386,7 +393,7 @@ function SpawnNpcPartyForm() {
         dice={dice}
         onDiceChange={setDice}
       />
-      <DistanceField value={distance} onChange={setDistance} />
+      <DistanceField what="adventurers" value={distance} onChange={setDistance} />
       <div className={styles.rowActions}>
         <Button
           size="sm"

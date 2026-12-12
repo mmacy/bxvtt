@@ -2,7 +2,9 @@
  * Plays each new game entry's events on the board, in order, for every client: its own commands and everyone
  * else's. The board holds the figures from before the entry until the playback has finished, then takes the settled
  * ones. A reload or a late join draws the board from the view and replays nothing, because only entries that arrive
- * after the screen mounts play.
+ * after the screen mounts play. The one exception is the entry that opened the battle with the monsters' turns
+ * already played, as when the monsters surprise the party: it arrives before the screen mounts, and the screen
+ * plays it once, from the scene that `playbackOpening` rebuilds.
  *
  * The feed entry of a command usually arrives before the game state of its revision, and the sender's own copy of
  * the game state can arrive first. Either way the screen holds the scene it showed before the revision, plays the
@@ -10,7 +12,7 @@
  * comes, which is the case for a command that has no events, the hold ends after a short wait.
  */
 import type { EncounterGroupView, MemberView, TacticalView } from '@bxvtt/shared/bxapi';
-import { memberTest, redactForPlayers, type GameEntry, type RefereeState } from '@bxvtt/shared/protocol';
+import type { GameEntry, RefereeState } from '@bxvtt/shared/protocol';
 import { conditionLabel, entityName, spellFormName } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import {
@@ -28,7 +30,14 @@ import type { Board } from './board';
 import { stageEvents, type StageHelpers } from './stage';
 import { trackTurn } from './frame';
 import { useTacticalUi } from './state';
-import { monsterBadge, monsterLook, type TokenInput } from './tokens';
+import { monsterBadges, monsterLook, type TokenInput } from './tokens';
+import {
+  markOpeningPlayed,
+  opensWithMonstersActing,
+  openingToPlay,
+  sceneBefore,
+  viewerEvents,
+} from './playbackOpening';
 
 /** What the board shows at one moment: the view, the party's sheets, and what the referee sees. */
 export interface Scene {
@@ -40,6 +49,9 @@ export interface Scene {
 
 /** How long a held scene waits for an entry that doesn't come, in milliseconds. */
 export const HOLD_GRACE_MS = 1500;
+
+/** How often the opening entry looks again for the board that is still being made, in milliseconds. */
+const BOARD_WAIT_MS = 16;
 
 /** The board's animation speed for a viewer's playback setting: 1 is normal, and more is slower. */
 export const SPEED_FACTORS: Record<PlaybackSpeed, number> = {
@@ -62,6 +74,11 @@ export interface TacticalPlayback {
   speed: number;
   /** Finishes what is playing at once. Every result still shows. */
   skip: () => void;
+  /**
+   * The entry that opened the battle with the monsters' turns already played, which the screen plays when it mounts,
+   * or `null` when it mounted with nothing to play.
+   */
+  opening: GameEntry | null;
 }
 
 interface PlaybackInput {
@@ -106,9 +123,19 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
   const setProgress = useCombatStage((s) => s.setProgress);
   const setUiPlayback = useCombatUi((s) => s.setPlayback);
 
+  const partyIds = (game?.view.party ?? []).map((member) => member.id);
+  // The entry that opened this battle with the monsters' turns already played, which plays from the scene before it.
+  const [opening] = useState(() => {
+    const entry = openingToPlay(feed, sessionId, revision, (candidate) =>
+      viewerEvents(candidate, lens, partyIds),
+    );
+    return entry === null ? null : { entry, events: viewerEvents(entry, lens, partyIds) };
+  });
   // The scene before the newest revision, which the board holds while the revision's entries play.
   const [track, setTrack] = useState({ revision, scene: latest });
-  const [hold, setHold] = useState<Scene | null>(null);
+  const [hold, setHold] = useState<Scene | null>(() =>
+    opening === null || latest === null ? null : sceneBefore(latest, opening.events),
+  );
   const [playing, setPlaying] = useState(false);
   // The scene the board showed last, which it keeps drawing once the battle has ended.
   const [lastScene, setLastScene] = useState<Scene | null>(null);
@@ -138,8 +165,10 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
   const skipped = useRef(false);
   const beats = useRef(0);
   const covered = useRef(revision ?? 0);
-  // The entries that were in the feed when the screen mounted were played, or never will be.
+  // The entries that were in the feed when the screen mounted were played, or never will be, but for the opening.
   const lastSeq = useRef(feed.at(-1)?.seq ?? 0);
+  const mountRevision = useRef(revision);
+  const openingQueued = useRef(false);
 
   const release = useCallback(() => setHold(null), []);
 
@@ -156,7 +185,7 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
           side: 'monsters',
           able: true,
           name: entityName(event.combatant_id, names),
-          badge: monsterBadge(event.combatant_id),
+          badge: monsterBadges(scene?.groups).get(event.combatant_id),
           hp: null,
           ...look,
         };
@@ -170,13 +199,11 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
   const playEntry = useCallback(
     async (entry: GameEntry, board: Board): Promise<void> => {
       const { lens: seeAll, party } = live.current;
-      const events = seeAll
-        ? entry.events
-        : redactForPlayers(
-            entry.events.filter((event) => event.visibility !== 'referee'),
-            [],
-            memberTest(party.map((member) => member.id)),
-          ).events;
+      const events = viewerEvents(
+        entry,
+        seeAll,
+        party.map((member) => member.id),
+      );
       await stageEvents(board, events, helpers(), (event) => {
         // The monsters keep acting through their hits and deaths, until a party member's turn begins.
         if (monsterActs(event)) setMonstersActing(true);
@@ -221,6 +248,18 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
     lastSeq.current = newest;
     if (arrived.length === 0) return;
     for (const entry of arrived) {
+      // The sender's own game state can open the battle before the entry with the monsters' turns arrives. The board
+      // then shows the scene after them, so it goes back to the scene before them to play them.
+      const { lens: seeAll, party, latest: after } = live.current;
+      const events = viewerEvents(
+        entry,
+        seeAll,
+        party.map((member) => member.id),
+      );
+      if (entry.revision === mountRevision.current && opensWithMonstersActing(events)) {
+        markOpeningPlayed(entry);
+        if (after !== null) setHold((current) => current ?? sceneBefore(after, events));
+      }
       queue.current.push(entry);
       covered.current = Math.max(covered.current, entry.revision);
     }
@@ -228,6 +267,25 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
     if (skipped.current) boardRef.current?.rush();
     void pump();
   }, [feed, sessionId, pump, boardRef]);
+
+  // The entry that opened the battle plays once, when the screen mounts. The board comes a moment after the screen,
+  // once its canvas is in place, so the entry waits for it.
+  useEffect(() => {
+    if (opening === null || openingQueued.current) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const start = () => {
+      if (boardRef.current === null) {
+        timer = setTimeout(start, BOARD_WAIT_MS);
+        return;
+      }
+      openingQueued.current = true;
+      markOpeningPlayed(opening.entry);
+      queue.current.push(opening.entry);
+      void pump();
+    };
+    start();
+    return () => clearTimeout(timer);
+  }, [opening, pump, boardRef]);
 
   // A hold with nothing playing and nothing coming ends after a short wait.
   useEffect(() => {
@@ -256,5 +314,5 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
     [setStagePlaying, setUiPlayback, setMonstersActing],
   );
 
-  return { scene: shownNow ?? lastScene, playing, speed, skip };
+  return { scene: shownNow ?? lastScene, playing, speed, skip, opening: opening?.entry ?? null };
 }

@@ -364,7 +364,7 @@ describe('who can use the controls', () => {
     screenOf(snapshot);
     expect(screen.queryByText("You don't have a character in this battle.")).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: "Brenna's turn" })).toBeInTheDocument();
-    expect(screen.getByText(/is waiting for room to join the battle\.$/)).toBeInTheDocument();
+    expect(screen.getByText('Brenna is waiting for room to join the battle.')).toBeInTheDocument();
   });
 
   it('selects a member of the person who starts acting after the selected one stops', async () => {

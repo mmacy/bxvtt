@@ -23,6 +23,8 @@ export interface CreatureName {
   status: 'alive' | 'defeated' | 'fled';
   /** What to call the creature: `Goblin 2`, `Ogre`, or `Mag Corrie`. */
   name: string;
+  /** The number in the creature's name, such as 2 for `Goblin 2`, or `null` for a name without one. */
+  number: number | null;
 }
 
 /** The kind and the number of an ID such as `monster-0012`, for sorting. */
@@ -67,11 +69,13 @@ export function creatureNames(groups: readonly CreatureGroupLike[] | undefined):
     const base = label.charAt(0).toUpperCase() + label.slice(1);
     const shared = (byLabel.get(group.label)?.length ?? 0) > 1;
     for (const member of group.members ?? []) {
+      const number = shared ? (numbers.get(member.id) ?? 1) : null;
       names.push({
         id: member.id,
         group_id: group.id,
         status: member.status,
-        name: shared ? `${base} ${numbers.get(member.id) ?? 1}` : base,
+        name: number === null ? base : `${base} ${number}`,
+        number,
       });
     }
   }

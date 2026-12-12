@@ -93,6 +93,24 @@ describe('stageEvents', () => {
     expect(calls).toEqual(['add monster-0001', 'walk monster-0001 3,4']);
   });
 
+  it('puts a figure that is already on the board on the square its placement states', async () => {
+    const { board, calls } = recordingBoard({ 'monster-0001': [16, 23] });
+    await stageEvents(
+      board,
+      [
+        event({
+          event_type: 'combatant_placed',
+          combatant_id: 'monster-0001',
+          group_id: 'group-0001',
+          square: [16, 12],
+          facing: 'south',
+        }),
+      ],
+      helpers,
+    );
+    expect(calls).toEqual(['patch monster-0001 square', 'walk monster-0001 ', 'patch monster-0001 facing']);
+  });
+
   it('shows a miss as a strike and a word, and a hit as a strike and a wound', async () => {
     const { board, calls } = recordingBoard({ 'monster-0001': [1, 1], 'character-0001': [1, 2] });
     await stageEvents(

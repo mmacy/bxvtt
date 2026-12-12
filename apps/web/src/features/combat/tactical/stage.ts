@@ -95,6 +95,9 @@ export async function stageEvent(board: Board, event: GameEvent, helpers: StageH
       if (!board.hasToken(event.combatant_id)) {
         const token = helpers.spawn(event, first);
         if (token) board.addToken(token);
+      } else if (event.event_type === 'combatant_placed') {
+        // A placement puts the figure on its square, wherever the board drew it before.
+        board.patchToken(event.combatant_id, { square: first });
       }
       const last = path[path.length - 1];
       if (last) showSquare(board, last);

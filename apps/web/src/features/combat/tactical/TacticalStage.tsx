@@ -257,7 +257,7 @@ export function TacticalStage() {
   const playback = useTacticalPlayback({ latest, boardRef, hitDiceOf });
   useTacticalSelection();
   useResetFrame();
-  useMonstersAccount(playback.playing);
+  useMonstersAccount(playback.playing, playback.opening);
 
   // When the battle ends and its last round has played, the board stays, and the summary takes the map's place over
   // the stage once the shell has moved on to the mode that follows. The board stays under it until it closes.

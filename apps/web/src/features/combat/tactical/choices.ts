@@ -260,7 +260,11 @@ export function enterSentence(
   }
 }
 
-/** The reason that nothing can be done at a place with no choice: why the member can't move, or that it is out of reach. */
+/**
+ * The reason that nothing can be done at a place with no choice: why the member can't move, or that it is out of reach.
+ * Once the party's turn has passed movement, the reason names moving, because the person pointed at a square. The
+ * refusal's own text answers an action the person tried.
+ */
 export function noChoiceReason(
   preview: TacticalTurnPreview,
   place: Place,
@@ -268,7 +272,11 @@ export function noChoiceReason(
   ctx: TextContext,
   suffix = '',
 ): string {
-  if (!place.tokenId && preview.moves.length === 0 && preview.move_rejection)
-    return why(preview.move_rejection, ctx);
+  const stuck = preview.move_rejection;
+  if (!place.tokenId && preview.moves.length === 0 && stuck) {
+    if (stuck.code === 'tactical.phase.passed')
+      return `It's too late in the party's turn for ${name} to move.`;
+    return why(stuck, ctx);
+  }
   return `Out of ${name}'s reach${suffix}.`;
 }
