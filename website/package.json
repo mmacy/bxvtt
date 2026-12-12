@@ -1,7 +1,7 @@
 {
   "name": "bxvtt-website",
   "private": true,
-  "version": "0.14.0",
+  "version": "0.15.0",
   "license": "SEE LICENSE IN LICENSE AND LICENSE-OGL.md",
   "description": "Docusaurus site for the bxvtt documentation in ../docs.",
   "scripts": {
