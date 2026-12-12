@@ -56,20 +56,22 @@ export const SERVER_VERSION = (
  * ground the party hasn't seen until the terrain refuses a step. Since osrlib 2.26, only invisibility hides a monster
  * on the battlefield, and a spawn distance is a ceiling that the room or the party's longest sight line shortens.
  * Since osrlib 2.27, the party's view of a battlefield lists the walls beside the ground it sees and includes the
- * ground along its sight lines to monsters.
+ * ground along its sight lines to monsters. Since osrlib 2.28, the players receive each `hit_points_reported` event
+ * about a party member, which states the member's hit points after the change.
  */
-export const MIN_ENGINE_VERSION = '2.27.0';
+export const MIN_ENGINE_VERSION = '2.28.0';
 
 /**
- * The oldest bxapi that bxvtt runs with. bxapi 0.17.0 requires osrlib 2.27, so the engine's version alone settles
- * it, and the bxapi version is checked as well. The battle board draws a wall only where the game lists one, which
- * needs bxapi 0.17.0. Since bxapi 0.14.0, the `tactical` session mode, the five tactical commands, and four more
- * previews exist, and the error for an operation in the wrong mode is `wrong_mode`. Since
- * bxapi 0.13.0, `GET /v1/rules/encounter-table` returns the built-in wandering
- * monster table for a level number, a refused adventure has `errors` and `error_count`, and
- * `GET /v1/adventures/{adventure_id}/parsed` returns an adventure as osrlib reads it.
+ * The oldest bxapi that bxvtt runs with. bxapi 0.18.0 requires osrlib 2.28, so the engine's version alone settles
+ * it, and the bxapi version is checked as well. The battle board plays a member's hit points forward from the
+ * players' `hit_points_reported` events, which need bxapi 0.18.0. Since bxapi 0.17.0, the battle board draws a wall
+ * only where the game lists one. Since bxapi 0.14.0, the `tactical` session mode, the five tactical commands, and
+ * four more previews exist, and the error for an operation in the wrong mode is `wrong_mode`. Since bxapi 0.13.0,
+ * `GET /v1/rules/encounter-table` returns the built-in wandering monster table for a level number, a refused
+ * adventure has `errors` and `error_count`, and `GET /v1/adventures/{adventure_id}/parsed` returns an adventure as
+ * osrlib reads it.
  */
-export const MIN_BXAPI_VERSION = '0.17.0';
+export const MIN_BXAPI_VERSION = '0.18.0';
 
 /**
  * Whether a dotted numeric version, such as `2.10.0`, is at least another. Missing parts count as zero, so `2.8`

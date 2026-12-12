@@ -420,6 +420,13 @@ export function applyEvent(state: TrackState, event: AnyEvent, lookup: MonsterGr
       const amount = num(event, 'amount') ?? 0;
       return m ? withMember(m.id, { hp: Math.min(m.maxHp, m.hp + amount) }) : state;
     }
+    case 'hit_points_reported': {
+      // A member's hit points after the change before it, which a player's copy has since osrlib 2.28.0.
+      const m = member(str(event, 'target_id'));
+      const current = num(event, 'current_hp');
+      const max = num(event, 'max_hp');
+      return m && current !== null && max !== null ? withMember(m.id, { hp: current, maxHp: max }) : state;
+    }
     case 'death': {
       const target = str(event, 'target_id');
       const m = member(target);

@@ -134,7 +134,9 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
   // The scene before the newest revision, which the board holds while the revision's entries play.
   const [track, setTrack] = useState({ revision, scene: latest });
   const [hold, setHold] = useState<Scene | null>(() =>
-    opening === null || latest === null ? null : sceneBefore(latest, opening.events),
+    opening === null || latest === null
+      ? null
+      : sceneBefore(latest, opening.events, opening.entry.hit_points_before),
   );
   const [playing, setPlaying] = useState(false);
   // The scene the board showed last, which it keeps drawing once the battle has ended.
@@ -258,7 +260,8 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
       );
       if (entry.revision === mountRevision.current && opensWithMonstersActing(events)) {
         markOpeningPlayed(entry);
-        if (after !== null) setHold((current) => current ?? sceneBefore(after, events));
+        if (after !== null)
+          setHold((current) => current ?? sceneBefore(after, events, entry.hit_points_before));
       }
       queue.current.push(entry);
       covered.current = Math.max(covered.current, entry.revision);

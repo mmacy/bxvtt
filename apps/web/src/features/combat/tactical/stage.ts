@@ -17,6 +17,7 @@ const WARN = '#ffd75e';
 const RESULTS = new Set([
   'saving_throw_rolled',
   'damage_dealt',
+  'hit_points_reported',
   'condition_gained',
   'death',
   'monster_defeated',
@@ -55,8 +56,51 @@ async function fall(board: Board, id: string, nameOf: StageHelpers['nameOf']): P
   if (square) board.addBody(square, nameOf(id));
 }
 
-function wound(board: Board, id: string, amount: number): void {
+type Report = Extract<GameEvent, { event_type: 'hit_points_reported' }>;
+
+/** Sets a figure's hit points to the ones a `hit_points_reported` event states. */
+function report(board: Board, event: Report): void {
+  if (board.tokens.get(event.target_id)?.hp)
+    board.patchToken(event.target_id, { hp: { current: event.current_hp, max: event.max_hp } });
+}
+
+/**
+ * The events that change a creature's hit points, each followed by its own report of them: damage, healing, a level
+ * drain, a death, and a monster getting back up.
+ */
+const HIT_POINT_CHANGES: ReadonlySet<string> = new Set([
+  'damage_dealt',
+  'healing_applied',
+  'level_drained',
+  'death',
+  'monster_revived',
+]);
+
+/**
+ * The report of a creature's hit points that follows a change to them at `index`, before another event changes them
+ * again, or `undefined` when the events have none, as a player's copy has none about a monster. A later change has
+ * its own report, so the search stops there whatever order the engine gives the events.
+ */
+function reportAfter(events: readonly GameEvent[], index: number, id: string): Report | undefined {
+  for (let next = index + 1; next < events.length; next++) {
+    const event = events[next];
+    if (event === undefined || !('target_id' in event) || event.target_id !== id) continue;
+    if (event.event_type === 'hit_points_reported') return event;
+    if (HIT_POINT_CHANGES.has(event.event_type)) return undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Shows a wound. The figure's hit points are the ones the report that follows the damage states. Without one, they
+ * go down by the damage.
+ */
+function wound(board: Board, id: string, amount: number, after: Report | undefined): void {
   board.floater(id, `-${amount}`, HARM);
+  if (after !== undefined) {
+    report(board, after);
+    return;
+  }
   const token = board.tokens.get(id);
   if (token?.hp) board.patchToken(id, { hp: { ...token.hp, current: token.hp.current - amount } });
 }
@@ -65,24 +109,37 @@ function wound(board: Board, id: string, amount: number): void {
 async function burst(board: Board, results: readonly GameEvent[], helpers: StageHelpers): Promise<void> {
   const hurt = new Set<string>();
   const dead = new Set<string>();
-  for (const result of results) {
+  results.forEach((result, index) => {
     if (result.event_type === 'damage_dealt') {
-      wound(board, result.target_id, result.amount);
+      wound(board, result.target_id, result.amount, reportAfter(results, index, result.target_id));
       hurt.add(result.target_id);
-    } else if (result.event_type === 'death') dead.add(result.target_id);
+    } else if (result.event_type === 'hit_points_reported') report(board, result);
+    else if (result.event_type === 'death') dead.add(result.target_id);
     else if (result.event_type === 'condition_gained' && !result.target_dead) {
       board.floater(result.target_id, helpers.conditionWord(result.condition), MAGIC);
     } else if (result.event_type === 'saving_throw_rolled' && !result.code.endsWith('.failed')) {
       board.floater(result.target_id, 'Saved', MUTED);
     }
-  }
+  });
   await Promise.all([...hurt].map((id) => board.flinch(id)));
   await board.pause(220);
   await Promise.all([...dead].map((id) => fall(board, id, helpers.nameOf)));
 }
 
-/** Shows one event. */
-export async function stageEvent(board: Board, event: GameEvent, helpers: StageHelpers): Promise<void> {
+/**
+ * Shows one event.
+ *
+ * @param board - The board.
+ * @param event - The event.
+ * @param helpers - What playback needs from the screen.
+ * @param after - For damage, the report of the target's hit points that follows it, if the events have one.
+ */
+export async function stageEvent(
+  board: Board,
+  event: GameEvent,
+  helpers: StageHelpers,
+  after?: Report,
+): Promise<void> {
   switch (event.event_type) {
     case 'tactical_round':
       if (event.code === 'tactical.round.opened') await board.pause(BEAT.round);
@@ -126,9 +183,12 @@ export async function stageEvent(board: Board, event: GameEvent, helpers: StageH
       break;
     }
     case 'damage_dealt':
-      wound(board, event.target_id, event.amount);
+      wound(board, event.target_id, event.amount, after);
       await board.flinch(event.target_id);
       await board.pause(BEAT.hurt);
+      break;
+    case 'hit_points_reported':
+      report(board, event);
       break;
     case 'condition_gained':
       if (!event.target_dead) board.floater(event.target_id, helpers.conditionWord(event.condition), MAGIC);
@@ -175,7 +235,9 @@ export async function stageEvents(
     const event = events[index];
     if (!event) continue;
     onEvent?.(event);
-    await stageEvent(board, event, helpers);
+    const after =
+      event.event_type === 'damage_dealt' ? reportAfter(events, index, event.target_id) : undefined;
+    await stageEvent(board, event, helpers, after);
     if (event.event_type !== 'spell_cast' && event.event_type !== 'undead_turned') continue;
     const results: GameEvent[] = [];
     for (let next = events[index + 1]; next && RESULTS.has(next.event_type); next = events[index + 1]) {
@@ -185,6 +247,13 @@ export async function stageEvents(
     }
     const struck = results.filter((r) => r.event_type === 'damage_dealt' || r.event_type === 'death');
     if (struck.length > 2) await burst(board, results, helpers);
-    else for (const result of results) await stageEvent(board, result, helpers);
+    else
+      for (const [at, result] of results.entries())
+        await stageEvent(
+          board,
+          result,
+          helpers,
+          result.event_type === 'damage_dealt' ? reportAfter(results, at, result.target_id) : undefined,
+        );
   }
 }

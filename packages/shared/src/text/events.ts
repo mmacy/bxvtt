@@ -3283,7 +3283,11 @@ export interface DescribeEventsOptions {
   dropRedundant?: boolean;
   /** Collapse a run of wandering-monster checks that found nothing into one line. Defaults to true. */
   collapseChecks?: boolean;
-  /** Keep only events with this visibility. Defaults to all events. */
+  /**
+   * Keep only events with this visibility. Defaults to all events. With `player`, a `hit_points_reported` event has
+   * no line either. Since osrlib 2.28.0 the players' copy has one after each change to a member's hit points, and
+   * the party's hit points already show beside the text, so the players' lines read as they did before.
+   */
   only?: 'player' | 'referee';
   /**
    * bxapi's own messages, one per event of the unfiltered list in order, used as the fallback for event types
@@ -3321,7 +3325,11 @@ export function describeEvents(
   const collapse = options.collapseChecks ?? true;
   // Filter the events and their messages together, so each message stays with its own event.
   const kept = events.flatMap((event, index) =>
-    !options.only || (options.only === 'player') === isPlayerVisible(event) ? [index] : [],
+    !options.only ||
+    ((options.only === 'player') === isPlayerVisible(event) &&
+      !(options.only === 'player' && event.event_type === 'hit_points_reported'))
+      ? [index]
+      : [],
   );
   const list = kept.flatMap((index) => (events[index] === undefined ? [] : [events[index]]));
   const messages = kept.map((index) => options.messages?.[index]);

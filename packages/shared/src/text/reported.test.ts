@@ -298,6 +298,34 @@ describe('describeEvents with only (reported)', () => {
     });
     expect(lines.map((line) => line.text)).toEqual(['Brenna waves.', 'Wren bows.']);
   });
+
+  it("leaves a member's hit points out of the players' lines, which osrlib 2.28.0 lets them see", () => {
+    const events = [
+      {
+        event_type: 'damage_dealt',
+        code: 'combat.damage.dealt',
+        visibility: 'player',
+        target_id: 'character-0001',
+        attacker_id: 'monster-0001',
+        amount: 4,
+        rolls: [],
+        keys: [],
+        non_regenerable: false,
+      },
+      {
+        event_type: 'hit_points_reported',
+        code: 'combat.state.hit_points',
+        visibility: 'player',
+        target_id: 'character-0001',
+        current_hp: 3,
+        max_hp: 7,
+      },
+    ];
+    const texts = (only?: 'player') =>
+      describeEvents(events, base, only ? { only } : {}).map((line) => line.text);
+    expect(texts('player').filter((text) => text.includes('hit points'))).toEqual([]);
+    expect(texts()).toContain('Brenna has 3 of 7 hit points.');
+  });
 });
 
 describe('repeated lines (reported)', () => {

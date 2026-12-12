@@ -280,6 +280,20 @@ describe('the battlefield during playback', () => {
     expect(start.members['character-0001']?.advance).toBe(0);
   });
 
+  it("sets a member's hit points from the players' report of them", () => {
+    const { encounter, party } = battle();
+    const lookup = () => 'group-0001';
+    const start = trackFromView(encounter, party);
+    const report = p({
+      event_type: 'hit_points_reported',
+      code: 'combat.state.hit_points',
+      target_id: 'character-0001',
+      current_hp: 2,
+      max_hp: 9,
+    });
+    expect(applyEvent(start, report, lookup).members['character-0001']).toMatchObject({ hp: 2, maxHp: 9 });
+  });
+
   it('gives a state for every beat', () => {
     const { view, encounter, party } = battle();
     const lookup = () => 'group-0001';

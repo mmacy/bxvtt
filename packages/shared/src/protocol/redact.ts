@@ -291,15 +291,19 @@ function outcomeMessage(event: GameEvent): string {
  *
  * An automatic hit or save has no roll to hide, and the outcome code, the damage, and the hit or miss stay.
  *
+ * A report of a creature's hit points (`hit_points_reported`) that isn't about a party member has no copy at all,
+ * because it states a monster's hit points. osrlib gives players only the reports about members, so this guards a
+ * player's copy if an engine ever marks another one for players.
+ *
  * An event type that bxvtt doesn't know, from an engine newer than this build, keeps only `event_type`, `code`, and
  * `visibility`, as the engine's own copy does for a type it can't read. bxvtt can't tell which of its fields name a
  * monster's number or an authored ID.
  *
  * @param event - The event, which isn't changed.
  * @param isMember - Whether an ID is a party member's.
- * @returns The event itself when nothing is left out, or a copy.
+ * @returns The event itself when nothing is left out, a copy, or `null` when a player gets no copy of it.
  */
-export function redactEvent(event: GameEvent, isMember: IsMember): GameEvent {
+export function redactEvent(event: GameEvent, isMember: IsMember): GameEvent | null {
   if (!isKnownEventType(event.event_type)) {
     const { event_type, code, visibility } = event;
     return { event_type, code, visibility } as GameEvent;
@@ -335,6 +339,8 @@ export function redactEvent(event: GameEvent, isMember: IsMember): GameEvent {
       return tacticalInitiative(event, isMember);
     case 'combatant_moved':
       return withPlayerPath(event);
+    case 'hit_points_reported':
+      return isMember(event.target_id) ? event : null;
     case 'battlefield_set':
       // The size of a field built from the map would tell the players how far the map runs past what they have seen.
       return event.code === 'tactical.field.derived' ? { ...event, width: null, height: null } : event;
@@ -376,7 +382,8 @@ function withPlayerEffectIds<E extends GameEvent>(event: E, fields: Readonly<Rec
 
 /**
  * A player's copy of a list of events and bxapi's line for each: each event as {@link redactEvent} leaves it,
- * and for an event it changed, a line without the numbers, because bxapi's line states them too. An event type that
+ * and for an event it changed, a line without the numbers, because bxapi's line states them too. An event that
+ * {@link redactEvent} leaves out goes with its line, so each line stays beside its own event. An event type that
  * bxvtt doesn't know gets an empty line, because bxapi's line can state what its copy leaves out.
  *
  * @param events - The player-visible events.
@@ -392,6 +399,7 @@ export function redactForPlayers(
   const lines: string[] = [];
   events.forEach((event, index) => {
     const copy = redactEvent(event, isMember);
+    if (copy === null) return;
     kept.push(copy);
     lines.push(copy === event ? (messages[index] ?? '') : outcomeMessage(copy));
   });

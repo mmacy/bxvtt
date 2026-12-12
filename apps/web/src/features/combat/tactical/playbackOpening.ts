@@ -18,6 +18,7 @@ import {
   type FeedEntry,
   type GameEntry,
   type GameEvent,
+  type HitPointsBefore,
 } from '@bxvtt/shared/protocol';
 import { scopedStorage } from '@/app';
 import { monsterActed } from './account';
@@ -103,13 +104,25 @@ type Placement = Extract<GameEvent, { event_type: 'combatant_placed' }>;
 
 /**
  * The scene from before an entry that opened a battle: every combatant on the square and facing its
- * `combatant_placed` event states, the party's hit points before the entry's damage, and no body of a creature
- * that died in it. Playback then takes the board from there to the scene after the entry.
+ * `combatant_placed` event states, the party's hit points before the entry, and no body of a creature that died in
+ * it. Playback then takes the board from there to the scene after the entry, setting each member's hit points from
+ * the entry's `hit_points_reported` events.
+ *
+ * A member starts from the current and maximum hit points the entry recorded from the player view before the
+ * command (`GameEntry.hit_points_before`), so a member whose maximum a level drain lowered starts at the maximum it
+ * had. For an entry without them, such as one stored before the server recorded them, a member starts from the hit
+ * points after the entry plus the damage in it, no more than the maximum after the entry, and a monster in the
+ * referee's state always does.
  *
  * @param scene - The scene after the entry.
  * @param events - The entry's events, in the copy the person sees.
+ * @param hitPointsBefore - The entry's `hit_points_before`, when it has them.
  */
-export function sceneBefore(scene: Scene, events: readonly GameEvent[]): Scene {
+export function sceneBefore(
+  scene: Scene,
+  events: readonly GameEvent[],
+  hitPointsBefore?: Readonly<Record<string, HitPointsBefore>>,
+): Scene {
   const placed = new Map<string, Placement>();
   const damage = new Map<string, number>();
   // The hit points a creature had before the entry, where a report of its hit points states them.
@@ -162,6 +175,13 @@ export function sceneBefore(scene: Scene, events: readonly GameEvent[]): Scene {
   for (const combatant of view.combatants) if (!placed.has(combatant.id)) combatants.push(combatant);
 
   const unhurt = (member: MemberView): MemberView => {
+    const recorded = hitPointsBefore?.[member.id];
+    if (recorded !== undefined) {
+      const { current_hp, max_hp } = recorded;
+      return current_hp === member.current_hp && max_hp === member.max_hp
+        ? member
+        : { ...member, current_hp, max_hp };
+    }
     const hp = before(member.id, member.current_hp, member.max_hp);
     return hp === member.current_hp ? member : { ...member, current_hp: hp };
   };
