@@ -55,8 +55,12 @@ function quest(id, objectives, completion = 'all') {
   };
 }
 
-// An entry and a hall, side by side. The hall has the encounter, when the adventure keys one.
-function adventure(name, { encounter = null, triggers = [], quests = [], hallFeatures = [] }) {
+// An entry and a hall, side by side. The hall has the encounter, when the adventure keys one. The party comes into
+// the dungeon at `entrance`, in the entry unless the adventure says otherwise.
+function adventure(
+  name,
+  { encounter = null, triggers = [], quests = [], hallFeatures = [], entrance = [1, 1] },
+) {
   const level = new LevelBuilder({
     dungeonId: DUNGEON,
     number: 1,
@@ -87,7 +91,7 @@ function adventure(name, { encounter = null, triggers = [], quests = [], hallFea
       {
         id: DUNGEON,
         name: 'The Old Crypt',
-        levels: [level.build({ entrance: [1, 1], wandering: WANDERING })],
+        levels: [level.build({ entrance, wandering: WANDERING })],
       },
     ],
     monsters: [],
@@ -234,6 +238,85 @@ export const hiddenAndCounted = () =>
       quest('find_the_water', [
         objective('take_water', { pattern_type: 'item_acquired', item_id: 'holy_water' }),
       ]),
+    ],
+  });
+
+// A monster that only some kinds of damage harm, and a trigger that waits for its defeat. `template` is a monster
+// from bxapi's catalog: one from the catalog fights as it is, and with `harmedOnlyBy` the adventure bundles a copy
+// of it, renamed, that only those kinds of damage harm.
+export const guardedMonster = (template, harmedOnlyBy = null) => {
+  const monster = harmedOnlyBy
+    ? {
+        ...template,
+        id: `warded_${template.id}`,
+        name: `Warded ${template.name}`,
+        family_id: `warded_${template.id}`,
+        defenses: { ...template.defenses, harmed_only_by: harmedOnlyBy },
+      }
+    : template;
+  const document = adventure(`Guarded ${monster.id}`, {
+    encounter: monsters([[monster.id, 1]]),
+    triggers: [trigger('guardian_falls', { pattern_type: 'monster_defeated', template_id: monster.id })],
+  });
+  if (harmedOnlyBy) document.payload.monsters = [monster];
+  return document;
+};
+
+// A goblin that waits in the entry each time the party comes in, and a trigger on the hall beside it. The party comes
+// into the dungeon in the hall. To walk into the hall, the checker puts the party in the entry, where the goblin's
+// trigger opens an encounter.
+export const prowlerBeside = () =>
+  adventure('Prowler beside', {
+    entrance: [4, 1],
+    triggers: [
+      trigger('goblin_waits', areaEntered('entry'), {
+        repeatable: true,
+        consequences: [
+          {
+            command_type: 'spawn_monsters',
+            source: null,
+            template_id: 'goblin',
+            count_dice: null,
+            count_fixed: 1,
+            distance_feet: 10,
+          },
+        ],
+      }),
+      trigger('hall_reached', areaEntered('hall')),
+    ],
+  });
+
+// A sentry in the entry who hears a quiet party, and a trigger on the hall that needs the party to stay quiet. The
+// referee keeps the party quiet, and the party comes into the dungeon in the hall. To walk into the hall, the checker
+// puts the party in the entry, which changes the flag that the hall's trigger needs.
+export const flagChangedBeside = () =>
+  adventure('Flag changed beside', {
+    entrance: [4, 1],
+    triggers: [
+      trigger('sentry_hears', areaEntered('entry'), {
+        conditions: [flagEquals('noise', 'quiet')],
+        consequences: [setFlag('noise', 'heard')],
+      }),
+      trigger('slip_past', areaEntered('hall'), { conditions: [flagEquals('noise', 'quiet')] }),
+    ],
+  });
+
+// A market that opens when the party comes back to town after the harvest, and the harvest, which comes in on a
+// return to town. To make the market's condition hold, the checker brings the party back to town once, and then it
+// has to bring the party back again from a dungeon.
+export const returnToTown = () =>
+  adventure('Return to town', {
+    triggers: [
+      trigger(
+        'market_day',
+        { pattern_type: 'town_entered' },
+        { conditions: [flagEquals('season', 'harvest')] },
+      ),
+      trigger(
+        'harvest_in',
+        { pattern_type: 'town_entered' },
+        { consequences: [setFlag('season', 'harvest')] },
+      ),
     ],
   });
 

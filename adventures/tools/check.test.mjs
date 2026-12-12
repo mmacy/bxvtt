@@ -17,6 +17,13 @@ async function check(name, document, options = {}) {
   return { failures, report: lines.join('\n') };
 }
 
+/** A monster template from bxapi's catalog. */
+async function template(id) {
+  const response = await fetch(`${baseUrl}/v1/rules/monsters/${id}`);
+  if (!response.ok) throw new Error(`GET /v1/rules/monsters/${id} returned ${response.status}`);
+  return response.json();
+}
+
 beforeEach(async () => {
   setEngineVersion(await fetchEngineVersion(baseUrl));
 });
@@ -63,6 +70,68 @@ describe('check.mjs on a valid adventure', () => {
     const { failures, report } = await check('magic-only-monster', fixtures.magicOnlyMonster());
     expect(failures).toBe(0);
     expect(report).toContain('statue_falls: fires');
+  });
+
+  it('defeats a monster that only fire harms, with thrown oil', async () => {
+    const { failures, report } = await check(
+      'fire-only-monster',
+      fixtures.guardedMonster(await template('black_pudding')),
+    );
+    expect(failures).toBe(0);
+    expect(report).toContain('guardian_falls: fires');
+  });
+
+  it('defeats a monster that only cold harms, with a wand of cold', async () => {
+    const document = fixtures.guardedMonster(await template('ochre_jelly'), ['cold']);
+    const { failures, report } = await check('cold-only-monster', document);
+    expect(failures).toBe(0);
+    expect(report).toContain('guardian_falls: fires');
+  });
+
+  it('defeats a monster that only silver harms, with silver tipped arrows', async () => {
+    const { failures, report } = await check(
+      'silver-only-monster',
+      fixtures.guardedMonster(await template('werewolf'), ['silver']),
+    );
+    expect(failures).toBe(0);
+    expect(report).toContain('guardian_falls: fires');
+  });
+
+  it('defeats an undead monster that only holy water harms', async () => {
+    const { failures, report } = await check(
+      'holy-only-undead',
+      fixtures.guardedMonster(await template('wight'), ['holy']),
+    );
+    expect(failures).toBe(0);
+    expect(report).toContain('guardian_falls: fires');
+  });
+
+  it('says so when nothing the party carries harms a monster', async () => {
+    const { failures, report } = await check(
+      'unharmable-monster',
+      fixtures.guardedMonster(await template('ogre'), ['holy']),
+    );
+    expect(failures).toBeGreaterThan(0);
+    expect(report).toContain('nothing the test party carries harms warded_ogre, which only holy harms');
+  });
+
+  it('closes an encounter that putting the party beside an area opens', async () => {
+    const { failures, report } = await check('prowler-beside', fixtures.prowlerBeside());
+    expect(failures).toBe(0);
+    expect(report).toContain('hall_reached: fires');
+  });
+
+  it('sets back a flag that putting the party beside an area changed, and says so', async () => {
+    const { failures, report } = await check('flag-changed-beside', fixtures.flagChangedBeside());
+    expect(failures).toBe(0);
+    expect(report).toContain('flag noise changed when the party was placed beside hall');
+    expect(report).toContain('slip_past: fires');
+  });
+
+  it('brings the party back from a dungeon for a trigger on entering town', async () => {
+    const { failures, report } = await check('return-to-town', fixtures.returnToTown());
+    expect(failures).toBe(0);
+    expect(report).toContain('market_day: fires');
   });
 
   it('spawns a monster for a defeat when the party is in town', async () => {

@@ -14,7 +14,9 @@
 //      trap chutes, and reports any area it can't reach or any transition that lands on rock,
 //   4. uploads the document, starts sessions with a generated party, and plays: it takes every
 //      transition, walks into every area that has monsters and checks that the encounter starts,
-//      and completes every quest objective by objective.
+//      and completes every quest objective by objective. Before a fight, the party gets a source of
+//      each kind of damage that the monsters' `harmed_only_by` lists, so it can defeat any monster
+//      that a party could.
 // It deletes the sessions and adventures it creates, and exits with status 1 when a check fails.
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -232,6 +234,10 @@ class Session {
     // The triggers that the checker is making happen right now, so a flag that only a ring of triggers sets
     // is followed once around instead of for ever.
     this.settersInProgress = new Set();
+    // What each member uses against a monster that only some kinds of damage harm, and the kinds of damage the party
+    // has been given a source of. `prepare` fills both.
+    this.means = [];
+    this.supplied = new Set();
   }
 
   async command(body) {
@@ -292,12 +298,16 @@ class Session {
     }
   }
 
+  // Put the party at a cell. A placement fires the triggers of the area the party lands in, and one that spawns
+  // monsters opens an encounter, so the checker closes it as it would any other before the next move.
   async place(dungeonId, levelNumber, position, facing = 'north') {
     await this.calm();
-    return this.must({
+    const outcome = await this.must({
       command_type: 'place_party',
       location: { kind: 'dungeon', dungeon_id: dungeonId, level_number: levelNumber, position, facing },
     });
+    await this.calm();
+    return outcome;
   }
 
   async toTown() {
@@ -347,24 +357,110 @@ async function newSession(adventureId, adventure, party) {
   );
   const session = new Session(adventure, info.id);
   await session.refresh();
-  await arm(session);
   return session;
 }
 
-// Give the first fighter a magic sword to wield, so the party can harm a monster that only magic harms. The
-// engine decides what the sword harms. A monster that needs another material, such as silver, still ends the
-// fight in the checker's report as one the party couldn't hurt.
-async function arm(session) {
-  const fighter = session.view.party[0];
-  const granted = await session.must({
-    command_type: 'grant_item',
-    character_id: fighter.id,
-    item_id: 'sword_plus_1',
-  });
-  const [instance] = granted.events.flatMap((event) => event.item_ids ?? []);
-  // The fighter's mundane sword goes back in the pack, so the magic one is the weapon in hand.
-  await session.must({ command_type: 'unequip_item', character_id: fighter.id, item_id: 'sword' });
-  await session.must({ command_type: 'equip_item', character_id: fighter.id, item_id: instance });
+// The monster templates the checker has read from bxapi's catalog, by id.
+const catalogTemplates = new Map();
+
+// A monster template the adventure bundles, or else the one in bxapi's catalog.
+async function templateOf(session, templateId) {
+  const bundled = session.adventure.monsters.find((m) => m.id === templateId);
+  if (bundled) return bundled;
+  if (!catalogTemplates.has(templateId)) {
+    catalogTemplates.set(
+      templateId,
+      await mustRequest('GET', `/v1/rules/monsters/${templateId}`, undefined, 200),
+    );
+  }
+  return catalogTemplates.get(templateId);
+}
+
+// How the party gets a source of each kind of damage that a monster's `harmed_only_by` can list. Each adds the
+// source to `session.means`, with the declaration that uses it on a group. The engine decides what each harms.
+const SUPPLIERS = {
+  // The fighter wields a sword +1 in place of the mundane sword, and attacks with it as usual.
+  async magic(session, { member, grant }) {
+    const fighter = member('fighter');
+    const sword = await grant(fighter, 'sword_plus_1');
+    await session.must({ command_type: 'unequip_item', character_id: fighter.id, item_id: 'sword' });
+    await session.must({ command_type: 'equip_item', character_id: fighter.id, item_id: sword });
+    session.means.push({ memberId: fighter.id, keys: ['magic'], use: null });
+  },
+  // The thief wields a short bow beside the sword and shoots silver tipped arrows.
+  async silver(session, { member, grant }) {
+    const thief = member('thief');
+    await grant(thief, 'short_bow');
+    await grant(thief, 'silver_tipped_arrow', 40);
+    await session.must({ command_type: 'equip_item', character_id: thief.id, item_id: 'short_bow' });
+    session.means.push({
+      memberId: thief.id,
+      keys: ['silver'],
+      use: (group) => ({
+        action: 'attack',
+        target_group_id: group.id,
+        weapon_id: 'short_bow',
+        ammunition_id: 'silver_tipped_arrow',
+      }),
+    });
+  },
+  // The magic-user uses a wand of cold, which only an arcane caster can use.
+  async cold(session, { member, grant }) {
+    const magicUser = member('magic_user');
+    const wand = await grant(magicUser, 'wand_of_cold');
+    session.means.push({
+      memberId: magicUser.id,
+      keys: ['cold'],
+      use: (group) => ({ action: 'use_item', item_id: wand, target_group_id: group.id }),
+    });
+  },
+  // The cleric throws holy water, which harms undead whatever else they resist.
+  async holy(session, { member, grant }) {
+    const cleric = member('cleric');
+    await grant(cleric, 'holy_water', 10);
+    session.means.push({
+      memberId: cleric.id,
+      keys: ['holy'],
+      use: (group) => ({ action: 'use_item', item_id: 'holy_water', target_group_id: group.id }),
+    });
+  },
+  // Every member throws flasks of oil.
+  async fire(session, { grant }) {
+    for (const character of session.view.party) {
+      await grant(character, 'oil_flask', 10);
+      session.means.push({
+        memberId: character.id,
+        keys: ['fire'],
+        use: (group) => ({ action: 'use_item', item_id: 'oil_flask', target_group_id: group.id }),
+      });
+    }
+  },
+};
+
+// Before a fight, give the party a source of each kind of damage that the monsters' `harmed_only_by` lists, as the
+// referee would hand over gear. The party carries nothing extra until a fight needs it, so its gear doesn't change
+// what an adventure's items, conditions, and quests see.
+async function prepare(session, templateIds) {
+  const keys = new Set();
+  for (const templateId of templateIds) {
+    for (const key of (await templateOf(session, templateId)).defenses?.harmed_only_by ?? []) keys.add(key);
+  }
+  const member = (classId) => session.view.party.find((m) => m.class_id === classId);
+  const grant = async (character, itemId, quantity) => {
+    const granted = await session.must({
+      command_type: 'grant_item',
+      character_id: character.id,
+      item_id: itemId,
+      ...(quantity ? { quantity } : {}),
+    });
+    return granted.events.flatMap((event) => event.item_ids ?? [])[0];
+  };
+  for (const key of keys) {
+    if (session.supplied.has(key) || !SUPPLIERS[key]) continue;
+    await session.calm();
+    await SUPPLIERS[key](session, { member, grant });
+    session.supplied.add(key);
+  }
 }
 
 // A party of generated first-level characters, raised to level 8 with `config.partyHp` hit points each, so that
@@ -375,9 +471,10 @@ async function generateParty() {
     ['cleric', ['mace', 'chainmail', 'shield', 'holy_symbol'], ['mace', 'chainmail', 'shield']],
     ['thief', ['sword', 'leather', 'thieves_tools'], ['sword', 'leather']],
     ['dwarf', ['war_hammer', 'chainmail', 'shield'], ['war_hammer', 'chainmail', 'shield']],
+    ['magic_user', ['dagger'], ['dagger'], ['sleep']],
   ];
   const characters = [];
-  for (const [classId, purchases, equip] of kits) {
+  for (const [classId, purchases, equipped, spells] of kits) {
     const generated = await mustRequest(
       'POST',
       '/v1/generate/character',
@@ -386,7 +483,8 @@ async function generateParty() {
         class_id: classId,
         alignment: 'lawful',
         purchases: purchases.map((item_id) => ({ item_id })),
-        equip_item_ids: equip,
+        equip_item_ids: equipped,
+        ...(spells ? { starting_spell_ids: spells } : {}),
         seed: 7,
       },
       200,
@@ -406,14 +504,31 @@ async function generateParty() {
   };
 }
 
-// Fight the open encounter until it ends.
+// The `harmed_only_by` list of the monsters in a group, empty when any attack harms them, from the templates that the
+// referee view gives each monster.
+async function harmedOnlyBy(session, group) {
+  const referee = await session.referee();
+  const monsterIds = referee.encounter.groups.find((g) => g.id === group.id)?.monster_ids ?? [];
+  const template = referee.monsters.find((monster) => monsterIds.includes(monster.id))?.template;
+  return { templateId: template?.id ?? group.family_id, gate: template?.defenses?.harmed_only_by ?? [] };
+}
+
+// Whether a source of damage gets past a monster's `harmed_only_by`. Holy water harms undead whatever the list says,
+// and nothing else.
+function getsPast(means, gate, categories) {
+  if (means.keys.includes('holy')) return categories.includes('undead');
+  return means.keys.some((key) => gate.includes(key));
+}
+
+// Fight the open encounter until it ends. Against a monster that any attack harms, every member attacks. Against one
+// that only some kinds of damage harm, each member uses a source that gets past its defense, and holds otherwise.
 async function fight(session) {
   if (session.mode === 'encounter') await session.must({ command_type: 'engage_battle' });
   for (let round = 0; round < 80 && session.mode === 'battle'; round += 1) {
     const encounter = session.view.encounter;
     const target = encounter.groups.find((group) => group.count > 0 && !group.fled) ?? encounter.groups[0];
     const rates = Object.fromEntries(session.view.party.map((m) => [m.id, m.encounter_rate_feet]));
-    const declare = (id) => {
+    const attack = (id) => {
       if (target.front_rank.includes(id))
         return { character_id: id, action: 'attack', target_group_id: target.id };
       const distance = target.member_distance_feet[id] ?? 999;
@@ -422,6 +537,21 @@ async function fight(session) {
       }
       return { character_id: id, action: 'move', move: 'close', target_group_id: target.id };
     };
+    const { templateId, gate } = await harmedOnlyBy(session, target);
+    let declare = attack;
+    if (gate.length > 0) {
+      const usable = session.means.filter((means) => getsPast(means, gate, target.categories ?? []));
+      if (usable.length === 0) {
+        throw new Error(
+          `nothing the test party carries harms ${templateId}, which only ${gate.join(' or ')} harms`,
+        );
+      }
+      declare = (id) => {
+        const means = usable.find((m) => m.memberId === id);
+        if (!means) return { character_id: id, action: 'hold' };
+        return means.use ? { character_id: id, ...means.use(target) } : attack(id);
+      };
+    }
     let declarations = encounter.declarers.map(declare);
     let outcome = await session.command({ command_type: 'resolve_battle_round', declarations });
     if (!outcome.accepted) {
@@ -454,13 +584,34 @@ function approaches(level, area) {
   return out.sort(([, , a], [, , b]) => (a.kind === 'open' ? 0 : 1) - (b.kind === 'open' ? 0 : 1));
 }
 
-// Walk the party into an area from outside, so the engine runs its arrival checks.
-async function enterArea(session, dungeonId, level, area) {
+// Make the flag conditions that the checker made hold before a move hold again. The steps that bring the party to
+// the move can fire other triggers, such as those of the area beside the one it walks into, and one of them can
+// change a flag. The referee sets it back, and the checker says so.
+async function holdConditions(session, conditions, where) {
+  const flagConditions = conditions.filter((c) => c.condition_type === 'flag_equals' && !c.negate);
+  if (flagConditions.length === 0) return;
+  const { flags } = await session.referee();
+  for (const condition of flagConditions) {
+    if (flags[condition.key] === condition.value) continue;
+    report.note(
+      `flag ${condition.key} changed ${where}, so the referee sets it back to ${JSON.stringify(condition.value)}`,
+    );
+    await session.must(
+      { command_type: 'set_flag', key: condition.key, value: condition.value },
+      `setting flag ${condition.key}`,
+    );
+  }
+}
+
+// Walk the party into an area from outside, so the engine runs its arrival checks. `conditions` are the conditions
+// of the trigger the move is for.
+async function enterArea(session, dungeonId, level, area, conditions = []) {
   const [way] = approaches(level, area);
   if (way) {
     const [outside, direction, edge] = way;
     await session.place(dungeonId, level.number, outside, direction);
     if (edge.kind === 'door') await session.openDoor(dungeonId, level.number, outside, direction);
+    await holdConditions(session, conditions, `when the party was placed beside ${area.id}`);
     return session.must({ command_type: 'move_party', direction }, `the move into ${area.id}`);
   }
   // No neighbouring cell: arrive by a transition that lands in the area.
@@ -472,7 +623,7 @@ async function enterArea(session, dungeonId, level, area) {
           transition.to_level_number === level.number &&
           area.cells.some((cell) => sameCell(cell, transition.to_position))
         ) {
-          return takeTransition(session, dungeon.id, from, transition);
+          return takeTransition(session, dungeon.id, from, transition, conditions);
         }
       }
     }
@@ -498,13 +649,14 @@ async function satisfyGate(session, gate) {
   }
 }
 
-async function takeTransition(session, dungeonId, level, transition) {
+async function takeTransition(session, dungeonId, level, transition, conditions = []) {
   // A hidden transition (osrlib 2.18.0) is a wall until a search finds it. The referee reveals it, as the checker
   // can't count on a search's roll.
   if (transition.hidden) await revealHidden(session, dungeonId, level.number, { transition });
   await session.place(dungeonId, level.number, transition.position, transition.side ?? 'north');
   await satisfyGate(session, transition.requires);
   await session.place(dungeonId, level.number, transition.position, transition.side ?? 'north');
+  await holdConditions(session, conditions, `when the party was placed at the ${transition.kind}`);
   if (transition.kind === 'passage') {
     return session.must({ command_type: 'move_party', direction: transition.side }, 'the passage');
   }
@@ -605,10 +757,19 @@ async function satisfy(session, pattern, conditions = []) {
   switch (pattern.pattern_type) {
     case 'dungeon_entered': {
       if (session.mode !== 'town') await session.toTown();
+      await holdConditions(session, conditions, 'when the party went to town');
       return session.must({ command_type: 'enter_dungeon', dungeon_id: pattern.dungeon_id });
     }
-    case 'town_entered':
+    case 'town_entered': {
+      // The party enters town when it comes back from a dungeon. A party that is already in town enters nothing, so
+      // it goes to a dungeon first, as a party does between expeditions.
+      if (session.mode === 'town') {
+        await session.must({ command_type: 'enter_dungeon', dungeon_id: adventure.dungeons[0].id });
+      }
+      await session.calm();
+      await holdConditions(session, conditions, 'when the party left town');
       return session.toTown();
+    }
     case 'level_entered': {
       for (const dungeon of adventure.dungeons) {
         for (const level of dungeon.levels) {
@@ -616,14 +777,14 @@ async function satisfy(session, pattern, conditions = []) {
           const transition = level.transitions.find(
             (t) => t.to_dungeon_id === pattern.dungeon_id && t.to_level_number === pattern.level_number,
           );
-          if (transition) return takeTransition(session, dungeon.id, level, transition);
+          if (transition) return takeTransition(session, dungeon.id, level, transition, conditions);
         }
       }
       return satisfy(session, { pattern_type: 'dungeon_entered', dungeon_id: pattern.dungeon_id });
     }
     case 'area_entered': {
       const [level, area] = findArea(adventure, pattern.dungeon_id, pattern.level_number, pattern.area_id);
-      return enterArea(session, pattern.dungeon_id, level, area);
+      return enterArea(session, pattern.dungeon_id, level, area, conditions);
     }
     case 'item_acquired': {
       for (const dungeon of adventure.dungeons) {
@@ -677,6 +838,10 @@ async function satisfy(session, pattern, conditions = []) {
             a.encounter?.monsters.some((m) => m.template_id === pattern.template_id),
           );
           if (!area) continue;
+          await prepare(
+            session,
+            area.encounter.monsters.map((m) => m.template_id),
+          );
           const outcome = await enterArea(session, dungeon.id, level, area);
           if (session.mode !== 'encounter' && session.mode !== 'battle') {
             throw new Error(`entering ${area.id} started no encounter`);
@@ -691,6 +856,7 @@ async function satisfy(session, pattern, conditions = []) {
         await session.must({ command_type: 'enter_dungeon', dungeon_id: adventure.dungeons[0].id });
       }
       await session.calm();
+      await prepare(session, [pattern.template_id]);
       await session.must({
         command_type: 'spawn_monsters',
         template_id: pattern.template_id,
