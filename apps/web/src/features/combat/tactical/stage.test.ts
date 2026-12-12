@@ -39,6 +39,41 @@ function recordingBoard(tokens: Record<string, BoardToken['square']> = {}) {
   return { board: board as unknown as Board, calls };
 }
 
+/**
+ * A board whose figures keep the hit points that playback sets, with every value each figure showed, in order.
+ *
+ * @param start - Each figure's hit points when playback starts.
+ */
+function hitPointBoard(start: Record<string, { current: number; max: number }>) {
+  const present = new Map(
+    Object.entries(start).map(([id, hp]) => [id, { id, square: [0, 0] as BoardToken['square'], hp }]),
+  );
+  const shown: Record<string, number[]> = {};
+  const board = {
+    tokens: present,
+    follow: false,
+    followed: null,
+    sees: () => true,
+    reveal: () => undefined,
+    hasToken: (id: string) => present.has(id),
+    addBody: () => undefined,
+    patchToken: (id: string, changes: { hp?: { current: number; max: number } }) => {
+      const token = present.get(id);
+      if (!token || !changes.hp) return;
+      present.set(id, { ...token, hp: changes.hp });
+      const values = (shown[id] ??= []);
+      if (values.at(-1) !== changes.hp.current) values.push(changes.hp.current);
+    },
+    strike: async () => undefined,
+    flinch: async () => undefined,
+    remove: async (id: string) => void present.delete(id),
+    floater: () => undefined,
+    flare: () => undefined,
+    pause: async () => undefined,
+  };
+  return { board: board as unknown as Board, shown };
+}
+
 const helpers: StageHelpers = {
   spawn: (event, square) => ({ id: event.combatant_id, square }) as unknown as BoardToken,
   spellName: () => 'Sleep',
@@ -164,6 +199,58 @@ describe('stageEvents', () => {
     const { board, calls } = recordingBoard({ 'monster-0001': [4, 4] });
     await stageEvents(board, [event({ event_type: 'death', target_id: 'monster-0001' })], helpers);
     expect(calls).toEqual(['remove monster-0001', 'body 4,4']);
+  });
+
+  describe("a creature's hit points", () => {
+    const bite = (target: string, amount: number, after: number, max = 8) => [
+      event({ event_type: 'damage_dealt', target_id: target, amount }),
+      event({ event_type: 'hit_points_reported', target_id: target, current_hp: after, max_hp: max }),
+    ];
+
+    it('go through the values that each report states, down to 0 when a blow goes past it', async () => {
+      // Flarg has 6 of 8. A bite for 2 leaves him 4, and one for 6 kills him. His death reports 0 again.
+      const { board, shown } = hitPointBoard({ 'character-0001': { current: 6, max: 8 } });
+      await stageEvents(
+        board,
+        [
+          ...bite('character-0001', 2, 4),
+          ...bite('character-0001', 6, 0),
+          event({ event_type: 'death', target_id: 'character-0001' }),
+          event({ event_type: 'hit_points_reported', target_id: 'character-0001', current_hp: 0, max_hp: 8 }),
+        ],
+        helpers,
+      );
+      expect(shown['character-0001']).toEqual([4, 0]);
+    });
+
+    it('go down by the damage when no report follows it', async () => {
+      const { board, shown } = hitPointBoard({ 'monster-0001': { current: 5, max: 5 } });
+      await stageEvents(
+        board,
+        [event({ event_type: 'damage_dealt', target_id: 'monster-0001', amount: 2 })],
+        helpers,
+      );
+      expect(shown['monster-0001']).toEqual([3]);
+    });
+
+    it('take the values that the reports state when a spell hurts many at once', async () => {
+      const { board, shown } = hitPointBoard({
+        'character-0001': { current: 5, max: 8 },
+        'character-0002': { current: 3, max: 4 },
+        'character-0003': { current: 7, max: 7 },
+      });
+      await stageEvents(
+        board,
+        [
+          event({ event_type: 'spell_cast', caster_id: 'monster-0001', spell_id: 'fireball' }),
+          ...bite('character-0001', 6, 0),
+          ...bite('character-0002', 6, 0, 4),
+          ...bite('character-0003', 6, 1, 7),
+        ],
+        helpers,
+      );
+      expect(shown).toEqual({ 'character-0001': [0], 'character-0002': [0], 'character-0003': [1] });
+    });
   });
 
   it('tells the screen which event is playing before it plays', async () => {

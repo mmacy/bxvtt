@@ -124,7 +124,7 @@ If storage reaches 100%, `bxapi` rejects writes and bxvtt returns HTTP 507 `bxap
 
 5. Start `bxapi`, then start `bxvtt`.
 
-This version of bxvtt needs `bxapi` 0.17.0 or later, built on `osrlib` 2.27.0 or later, so run the `git pull` in step 3 before you start the new bxvtt. bxvtt checks both versions when it starts, every 10 minutes, and on every health request. bxvtt checks the `bxapi` version as well as the engine version. With an older `bxapi` or engine, bxvtt logs an error, and it serves no game and rolls no ability scores until you update `bxapi`. See ["The game service is out of date"](#the-game-service-is-out-of-date).
+This version of bxvtt needs `bxapi` 0.18.0 or later, built on `osrlib` 2.28.0 or later, so run the `git pull` in step 3 before you start the new bxvtt. bxvtt checks both versions when it starts, every 10 minutes, and on every health request. bxvtt checks the `bxapi` version as well as the engine version. With an older `bxapi` or engine, bxvtt logs an error, and it serves no game and rolls no ability scores until you update `bxapi`. See ["The game service is out of date"](#the-game-service-is-out-of-date).
 
 On startup, bxvtt migrates older SQLite schemas forward automatically and refuses to open a database created by a newer schema version. Schema version 10 adds `seats.character_id`, which records the stored character behind each seat so the server can tell which characters are already in a game, `saves.seats_json`, which records each save's seats so a restore puts them back, and `roster.left_game`, which marks a character whose member a referee removed from the game. Schema version 9 adds the `previous_declarations` table, which keeps each member's action from the last battle round so the board can offer it again. Schema version 8 stores each table's rules and ties ability rolls to tables. Every existing table gets the **Standard B/X** rules with the hit die reroll turned on, so that reroll is on for every new character until a referee changes it, and an ability roll that a player made before the update no longer counts, so the player rolls again. Schema version 7 dropped the `target_handles` and `battle_refusals` tables, which bxvtt no longer uses, and cleared stored battle declarations, so players redeclared in a round that was in progress. Keep your pre-update backup until you verify your next session.
 
@@ -136,10 +136,10 @@ bxvtt is running, but it cannot reach `bxapi` at `BXAPI_URL` (`http://127.0.0.1:
 
 ### "The game service is out of date"
 
-bxvtt reaches `bxapi`, but `bxapi` is older than 0.17.0 or runs an `osrlib` older than 2.27.0. The startup log has an error entry that states which one is too old:
+bxvtt reaches `bxapi`, but `bxapi` is older than 0.18.0 or runs an `osrlib` older than 2.28.0. The startup log has an error entry that states which one is too old:
 
-- **An old engine:** `"api":"0.15.0","engine":"2.25.0","msg":"bxapi runs osrlib 2.25.0, and bxvtt needs 2.27.0 or later. ..."`. When both are too old, the entry has this message.
-- **An old `bxapi` on a new enough engine:** `"api":"0.16.0","engine":"2.27.0","msg":"bxapi is version 0.16.0, and bxvtt needs 0.17.0 or later. ..."`.
+- **An old engine:** `"api":"0.17.0","engine":"2.27.0","msg":"bxapi runs osrlib 2.27.0, and bxvtt needs 2.28.0 or later. ..."`. When both are too old, the entry has this message.
+- **An old `bxapi` on a new enough engine:** `"api":"0.17.0","engine":"2.28.0","msg":"bxapi is version 0.17.0, and bxvtt needs 0.18.0 or later. ..."`.
 
 bxvtt refuses every game request and every ability roll until you update `bxapi`:
 

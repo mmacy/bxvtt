@@ -8518,8 +8518,9 @@ export interface components {
          *
          *     It reports how much damage was dealt and never how many hit points the target has left, because in B/X only
          *     the referee sees monster hit points. The hit points left are in the
-         *     `HitPointsReportedEvent` that follows it, which only the referee
-         *     sees.
+         *     `HitPointsReportedEvent` that follows it. Only the referee sees
+         *     that event, except that a `GameSession` shows the players the ones about
+         *     party members, whose hit points the player's view states.
          */
         DamageDealtEvent: {
             /**
@@ -8646,7 +8647,7 @@ export interface components {
          *
          *     With `amount_dice`, a referee-visible `DiceRolledEvent` first. Then
          *     the events of `deal_damage`: a
-         *     `DamageDealtEvent` and a referee-visible
+         *     `DamageDealtEvent` and a player-visible
          *     `HitPointsReportedEvent`, then the events of the death when the
          *     damage kills, and an `EquipmentDestroyedEvent` when a
          *     destructive source killed a member who carried something. In a battle, a
@@ -16330,7 +16331,7 @@ export interface components {
          *
          *     With `amount_dice`, a referee-visible `DiceRolledEvent` first. Then a
          *     `HealingAppliedEvent` with the hit points restored, then a
-         *     referee-visible `HitPointsReportedEvent`.
+         *     player-visible `HitPointsReportedEvent`.
          */
         HealMember: {
             /**
@@ -16408,8 +16409,9 @@ export interface components {
             code: string;
             /**
              * @description Player visibility: everyone sees a wound close. The hit points the creature now has are in the
-             *     `HitPointsReportedEvent` that follows, which only the referee
-             *     sees.
+             *     `HitPointsReportedEvent` that follows. Only the referee sees
+             *     that event, except that a `GameSession` shows the players the ones about
+             *     party members.
              * @default player
              */
             visibility: components["schemas"]["Visibility"];
@@ -16748,13 +16750,33 @@ export interface components {
          *
          *     Every rules function that changes hit points reports one of these right after the change: the functions for
          *     damage, healing, death, energy drain, and regeneration. Follow them and you know every creature's hit points without
-         *     reading the creatures.
+         *     reading the creatures. A level gained is the one change that no such event follows:
+         *     `level_up` returns the hit points gained in its result, and a session reports
+         *     them in the `hp_gained` of a `CharacterLeveledUpEvent`.
          *
          *     This is the only event with a creature's current and maximum hit points. The others report only the change:
          *     a `DamageDealtEvent` the damage, and a
-         *     `LevelDrainedEvent` the maximum hit points lost. Only the referee
-         *     sees this event, because in B/X the players don't see monster hit points. Show the players the events that
-         *     report the change.
+         *     `LevelDrainedEvent` the maximum hit points lost.
+         *
+         *     Every rules function marks this event for the referee, because in B/X the players don't see monster hit
+         *     points, and a rules function can't tell a party member from a monster. When you call the rules functions
+         *     yourself, show the players the events that report the change, and this one only for a creature whose hit points
+         *     they already know.
+         *
+         *     A `GameSession` makes that choice for you. In the events of an accepted
+         *     command, this event has player visibility when its `target_id` is a creature whose hit points the player's view
+         *     states, and referee visibility otherwise. The player's view states the hit points of the party's members and of
+         *     no other creature: each member in `PlayerView.party` has a `current_hp`
+         *     and a `max_hp`, and no state of a member hides them, so a member who is dead, turned to stone, asleep, or
+         *     invisible counts as any other does. The event stays with the referee for every monster, a charmed one included,
+         *     and for every NPC adventurer. A session holds no other kind of creature. osrlib has no rules for retainers,
+         *     mounts, or allies, so a hireling that a game adds with `AddMember` is a party
+         *     member and counts, and an animal or an ally that a game spawns as a monster is a monster and doesn't.
+         *
+         *     The session decides it by the party as the command left it, so a character that the command took out of the
+         *     party counts as no member. An event that a `Listener` returns keeps the
+         *     visibility the listener gave it, and an event in a log that an earlier osrlib saved keeps the visibility it was
+         *     saved with.
          */
         HitPointsReportedEvent: {
             /**
@@ -16764,7 +16786,9 @@ export interface components {
              */
             code: string;
             /**
-             * @description Referee visibility: in B/X, the players don't see monster hit points.
+             * @description Referee visibility from every rules function: in B/X, the players don't see monster hit points. In the
+             *     events of a `GameSession` command, it's player visibility when `target_id`
+             *     is a party member, because the player's view states each member's hit points.
              * @default referee
              */
             visibility: components["schemas"]["Visibility"];
@@ -21274,7 +21298,9 @@ export interface components {
             /**
              * Current Hp
              * @description Current hit points. Zero or less means the member is down, and `conditions` shows
-             *     what took them out.
+             *     what took them out. Because the view states this number and `max_hp` for every member, the session gives
+             *     player visibility to each `HitPointsReportedEvent` about a
+             *     member, so the players' events state the same two numbers after each change.
              */
             current_hp: number;
             /**

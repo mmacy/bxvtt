@@ -240,6 +240,17 @@ export const GameEntry = FeedEntryBase.extend({
    * copies of an entry carry the same value.
    */
   arrival: Arrival.optional(),
+  /**
+   * Each party member's hit points before the command, by member ID: `current_hp` from the player view before it.
+   * A client follows a member's hit points through the entry by starting here and setting them from each of the
+   * member's `hit_points_reported` events in order, which state the hit points after each change. The battle board
+   * uses it to play back the monsters' free round from the scene before the battle opened.
+   *
+   * Present only on an entry whose players' copy of the events has a `battle_started` event, and on both copies of
+   * it. It comes from the player view, so a player's copy carries it. An entry stored before the server recorded it
+   * has none.
+   */
+  hit_points_before: z.record(z.string(), z.number().int()).optional(),
 });
 
 /**

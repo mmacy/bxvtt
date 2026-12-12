@@ -88,7 +88,7 @@ describe('sceneBefore', () => {
     expect(before.view.acting).toEqual([]);
   });
 
-  it('starts a member killed past 0 at no more than their maximum hit points', () => {
+  it('without recorded hit points, starts a member killed past 0 at no more than their maximum hit points', () => {
     const after = scene();
     const flarg = after.party.find((member) => member.id === 'character-0001');
     if (!flarg) throw new Error('The fixture has no Flarg.');
@@ -113,7 +113,7 @@ describe('sceneBefore', () => {
     expect(hp).toBe(flarg.max_hp);
   });
 
-  it("takes a wounded member's hit points from the referee's report of them", () => {
+  it("without recorded hit points, takes a wounded member's hit points from the referee's report of them", () => {
     const after = scene();
     const flarg = after.party.find((member) => member.id === 'character-0001');
     if (!flarg) throw new Error('The fixture has no Flarg.');
@@ -135,6 +135,76 @@ describe('sceneBefore', () => {
     ];
     const hp = sceneBefore(dead, events).party.find((member) => member.id === flarg.id)?.current_hp;
     expect(hp).toBe(5);
+  });
+
+  describe('with the hit points the entry recorded', () => {
+    /** The fixture's scene after the entry, with Flarg at `hp` of 8. */
+    function flargAt(hp: number): Scene {
+      const after = scene();
+      return {
+        ...after,
+        party: after.party.map((member) =>
+          member.id === 'character-0001' ? { ...member, current_hp: hp, max_hp: 8 } : member,
+        ),
+      };
+    }
+
+    /** The free round with its bite on Flarg replaced by `amounts`, each followed by the players' report. */
+    function bites(start: number, ...amounts: number[]): GameEvent[] {
+      const round = freeRoundEvents().filter((event) => event.event_type !== 'damage_dealt');
+      const end = round.findIndex((event) => event.event_type === 'tactical_round' && event.round === 1);
+      let hp = start;
+      const hits = amounts.flatMap((amount) => {
+        hp = Math.max(0, hp - amount);
+        return [
+          { event_type: 'damage_dealt', code: 'combat.damage.dealt', target_id: 'character-0001', amount },
+          {
+            event_type: 'hit_points_reported',
+            code: 'combat.state.hit_points',
+            target_id: 'character-0001',
+            current_hp: hp,
+            max_hp: 8,
+          },
+        ].map((event) => ({ visibility: 'player', ...event }) as unknown as GameEvent);
+      });
+      return [...round.slice(0, end), ...hits, ...round.slice(end)];
+    }
+
+    const flargHp = (s: Scene) => s.party.find((member) => member.id === 'character-0001')?.current_hp;
+
+    it('starts each member from them', () => {
+      // Flarg had 7 of 8 and the bite took 2. Nothing hurt the other member, and the entry records 1 for him.
+      const after = flargAt(5);
+      const other = after.party.find((member) => member.id !== 'character-0001');
+      if (!other) throw new Error('The fixture has one member.');
+      const before = sceneBefore(after, bites(7, 2), { 'character-0001': 7, [other.id]: 1 });
+      expect(flargHp(before)).toBe(7);
+      expect(before.party.find((member) => member.id === other.id)?.current_hp).toBe(1);
+    });
+
+    it('starts a wounded member killed past 0 at the hit points he had', () => {
+      // Flarg had 5 of 8, and one bite for 6 killed him. Adding the damage back would start him at 6.
+      const before = sceneBefore(flargAt(0), bites(5, 6), { 'character-0001': 5 });
+      expect(flargHp(before)).toBe(5);
+    });
+
+    it('starts a member killed by one blow at the hit points he had', () => {
+      // Flarg had 3 of 8, and one bite for 5 killed him. Adding the damage back would start him at 5.
+      const before = sceneBefore(flargAt(0), bites(3, 5), { 'character-0001': 3 });
+      expect(flargHp(before)).toBe(3);
+    });
+
+    it('starts a member killed after two bites at the hit points he had', () => {
+      // Flarg had 6 of 8. A bite for 2 left him 4, and one for 6 killed him.
+      const before = sceneBefore(flargAt(0), bites(6, 2, 6), { 'character-0001': 6 });
+      expect(flargHp(before)).toBe(6);
+    });
+
+    it('falls back to the damage for an entry without them, or for a member they leave out', () => {
+      // Flarg had 5 of 8, and one bite for 6 killed him. The damage alone starts him at 6.
+      expect(flargHp(sceneBefore(flargAt(0), bites(5, 6)))).toBe(6);
+      expect(flargHp(sceneBefore(flargAt(0), bites(5, 6), {}))).toBe(6);
+    });
   });
 
   it('leaves out the body of a creature that died in the entry', () => {

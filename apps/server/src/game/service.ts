@@ -1298,6 +1298,15 @@ export class GameService {
     const arrival = firstArrival(previous, live.view);
     live.arrival = nextArrival(live.arrival, arrival, live.view);
     const arrivalField = arrival === null ? {} : { arrival };
+    // The party's hit points before a command that opened a battle, so a client can play the battle's opening from
+    // them, as when the monsters' free round is in the same events. Both copies carry them, from the player view.
+    const hitPointsField = forPlayers.events.some((event) => event.event_type === 'battle_started')
+      ? {
+          hit_points_before: Object.fromEntries(
+            previous.party.map((member) => [member.id, member.current_hp]),
+          ),
+        }
+      : {};
     this.ctx.feed.append(live.tableId, {
       userId: meta.userId,
       visibility: hidden ? 'referees' : 'everyone',
@@ -1322,6 +1331,7 @@ export class GameService {
         actor_id: meta.class === 'referee' ? null : (meta.actorId ?? null),
         xp_gained: xpGained,
         ...arrivalField,
+        ...hitPointsField,
       },
       referee: {
         kind: 'game',
@@ -1346,6 +1356,7 @@ export class GameService {
         actor_id: meta.actorId ?? null,
         xp_gained: xpGained,
         ...arrivalField,
+        ...hitPointsField,
       },
     });
     this.battle.afterAcceptedLocked(live, { view: previous, revision: previousRevision });

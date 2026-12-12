@@ -103,13 +103,24 @@ type Placement = Extract<GameEvent, { event_type: 'combatant_placed' }>;
 
 /**
  * The scene from before an entry that opened a battle: every combatant on the square and facing its
- * `combatant_placed` event states, the party's hit points before the entry's damage, and no body of a creature
- * that died in it. Playback then takes the board from there to the scene after the entry.
+ * `combatant_placed` event states, the party's hit points before the entry, and no body of a creature that died in
+ * it. Playback then takes the board from there to the scene after the entry, setting each member's hit points from
+ * the entry's `hit_points_reported` events.
+ *
+ * A member starts from the hit points the entry recorded from the player view before the command
+ * (`GameEntry.hit_points_before`). For an entry without them, such as one stored before the server recorded them, a
+ * member starts from the hit points after the entry plus the damage in it, and a monster in the referee's state
+ * always does.
  *
  * @param scene - The scene after the entry.
  * @param events - The entry's events, in the copy the person sees.
+ * @param hitPointsBefore - The entry's `hit_points_before`, when it has them.
  */
-export function sceneBefore(scene: Scene, events: readonly GameEvent[]): Scene {
+export function sceneBefore(
+  scene: Scene,
+  events: readonly GameEvent[],
+  hitPointsBefore?: Readonly<Record<string, number>>,
+): Scene {
   const placed = new Map<string, Placement>();
   const damage = new Map<string, number>();
   // The hit points a creature had before the entry, where a report of its hit points states them.
@@ -162,7 +173,7 @@ export function sceneBefore(scene: Scene, events: readonly GameEvent[]): Scene {
   for (const combatant of view.combatants) if (!placed.has(combatant.id)) combatants.push(combatant);
 
   const unhurt = (member: MemberView): MemberView => {
-    const hp = before(member.id, member.current_hp, member.max_hp);
+    const hp = hitPointsBefore?.[member.id] ?? before(member.id, member.current_hp, member.max_hp);
     return hp === member.current_hp ? member : { ...member, current_hp: hp };
   };
 
