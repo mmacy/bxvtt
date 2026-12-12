@@ -337,7 +337,8 @@ export async function fightThroughSdk(
     for (const memberId of encounter.declarers) {
       const owner = game.seats.find((seat) => seat.member_id === memberId)?.user_id ?? null;
       const client = (owner !== null ? clients.get(owner) : undefined) ?? table.ruth.client;
-      // A group no member sees has no distance, so the member closes in on it.
+      // A group the party can't see has no distance, so the member closes in on it. In an abstract battle that's a
+      // group no member sees in the dark, and on the map it's a group whose monsters are all invisible.
       const distance = group.member_distance_feet?.[memberId] ?? group.distance_feet;
       await client.declare(
         tableId,

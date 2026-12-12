@@ -39,9 +39,16 @@ export function tokenSize(hitDice: number | undefined): number {
   return 1.75;
 }
 
-/** The number a monster carries in the corner of its square: `monster-0004` is 4. */
-export function monsterBadge(id: string): string {
-  return String(Number(id.split('-')[1] ?? 0));
+/**
+ * The number each monster carries in the corner of its square, by its ID: the number in its name, such as 3 for
+ * `Goblin 3`. A creature whose name has no number, because it's the only one of its label, carries none.
+ */
+export function monsterBadges(groups: readonly EncounterGroupView[] | undefined): Map<string, string> {
+  const badges = new Map<string, string>();
+  for (const creature of creatureNames(groups)) {
+    if (creature.number !== null) badges.set(creature.id, String(creature.number));
+  }
+  return badges;
 }
 
 /** Names a creature that the referee sees and the party doesn't, from its template. */
@@ -55,12 +62,28 @@ export function templateName(instance: MonsterInstance): string {
  * A monster the referee state doesn't place in a group takes its template's name, and one it doesn't know is `null`.
  */
 export function refereeMonsterName(referee: RefereeState | null | undefined, id: string): string | null {
-  for (const group of referee?.encounter?.groups ?? []) {
-    const index = group.monster_ids.indexOf(id);
-    if (index >= 0) return `${group.label.charAt(0).toUpperCase()}${group.label.slice(1)} ${index + 1}`;
-  }
+  const place = rosterPlace(referee, id);
+  if (place) return `${place.label.charAt(0).toUpperCase()}${place.label.slice(1)} ${place.number}`;
   const instance = referee?.monsters.find((monster) => monster.id === id);
   return instance ? templateName(instance) : null;
+}
+
+/** A monster's group label and its place in the group, as the referee's roster lists it. */
+function rosterPlace(
+  referee: RefereeState | null | undefined,
+  id: string,
+): { label: string; number: number } | null {
+  for (const group of referee?.encounter?.groups ?? []) {
+    const index = group.monster_ids.indexOf(id);
+    if (index >= 0) return { label: group.label, number: index + 1 };
+  }
+  return null;
+}
+
+/** The number of a monster the player view doesn't list, from its place in the referee's roster. */
+function rosterBadge(referee: RefereeState | null | undefined, id: string): string | undefined {
+  const place = rosterPlace(referee, id);
+  return place ? String(place.number) : undefined;
 }
 
 function conditionsOf(instance: MonsterInstance): string[] {
@@ -99,7 +122,10 @@ export function monsterLook(
   };
 }
 
-/** The monsters of the referee's grid that the party can't see and that still stand. */
+/**
+ * The monsters of the referee's grid that the party can't see and that still stand. The party sees every monster on
+ * the field that isn't invisible, so these are the invisible ones.
+ */
 export function unseenMonsters(
   grid: TacticalBattle | null | undefined,
   monsters: readonly MonsterInstance[] | undefined,
@@ -120,6 +146,7 @@ export function unseenMonsters(
 export function tacticalTokens(input: TokenInput): BoardToken[] {
   const { view, party, groups, referee, hitDiceOf } = input;
   const names = new Map(creatureNames(groups).map((creature) => [creature.id, creature.name]));
+  const badges = monsterBadges(groups);
   const monsters = new Map((referee?.monsters ?? []).map((monster) => [monster.id, monster]));
   const targets = input.targets ?? new Set<string>();
   const tokens: BoardToken[] = [];
@@ -151,14 +178,14 @@ export function tacticalTokens(input: TokenInput): BoardToken[] {
     tokens.push({
       ...base,
       name: names.get(combatant.id) ?? 'Monster',
-      badge: monsterBadge(combatant.id),
+      badge: badges.get(combatant.id),
       ...monsterLook(groups, combatant.group_id, hitDiceOf),
       // Only the referee's state has a monster's hit points, so a player's token never has them.
       hp: instance ? { current: instance.current_hp, max: instance.max_hp } : null,
       showHp: instance !== undefined,
     });
   }
-  // A referee with the lens on also sees the monsters the party can't.
+  // A referee with the lens on also sees the monsters the party can't, which are the invisible ones.
   for (const { instance, square, facing } of unseenMonsters(
     referee?.battle?.grid,
     referee?.monsters,
@@ -172,8 +199,10 @@ export function tacticalTokens(input: TokenInput): BoardToken[] {
       side: 'monsters',
       able: true,
       unseen: true,
-      name: refereeMonsterName(referee, instance.id) ?? templateName(instance),
-      badge: monsterBadge(instance.id),
+      // The player view lists every creature of the encounter, so the token takes the name and number that the feed
+      // and the order strip use. The roster's are for a creature the view doesn't list.
+      name: names.get(instance.id) ?? refereeMonsterName(referee, instance.id) ?? templateName(instance),
+      badge: names.has(instance.id) ? badges.get(instance.id) : rosterBadge(referee, instance.id),
       sprite: spriteFor({
         side: 'monsters',
         familyId: family,

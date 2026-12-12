@@ -131,9 +131,11 @@ describe("a player's copy of a tactical battle against bxapi's", () => {
     }
     expect(types.has('tactical_round')).toBe(true);
     expect(types.has('tactical_turn')).toBe(true);
-    // The referee's copy lists monsters the party couldn't see, and the player's copy of the same roll lists none.
+    // Only invisibility hides a monster on the map, and no monster here is invisible, so the referee's copy of a roll
+    // lists no unseen monster either.
     const rolls = refereeCopies.filter((event) => event.event_type === 'tactical_initiative_rolled');
-    expect(rolls.some((event) => (event.unseen as string[]).length > 0)).toBe(true);
+    expect(rolls.length).toBeGreaterThan(0);
+    expect(rolls.every((event) => (event.unseen as string[]).length === 0)).toBe(true);
     expect(
       engine
         .filter((event) => event.event_type === 'tactical_initiative_rolled')

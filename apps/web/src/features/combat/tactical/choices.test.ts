@@ -99,6 +99,24 @@ describe('the choices at a place', () => {
     expect(choicesAt(turn, at({ square: [4, 4], cell: [4, 4] }), [], party)).toEqual([]);
     expect(noChoiceReason(turn, at({ square: [4, 4] }), 'Brenna', ctx)).toBe("Out of Brenna's reach.");
   });
+
+  it('says why the member can’t move on a square, naming the move once the party’s turn has passed movement', () => {
+    const passed = preview({
+      move_rejection: {
+        code: 'tactical.phase.passed',
+        params: { character: 'character-0002', phase: 'melee' },
+      },
+    });
+    expect(noChoiceReason(passed, at({ square: [4, 4] }), 'Wren', ctx)).toBe(
+      "It's too late in the party's turn for Wren to move.",
+    );
+    const casting = preview({
+      move_rejection: { code: 'tactical.move.casting', params: { character: 'character-0002' } },
+    });
+    expect(noChoiceReason(casting, at({ square: [4, 4] }), 'Wren', ctx)).toBe(
+      "Wren is casting a spell this round, so they can't move.",
+    );
+  });
 });
 
 describe('the words of an attack', () => {

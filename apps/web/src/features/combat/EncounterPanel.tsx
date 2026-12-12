@@ -286,7 +286,7 @@ function GroupCard({ group, behind }: { group: EncounterGroupView; behind: boole
           {group.fled
             ? 'Escaped'
             : group.distance_feet === null
-              ? 'Out of sight'
+              ? 'Unseen'
               : `${formatFeet(group.distance_feet)} away`}
           {group.categories.length > 0 && ` · ${group.categories.map(capitalize).join(', ')}`}
         </span>

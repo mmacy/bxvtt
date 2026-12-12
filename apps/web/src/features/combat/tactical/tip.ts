@@ -18,6 +18,8 @@ export interface TipToken {
   /** A monster's hit points, which the board gives only to a referee with the lens on. */
   hp?: { current: number; max: number } | null;
   unseen?: boolean;
+  /** Whether the referee's state lists the invisible condition on the monster, for an unseen one. */
+  invisible?: boolean;
 }
 
 export interface TipInput {
@@ -63,7 +65,7 @@ export function tipLines(input: TipInput): string[] {
       else if (preview && name) lines.push(`Out of ${name}'s reach.`);
       if (several) lines.push(more);
       if (token.hp) lines.push(`${Math.max(0, token.hp.current)} of ${token.hp.max} hit points`);
-      if (token.unseen) lines.push("The party can't see it.");
+      if (token.unseen) lines.push(token.invisible ? 'Invisible to the party' : "The party can't see it.");
     } else if (input.member) {
       const { member } = input;
       lines.push(`Level ${member.level} ${memberClassName(member)}`);

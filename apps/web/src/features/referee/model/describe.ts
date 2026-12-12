@@ -188,6 +188,15 @@ export function areaInSentence(name: string): string {
  * An item inside a sentence. An item the adventure names after someone, such as Miller Aske's strongbox, keeps
  * its capitals and takes no article. Every other item reads as the text layer names it.
  */
+/**
+ * Where a trigger's spawn puts the creatures: up to its distance, which the game caps at the room or the party's line of
+ * sight, or next to the party at 0.
+ */
+function spawnDistance(distanceFeet: unknown): string {
+  const feet = Number(distanceFeet ?? 0);
+  return feet === 0 ? 'next to the party' : `up to ${formatFeet(feet)} away`;
+}
+
 function itemInSentence(itemId: string, ctx: TextContext, adventure: Adventure | null): string {
   const own = adventure?.items.find((item) => item.id === itemId);
   if (own && /^[A-Z][\w-]*(?:'s)?\s+[A-Z]/.test(own.name)) return own.name;
@@ -354,9 +363,9 @@ export function consequenceText(
     case 'award_xp':
       return `Award ${count(Number(c.amount ?? 0), 'experience point')} to ${selectorText(c.character_id, ctx)}.`;
     case 'spawn_monsters':
-      return `Spawn ${monsterCount(String(c.template_id), c.count_fixed as number | null, c.count_dice as string | null, adventure)} ${formatFeet(Number(c.distance_feet ?? 0))} away.`;
+      return `Spawn ${monsterCount(String(c.template_id), c.count_fixed as number | null, c.count_dice as string | null, adventure)} ${spawnDistance(c.distance_feet)}.`;
     case 'spawn_npc_party':
-      return `Spawn a party of NPC adventurers ${formatFeet(Number(c.distance_feet ?? 0))} away.`;
+      return `Spawn a party of NPC adventurers ${spawnDistance(c.distance_feet)}.`;
     case 'set_door_state':
       return `${doorChanges(c)} the door on the ${directionLabel(String(c.direction)).toLowerCase()} side of cell ${String(c.x)}, ${String(c.y)} on level ${String(c.level_number)}.`;
     case 'place_party': {

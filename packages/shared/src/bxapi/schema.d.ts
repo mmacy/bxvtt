@@ -1529,7 +1529,10 @@ export interface paths {
          *       member's own square, and each later square is one of the eight squares next to the one before it. A straight
          *       step costs 2 movement points and a diagonal step 3. On a battlefield the session builds from the map, a path
          *       can cross ground the party hasn't seen: the member stops before the first step the terrain refuses and pays
-         *       for that step, and a `combatant_blocked` event has the `square`, the `problem`, and the `cost`.
+         *       for that step, and a `combatant_blocked` event has the `square`, the `problem`, and the `cost`. The session
+         *       refuses a path with a step the player view rules out, with `tactical.move.illegal_step`: a straight step
+         *       across a side the view lists in `walls` and not in `exits` has the problem `"wall"`, and a diagonal step past
+         *       such a wall or past a `blocked` square has `"cut_corner"`.
          *       `end_tactical_turn` ends the turn of the member in `character_id`, or of every member who can act now when
          *       you leave it out. The monsters take their turns inside these commands, and when every turn of the round is
          *       over, the next command is a new `declare_tactical_round`. A referee's `set_battlefield` replaces the
@@ -1823,8 +1826,9 @@ export interface paths {
          *     aimed area would cover, call `POST /v1/sessions/{session_id}/tactical-area/preview`.
          *
          *     The preview is the players': it plans moves only over squares the party has seen, and lists attacks only at
-         *     monsters a member sees. A path the preview doesn't offer can still be legal, such as one across ground the
-         *     party hasn't seen. To judge a path the player draws, send its `move_combatant` to
+         *     monsters the party sees, which are the monsters on the field that aren't invisible. A path the preview doesn't
+         *     offer can still be legal, such as one across ground the party hasn't seen. To judge a path the player draws,
+         *     send its `move_combatant` to
          *     `POST /v1/sessions/{session_id}/commands/preview`.
          *
          *     The preview takes the session lock, rolls no dice, and changes nothing, so `revision` stays the same.
@@ -1997,14 +2001,20 @@ export interface paths {
          *       The codes also include `session.command.member_confused` for a confused member and
          *       `session.command.member_weakened` for a weakened thief's pick, inspection, or removal.
          *     - `encounter.tactical`: osrlib's `TacticalView` of a battle on a grid, and `null` in every other mode. It has
-         *       the battlefield as the party knows it, each combatant the party sees with its `square` and `facing`,
-         *       `round_open`, the members who can act now in `acting`, and each member's `movement_left` in movement points.
+         *       the battlefield as the party knows it, each member and each monster on the field that isn't invisible with
+         *       its `square` and `facing`, the `bodies` of the fallen, `round_open`, the members who can act now in `acting`,
+         *       and each member's `movement_left` in movement points.
          *       A square is 5 feet across and is an `[x, y]` pair, where `x` grows to the east and `y` to the south. When the
          *       session builds the field from the map, the squares are numbered on the dungeon level, two to a 10-foot cell,
-         *       `seen` lists the squares the party has seen, and `width`, `height`, and `origin` are `null`. When a referee
-         *       supplies the field with `set_battlefield`, the view shows it whole and `seen` is `null`. While it's set,
-         *       each group's `distance_feet` in `encounter.groups` is the distance on the grid from the nearest member to the
-         *       nearest monster of the group that a member sees, and `null` while no member sees one.
+         *       `seen` lists the squares the party sees, and `width`, `height`, and `origin` are `null`. `seen` has the
+         *       squares of the cells in the party's map memory, the squares of the combatants and the bodies, and the squares
+         *       along each open line of sight from a member to a monster or a body, which leave `seen` when the line closes.
+         *       `walls` lists the walls beside a seen square and each side of a seen square where the ground ends in rock or
+         *       at the end of the battlefield. A side that is also in `exits` is an exit, so read `exits` first. When a
+         *       referee supplies the field with `set_battlefield`, the view shows it whole and `seen` is `null`. While
+         *       `encounter.tactical` is set, each group's `distance_feet` in `encounter.groups` is the distance on the grid
+         *       from the nearest member to the nearest monster of the group that isn't invisible, and `null` while the group
+         *       has no such monster on the field. Light doesn't decide which monsters the view lists.
          *     - `take_items_rejections`: the rejections a `take_items` would get now, keyed by the member whose goods are
          *       taken and then by the member who takes them. Offer a member's goods to another member when the list is
          *       empty. The taker has to be able to act, and the source has to be dead, paralysed, or asleep.
@@ -7326,7 +7336,8 @@ export interface components {
          *     steps onto the square of a creature the mover's side can't see, such as an invisible monster. Emitted by
          *     `MoveCombatant` too when a member's path, on a battlefield built from the dungeon map, crosses ground the party
          *     hasn't seen and the terrain there refuses a step: the field ends, the square is solid, a wall stands in the way,
-         *     or a diagonal step would cut a corner. `problem` identifies which.
+         *     or a diagonal step would cut a corner. `problem` identifies which. A step the player view alone rules out, such
+         *     as one across a wall it lists, never gets this event, because `MoveCombatant` refuses the path.
          *
          *     The mover stops on the square before the one it couldn't enter, spends the movement up to there, and doesn't
          *     cross any exit the move named. A step the terrain refuses costs its movement as well, in `cost`. The
@@ -7501,12 +7512,11 @@ export interface components {
          *     `CombatantLeftEvent`, and a move that an unseen creature cut short is
          *     followed by a `CombatantBlockedEvent`.
          *
-         *     In the players' copy from `player_copy`, a monster's `path` lists only the
-         *     squares where a member could see the monster as it stood there, by line of sight and the light at the time of the
-         *     move, in the order the monster crossed them. A square the party remembers but couldn't see then is left out. Its
-         *     `cost` counts only the steps between two such squares, and its `facing` is `null` unless the monster ends its
-         *     move on one of them. A move on which the party saw the monster on no square has referee visibility, so the players
-         *     get no copy of it.
+         *     The party sees a monster on the field that isn't invisible wherever it walks, so the players get the whole of its
+         *     move. A move by an invisible monster has referee visibility, so the players get no copy of it. An event from a log
+         *     that an earlier osrlib wrote can carry a `player_path`, the squares of the move a member saw, and its players' copy
+         *     from `player_copy` then lists only those squares in `path`, counts only the
+         *     steps between two of them in `cost`, and has a `facing` of `null` unless the move ended on one of them.
          */
         CombatantMovedEvent: {
             /**
@@ -7516,8 +7526,8 @@ export interface components {
              */
             code: string;
             /**
-             * @description Player visibility for a member, and for a monster the party can see before or after the move. Referee
-             *     visibility for a monster the party can see at neither end.
+             * @description Player visibility for a member, and for a monster the party can see. Referee visibility for an invisible
+             *     monster.
              * @default player
              */
             visibility: components["schemas"]["Visibility"];
@@ -7554,7 +7564,8 @@ export interface components {
             /**
              * Player Path
              * @description The squares of `path` where a member could see the monster, for the players' copy, or `null` when the party
-             *     saw it on them all. The players' copy puts these in `path` and sets this to `null`.
+             *     saw it on them all. The session sets none, because the party sees a monster on every square it walks. The players'
+             *     copy puts these in `path` and sets this to `null`.
              */
             player_path?: [
                 number,
@@ -7569,7 +7580,7 @@ export interface components {
             /**
              * Facing
              * @description The way the combatant faces after the move, as a `Facing` value such as
-             *     `"east"`. `null` only in the players' copy of a monster's move that ends where no member could see it.
+             *     `"east"`. `null` only in the players' copy of a move whose `player_path` doesn't end where the monster stopped.
              */
             facing: string | null;
             /**
@@ -11949,18 +11960,18 @@ export interface components {
             count: number;
             /**
              * Distance Feet
-             * @description How far away the group is, in feet, or `null` in a tactical battle while no member sees the group.
+             * @description How far away the group is, in feet, or `null` in a tactical battle while the party sees none of its monsters.
              *
              *     In an encounter before a battle, in an abstract battle, and during a chase, it's the group's distance from the party
              *     line, as in `EncounterGroup.distance_feet`, and it's always
              *     a number. In a tactical battle, while `EncounterView.tactical` is
              *     set, it's measured on the grid and changes as the combatants move: the straight-line distance, as
              *     `distance_feet` measures it, from the nearest member on the field to the
-             *     nearest monster of the group that a member sees. Those monsters are the ones
+             *     nearest monster of the group that the party sees, which is every monster of the group on the field that isn't
+             *     invisible, in the light or not. Those monsters are the ones
              *     `TacticalView.combatants` lists, so the number shows nothing that the
-             *     battlefield doesn't. It's `null` while no member sees a monster of the group on the field, which covers a group in
-             *     the dark beyond every member's light and infravision, a group whose monsters are all dead or gone, and a battle
-             *     with no member on the field.
+             *     battlefield doesn't. It's `null` while the party sees no monster of the group on the field, which covers a group
+             *     whose monsters are all invisible, dead, or gone, and a battle with no member on the field.
              */
             distance_feet: number | null;
             /**
@@ -11970,12 +11981,14 @@ export interface components {
              *     the same condition on six goblins appears once. `condition_counts` says how many members have
              *     each one.
              *
-             *     In a battle it's empty while no living member can see the group, as
+             *     In an abstract battle it's empty while no living member can see the group, as
              *     `seen_by` reports, for example a group in the dark beyond
-             *     every member's infravision, because the players can't see what such a group is doing. The condition events about
-             *     such a group's creatures have referee visibility for the same reason, decided by the sight of the party once the
-             *     command has resolved, so the players' copy of a command's events agrees with this field after the command. Outside
-             *     a battle the view has no sight model, and the field lists the conditions of every living member.
+             *     every member's infravision, because the players can't see what such a group is doing. In a tactical battle it's
+             *     empty while the party sees none of the group's monsters on the field, which only invisibility, death, and leaving
+             *     the field bring about. The condition events about such a group's creatures have referee visibility for the same
+             *     reason, decided by the sight of the party once the command has resolved, so the players' copy of a command's
+             *     events agrees with this field after the command. Outside a battle the view has no sight model, and the field lists
+             *     the conditions of every living member.
              */
             visible_conditions: string[];
             /**
@@ -11985,7 +11998,7 @@ export interface components {
              *
              *     When *sleep* takes 4 of 11 orcs, `count` is 11 and this is `{"asleep": 4}`, so you can show "4 of 11
              *     orcs asleep" and tell whether a second *sleep* is worth casting. Like `visible_conditions`, it's empty in a
-             *     battle while no living member can see the group.
+             *     battle while the players can't see the group.
              * @default {}
              */
             condition_counts: {
@@ -12136,11 +12149,13 @@ export interface components {
              * Seen By
              * @description The living members who can see this group, in marching order. Empty outside a battle.
              *
-             *     A member sees the group when it's `lit`, or when the member has working infravision and the group
-             *     is within its range. A dwarf's and an elf's infravision reaches 60', and so does infravision an
+             *     In an abstract battle, a member sees the group when it's `lit`, or when the member has working infravision and
+             *     the group is within its range. A dwarf's and an elf's infravision reaches 60', and so does infravision an
              *     effect grants. A darkness effect that stops infravision, as
              *     `GameSession.party_light` reports, leaves it
-             *     working for nobody. A blind member sees nothing.
+             *     working for nobody. In a tactical battle, the party sees every monster on the field that isn't invisible, in the
+             *     light or not, and a member is listed here while they have a line of sight to one of the group's monsters that
+             *     isn't invisible. A blind member sees nothing.
              * @default []
              */
             seen_by: string[];
@@ -18656,8 +18671,9 @@ export interface components {
              *     it. A rolled distance is 2d6 × 10 feet, capped at the area's extent from the party's cell: the farthest
              *     cell of the area, at least 10 feet. Set it when the key says where the monsters stand, such as a
              *     guard at the door (`10`) or a shaman at the far end of a hall. Then the session rolls nothing for the
-             *     distance and doesn't cap it. It's from 0 to 120, the longest distance the SRD's 2d6 × 10 feet can
-             *     roll. The players see the distance, as they see any encounter's.
+             *     distance, but it still caps it at the area's extent, so the monsters are never farther away than the
+             *     area reaches. It's from 0 to 120, the longest distance the SRD's 2d6 × 10 feet can roll. The players
+             *     see the distance, as they see any encounter's.
              */
             distance_feet?: number | null;
             /**
@@ -23841,19 +23857,23 @@ export interface components {
          *       its square, the member stops on the last square before it where nobody stands, spends the movement up to
          *       there, and crosses no exit, and a `CombatantBlockedEvent` says
          *       so. No rejection names a creature the party can't see.
-         *     - On a battlefield derived from the dungeon map, the session checks the terrain of a path only up to its first
-         *       step into ground the party hasn't seen: a square the party hasn't seen, or, for a diagonal step, an unseen
-         *       square the step passes between. From that step on, the check reads no terrain, shown or not, so a refusal
-         *       never reveals ground the player view doesn't show. The session still refuses a step that isn't to a
-         *       neighbouring square, a step onto the square of an enemy the party sees, a path that goes on past a square
-         *       next to such an enemy, and a path that ends on an ally's square. A square there counts as next to an enemy
-         *       whatever walls stand between them. The member walks until the terrain refuses a step: the field ends, the
-         *       square is solid, a wall stands in the way, or the step would cut a corner. The member then stops on the
-         *       square before it, spends the movement up to there and the cost of the refused step, and crosses no exit, and
-         *       a `CombatantBlockedEvent` gives the square, the problem, and
-         *       the cost of the refused step. The path's cost was checked against the member's budget, so the member can
-         *       always pay for the refused step. On a
-         *       battlefield the referee supplied, the party sees every square, so the session checks the whole path.
+         *     - On a battlefield derived from the dungeon map, a refusal never depends on ground the player view doesn't
+         *       show. The session checks the terrain itself only up to the path's first step into ground the party hasn't
+         *       seen: a square the party hasn't seen, or, for a diagonal step, an unseen square the step passes between.
+         *       From that step on, the check reads only what `TacticalView` lists. It
+         *       refuses a straight step across a side in `walls` that isn't in `exits`, with the problem `wall` whatever
+         *       lies past the wall: rock, the end of the battlefield, or floor the party hasn't seen. It refuses a step into
+         *       a square in `blocked` with `blocked`, and a diagonal step past a square in `blocked` or past the end of such
+         *       a wall with `cut_corner`. The session still refuses a step that isn't to a neighbouring square, a step onto
+         *       the square of an enemy the party sees, a path that goes on past a square next to such an enemy, and a path
+         *       that ends on an ally's square. A square there counts as next to an enemy whatever walls stand between them.
+         *       Any other step into ground the party hasn't seen is accepted, and the member walks until the terrain refuses
+         *       a step: the field ends, the square is solid, a wall stands in the way, or the step would cut a corner. The
+         *       member then stops on the square before it, spends the movement up to there and the cost of the refused step,
+         *       and crosses no exit, and a `CombatantBlockedEvent` gives the
+         *       square, the problem, and the cost of the refused step. The path's cost was checked against the member's
+         *       budget, so the member can always pay for the refused step. On a battlefield the referee supplied, the party
+         *       sees every square, so the session checks the whole path.
          *     - The member ends the move facing the way of their last step.
          *     - On a battlefield derived from the dungeon map, each square lies in one of the map's 10-foot cells, and a
          *       member who steps into a cell meets what lies on it, as when the party walks into it: a burning-oil pool deals
@@ -31439,7 +31459,8 @@ export interface components {
          *     `count_dice` and `count_fixed`, or constructing the command fails validation.
          *
          *     When no encounter is open, the command opens one with the monsters. When an encounter
-         *     or a battle is open, the monsters join it as one new group at `distance_feet`:
+         *     or a battle is open, the monsters join it as one new group at `distance_feet`, or nearer
+         *     when the encounter's space is smaller:
          *
          *     - The group rolls no surprise and no reaction. It shares the encounter's surprise and its
          *       stance, which is the monsters' reaction to the party. So when the party surprised the
@@ -31529,11 +31550,15 @@ export interface components {
             count_fixed?: number | null;
             /**
              * Distance Feet
-             * @description How far away the monsters appear, in feet. A new encounter opens at this distance, and
-             *     a group that joins an open encounter starts at it. The distance determines whether
-             *     missiles reach, how long closing in takes, and whether the party can outrun the monsters.
-             *     B/X uses 2d6 times 10 feet for a wandering encounter, so a number in that range is
-             *     typical. `0` puts them right next to the party.
+             * @description The farthest away the monsters appear, in feet. A new encounter opens at this distance, and
+             *     a group that joins an open encounter starts at it, unless the space around the party is
+             *     smaller. The session caps the distance at that space, as it caps a rolled one: a keyed
+             *     area's extent from the party's cell when the encounter is the area's, and otherwise the
+             *     party's longest straight line of sight. So 60 feet in a room 20 feet across puts the
+             *     monsters 20 feet away, and the encounter reports 20. The cap draws nothing. The distance
+             *     determines whether missiles reach, how long closing in takes, and whether the party can
+             *     outrun the monsters. B/X uses 2d6 times 10 feet for a wandering encounter, so a number in
+             *     that range is typical. `0` puts them right next to the party.
              */
             distance_feet: number;
             /**
@@ -33295,7 +33320,7 @@ export interface components {
              * Targets
              * @description The ids of the creatures the action is aimed at. An `attack`, a thrown flask, and a staff's strike name exactly
              *     one: a living monster on the field that the party can see. An `attack` and a thrown flask can name a fallen
-             *     monster's body instead, on a square the party sees, as
+             *     monster's body instead, on the field, as
              *     `TacticalView.bodies` lists them, such as to put fire to a fallen troll:
              *     a blow from a square next to the body, and a shot or a throw from within the weapon's or the flask's range and in
              *     the member's line of sight. A spell names the creatures its usage takes, each a member on the field or a living
@@ -33606,7 +33631,7 @@ export interface components {
          * @description A blow or a shot a member can make this turn at a fallen creature's body.
          *
          *     You get these from `TacticalTurnPreview.body_attacks`.
-         *     The body lies on a square the party sees, as `TacticalView.bodies`
+         *     The body lies on the field, as `TacticalView.bodies`
          *     lists it: next to the member for a blow in melee, such as a burning torch put to a fallen troll, and in range and
          *     line of sight for a shot. The attack makes no attack roll, so it has no range band and no back-stab. Send it as a
          *     `TacticalAction` with `action="attack"`, `targets` set to `(target_id,)`,
@@ -33641,11 +33666,11 @@ export interface components {
         };
         /**
          * TacticalBodyView
-         * @description A fallen creature's body on the battlefield of a tactical battle, on a square the party sees.
+         * @description A fallen creature's body on the battlefield of a tactical battle.
          *
          *     `TacticalView.bodies` lists one for each fallen monster or NPC
-         *     adventurer whose square a member sees. A body lies on the square where the creature fell, and it stops nobody's
-         *     move or sight. A member next to it can strike it with
+         *     adventurer of the encounter on the field, in the light or not. A body lies on the square where the creature
+         *     fell, and it stops nobody's move or sight. A member next to it can strike it with
          *     `TakeTacticalAction`, such as to put fire to a fallen troll. The model
          *     is frozen.
          */
@@ -33674,7 +33699,7 @@ export interface components {
          * @description One combatant on the battlefield of a tactical battle, as the party sees it: its square and facing.
          *
          *     `TacticalView.combatants` lists one for each member on the field and
-         *     each monster on the field that a member can see. The model is frozen.
+         *     each monster on the field that isn't invisible. The model is frozen.
          */
         TacticalCombatantView: {
             /**
@@ -34584,7 +34609,7 @@ export interface components {
             attacks: components["schemas"]["TacticalAttackOption"][];
             /**
              * Body Attacks
-             * @description The blows and shots the member can make at the bodies of fallen creatures on squares the party sees, for each
+             * @description The blows and shots the member can make at the bodies of fallen creatures on the field, for each
              *     body in the order of the battle's positions and each weapon the member wields. A weapon that fires ammunition is
              *     listed once for each stack it can fire, by the stack's `ammunition_id`.
              * @default []
@@ -34624,20 +34649,27 @@ export interface components {
          *
          *     You get one from `EncounterView.tactical` while the session is in
          *     `tactical` mode. Draw the squares in `seen`, put each combatant on its square, and offer the members in `acting`
-         *     the tactical commands. A monster no member can see isn't listed, as an abstract battle's view withholds a group no
-         *     member can see. The view holds no list of legal choices. For those, call
+         *     the tactical commands. Every monster on the field is listed, in the light or not, from the moment the battle opens,
+         *     except an invisible one, which is listed once its invisibility ends. The view holds no list of legal choices. For
+         *     those, call
          *     `preview_tactical_declaration` between rounds and
          *     `preview_tactical_turn` for a member in `acting`.
          *
-         *     On a battlefield the session built from the dungeon map, the view shows only the squares of cells in the party's
-         *     map memory, the cells it has walked into or its light has shown it, so the battle never gives away the map beyond
-         *     them. The walls, blocked squares, and exits it lists are the ones that touch a seen square, and it gives no width,
-         *     height, or origin, so size a drawing from the squares in `seen`. Its squares are numbered on the dungeon level, two
-         *     to a 10-foot cell: cell `(x, y)` holds the squares from `(2 * x, 2 * y)` to `(2 * x + 1, 2 * y + 1)`, so you can
-         *     draw the battle over your dungeon map without an offset, and no square's numbers depend on ground the party hasn't
-         *     seen. A battlefield a referee supplied with `SetBattlefield` has no cells,
-         *     so the view shows all of it, with its width, height, and origin, and `seen` is `null`. Its squares are numbered as
-         *     the referee numbered them, from its `origin`. The model is frozen.
+         *     On a battlefield the session built from the dungeon map, the view shows the squares of cells in the party's map
+         *     memory, the cells it has walked into or its light has shown it, and the squares the fight itself shows: the
+         *     square of each member, each listed monster, and each body, and the squares along each open line of sight from a
+         *     member to one of those monsters or bodies. The battle gives away no more of the map than that. A line's squares
+         *     are seen only while the line is open and never join the map memory, so `seen` can lose squares from one view to
+         *     the next as well as gain them. The walls, blocked squares, and exits the view lists are the ones that touch a seen
+         *     square, and `walls` also lists each side of a seen square where the ground ends, in solid rock or at the end of
+         *     the battlefield. So draw a wall where a side of a seen square is in `walls`, an exit where it's in `exits`, and
+         *     darkness where the square past it isn't in `seen`. The view gives no width, height, or origin, so size a drawing
+         *     from the squares in `seen`. Its squares are numbered on the dungeon level, two to a 10-foot cell: cell `(x, y)`
+         *     holds the squares from `(2 * x, 2 * y)` to `(2 * x + 1, 2 * y + 1)`, so you can draw the battle over your dungeon
+         *     map without an offset, and no square's numbers depend on ground the party hasn't seen. A battlefield a referee
+         *     supplied with `SetBattlefield` has no cells, so the view shows all of it,
+         *     with its width, height, and origin, and `seen` is `null`. Its squares are numbered as the referee numbered them,
+         *     from its `origin`. The model is frozen.
          */
         TacticalView: {
             /**
@@ -34663,7 +34695,15 @@ export interface components {
             ] | null;
             /**
              * Seen
-             * @description The squares the party has seen, ordered by `y`, then `x`, or `null` when it can see the whole battlefield.
+             * @description The squares the party sees, ordered by `y`, then `x`, or `null` when it can see the whole battlefield.
+             *
+             *     On a battlefield built from the map, they're the squares of the cells in the party's map memory, the squares of
+             *     the members, of the monsters in `combatants`, and of the `bodies`, and the squares along each line of sight from
+             *     a member to one of those monsters or bodies. A member has a line when the member is on the field, living, and not
+             *     blind, and `has_line_of_sight` finds the line open. The line's squares
+             *     are the ones the straight line between the centres of the two squares passes through. They aren't added to the
+             *     map memory, so they leave `seen` when a wall, a closed door, or a move closes the line, unless something else
+             *     shows them.
              */
             seen?: [
                 number,
@@ -34680,7 +34720,21 @@ export interface components {
             ][];
             /**
              * Walls
-             * @description The walls beside a seen square, as keys from `edge_key`.
+             * @description The walls beside a seen square, as keys from `edge_key`, ordered by the
+             *     key's `y`, then its `x`, with `north` before `west`.
+             *
+             *     On a battlefield built from the map, they also include each side of a seen square that isn't blocked where the
+             *     ground ends: the square past that side is off the battlefield or is a blocked square that isn't in `seen`, and the
+             *     side isn't in `exits`. On the level such a side is a wall, a closed door, or the side of a passage. A side of a
+             *     seen square that is in neither `walls` nor `exits`, with no seen square past it, faces ground the party hasn't
+             *     seen. `MoveCombatant` refuses a step across a side this lists as a wall,
+             *     whatever lies past it, so no member spends movement walking into a wall the view shows. A side that is also in
+             *     `exits` is an exit, and that refusal doesn't apply to it.
+             *
+             *     Every key names the north or west side of a square. A square's south side comes as the north side of the square
+             *     below it, and its east side as the west side of the square to its east, which names a square one past the
+             *     battlefield at its south and east ends. An exit inside the battlefield is in `walls` as well as in `exits`, as
+             *     `Battlefield.exits` describes, so read `exits` first.
              * @default []
              */
             walls: string[];
@@ -34693,8 +34747,8 @@ export interface components {
             exits: string[];
             /**
              * Combatants
-             * @description Each member on the field in marching order, then each monster on the field a member can see, in the
-             *     encounter's order. A slain monster isn't listed.
+             * @description Each member on the field in marching order, then each monster on the field that isn't invisible, in the
+             *     encounter's order. Light, infravision, and line of sight don't decide it. A slain monster isn't listed.
              * @default []
              */
             combatants: components["schemas"]["TacticalCombatantView"][];
@@ -34756,7 +34810,7 @@ export interface components {
              * Npc Casting
              * @description The NPC adventurers who declared a spell this round that the players were told of, and haven't had their turn,
              *     in the order they declared, leaving out those whose spell was disrupted. An NPC is listed only while the party
-             *     sees it: one that moves out of sight leaves the list, as it leaves `combatants`, and comes back if the party sees
+             *     sees it: one that turns invisible leaves the list, as it leaves `combatants`, and comes back if the party sees
              *     it again before its turn. An NPC the party didn't see as the round opened is never listed, because its
              *     declaration went to the referee alone. Members who are casting are in `casting`. Empty between rounds.
              * @default []
@@ -34798,8 +34852,8 @@ export interface components {
             /**
              * Order
              * @description Under individual initiative, the round's order as the party knows it: the members and the monsters it sees,
-             *     in the order their initiative rolls set. A monster the party can't see isn't listed, so the order doesn't give
-             *     away how many creatures it can't see, or where their turns come. Empty under side initiative and between
+             *     in the order their initiative rolls set. An invisible monster isn't listed, so the order doesn't give
+             *     away how many creatures the party can't see, or where their turns come. Empty under side initiative and between
              *     rounds.
              * @default []
              */
@@ -34827,8 +34881,8 @@ export interface components {
             effects: components["schemas"]["TacticalEffectView"][];
             /**
              * Bodies
-             * @description The bodies of the fallen monsters and NPC adventurers on squares a member sees, in the order of the
-             *     battle's positions.
+             * @description The bodies of the fallen monsters and NPC adventurers of the encounter on the field, in the light or not, in
+             *     the order of the battle's positions. A body's square is in `seen`.
              * @default []
              */
             bodies: components["schemas"]["TacticalBodyView"][];
@@ -35024,7 +35078,7 @@ export interface components {
          *     - `tactical.action.no_target` - an `attack`, a thrown flask, a staff's strike, or a *sleep* names no target.
          *     - `tactical.action.too_many_targets` - one of those names more than one target.
          *     - `tactical.target.unknown` - a target names no living monster on the field that the party can see, no member
-         *       on the field, and, for an `attack` or a thrown flask, no fallen monster's body on a square the party sees.
+         *       on the field, and, for an `attack` or a thrown flask, no fallen monster's body on the field.
          *       Any action gets it for a member with no square, and a spell or a scroll gets it for a dead member, except
          *       *raise dead*, which takes a body on the field.
          *     - `tactical.action.not_adjacent` - a melee attack or a staff's strike names a target that isn't next to the

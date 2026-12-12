@@ -101,6 +101,12 @@ describe('the pointer tip', () => {
     expect(tipLines(input({ aiming: '' }))).toEqual([]);
   });
 
+  it('names invisibility as the reason the party can’t see a monster when the referee’s state lists it', () => {
+    const unseen = { name: 'Goblin 1', side: 'monsters', unseen: true } as const;
+    expect(tipLines(input({ token: { ...unseen, invisible: true } }))).toContain('Invisible to the party');
+    expect(tipLines(input({ token: unseen }))).toContain("The party can't see it.");
+  });
+
   it('keeps to the most lines a tip shows', () => {
     const lines = tipLines(
       input({

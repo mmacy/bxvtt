@@ -28,7 +28,7 @@ import type { Board } from './board';
 import { stageEvents, type StageHelpers } from './stage';
 import { trackTurn } from './frame';
 import { useTacticalUi } from './state';
-import { monsterBadge, monsterLook, type TokenInput } from './tokens';
+import { monsterBadges, monsterLook, type TokenInput } from './tokens';
 
 /** What the board shows at one moment: the view, the party's sheets, and what the referee sees. */
 export interface Scene {
@@ -156,7 +156,7 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
           side: 'monsters',
           able: true,
           name: entityName(event.combatant_id, names),
-          badge: monsterBadge(event.combatant_id),
+          badge: monsterBadges(scene?.groups).get(event.combatant_id),
           hp: null,
           ...look,
         };

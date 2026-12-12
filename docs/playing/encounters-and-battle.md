@@ -31,7 +31,7 @@ Individual players can also **Use an item**, **Give items**, or **Drop items** (
 
 ## Fight a battle on a grid
 
-On a grid, the table fights each battle on a map of the ground around the party, drawn in squares that measure 5 feet. Each party member and each monster the party can see stands on one square and faces one way. The rules of combat are the same as without a map, and the grid measures the distances.
+On a grid, the table fights each battle on a map of the ground around the party, drawn in squares that measure 5 feet. Each party member and each monster that isn't invisible stands on one square and faces one way. The rules of combat are the same as without a map, and the grid measures the distances.
 
 Three things change:
 
@@ -45,7 +45,7 @@ The compendium has the rules in full. Open it with `B` and choose **Battles on a
 
 ![A battle on a grid in round 1: the order strip shows the Party segment with its Movement phase highlighted and a Monsters segment, the board shows two goblins up a corridor and the squares Flarg can move to, and the Battle tab shows Flarg's turn above the Party list](../images/grid-battle.webp)
 
-- **Board:** The map fills the stage. It shows the ground the party has seen, the party, and the monsters the party can see. Walls, closed doors, and solid rock block movement and sight. An exit is an edge of the map that a combatant crosses to leave the battle. Drag to pan, scroll the wheel or pinch to zoom, and use the **Board view** buttons at the bottom right to zoom, show the whole battlefield, centre on the selected character, or follow the fight.
+- **Board:** The map fills the stage. It shows the ground the party has seen, the party, and every monster that isn't invisible. Ground the party hasn't seen is dark. Walls, closed doors, and solid rock block movement and sight. An exit is an edge of the map that a combatant crosses to leave the battle. Drag to pan, scroll the wheel or pinch to zoom, and use the **Board view** buttons at the bottom right to zoom, show the whole battlefield, centre on the selected character, or follow the fight.
 - **Order strip:** Across the top of the stage, it reads **Round 1** during a round. Between rounds it reads **Before round 1**, unless the **Battle** tab is open beside the stage, because that tab's heading already names the round. When the strip is wider than the screen, it scrolls to keep the character or side whose turn it is in view, and a fade marks each edge that hides more. With individual initiative, it lists every combatant in the order the dice set. With side initiative, it shows a **Party** segment and a **Monsters** segment, and a **Free round** badge marks the side that surprised the other. When your table plays the party's turn in phases, the **Party** segment also lists **Movement**, **Missile fire**, **Spells**, and **Melee**: past phases are greyed, and the current one is highlighted. The combatant whose turn it is, or the side whose turn it is, is highlighted.
 - **Battle tab:** It takes the place of **Party** in the dock, with the same key, `Alt+1`. The heading reads **Declare round 1** between rounds, **Round 1** during a round, and **The monsters are acting** while the monsters' turns play. Below the heading is the declare step or the turn panel, and under that is the **Party** list: every character with their hit points and one status: **Acting**, **Done**, **Waiting**, **Delayed**, **Dead**, **Waiting to enter**, **Left the battle**, or **Spell disrupted**. While the party takes its turn in phases, every character who can act reads the same, so the list shows **Acting** and **Waiting** only when each character takes a turn of their own. A row shows no conditions, because the turn panel's card, the tip over a figure, and the character sheet list them. Select a row to select that character. The icon button at the end of a row, named "Open Wren's character sheet" for a character called Wren, opens the sheet.
 - **Action bar:** It holds the round's buttons: **Start round**, **End turn**, **End the party's turn**, **Delay**, and **Skip**. When you can't act, it says who the table is waiting for.
@@ -79,7 +79,7 @@ When a character you control can act, that character is highlighted in the order
 The turn panel shows, from top to bottom:
 
 1. **The character's card:** The name, the class and level, a hit point bar, its conditions, and badges for what the character declared.
-2. **A move hint:** "Select a highlighted square to move." When a move ends next to an enemy, the hint adds "A move ends next to an enemy." A character who can't move shows the game's reason instead.
+2. **A move hint:** "Select a highlighted square to move." When a move ends next to an enemy, the hint adds "A move ends next to an enemy." A character who can't move shows the game's reason instead. Once the party's turn has passed the movement phase, the panel shows no hint, because the order strip shows the phase.
 3. **Attacks:** One button for each target the game accepts.
 4. **Magic and items:** One button for each spell, scroll, wand, potion, flask, or other item use the game accepts, and **Turn undead** and **Wake** where they apply.
 5. **Other actions:** **Hide in shadows**, a door, an exit, **Strike a body**, and **Give an item**, where they apply.
@@ -102,13 +102,15 @@ When more than one character can act, the action bar adds **End the party's turn
 
 The squares a selected character can reach are highlighted. A square where the move ends is marked with a pattern as well as a colour. Point at a square, or move the cursor to it, to see the path and a tip, then click or press `Enter` to move. A diagonal step costs more than a straight one, a step can't cut the corner of a wall, and a character can pass through a living ally's square but can't stop on it. A character can split a move into several in one turn.
 
+The game refuses a path through a wall that the board shows, and the character doesn't move or spend any movement. A path into dark ground can meet a wall or solid rock that the party hasn't seen. The character then stops on the square before it and spends the movement up to there and the cost of the step that was refused.
+
 A move ends when the character steps next to an enemy the character can see who is able to fight. After that, the character can move only by the fighting withdrawal or retreat declared for the round. That move can't bring the character nearer to the enemies the character was next to, and it has to end away from all of them.
 
 The tip's lines say why a square doesn't work, such as "Out of Wren's reach this turn.", and warn of a hazard on the way, such as "The way crosses a web." The game decides every one of these, and the board only shows its answer.
 
 ### Attack
 
-A melee attack reaches the eight squares around the attacker, but not through a wall or around a corner. A missile attack needs a target farther than 5 feet away, within the weapon's range, and in sight.
+A melee attack reaches the eight squares around the attacker, but not through a wall or around a corner. A missile attack needs a target farther than 5 feet away, within the weapon's range, and in the attacker's line of sight. A thrown flask and a spell need the same line of sight. The board shows every monster that isn't invisible, so it can show a monster that the selected character can't see from where they stand, such as one around a corner. The turn panel offers no attack on that monster.
 
 In the turn panel, each target has an **Attack** button, such as **Attack Goblin 2**. A target that more than one weapon can reach has a menu of weapons, and a missile weapon shows its range band, such as "Sling, short range". When two different weapons would read the same, such as two daggers that aren't the same item, the buttons and menus number them in the order the character sheet lists the items: **First dagger**, **Second dagger**. **Back-stab** appears for a thief when the game allows it. **Strike a body** opens a menu of weapons and bodies. On the board, click a monster to attack with the first weapon the game lists. Right-click a square, press and hold on a touch screen, or press `Shift+F10` to see every choice there, such as **Attack with the sword**, **Shoot with the sling**, or **Throw the dagger**. The tip over a missile choice adds the range band, such as "Shoot with the sling, short range".
 
@@ -148,7 +150,7 @@ A player with no character in the battle sees "You don't have a character in thi
 
 ### What you can't see
 
-The board shows only what the party sees. A monster beyond the party's light, or an invisible one, isn't on the board, and a square the party hasn't seen shows "Not seen yet" in its tip. Something the party can't see can still stop a character's move. You never see a monster's hit points. The referee sees more with the referee lens on, and none of it reaches your browser.
+The party sees every monster on the battlefield that isn't invisible, in the party's light or beyond it, and the board shows them all. An invisible monster appears on the board when its invisibility ends. Ground the party hasn't seen is dark, and a square there shows "Unseen" in its tip, or "Behind a wall" when a wall the party has seen stands between it and the ground the party has seen. The board draws a wall only where the party has seen one. You never see a monster's hit points. The referee sees more with the referee lens on, and none of it reaches your browser.
 
 ### Play on a phone
 

@@ -31,9 +31,9 @@ describe('creature names', () => {
       ]),
     ]);
     expect(split).toEqual([
-      { id: 'monster-0001', group_id: 'group-0001', status: 'defeated', name: 'Goblin 1' },
-      { id: 'monster-0003', group_id: 'group-0002', status: 'fled', name: 'Goblin 3' },
-      { id: 'monster-0002', group_id: 'group-0002', status: 'fled', name: 'Goblin 2' },
+      { id: 'monster-0001', group_id: 'group-0001', status: 'defeated', name: 'Goblin 1', number: 1 },
+      { id: 'monster-0003', group_id: 'group-0002', status: 'fled', name: 'Goblin 3', number: 3 },
+      { id: 'monster-0002', group_id: 'group-0002', status: 'fled', name: 'Goblin 2', number: 2 },
     ]);
   });
 
@@ -43,6 +43,7 @@ describe('creature names', () => {
       group('group-0002', 'ogre', [['monster-0002', 'alive']]),
     ];
     expect(names(alone)).toEqual(['Mag Corrie', 'Ogre']);
+    expect(creatureNames(alone).map((creature) => creature.number)).toEqual([null, null]);
     expect(names([...alone, group('group-0003', 'ogre', [['monster-0010', 'alive']])])).toEqual([
       'Mag Corrie',
       'Ogre 1',
