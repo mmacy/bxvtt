@@ -12,6 +12,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-11
+
+This release needs `bxapi` 0.18.0 or later, which runs `osrlib` 2.28.0 or later. Release 0.14.0 needed `bxapi` 0.17.0 on `osrlib` 2.27.0. It was built and tested against `bxapi` 0.18.0 (tag `v0.18.0`, commit `2816c86`), and the file `.bxapi-version` names that release. Update and restart `bxapi` before you start this version. With an older `bxapi` or engine, the server logs an error at startup, refuses every game request, ability roll, and WebSocket snapshot with `503 bxapi_outdated`, and `GET /api/health` reports `bxapi.outdated`. `SCHEMA_VERSION` stays at 13. In `@bxvtt/shared/protocol`, `GameEntry` gains the optional field `hit_points_before`, a player's copy of events can now include `hit_points_reported` events about a party member, and `redactEvent` now returns `GameEvent | null`. A client of the server's HTTP and WebSocket interface needs no change unless it reads game feed entries and wants the new field.
+
+### Changed
+
+- **The server requires `bxapi` 0.18.0 and `osrlib` 2.28.0 (`@bxvtt/server`):** The minimums were `bxapi` 0.17.0 and `osrlib` 2.27.0. The battle board follows a member's hit points from the players' `hit_points_reported` events, which `bxapi` sends since 0.18.0.
+- **The server drops a hit point report about a creature that isn't a party member from a player's copy of events (`@bxvtt/shared`):** `redactEvent` returns `null` for such a `hit_points_reported` event, and `redactForPlayers` leaves out its line with it. `osrlib` marks only the reports about members for players, so nothing changes today. The check guards a player's copy in case a later engine marks another report for players.
+
+### Added
+
+- **A game feed entry that opens a battle records the party's hit points from before the command (`@bxvtt/server`, `@bxvtt/shared`):** `hit_points_before` maps each party member's ID to its `current_hp` and `max_hp` from the player view before the command. Both the referee's and the players' copy of the entry carry it, so a browser that opens the table later plays the opening from the same values.
+
+### Fixed
+
+- **In the monsters' free round, a member's hit points start from what the member had (`@bxvtt/web`):** The board used to rebuild a member's starting hit points by adding the damage back. A wounded member killed by more damage than it had left started a few points high (5 of 8, bitten for 6, started at 6), and a member drained of a level started at the hit points it had after the drain. The board now starts from `hit_points_before` and sets each member's hit points from the players' reports of them. A player's feed text is unchanged, because a hit point report has no line in it. Closes [#224](https://github.com/mmacy/bxvtt/issues/224).
+- **With the referee's lens on, a spell that hurts several creatures plays as one burst on the battle board (`@bxvtt/web`):** Before, the first hit point report ended the run.
+
 ## [0.14.0] - 2026-12-11
 
 This release needs `bxapi` 0.17.0 or later, which runs `osrlib` 2.27.0 or later. Release 0.13.1 needed `bxapi` 0.15.0 on `osrlib` 2.25.0. It was built and tested against `bxapi` 0.17.0 (tag `v0.17.0`, commit `3efefd7`), and the file `.bxapi-version` names that release. Update and restart `bxapi` before you start this version. With an older `bxapi` or engine, the server logs an error at startup, refuses every game request, ability roll, and WebSocket snapshot with `503 bxapi_outdated`, and `GET /api/health` reports `bxapi.outdated`. `SCHEMA_VERSION` stays at 13. The only change in `@bxvtt/server` is that raised minimum, and nothing in `@bxvtt/shared/protocol` changed, so a client of the server's HTTP and WebSocket interface needs no change.
@@ -731,7 +749,8 @@ This release needs a `bxapi` built on `osrlib` 2.8, which is `bxapi` `main` from
 - **Bundled adventures, authoring builder, and automated verifier (`adventures/`):** Every server offers two original `osrlib` modules compiled from `adventures/src/*.mjs` (*The Drowned Bell*, a 3-level, 36-area campaign dungeon, and *The Toll at Crookback Bridge*, a 1-level, 13-area single-session module) alongside `bxapi`'s built-in *The Barrow of the Forgotten King*, plus per-table custom `.json` upload validation (up to 8 MiB) and live `adventures/` directory scanning. Zero-dependency scripts in `adventures/tools/` provide an ASCII grid compiler (`LevelBuilder` in `build.mjs`) and an automated static and live `bxapi` verifier (`check.mjs`) that checks schema validity, entrance reachability, level transitions, keyed encounters, triggers, and quests. See [Included and custom adventures](adventures/included-adventures.md) and [Author and validate adventures](adventures/authoring-and-checking.md).
 - **Design system, verification suites, and documentation site:** `@bxvtt/web` builds on a token-driven UI kit (`apps/web/src/ui`, with component galleries at `/kit` and `/kit/table`) using Radix UI primitives, self-hosted Fraunces, Atkinson Hyperlegible Next, and Rokkitt variable fonts, custom B/X class, equipment, and die SVGs, full keyboard navigation, code-split client bundles, and in-memory Brotli and gzip asset serving. Automated checks cover TypeScript, ESLint, Prettier, Vitest unit and live-`bxapi` server integration suites (including scans ensuring player responses never include referee data), multi-browser Playwright end-to-end game and `axe-core` accessibility suites (`e2e/`), GitHub Actions CI against production bundles, and a Docusaurus 3.10 documentation site (`website/` and `docs/`) with light and dark torch-ember themes.
 
-[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/mmacy/bxvtt/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/mmacy/bxvtt/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/mmacy/bxvtt/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/mmacy/bxvtt/compare/v0.12.1...v0.13.0
