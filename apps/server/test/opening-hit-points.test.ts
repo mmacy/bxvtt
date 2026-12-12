@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { FeedEntry, GameEntry, GameState } from '@bxvtt/shared/protocol';
+import type { FeedEntry, GameEntry, GameState, HitPointsBefore } from '@bxvtt/shared/protocol';
 import { findRepoRoot } from '../src/config';
 import type { TestServer, TestUser } from './helpers';
 import { connect, createFromRoll, createTable, createUser, startServer } from './helpers';
@@ -26,37 +26,54 @@ function isGame(entry: FeedEntry): entry is GameEntry {
   return entry.kind === 'game';
 }
 
-/** Each member's hit points in a game state, by member ID. */
-function partyHitPoints(state: GameState): Record<string, number> {
-  return Object.fromEntries(state.view.party.map((member) => [member.id, member.current_hp]));
+/** A member's current and maximum hit points. */
+type HitPoints = HitPointsBefore;
+
+/** Each member's current and maximum hit points in a game state, by member ID. */
+function partyHitPoints(state: GameState): Record<string, HitPoints> {
+  return Object.fromEntries(
+    state.view.party.map((member) => [member.id, { current_hp: member.current_hp, max_hp: member.max_hp }]),
+  );
 }
 
-/** A member's hit points before and after one report, and the damage dealt to the member since the last one. */
+/**
+ * A member's current hit points before and after one report, the damage dealt to the member since the last one, and
+ * whether a level drain came between them.
+ */
 interface Step {
   before: number;
   after: number;
   blows: number[];
+  drained: boolean;
 }
 
 /**
  * Plays an entry's events forward from the hit points it recorded: each `hit_points_reported` event sets its
- * member's hit points. Returns the hit points at the end and each member's steps.
+ * member's current and maximum hit points. Returns the hit points at the end and each member's steps.
  */
-function playForward(entry: GameEntry): { hp: Record<string, number>; steps: Map<string, Step[]> } {
-  const hp: Record<string, number> = { ...entry.hit_points_before };
+function playForward(entry: GameEntry): { hp: Record<string, HitPoints>; steps: Map<string, Step[]> } {
+  const hp: Record<string, HitPoints> = { ...entry.hit_points_before };
   const steps = new Map<string, Step[]>();
   const blows = new Map<string, number[]>();
+  const drains = new Set<string>();
   for (const event of entry.events) {
     if (event.event_type === 'damage_dealt' && event.target_id in hp)
       blows.set(event.target_id, [...(blows.get(event.target_id) ?? []), event.amount]);
+    if (event.event_type === 'level_drained') drains.add(event.target_id);
     if (event.event_type !== 'hit_points_reported') continue;
     const before = hp[event.target_id];
     // A player receives a report only about a party member.
     if (before === undefined) throw new Error(`A player received a report about ${event.target_id}.`);
-    const step = { before, after: event.current_hp, blows: blows.get(event.target_id) ?? [] };
+    const step = {
+      before: before.current_hp,
+      after: event.current_hp,
+      blows: blows.get(event.target_id) ?? [],
+      drained: drains.has(event.target_id),
+    };
     steps.set(event.target_id, [...(steps.get(event.target_id) ?? []), step]);
     blows.delete(event.target_id);
-    hp[event.target_id] = event.current_hp;
+    drains.delete(event.target_id);
+    hp[event.target_id] = { current_hp: event.current_hp, max_hp: event.max_hp };
   }
   return { hp, steps };
 }
@@ -123,9 +140,19 @@ describe("the party's hit points through a battle's opening", () => {
     return entry;
   };
 
-  /** Starts a game on a seed and brings in four wolves, unaware of the party, at 60 feet. */
-  const wolves = async (seed: number) => {
+  /**
+   * Starts a game on a seed and brings in four monsters of a kind, unaware of the party, at 60 feet. With `xp`, the
+   * referee first awards each member that much experience, which raises each one a level.
+   */
+  const ambush = async (
+    seed: number,
+    template = 'normal_wolf',
+    xp?: Record<string, number>,
+    distance = 60,
+  ) => {
     await referee.client.startGame(tableId, { adventure_id: 'sample:the-drowned-bell', seed });
+    for (const [character_id, amount] of Object.entries(xp ?? {}))
+      await send({ command_type: 'award_xp', character_id, amount });
     await send({ command_type: 'enter_dungeon', dungeon_id: 'priory' });
     await send({ command_type: 'light_source', character_id: FLARG, item_id: 'torch', until_lit: true });
     await send({
@@ -141,9 +168,9 @@ describe("the party's hit points through a battle's opening", () => {
     const before = await alice.client.getGame(tableId);
     await send({
       command_type: 'spawn_monsters',
-      template_id: 'normal_wolf',
+      template_id: template,
       count_fixed: 4,
-      distance_feet: 60,
+      distance_feet: distance,
       party_aware: false,
     });
     const after = await alice.client.getGame(tableId);
@@ -154,7 +181,7 @@ describe("the party's hit points through a battle's opening", () => {
     const steps = new Map<number, Map<string, Step[]>>();
     let lateChecked = false;
     for (const seed of SEEDS) {
-      const { before, after, entry } = await wolves(seed);
+      const { before, after, entry } = await ambush(seed);
       const opened = entry.events.some((event) => event.event_type === 'battle_started');
       expect(opened, `seed ${seed}`).toBe(seed !== 1);
       if (!opened) {
@@ -206,6 +233,30 @@ describe("the party's hit points through a battle's opening", () => {
       expect(tinks.length, `seed ${seed}`).toBe(1);
       expect(tinks[0]?.before ?? 0, `seed ${seed}`).toBeGreaterThan(0);
       expect(tinks[0], `seed ${seed}`).toMatchObject({ after: 0, blows: [expect.any(Number)] });
+    }
+  }, 300_000);
+
+  it('plays a level drain forward to the lower maximum in the player view', async () => {
+    // The referee raises Flarg to level 2, and four wights come upon the party 10 feet away. On each seed they
+    // surprise the party and drain levels in the free round. On seed 2 one touch takes Flarg from 7 of 7 to 1 of 1.
+    // On seed 17 a touch takes him from 9 of 9 to 5 of 5, and a second one slays him. On seed 19 a touch slays
+    // Tinks and another takes Flarg from 8 of 8 to 5 of 5.
+    for (const seed of [2, 17, 19]) {
+      const { before, after, entry } = await ambush(seed, 'wight', { [FLARG]: 2100 }, 10);
+      expect(
+        entry.events.some((event) => event.event_type === 'level_drained'),
+        `seed ${seed}`,
+      ).toBe(true);
+      expect(entry.hit_points_before, `seed ${seed}`).toEqual(partyHitPoints(before));
+      const played = playForward(entry);
+      expect(played.hp, `seed ${seed}`).toEqual(partyHitPoints(after));
+      const drained = played.steps.get(FLARG)?.find((step) => step.drained);
+      expect(drained, `seed ${seed}`).toBeDefined();
+      if (seed === 2) {
+        expect(entry.hit_points_before?.[FLARG]).toEqual({ current_hp: 7, max_hp: 7 });
+        expect(played.hp[FLARG]).toEqual({ current_hp: 1, max_hp: 1 });
+      }
+      await referee.client.endGame(tableId);
     }
   }, 300_000);
 });

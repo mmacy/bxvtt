@@ -65,18 +65,28 @@ function report(board: Board, event: Report): void {
 }
 
 /**
- * The report of a creature's hit points that follows a change to them at `index`, before anything else in the
- * events changes them again, or `undefined` when the events have none, as a player's copy has none about a monster.
+ * The events that change a creature's hit points, each followed by its own report of them: damage, healing, a level
+ * drain, a death, and a monster getting back up.
+ */
+const HIT_POINT_CHANGES: ReadonlySet<string> = new Set([
+  'damage_dealt',
+  'healing_applied',
+  'level_drained',
+  'death',
+  'monster_revived',
+]);
+
+/**
+ * The report of a creature's hit points that follows a change to them at `index`, before another event changes them
+ * again, or `undefined` when the events have none, as a player's copy has none about a monster. A later change has
+ * its own report, so the search stops there whatever order the engine gives the events.
  */
 function reportAfter(events: readonly GameEvent[], index: number, id: string): Report | undefined {
   for (let next = index + 1; next < events.length; next++) {
     const event = events[next];
-    if (event?.event_type === 'hit_points_reported' && event.target_id === id) return event;
-    if (
-      (event?.event_type === 'damage_dealt' || event?.event_type === 'healing_applied') &&
-      event.target_id === id
-    )
-      return undefined;
+    if (event === undefined || !('target_id' in event) || event.target_id !== id) continue;
+    if (event.event_type === 'hit_points_reported') return event;
+    if (HIT_POINT_CHANGES.has(event.event_type)) return undefined;
   }
   return undefined;
 }

@@ -713,3 +713,32 @@ describe('an event type from an engine newer than bxvtt', () => {
     expect(player.messages).toEqual(['x']);
   });
 });
+
+describe("a player's copy of a report of hit points", () => {
+  const report = (target: string, current: number, max: number) =>
+    ({
+      event_type: 'hit_points_reported',
+      code: 'combat.state.hit_points',
+      visibility: 'player',
+      target_id: target,
+      current_hp: current,
+      max_hp: max,
+    }) as unknown as GameEvent;
+  const step = {
+    event_type: 'tactical_turn',
+    code: 'tactical.turn.started',
+    visibility: 'player',
+    combatant_id: 'monster-0001',
+  } as unknown as GameEvent;
+
+  it("keeps a member's report and leaves out a monster's, with its line, so each line stays with its event", () => {
+    const member = report('character-0001', 3, 8);
+    const player = redactForPlayers(
+      [step, report('monster-0001', 2, 9), member],
+      ['Goblin 1 acts.', 'monster-0001 has 2/9 hp.', 'character-0001 has 3/8 hp.'],
+      memberTest(['character-0001']),
+    );
+    expect(player.events).toEqual([step, member]);
+    expect(player.messages).toEqual(['Goblin 1 acts.', 'character-0001 has 3/8 hp.']);
+  });
+});

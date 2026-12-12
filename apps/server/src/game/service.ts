@@ -1303,7 +1303,10 @@ export class GameService {
     const hitPointsField = forPlayers.events.some((event) => event.event_type === 'battle_started')
       ? {
           hit_points_before: Object.fromEntries(
-            previous.party.map((member) => [member.id, member.current_hp]),
+            previous.party.map((member) => [
+              member.id,
+              { current_hp: member.current_hp, max_hp: member.max_hp },
+            ]),
           ),
         }
       : {};

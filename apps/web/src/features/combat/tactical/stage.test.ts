@@ -233,6 +233,21 @@ describe('stageEvents', () => {
       expect(shown['monster-0001']).toEqual([3]);
     });
 
+    it("don't take the report of a later change, such as a level drain, for a wound's", async () => {
+      // A wound with no report of its own, then a drain whose report states 3 of 5.
+      const { board, shown } = hitPointBoard({ 'character-0001': { current: 8, max: 8 } });
+      await stageEvents(
+        board,
+        [
+          event({ event_type: 'damage_dealt', target_id: 'character-0001', amount: 2 }),
+          event({ event_type: 'level_drained', target_id: 'character-0001', levels_lost: 1 }),
+          event({ event_type: 'hit_points_reported', target_id: 'character-0001', current_hp: 3, max_hp: 5 }),
+        ],
+        helpers,
+      );
+      expect(shown['character-0001']).toEqual([6, 3]);
+    });
+
     it('take the values that the reports state when a spell hurts many at once', async () => {
       const { board, shown } = hitPointBoard({
         'character-0001': { current: 5, max: 8 },

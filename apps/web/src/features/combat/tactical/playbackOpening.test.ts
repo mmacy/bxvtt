@@ -171,37 +171,64 @@ describe('sceneBefore', () => {
     }
 
     const flargHp = (s: Scene) => s.party.find((member) => member.id === 'character-0001')?.current_hp;
+    /** What the entry records for a member with `current` of `max` hit points. */
+    const had = (current: number, max = 8) => ({ current_hp: current, max_hp: max });
 
     it('starts each member from them', () => {
-      // Flarg had 7 of 8 and the bite took 2. Nothing hurt the other member, and the entry records 1 for him.
+      // Flarg had 7 of 8 and the bite took 2. Nothing hurt the other member, and the entry records 1 of 4 for him.
       const after = flargAt(5);
       const other = after.party.find((member) => member.id !== 'character-0001');
       if (!other) throw new Error('The fixture has one member.');
-      const before = sceneBefore(after, bites(7, 2), { 'character-0001': 7, [other.id]: 1 });
+      const before = sceneBefore(after, bites(7, 2), { 'character-0001': had(7), [other.id]: had(1, 4) });
       expect(flargHp(before)).toBe(7);
-      expect(before.party.find((member) => member.id === other.id)?.current_hp).toBe(1);
+      expect(before.party.find((member) => member.id === other.id)).toMatchObject(had(1, 4));
     });
 
     it('starts a wounded member killed past 0 at the hit points he had', () => {
       // Flarg had 5 of 8, and one bite for 6 killed him. Adding the damage back would start him at 6.
-      const before = sceneBefore(flargAt(0), bites(5, 6), { 'character-0001': 5 });
+      const before = sceneBefore(flargAt(0), bites(5, 6), { 'character-0001': had(5) });
       expect(flargHp(before)).toBe(5);
     });
 
     it('starts a member killed by one blow at the hit points he had', () => {
       // Flarg had 3 of 8, and one bite for 5 killed him. Adding the damage back would start him at 5.
-      const before = sceneBefore(flargAt(0), bites(3, 5), { 'character-0001': 3 });
+      const before = sceneBefore(flargAt(0), bites(3, 5), { 'character-0001': had(3) });
       expect(flargHp(before)).toBe(3);
     });
 
-    it('starts a member killed after two bites at the hit points he had', () => {
-      // Flarg had 6 of 8. A bite for 2 left him 4, and one for 6 killed him.
-      const before = sceneBefore(flargAt(0), bites(6, 2, 6), { 'character-0001': 6 });
-      expect(flargHp(before)).toBe(6);
+    it('starts a drained member at the maximum he had', () => {
+      // Flarg had 14 of 14, and a wight's touch drained a level and left him 8 of 8.
+      const after = scene();
+      const drained: Scene = {
+        ...after,
+        party: after.party.map((member) =>
+          member.id === 'character-0001' ? { ...member, current_hp: 8, max_hp: 8 } : member,
+        ),
+      };
+      const touch = [
+        {
+          event_type: 'level_drained',
+          code: 'combat.drain.drained',
+          target_id: 'character-0001',
+          levels_lost: 1,
+        },
+        {
+          event_type: 'hit_points_reported',
+          code: 'combat.state.hit_points',
+          target_id: 'character-0001',
+          current_hp: 8,
+          max_hp: 8,
+        },
+      ].map((event) => ({ visibility: 'player', ...event }) as unknown as GameEvent);
+      const events = [...freeRoundEvents().filter((event) => event.event_type !== 'damage_dealt'), ...touch];
+      const before = sceneBefore(drained, events, { 'character-0001': had(14, 14) });
+      expect(before.party.find((member) => member.id === 'character-0001')).toMatchObject(had(14, 14));
     });
 
     it('falls back to the damage for an entry without them, or for a member they leave out', () => {
-      // Flarg had 5 of 8, and one bite for 6 killed him. The damage alone starts him at 6.
+      // Flarg had 5 of 8, and one bite for 6 killed him. The fallback adds the damage back to the 0 he has after
+      // it, so it starts him at 6, one too many. The report of 0 can't correct it, because hit points stop at 0
+      // and the events don't say how far the bite went past them. Only the recorded hit points know the 5.
       expect(flargHp(sceneBefore(flargAt(0), bites(5, 6)))).toBe(6);
       expect(flargHp(sceneBefore(flargAt(0), bites(5, 6), {}))).toBe(6);
     });
