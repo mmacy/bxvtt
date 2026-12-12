@@ -42,6 +42,14 @@ describe('openingToPlay', () => {
     expect(openingToPlay([...feed, entry], game.session_id, game.revision, see)).toBeNull();
   });
 
+  it('remembers every opening it played, so coming back to another table replays nothing', () => {
+    const entry = openingEntry(game, nextSeq);
+    const elsewhere = openingEntry({ ...game, session_id: 'ses_other' }, nextSeq + 40);
+    markOpeningPlayed(entry);
+    markOpeningPlayed(elsewhere);
+    expect(openingToPlay([...feed, entry], game.session_id, game.revision, see)).toBeNull();
+  });
+
   it('plays nothing for a battle that opened before the monsters acted', () => {
     const acts = new Set(['tactical_turn', 'combatant_moved', 'attack_rolled']);
     const calm = freeRoundEvents().filter((event) => !acts.has(event.event_type));
@@ -60,7 +68,14 @@ describe('openingToPlay', () => {
 
 describe('sceneBefore', () => {
   it('puts each combatant where the entry placed it and gives back the damage it dealt', () => {
-    const after = scene();
+    // Flarg stands 2 below his maximum after the bite for 2.
+    const settled = scene();
+    const after: Scene = {
+      ...settled,
+      party: settled.party.map((member) =>
+        member.id === 'character-0001' ? { ...member, current_hp: member.max_hp - 2 } : member,
+      ),
+    };
     const before = sceneBefore(after, freeRoundEvents());
     const at = (id: string) => before.view.combatants.find((combatant) => combatant.id === id);
     expect(at('monster-0001')?.square).toEqual([16, 12]);
@@ -71,6 +86,55 @@ describe('sceneBefore', () => {
     const hp = (s: Scene) => s.party.find((member) => member.id === 'character-0001')?.current_hp ?? 0;
     expect(hp(before)).toBe(hp(after) + 2);
     expect(before.view.acting).toEqual([]);
+  });
+
+  it('starts a member killed past 0 at no more than their maximum hit points', () => {
+    const after = scene();
+    const flarg = after.party.find((member) => member.id === 'character-0001');
+    if (!flarg) throw new Error('The fixture has no Flarg.');
+    const dead: Scene = {
+      ...after,
+      party: after.party.map((member) => (member.id === flarg.id ? { ...member, current_hp: 0 } : member)),
+    };
+    const bite = (amount: number) =>
+      ({
+        visibility: 'player',
+        event_type: 'damage_dealt',
+        code: 'combat.damage.dealt',
+        target_id: flarg.id,
+        amount,
+      }) as unknown as GameEvent;
+    const events = [
+      ...freeRoundEvents().filter((e) => e.event_type !== 'damage_dealt'),
+      bite(flarg.max_hp),
+      bite(5),
+    ];
+    const hp = sceneBefore(dead, events).party.find((member) => member.id === flarg.id)?.current_hp;
+    expect(hp).toBe(flarg.max_hp);
+  });
+
+  it("takes a wounded member's hit points from the referee's report of them", () => {
+    const after = scene();
+    const flarg = after.party.find((member) => member.id === 'character-0001');
+    if (!flarg) throw new Error('The fixture has no Flarg.');
+    const dead: Scene = {
+      ...after,
+      party: after.party.map((member) =>
+        member.id === flarg.id ? { ...member, current_hp: 0, max_hp: 8 } : member,
+      ),
+    };
+    const event = (fields: Record<string, unknown>) =>
+      ({ visibility: 'player', code: '', target_id: flarg.id, ...fields }) as unknown as GameEvent;
+    // Flarg had 5 of 8. The first bite leaves him 2, and the second drops him past 0.
+    const events = [
+      ...freeRoundEvents().filter((e) => e.event_type !== 'damage_dealt'),
+      event({ event_type: 'damage_dealt', amount: 3 }),
+      event({ event_type: 'hit_points_reported', visibility: 'referee', current_hp: 2, max_hp: 8 }),
+      event({ event_type: 'damage_dealt', amount: 6 }),
+      event({ event_type: 'hit_points_reported', visibility: 'referee', current_hp: 0, max_hp: 8 }),
+    ];
+    const hp = sceneBefore(dead, events).party.find((member) => member.id === flarg.id)?.current_hp;
+    expect(hp).toBe(5);
   });
 
   it('leaves out the body of a creature that died in the entry', () => {

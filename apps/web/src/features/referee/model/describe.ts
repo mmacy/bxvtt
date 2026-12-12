@@ -185,10 +185,6 @@ export function areaInSentence(name: string): string {
 }
 
 /**
- * An item inside a sentence. An item the adventure names after someone, such as Miller Aske's strongbox, keeps
- * its capitals and takes no article. Every other item reads as the text layer names it.
- */
-/**
  * Where a trigger's spawn puts the creatures: up to its distance, which the game caps at the room or the party's line of
  * sight, or next to the party at 0.
  */
@@ -197,6 +193,10 @@ function spawnDistance(distanceFeet: unknown): string {
   return feet === 0 ? 'next to the party' : `up to ${formatFeet(feet)} away`;
 }
 
+/**
+ * An item inside a sentence. An item the adventure names after someone, such as Miller Aske's strongbox, keeps
+ * its capitals and takes no article. Every other item reads as the text layer names it.
+ */
 function itemInSentence(itemId: string, ctx: TextContext, adventure: Adventure | null): string {
   const own = adventure?.items.find((item) => item.id === itemId);
   if (own && /^[A-Z][\w-]*(?:'s)?\s+[A-Z]/.test(own.name)) return own.name;
