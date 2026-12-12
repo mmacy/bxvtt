@@ -5,7 +5,7 @@
  */
 import type { ScenePlan } from './plan';
 import type { BoardBody, BoardEffect, BoardToken, Square } from './types';
-import { keyOfSquare, squareKey } from './util';
+import { keyOfSquare, parseEdge, squareKey } from './util';
 
 /** What the cursor needs to know of the battlefield. */
 export interface CursorField {
@@ -191,7 +191,32 @@ function nameOf(token: CursorToken): string {
   return token.name ?? (token.badge ? `Monster ${token.badge}` : 'Creature');
 }
 
-/** What the terrain of a square is: the doors and exits on its sides, else floor, rock, a column, or unexplored. */
+/**
+ * Whether ground the party hasn't seen lies behind walls: it shares a side with ground the party has seen, and the
+ * view lists a wall on every side it shares. The caller has already named a door or an exit on any of its sides.
+ */
+function behindWall(plan: ScenePlan, square: Square): boolean {
+  const { field } = plan;
+  let shared = 0;
+  for (const [side, [dx, dy]] of NEIGHBOURS) {
+    const lx = square[0] + dx - field.origin[0];
+    const ly = square[1] + dy - field.origin[1];
+    if (!plan.inside(lx, ly) || !plan.seen(lx, ly)) continue;
+    const {
+      square: [ex, ey],
+      side: wallSide,
+    } = parseEdge(edgeOf(square, side));
+    const walls = wallSide === 'north' ? field.northWalls : field.westWalls;
+    if (!walls.has(squareKey(ex, ey))) return false;
+    shared += 1;
+  }
+  return shared > 0;
+}
+
+/**
+ * What the terrain of a square is: the doors and exits on its sides, else floor, rock, a column, or ground the party
+ * hasn't seen.
+ */
 export function describeTerrain(plan: ScenePlan, square: Square): string[] {
   const { field } = plan;
   const lx = square[0] - field.origin[0];
@@ -206,8 +231,11 @@ export function describeTerrain(plan: ScenePlan, square: Square): string[] {
     else if (field.exits.has(edge)) found.push('Exit');
   }
   if (found.length > 0) return found;
+  // Past the edge of the party's view of a field built from the map, the ground is as unknown as any it hasn't seen.
+  const partial = field.derived && field.seen !== null;
+  if (!plan.inside(lx, ly) && !partial) return ['Solid rock'];
   if (!plan.inside(lx, ly) || !plan.seen(lx, ly))
-    return [plan.inside(lx, ly) ? 'Not seen yet' : 'Solid rock'];
+    return [behindWall(plan, square) ? 'Behind a wall' : 'Unseen'];
   if (plan.column(lx, ly)) return ['Pillar'];
   if (!plan.open(lx, ly)) return ['Solid rock'];
   return ['Floor'];

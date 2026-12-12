@@ -17,6 +17,26 @@ export interface Scene {
   effects: BoardEffect[];
 }
 
+/**
+ * The walls a view lists around the squares the party has seen: each side of a seen square where the ground ends,
+ * unless the side is an exit.
+ */
+function wallsAroundSeen(seen: readonly Square[], exits: readonly string[]): string[] {
+  const keys = new Set(seen.map(([x, y]) => `${x},${y}`));
+  const walls = new Set<string>();
+  for (const [x, y] of seen) {
+    const sides: [number, number, string][] = [
+      [x, y - 1, `${x},${y}:north`],
+      [x, y + 1, `${x},${y + 1}:north`],
+      [x - 1, y, `${x},${y}:west`],
+      [x + 1, y, `${x + 1},${y}:west`],
+    ];
+    for (const [nx, ny, edge] of sides)
+      if (!keys.has(`${nx},${ny}`) && !exits.includes(edge)) walls.add(edge);
+  }
+  return [...walls];
+}
+
 const CLASSES = ['fighter', 'cleric', 'magic_user', 'thief', 'dwarf', 'elf', 'halfling'] as const;
 const NAMES: Record<(typeof CLASSES)[number], string> = {
   fighter: 'Brenna',
@@ -90,7 +110,26 @@ function monster(
   };
 }
 
-/** A battlefield the session built from a dungeon map, as bxapi 0.15.0 gave it for the barrow's guard room. */
+/** The squares the party saw in the barrow's guard room. */
+const CAPTURED_SEEN: Square[] = [
+  [0, 0],
+  [1, 0],
+  [2, 0],
+  [3, 0],
+  [4, 0],
+  [5, 0],
+  [0, 1],
+  [1, 1],
+  [2, 1],
+  [3, 1],
+  [4, 1],
+  [5, 1],
+];
+
+/**
+ * A battlefield the session built from a dungeon map, as bxapi 0.15.0 gave it for the barrow's guard room, with the
+ * walls a later bxapi lists around the ground the party has seen.
+ */
 const captured: Scene = {
   id: 'captured',
   label: 'Captured',
@@ -99,22 +138,9 @@ const captured: Scene = {
     height: 2,
     origin: [0, 0],
     blocked: [],
-    walls: [],
+    walls: wallsAroundSeen(CAPTURED_SEEN, []),
     exits: [],
-    seen: [
-      [0, 0],
-      [1, 0],
-      [2, 0],
-      [3, 0],
-      [4, 0],
-      [5, 0],
-      [0, 1],
-      [1, 1],
-      [2, 1],
-      [3, 1],
-      [4, 1],
-      [5, 1],
-    ],
+    seen: CAPTURED_SEEN,
     doors: [],
     derived: true,
   },
@@ -129,7 +155,7 @@ const captured: Scene = {
 
 /**
  * The map of a level as rooms and corridors, drawn in squares. A battlefield cut from it lists the squares the party
- * has seen, and everything else is rock.
+ * has seen and a wall on each side where the seen ground ends.
  */
 const OPEN_RECTS: readonly (readonly [number, number, number, number])[] = [
   // The hall, where the party stands.
@@ -161,6 +187,8 @@ function mapScene(): Scene {
     // A door in a wall of rock, seen from above.
     { edges: ['28,6:west', '28,7:west'], open: false },
   ];
+  // Two ways out: south from the stair, and east from the chamber.
+  const exits = ['4,13:north', '5,13:north', '28,8:west', '28,9:west'];
   return {
     id: 'map',
     label: 'Built from a map',
@@ -169,9 +197,8 @@ function mapScene(): Scene {
       height: 14,
       origin: [0, 0],
       blocked: [],
-      walls: [],
-      // Two ways out: south from the stair, and east from the chamber.
-      exits: ['4,13:north', '5,13:north', '28,8:west', '28,9:west'],
+      walls: [...wallsAroundSeen(unique, exits), '11,4:west', '11,5:west'],
+      exits,
       seen: unique,
       doors,
       derived: true,

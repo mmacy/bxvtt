@@ -62,36 +62,98 @@ describe('a battlefield a referee supplied', () => {
   });
 });
 
+/** The keys of the walls around a rectangle of squares, as a view lists them: each on a north or west side. */
+const wallsAround = (x0: number, y0: number, w: number, h: number): string[] => {
+  const walls: string[] = [];
+  for (let x = x0; x < x0 + w; x++) walls.push(`${x},${y0}:north`, `${x},${y0 + h}:north`);
+  for (let y = y0; y < y0 + h; y++) walls.push(`${x0},${y}:west`, `${x0 + w},${y}:west`);
+  return walls;
+};
+
 describe('a battlefield built from a dungeon map', () => {
-  // A room of floor the party has seen, in the middle of ground it has not.
+  // A room of floor the party has seen, in the middle of ground it has not, with a wall all around it.
   const seen = rect(2, 2, 4, 3);
   const map = (extra: Partial<BoardField> = {}): BoardField => ({
     width: 8,
     height: 7,
     origin: [10, 20],
     blocked: [],
-    walls: [],
+    walls: wallsAround(12, 22, 4, 3),
     exits: [],
     seen: seen.map(([x, y]): Square => [x + 10, y + 20]),
     derived: true,
     ...extra,
   });
 
-  it('is cut out of rock: whatever the party has not seen open is rock', () => {
+  it('puts rock behind each wall the party sees, and leaves the ground farther off dark', () => {
     const plan = planScenery(fieldOf(map()));
     expect(plan.open(2, 2)).toBe(true);
     expect(plan.rock(2, 2)).toBe(false);
-    expect(plan.rock(0, 0)).toBe(true);
     expect(plan.rock(1, 2)).toBe(true);
-    expect(plan.rock(7, 6)).toBe(true);
+    expect(plan.rock(6, 4)).toBe(true);
+    expect(plan.rock(3, 5)).toBe(true);
+    expect(plan.rock(0, 0)).toBe(false);
+    expect(plan.rock(7, 6)).toBe(false);
+    expect(plan.walled(2, 2, -1, 0)).toBe(true);
+    expect(plan.dark(2, 2, -1, 0)).toBe(false);
   });
 
   it('shows the face of a wall on the rock north of the floor, and the top of a wall elsewhere', () => {
     const plan = planScenery(fieldOf(map()));
     expect(plan.face(3, 1)).toBe(true);
+    // The top of the wall runs along the bottom of the rock above the face.
+    expect(plan.rock(3, 0)).toBe(true);
+    expect(plan.lined(3, 1, 0, 1)).toBe(true);
     expect(plan.face(1, 3)).toBe(false);
-    expect(plan.lined(1, 3, 1, 0)).toBe(false);
-    expect(plan.lined(2, 3, -1, 0)).toBe(true);
+    expect(plan.lined(2, 3, 1, 0)).toBe(true);
+    // The rock at the room's corner carries the top of the wall around it.
+    expect(plan.rock(1, 5)).toBe(true);
+    expect(plan.lined(2, 4, 1, -1)).toBe(true);
+  });
+
+  it('draws ground the party has not seen as dark where no wall stands between', () => {
+    // The room's east wall stops short: the party sees no wall on the east side of its bottom row.
+    const plan = planScenery(
+      fieldOf(map({ walls: wallsAround(12, 22, 4, 3).filter((w) => w !== '16,24:west') })),
+    );
+    expect(plan.rock(6, 4)).toBe(false);
+    expect(plan.dark(5, 4, 1, 0)).toBe(true);
+    expect(plan.walled(5, 4, 1, 0)).toBe(false);
+    expect(plan.lined(5, 4, -1, 0)).toBe(false);
+    // The wall above it still stands, and so does its rock.
+    expect(plan.rock(6, 3)).toBe(true);
+  });
+
+  it('puts no face or rock north of floor whose north side has no wall', () => {
+    // A corridor two squares wide, where the party sees only the west half of its northern part.
+    const corridor: Square[] = [...rect(2, 0, 1, 6), ...rect(3, 4, 1, 2)];
+    const walls = [
+      ...[0, 1, 2, 3, 4, 5].map((y) => `12,${20 + y}:west`),
+      ...[4, 5].map((y) => `14,${20 + y}:west`),
+    ];
+    const plan = planScenery(
+      fieldOf(map({ seen: corridor.map(([x, y]): Square => [x + 10, y + 20]), walls })),
+    );
+    // The unseen half of the corridor is dark: no face above the seen half, and no rock beside the seen squares.
+    expect(plan.face(3, 3)).toBe(false);
+    expect(plan.rock(3, 3)).toBe(false);
+    expect(plan.dark(3, 4, 0, -1)).toBe(true);
+    expect(plan.dark(2, 2, 1, 0)).toBe(true);
+    // The far end of the seen ground is dark too.
+    expect(plan.rock(2, -1)).toBe(false);
+    expect(plan.dark(2, 0, 0, -1)).toBe(true);
+    // The walls the party sees are rock.
+    expect(plan.rock(1, 2)).toBe(true);
+    expect(plan.rock(4, 5)).toBe(true);
+  });
+
+  it('shows the referee all the ground that is not floor as rock', () => {
+    const plan = planScenery(fieldOf(map({ seen: null, walls: [], blocked: [[10, 20]] })));
+    expect(plan.rock(0, 0)).toBe(true);
+    expect(plan.rock(-1, 3)).toBe(true);
+    expect(plan.open(1, 1)).toBe(true);
+    expect(plan.face(1, 0)).toBe(false);
+    expect(plan.dark(1, 1, 0, -1)).toBe(false);
   });
 
   it('never draws a column, since a blocked square is rock', () => {
