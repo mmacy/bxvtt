@@ -235,7 +235,7 @@ export function describeTerrain(plan: ScenePlan, square: Square): string[] {
   const partial = field.derived && field.seen !== null;
   if (!plan.inside(lx, ly) && !partial) return ['Solid rock'];
   if (!plan.inside(lx, ly) || !plan.seen(lx, ly))
-    return [behindWall(plan, square) ? 'Behind a wall' : 'Unseen'];
+    return [behindWall(plan, square) ? 'Out of sight behind a wall' : 'Out of sight'];
   if (plan.column(lx, ly)) return ['Pillar'];
   if (!plan.open(lx, ly)) return ['Solid rock'];
   return ['Floor'];

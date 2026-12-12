@@ -150,7 +150,7 @@ A player with no character in the battle sees "You don't have a character in thi
 
 ### What you can't see
 
-The party sees every monster on the battlefield that isn't invisible, in the party's light or beyond it, and the board shows them all. An invisible monster appears on the board when its invisibility ends. Ground the party hasn't seen is dark, and a square there shows "Unseen" in its tip, or "Behind a wall" when a wall the party has seen stands between it and the ground the party has seen. The board draws a wall only where the party has seen one. You never see a monster's hit points. The referee sees more with the referee lens on, and none of it reaches your browser.
+The party sees every monster on the battlefield that isn't invisible, in the party's light or beyond it, and the board shows them all. An invisible monster appears on the board when its invisibility ends. Ground the party hasn't seen is dark, and a square there shows "Out of sight" in its tip, or "Out of sight behind a wall" when a wall the party has seen stands between it and the ground the party has seen. The board draws a wall only where the party has seen one. You never see a monster's hit points. The referee sees more with the referee lens on, and none of it reaches your browser.
 
 ### Play on a phone
 

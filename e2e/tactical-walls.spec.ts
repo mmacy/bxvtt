@@ -118,10 +118,12 @@ test('the board draws the corridor the party sees, with darkness where it sees n
   await moveCursor(sam.page, ['ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp']);
   await expect(cursorSays(sam.page)).toHaveText(/^Floor, 7 squares north of Flarg\./);
   await moveCursor(sam.page, ['ArrowRight']);
-  await expect(cursorSays(sam.page)).toHaveText(/^Unseen, 7 squares north and 1 east of Flarg\./);
+  await expect(cursorSays(sam.page)).toHaveText(/^Out of sight, 7 squares north and 1 east of Flarg\./);
   // West of the strip, the corridor's wall stands between the floor and the ground past it.
   await moveCursor(sam.page, ['ArrowLeft', 'ArrowLeft']);
-  await expect(cursorSays(sam.page)).toHaveText(/^Behind a wall, 7 squares north and 1 west of Flarg\./);
+  await expect(cursorSays(sam.page)).toHaveText(
+    /^Out of sight behind a wall, 7 squares north and 1 west of Flarg\./,
+  );
 
   // A referee with the lens off sees what the party sees.
   await ruth.page.getByRole('switch', { name: 'Referee lens' }).click();
@@ -140,5 +142,7 @@ test('the board draws a room the party has lit with a wall on every side', async
   // west wall.
   await showCursor(sam.page);
   await moveCursor(sam.page, ['ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft']);
-  await expect(cursorSays(sam.page)).toHaveText(/^Behind a wall, 2 squares south and 3 west of Flarg\./);
+  await expect(cursorSays(sam.page)).toHaveText(
+    /^Out of sight behind a wall, 2 squares south and 3 west of Flarg\./,
+  );
 });

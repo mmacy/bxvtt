@@ -200,17 +200,17 @@ describe('the sentence for a square', () => {
     );
     const at = (square: [number, number]) =>
       describeSquare({ plan: corridor, tokens: [], bodies: [], effects: [] }, square);
-    expect(at([0, 1])).toBe('Behind a wall.');
-    expect(at([2, 1])).toBe('Behind a wall.');
+    expect(at([0, 1])).toBe('Out of sight behind a wall.');
+    expect(at([2, 1])).toBe('Out of sight behind a wall.');
     // One side walled, and one open onto the seen square below.
-    expect(at([2, 2])).toBe('Unseen.');
+    expect(at([2, 2])).toBe('Out of sight.');
     // No side shared with seen ground.
-    expect(at([2, 0])).toBe('Unseen.');
+    expect(at([2, 0])).toBe('Out of sight.');
     // Past the door is the door.
     expect(at([1, -1])).toBe('Door, closed.');
     // Past the edge of what the party sees, the ground is unseen too, not rock.
-    expect(at([3, 3])).toBe('Unseen.');
-    expect(at([-1, 1])).toBe('Unseen.');
+    expect(at([3, 3])).toBe('Out of sight.');
+    expect(at([-1, 1])).toBe('Out of sight.');
     // The referee's whole field states its rock, inside it and past its edge.
     const whole = planScenery(
       fieldOf({
