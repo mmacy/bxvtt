@@ -12,7 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-This release needs `bxapi` 0.19.0 or later, which runs `osrlib` 2.29.0 or later. It was built and tested against `bxapi` 0.19.0 (tag `v0.19.0`, commit `ceed043`), and the file `.bxapi-version` names that release. Update and restart `bxapi` before you start this version. `SCHEMA_VERSION` stays at 13. In `@bxvtt/shared/text`, `TextContext` gains the optional fields `featureActs` and `entryRounds`, `GameEntryLike` gains `clock_rounds`, and the new `rulebookIntro` picks the intro players may read. In `@bxvtt/shared/protocol`, `redactEvent` empties encounter intros, and the new `withPlayerIntros` filters them in a player view against the built-in catalog's intro for each kind, which the new `introFamilies` lists for the server to read.
+## [0.16.0] - 2026-12-12
+
+This release needs `bxapi` 0.19.0 or later, which runs `osrlib` 2.29.0 or later. It was built and tested against `bxapi` 0.19.0 (tag `v0.19.0`, commit `9132b25`), and the file `.bxapi-version` names that release. Update and restart `bxapi` before you start this version. `SCHEMA_VERSION` stays at 13. In `@bxvtt/shared/text`, `TextContext` gains the optional fields `featureActs` and `entryRounds`, `GameEntryLike` gains `clock_rounds`, and the new `rulebookIntro` picks the intro players may read. In `@bxvtt/shared/protocol`, `redactEvent` empties encounter intros, and the new `withPlayerIntros` filters them in a player view against the built-in catalog's intro for each kind, which the new `introFamilies` lists for the server to read.
 
 ### Changed
 
@@ -771,7 +773,8 @@ This release needs a `bxapi` built on `osrlib` 2.8, which is `bxapi` `main` from
 - **Bundled adventures, authoring builder, and automated verifier (`adventures/`):** Every server offers two original `osrlib` modules compiled from `adventures/src/*.mjs` (*The Drowned Bell*, a 3-level, 36-area campaign dungeon, and *The Toll at Crookback Bridge*, a 1-level, 13-area single-session module) alongside `bxapi`'s built-in *The Barrow of the Forgotten King*, plus per-table custom `.json` upload validation (up to 8 MiB) and live `adventures/` directory scanning. Zero-dependency scripts in `adventures/tools/` provide an ASCII grid compiler (`LevelBuilder` in `build.mjs`) and an automated static and live `bxapi` verifier (`check.mjs`) that checks schema validity, entrance reachability, level transitions, keyed encounters, triggers, and quests. See [Included and custom adventures](adventures/included-adventures.md) and [Author and validate adventures](adventures/authoring-and-checking.md).
 - **Design system, verification suites, and documentation site:** `@bxvtt/web` builds on a token-driven UI kit (`apps/web/src/ui`, with component galleries at `/kit` and `/kit/table`) using Radix UI primitives, self-hosted Fraunces, Atkinson Hyperlegible Next, and Rokkitt variable fonts, custom B/X class, equipment, and die SVGs, full keyboard navigation, code-split client bundles, and in-memory Brotli and gzip asset serving. Automated checks cover TypeScript, ESLint, Prettier, Vitest unit and live-`bxapi` server integration suites (including scans ensuring player responses never include referee data), multi-browser Playwright end-to-end game and `axe-core` accessibility suites (`e2e/`), GitHub Actions CI against production bundles, and a Docusaurus 3.10 documentation site (`website/` and `docs/`) with light and dark torch-ember themes.
 
-[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/mmacy/bxvtt/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/mmacy/bxvtt/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/mmacy/bxvtt/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/mmacy/bxvtt/compare/v0.13.0...v0.13.1
