@@ -40,8 +40,8 @@ In a battle on a grid, the map tools are hidden, and their keys do nothing. Thos
 
 | Keys | Action |
 | --- | --- |
-| `O`, `T`, `M` | In town: open **Outfitter**, **Temple**, or **Treasure buyers**. |
-| `Shift+R`, `G` | In town: open the **Rest** menu, or **Set out** for the dungeon. |
+| `O`, `T`, `M` | In town: go to the outfitter, the temple, or the treasure buyers. |
+| `Shift+R`, `G` | In town: go to the inn, or **Set out** for the dungeon. |
 | `Arrow keys` | While exploring: move and face one square in that direction. |
 | `Alt+Arrow keys` | While exploring: turn to face that direction without moving. |
 | `S`, `L`, `T`, `Z` | While exploring: **Search**, **Listen**, **Light**, or **Rest**. |
