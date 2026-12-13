@@ -95,6 +95,8 @@ export * from './rules';
 export { checksOff, levelLabelOf, ownTableLabel } from './wandering';
 export type { WanderingSettings } from './wandering';
 export { resetMyCharacters, useMyCharacters, useStoredCharacter } from './characters';
+export { resetTableDefaults, useTableDefaults } from './tableDefaults';
+export type { TableDefaultsState } from './tableDefaults';
 export { useMapBus } from './mapBus';
 export type {
   CellPick,
@@ -123,7 +125,7 @@ export type {
   AdventureKeyRequestState,
   AdventureKeyTarget,
 } from './adventureBook';
-export type { CompendiumEntry, SheetTab, TableUiState } from './ui';
+export type { CompendiumEntry, SettingsTab, SheetTab, TableUiState } from './ui';
 export {
   ShortcutLayer,
   formatShortcut,

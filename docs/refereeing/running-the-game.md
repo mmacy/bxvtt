@@ -254,7 +254,7 @@ Players never receive any of this. bxvtt sends the adventure document and the re
 
 ## Run a battle on a grid
 
-At a table whose **Battles in dungeons** rule is **On a grid** (see [Rules for play](lobby-and-setup.md#rules-for-play)), a battle in a dungeon plays out on a map of squares. Players read the screen in [Fight a battle on a grid](../playing/encounters-and-battle.md#fight-a-battle-on-a-grid). `bxapi` still applies every rule and runs the monsters' turns inside the party's commands, so you don't move or roll for the monsters. This section covers what you do differently.
+At a table whose **Battles in dungeons** rule is **On a grid** (see [Rules of play](lobby-and-setup.md#rules-of-play)), a battle in a dungeon plays out on a map of squares. Players read the screen in [Fight a battle on a grid](../playing/encounters-and-battle.md#fight-a-battle-on-a-grid). `bxapi` still applies every rule and runs the monsters' turns inside the party's commands, so you don't move or roll for the monsters. This section covers what you do differently.
 
 ### Read the board with the lens
 
@@ -276,7 +276,7 @@ The game asks before it starts a round when another player's character has choic
 
 ### Act for empty seats
 
-You control every character, with the lens on or off. Select a character in the **Party** list on the **Battle** tab to declare for it and to take its turn. A seat set to **Empty seat (referee controls)** in **Seats and caller** has no player, and the players see "Waiting for the referee" and the character's name during its turn. Between rounds, declare for those characters if they have something to declare, then take their turns as they come. A round of several acting characters ends with **End the party's turn** (`Shift+E`). It asks first when a character still has something to do.
+You control every character, with the lens on or off. Select a character in the **Party** list on the **Battle** tab to declare for it and to take its turn. A seat set to **Empty seat (referee controls)** in **Seats** has no player, and the players see "Waiting for the referee" and the character's name during its turn. Between rounds, declare for those characters if they have something to declare, then take their turns as they come. A round of several acting characters ends with **End the party's turn** (`Shift+E`). It asks first when a character still has something to do.
 
 ### Set the battlefield
 
@@ -327,7 +327,7 @@ Moving the party with **Place the party** (in **Act**, or via **Place party here
 
 ### Cover for an absent player
 
-Select **Seats and caller** in the **Table menu** and set each absent player's character to **Empty seat (referee controls)** or assign them temporarily to another player. If the absent player was the caller, pick a new **Caller** in the same dialog. During a battle round, you can also declare for any character directly. In a battle without a map, the footer of the battle board lists who still has to declare, by player and character. Select **Resolve now** to resolve the round before everyone has declared: each character without an action holds that round, an action that someone already chose is never replaced, and bxvtt asks you to confirm first. While a character's action won't work, **Resolve now** and **Resolve round** are unavailable until someone chooses a different action for that character. In a battle on a grid, see [Act for empty seats](#act-for-empty-seats).
+Select **Seats** in the **Table menu** and set each absent player's character to **Empty seat (referee controls)** or assign them temporarily to another player. If the absent player was the caller, select **Table settings** in the **Table menu** and pick a new **Caller** on the **Running the table** tab. During a battle round, you can also declare for any character directly. In a battle without a map, the footer of the battle board lists who still has to declare, by player and character. Select **Resolve now** to resolve the round before everyone has declared: each character without an action holds that round, an action that someone already chose is never replaced, and bxvtt asks you to confirm first. While a character's action won't work, **Resolve now** and **Resolve round** are unavailable until someone chooses a different action for that character. In a battle on a grid, see [Act for empty seats](#act-for-empty-seats).
 
 ### Fix a mistake
 

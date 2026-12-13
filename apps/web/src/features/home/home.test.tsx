@@ -1,14 +1,15 @@
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { TableDetail, User } from '@bxvtt/shared/protocol';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { setApi, useIdentity } from '@/app';
+import { resetTableDefaults, setApi, useIdentity } from '@/app';
 import { createFakeApi, type FakeApi } from '@/app/testing/renderWithTable';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { settingsFileOf } from '@bxvtt/shared/protocol';
 import { KitProvider } from '@/ui';
-import { parseInvite } from './HomePage';
+import { HomePage, parseInvite } from './HomePage';
 import { JoinPage } from './JoinPage';
 
 const sam: User = {
@@ -90,5 +91,52 @@ describe('JoinPage', () => {
     renderJoin(api);
     expect(await screen.findByText("That invite code isn't valid")).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to your tables' })).toBeInTheDocument();
+  });
+});
+
+describe('HomePage', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    resetTableDefaults();
+  });
+
+  it("names a failed clear as the user's default settings, with the server's reason, and keeps the note", async () => {
+    const api = createFakeApi();
+    api.health.mockResolvedValue({
+      status: 'ok',
+      version: '0.17.0',
+      uptime_seconds: 1,
+      bxapi: { reachable: true, outdated: false, meta: null, error: null },
+    });
+    api.listTables.mockResolvedValue({ items: [] });
+    api.listCharacters.mockResolvedValue({ items: [] });
+    api.getTableDefaults.mockResolvedValue({
+      defaults: settingsFileOf(fixtureSnapshot('lobby', 'referee').table.settings),
+    });
+    api.clearTableDefaults.mockRejectedValue(
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: 'Forbidden',
+        status: 403,
+        code: 'forbidden',
+        detail: 'Your account is read-only.',
+      }),
+    );
+    setApi(api);
+    useIdentity.setState({ status: 'ready', user: sam, token: 'bxt_sam' });
+    render(
+      <KitProvider>
+        <MemoryRouter>
+          <HomePage />
+        </MemoryRouter>
+      </KitProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Clear default' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Clear your default settings?' });
+    await user.click(within(confirm).getByRole('button', { name: 'Clear default' }));
+    expect((await screen.findAllByText("Couldn't clear your default settings")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Your account is read-only\./).length).toBeGreaterThan(0);
+    expect(screen.getByText(/The table starts with your default settings\./)).toBeInTheDocument();
   });
 });

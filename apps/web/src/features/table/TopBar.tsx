@@ -79,12 +79,8 @@ export function ShellTopBar() {
     { label: 'Save game', icon: 'save', shortcut: formatShortcut('mod+s'), onSelect: save },
     { label: 'Saves', icon: 'download', onSelect: () => ui.setSavesOpen(true) },
     { type: 'separator' },
-    referee
-      ? { label: 'Table settings', icon: 'settings', onSelect: () => ui.setSettingsOpen(true) }
-      : { label: 'Table rules', icon: 'scroll', onSelect: () => ui.setSettingsOpen(true) },
-    ...(referee
-      ? [{ label: 'Seats and caller', icon: 'users' as const, onSelect: () => ui.setSeatsOpen(true) }]
-      : []),
+    { label: 'Table settings', icon: 'settings', onSelect: () => ui.setSettingsOpen(true) },
+    ...(referee ? [{ label: 'Seats', icon: 'users' as const, onSelect: () => ui.setSeatsOpen(true) }] : []),
     // The server sends the invite code to referees only.
     ...(referee && inviteCode !== undefined
       ? [

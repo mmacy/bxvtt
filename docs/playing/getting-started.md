@@ -44,7 +44,7 @@ In the lobby, locate **Your other characters** inside the **Party** panel and se
 
 To stop partway, select **Close** or press `Escape`. A click outside the wizard doesn't close it. While you have an unfinished character at the table, the lobby button reads **Resume character** and reopens the wizard with your choices in place. To discard an unfinished character, open the wizard and select **Start over**, which step 2 describes.
 
-Your referee chooses the rules for creating a character, and you can read them before you roll. In the lobby, read the **Table rules** panel (or, on the play screen, open **Table rules** in the **Table menu**). **Creating a character** lists the rules that change how you roll one: **Ability scores**, **Rerolls**, **First-level hit points**, and **Poor ability scores**. **Playing** lists how the party moves and which optional rules are on, and you can select an optional rule's name to read what it does. Only a referee can change the rules. A roll keeps the rules that were in effect when you made it, so a referee who changes the rules later doesn't change a character you have started.
+Your referee chooses the rules for creating a character, and you can read them before you roll. In the lobby, read the **Table settings** panel (or, on the play screen, open **Table settings** in the **Table menu**). **Creating characters** lists the rules that change how you roll one: **Ability scores**, **Ability score rerolls**, **First-level hit points**, and **Sub-par characters**. **Running the table** lists who moves the party, and **Rules of play** lists how the game plays and which optional rules and house rules are on. Select a rule's name to read what it does. Only a referee can change the settings. A roll keeps the rules that were in effect when you made it, so a referee who changes the rules later doesn't change a character you have started.
 
 ![Step 1 of the character wizard after rolling 3d6 ability scores, showing the three dice rolled for each score](../images/wizard-roll.webp)
 
@@ -73,7 +73,7 @@ Each character you create joins the **Party** list when the wizard closes. If ad
 
 ## Wait in the lobby
 
-Before play starts, everyone gathers in the lobby. The screenshot shows the referee's view. A player sees **Party**, **Table rules**, and **People at the table**, and has no start, invite, or settings panels.
+Before play starts, everyone gathers in the lobby. The screenshot shows the referee's view. A player sees **Party**, **Table settings**, and **People at the table**, and has no start or invite panels and no **Change settings** button.
 
 ![The table lobby as the referee sees it, with four party members in marching order, the Table rules summary under them, including Battles in dungeons, Turns on the grid, and Back-stab in melee, and the start, people, invite, and settings panels beside them](../images/lobby.webp)
 
@@ -81,6 +81,6 @@ Before play starts, everyone gathers in the lobby. The screenshot shows the refe
 - **Your other characters** lists any characters you created earlier (or removed from the roster) that are not currently in **Party**. Select **Add to party** if a character is waiting here. Its button opens the character wizard and reads **Create a character**, or **Resume character** while you have an unfinished character at this table.
 - **People at the table** shows everyone who joined, with a green indicator for members currently online.
 - **Table menu** in the page header contains **Leave table**. Leaving takes your characters out of the party, and you need the table's invite link to come back. You keep your characters for another table.
-- **Table rules** summarizes how characters are created and how the game plays, under a badge that names the starting rules. Only a referee can change them.
+- **Table settings** summarizes how the referee runs the table, how characters are created, and how the game plays. Only a referee can change them. During play, the rules of play in this summary are the ones the game started with.
 
 While the referee selects the adventure and the rules, your side column shows **Waiting for the referee to start** (plus a note if the table has saves from earlier sessions that the referee can restore). As soon as the referee starts or restores a game, everyone's browser transitions to the play screen automatically. Next, read [The table screen and town](table-and-town.md).

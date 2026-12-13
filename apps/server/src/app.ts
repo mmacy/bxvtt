@@ -28,7 +28,7 @@ import { registerRejoinRoutes, RejoinService } from './rejoin';
 import { registerRulesRoutes, RulesCache } from './rules';
 import { registerRulesetRoutes } from './rulesets';
 import { registerTableRoutes, TableStore } from './tables';
-import { registerUserRoutes, UserStore } from './users';
+import { registerUserRoutes, TableDefaultsStore, UserStore } from './users';
 import { RateLimiter } from './util';
 import { registerSecurityHeaders, registerWebClient, sendIndex, wantsSpaFallback } from './web';
 import { registerWebSocket } from './ws';
@@ -120,6 +120,7 @@ export async function createServer(config: Config): Promise<Server> {
     db,
     bxapi,
     users,
+    tableDefaults: new TableDefaultsStore(db),
     auth: new Auth(
       users,
       new RateLimiter(config.rateLimits.failedAuth),

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { CommandOutcome, EventPage, PlayerView, RefereeView, Rejection } from '../bxapi';
 import { CharacterId, MemberId, TableId, UserId, displayString } from './common';
 import { Arrival } from './feed';
+import type { Ruleset } from './rulesets';
 
 export type { EventPage, PlayerView, RefereeView, Rejection };
 
@@ -192,6 +193,14 @@ export const GameState = z.object({
    * browser starts its referee lens off once for such a game. A player's copy never has the field.
    */
   started_unread: z.boolean().optional(),
+  /**
+   * The ruleset the game plays by: the one the server sent bxapi when the game started, or for a restored game, the
+   * one its save kept, as bxapi's referee view states it. It can differ from the table's `settings.ruleset`, which a
+   * referee changes for the next game. Every member receives it, because a game's rules aren't referee data. It is
+   * the ruleset alone, never another part of the referee view. `null` when the server doesn't know it. Optional in
+   * the type so that older fixtures still compile. This server always sends it.
+   */
+  ruleset: z.custom<Ruleset>().nullable().optional(),
   /**
    * The arrival whose texts the players are being shown, or `null` when there is none. Every copy has the same
    * value, because it comes from the player view.

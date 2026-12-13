@@ -104,7 +104,7 @@ export async function clickMapOffset(page: Page, dx: number, dy: number, cellPx 
   await page.mouse.click(box.x + box.width / 2 + dx * cellPx, box.y + box.height / 2 + dy * cellPx);
 }
 
-/** Opens a dialog from the table menu, such as "Saves" or "Seats and caller", and returns it. */
+/** Opens a dialog from the table menu, such as "Saves" or "Seats", and returns it. */
 export async function openFromTableMenu(page: Page, item: string, dialogName = item): Promise<Locator> {
   await page.getByRole('button', { name: 'Table menu' }).click();
   // An exact match, because a looser one for "Saves" would also pick "Save game".

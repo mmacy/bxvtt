@@ -202,8 +202,11 @@ test.describe('axe finds no serious or critical violations', () => {
       .first()
       .click();
     await check('settings');
-    await page.getByRole('dialog', { name: 'Table settings' }).getByRole('tab', { name: 'Rules' }).click();
-    await check('settings-rules');
+    const settings = page.getByRole('dialog', { name: 'Table settings' });
+    await settings.getByRole('tab', { name: 'Creating characters' }).click();
+    await check('settings-characters');
+    await settings.getByRole('tab', { name: 'Rules of play' }).click();
+    await check('settings-play');
     await page.keyboard.press('Escape');
 
     expect(found).toEqual([]);
@@ -262,8 +265,8 @@ test.describe('axe on the screens added in the fix round', () => {
   });
 });
 
-test.describe('axe on the table rules', () => {
-  test('the Table rules panel, a roster mark, and a 4d6 roll', async ({ crew }, testInfo) => {
+test.describe('axe on the table settings', () => {
+  test('the Table settings panel and dialog, a roster mark, and a 4d6 roll', async ({ crew }, testInfo) => {
     const staged = await stagedTable(crew, 'lobby');
     const { ruth, sam, tableId } = staged;
     // Wren comes from another table, and the house rules make the rest of the party's creation rules differ.
@@ -294,10 +297,20 @@ test.describe('axe on the table rules', () => {
     ] as const) {
       await openTable(actor.page, staged.path);
       await settle(actor.page, 'lobby');
-      // A referee changes the rules in the form, and a player reads them in the summary.
+      // A referee changes the settings in the dialog, on each of its tabs, and a player reads them in the summary.
       if (who === 'referee') {
-        await actor.page.getByRole('button', { name: 'Change rules' }).click();
-        await expect(actor.page.getByRole('switch', { name: '4d6 drop lowest' })).toBeChecked();
+        await actor.page.getByRole('button', { name: 'Change settings' }).click();
+        const settings = actor.page.getByRole('dialog', { name: 'Table settings' });
+        await expect(settings.getByRole('switch', { name: '4d6 drop lowest' })).toBeChecked();
+        await check(actor.page, 'lobby-settings-characters', '[role="dialog"]');
+        await settings.getByRole('tab', { name: 'Running the table' }).click();
+        await expect(settings.getByRole('combobox', { name: 'Caller' })).toBeVisible();
+        await check(actor.page, 'lobby-settings-table', '[role="dialog"]');
+        await settings.getByRole('tab', { name: 'Rules of play' }).click();
+        await expect(settings.getByRole('switch', { name: 'Weapon reload' })).toBeVisible();
+        await check(actor.page, 'lobby-settings-play', '[role="dialog"]');
+        await actor.page.keyboard.press('Escape');
+        await expect(settings).toHaveCount(0);
       } else {
         await expect(actor.page.getByText('Roll 4d6, drop the lowest')).toBeVisible();
       }

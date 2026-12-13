@@ -26,7 +26,8 @@ import type { Context } from './context';
 import { clearOwnerFromSaves } from './game/seats';
 import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
-import { standardRuleset } from './rulesets';
+import type { NewTableSettings } from './rulesets';
+import { newTableSettings } from './rulesets';
 import { ApiError, notFound, parseBody } from './errors';
 import { newId, newInviteCode, normalizeInviteCode, now, secretsEqual } from './ids';
 import { rateLimited } from './auth';
@@ -372,26 +373,32 @@ export class TableStore {
   }
 
   /**
-   * Creates a table with the user as its referee.
+   * Creates a table with the user as its referee and no caller.
    *
    * @param name - The table's name.
    * @param user - The creator.
+   * @param settings - The settings the table starts with, such as the creator's default.
    * @returns The table ID.
    */
-  create(name: string, user: User): string {
+  create(name: string, user: User, settings: NewTableSettings): string {
     const id = newId('tbl');
     const created = now();
     this.db.transaction(() => {
       this.db.run(
         `INSERT INTO tables (id, name, invite_code, created_by, created_at, party_control, caller_user_id,
          auto_resolve, autosave, ruleset_json, ability_score_rerolls, sub_par_restart)
-         VALUES (?, ?, ?, ?, ?, 'caller', NULL, 1, 1, ?, 0, 0)`,
+         VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`,
         id,
         name,
         newInviteCode(),
         user.id,
         created,
-        JSON.stringify(standardRuleset()),
+        settings.party_control,
+        settings.auto_resolve ? 1 : 0,
+        settings.autosave ? 1 : 0,
+        JSON.stringify(settings.ruleset),
+        settings.ability_score_rerolls,
+        settings.sub_par_restart ? 1 : 0,
       );
       this.db.run(
         "INSERT INTO members (table_id, user_id, role, joined_at) VALUES (?, ?, 'referee', ?)",
@@ -543,7 +550,8 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
         `You're the referee of ${created} ${created === 1 ? 'table' : 'tables'} that you created, which is the limit for one person. To make room, open a table you no longer use and choose Delete table from its table menu.`,
       );
     }
-    const id = tables.create(body.name, user);
+    // A new table starts from the creator's default settings, or from the built-in values without one.
+    const id = tables.create(body.name, user, ctx.tableDefaults.get(user.id) ?? newTableSettings());
     request.log.info({ table: id, user: user.id }, 'table created');
     return reply.status(201).send(tables.detail(id, 'referee'));
   });

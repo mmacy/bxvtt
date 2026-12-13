@@ -11,6 +11,7 @@ import {
   useApiAction,
   useIdentity,
   useMyCharacters,
+  useTableDefaults,
 } from '@/app';
 import { DeleteTableDialog } from '@/features/lobby/TableExit';
 import { DeleteCharacterButton, StoredCharacterCard } from '@/features/sheet';
@@ -19,10 +20,12 @@ import {
   Banner,
   Button,
   Card,
+  ConfirmDialog,
   EmptyState,
   Field,
   Icon,
   IconButton,
+  LinkButton,
   PageLayout,
   Skeleton,
   TextInput,
@@ -273,6 +276,38 @@ function CharacterList() {
   );
 }
 
+/** The note that the user's new tables start with their default settings, with the link that clears it. */
+function DefaultSettingsNote() {
+  const { defaults, receive } = useTableDefaults();
+  const { run } = useApiAction();
+  const [confirm, setConfirm] = useState(false);
+  if (defaults === null) return null;
+  return (
+    <>
+      <p className={styles.defaultNote}>
+        The table starts with your default settings.{' '}
+        <LinkButton tone="inline" onClick={() => setConfirm(true)}>
+          Clear default
+        </LinkButton>
+      </p>
+      <ConfirmDialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title="Clear your default settings?"
+        description="New tables you create will start with the standard settings. Tables you already created keep theirs."
+        confirmLabel="Clear default"
+        tone="danger"
+        onConfirm={async () => {
+          const result = await run(() => getApi().clearTableDefaults(), {
+            errorTitle: "Couldn't clear your default settings",
+          });
+          if (result.ok) receive(null);
+        }}
+      />
+    </>
+  );
+}
+
 function CreateTable() {
   const navigate = useNavigate();
   const [name, setName] = useState('');
@@ -345,6 +380,7 @@ function CreateTable() {
         <p className={styles.cardLead}>
           You become the referee and get an invite link for your players in the lobby.
         </p>
+        <DefaultSettingsNote />
         <Field label="Table name" error={error ?? undefined}>
           <TextInput
             value={name}

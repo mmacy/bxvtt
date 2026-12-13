@@ -104,6 +104,12 @@
   color: var(--color-text-muted);
 }
 
+.defaultNote {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
 /* Signed in */
 .homeGrid {
   display: grid;

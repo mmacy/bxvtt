@@ -1,3 +1,3 @@
 export { RefereePanel } from './RefereePanel';
-export { SavesDialog } from './SavesDialog';
+export { SavesDialog, downloadJson } from './SavesDialog';
 export type { SavesDialogProps } from './SavesDialog';

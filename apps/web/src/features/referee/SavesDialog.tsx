@@ -101,7 +101,13 @@ export function exportFileName(save: SaveEntry): string {
   return `${base || 'save'}.bxsave.json`;
 }
 
-function download(name: string, data: unknown): void {
+/**
+ * Saves data as a JSON file in the browser's downloads.
+ *
+ * @param name - The file name.
+ * @param data - The data, which the file holds as indented JSON.
+ */
+export function downloadJson(name: string, data: unknown): void {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -196,7 +202,7 @@ function SaveRow({
       errorTitle: "Couldn't export the save",
     });
     if (result.ok) {
-      download(exportFileName(save), result.value);
+      downloadJson(exportFileName(save), result.value);
       toast.success('Save document downloaded');
     }
   };
@@ -430,21 +436,11 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
               {autosaveOn
                 ? 'Autosave is on and keeps the 10 newest milestones: entering a dungeon, changing levels, meeting monsters while exploring, or returning to town.'
                 : 'Autosave is off. Only manual saves are kept.'}
-              {referee && !game && ' Change this under “Save automatically” in table settings.'}
             </p>
-            {/* The table settings dialog belongs to the play screen. In the lobby, the table settings card has the switch. */}
-            {referee && game && (
-              <Button
-                size="sm"
-                variant="ghost"
-                tooltip={
-                  autosaveOn
-                    ? 'Open table settings to change autosave'
-                    : 'Open table settings to turn on autosave'
-                }
-                onClick={() => setSettingsOpen(true)}
-              >
-                {autosaveOn ? 'Settings' : 'Autosave settings'}
+            {/* Autosave is a setting of "Running the table", where the dialog opens. */}
+            {referee && (
+              <Button size="sm" variant="ghost" onClick={() => setSettingsOpen(true, 'table')}>
+                Table settings
               </Button>
             )}
           </div>

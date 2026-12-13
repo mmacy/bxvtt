@@ -10,6 +10,7 @@ import {
   useIsReferee,
   useMembers,
   useTableDetail,
+  useTableUi,
 } from '@/app';
 import {
   Badge,
@@ -30,10 +31,9 @@ import { InvitePanel } from './InvitePanel';
 import { MembersPanel } from './MembersPanel';
 import { RosterPanel } from './RosterPanel';
 import { LobbySaves } from './LobbySaves';
-import { RulesSummary, StartingRulesBadge } from './RulesSummary';
 import { StartGamePanel } from './StartGamePanel';
-import { TableRulesForm } from './TableRulesForm';
-import { TableSettingsForm } from './TableSettingsForm';
+import { TableSettingsDialog, useIsTableDefault } from './TableSettingsDialog';
+import { TableSettingsSummary } from './TableSettingsSummary';
 import { useTableExit } from './TableExit';
 import styles from './lobby.module.css';
 
@@ -49,58 +49,39 @@ function suggested(adventures: AdventureListing[]): string | null {
 }
 
 /**
- * The table's rules for everyone: a read-only summary, with a button that gives a referee the form that changes
- * them. Focus moves to the form's first control when it opens, and back to the button when it closes.
+ * The table's settings for everyone: a read-only summary. A referee also sees whether the settings are their default
+ * and a button that opens the settings dialog at "Creating characters", which the players need first.
  */
-function TableRulesPanel() {
+function TableSettingsPanel() {
   const referee = useIsReferee();
-  const [editing, setEditing] = useState(false);
-  const body = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const opened = useRef(false);
-  useEffect(() => {
-    if (editing) {
-      // The starting rules select takes the place of a skeleton once the rulesets load, so keep trying until then.
-      const select = body.current?.querySelector<HTMLElement>('[role="combobox"]');
-      if (select && !opened.current) {
-        select.focus();
-        opened.current = true;
-      }
-    } else if (opened.current) {
-      opened.current = false;
-      button.current?.focus();
-    }
-  });
+  const isDefault = useIsTableDefault();
+  const openSettings = useTableUi((s) => s.setSettingsOpen);
   return (
     <Panel
-      title="Table rules"
-      meta={<StartingRulesBadge />}
+      title="Table settings"
+      meta={referee && isDefault ? <Badge tone="neutral">Your default</Badge> : undefined}
       actions={
         referee ? (
           <Button
-            ref={button}
             size="sm"
             variant="secondary"
-            icon={editing ? undefined : 'settings'}
-            onClick={() => {
-              if (editing) opened.current = true;
-              setEditing(!editing);
-            }}
+            icon="settings"
+            onClick={() => openSettings(true, 'characters')}
           >
-            {editing ? 'Done' : 'Change rules'}
+            Change settings
           </Button>
         ) : undefined
       }
     >
-      <div ref={body}>{referee && editing ? <TableRulesForm /> : <RulesSummary />}</div>
+      <TableSettingsSummary />
     </Panel>
   );
 }
 
 /**
- * The lobby before the game starts: the people at the table, the invite link, the party in marching order, the
- * table's rules, and for the referee, the invite link, the table's settings, the adventure, and the start button.
- * A player reads the rules and has none of the referee's controls.
+ * The lobby before the game starts: the people at the table, the party in marching order, the table's settings,
+ * and for the referee, the invite link, the adventure, and the start button. A player reads the settings and has
+ * none of the referee's controls.
  */
 export function LobbyPage({ banner }: { banner?: ReactNode }) {
   const table = useTableDetail();
@@ -174,8 +155,8 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
         <Panel title="Party" meta={`${table.roster.length} in marching order`}>
           <RosterPanel />
         </Panel>
-        {/* Every member reads the rules early, and a referee sets them before the players create characters. */}
-        <TableRulesPanel />
+        {/* Every member reads the settings early, and a referee sets them before the players create characters. */}
+        <TableSettingsPanel />
         {referee && (
           <Panel title="Adventure" meta="Only referees see this until the game starts">
             <AdventurePicker
@@ -213,14 +194,9 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
           <MembersPanel />
         </Panel>
         {referee && (
-          <>
-            <Panel title="Invite players">
-              <InvitePanel />
-            </Panel>
-            <Panel title="Table settings" collapsible defaultOpen>
-              <TableSettingsForm />
-            </Panel>
-          </>
+          <Panel title="Invite players">
+            <InvitePanel />
+          </Panel>
         )}
       </aside>
     ),
@@ -289,6 +265,7 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
         <div className={styles.columns}>{order.map((block) => blocks[block])}</div>
       </div>
       {exit.dialogs}
+      <TableSettingsDialog />
     </PageLayout>
   );
 }

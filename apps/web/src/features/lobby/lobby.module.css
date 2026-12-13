@@ -896,3 +896,67 @@
 .bannerLine {
   margin: 0;
 }
+
+/* The table settings dialog: the three tabs share one height, so the dialog doesn't move when the tab changes. */
+.settingsDialog {
+  height: min(720px, 80vh);
+}
+
+/* One column that never grows past the dialog, so a long tab row scrolls instead of widening the body. */
+.settingsBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+/*
+ * The tabs stay at the top of the scrolling body, so the other tabs are always one click away. On a phone the
+ * three tabs are wider than the dialog, so the row scrolls sideways, as the rules reference's tabs do.
+ */
+.settingsTabs {
+  position: sticky;
+  z-index: 1;
+  top: calc(var(--space-1) * -1);
+  padding-top: var(--space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--color-surface-1);
+}
+
+.settingsTab {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+}
+
+/* The file buttons at the start of the footer, and the default at its end. On a narrow screen they wrap. */
+.settingsFooter {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.settingsFooterEnd {
+  display: inline-flex;
+  margin-inline-start: auto;
+}
+
+.loadNotes {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* The rules of play preset: its label, the badge that names it, and the button that restores standard B/X. */
+.presetRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.summaryHead {
+  display: grid;
+  gap: var(--space-0-5);
+}

@@ -77,6 +77,9 @@ All paths below sit under `/api` (for example, `GET /api/health`), and `{t}` den
 | `PATCH /users/me` | `updateMe(body)` | User | `User` |
 | `DELETE /users/me` | `deleteMe()` | User (except sole referee of a table while others remain) | `204` |
 | `POST /users/me/sign-out` | `signOut()` | User | `204` |
+| `GET /users/me/table-defaults` | `getTableDefaults()` | User | `TableDefaultsResponse` |
+| `PUT /users/me/table-defaults` | `setTableDefaults(body)` | User | `TableDefaultsResponse` |
+| `DELETE /users/me/table-defaults` | `clearTableDefaults()` | User | `204` |
 | `POST /rejoin/lookup` | `lookupRejoin(code)` | Invite code (rate-limited) | `RejoinLookup` |
 | `POST /rejoin` | `requestRejoin(code, userId)` | Invite code (rate-limited) | `RejoinTicket` |
 | `POST /rejoin/{request_id}/status` | `rejoinStatus(id, secret)` | Ticket secret | `RejoinStatus` |
@@ -124,7 +127,7 @@ Both causes reach every member with the same code and `detail`, and neither name
 | Method and path | `BxvttClient` method | Authorization | Response |
 | --- | --- | --- | --- |
 | `GET /tables` | `listTables()` | User | `TableList` (includes `online_count`) |
-| `POST /tables` | `createTable(body)` | User (`host_key` required when configured) | `RefereeTableDetail` (a `TableDetail` with `invite_code`) |
+| `POST /tables` | `createTable(body)` | User (`host_key` required when configured) | `RefereeTableDetail` (a `TableDetail` with `invite_code`). The table starts with the user's default settings, if any. See [Table settings files and defaults](#table-settings-files-and-defaults). |
 | `GET /tables/{t}` | `getTable(tableId)` | Table member | `TableDetail`, with `invite_code` for a referee only |
 | `PATCH /tables/{t}` | `updateTable(tableId, body)` | Referee | `TableDetail`. See [Table rules](#table-rules) for the ruleset settings. |
 | `DELETE /tables/{t}` | `deleteTable(tableId)` | Referee | `204` |
@@ -167,7 +170,7 @@ Every route that answers with a `TableDetail` builds it for the caller's role af
 | `POST /tables/{t}/adventures` | `uploadAdventure(tableId, doc)` | Referee | `AdventureListing`, with `referee_text` |
 | `GET /tables/{t}/adventures/{id}/document` | `getAdventureBook(tableId, id)` | Referee | `bxapi` `Adventure`, compressed, with a weak `ETag`. See [Reading an adventure before a game](#reading-an-adventure-before-a-game). |
 | `DELETE /tables/{t}/adventures/{id}` | `deleteAdventure(tableId, id)` | Referee | `204` |
-| `POST /tables/{t}/game` | `startGame(tableId, body)` | Referee | `GameState`. The game plays by the table's `settings.ruleset`, and the body takes no `ruleset`. |
+| `POST /tables/{t}/game` | `startGame(tableId, body)` | Referee | `GameState`. The game plays by the table's `settings.ruleset`, and the body takes no `ruleset`. `GameState.ruleset` holds the ruleset the game plays by. |
 | `GET /tables/{t}/game` | `getGame(tableId)` | Table member | `GameState` |
 | `DELETE /tables/{t}/game` | `endGame(tableId)` | Referee | `204` |
 | `POST /tables/{t}/game/commands` | `sendCommand(tableId, cmd, expectedRevision?)` | Command permission class | `CommandResult` |
@@ -392,12 +395,28 @@ Each table stores one whole osrlib `Ruleset` and two creation settings in `Table
 - **`ability_score_rerolls`:** how many times a member may roll new ability scores at the table after the first roll, from 0 to 99, or `null` for no limit.
 - **`sub_par_restart`:** whether a member may discard a roll that `bxapi` reports as sub-par (`rolls.sub_par`) and roll again without using a reroll.
 
-A new table, and a table from before these settings, has the `standard` starting ruleset, `ability_score_rerolls: 0`, and `sub_par_restart: false`. `GET /api/rulesets` returns both starting rulesets as whole `Ruleset` objects, with no prose:
+A new table has the `standard` starting ruleset, `ability_score_rerolls: 0`, and `sub_par_restart: false`, unless its creator has a default (see below). A table from before these settings has the same values. `GET /api/rulesets` returns both starting rulesets as whole `Ruleset` objects, with no prose:
 
 - **`standard`:** osrlib's defaults, the `default` of each field of `bxapi`'s `Ruleset` schema, with `hp_reroll_at_first_level` on.
 - **`creation_house_rules`:** osrlib's example ruleset `examples/rulesets/creation_house_rules.json` at tag v2.9.0, which turns on `4d6_drop_lowest` and `max_hp_at_first_level`, with `hp_reroll_at_first_level` on.
 
-A client finds the starting ruleset that a table's ruleset matches, if any, by comparing every `Ruleset` field.
+The client names a table's creation rules after the starting ruleset whose `ability_score_method`, `hp_reroll_at_first_level`, and `max_hp_at_first_level` they match, if any. It calls the rules of play standard when every other `Ruleset` field matches `standard`.
+
+`GameState.ruleset` is the `Ruleset` that the game plays by, read from `bxapi`'s referee view each time the server loads the game, so a restored save shows the rules it started with. It reaches every member, because it holds the ruleset alone and none of the referee view's other data. A later change to `settings.ruleset` doesn't change it.
+
+### Table settings files and defaults
+
+A table settings file is JSON with `format: "bxvtt-table-settings"`, `version: 1`, and `settings`, which has every key of `TableDetail.settings` except `caller_user_id`: `party_control`, `auto_resolve`, `autosave`, `ability_score_rerolls`, `sub_par_restart`, and a whole `ruleset`. The `TableSettingsFile` schema in `@bxvtt/shared/protocol` describes it, and `settingsFileOf(settings)` builds one.
+
+`readSettingsFile(text)` reads the text of a file and returns one of these results:
+
+- **`not_settings`:** The text is larger than 64 KiB or isn't JSON, or it has no `format: "bxvtt-table-settings"` or no `settings` object.
+- **`newer`:** The file has a `version` greater than 1.
+- **`ok`:** `patch` is an `UpdateTableRequest.settings` with every known key that has a valid value. `unknown` lists each key this version doesn't know, and `invalid` lists each known key whose value fails validation, each as `{ key, value }`. A rule's key is its field name alone, such as `weapon_reload`. The function drops `name` and `caller_user_id` without listing them.
+
+The client loads a file by sending `patch` with `PATCH /api/tables/{t}`, so a key the file lacks leaves the table's value as it is.
+
+A user's default settings are one settings file, stored on the user. `PUT /api/users/me/table-defaults` takes a `TableSettingsFile` and answers `422 validation_error` for a body that doesn't match it. `GET` returns `{ defaults }`, with `null` when the user has none, and `DELETE` clears it. `POST /api/tables` starts the table from the creator's default: the server reads the stored file as it reads an uploaded one, fills a rule the file lacks from `standard`, drops a rule it doesn't know, and keeps a built-in value for a setting with an invalid value. A stored default it can't read at all, such as one from a newer version, counts as no default, and `GET` returns `null`. The new table never has a caller. Setting or clearing a default doesn't change a table that exists.
 
 ### Ability rolls at a table
 

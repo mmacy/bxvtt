@@ -71,8 +71,10 @@ import type {
   StartingRulesetList,
   StoredCharacter,
   RefereeTableDetail,
+  TableDefaultsResponse,
   TableDetail,
   TableList,
+  TableSettingsFile,
   UpdateTableRequest,
   UpdateUserRequest,
   User,
@@ -261,6 +263,29 @@ export class BxvttClient {
     if (token === null) return;
     this.token = null;
     await this.request('POST', '/api/users/me/sign-out', { token });
+  }
+
+  /**
+   * Reads the user's default settings for the tables they create, as the settings a new table would start with, or
+   * `null` for none.
+   */
+  getTableDefaults(): Promise<TableDefaultsResponse> {
+    return this.request('GET', '/api/users/me/table-defaults');
+  }
+
+  /**
+   * Stores the user's default settings. Each table the user creates from then on starts with them, without a
+   * caller. It changes no table that exists.
+   *
+   * @param body - The settings, such as `settingsFileOf(table.settings)`.
+   */
+  setTableDefaults(body: TableSettingsFile): Promise<TableDefaultsResponse> {
+    return this.request('PUT', '/api/users/me/table-defaults', { body });
+  }
+
+  /** Clears the user's default settings, so new tables start with the built-in settings. */
+  async clearTableDefaults(): Promise<void> {
+    await this.request('DELETE', '/api/users/me/table-defaults');
   }
 
   // Tables.

@@ -573,10 +573,18 @@ test.describe('referee tools', () => {
     const actions = sam.page.getByRole('toolbar', { name: 'Party actions' });
     await expect(actions.getByRole('button', { name: 'Search' })).toBeEnabled();
 
-    const seats = await openFromTableMenu(ruth.page, 'Seats and caller');
+    const seats = await openFromTableMenu(ruth.page, 'Seats');
     await choose(ruth.page, seats.getByRole('combobox', { name: 'Who plays Tinks' }), /^Ruth/);
-    await choose(ruth.page, seats.getByRole('combobox', { name: 'Caller' }), 'Ruth');
     await screenshot(ruth.page, 'referee-seats');
+    // The caller is a table setting, under "Running the table".
+    await ruth.page.keyboard.press('Escape');
+    const settings = await openFromTableMenu(ruth.page, 'Table settings');
+    await expect(settings.getByRole('tab', { name: 'Running the table' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await choose(ruth.page, settings.getByRole('combobox', { name: 'Caller' }), 'Ruth');
+    await ruth.page.keyboard.press('Escape');
 
     // Sam's screen changes without a reload: Ruth calls, and Tinks is hers.
     await expect(sam.page.getByText('Ruth is the caller').first()).toBeVisible();

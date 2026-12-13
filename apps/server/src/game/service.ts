@@ -14,6 +14,7 @@ import type {
   RefereeState,
   Rejection,
   Role,
+  Ruleset,
   StartGameRequest,
   User,
 } from '@bxvtt/shared/protocol';
@@ -82,6 +83,8 @@ export interface LiveGame {
   labels: LabelBook;
   /** The arrival whose texts the players are being shown, for `GameState.arrival`. */
   arrival: Arrival | null;
+  /** The ruleset the session plays by, from the referee view, for `GameState.ruleset`. It never changes. */
+  ruleset: Ruleset;
 }
 
 /** Who sent an accepted command, for the feed. */
@@ -291,6 +294,7 @@ export class GameService {
       refereeRevision: -1,
       labels,
       arrival: this.arrivalFromFeed(tableId, sessionId, view),
+      ruleset: refereeView.ruleset,
     };
     if (info.revision === commands.revision) {
       live.referee = refereeState(refereeView);
@@ -588,6 +592,8 @@ export class GameService {
       start_hour: clockStartHour(live.view.hour, live.view.clock_rounds),
       ...(role === 'referee' ? { started_unread: game?.record.started_unread === true } : {}),
       arrival: live.arrival,
+      // The game's rules go to every member. Nothing else of the referee view does.
+      ruleset: live.ruleset,
     };
   }
 

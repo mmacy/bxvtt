@@ -354,7 +354,7 @@ describe('the table ruleset', () => {
     ]);
   });
 
-  it('starts the game with the table ruleset', async () => {
+  it('starts the game with the table ruleset, which every member reads in the game state', async () => {
     const table = await referee.client.createTable({ name: 'Game rules' });
     await alice.client.joinTable(table.invite_code);
     const updated = await referee.client.updateTable(table.id, {
@@ -370,6 +370,20 @@ describe('the table ruleset', () => {
     } finally {
       recorder.stop();
     }
+    // Every member reads the rules the game plays by, and a player reads nothing else of the referee view.
+    const playerState = await alice.client.getGame(table.id);
+    expect(playerState.ruleset).toEqual(updated.settings.ruleset);
+    expect(playerState.referee).toBeNull();
+    expect((await referee.client.getGame(table.id)).ruleset).toEqual(updated.settings.ruleset);
+    // A change to the table's rules is for the next game, so the game keeps its rules, and so does a restore.
+    const save = await referee.client.createSave(table.id, 'Before the change');
+    const changed = await referee.client.updateTable(table.id, {
+      settings: { ruleset: { thac0_arithmetic: false } },
+    });
+    expect(changed.settings.ruleset).not.toEqual(updated.settings.ruleset);
+    expect((await alice.client.getGame(table.id)).ruleset).toEqual(updated.settings.ruleset);
+    await referee.client.restoreSave(table.id, save.id);
+    expect((await alice.client.getGame(table.id)).ruleset).toEqual(updated.settings.ruleset);
     // A member can still roll during the game.
     const roll = await alice.client.rollAbilities(table.id, { seed: 2 });
     expect(roll.table_id).toBe(table.id);

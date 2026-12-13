@@ -2,6 +2,7 @@ import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { SaveEntry } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { useTableUi } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { exportFileName, saveCountText, SavesDialog, saveTitle } from './SavesDialog';
@@ -151,15 +152,16 @@ describe('a save the game service refuses', () => {
 });
 
 describe('SavesDialog in the lobby', () => {
-  it('marks no save as from an earlier game, and sends the referee to the lobby’s own autosave switch', async () => {
+  it('marks no save as from an earlier game, and opens the table settings at the autosave switch', async () => {
     const snapshot = fixtureSnapshot('lobby', 'referee');
     const api = createFakeApi();
     api.listSaves.mockResolvedValue({ items: saves('ses_old', snapshot.user.id) });
-    renderWithTable(<SavesDialog open onOpenChange={() => {}} />, { snapshot, api });
+    const { user } = renderWithTable(<SavesDialog open onOpenChange={() => {}} />, { snapshot, api });
     await screen.findByRole('list', { name: 'Saved games' });
     expect(screen.queryByText('Earlier game')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
-    expect(screen.getByText(/Change this under “Save automatically” in table settings/)).toBeInTheDocument();
+    useTableUi.getState().setSettingsTab('play');
+    await user.click(screen.getByRole('button', { name: 'Table settings' }));
+    expect(useTableUi.getState()).toMatchObject({ settingsOpen: true, settingsTab: 'table' });
   });
 });
 

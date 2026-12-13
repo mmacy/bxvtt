@@ -56,7 +56,7 @@ describe('canSendCommand', () => {
     const denied = canSendCommand(sam, 'move_party');
     expect(denied.allowed).toBe(false);
     expect(denied.reason).toBe(
-      'The party has no caller, so only a referee can move the party. A referee can change this under Seats and caller.',
+      'The party has no caller, so only a referee can move the party. A referee can change this in Table settings.',
     );
     const anyone = context('exploring', 'player', {
       settings: { caller_user_id: null, party_control: 'anyone' },
@@ -71,7 +71,7 @@ describe('canSendCommand', () => {
     expect(osric).toEqual({
       allowed: false,
       reason:
-        'Only Ruth, who plays Osric, can have Osric light a torch or lantern. A referee can change this under Seats and caller.',
+        'Only Ruth, who plays Osric, can have Osric light a torch or lantern. A referee can change this under Seats.',
     });
   });
 
@@ -167,10 +167,10 @@ describe('reasons', () => {
     const game = sam.game as GameState;
     const emptied = { ...sam, game: { ...game, seats: game.seats.map((s) => ({ ...s, user_id: null })) } };
     expect(canControlMember(emptied, memberId(sam, 'Osric')).reason).toBe(
-      'Nobody plays Osric, so only a referee can act for Osric. A referee can change this under Seats and caller.',
+      'Nobody plays Osric, so only a referee can act for Osric. A referee can change this under Seats.',
     );
     expect(canSendCommand(emptied, 'light_source').reason).toBe(
-      'You need a character in the party to light a torch or lantern. A referee can change this under Seats and caller.',
+      'You need a character in the party to light a torch or lantern. A referee can change this under Seats.',
     );
   });
 
@@ -182,7 +182,7 @@ describe('reasons', () => {
       game: { ...game, seats: game.seats.map((s) => ({ ...s, user_id: null })) },
     };
     expect(canActForParty(seatless).reason).toBe(
-      'Only players with a character in the party can act for the party. A referee can change this under Seats and caller.',
+      'Only players with a character in the party can act for the party. A referee can change this under Seats.',
     );
     expect(canResolveRound(context('battle', 'player'), { early: true }).reason).toBe(
       'Wait until every character has declared an action. Only a referee can resolve the round sooner.',

@@ -3,8 +3,10 @@ import type {
   AbilityScoreRerolls,
   CreationRules,
   Ruleset,
+  SettingsPatch,
   StartingRuleset,
   StartingRulesetList,
+  TableSettings,
 } from '@bxvtt/shared/protocol';
 import { RulesetPatch, completeRuleset, osrlibDefaultRuleset } from '@bxvtt/shared/protocol';
 import houseRules from '../rulesets/creation_house_rules.json' with { type: 'json' };
@@ -35,6 +37,30 @@ export function startingRulesets(): StartingRuleset[] {
     { id: 'standard', ruleset: standardRuleset() },
     { id: 'creation_house_rules', ruleset: houseRuleset() },
   ];
+}
+
+/** The settings a new table starts with. The caller isn't among them: a new table has none. */
+export type NewTableSettings = Omit<TableSettings, 'caller_user_id'>;
+
+/**
+ * The settings a new table starts with: the built-in values, with a settings change applied, such as the creator's
+ * default. A rule that the change lacks takes its value from the `standard` starting ruleset, and
+ * `completeRuleset` drops a rule that bxapi no longer knows.
+ *
+ * @param patch - The change, already checked, such as the `patch` that `readSettingsObject` returns. Without it,
+ *   the built-in values: the caller moves the party, rounds resolve and the game saves by itself, the `standard`
+ *   ruleset, no rerolls, and no sub-par restart.
+ */
+export function newTableSettings(patch: SettingsPatch = {}): NewTableSettings {
+  return {
+    party_control: patch.party_control ?? 'caller',
+    auto_resolve: patch.auto_resolve ?? true,
+    autosave: patch.autosave ?? true,
+    // `null` is a value here: no limit.
+    ability_score_rerolls: patch.ability_score_rerolls === undefined ? 0 : patch.ability_score_rerolls,
+    sub_par_restart: patch.sub_par_restart ?? false,
+    ruleset: completeRuleset({ ...standardRuleset(), ...patch.ruleset }),
+  };
 }
 
 /**

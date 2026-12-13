@@ -22,6 +22,7 @@ import { useCombatStage } from '../combatStage';
 import { useMapBus } from '../mapBus';
 import { DEFAULT_PREFERENCES, usePreferences, type Preferences } from '../preferences';
 import { resetCatalogCache } from '../rules';
+import { resetTableDefaults } from '../tableDefaults';
 import { resetServerVersions } from '../serverVersions';
 import { TableProvider } from '../table/context';
 import { createTableStore, dataFromSnapshot, type TableData, type TableStore } from '../table/store';
@@ -87,6 +88,7 @@ export function resetAppState(): void {
   useTableUi.getState().reset();
   useCombatStage.getState().reset();
   resetCatalogCache();
+  resetTableDefaults();
   resetServerVersions();
 }
 

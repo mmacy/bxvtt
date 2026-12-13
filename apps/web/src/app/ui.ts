@@ -28,6 +28,9 @@ export interface CompendiumEntry {
 /** A tab of the character sheet. */
 export type SheetTab = 'sheet' | 'inventory' | 'spells';
 
+/** A tab of the referee's table settings dialog: running the table, creating characters, or rules of play. */
+export type SettingsTab = 'table' | 'characters' | 'play';
+
 export interface TableUiState {
   /** The party member whose sheet is open, or `null`. */
   sheetMemberId: string | null;
@@ -56,7 +59,17 @@ export interface TableUiState {
   setSavesOpen: (open: boolean) => void;
 
   settingsOpen: boolean;
-  setSettingsOpen: (open: boolean) => void;
+  /** The tab the table settings dialog shows. */
+  settingsTab: SettingsTab;
+  /**
+   * Opens or closes the table settings dialog. Opening it without a tab shows "Running the table".
+   *
+   * @param open - Whether the dialog is open.
+   * @param tab - The tab to show when it opens.
+   */
+  setSettingsOpen: (open: boolean, tab?: SettingsTab) => void;
+  /** Shows another tab of the open table settings dialog. */
+  setSettingsTab: (tab: SettingsTab) => void;
 
   seatsOpen: boolean;
   setSeatsOpen: (open: boolean) => void;
@@ -78,6 +91,7 @@ const CLOSED = {
   compendiumEntry: null,
   savesOpen: false,
   settingsOpen: false,
+  settingsTab: 'table',
   seatsOpen: false,
   shortcutsOpen: false,
   paletteOpen: false,
@@ -102,7 +116,9 @@ export const useTableUi = create<TableUiState>()((set) => ({
   setCompendiumOpen: (open) =>
     set(open ? { compendiumOpen: true } : { compendiumOpen: false, compendiumEntry: null }),
   setSavesOpen: (open) => set({ savesOpen: open }),
-  setSettingsOpen: (open) => set({ settingsOpen: open }),
+  setSettingsOpen: (open, tab) =>
+    set(open ? { settingsOpen: true, settingsTab: tab ?? 'table' } : { settingsOpen: false }),
+  setSettingsTab: (tab) => set({ settingsTab: tab }),
   setSeatsOpen: (open) => set({ seatsOpen: open }),
   setShortcutsOpen: (open) => set({ shortcutsOpen: open }),
   setPaletteOpen: (open) => set({ paletteOpen: open }),
