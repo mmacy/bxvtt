@@ -1571,6 +1571,13 @@ export interface paths {
          *       `turn_undead`, and `wake_member`. A thief weakened by *raise dead* or a referee's `weakened` gets
          *       `session.command.member_weakened` from `pick_lock`, `inspect_treasure`, and `remove_treasure_trap`. The player
          *       view's rejection maps give the same answers.
+         *     - **Daily provisions:** Any command that passes time, such as `rest` or `advance_time`, feeds and waters the
+         *       party at the start of each new day, with a `provisions` event for each living member who isn't petrified, food
+         *       then water, in marching order. The party eats and drinks from what it carries together. A member who carries
+         *       no ration eats one from the companion who carries the most, and the food event's `from_id` is that
+         *       companion's `party[i].id`. It's `null` when the member ate their own ration, went short, or was fed in town,
+         *       and on every water event. When the rations don't cover every member, the members with the most days without
+         *       food eat first. One waterskin that any member carries waters every member.
          *     - **Referee dice (`grant_coins`, `damage_member`, `heal_member`):** Send a fixed `coins` or `amount`, or a dice
          *       expression in `coins_dice` (with a `denomination`) or `amount_dice`, and exactly one of the two. A command
          *       with both or neither gets 422 `validation_error`. The dice form's outcome starts with a `dice_rolled` event
@@ -2111,9 +2118,12 @@ export interface paths {
          *       quest has a `speaker`, the attribution the author wrote, or `null`.
          *     - `supplies`: how long the party's light and food last, in rounds and days, so a client can show "light left"
          *       and "food left" without counting items. `light_reserve_usable` says whether the party has what a
-         *       `light_source` for a carried torch or lantern needs, and `food_days` is the fewest rations any living member
-         *       carries, with `food_short_first_ids` naming those members. `waterskins` counts the living members'
-         *       waterskins, and `water_short_ids` names the living members who carry none.
+         *       `light_source` for a carried torch or lantern needs. The party eats and drinks from what it carries together,
+         *       so `food_days` is the party's rations divided by the number of living members who aren't petrified, rounded
+         *       down, and `food_days_shared` is the same number. `food_short_first_ids` names the members who go short at the
+         *       first feeding the rations don't cover. `waterskins` counts the living members' waterskins. `water_short_ids`
+         *       names every living member who isn't petrified when none of them carries a waterskin, and it's empty when any
+         *       of them carries one.
          *     - `town_healing_prices`: gold-piece prices for temple services accepted by `purchase_healing`.
          *       `town_healing_funds_gp` is the whole gold pieces the party can pay toward a fee, so a service is affordable
          *       when its price is at most that number.
@@ -27708,18 +27718,20 @@ export interface components {
          * ProvisionsEvent
          * @description A day passed, and a character either ate and drank or went without.
          *
-         *     Emitted once per living member per kind whenever a day boundary passes, which can
-         *     happen inside any command that passes time, and most often inside a
+         *     Emitted once per living member who isn't petrified, per kind, whenever a day boundary
+         *     passes, which can happen inside any command that passes time, and most often inside a
          *     `Rest`.
          *
-         *     Going short adds a day to a count the session keeps for that member (see
-         *     `consume_provisions`). Whether the
-         *     count brings a penalty depends on
+         *     The party eats and drinks from what it carries together, so a member with no ration of
+         *     their own can eat a companion's, and one waterskin waters every member (see
+         *     `consume_provisions`). Going short adds a
+         *     day to a count the session keeps for that member. Whether the count brings a penalty
+         *     depends on
          *     `Ruleset.deprivation_penalties`,
          *     which is off by default. [The adaptations
          *     register](https://mmacy.github.io/osrlib-python/adaptations/), the page that lists
          *     where osrlib settles an ambiguous rule or supplies a default, describes the
-         *     penalties. In town nobody runs short.
+         *     penalties and the order in which the party shares its rations. In town nobody runs short.
          */
         ProvisionsEvent: {
             /**
@@ -27752,6 +27764,14 @@ export interface components {
              *     day.
              */
             kind: string;
+            /**
+             * From Id
+             * @description The companion whose pack the member's ration came from, on an `exploration.provisions.consumed` food event
+             *     when the member carried no ration of their own and ate one of theirs. It's `null` when the member ate from their
+             *     own pack, was fed in town, or went short, on every water event, and on an event that osrlib 2.29.0 or earlier
+             *     wrote.
+             */
+            from_id?: string | null;
         };
         /**
          * Purchase
@@ -33746,7 +33766,8 @@ export interface components {
          *     living member takes it with `TakeItems`, which
          *     `PlayerView.take_items_rejections` says the session would
          *     accept. Items in a dropped pile don't count either. The food and water fields also leave out a petrified member,
-         *     whose rations and waterskin are stone, because the session neither feeds nor waters a statue. In town the summary
+         *     whose rations and waterskin are stone, because the session neither feeds nor waters a statue nor shares out its
+         *     pack. The living members who aren't petrified eat and drink from what they carry together. In town the summary
          *     reports the same numbers as in a dungeon, and you decide from
          *     `PlayerView.location` whether to show them. When every member is dead,
          *     every count is 0, every flag is false, and `food_short_first_ids` and `water_short_ids` are empty.
@@ -33843,27 +33864,34 @@ export interface components {
             rations_iron: number;
             /**
              * Food Days
-             * @description How many days the party eats before the first living member goes short, as the packs are now.
+             * @description How many feedings the party's rations cover for every member, as the packs are now.
              *
-             *     Each member eats from their own pack, one ration a day, so it's the fewest rations any living member carries.
-             *     The session feeds every living member at the start of each new day. The party eats for `food_days` days, and
-             *     at the feeding after those, the members in `food_short_first_ids` go short. In town nobody goes short,
-             *     because a member with no rations is fed anyway, but this is still the number of days a member's own pack
-             *     lasts. It's 0 when every member is dead.
+             *     The party eats from its rations together, one ration per member a day, so this is the living members' rations
+             *     divided by the number of living members, rounded down. Only members who aren't petrified count, as everywhere in
+             *     the food fields. The session feeds the party at the start of each new day. The party eats for `food_days` days,
+             *     and at the feeding after those, the members in `food_short_first_ids` go short. In town nobody goes short,
+             *     because a member with no rations is fed anyway, but this is still the number of days the party's rations last.
+             *     It's 0 when every member is dead.
              */
             food_days: number;
             /**
              * Food Days Shared
-             * @description How many days the party could eat if its rations were shared out evenly: the living members' rations
-             *     divided by the number of living members, rounded down. When it's larger than `food_days`, passing rations
-             *     between members with `GiveItems` feeds the party longer. It's 0 when every
-             *     member is dead.
+             * @description The same number as `food_days`, because the party eats from its rations together. It's 0 when every member is
+             *     dead.
              */
             food_days_shared: number;
             /**
              * Food Short First Ids
-             * @description The ids of the living members who carry the fewest rations, the count that sets `food_days`, in marching
-             *     order. They go short first. It's empty when every member is dead.
+             * @description The ids of the living members who go short at the first feeding the rations don't cover, in marching order.
+             *
+             *     At that feeding every ration left is eaten, one to a member, and the rest go short. The rations go to the members
+             *     with the most days in a row without food, then to the first in marching order. When `food_days` is 0 the next
+             *     feeding is that one, so the choice reads each member's current days without food in
+             *     `PlayerView.deprivation`. When `food_days` is 1 or more, every member
+             *     will have eaten the day before, so the first members in marching order eat and the members after them are named.
+             *     When the rations divide evenly among the members, no ration is left for that feeding, and the list names every
+             *     member. So it names someone whenever a living member isn't petrified, and it's empty when every member is
+             *     dead.
              */
             food_short_first_ids: string[];
             /**
@@ -33875,18 +33903,18 @@ export interface components {
             waterskins: number;
             /**
              * Water Short Ids
-             * @description The ids of the living members who carry no waterskin and aren't petrified, in marching order. They go short of
-             *     water at the next daily check, and at every one after it until they carry a waterskin.
+             * @description The ids of the living members who aren't petrified, in marching order, when none of them carries a waterskin,
+             *     and empty when any of them does. These members go short of water at the next daily check, and at every one after
+             *     it until one of them carries a waterskin.
              *
-             *     The session waters every living member at the start of each new day, as it feeds them, and a member who carries a
-             *     waterskin is watered every day. The waterskin is never used up, because osrlib doesn't track water by the pint,
-             *     so water has no quantity and no time left. That's why the water fields stop at this list and the count of
-             *     waterskins: there's no water counterpart of `food_days` or `food_days_shared`, and this list isn't a countdown.
-             *     It's empty when every living member carries a waterskin, where `food_short_first_ids` always names someone, and
-             *     it's empty when every member is dead.
+             *     The session waters every living member at the start of each new day, as it feeds them, and one waterskin that any
+             *     of them carries waters the whole party. The waterskin is never used up, because osrlib doesn't track water by the
+             *     pint, so water has no quantity and no time left. That's why the water fields stop at this list and the count of
+             *     waterskins: there's no water counterpart of `food_days`, and this list isn't a countdown. It's empty when every
+             *     member is dead.
              *
-             *     In town nobody goes short, because a member with no waterskin is watered anyway, but the list still names the
-             *     members without one, as `food_days` still counts a member's own rations in town. The daily check counts
+             *     In town nobody goes short, because the party is watered anyway, but the list still names the members when the
+             *     party carries no waterskin, as `food_days` still counts the party's rations in town. The daily check counts
              *     each member's days without water in
              *     `PlayerView.deprivation` under `water_days`, which shows a member
              *     only after they have gone short. A `SuppliesView` that osrlib 2.16.0 or earlier built validates with this

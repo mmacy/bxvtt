@@ -97,32 +97,33 @@ describe('food left', () => {
     });
   });
 
-  it('is Short in amber when the rations are too few for everyone to eat, and says when', () => {
-    const none = supplies({
+  it('is Short in amber when the rations are too few for everyone to eat, and says who goes hungry when', () => {
+    const two = supplies({
       rations: 2,
       food_days: 0,
       food_days_shared: 0,
       food_short_first_ids: ['character-0001', 'character-0003'],
     });
-    expect(foodBadge(none, party)).toEqual({
+    expect(foodBadge(two, party)).toEqual({
       text: 'Short',
       tone: 'warning',
-      tooltip:
-        'The party carries too few rations for everyone to eat tomorrow. Flarg and Clarence carry none.',
+      tooltip: 'Flarg and Clarence go hungry tomorrow.',
     });
-    expect(foodBadge(none, party, true).tooltip).toContain('eat on the first day out of town.');
-    const one = supplies({ rations: 2, food_days_shared: 0, food_short_first_ids: ['character-0002'] });
-    expect(foodBadge(one, party).tooltip).toMatch(/Tinks carries none\.$/);
+    expect(foodBadge(two, party, true).tooltip).toBe(
+      'Flarg and Clarence go hungry on the first day out of town.',
+    );
+    const one = supplies({ rations: 2, food_short_first_ids: ['character-0002'] });
+    expect(foodBadge(one, party).tooltip).toBe('Tinks goes hungry tomorrow.');
   });
 
-  it('is neutral when every pack lasts as long as the shared days, and amber at one day', () => {
-    const even = supplies({
+  it("counts the party's rations shared out, in amber at one day and neutral from two", () => {
+    const three = supplies({
       rations: 9,
       food_days: 3,
       food_days_shared: 3,
       food_short_first_ids: ['character-0001', 'character-0002', 'character-0003'],
     });
-    expect(foodBadge(even, party)).toEqual({
+    expect(foodBadge(three, party)).toEqual({
       text: '3 days',
       tone: 'neutral',
       tooltip: "The party's rations last 3 days.",
@@ -134,63 +135,16 @@ describe('food left', () => {
       tooltip: "The party's rations last 1 day.",
     });
   });
-
-  it('is amber when a pack is empty, and says who goes hungry and when', () => {
-    const empty = supplies({
-      rations: 7,
-      food_days: 0,
-      food_days_shared: 2,
-      food_short_first_ids: ['character-0001', 'character-0003'],
-    });
-    expect(foodBadge(empty, party)).toEqual({
-      text: '2 days',
-      tone: 'warning',
-      tooltip:
-        "Shared out, the party's rations last 2 days. Flarg and Clarence carry none and go hungry tomorrow unless someone shares.",
-    });
-    expect(foodBadge(empty, party, true).tooltip).toContain('go hungry on the first day out of town unless');
-    const one = supplies({ rations: 7, food_days_shared: 2, food_short_first_ids: ['character-0003'] });
-    expect(foodBadge(one, party).tooltip).toContain('Clarence carries none and goes hungry tomorrow');
-  });
-
-  it('is amber when a pack runs out before the shared days, and says after how many', () => {
-    const uneven = supplies({
-      rations: 7,
-      food_days: 1,
-      food_days_shared: 2,
-      food_short_first_ids: ['character-0002'],
-    });
-    expect(foodBadge(uneven, party)).toEqual({
-      text: '2 days',
-      tone: 'warning',
-      tooltip:
-        "Shared out, the party's rations last 2 days. Tinks carries enough for 1 day and goes hungry after that unless someone shares.",
-    });
-    const two = supplies({
-      rations: 9,
-      food_days: 2,
-      food_days_shared: 3,
-      food_short_first_ids: ['character-0001', 'character-0002'],
-    });
-    expect(foodBadge(two, party).tooltip).toContain('Flarg and Tinks carry enough for 2 days and go hungry');
-  });
 });
 
 describe('food left with the hunger rule off', () => {
-  it('counts the shared days in the neutral tone, and names no one', () => {
-    const empty = supplies({
-      rations: 7,
-      food_days: 0,
-      food_days_shared: 2,
-      food_short_first_ids: ['character-0001', 'character-0003'],
-    });
-    expect(foodBadge(empty, party, false, false)).toEqual({
-      text: '2 days',
-      tone: 'neutral',
-      tooltip: "The party's rations last 2 days.",
-    });
+  it('counts the days in the neutral tone', () => {
     const day = supplies({ rations: 3, food_days: 1, food_days_shared: 1 });
-    expect(foodBadge(day, party, false, false)).toMatchObject({ text: '1 day', tone: 'neutral' });
+    expect(foodBadge(day, party, false, false)).toEqual({
+      text: '1 day',
+      tone: 'neutral',
+      tooltip: "The party's rations last 1 day.",
+    });
   });
 
   it('says the rations are too few for everyone to eat, in the neutral tone, when they last less than a day', () => {
@@ -198,7 +152,7 @@ describe('food left with the hunger rule off', () => {
       rations: 1,
       food_days: 0,
       food_days_shared: 0,
-      food_short_first_ids: ['character-0003'],
+      food_short_first_ids: ['character-0002', 'character-0003'],
     });
     expect(foodBadge(few, party, false, false)).toEqual({
       text: '0 days',
@@ -222,12 +176,11 @@ describe('food left with the hunger rule off', () => {
 describe('water', () => {
   it('shows no badge while the hunger rule is off', () => {
     const none = supplies({ waterskins: 0, water_short_ids: party.map((member) => member.id) });
-    expect(waterBadge(none, party, false, false)).toBeNull();
-    expect(waterBadge(none, party, true, false)).toBeNull();
+    expect(waterBadge(none, false)).toBeNull();
   });
 
-  it('shows no badge when every living member carries a waterskin, or a stored view lists no one', () => {
-    expect(waterBadge(supplies({ waterskins: 3 }), party)).toBeNull();
+  it('shows no badge when anyone carries a waterskin', () => {
+    expect(waterBadge(supplies({ waterskins: 1 }))).toBeNull();
   });
 
   it('shows no badge when a stored view lacks both water fields', () => {
@@ -235,29 +188,16 @@ describe('water', () => {
     delete stored.waterskins;
     delete stored.water_short_ids;
     expect('waterskins' in stored || 'water_short_ids' in stored).toBe(false);
-    expect(waterBadge(stored as SuppliesView, party)).toBeNull();
+    expect(waterBadge(stored as SuppliesView)).toBeNull();
   });
 
-  it('is red only when no one carries a waterskin', () => {
+  it('is red when no one carries a waterskin', () => {
     const none = supplies({ waterskins: 0, water_short_ids: party.map((member) => member.id) });
-    expect(waterBadge(none, party)).toEqual({
+    expect(waterBadge(none)).toEqual({
       text: 'No water',
       tone: 'danger',
       tooltip: 'No one in the party carries a waterskin.',
     });
-  });
-
-  it('is amber when some members carry one, and names who goes thirsty and when', () => {
-    const one = supplies({ waterskins: 1, water_short_ids: ['character-0003'] });
-    expect(waterBadge(one, party)).toEqual({
-      text: 'Short',
-      tone: 'warning',
-      tooltip: 'Clarence carries no waterskin and goes thirsty tomorrow.',
-    });
-    const two = supplies({ waterskins: 1, water_short_ids: ['character-0001', 'character-0003'] });
-    expect(waterBadge(two, party, true)?.tooltip).toBe(
-      'Flarg and Clarence carry no waterskin and go thirsty on the first day out of town.',
-    );
   });
 });
 
@@ -282,19 +222,19 @@ describe('the supply badges', () => {
     expect(screen.getAllByText('Food left:')[0]?.parentElement).toHaveTextContent('Food left: No food');
   });
 
-  it('adds a water badge after the food badge only while someone carries no waterskin', () => {
-    render(supplies({ waterskins: 1, water_short_ids: ['character-0002'] }));
-    expect(screen.getAllByText('Water:')[0]?.parentElement).toHaveTextContent('Water: Short');
+  it('adds a water badge after the food badge only while no one carries a waterskin', () => {
+    render(supplies({ waterskins: 0, water_short_ids: ['character-0001', 'character-0002'] }));
+    expect(screen.getAllByText('Water:')[0]?.parentElement).toHaveTextContent('Water: No water');
   });
 
   it('words the day as the first day out of town while the party is in town', async () => {
     const { user } = render(
-      supplies({ waterskins: 1, water_short_ids: ['character-0002'], rations: 3, food_days_shared: 1 }),
+      supplies({ rations: 1, food_days: 0, food_short_first_ids: ['character-0002'] }),
       'town',
     );
     await user.hover(screen.getAllByText('Short')[0] as HTMLElement);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'Wren carries no waterskin and goes thirsty on the first day out of town.',
+      'Wren goes hungry on the first day out of town.',
     );
   });
 
@@ -320,16 +260,18 @@ describe('the supply badges', () => {
   });
 
   it('opens the sentence in a popover from the party panel, where a tap opens no tooltip', async () => {
-    const { user } = render(supplies({ waterskins: 1, water_short_ids: ['character-0002'] }));
-    const badge = screen.getByRole('button', { name: 'Water: Short' });
+    const { user } = render(
+      supplies({ waterskins: 0, water_short_ids: ['character-0001', 'character-0002'] }),
+    );
+    const badge = screen.getByRole('button', { name: 'Water: No water' });
     await user.click(badge);
     expect(await screen.findByRole('dialog', { name: 'Water' })).toHaveTextContent(
-      'Wren carries no waterskin and goes thirsty tomorrow.',
+      'No one in the party carries a waterskin.',
     );
   });
 
-  it('leaves the water badge out when every member carries a waterskin', () => {
-    render(supplies({ waterskins: 3 }));
+  it('leaves the water badge out when anyone carries a waterskin', () => {
+    render(supplies({ waterskins: 1 }));
     expect(screen.queryByText('Water:')).toBeNull();
   });
 

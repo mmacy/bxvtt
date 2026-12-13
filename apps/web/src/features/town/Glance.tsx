@@ -125,7 +125,7 @@ export function ChecklistPanel({
                   {line.status ? `: ${line.status}` : line.covered ? ': carried' : ': missing'}
                 </span>
               </span>
-              {!(spellBanner && line.key === 'spells') && (
+              {!(spellBanner && line.key === 'spells') && line.detail !== '' && (
                 <span className={styles.checkDetail}>{line.detail}</span>
               )}
             </div>

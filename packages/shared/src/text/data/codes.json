@@ -1,5 +1,5 @@
 {
-  "osrlib_version": "2.29.0",
+  "osrlib_version": "2.30.0",
   "rejections": {
     "battle.declaration.ammunition_not_attack": {
       "params": ["character"],
@@ -2692,7 +2692,8 @@
       "codes": ["exploration.provisions.consumed", "exploration.provisions.short"],
       "fields": {
         "character_id": "<class 'str'>",
-        "kind": "<class 'str'>"
+        "kind": "<class 'str'>",
+        "from_id": "str | None"
       }
     },
     "pursuit": {

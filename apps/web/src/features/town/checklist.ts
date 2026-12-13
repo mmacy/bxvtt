@@ -3,20 +3,18 @@
  * wants before it leaves. Nothing here is a rule: every line is advice, and the party can go without any of it.
  */
 import type { MemberView, SuppliesView } from '@bxvtt/shared/bxapi';
-import { joinList } from '@bxvtt/shared/text';
+import { count, joinList } from '@bxvtt/shared/text';
 import { countCarried, readInventory } from './inventory';
 
 /** One line of advice. */
 export interface Suggestion {
   /** A stable key for the line. */
   key: 'spells' | 'light' | 'tinder' | 'rations' | 'water' | 'rope';
-  /** What to carry, such as "A light source". */
+  /** What to carry, such as "Light source". The leave dialog lists it when the line is not covered. */
   title: string;
-  /** The line in the leave dialog's list when it isn't the title, such as "Rations for Clarence". */
-  gap?: string;
   /** Whether someone in the party carries it. */
   covered: boolean;
-  /** Who carries it, or why it matters when nobody does. */
+  /** Who carries it, or why it matters when nobody does. Empty when there is nothing to add. */
   detail: string;
   /** What a screen reader hears after the title, when "nobody has it yet" doesn't fit. */
   status?: string;
@@ -46,10 +44,10 @@ function carry(list: readonly string[]): string {
   return `${joinList([...list])} ${list.length === 1 ? 'carries' : 'carry'}`;
 }
 
-/** The names of the members with these ids, with the verb: "Clarence carries", "Flarg and Clarence carry". */
-function named(party: readonly MemberView[], ids: readonly string[]): { names: string; carries: string } {
+/** The names of the members with these ids, with the verb: "Clarence goes", "Flarg and Clarence go". */
+function goHungry(party: readonly MemberView[], ids: readonly string[]): string {
   const list = ids.map((id) => party.find((member) => member.id === id)?.name ?? 'A party member');
-  return { names: joinList(list), carries: list.length === 1 ? 'carries' : 'carry' };
+  return `${joinList(list)} ${list.length === 1 ? 'goes' : 'go'} hungry`;
 }
 
 /** What the food and water lines read from the player view, as the supply badges do. */
@@ -61,8 +59,8 @@ export interface ChecklistSupplies {
 }
 
 /**
- * Builds the checklist from the party's packs. With the hunger rule on, the rations line also needs every member to
- * carry rations, and a waterskins line follows it, both read from the player view's `supplies`.
+ * Builds the checklist from the party's packs. With the hunger rule on, the rations line also needs the party's
+ * rations to last a day, and a waterskin line follows it, both read from the player view's `supplies`.
  *
  * @param party - The party in marching order.
  * @param spellsAdvice - What to say about casters with spells to prepare, or nothing when there are none.
@@ -125,8 +123,8 @@ export function readinessChecklist(
 }
 
 /**
- * The rations line. Someone carrying rations covers it, and with the hunger rule on, only when every member's own
- * pack lasts a day (`food_days`). Otherwise it names the members in `food_short_first_ids`.
+ * The rations line. Someone carrying rations covers it, and with the hunger rule on, only when the party's rations
+ * last a day (`food_days`). Otherwise it names the members in `food_short_first_ids`, who go hungry first.
  */
 function rationsLine(
   party: readonly MemberView[],
@@ -137,38 +135,44 @@ function rationsLine(
   if (rations.length === 0)
     return { ...line, covered: false, detail: 'Pack food for multi-day expeditions.' };
   const supplies = food.supplies;
-  if (
-    food.hunger &&
-    supplies !== null &&
-    supplies.food_days === 0 &&
-    supplies.food_short_first_ids.length > 0
-  ) {
-    const { names, carries } = named(party, supplies.food_short_first_ids);
-    return {
-      ...line,
-      covered: false,
-      detail: `${names} ${carries} no rations.`,
-      gap: `Rations for ${names}`,
-    };
+  if (food.hunger && supplies !== null) {
+    if (supplies.food_days === 0 && supplies.food_short_first_ids.length > 0) {
+      return {
+        ...line,
+        covered: false,
+        detail: `${goHungry(party, supplies.food_short_first_ids)} on the first day out of town.`,
+        status: 'too few',
+      };
+    }
+    if (supplies.food_days > 0)
+      return {
+        ...line,
+        covered: true,
+        detail: `The party's rations last ${count(supplies.food_days, 'day')}.`,
+      };
   }
   return { ...line, covered: true, detail: `${carry(rations)} rations.` };
 }
 
 /**
- * The waterskins line, with the hunger rule on and a view that states who carries no waterskin
- * (`water_short_ids`). Nothing otherwise.
+ * The waterskin line, with the hunger rule on and a view that states who goes thirsty (`water_short_ids`). One
+ * waterskin waters the whole party, so the list names every member or nobody. Nothing otherwise.
  */
 function waterLine(party: readonly MemberView[], food: ChecklistSupplies): Suggestion[] {
   const supplies = food.supplies;
   // A view from osrlib 2.16.0 or earlier states no water fields.
   if (!food.hunger || supplies === null || !('water_short_ids' in supplies)) return [];
-  const line = { key: 'water', title: 'Waterskins', search: 'waterskin' } as const;
-  if (supplies.water_short_ids.length === 0)
-    return [{ ...line, covered: true, detail: 'Everyone carries a waterskin.' }];
-  const { names, carries } = named(party, supplies.water_short_ids);
-  return [
-    { ...line, covered: false, detail: `${names} ${carries} no waterskin.`, gap: `A waterskin for ${names}` },
-  ];
+  const line = { key: 'water', title: 'Waterskin', search: 'waterskin' } as const;
+  if (supplies.water_short_ids.length > 0)
+    return [{ ...line, covered: false, detail: 'Everyone goes thirsty on the first day out of town.' }];
+  const waterskins = carriers(party, ['waterskin']);
+  const detail =
+    waterskins.length === 0
+      ? ''
+      : waterskins.length === 1
+        ? `${carry(waterskins)} a waterskin.`
+        : `${carry(waterskins)} waterskins.`;
+  return [{ ...line, covered: true, detail }];
 }
 
 /** The suggestions nobody in the party covers. */

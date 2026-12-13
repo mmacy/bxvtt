@@ -604,9 +604,7 @@ test.describe('town', () => {
     await expect(sheet).toHaveCount(0);
   });
 
-  test('the top bar shows who carries no waterskin, in town too, and the badge goes when everyone has one', async ({
-    crew,
-  }) => {
+  test('the top bar shows no water, in town too, until one member carries a waterskin', async ({ crew }) => {
     // Water matters only while the hunger rule is on.
     const staged = await stagedTable(crew, 'town', {}, HUNGER_ON);
     const { ruth, sam, tableId } = staged;
@@ -615,29 +613,19 @@ test.describe('town', () => {
     const noWater = bar.getByText('Water: No water');
     await expect(noWater).toBeVisible();
     await noWater.hover();
-    await expect(sam.page.getByRole('tooltip')).toContainText('No one in the party carries a waterskin');
+    await expect(sam.page.getByRole('tooltip')).toHaveText('No one in the party carries a waterskin.');
     await sam.page.keyboard.press('Escape');
     await screenshot(sam.page, 'no-water-badge');
 
-    // A waterskin for Flarg leaves the others named.
+    // One waterskin waters the whole party.
     await send(ruth.client, tableId, {
       command_type: 'grant_item',
       character_id: 'character-0001',
       item_id: 'waterskin',
     });
-    await sam.page.mouse.move(0, 0);
-    const short = bar.getByText('Water: Short');
-    await expect(short).toBeVisible();
-    await short.hover();
-    await expect(sam.page.getByRole('tooltip')).toContainText(
-      'Tinks, Clarence, and Mazpar carry no waterskin and go thirsty on the first day out of town.',
-    );
-    await sam.page.keyboard.press('Escape');
-
-    for (const character_id of ['character-0002', 'character-0003', 'character-0004'])
-      await send(ruth.client, tableId, { command_type: 'grant_item', character_id, item_id: 'waterskin' });
     await expect(bar.getByText(/^Water: /)).toHaveCount(0);
   });
+
   test('with the hunger rule off, food shows the days in the neutral tone and water shows nothing', async ({
     crew,
   }) => {
@@ -651,7 +639,7 @@ test.describe('town', () => {
     const supplies = (await sam.client.getGame(tableId)).view.supplies;
     await openTable(sam.page, staged.path);
     const bar = sam.page.getByRole('banner');
-    const days = supplies?.food_days_shared ?? -1;
+    const days = supplies?.food_days ?? -1;
     const food = bar.getByText(`Food left: ${days} ${days === 1 ? 'day' : 'days'}`);
     await expect(food).toBeVisible();
     await food.hover();
@@ -662,39 +650,46 @@ test.describe('town', () => {
         : `The party's rations last ${days} ${days === 1 ? 'day' : 'days'}.`,
     );
     await expect(bar.getByText(/^Water: /)).toHaveCount(0);
-    // The checklist keeps its rations row and has no waterskins row.
+    // The checklist keeps its rations row and has no waterskin row.
     await expect(stage(sam.page).getByText('Flarg carries rations.')).toBeVisible();
-    await expect(stage(sam.page).getByText('Waterskins')).toHaveCount(0);
+    await expect(stage(sam.page).getByText('Waterskin')).toHaveCount(0);
   });
 
-  test('with the hunger rule on, the checklist and the leave dialog name who carries no rations or waterskin', async ({
+  test('with the hunger rule on, the checklist and the leave dialog follow what the party carries together', async ({
     crew,
   }) => {
     const staged = await stagedTable(crew, 'town', {}, HUNGER_ON);
     const { ruth, sam, tableId } = staged;
-    await send(ruth.client, tableId, {
-      command_type: 'grant_item',
-      character_id: 'character-0001',
-      item_id: 'rations_standard',
-    });
-    await send(ruth.client, tableId, {
-      command_type: 'grant_item',
-      character_id: 'character-0001',
-      item_id: 'waterskin',
-    });
+    const grant = async (item_id: string) =>
+      send(ruth.client, tableId, { command_type: 'grant_item', character_id: 'character-0001', item_id });
+    // A grant puts one ration in Flarg's pack, too few for the four members to eat on the first day out.
+    await grant('rations_standard');
     await openTable(sam.page, staged.path);
     const checklist = stage(sam.page);
-    await expect(checklist.getByText(/Rations\s*:\s*missing/)).toBeVisible();
-    await expect(checklist.getByText('Tinks, Clarence, and Mazpar carry no rations.')).toBeVisible();
-    await expect(checklist.getByText(/Waterskins\s*:\s*missing/)).toBeVisible();
-    await expect(checklist.getByText('Tinks, Clarence, and Mazpar carry no waterskin.')).toBeVisible();
+    const hungry = 'Tinks, Clarence, and Mazpar go hungry on the first day out of town.';
+    await expect(checklist.getByText(/Rations\s*:\s*too few/)).toBeVisible();
+    await expect(checklist.getByText(hungry)).toBeVisible();
+    await expect(checklist.getByText(/Waterskin\s*:\s*missing/)).toBeVisible();
+    await expect(checklist.getByText('Everyone goes thirsty on the first day out of town.')).toBeVisible();
+    const food = sam.page.getByRole('banner').getByText('Food left: Short');
+    await food.hover();
+    await expect(sam.page.getByRole('tooltip')).toHaveText(hungry);
+    await sam.page.mouse.move(0, 0);
 
     await stage(sam.page).getByRole('button', { name: 'Set out' }).click();
     const leave = sam.page.getByRole('dialog', { name: /^Set out for/ });
-    await expect(leave.getByText('Rations for Tinks, Clarence, and Mazpar')).toBeVisible();
-    await expect(leave.getByText('A waterskin for Tinks, Clarence, and Mazpar')).toBeVisible();
+    await expect(leave.getByText('Rations', { exact: true })).toBeVisible();
+    await expect(leave.getByText('Waterskin', { exact: true })).toBeVisible();
     await leave.getByRole('button', { name: 'Go to the outfitter' }).click();
     await expect(sam.page.getByRole('heading', { name: PLACE.outfitter, level: 2 })).toBeFocused();
+
+    // Four rations feed everyone for a day, and Flarg's waterskin waters the party.
+    for (let i = 0; i < 3; i += 1) await grant('rations_standard');
+    await grant('waterskin');
+    await sam.page.getByRole('button', { name: 'Back to the town square' }).click();
+    await expect(checklist.getByText("The party's rations last 1 day.")).toBeVisible();
+    await expect(checklist.getByText(/Waterskin\s*:\s*carried/)).toBeVisible();
+    await expect(checklist.getByText('Flarg carries a waterskin.')).toBeVisible();
   });
 
   test('a party back from the dungeon lands on the square, whatever page it left from', async ({ crew }) => {
