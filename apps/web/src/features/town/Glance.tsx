@@ -1,44 +1,24 @@
 /**
- * The town square's small panels: what the town offers, the party at a glance, the ready checklist, the party's
- * business (quests and journal), and what the table just did.
+ * The town square's small panels: what the town offers, the ready checklist, the party's business (quests and
+ * journal), and what the table just did.
  */
-import { count, describeEvents, formatClockReading } from '@bxvtt/shared/text';
+import { describeEvents, formatClockReading } from '@bxvtt/shared/text';
 import type { FeedEntry } from '@bxvtt/shared/protocol';
 import { useMemo, useState } from 'react';
 import { useFeed, useGame, useMember, useParty, usePlayerView, useTextContext } from '@/app';
-import { Badge, Button, EmptyState, Icon, Panel, type IconName } from '@/ui';
+import { Button, EmptyState, Icon, Panel, type IconName } from '@/ui';
 import { gaps, readinessChecklist, type Suggestion } from './checklist';
-import { ExchangeButton } from './ExchangeDialog';
-import { MemberToken, PurseOf, SeatOwner } from './parts';
-import { memberStatus } from './members';
 import { useTownServices } from './hooks';
 import { SpellActions, spellsForChecklist, useSpellAdvice } from './SpellAdvice';
-import { parseService, sectionOf } from './services';
-import { useTownUi, type TownSection } from './townUi';
+import { townCards, type ServiceSection } from './services';
+import { useTownUi } from './townUi';
 import styles from './Glance.module.css';
 
-interface ServiceLine {
-  name: string;
-  offer: string;
-  section: TownSection | null;
-  icon: IconName;
-}
-
-const SECTION_ICON: Record<TownSection, IconName> = {
-  square: 'town',
+const SECTION_ICON: Record<ServiceSection, IconName> = {
   outfitter: 'chest',
   temple: 'heart',
   treasure: 'gem',
   rest: 'rest',
-};
-
-/** The name of the tab each section's button opens, which is also the button's label. */
-const SECTION_TAB: Record<TownSection, string> = {
-  square: 'Town square',
-  outfitter: 'Outfitter',
-  temple: 'Temple',
-  treasure: 'Treasure buyers',
-  rest: 'Rest and prepare',
 };
 
 /** What each "Shop" button on the checklist does, since the label is the same on every line. */
@@ -50,80 +30,51 @@ const SHOP_HELP: Record<Exclude<Suggestion['key'], 'spells'>, string> = {
 };
 
 /**
- * The places the adventure's text names in town, each with a button to the tab that does its job. A line whose tab
- * isn't on screen is left out, so the card never names a service the tabs say the town lacks, and a line that
- * matches no tab, such as a guild hall, stays without a button. With no line left, the card isn't shown: the tabs
- * already name every service.
+ * The places in town: each line of the adventure's text, then each service the party can use that the text
+ * doesn't name. A card's **Visit** button opens the page that does its job. A place without a page, such as a
+ * guild hall, has no button. The wrapper's `data-town-services` and each button's `data-town-card` let
+ * `TownStage` return focus here from a page.
  */
 export function ServicesPanel() {
   const view = usePlayerView();
   const services = useTownServices();
   const setSection = useTownUi((s) => s.setSection);
-  const lines: ServiceLine[] = [];
-  for (const line of view?.town_services ?? []) {
-    const section = sectionOf(line);
-    if (section !== null && !services[section]) continue;
-    lines.push({ ...parseService(line), section, icon: section ? SECTION_ICON[section] : 'town' });
-  }
-  if (lines.length === 0) return null;
+  const cards = townCards(view?.town_services ?? [], services);
+  if (cards.length === 0) return null;
   return (
-    <Panel title="Town services" meta={count(lines.length, 'place')}>
-      <ul className={styles.services}>
-        {lines.map((line) => (
-          <li key={line.name} className={styles.service}>
-            <span className={styles.serviceIcon}>
-              <Icon name={line.icon} size={20} />
-            </span>
-            <div className={styles.serviceText}>
-              <h3 className={styles.serviceName}>{line.name}</h3>
-              {line.offer !== '' && <p className={styles.serviceOffer}>{line.offer}</p>}
-            </div>
-            {line.section !== null && (
-              <Button
-                size="sm"
-                variant="secondary"
-                aria-label={`${SECTION_TAB[line.section]}: ${line.name}`}
-                onClick={() => setSection(line.section ?? 'square')}
-              >
-                {SECTION_TAB[line.section]}
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
-    </Panel>
-  );
-}
-
-/** What the dock's party list doesn't show: each member's coins, and who plays them. */
-export function PartyGlance() {
-  const party = useParty();
-  const buyerId = useTownUi((s) => s.buyerId);
-  return (
-    <Panel title="Party purses" meta={count(party.length, 'adventurer')}>
-      <ul className={styles.party}>
-        {party.map((member) => {
-          const status = memberStatus(member);
-          return (
-            <li key={member.id} className={styles.member}>
-              <MemberToken member={member} size={32} />
-              <div className={styles.memberBody}>
-                <div className={styles.memberHead}>
-                  <h3 className={styles.memberName}>{member.name}</h3>
-                  {buyerId === member.id && <Badge tone="neutral">Shopping</Badge>}
-                  {status.dead && <Badge tone="danger">Dead</Badge>}
-                  <ExchangeButton member={member} className={styles.memberAction} />
-                </div>
-                <div className={styles.memberFoot}>
-                  <PurseOf member={member} />
-                  <SeatOwner memberId={member.id} />
-                </div>
+    <div data-town-services="">
+      <Panel title="Town services">
+        <ul className={styles.services}>
+          {cards.map((card, index) => (
+            // Two lines can share a name, so the list is keyed by position.
+            <li key={index} className={styles.service}>
+              <span className={styles.serviceIcon}>
+                <Icon name={card.section ? SECTION_ICON[card.section] : 'town'} size={20} />
+              </span>
+              <div className={styles.serviceText}>
+                <h3 className={styles.serviceName}>{card.name}</h3>
+                {card.offer !== '' && <p className={styles.serviceOffer}>{card.offer}</p>}
               </div>
+              {card.section !== null && card.button && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-label={card.visit}
+                  data-town-card={index}
+                  disabled={card.reason !== null}
+                  disabledReason={card.reason}
+                  onClick={() => {
+                    if (card.section !== null) setSection(card.section, card.name, index);
+                  }}
+                >
+                  Visit
+                </Button>
+              )}
             </li>
-          );
-        })}
-      </ul>
-    </Panel>
+          ))}
+        </ul>
+      </Panel>
+    </div>
   );
 }
 
@@ -150,7 +101,7 @@ export function ChecklistPanel({
     if (onShop) onShop(search);
     else {
       setSearch(search);
-      setSection('outfitter');
+      setSection('outfitter', null, null);
     }
   };
   return (

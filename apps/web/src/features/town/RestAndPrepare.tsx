@@ -21,9 +21,8 @@ import {
 import { Accordion, Banner, Button, Icon, Panel, type IconName } from '@/ui';
 import { commandInfo, count } from '@bxvtt/shared/text';
 import { CommandForm } from './CommandForm';
-import { usePartyAccess } from './hooks';
+import { usePartyAccess, usePlaceTitle } from './hooks';
 import { MemberToken, PlaceHeader, levelClassLine } from './parts';
-import { placeName } from './services';
 import { readFields } from './schemaForm';
 import { useTownUi } from './townUi';
 import styles from './RestAndPrepare.module.css';
@@ -111,7 +110,7 @@ const HANDLED = new Set([
   'purchase_equipment',
   'sell_treasure',
   'purchase_healing',
-  // The party purses card and the sheet's Purse section have the exchange.
+  // The outfitter's cart and the character sheet's Inventory tab have the exchange.
   'exchange_coins',
   // Preparing, learning, and casting spells have proper controls on the character sheet.
   'prepare_spells',
@@ -230,14 +229,10 @@ function OtherPanel() {
 
 /** Rest, the character sheet links, and the commands that have no custom control. */
 export function RestAndPrepare() {
-  const view = usePlayerView();
+  const title = usePlaceTitle('rest');
   return (
     <div className={styles.wrap}>
-      <PlaceHeader
-        icon="rest"
-        title={placeName('rest', view?.town_services ?? []) ?? 'Rest and prepare'}
-        lead="Rest, then prepare spells from each caster's sheet."
-      />
+      <PlaceHeader icon="rest" title={title} lead="Rest, then prepare spells from each caster's sheet." />
       <div className={styles.page}>
         <div className={styles.column}>
           <RestPanel />

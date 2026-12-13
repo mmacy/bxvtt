@@ -456,7 +456,7 @@ async function playTheGame() {
     adventure_id: 'sample:the-drowned-bell',
     seed: SESSION_SEED,
   });
-  await samPage.getByRole('tab', { name: 'Outfitter' }).waitFor();
+  await samPage.getByRole('button', { name: "Visit Ostler's store" }).waitFor();
   await sleep(1500);
 
   // From here on, every game command that no screenshot shows goes through the API in a fixed order, so the
@@ -485,7 +485,7 @@ async function playTheGame() {
   });
 
   // Town: Sam shops for Tinks.
-  await samPage.getByRole('tab', { name: 'Outfitter' }).click();
+  await samPage.getByRole('button', { name: "Visit Ostler's store" }).click();
   await samPage
     .getByRole('button', { name: /^Tinks\b.*gp/ })
     .first()
