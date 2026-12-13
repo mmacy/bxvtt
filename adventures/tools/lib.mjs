@@ -134,6 +134,11 @@ export function feature(spec) {
     trap: spec.trap ?? null,
     // osrlib 2.18.0: a cache that a search has to find first.
     ...(spec.hidden === undefined ? {} : { hidden: spec.hidden }),
+    // osrlib 2.29.0: something the party can do with a custom feature, texts that replace the description while a
+    // condition holds, and the text of a cache the party has emptied.
+    ...(spec.use === undefined ? {} : { use: spec.use }),
+    ...(spec.description_when === undefined ? {} : { description_when: spec.description_when }),
+    ...(spec.description_emptied === undefined ? {} : { description_emptied: spec.description_emptied }),
   };
 }
 
@@ -275,6 +280,8 @@ export class LevelBuilder {
       features: (spec.features ?? []).map(feature),
       trap: spec.trap ?? null,
       treasure: spec.treasure ?? null,
+      // osrlib 2.29.0: texts that replace the description while a condition holds.
+      ...(spec.description_when === undefined ? {} : { description_when: spec.description_when }),
     });
     return this;
   }
