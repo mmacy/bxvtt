@@ -48,7 +48,7 @@ A referee with the referee lens on sees the same panel, but it doesn't open by i
 
 If you are the caller (or if **Anyone with a character** is enabled), move the party one 10-foot square at a time:
 
-- **Move and face:** Press an arrow key, or click an adjacent square with the **Select and move** (`V`) tool. Walls and closed doors block movement.
+- **Move and face:** Press an arrow key, or click an adjacent square with the **Select and move** (`V`) tool. Walls block movement. A step toward a closed door opens the door and steps through it. If the game refuses to open the door, such as a stuck or locked door, the reason shows beside the party, as it does for a wall, and the party stays where it is. A step doesn't open a door that is wedged shut. A step toward a door that the party knows is trapped stops before the door, and the party reads "The party stops at the trapped door to the north. To go through, choose Open door." Open a trapped door from its menu.
 - **Turn in place:** Hold `Alt` (`Option` on macOS) and press an arrow key to change the direction the party faces without stepping forward.
 - **Pan the camera:** Hold `Shift` and press an arrow key, hold `Space` and drag, middle-click and drag, or switch to **Pan the map** (`H`).
 
@@ -88,7 +88,7 @@ Right-click any square, wall, or door on the map (or press `Shift+F10` with the 
 
 ### Doors
 
-Stand next to a door and click it on the map, right-click it, or open the **Door** menu in the scene panel:
+Step toward a closed door to open it and walk through (see [Move, turn, and track time](#move-turn-and-track-time)). Stand next to a door and click it on the map, right-click it, or open the **Door** menu in the scene panel for every door action:
 
 - **Open door** or **Close door** for unlocked, unstuck doors.
 - **Force door** to have a party member shoulder a stuck door (each member's `X in 6` chance is listed).

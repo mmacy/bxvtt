@@ -88,6 +88,31 @@ export function fightEntries(
   return games.slice(start);
 }
 
+/** The events that only a battle has: its start, its rounds on the range track or the grid, and its end. */
+const BATTLE_EVENTS: ReadonlySet<string> = new Set([
+  'battle_started',
+  'battle_round',
+  'tactical_round',
+  'battle_ended',
+]);
+
+/**
+ * Whether the party fought a battle in the newest encounter in the feed, as before a retreat that led to a chase. An
+ * encounter that ends with no battle, such as after a parley, an evasion, or the monsters leaving, has no summary.
+ * When the feed doesn't reach back to the encounter's start, the answer is `false`, so an earlier fight never counts.
+ *
+ * @param feed - The feed, oldest first.
+ */
+export function encounterHadBattle(feed: readonly FeedEntry[]): boolean {
+  for (let i = feed.length - 1; i >= 0; i -= 1) {
+    const entry = feed[i];
+    if (entry?.kind !== 'game') continue;
+    if (entry.events.some((event) => BATTLE_EVENTS.has(event.event_type))) return true;
+    if (entry.events.some((event) => event.event_type === 'encounter_started')) return false;
+  }
+  return false;
+}
+
 /**
  * The events of the fight and a text context that knows every name its entries recorded, so a summary names
  * monsters by their group after the encounter has closed or the page has reloaded.

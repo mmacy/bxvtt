@@ -96,6 +96,7 @@ import { Projected } from './Projected';
 import { isStageCompact } from './sceneSize';
 import { STROKE_WIDTH, useMapAnnotations } from './useMapAnnotations';
 import { useExploreSend } from './useExploreSend';
+import { useMoveParty } from './useMoveParty';
 import { useMapAnnouncements } from './useMapAnnouncements';
 import styles from './explore.module.css';
 
@@ -277,12 +278,13 @@ export function MapStage() {
   useOverlayCamera(mapRef, rootRef, !bottomFree, map?.party ?? null, setFollow);
 
   // Movement.
+  const moveParty = useMoveParty();
   const move = useCallback(
     (direction: Direction) => {
       if (offLevel) setViewedLevel(null);
-      void send({ command_type: 'move_party', direction }, { feedback: 'map', repeatable: true });
+      void moveParty(direction, { repeatable: true });
     },
-    [send, offLevel, setViewedLevel],
+    [moveParty, offLevel, setViewedLevel],
   );
   const turn = useCallback(
     (facing: Direction) => {

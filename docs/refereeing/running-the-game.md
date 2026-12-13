@@ -301,6 +301,8 @@ When players talk their way past monsters or an encounter ends without a fight t
    - **Broke off:** Ends a standoff or calls off pursuit without marking the room cleared.
 3. Select **End encounter**.
 
+The encounter panel closes for everyone, and the map and the scene card return. Unless the party fought a battle in the encounter, no summary appears.
+
 ### Award quest rewards, treasure, or experience
 
 Completing a quest in `bxapi` never transfers items, coins, or XP automatically. When the party fulfills a quest:

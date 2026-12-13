@@ -2,8 +2,8 @@
  * Sends exploration commands through `useSendCommand`, and adds what exploration needs on top:
  *
  * - The session lore learns from each refusal and from each accepted command's events.
- * - A refused move shows as a bump and a short line on the map instead of a toast, so holding an arrow key
- *   against a wall stays calm.
+ * - A refused move, or a refused door that a move tried to open, shows as a bump and a short line on the map
+ *   instead of a toast, so holding an arrow key against a wall stays calm.
  * - An accepted command that produced nothing the players can see, such as a failed lock pick, says so.
  */
 import { describeEvents, isPlayerVisible, type TextContext } from '@bxvtt/shared/text';
@@ -99,8 +99,9 @@ export function useExploreSend(): {
         if (onMap) {
           say(firstSentence(result.sentences[0] ?? result.message));
           const direction = command['direction'] ?? command['facing'];
+          // A step that opens a door first bumps into the door that refused it.
           if (
-            command.command_type === 'move_party' &&
+            (command.command_type === 'move_party' || command.command_type === 'open_door') &&
             (direction === 'north' || direction === 'east' || direction === 'south' || direction === 'west')
           ) {
             bumpInto(direction);

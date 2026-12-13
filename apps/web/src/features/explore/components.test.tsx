@@ -109,6 +109,133 @@ describe('MapStage', () => {
     );
   });
 
+  describe('walking into a closed door', () => {
+    /** The game after the door to the north opened, with `change` on top. */
+    function opened(game: GameState, change: (next: GameState) => void = () => {}): GameState {
+      const next = structuredClone(game);
+      next.revision += 1;
+      const location = next.view.location;
+      const level = next.view.explored.find(
+        (entry) => entry.dungeon_id === location.dungeon_id && entry.level_number === location.level_number,
+      );
+      const position = location.position;
+      const edge = position ? level?.edges[`${position[0]},${position[1]}:north`] : undefined;
+      if (edge) edge.door_open = true;
+      change(next);
+      return next;
+    }
+
+    /** The commands the map sent, by type. */
+    function sent(api: ReturnType<typeof createFakeApi>): string[] {
+      return api.sendCommand.mock.calls.map(([, command]) => String(command.command_type));
+    }
+
+    function press(key = 'ArrowUp') {
+      fireEvent.keyDown(screen.getByRole('application', { name: /Dungeon map/ }), { key, code: key });
+    }
+
+    it('opens the door, then steps through it', async () => {
+      const { snapshot, game } = exploring();
+      addNorthDoor(snapshot);
+      const api = createFakeApi();
+      const open = opened(game);
+      api.sendCommand.mockResolvedValue(result(open));
+      renderWithTable(<MapStage />, { snapshot, api });
+      press();
+      await waitFor(() => expect(sent(api)).toEqual(['open_door', 'move_party']));
+      expect(api.sendCommand).toHaveBeenNthCalledWith(
+        2,
+        expect.any(String),
+        { command_type: 'move_party', direction: 'north' },
+        open.revision,
+      );
+    });
+
+    it('stays put and says why when bxapi refuses to open the door', async () => {
+      const { snapshot, game } = exploring();
+      addNorthDoor(snapshot);
+      const api = createFakeApi();
+      api.sendCommand.mockResolvedValue(
+        result(game, { accepted: false, rejections: [{ code: 'exploration.door.stuck', params: {} }] }),
+      );
+      renderWithTable(<MapStage />, { snapshot, api });
+      press();
+      await waitFor(() => expect(useMapFeedback.getState().message?.text).toBe('The door is stuck.'));
+      expect(sent(api)).toEqual(['open_door']);
+    });
+
+    it('stays put when opening the door starts an encounter', async () => {
+      const { snapshot, game } = exploring();
+      addNorthDoor(snapshot);
+      const api = createFakeApi();
+      api.sendCommand.mockResolvedValue(
+        result(
+          opened(game, (next) => {
+            next.mode = 'encounter';
+          }),
+        ),
+      );
+      renderWithTable(<MapStage />, { snapshot, api });
+      press();
+      await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+      await act(async () => {});
+      expect(sent(api)).toEqual(['open_door']);
+    });
+
+    it('sends one open while the first is on its way, however often the key repeats', async () => {
+      const { snapshot, game } = exploring();
+      addNorthDoor(snapshot);
+      const api = createFakeApi();
+      let answer: (value: CommandResult) => void = () => {};
+      api.sendCommand.mockImplementationOnce(
+        () =>
+          new Promise<CommandResult>((resolve) => {
+            answer = resolve;
+          }),
+      );
+      api.sendCommand.mockResolvedValue(result(opened(game)));
+      renderWithTable(<MapStage />, { snapshot, api });
+      press();
+      press();
+      press();
+      expect(sent(api)).toEqual(['open_door']);
+      await act(async () => answer(result(opened(game))));
+      await waitFor(() => expect(sent(api)).toEqual(['open_door', 'move_party']));
+    });
+
+    it.each([['found' as const], ['sprung' as const]])(
+      'sends nothing and says how to go through when the party knows of a trap on the door (%s)',
+      async (trap) => {
+        const { snapshot } = exploring();
+        addNorthDoor(snapshot, { trap_state: trap });
+        const api = createFakeApi();
+        renderWithTable(<MapStage />, { snapshot, api });
+        press();
+        await waitFor(() =>
+          expect(useMapFeedback.getState().message?.text).toBe(
+            'The party stops at the trapped door to the north. To go through, choose Open door.',
+          ),
+        );
+        expect(api.sendCommand).not.toHaveBeenCalled();
+      },
+    );
+
+    it('only steps, and lets bxapi refuse, when a spike wedges the door shut', async () => {
+      const { snapshot, game } = exploring();
+      addNorthDoor(snapshot, { door_wedged: true, trap_state: 'found' });
+      const api = createFakeApi();
+      api.sendCommand.mockResolvedValue(
+        result(game, {
+          accepted: false,
+          rejections: [{ code: 'exploration.move.blocked', params: { direction: 'north' } }],
+        }),
+      );
+      renderWithTable(<MapStage />, { snapshot, api });
+      press();
+      await waitFor(() => expect(sent(api)).toEqual(['move_party']));
+    });
+  });
+
   it('turns the party with Alt and an arrow key', async () => {
     const { snapshot, game } = exploring();
     const api = createFakeApi();
