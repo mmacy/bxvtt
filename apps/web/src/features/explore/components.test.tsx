@@ -203,36 +203,91 @@ describe('MapStage', () => {
       await waitFor(() => expect(sent(api)).toEqual(['open_door', 'move_party']));
     });
 
-    it.each([['found' as const], ['sprung' as const]])(
-      'sends nothing and says how to go through when the party knows of a trap on the door (%s)',
+    it("sends nothing and says how to go through when the party has seen the door's trap spring", async () => {
+      const { snapshot } = exploring();
+      addNorthDoor(snapshot, { trap_state: 'sprung' });
+      const api = createFakeApi();
+      renderWithTable(<MapStage />, { snapshot, api });
+      press();
+      await waitFor(() =>
+        expect(useMapFeedback.getState().message?.text).toBe(
+          'The party stops at the trapped door to the north. To go through, choose Open door.',
+        ),
+      );
+      expect(api.sendCommand).not.toHaveBeenCalled();
+    });
+
+    it.each([['found' as const], ['removed' as const]])(
+      'opens a door whose trap can no longer go off, and steps through (%s)',
       async (trap) => {
-        const { snapshot } = exploring();
+        const { snapshot, game } = exploring();
         addNorthDoor(snapshot, { trap_state: trap });
         const api = createFakeApi();
+        api.sendCommand.mockResolvedValue(result(opened(game)));
         renderWithTable(<MapStage />, { snapshot, api });
         press();
-        await waitFor(() =>
-          expect(useMapFeedback.getState().message?.text).toBe(
-            'The party stops at the trapped door to the north. To go through, choose Open door.',
-          ),
-        );
-        expect(api.sendCommand).not.toHaveBeenCalled();
+        await waitFor(() => expect(sent(api)).toEqual(['open_door', 'move_party']));
       },
     );
 
-    it('only steps, and lets bxapi refuse, when a spike wedges the door shut', async () => {
+    it('lets bxapi decide whether a door that a spike wedges shut opens', async () => {
       const { snapshot, game } = exploring();
-      addNorthDoor(snapshot, { door_wedged: true, trap_state: 'found' });
+      addNorthDoor(snapshot, { door_wedged: true });
       const api = createFakeApi();
+      api.sendCommand.mockResolvedValue(result(opened(game)));
+      renderWithTable(<MapStage />, { snapshot, api });
+      press();
+      await waitFor(() => expect(sent(api)).toEqual(['open_door', 'move_party']));
+    });
+
+    it("stays put when the door's trap carries the party away from it", async () => {
+      const { snapshot, game } = exploring();
+      addNorthDoor(snapshot);
+      const api = createFakeApi();
+      api.sendCommand.mockResolvedValue(
+        result(
+          opened(game, (next) => {
+            // The chute drops the party beside a door that stands open to the north.
+            const location = next.view.location;
+            const position = location.position;
+            const level = next.view.explored.find(
+              (entry) =>
+                entry.dungeon_id === location.dungeon_id && entry.level_number === location.level_number,
+            );
+            if (!position || !level) throw new Error('The fixture has no party cell.');
+            location.position = [position[0] + 1, position[1]];
+            level.edges[`${position[0] + 1},${position[1]}:north`] = {
+              kind: 'door',
+              door_open: true,
+              door_wedged: false,
+              trap_state: null,
+              listen_rejections: {},
+              pick_lock_rejections: {},
+            };
+          }),
+        ),
+      );
+      renderWithTable(<MapStage />, { snapshot, api });
+      press();
+      await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+      await act(async () => {});
+      expect(sent(api)).toEqual(['open_door']);
+    });
+
+    it("states the door's whole refusal when its author wrote one", async () => {
+      const { snapshot, game } = exploring();
+      addNorthDoor(snapshot);
+      const api = createFakeApi();
+      const refusal = 'A bronze sun is set in the door. It opens only to one who carries its twin.';
       api.sendCommand.mockResolvedValue(
         result(game, {
           accepted: false,
-          rejections: [{ code: 'exploration.move.blocked', params: { direction: 'north' } }],
+          rejections: [{ code: 'exploration.door.gate_refused', params: { direction: 'north', refusal } }],
         }),
       );
       renderWithTable(<MapStage />, { snapshot, api });
       press();
-      await waitFor(() => expect(sent(api)).toEqual(['move_party']));
+      await waitFor(() => expect(useMapFeedback.getState().message?.text).toBe(refusal));
     });
   });
 

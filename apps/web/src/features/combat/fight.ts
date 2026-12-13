@@ -107,10 +107,15 @@ export function encounterHadBattle(feed: readonly FeedEntry[]): boolean {
   for (let i = feed.length - 1; i >= 0; i -= 1) {
     const entry = feed[i];
     if (entry?.kind !== 'game') continue;
-    if (entry.events.some((event) => BATTLE_EVENTS.has(event.event_type))) return true;
+    if (entryHasBattle(entry)) return true;
     if (entry.events.some((event) => event.event_type === 'encounter_started')) return false;
   }
   return false;
+}
+
+/** Whether a game entry holds any part of a battle: its start, a round, or its end. */
+export function entryHasBattle(entry: Extract<FeedEntry, { kind: 'game' }>): boolean {
+  return entry.events.some((event) => BATTLE_EVENTS.has(event.event_type));
 }
 
 /**

@@ -5,8 +5,8 @@
  * A step toward a closed door opens the door first, with `open_door`, and steps through only once bxapi has opened
  * it. bxapi decides whether the door opens: a stuck, locked, held, or gated door refuses, and its refusal shows
  * beside the party where a blocked step's does, while the party stays where it is. The client never guesses at a
- * door's state beyond what the player view states. A step toward a door the party knows is trapped sends nothing
- * and says how to go through.
+ * door's state beyond what the player view states. A step toward a door whose trap the party has seen spring
+ * sends nothing and says how to go through.
  */
 import type { PlayerView } from '@bxvtt/shared/protocol';
 import { directionLabel } from '@bxvtt/shared/text';
@@ -24,23 +24,23 @@ function closedDoor(view: PlayerView, direction: Direction) {
 }
 
 /**
- * Whether a step in `direction` stops at a door the party knows is trapped: a closed door whose trap the party
- * found or saw spring. Nobody walks into a known trap with an arrow key, so the client sends nothing and the party
- * opens the door from its menu. A door wedged shut goes to bxapi as a step, which refuses it.
+ * Whether a step in `direction` stops at a door whose trap the party has seen spring: a closed door whose
+ * `trap_state` is `sprung`. Such a trap can roll again when it resets, so the client sends nothing and the party
+ * opens the door from its menu. A found or removed trap can't roll again, so its door opens like any other.
  */
 export function stopsAtTrappedDoor(view: PlayerView, direction: Direction): boolean {
-  const door = closedDoor(view, direction);
-  return door !== undefined && !door.wedged && (door.trap === 'found' || door.trap === 'sprung');
+  return closedDoor(view, direction)?.trap === 'sprung';
 }
 
-/** What the party reads beside it when a step stops at a door it knows is trapped. */
+/** What the party reads beside it when a step stops at a door whose trap it has seen spring. */
 export function trappedDoorText(direction: Direction): string {
   return `The party stops at the trapped door to the ${directionLabel(direction).toLowerCase()}. To go through, choose Open door.`;
 }
 
 /**
- * Whether a step in `direction` opens a door first: the party knows a closed door on that side, nobody has wedged
- * it, the party doesn't know of a trap on it, and the viewer may open doors.
+ * Whether a step in `direction` opens a door first: the party knows a closed door on that side, the party hasn't
+ * seen a trap on it spring, and the viewer may open doors. A door wedged shut opens too when bxapi says so, as it does
+ * from the door's menu.
  *
  * @param view - The player view, which states what the party knows of the door.
  * @param mayOpen - Whether the viewer may send `open_door` now.
@@ -48,17 +48,34 @@ export function trappedDoorText(direction: Direction): string {
 export function opensDoorFirst(view: PlayerView, direction: Direction, mayOpen: boolean): boolean {
   if (!mayOpen) return false;
   const door = closedDoor(view, direction);
-  if (door === undefined || door.wedged) return false;
-  return door.trap !== 'found' && door.trap !== 'sprung';
+  return door !== undefined && door.trap !== 'sprung';
+}
+
+/** Whether two locations are the same cell of the same level. */
+function sameCell(a: PlayerView['location'], b: PlayerView['location']): boolean {
+  if (a.kind !== 'dungeon' || b.kind !== 'dungeon') return false;
+  return (
+    a.dungeon_id === b.dungeon_id &&
+    a.level_number === b.level_number &&
+    a.position?.[0] === b.position?.[0] &&
+    a.position?.[1] === b.position?.[1]
+  );
 }
 
 /**
- * Whether the party can step through the door that `open_door` just answered: the door stands open and the party
- * is still exploring. A trap on the door, or monsters beyond it, can end the exploring.
+ * Whether the party can step through the door that `open_door` just answered: the party is still exploring on the
+ * cell it opened the door from, and the door stands open. A trap on the door, or monsters beyond it, can end the
+ * exploring, and a trap such as a chute can carry the party away from the door.
+ *
+ * @param from - Where the party stood when it opened the door.
  */
-export function stepsThrough(state: ReturnType<TableStore['getState']>, direction: Direction): boolean {
+export function stepsThrough(
+  state: ReturnType<TableStore['getState']>,
+  direction: Direction,
+  from: PlayerView['location'],
+): boolean {
   const game = state.game;
-  if (game === null || game.mode !== 'exploring') return false;
+  if (game === null || game.mode !== 'exploring' || !sameCell(game.view.location, from)) return false;
   const edge = partyEdge(game.view, direction);
   return edge?.kind === 'door' && edge.door_open === true;
 }
@@ -100,7 +117,8 @@ export function useMoveParty(): (direction: Direction, options?: MoveOptions) =>
             { command_type: 'open_door', direction },
             { feedback: 'map', repeatable: options.repeatable },
           );
-          if (opened.status !== 'accepted' || !stepsThrough(store.getState(), direction)) return;
+          if (opened.status !== 'accepted' || !stepsThrough(store.getState(), direction, view.location))
+            return;
           // The step after the door is deliberate, so the app's pacing delays it instead of dropping it.
           await send({ command_type: 'move_party', direction }, { feedback: 'map' });
         } finally {

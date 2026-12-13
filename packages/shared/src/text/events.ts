@@ -707,6 +707,9 @@ const DETECTION_ACTIONS: Record<string, { verb: string; pass: string; fail: stri
   },
 };
 
+/** The line for a party that gets away at the end of a chase, which the stage also says when the encounter closes. */
+export const PARTY_ESCAPES_CHASE = 'The party escapes the chase.';
+
 /** The outcomes of an encounter that can end with no battle, whose feed line is the outcome's sentence. */
 const OUTCOMES_TOLD: ReadonlySet<string> = new Set(['parley', 'evaded', 'departed', 'turned']);
 
@@ -2201,7 +2204,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           };
         case 'encounter.pursuit.escaped':
           return {
-            text: 'The party escapes the chase.',
+            text: PARTY_ESCAPES_CHASE,
             detail: `Chase round ${event.round}.`,
             category: 'encounter',
             tone: 'good',

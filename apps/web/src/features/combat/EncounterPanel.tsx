@@ -52,9 +52,7 @@ import {
   type IconName,
 } from '@/ui';
 import { useWaking, type Waking } from '../sheet/wake';
-import { showAftermath } from './Aftermath';
-import { closeEncounterWithoutBattle, openEncounter } from './encounterEnd';
-import { encounterHadBattle } from './fight';
+import { closeEncounter, openEncounter } from './encounterEnd';
 import { snapshotBefore } from './memory';
 import { memberGear, turningRejections, type CarriedItem } from './model';
 import { PlaybackStrip } from './PlaybackStrip';
@@ -114,22 +112,21 @@ export function EncounterPanel() {
 
   useRecordSnapshots(anyEncounter);
 
-  // An encounter that ends with no battle closes, and the map and the scene panel return. One that turned into a
-  // battle and then a chase, as after a retreat, ends here, and the summary of that battle follows.
+  // An encounter that ends with no battle in a parley, an evasion, a departure, a turning, or an escape closes, and
+  // the map and the scene panel return. Every other end, such as a battle that turned into a chase or a victory with
+  // no battle, shows its summary.
   // A layout cleanup runs while the panel is still in the page, so it can tell whether focus was inside it.
   useLayoutEffect(() => {
     const afterSeq = store.getState().modeStartSeq;
     openEncounter();
     return () => {
-      const state = store.getState();
-      const mode = state.game?.mode;
+      const mode = store.getState().game?.mode;
       if (mode !== 'exploring' && mode !== 'town') return;
-      if (encounterHadBattle(state.feed)) showAftermath(store);
-      else
-        closeEncounterWithoutBattle(
-          afterSeq,
-          document.activeElement?.closest<HTMLElement>('[data-encounter-panel]') ?? null,
-        );
+      closeEncounter(
+        store,
+        afterSeq,
+        document.activeElement?.closest<HTMLElement>('[data-encounter-panel]') ?? null,
+      );
     };
   }, [store]);
 

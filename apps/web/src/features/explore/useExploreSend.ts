@@ -97,7 +97,10 @@ export function useExploreSend(): {
           learnFromRefusal(lore, command, result.rejections, location),
         );
         if (onMap) {
-          say(firstSentence(result.sentences[0] ?? result.message));
+          const refusal = result.sentences[0] ?? result.message;
+          // A door's refusal can carry its author's words, such as what the door asks for, which it states in
+          // full, as the door's menu does.
+          say(command.command_type === 'open_door' ? refusal : firstSentence(refusal));
           const direction = command['direction'] ?? command['facing'];
           // A step that opens a door first bumps into the door that refused it.
           if (

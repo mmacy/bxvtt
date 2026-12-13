@@ -380,8 +380,13 @@ describe('the end of an encounter', () => {
     monsters_surprised: false,
   };
 
-  /** A game entry with these events. */
-  function entry(game: GameState, seq: number, events: Array<Record<string, unknown>>): FeedEntry {
+  /** A game entry with these events, at the game's revision or at `revision`. */
+  function entry(
+    game: GameState,
+    seq: number,
+    events: Array<Record<string, unknown>>,
+    revision = game.revision,
+  ): FeedEntry {
     return {
       seq,
       created_at: '2026-12-13T18:46:00Z',
@@ -390,7 +395,7 @@ describe('the end of an encounter', () => {
       to: [],
       kind: 'game',
       command_type: 'parley',
-      revision: game.revision,
+      revision,
       session_id: game.session_id,
       events: events.map((event) => ({ code: 'test', visibility: 'player', ...event })),
       messages: [],
@@ -421,7 +426,11 @@ describe('the end of an encounter', () => {
       rendered.store.getState().receiveGame({ ...game, mode: 'exploring', revision: game.revision + 1 }),
     );
     if (end !== null)
-      act(() => rendered.store.getState().receive({ type: 'feed', entry: entry(game, seq + 1, end) }));
+      act(() =>
+        rendered.store
+          .getState()
+          .receive({ type: 'feed', entry: entry(game, seq + 1, end, game.revision + 1) }),
+      );
     return rendered;
   }
 
@@ -440,6 +449,39 @@ describe('the end of an encounter', () => {
       [[STARTED], [{ event_type: 'battle_ended', code: 'battle.ended.fled' }]],
       [{ event_type: 'encounter_ended', outcome: 'evaded' }],
     );
+    expect(useCombatStage.getState().aftermath).not.toBeNull();
+    expect(region()?.textContent).toBe('');
+    act(() => useCombatStage.getState().closeAftermath());
+  });
+
+  it('shows the summary of a battle that began and ended in the command that ended the encounter', () => {
+    endEncounter(
+      [[STARTED]],
+      [
+        { event_type: 'battle_started' },
+        { event_type: 'battle_ended', code: 'battle.ended.victory' },
+        { event_type: 'encounter_ended', outcome: 'victory' },
+      ],
+    );
+    expect(useCombatStage.getState().aftermath).not.toBeNull();
+    expect(region()?.textContent).toBe('');
+    act(() => useCombatStage.getState().closeAftermath());
+  });
+
+  it('closes with no summary after an escape from a chase with no battle, and says the party escapes', () => {
+    endEncounter(
+      [[STARTED]],
+      [
+        { event_type: 'pursuit', code: 'encounter.pursuit.blocked', round: 2, gap_feet: 40 },
+        { event_type: 'encounter_ended', outcome: 'escaped' },
+      ],
+    );
+    expect(useCombatStage.getState().aftermath).toBeNull();
+    expect(region()?.textContent).toBe('The party escapes the chase.');
+  });
+
+  it('shows the summary of a victory with no battle fought, and announces nothing', () => {
+    endEncounter([[STARTED]], [{ event_type: 'encounter_ended', outcome: 'victory' }]);
     expect(useCombatStage.getState().aftermath).not.toBeNull();
     expect(region()?.textContent).toBe('');
     act(() => useCombatStage.getState().closeAftermath());
