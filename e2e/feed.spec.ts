@@ -17,7 +17,7 @@ import {
   pickFromMenu,
   scenePanel,
 } from './support/map';
-import { combatTable, walkIntoGuardroom } from './support/combat';
+import { combatTable, encounterPanel, walkIntoGuardroom } from './support/combat';
 import { enterDungeon, openTable, placeParty, send, setupTable } from './support/table';
 
 /** Opens the feed tab. */
@@ -185,10 +185,8 @@ test.describe('feed', () => {
       outcome: 'departed',
       resolve_area: true,
     });
-    // The player reads the summary of the encounter that ended before the scene is in reach again.
-    const summary = sam.page.getByRole('region', { name: 'Departed' });
-    await summary.getByRole('button', { name: 'Close' }).click();
-    await expect(summary).toBeHidden();
+    // The encounter ended with no battle, so the panel closes with no summary and the scene is in reach again.
+    await expect(encounterPanel(sam.page)).toHaveCount(0);
     await place(26, 17, 'east');
     const take = scene.getByRole('button', { name: 'Take', exact: true });
     await take.click();

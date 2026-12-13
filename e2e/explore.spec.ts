@@ -278,6 +278,31 @@ test.describe('exploration', () => {
     expectNoRawText(lines, "Sam's feed after the doors");
   });
 
+  test('walking into a closed door opens it and steps through, and a stuck door keeps the party where it is', async ({
+    crew,
+  }) => {
+    const setup = await dungeonTable(crew, { seed: 1981 });
+    const { sam, table } = setup;
+    const place = placer(setup);
+    await lightTorch(sam.page);
+
+    // The chapter house's south door, from the corridor below it. One press opens the door and steps through.
+    await place(12, 15, 'north');
+    await dungeonMap(sam.page).focus();
+    await sam.page.keyboard.press('ArrowUp');
+    await expectPartyAt(sam.page, 12, 14);
+    const entries = (await sam.client.getFeed(table.id)).entries.filter((entry) => entry.kind === 'game');
+    expect(entries.slice(-2).map((entry) => entry.command_type)).toEqual(['open_door', 'move_party']);
+
+    // The chapter house's north door is stuck. bxapi refuses to open it, the refusal shows beside the party as a
+    // blocked step's does, and the party stays put.
+    await place(12, 9, 'south');
+    await dungeonMap(sam.page).focus();
+    await sam.page.keyboard.press('ArrowDown');
+    await expect(sam.page.getByText('The door is stuck.').first()).toBeVisible();
+    await expectPartyAt(sam.page, 12, 9);
+  });
+
   test('a member who already listened leaves the Listen menu, and Listen says so once both did', async ({
     crew,
   }) => {

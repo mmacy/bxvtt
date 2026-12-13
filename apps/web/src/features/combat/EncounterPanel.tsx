@@ -15,7 +15,7 @@ import {
   count,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   useEncounter,
   useParty,
@@ -52,7 +52,7 @@ import {
   type IconName,
 } from '@/ui';
 import { useWaking, type Waking } from '../sheet/wake';
-import { showAftermath } from './Aftermath';
+import { closeEncounter, openEncounter } from './encounterEnd';
 import { snapshotBefore } from './memory';
 import { memberGear, turningRejections, type CarriedItem } from './model';
 import { PlaybackStrip } from './PlaybackStrip';
@@ -112,13 +112,23 @@ export function EncounterPanel() {
 
   useRecordSnapshots(anyEncounter);
 
-  useEffect(
-    () => () => {
+  // An encounter that ends with no battle in a parley, an evasion, a departure, a turning, or an escape closes, and
+  // the map and the scene panel return. Every other end, such as a battle that turned into a chase or a victory with
+  // no battle, shows its summary.
+  // A layout cleanup runs while the panel is still in the page, so it can tell whether focus was inside it.
+  useLayoutEffect(() => {
+    const afterSeq = store.getState().modeStartSeq;
+    openEncounter();
+    return () => {
       const mode = store.getState().game?.mode;
-      if (mode === 'exploring' || mode === 'town') showAftermath(store);
-    },
-    [store],
-  );
+      if (mode !== 'exploring' && mode !== 'town') return;
+      closeEncounter(
+        store,
+        afterSeq,
+        document.activeElement?.closest<HTMLElement>('[data-encounter-panel]') ?? null,
+      );
+    };
+  }, [store]);
 
   if (encounter === null) return null;
   // While a round plays back, the heading, the cards, and the banners show the encounter as it stood before that
@@ -134,7 +144,7 @@ export function EncounterPanel() {
     : `The party meets ${joinList(present.map((g) => countedGroup(viewLabels(g))))}`;
 
   return (
-    <div className={styles.board} role="region" aria-label="Encounter">
+    <div className={styles.board} data-encounter-panel="" role="region" aria-label="Encounter">
       <header className={styles.boardHead}>
         <div className={styles.boardTitle}>
           <Icon name={chase ? 'footprints' : 'eye'} size={18} />

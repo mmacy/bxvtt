@@ -1,14 +1,15 @@
-import type { CommandResult, GameState } from '@bxvtt/shared/protocol';
+import type { CommandResult, FeedEntry, GameState } from '@bxvtt/shared/protocol';
 import { contextFromPlayerView, describeRejection, type ParamMap } from '@bxvtt/shared/text';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ShortcutLayer } from '@/app';
+import { ShortcutLayer, useCombatStage, useGameMode } from '@/app';
 import { ActionBar } from '@/ui';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { CombatActions, resolveRoundReason } from './CombatActions';
 import { EncounterPanel } from './EncounterPanel';
+import { EncounterEndAnnouncer } from './encounterEnd';
 import { spawnMissing } from './RefereeTools';
 import { resetCombatMemory } from './memory';
 import { resetQuickActions } from './quick';
@@ -355,6 +356,150 @@ describe('turn undead with two turners (#30)', () => {
     const turn = await screen.findByRole('button', { name: 'Turn undead' });
     expect(turn).toHaveAttribute('aria-disabled', 'true');
     expect(turn).toHaveAccessibleDescription(/Osric/);
+  });
+});
+
+describe('the end of an encounter', () => {
+  /** The stage's part in the end of an encounter: the panel while the encounter lasts, and the announcer. */
+  function Host() {
+    const mode = useGameMode();
+    return (
+      <main tabIndex={-1}>
+        {mode === 'encounter' && <EncounterPanel />}
+        <EncounterEndAnnouncer />
+      </main>
+    );
+  }
+
+  const STARTED = {
+    event_type: 'encounter_started',
+    monster_name: 'goblin',
+    count: 2,
+    distance_feet: 30,
+    party_surprised: false,
+    monsters_surprised: false,
+  };
+
+  /** A game entry with these events, at the game's revision or at `revision`. */
+  function entry(
+    game: GameState,
+    seq: number,
+    events: Array<Record<string, unknown>>,
+    revision = game.revision,
+  ): FeedEntry {
+    return {
+      seq,
+      created_at: '2026-12-13T18:46:00Z',
+      user_id: null,
+      visibility: 'everyone',
+      to: [],
+      kind: 'game',
+      command_type: 'parley',
+      revision,
+      session_id: game.session_id,
+      events: events.map((event) => ({ code: 'test', visibility: 'player', ...event })),
+      messages: [],
+    } as unknown as FeedEntry;
+  }
+
+  /**
+   * Renders the panel over an encounter whose feed already holds one game entry for each list of `history`, then
+   * ends the encounter with `end`: the game state arrives first, so the panel closes as it does on the stage, and
+   * the entry follows.
+   */
+  function endEncounter(
+    history: Array<Array<Record<string, unknown>>>,
+    end: Array<Record<string, unknown>> | null,
+    focusPanel = false,
+  ) {
+    useCombatStage.getState().closeAftermath();
+    const snapshot = fixtureSnapshot('encounter', 'player');
+    const game = snapshot.game as GameState;
+    let seq = snapshot.feed.entries.at(-1)?.seq ?? 0;
+    for (const events of history) {
+      seq += 1;
+      snapshot.feed.entries.push(entry(game, seq, events));
+    }
+    const rendered = renderWithTable(<Host />, { snapshot });
+    if (focusPanel) screen.getByRole('button', { name: 'Talk' }).focus();
+    act(() =>
+      rendered.store.getState().receiveGame({ ...game, mode: 'exploring', revision: game.revision + 1 }),
+    );
+    if (end !== null)
+      act(() =>
+        rendered.store
+          .getState()
+          .receive({ type: 'feed', entry: entry(game, seq + 1, end, game.revision + 1) }),
+      );
+    return rendered;
+  }
+
+  const region = () => document.querySelector('[aria-live="polite"]');
+
+  it('closes with no summary after a parley, says once how it ended, and moves focus to the stage', async () => {
+    endEncounter([[STARTED]], [{ event_type: 'encounter_ended', outcome: 'parley' }], true);
+    expect(useCombatStage.getState().aftermath).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Encounter' })).toBeNull();
+    expect(region()?.textContent).toMatch(/^The party and .+ come to terms\.$/);
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('MAIN'));
+  });
+
+  it('shows the summary of a battle that turned into a chase the party escaped, and announces nothing', () => {
+    endEncounter(
+      [[STARTED], [{ event_type: 'battle_ended', code: 'battle.ended.fled' }]],
+      [{ event_type: 'encounter_ended', outcome: 'evaded' }],
+    );
+    expect(useCombatStage.getState().aftermath).not.toBeNull();
+    expect(region()?.textContent).toBe('');
+    act(() => useCombatStage.getState().closeAftermath());
+  });
+
+  it('shows the summary of a battle that began and ended in the command that ended the encounter', () => {
+    endEncounter(
+      [[STARTED]],
+      [
+        { event_type: 'battle_started' },
+        { event_type: 'battle_ended', code: 'battle.ended.victory' },
+        { event_type: 'encounter_ended', outcome: 'victory' },
+      ],
+    );
+    expect(useCombatStage.getState().aftermath).not.toBeNull();
+    expect(region()?.textContent).toBe('');
+    act(() => useCombatStage.getState().closeAftermath());
+  });
+
+  it('closes with no summary after an escape from a chase with no battle, and says the party escapes', () => {
+    endEncounter(
+      [[STARTED]],
+      [
+        { event_type: 'pursuit', code: 'encounter.pursuit.blocked', round: 2, gap_feet: 40 },
+        { event_type: 'encounter_ended', outcome: 'escaped' },
+      ],
+    );
+    expect(useCombatStage.getState().aftermath).toBeNull();
+    expect(region()?.textContent).toBe('The party escapes the chase.');
+  });
+
+  it('shows the summary of a victory with no battle fought, and announces nothing', () => {
+    endEncounter([[STARTED]], [{ event_type: 'encounter_ended', outcome: 'victory' }]);
+    expect(useCombatStage.getState().aftermath).not.toBeNull();
+    expect(region()?.textContent).toBe('');
+    act(() => useCombatStage.getState().closeAftermath());
+  });
+
+  it('never counts a battle from an earlier encounter', () => {
+    endEncounter(
+      [[STARTED], [{ event_type: 'battle_ended', code: 'battle.ended.victory' }], [STARTED]],
+      [{ event_type: 'encounter_ended', outcome: 'departed' }],
+    );
+    expect(useCombatStage.getState().aftermath).toBeNull();
+    expect(region()?.textContent).toMatch(/lets? the party go\.$/);
+  });
+
+  it('announces a turning with no battle, and leaves focus alone when it was outside the panel', () => {
+    endEncounter([[STARTED]], [{ event_type: 'encounter_ended', outcome: 'turned' }]);
+    expect(region()?.textContent).toBe('The undead are driven off.');
+    expect(document.activeElement).toBe(document.body);
   });
 });
 

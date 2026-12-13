@@ -334,12 +334,23 @@ describe('the groups in the feed (#232)', () => {
 
   it('reads the outcome of an encounter with the group', () => {
     const ended = (outcome: string, ctx: TextContext) =>
-      describeEvent(event({ event_type: 'encounter_ended', code: 'encounter.ended', outcome }), ctx).detail;
-    expect(ended('victory', goblins())).toBe('The party wins the fight.');
-    expect(ended('evaded', goblins())).toBe('The party gets away from the goblins.');
-    expect(ended('parley', magCorrie())).toBe('The party and Mag Corrie come to terms.');
-    expect(ended('departed', goblins())).toBe('The goblins let the party go.');
-    expect(ended('departed', magCorrie())).toBe('Mag Corrie lets the party go.');
+      describeEvent(event({ event_type: 'encounter_ended', code: 'encounter.ended', outcome }), ctx);
+    // A fight's end reads "The encounter ends." with the outcome as its detail.
+    expect(ended('victory', goblins())).toMatchObject({
+      text: 'The encounter ends.',
+      detail: 'The party wins the fight.',
+    });
+    // An encounter that can end with no battle states its outcome in the line itself, with no detail.
+    const told = (outcome: string, ctx: TextContext) => {
+      const described = ended(outcome, ctx);
+      expect(described.detail).toBeUndefined();
+      return described.text;
+    };
+    expect(told('evaded', goblins())).toBe('The party gets away from the goblins.');
+    expect(told('turned', goblins())).toBe('The undead are driven off.');
+    expect(told('parley', magCorrie())).toBe('The party and Mag Corrie come to terms.');
+    expect(told('departed', goblins())).toBe('The goblins let the party go.');
+    expect(told('departed', magCorrie())).toBe('Mag Corrie lets the party go.');
     expect(encounterOutcomeSentence('evaded', { text: 'the monsters', plural: true })).toBe(
       'The party gets away from the monsters.',
     );

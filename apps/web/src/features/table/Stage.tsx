@@ -11,6 +11,7 @@ import { breakpoints, Button, cx, useMediaQuery } from '@/ui';
 import {
   BackToBattle,
   BattleBoard,
+  EncounterEndAnnouncer,
   EncounterPanel,
   RestoreAftermath,
   TacticalStage,
@@ -157,6 +158,7 @@ export function Stage() {
         )}
         <AftermathSlot mode={mode} phone={phone} />
         <RestoreAftermath />
+        <EncounterEndAnnouncer />
       </div>
     </div>
   );
