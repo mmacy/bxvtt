@@ -35,7 +35,12 @@ export function resetServerVersions(): void {
 
 function read(token: string | null): void {
   const { readFor } = useVersionsStore.getState();
-  if (readFor === token || (pending !== null && pending.token === token)) return;
+  if (readFor === token) {
+    // The store already holds this token's versions, so a read for another token still in flight is stale.
+    pending = null;
+    return;
+  }
+  if (pending !== null && pending.token === token) return;
   const mine = { token };
   pending = mine;
   getApi()

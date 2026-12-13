@@ -163,6 +163,25 @@ describe('SiteInfo versions from the health route', () => {
     expect(api.health).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the versions when the user returns to a token before the read for the other token answers', async () => {
+    const api = createFakeApi();
+    let answerAnonymous: (health: Health) => void = () => {};
+    api.health
+      .mockResolvedValueOnce(health(META))
+      .mockReturnValueOnce(new Promise<Health>((resolve) => (answerAnonymous = resolve)));
+    setApi(api);
+    signIn('bxt_sam');
+    render(<SiteInfo />);
+    expect(await screen.findByText('osrlib 2.17.0')).toBeInTheDocument();
+    act(() => signIn(null));
+    // A signed-out page shows no versions that it read for the user.
+    expect(screen.queryByText('osrlib 2.17.0')).toBeNull();
+    act(() => signIn('bxt_sam'));
+    await act(async () => answerAnonymous(health(null)));
+    expect(screen.getByText('osrlib 2.17.0')).toBeInTheDocument();
+    expect(api.health).toHaveBeenCalledTimes(2);
+  });
+
   it('waits for the stored identity before it reads', () => {
     const api = createFakeApi();
     api.health.mockResolvedValue(health(META));
