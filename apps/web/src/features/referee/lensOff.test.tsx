@@ -47,7 +47,7 @@ describe('a referee with the lens off', () => {
   });
 
   it.each(STAGES)('is offered no referee command in %s', async (stage) => {
-    if (stage === 'town') useTownUi.getState().setSection('rest');
+    if (stage === 'town') useTownUi.getState().setSection('rest', null, null);
     const { user } = renderWithTable(
       <>
         <PlayShell />
@@ -55,8 +55,9 @@ describe('a referee with the lens off', () => {
       </>,
       { snapshot: fixtureSnapshot(stage, 'referee'), preferences: { refereeLens: false } },
     );
+    // In town the action bar is hidden, and the inn's page holds the other actions.
     if (stage === 'town') await screen.findByText('Other town actions');
-    await screen.findByRole('toolbar', { name: 'Party actions' });
+    else await screen.findByRole('toolbar', { name: 'Party actions' });
     expect(screen.queryByRole('tab', { name: /^Referee/ })).not.toBeInTheDocument();
     expect(refereeControls()).toEqual([]);
 

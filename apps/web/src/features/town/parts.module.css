@@ -1,11 +1,3 @@
-.owner {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-}
-
 .chooser {
   display: flex;
   flex-wrap: wrap;

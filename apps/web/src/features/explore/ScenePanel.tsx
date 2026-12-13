@@ -83,6 +83,7 @@ import { playerLevelNames, qualifiedLevelLabel } from './levelNames';
 import { doorLoreKey } from './levels';
 import { levelKey } from '@/map';
 import { isStageCompact, sameStage, sceneMaxHeight, windowStage, type StageSize } from './sceneSize';
+import { useMoveParty } from './useMoveParty';
 import styles from './explore.module.css';
 
 const prefs = scopedStorage('explore');
@@ -480,6 +481,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
   const here = useHere();
   const view = usePlayerView();
   const ctx = useActionContext();
+  const moveParty = useMoveParty();
   // The announcement names places as the players know them, like everything else on the panel (ruling 94).
   const ctxText = usePlayerTextContext();
   const doorLore = useSessionDoors();
@@ -887,8 +889,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
       ? passages.map((passage) => ({
           label: `Go through the ${directionLabel(passage.side).toLowerCase()} passage`,
           icon: 'arrow-right' as const,
-          onSelect: () =>
-            ctx.run({ command_type: 'move_party', direction: passage.side }, { feedback: 'map' }),
+          onSelect: () => void moveParty(passage.side),
         }))
       : [],
     treasureEntries(ctx),
@@ -935,7 +936,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
       <header ref={headerRef} className={cx(styles.sceneHeader, !foldable && styles.sceneHeaderAlone)}>
         <Icon name={area ? 'map' : 'footprints'} size={16} className={styles.sceneHeaderIcon} />
         <div className={styles.sceneTitleGroup}>
-          <h2 ref={titleRef} id={titleId} className={styles.sceneTitle} tabIndex={-1}>
+          <h2 ref={titleRef} id={titleId} className={styles.sceneTitle} tabIndex={-1} data-scene-title="">
             {title}
           </h2>
           {roomTrap && (
@@ -1057,16 +1058,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
                     icon="arrow-right"
                     action={
                       ctx.can('move_party') ? (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() =>
-                            ctx.run(
-                              { command_type: 'move_party', direction: passage.side },
-                              { feedback: 'map' },
-                            )
-                          }
-                        >
+                        <Button size="sm" variant="secondary" onClick={() => void moveParty(passage.side)}>
                           Go through
                         </Button>
                       ) : undefined

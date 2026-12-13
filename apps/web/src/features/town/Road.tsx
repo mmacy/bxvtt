@@ -179,7 +179,7 @@ export function LeaveDialog() {
               variant="ghost"
               size="sm"
               onClick={() => {
-                setSection('outfitter');
+                setSection('outfitter', null, null);
                 close(false);
               }}
             >

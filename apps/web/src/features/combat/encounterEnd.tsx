@@ -1,0 +1,153 @@
+/**
+ * The close of an encounter that ends with no battle fought after a parley, an evasion, the monsters leaving, a
+ * turning, or an escape from a chase. The encounter panel closes with no summary, so the stage says once, in a polite
+ * live region, how the encounter ended, and focus that was in the panel moves to the scene panel's title, or to the
+ * stage when the scene panel isn't shown. Every other end, such as a victory with no battle, gets the summary.
+ */
+import type { FeedEntry } from '@bxvtt/shared/protocol';
+import {
+  PARTY_ESCAPES_CHASE,
+  encounterAudience,
+  encounterOutcomeSentence,
+  extendContextWithEntryNames,
+  type TextContext,
+} from '@bxvtt/shared/text';
+import { useState } from 'react';
+import { create } from 'zustand';
+import { useFeed, useTextContext, type TableStore } from '@/app';
+import { StageLiveRegion } from '@/ui';
+import { showAftermath } from './Aftermath';
+import { encounterHadBattle, entryHasBattle } from './fight';
+
+type GameEntry = Extract<FeedEntry, { kind: 'game' }>;
+
+/** The outcomes of an encounter that, with no battle fought, close with no summary and that the stage announces. */
+const CLOSED_QUIETLY: ReadonlySet<string> = new Set(['parley', 'evaded', 'departed', 'turned', 'escaped']);
+
+interface EncounterEndState {
+  /** The feed `seq` that the encounter closed last with no summary began after, or `null`. */
+  afterSeq: number | null;
+  close: (afterSeq: number) => void;
+  /** Forgets the last close, when the next encounter opens. */
+  open: () => void;
+}
+
+const useEncounterEnd = create<EncounterEndState>((set) => ({
+  afterSeq: null,
+  close: (afterSeq) => set({ afterSeq }),
+  open: () => set({ afterSeq: null }),
+}));
+
+/** Forgets the last encounter that closed with no summary, so its announcement never reads a later encounter. */
+export function openEncounter(): void {
+  useEncounterEnd.getState().open();
+}
+
+/** The outcome of the encounter that `entry` ended, or `null` when it ended none. */
+function endedOutcome(entry: GameEntry): string | null {
+  const ended = entry.events.find((event) => event.event_type === 'encounter_ended');
+  return ended?.event_type === 'encounter_ended' ? ended.outcome : null;
+}
+
+/**
+ * The sentence to announce for the first encounter end after `afterSeq`, or `null` while the entry hasn't arrived.
+ * An escape from a chase reads as the chase's own line, and every other end as its outcome sentence.
+ */
+function endSentence(feed: readonly FeedEntry[], afterSeq: number, ctx: TextContext): string | null {
+  for (const entry of feed) {
+    if (entry.kind !== 'game' || entry.seq <= afterSeq) continue;
+    const outcome = endedOutcome(entry);
+    if (outcome === null) continue;
+    if (!CLOSED_QUIETLY.has(outcome)) return '';
+    if (outcome === 'escaped') return PARTY_ESCAPES_CHASE;
+    return encounterOutcomeSentence(
+      outcome,
+      encounterAudience(extendContextWithEntryNames(ctx, entry.names)),
+    );
+  }
+  return null;
+}
+
+/**
+ * Calls `then` with the feed entry of the game state at `revision` once it has arrived, or with `null` when a later
+ * entry arrives first. A game state can arrive before its entry.
+ */
+function whenEntryArrives(
+  store: TableStore,
+  revision: number,
+  then: (entry: GameEntry | null) => void,
+): void {
+  const check = (): boolean => {
+    const entry = store
+      .getState()
+      .feed.find(
+        (candidate): candidate is GameEntry => candidate.kind === 'game' && candidate.revision >= revision,
+      );
+    if (entry === undefined) return false;
+    then(entry.revision === revision ? entry : null);
+    return true;
+  };
+  if (check()) return;
+  const stop = store.subscribe(() => {
+    if (check()) stop();
+  });
+}
+
+/**
+ * Closes an encounter whose panel has just left the stage for exploring or the town. A battle fought in the
+ * encounter, or an end that can't close quietly, such as a victory, shows the summary. Any other end records the
+ * close for the announcement and moves focus that was inside the panel. The decision waits for the entry of the
+ * command that ended the encounter, which can arrive after the game state and can hold a whole battle, as when the
+ * monsters' morale breaks as the battle begins.
+ *
+ * @param afterSeq - The feed `seq` the encounter began after, so the announcement reads this encounter's end.
+ * @param focused - The panel's root when focus is inside the panel, while the panel is still in the page, or `null`.
+ */
+export function closeEncounter(store: TableStore, afterSeq: number, focused: HTMLElement | null): void {
+  const state = store.getState();
+  if (encounterHadBattle(state.feed)) {
+    showAftermath(store);
+    return;
+  }
+  const endRevision = state.game?.revision;
+  if (endRevision === undefined) return;
+  // The panel leaves the page now, so the stage is found while the panel is still in it.
+  const stage = focused?.closest('main') ?? null;
+  whenEntryArrives(store, endRevision, (entry) => {
+    const outcome = entry === null ? null : endedOutcome(entry);
+    if (entry === null || entryHasBattle(entry) || outcome === null || !CLOSED_QUIETLY.has(outcome)) {
+      showAftermath(store, { endRevision });
+      return;
+    }
+    useEncounterEnd.getState().close(afterSeq);
+    if (focused === null) return;
+    // The scene panel shows once the stage renders the mode after the encounter.
+    requestAnimationFrame(() => {
+      const title = stage?.querySelector<HTMLElement>('[data-scene-title]') ?? null;
+      if (title !== null && title.closest('[hidden]') === null) title.focus();
+      else stage?.focus();
+    });
+  });
+}
+
+/**
+ * Announces how an encounter that closed with no battle ended, once its feed entry arrives: the outcome sentence
+ * that the feed shows, such as "The party and the goblins come to terms." Renders a visually hidden live region.
+ */
+export function EncounterEndAnnouncer() {
+  const afterSeq = useEncounterEnd((s) => s.afterSeq);
+  const feed = useFeed();
+  const ctx = useTextContext();
+  const [shown, setShown] = useState<{ afterSeq: number | null; text: string | null }>({
+    afterSeq: null,
+    text: null,
+  });
+  // A new close clears the last announcement, so the same sentence twice is spoken twice. The sentence is set once,
+  // when the entry arrives, and stays.
+  if (afterSeq !== shown.afterSeq) setShown({ afterSeq, text: null });
+  else if (afterSeq !== null && shown.text === null) {
+    const text = endSentence(feed, afterSeq, ctx);
+    if (text !== null) setShown({ afterSeq, text });
+  }
+  return <StageLiveRegion className="visually-hidden">{shown.text ?? ''}</StageLiveRegion>;
+}

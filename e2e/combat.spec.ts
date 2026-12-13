@@ -27,6 +27,7 @@ import {
   walkIntoWardensCell,
 } from './support/combat';
 import { SCREENS_DIR } from './support/env';
+import { scenePanel } from './support/map';
 import {
   ADVENTURES,
   enterDungeon,
@@ -259,6 +260,51 @@ test.describe('encounters', () => {
     await shot(sam.page, 'chase-left-behind-rest');
   });
 
+  test('an encounter that ends in parley closes with no summary, and the scene returns', async ({ crew }) => {
+    const table = await combatTable(crew);
+    const { ruth, sam, ann, tableId } = table;
+    await walkIntoGuardroom(sam.client, tableId);
+    // Ann plays on a phone, where a summary would fill the stage.
+    await ann.page.setViewportSize({ width: 390, height: 844 });
+    for (const actor of [ruth, sam, ann]) await openTable(actor.page, table.path);
+    await expect(encounterPanel(sam.page)).toBeVisible();
+
+    // Sam's focus is on Talk in the panel when the encounter ends.
+    await encounterPanel(sam.page).getByRole('button', { name: 'Talk', exact: true }).focus();
+    const before = (await ruth.client.getGame(tableId)).revision;
+    const panel = encounterPanel(ruth.page);
+    await panel.getByText('Monsters and referee tools').click();
+    await panel.getByRole('button', { name: 'End in parley' }).click();
+    await ruth.page
+      .getByRole('alertdialog', { name: 'End encounter in parley with the goblins?' })
+      .getByRole('button', { name: 'End encounter' })
+      .click();
+    await waitForGame(ruth.client, tableId, (game) => game.revision > before, 'the encounter to end');
+
+    // The panel closes and the map returns with the scene panel. No summary sits on the stage and nothing plays back.
+    for (const actor of [ruth, sam, ann]) {
+      await expect(encounterPanel(actor.page)).toHaveCount(0);
+      await expect(scenePanel(actor.page)).toBeVisible();
+      await expect(actor.page.locator('[data-slot="aftermath"]')).toHaveCount(0);
+      await expect(actor.page.getByRole('button', { name: 'Replay last round' })).toHaveCount(0);
+    }
+    // Focus was on Sam's Talk button, so it moves to the scene panel's title.
+    await expect(scenePanel(sam.page).getByRole('heading', { level: 2 })).toBeFocused();
+    // The stage says once how the encounter ended, and the feed's line says the same.
+    for (const actor of [ruth, sam, ann])
+      await expect(
+        actor.page
+          .locator('[aria-live="polite"]')
+          .filter({ hasText: 'The party and the goblins come to terms.' }),
+      ).toHaveCount(1);
+    await expect(await openFeed(sam.page)).toContainText('The party and the goblins come to terms.');
+    // A reload shows no summary either.
+    await sam.page.reload();
+    await expect(scenePanel(sam.page)).toBeVisible();
+    await expect(sam.page.locator('[data-slot="aftermath"]')).toHaveCount(0);
+    await shot(sam.page, 'parley-closes');
+  });
+
   test('the cleric turns undead from the encounter panel', async ({ crew }) => {
     // With seed 4, three skeletons appear without attacking, and Clarence's turning destroys them.
     const table = await combatTable(crew, { seed: 4 });
@@ -283,7 +329,7 @@ test.describe('encounters', () => {
       'the turning to end the encounter',
     );
 
-    // The encounter is over, and the after-fight summary says what happened.
+    // The encounter is over, and the feed says what happened.
     for (const actor of [sam, ann]) {
       await expect(encounterPanel(actor.page)).toHaveCount(0);
       const feed = await openFeed(actor.page);

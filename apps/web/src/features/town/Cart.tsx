@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { usePartyMember, useSendCommand, useTextContext } from '@/app';
 import { Badge, Banner, Button, CoinPurse, IconButton } from '@/ui';
 import { cartLines, cartTotal } from './cartLines';
+import { ExchangeButton } from './ExchangeDialog';
 import { isEquippable, lotSentence, type ShopItem } from './equipment';
 import { readInventory, readPurse } from './inventory';
 import type { PurchaseProblem, PurchaseReport } from './purchase';
@@ -53,7 +54,12 @@ export function CartPanel({
     <div className={styles.cart}>
       <div className={styles.purse}>
         <span className={styles.purseLabel}>{buyer ? `${buyer.name} carries` : 'No buyer chosen'}</span>
-        {buyer && <CoinPurse coins={readPurse(buyer)} showEmpty={false} />}
+        {buyer && (
+          <span className={styles.purseEnd}>
+            <CoinPurse coins={readPurse(buyer)} showEmpty={false} />
+            <ExchangeButton member={buyer} />
+          </span>
+        )}
       </div>
       {lines.length > 0 && (
         <div className={styles.total}>

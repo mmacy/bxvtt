@@ -22,7 +22,7 @@ import { Badge, Banner, Button, CoinPurse, ConditionChip, EmptyState, HpBar, Pan
 import { readPurse } from './inventory';
 import { memberStatus, neediestFirst } from './members';
 import { MemberChooser, PlaceHeader } from './parts';
-import { placeName } from './services';
+import { usePlaceTitle } from './hooks';
 import { useTownUi } from './townUi';
 import styles from './Temple.module.css';
 
@@ -88,6 +88,7 @@ function serviceRows(view: PlayerView | null, memberId: string): ServiceRow[] {
 
 export function Temple() {
   const view = usePlayerView();
+  const title = usePlaceTitle('temple');
   const party = useParty();
   const permissionContext = usePermissionContext();
   const ctx = useTextContext();
@@ -151,7 +152,7 @@ export function Temple() {
     <div className={styles.temple}>
       <PlaceHeader
         icon="heart"
-        title={placeName('temple', view?.town_services ?? []) ?? 'Temple'}
+        title={title}
         lead="Purchase healing and cures for one character. The whole party shares the cost."
       />
       <div className={styles.patients}>

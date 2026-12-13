@@ -76,7 +76,7 @@ test.describe('resilience', () => {
     await expect(sam.page.getByRole('heading', { name: 'Hollin Ferry', level: 2 })).toBeVisible({
       timeout: 20_000,
     });
-    await sam.page.getByRole('tab', { name: 'Outfitter' }).click();
+    await sam.page.getByRole('button', { name: "Visit Ostler's store" }).click();
     await reload(sam.page);
     await expect(sam.page.getByRole('heading', { name: 'Hollin Ferry', level: 2 })).toBeVisible();
     await expect(modeBadge(sam.page, 'In town')).toBeVisible();

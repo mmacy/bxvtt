@@ -707,6 +707,12 @@ const DETECTION_ACTIONS: Record<string, { verb: string; pass: string; fail: stri
   },
 };
 
+/** The line for a party that gets away at the end of a chase, which the stage also says when the encounter closes. */
+export const PARTY_ESCAPES_CHASE = 'The party escapes the chase.';
+
+/** The outcomes of an encounter that can end with no battle, whose feed line is the outcome's sentence. */
+const OUTCOMES_TOLD: ReadonlySet<string> = new Set(['parley', 'evaded', 'departed', 'turned']);
+
 /** Describe one event as a line of the game log. Unknown event types fall back to bxapi's wording. */
 export function describeEvent(
   event: GameEvent | LooseEvent,
@@ -2198,7 +2204,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           };
         case 'encounter.pursuit.escaped':
           return {
-            text: 'The party escapes the chase.',
+            text: PARTY_ESCAPES_CHASE,
             detail: `Chase round ${event.round}.`,
             category: 'encounter',
             tone: 'good',
@@ -2267,14 +2273,18 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         amount: event.coins_gp_value > 0 ? event.coins_gp_value : undefined,
       };
     }
-    case 'encounter_ended':
+    case 'encounter_ended': {
+      const sentence = encounterOutcomeSentence(event.outcome, encounterAudience(ctx));
+      // An encounter that can end with no battle has no summary card, so its line states how it ended.
+      const told = OUTCOMES_TOLD.has(event.outcome);
       return {
-        text: 'The encounter ends.',
-        detail: encounterOutcomeSentence(event.outcome, encounterAudience(ctx)),
+        text: told ? sentence : 'The encounter ends.',
+        detail: told ? undefined : sentence,
         category: 'encounter',
         tone: event.outcome === 'victory' || event.outcome === 'turned' ? 'good' : 'info',
         icon: 'flag',
       };
+    }
 
     // Battle ------------------------------------------------------------------------------------------------------
     case 'battle_started':
