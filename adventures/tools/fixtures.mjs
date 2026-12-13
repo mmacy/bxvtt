@@ -1,6 +1,15 @@
 // Small adventures that show what the checker handles. Each one is a valid document that an earlier checker failed
 // or misreported, and each is invented for the test: none comes from a published module.
-import { LevelBuilder, envelope, flagEquals, monsters, narrative, wanderingTable } from './lib.mjs';
+import {
+  LevelBuilder,
+  envelope,
+  flagEquals,
+  gate,
+  hasItem,
+  monsters,
+  narrative,
+  wanderingTable,
+} from './lib.mjs';
 
 const DUNGEON = 'crypt';
 
@@ -238,6 +247,50 @@ export const hiddenAndCounted = () =>
       quest('find_the_water', [
         objective('take_water', { pattern_type: 'item_acquired', item_id: 'holy_water' }),
       ]),
+    ],
+  });
+
+const featureUsed = (feature_id) => ({
+  pattern_type: 'feature_used',
+  dungeon_id: DUNGEON,
+  level_number: 1,
+  feature_id,
+});
+
+// Two things the party works (osrlib 2.29.0), each with a trigger that waits for the act. The winch needs an item
+// the party doesn't start with. The lever works once: its gate shuts on the flag that its trigger sets.
+export const usedFeatures = () =>
+  adventure('Used features', {
+    hallFeatures: [
+      {
+        id: 'winch',
+        kind: 'custom',
+        description: 'A winch with a seized drum.',
+        cell: [5, 2],
+        use: {
+          label: 'Turn the winch',
+          turns: 1,
+          requires: gate(hasItem('crowbar'), { refusal: 'The drum is seized. It wants a bar.' }),
+        },
+      },
+      {
+        id: 'lever',
+        kind: 'custom',
+        description: 'A lever in a slot in the wall.',
+        use: {
+          label: 'Pull the lever',
+          turns: 0,
+          requires: gate(
+            { ...flagEquals('lever', 'down'), negate: true },
+            { refusal: 'The lever is already down.' },
+          ),
+        },
+      },
+    ],
+    triggers: [
+      trigger('winch_turns', featureUsed('winch'), { consequences: [setFlag('winch', 'turned')] }),
+      trigger('lever_drops', featureUsed('lever'), { consequences: [setFlag('lever', 'down')] }),
+      trigger('hall_after', areaEntered('hall'), { conditions: [flagEquals('lever', 'down')] }),
     ],
   });
 

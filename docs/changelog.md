@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 In `@bxvtt/shared/protocol`, `EntryNames` gains the optional field `stance`. In `@bxvtt/shared/text`, `TextContext` gains the optional fields `audienceGroups` and `stance`, `stanceSentence` and `encounterOutcomeSentence` take the company the party faces as a second argument, and `encounterAudience`, `stanceClause`, `isDefiniteLabel`, `creatureByLabel`, `pluralNoun`, and `groupNameIsPlural` are new.
 
+### Added
+
+- **The adventure checker uses a feature for a trigger that waits for the act (adventures):** `check.mjs` failed every trigger on the `feature_used` pattern of `osrlib` 2.29.0 with "the checker can't make a feature_used event happen". It now walks the party to the feature, meets the gate of its `use`, and sends `use_feature`. In `adventures/tools/lib.mjs`, `feature()` keeps a feature's `use`, `description_when`, and `description_emptied`, and `LevelBuilder.area()` keeps an area's `description_when`. Both dropped these fields before, so a scripted adventure couldn't write them.
+
 ### Changed
 
 - **The feed names the people the party faces (`@bxvtt/shared`, `@bxvtt/web`):** A line about the creatures in an encounter names their groups in place of "the monsters", with a verb that agrees with one creature or several: "The goblins are unsure of the party.", "Mag Corrie wins initiative and acts first.", "The goblins give chase." The opening stance, a surprise roll, initiative, a chase, a door the pursuers open, and the end of an encounter read this way, and so do the encounter panel's banner when both sides are surprised and the playback strip's initiative chip. A line says "the monsters" only when the text knows no group. The end of an encounter reads "The party wins the fight.", "The party gets away from the goblins.", "The party and Mag Corrie come to terms.", or "The goblins let the party go." An unanswered talk reads "Tomas talks to the guards, who stay hostile." A talk stored before `osrlib` 2.29.0 reads as two lines, one for the talk and one for the stance.

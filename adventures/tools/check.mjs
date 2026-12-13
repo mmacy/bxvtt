@@ -877,6 +877,26 @@ async function satisfy(session, pattern, conditions = []) {
         `setting flag ${pattern.key}`,
       );
     }
+    case 'feature_used': {
+      // A feature the party works (osrlib 2.29.0). The party uses it from its cell, or from anywhere in its area
+      // when it has no cell. bxapi refuses a document whose pattern names no feature, or one with no use.
+      const level = levelOf(adventure, pattern.dungeon_id, pattern.level_number);
+      const area = level.areas.find((a) => a.features.some((f) => f.id === pattern.feature_id)) ?? null;
+      const feature = (area?.features ?? level.features).find((f) => f.id === pattern.feature_id);
+      const cell = feature.cell ?? area?.cells[0];
+      if (!cell)
+        throw new Error(`feature ${feature.id} has no cell and no area, so the party can't reach it`);
+      if (area) {
+        await enterArea(session, pattern.dungeon_id, level, area);
+        // The party can use a feature only while it explores.
+        await session.calm({ resolveArea: true });
+      }
+      await session.place(pattern.dungeon_id, level.number, cell);
+      await satisfyGate(session, feature.use.requires);
+      await session.place(pattern.dungeon_id, level.number, cell);
+      await holdConditions(session, conditions, `when the party was placed at ${feature.id}`);
+      return session.must({ command_type: 'use_feature', feature_id: feature.id }, `using ${feature.id}`);
+    }
     default:
       throw new Error(`the checker can't make a ${pattern.pattern_type} event happen`);
   }

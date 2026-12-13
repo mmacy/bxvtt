@@ -149,6 +149,16 @@ describe('check.mjs on a valid adventure', () => {
     expect(report).toContain('rat_tally: fires');
   });
 
+  it('uses a feature for a trigger that waits for the act, and meets the gate of its use', async () => {
+    const { failures, report } = await check('used-features', fixtures.usedFeatures());
+    expect(failures).toBe(0);
+    expect(report).toContain('winch_turns: fires');
+    expect(report).toContain('lever_drops: fires');
+    // The trigger that needs the lever down gets it from the party's own use of the lever.
+    expect(report).toContain('hall_after: fires');
+    expect(report).not.toContain('flag lever is "down" by the referee');
+  });
+
   it('reports the objective that completed a quest that completes on any objective', async () => {
     const { failures, report } = await check('any-objective', fixtures.anyObjective());
     expect(failures).toBe(0);

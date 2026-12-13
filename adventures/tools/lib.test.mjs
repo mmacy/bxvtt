@@ -48,6 +48,33 @@ describe('a level built with LevelBuilder', () => {
     expect(level.areas[0]).toMatchObject({ description: 'Damp steps.', referee_notes: 'A rat nest.' });
     expect(level.areas[1].referee_notes).toBe('');
   });
+
+  it("keeps a feature's use, the texts that change with the adventure, and the text of an emptied cache", () => {
+    const afterDark = [
+      { condition: { condition_type: 'flag_equals', key: 'night', value: true }, text: 'Dark.' },
+    ];
+    const use = { label: 'Pull the lever', turns: 1, requires: null };
+    const level = smallLevel()
+      .area('E', {
+        id: 'entry',
+        name: 'Entry',
+        description_when: afterDark,
+        features: [
+          { id: 'lever', kind: 'custom', use, description_when: afterDark },
+          { id: 'chest', kind: 'treasure_cache', description_emptied: 'An empty chest.' },
+        ],
+      })
+      .area('H', { id: 'hall', name: 'Hall', features: [{ id: 'statue', kind: 'custom' }] })
+      .build({ entrance: [1, 1], wandering: null });
+    const [entry, hall] = level.areas;
+    expect(entry.description_when).toEqual(afterDark);
+    expect(entry.features[0]).toMatchObject({ use, description_when: afterDark });
+    expect(entry.features[1].description_emptied).toBe('An empty chest.');
+    // An area or a feature that sets none of them has none of the fields, so an older bxapi still reads it.
+    expect(hall).not.toHaveProperty('description_when');
+    expect(hall.features[0]).not.toHaveProperty('use');
+    expect(hall.features[0]).not.toHaveProperty('description_emptied');
+  });
 });
 
 describe('wanderingTable', () => {
