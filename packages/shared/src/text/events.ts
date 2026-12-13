@@ -36,6 +36,7 @@ import {
   idKind,
   initiativeWinner,
   isPluralGroup,
+  definiteItemList,
   itemList,
   itemName,
   knownAreaName,
@@ -150,6 +151,7 @@ const KNOWN_EVENT_TYPES = new Set([
   'item_acquired',
   'item_consumed',
   'item_identified',
+  'item_readied',
   'item_used',
   'items_dropped',
   'items_given',
@@ -1463,6 +1465,20 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           ids: [event.actor_id, event.target_id],
         };
       }
+      if (event.code === 'battle.ready.fizzled') {
+        const item = event.item_id ? itemName(event.item_id, ctx) : 'the item';
+        // A revealed curse holds an item the readying would put away, which the event doesn't name, so the refusal
+        // names the curse without the item.
+        const stuck = event.reason === 'items.curse.stuck';
+        return {
+          text: `${actor} can't ready ${item}.`,
+          detail: stuck ? `A curse keeps ${actor} from putting away what's in hand.` : detail,
+          category: 'item',
+          tone: party ? 'bad' : 'good',
+          icon: 'dagger',
+          ids: [event.actor_id],
+        };
+      }
       return {
         text: `${possessive(actor)} attempt to turn undead fizzles.`,
         detail,
@@ -2532,6 +2548,17 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         tone: 'info',
         icon: 'chest',
         amount: event.coins_gp_value,
+      };
+    }
+    case 'item_readied': {
+      // The event names the readied item and each item put away in `item_names`, which `describeEvents` learns first.
+      const putAway = definiteItemList(event.put_away_ids, ctx);
+      return {
+        text: `${memberName(event.character_id, ctx)} readies ${itemName(event.item_id, ctx)}${putAway.length > 0 ? ` and puts away ${joinList(putAway)}` : ''}.`,
+        category: 'item',
+        tone: 'neutral',
+        icon: 'dagger',
+        ids: [event.character_id],
       };
     }
     case 'item_used': {

@@ -49,7 +49,7 @@ Before forwarding a command to `bxapi`, the server classifies it from `bxapi`'s 
 
 | Command class | Examples | Authorized senders |
 | --- | --- | --- |
-| Member command | `equip_item`, `cast_spell`, `give_items`, `use_item`, `purchase_equipment`, `force_door`, `pick_lock`, `move_combatant`, `take_tactical_action` | The user holding the acting character's seat, or a referee. |
+| Member command | `equip_item`, `cast_spell`, `give_items`, `use_item`, `ready_item`, `purchase_equipment`, `force_door`, `pick_lock`, `move_combatant`, `take_tactical_action` | The user holding the acting character's seat, or a referee. |
 | Party command | `move_party`, `turn_party`, `open_door`, `search`, `rest`, `enter_dungeon`, `engage_battle`, `evade`, `parley`, `wait`, `take_treasure`, `use_feature`, `reorder_party`, `end_tactical_turn` without a `character_id` | A referee, the caller, or any seated player when `party_control` is `anyone`. |
 | Referee command | All 34 commands with `kind: "referee"` | A referee. |
 | Battle resolution | `resolve_battle_round`, `declare_tactical_round` | Never accepted directly (`409 use_declarations`); assembled by the server from saved declarations. |

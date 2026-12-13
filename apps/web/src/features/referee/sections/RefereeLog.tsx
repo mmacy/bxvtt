@@ -47,6 +47,7 @@ const ICONS: Record<EventIcon, IconName> = {
   monsters: 'skull',
   run: 'footprints',
   sword: 'weapon-sword',
+  dagger: 'weapon-dagger',
   shield: 'shield',
   arrow: 'weapon-bow',
   dice: 'dice',

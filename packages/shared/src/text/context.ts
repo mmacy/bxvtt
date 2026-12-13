@@ -1630,6 +1630,30 @@ export function itemList(ids: readonly string[], ctx: TextContext, options: Item
   return phrases;
 }
 
+/**
+ * Describe a list of item IDs, each with `the`, grouping repeats: `the shield`, `the 2 spears`. A name that is
+ * already definite or proper, such as `the Hand of Saint Corvane`, reads as written. Join the phrases with
+ * `joinList`: `the spear and the two-handed sword`.
+ */
+export function definiteItemList(ids: readonly string[], ctx: TextContext): string[] {
+  const order: string[] = [];
+  const counts = new Map<string, number>();
+  for (const id of ids) {
+    if (!counts.has(id)) order.push(id);
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return order.map((id) => {
+    const noun = resolveItemNoun(id, ctx);
+    const count = counts.get(id) ?? 1;
+    if (noun.unnamed === true) return noun.one;
+    if (count !== 1) return `the ${count} ${noun.many}`;
+    if (noun.phrase !== undefined || noun.proper === true || noun.definite === true) return itemPhrase(noun);
+    // A name with no article that keeps its capitals, such as `Morla's jewel box`, is a proper name already.
+    if (noun.noArticle === true && noun.one !== noun.one.toLowerCase()) return noun.one;
+    return `the ${noun.one}`;
+  });
+}
+
 /** Name of a spell, as the rules write it, which is a proper name: `Magic Missile`. */
 export function spellName(id: string | null | undefined, ctx: TextContext): string {
   if (!id) return 'a spell';

@@ -32,6 +32,11 @@ export type MenuEntry =
        * nothing when chosen.
        */
       disabledReason?: string | null;
+      /**
+       * A sentence under the label that says more about the choice, such as "Puts away the shield." It is the
+       * item's accessible description. On an unavailable item it follows the reason.
+       */
+      description?: string | null;
     }
   | {
       type: 'checkbox';
@@ -188,11 +193,14 @@ function UnavailableItem({
   checked,
   secondary,
   marks = [],
+  description,
 }: {
   parts: MenuParts;
   label: string;
   icon?: IconName;
   reason: string;
+  /** For a plain item, the sentence after the reason. */
+  description?: string | null;
   danger?: boolean;
   /** For a checkbox item, whether it is checked, so it keeps its role and state. */
   checked?: boolean;
@@ -202,13 +210,15 @@ function UnavailableItem({
   marks?: readonly MenuMark[];
 }) {
   const reasonId = useId();
+  const descriptionId = useId();
+  const described = description !== undefined && description !== null && description !== '';
   return (
     <parts.Item
       className={cx(styles.item, styles.unavailable, danger && styles.danger)}
       {...(checked === undefined ? {} : { role: 'menuitemcheckbox', 'aria-checked': checked })}
       aria-disabled={true}
       data-disabled=""
-      aria-describedby={reasonId}
+      aria-describedby={described ? `${reasonId} ${descriptionId}` : reasonId}
       aria-label={itemName(label, secondary, marks)}
       // Choosing it keeps the menu open, so the reason stays in view.
       onSelect={(event) => event.preventDefault()}
@@ -219,8 +229,49 @@ function UnavailableItem({
         <span id={reasonId} className={styles.itemReason} aria-hidden="true">
           {reason}
         </span>
+        {described && (
+          <span id={descriptionId} className={styles.itemReason} aria-hidden="true">
+            {description}
+          </span>
+        )}
       </span>
       <ItemExtras secondary={secondary} marks={marks} />
+    </parts.Item>
+  );
+}
+
+/** A plain item that can be chosen, with its description, when it has one, under its label. */
+function PlainItem({
+  parts,
+  entry,
+}: {
+  parts: MenuParts;
+  entry: Extract<MenuEntry, { label: string; type?: 'item' }>;
+}) {
+  const descriptionId = useId();
+  const { description } = entry;
+  const described = description !== undefined && description !== null && description !== '';
+  return (
+    <parts.Item
+      className={cx(styles.item, described && styles.described, entry.danger && styles.danger)}
+      disabled={entry.disabled}
+      onSelect={() => entry.onSelect?.()}
+      aria-keyshortcuts={entry.shortcut ? ariaKeyShortcuts(entry.shortcut) : undefined}
+      aria-label={entry.ariaLabel}
+      aria-describedby={described ? descriptionId : undefined}
+    >
+      <span className={styles.iconSlot}>{entry.icon && <Icon name={entry.icon} size={16} />}</span>
+      {described ? (
+        <span className={styles.itemText}>
+          <span className={styles.itemLabel}>{entry.label}</span>
+          <span id={descriptionId} className={styles.itemReason} aria-hidden="true">
+            {description}
+          </span>
+        </span>
+      ) : (
+        <span className={styles.itemLabel}>{entry.label}</span>
+      )}
+      {entry.shortcut && <Kbd keys={entry.shortcut} decorative className={styles.shortcut} />}
     </parts.Item>
   );
 }
@@ -329,6 +380,7 @@ function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
           icon={entry.icon}
           reason={entry.disabledReason}
           danger={entry.type !== 'submenu' && entry.danger}
+          description={entry.type !== 'submenu' ? entry.description : undefined}
         />
       );
     }
@@ -407,20 +459,7 @@ function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
           </parts.Sub>
         );
       default:
-        return (
-          <parts.Item
-            key={key}
-            className={cx(styles.item, entry.danger && styles.danger)}
-            disabled={entry.disabled}
-            onSelect={() => entry.onSelect?.()}
-            aria-keyshortcuts={entry.shortcut ? ariaKeyShortcuts(entry.shortcut) : undefined}
-            aria-label={entry.ariaLabel}
-          >
-            <span className={styles.iconSlot}>{entry.icon && <Icon name={entry.icon} size={16} />}</span>
-            <span className={styles.itemLabel}>{entry.label}</span>
-            {entry.shortcut && <Kbd keys={entry.shortcut} decorative className={styles.shortcut} />}
-          </parts.Item>
-        );
+        return <PlainItem key={key} parts={parts} entry={entry} />;
     }
   });
 }

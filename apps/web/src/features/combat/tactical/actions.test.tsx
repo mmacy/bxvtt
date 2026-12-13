@@ -36,6 +36,7 @@ function option(patch: Partial<TacticalMagicOption>): TacticalMagicOption {
     targets: [],
     aim: null,
     rejection: null,
+    puts_away: [],
     ...patch,
   } as TacticalMagicOption;
 }
@@ -276,6 +277,83 @@ describe('the other actions', () => {
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
     expect(sent(api)).toMatchObject({
       action: { character_id: BRENNA, action: 'give_item', item_id: 'torch', targets: ['character-0002'] },
+    });
+  });
+
+  it('has no menu to ready an item when the preview lists none', () => {
+    turnOf({ magic: [option({ action: 'turn_undead', accepted_untargeted: true })] });
+    expect(screen.queryByRole('button', { name: /^Ready an item/ })).not.toBeInTheDocument();
+  });
+
+  it('readies an item from the menu, with what each puts away and the reason first on a refused one, after asking to end a phase', async () => {
+    const { user, api } = turnOf({
+      magic: [
+        option({
+          action: 'ready_item',
+          item_id: 'short_bow',
+          accepted_untargeted: true,
+          puts_away: ['shield'],
+        }),
+        option({
+          action: 'ready_item',
+          item_id: 'spear',
+          puts_away: ['dagger'],
+          rejection: {
+            code: 'items.equip.weapon_not_allowed',
+            params: { class: 'magic_user', item: 'spear' },
+          },
+        }),
+      ],
+    });
+    // Readying isn't a magic button of its own.
+    expect(screen.queryByRole('button', { name: /^Use / })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Ready an item/ }));
+    const entries = await screen.findAllByRole('menuitem');
+    expect(entries.map((entry) => entry.textContent)).toEqual([
+      'Short bowPuts away the shield.',
+      "SpearMagic-users can't wield a spear.Puts away the dagger.",
+    ]);
+    expect(entries[0]).toHaveAccessibleDescription('Puts away the shield.');
+    expect(entries[1]).toHaveAccessibleDescription("Magic-users can't wield a spear. Puts away the dagger.");
+    expect(entries[1]).toHaveAttribute('aria-disabled', 'true');
+    await user.click(entries[0] as HTMLElement);
+    const dialog = await screen.findByRole('alertdialog', { name: /^End the .* phases?\?$/ });
+    await user.click(within(dialog).getByRole('button', { name: 'Ready' }));
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    expect(sent(api)).toMatchObject({
+      command_type: 'take_tactical_action',
+      action: { character_id: BRENNA, action: 'ready_item', item_id: 'short_bow' },
+    });
+  });
+
+  it('readies an unidentified magic item by its masked name without asking first, since readying uses no magic', async () => {
+    const { user, api } = turnOf(
+      {
+        magic: [option({ action: 'ready_item', item_id: 'magic-item-0009', accepted_untargeted: true })],
+      },
+      (snapshot) => {
+        const view = (snapshot.game as GameState).view;
+        const brenna = view.party.find((member) => member.id === BRENNA);
+        const inventory = brenna?.inventory as { items: unknown[] } | undefined;
+        inventory?.items.push({
+          instance_type: 'magic_item',
+          instance_id: 'magic-item-0009',
+          template_id: 'sword_plus_1',
+          name: 'Sword',
+          identified: false,
+          quantity: 1,
+        });
+        view.item_names = { ...view.item_names, 'magic-item-0009': 'Sword' };
+      },
+    );
+    await user.click(screen.getByRole('button', { name: /^Ready an item/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Sword' }));
+    // The only question is the phase one, never "Use sword?".
+    await confirmNext(user, /^End the .* phases?\?$/);
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(sent(api)).toMatchObject({
+      action: { character_id: BRENNA, action: 'ready_item', item_id: 'magic-item-0009' },
     });
   });
 

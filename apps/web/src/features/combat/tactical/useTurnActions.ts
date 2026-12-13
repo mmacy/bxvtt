@@ -133,7 +133,13 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
       const go = () => guardPhase(MAGIC_PHASE, magicVerb(kind), () => begin(option, kind));
       if (kind === 'turn_undead' && view && !partySeesUndead(view, groups)) {
         ask({ ...confirm.turnUndead(name), run: go });
-      } else if (option.item_id && !option.spell_id && isUnidentified(member, option.item_id)) {
+      } else if (
+        kind !== 'ready' &&
+        option.item_id &&
+        !option.spell_id &&
+        isUnidentified(member, option.item_id)
+      ) {
+        // Readying an unidentified item doesn't use its magic, so only a use asks first.
         ask({ ...confirm.useUnknown(itemNoun(option.item_id, ctx), name), run: go });
       } else go();
     };

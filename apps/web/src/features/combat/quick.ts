@@ -271,6 +271,8 @@ function previousKind(body: DeclarationBody, kind: 'melee' | 'missile' | null): 
  * 2. Otherwise, with suggestions on, the first suggestion bxapi accepts.
  * 3. Otherwise last round's action, disabled, with bxapi's reason.
  *
+ * A readying last round counts as no action, because the item is in hand now.
+ *
  * A candidate's judgement reports only its own rejections, so a choice it accepts can still make another member's
  * saved declaration fail, such as a close and attack that takes the last place in the front rank. So the choice is
  * checked once more in the whole plan before the board offers it (mmacy/osrlib-python#424: remove the check when
@@ -298,6 +300,14 @@ export async function pickOffers(
   const previousAt: Record<string, number[]> = {};
   const variantsOf: Record<string, PreviousVariant[]> = {};
   const suggestionAt: Record<string, Array<number | undefined>> = {};
+  // A readying last round leaves the item in hand, so there is nothing to offer again, and the member gets the
+  // suggestion or nothing.
+  inputs = Object.fromEntries(
+    Object.entries(inputs).map(([memberId, input]) => [
+      memberId,
+      input.previous?.action === 'ready_item' ? { ...input, previous: null } : input,
+    ]),
+  );
   for (const [memberId, input] of Object.entries(inputs)) {
     if (input.previous !== null) {
       const variants = previousVariants(memberId, input.previous);

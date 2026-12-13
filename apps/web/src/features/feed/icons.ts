@@ -18,6 +18,7 @@ const EVENT_ICONS: Record<EventIcon, IconName> = {
   monsters: 'battle',
   run: 'footprints',
   sword: 'weapon-sword',
+  dagger: 'weapon-dagger',
   shield: 'shield',
   arrow: 'arrow-right',
   dice: 'dice',

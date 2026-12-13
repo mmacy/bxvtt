@@ -71,6 +71,9 @@ import {
   spellRangeText,
   stealthLists,
   launcherOf,
+  putAwayNote,
+  readyOptions,
+  readyTitle,
   usableItems,
   withAmmunition,
   type AmmunitionKind,
@@ -85,13 +88,15 @@ import { useEncounterCreatures } from './text';
 import { useCasting } from './casting';
 import { countBadge, groupHeading, theGroup, viewLabels } from './names';
 
-export type ComposerTab = 'attack' | 'cast' | 'move' | 'item' | 'give' | 'wake' | 'turn' | 'hide' | 'hold';
+export type ComposerTab =
+  'attack' | 'cast' | 'move' | 'item' | 'ready' | 'give' | 'wake' | 'turn' | 'hide' | 'hold';
 
 const TAB_LABELS: Record<ComposerTab, { label: string; icon: IconName }> = {
   attack: { label: 'Attack', icon: 'weapon-sword' },
   cast: { label: 'Cast', icon: 'spell' },
   move: { label: 'Move', icon: 'footprints' },
   item: { label: 'Item', icon: 'potion' },
+  ready: { label: 'Ready', icon: 'weapon-dagger' },
   give: { label: 'Give', icon: 'hand' },
   wake: { label: 'Wake', icon: 'bell' },
   turn: { label: 'Turn undead', icon: 'class-cleric' },
@@ -346,6 +351,9 @@ export function Composer({
   if (spells.length > 0 || (casting.caster && casting.reason !== null)) tabs.push('cast');
   tabs.push('move');
   if (usable.length > 0) tabs.push('item');
+  // bxapi lists what the member can ready, so a member with nothing to ready has no tab.
+  const readying = readyOptions(encounter, member.id);
+  if (readying.length > 0) tabs.push('ready');
   if (gear.items.length > 0 && others.length > 0) tabs.push('give');
   if (sleepers.length > 0) tabs.push('wake');
   if (turning !== null) tabs.push('turn');
@@ -534,6 +542,18 @@ export function Composer({
             onSubmit={submit}
           />
         )}
+        {tab === 'ready' && (
+          <ReadyChoices
+            member={member}
+            encounter={encounter}
+            gear={gear}
+            ctx={ctx}
+            current={current}
+            refusal={refusal}
+            pending={pending}
+            onSubmit={submit}
+          />
+        )}
         {tab === 'give' && (
           <GiveChoices
             member={member}
@@ -630,6 +650,8 @@ function tabFor(action: string | undefined): ComposerTab | null {
       return 'move';
     case 'use_item':
       return 'item';
+    case 'ready_item':
+      return 'ready';
     case 'give_item':
       return 'give';
     case 'wake':
@@ -651,6 +673,8 @@ interface TileProps {
   title: ReactNode;
   meta?: ReactNode;
   note?: ReactNode;
+  /** Shows the note under a refusal too, for a fact that holds whether or not the choice is open. */
+  keepNote?: boolean;
   disabledReason?: string | null;
   /** A refusal for where the member stands, shown as a badge, with its sentence for a screen reader. */
   position?: PositionRefusal | null;
@@ -670,6 +694,7 @@ function Tile({
   title,
   meta,
   note,
+  keepNote = false,
   disabledReason,
   position,
   refusal,
@@ -684,8 +709,13 @@ function Tile({
   const disabled = refused || pending;
   // The label names the tile, so the note or the reason it shows is its description.
   const detail = useId();
+  const kept = useId();
   const shownRefusal = selected ? refusal : null;
-  const described = disabledReason || position || shownRefusal || note ? detail : undefined;
+  const shown = Boolean(disabledReason || position || shownRefusal);
+  // A kept note follows the reason the tile shows, and is described after it.
+  const keptNote = keepNote && shown && note ? note : null;
+  const described =
+    [shown || note ? detail : null, keptNote ? kept : null].filter(Boolean).join(' ') || undefined;
   return (
     <Card
       padding="none"
@@ -733,6 +763,11 @@ function Tile({
               {note}
             </span>
           )
+        )}
+        {keptNote && (
+          <span id={kept} className={styles.tileNote}>
+            {keptNote}
+          </span>
         )}
       </button>
       {footer && <div className={styles.tileFooter}>{footer}</div>}
@@ -1912,6 +1947,47 @@ function GiveChoices({
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/**
+ * One tile per item that bxapi lists in `ready_items` for the member, in pack order, each declaring a `ready_item`.
+ * A tile bxapi refuses shows its first reason, and a tile whose readying puts something away says what, refused or
+ * not. The tile has no icon, since the item's name is its title.
+ */
+function ReadyChoices({
+  member,
+  encounter,
+  gear,
+  ctx,
+  current = null,
+  refusal = null,
+  pending,
+  onSubmit,
+}: ChoiceProps & { gear: MemberGear; ctx: TextContext }) {
+  const readied = current?.action === 'ready_item' ? current : null;
+  return (
+    <div className={styles.tiles}>
+      {readyOptions(encounter, member.id).map((option) => {
+        const [first] = option.rejections;
+        return (
+          <Tile
+            key={option.item_id}
+            title={readyTitle(option.item_id, gear, ctx)}
+            note={putAwayNote(option.puts_away, ctx, first?.code ?? null)}
+            keepNote
+            disabledReason={
+              first ? rejectionText({ code: first.code, params: first.params ?? {} }, ctx) : null
+            }
+            label={`Ready ${declaredItem(option.item_id, gear, ctx)}`}
+            selected={readied?.item_id === option.item_id}
+            refusal={refusal}
+            pending={pending}
+            onClick={() => void onSubmit({ action: 'ready_item', item_id: option.item_id })}
+          />
+        );
+      })}
     </div>
   );
 }

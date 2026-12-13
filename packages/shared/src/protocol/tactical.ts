@@ -92,6 +92,7 @@ export const TacticalActionBody = z.strictObject({
     'use_item',
     'give_item',
     'wake',
+    'ready_item',
   ]),
   targets: z.array(z.string().min(1).max(100)).max(100).optional(),
   weapon_id: OptionalId,

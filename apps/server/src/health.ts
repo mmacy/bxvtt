@@ -62,23 +62,25 @@ export const SERVER_VERSION = (
  * with the state of the game. Since osrlib 2.30, the party eats and drinks from what it carries together: a member
  * with no ration eats one from a companion's pack, which the food event's `from_id` names, and one waterskin waters
  * every member. So `supplies.food_days` is the party's rations shared out, and `water_short_ids` names every member
- * or none.
+ * or none. Since osrlib 2.31, a member can ready a carried weapon or shield with `ready_item` in an encounter, a
+ * battle declaration, or a tactical action, and the encounter view lists what each member can ready (`ready_items`).
  */
-export const MIN_ENGINE_VERSION = '2.30.0';
+export const MIN_ENGINE_VERSION = '2.31.0';
 
 /**
- * The oldest bxapi that bxvtt runs with. bxapi 0.20.0 requires osrlib 2.30, so the engine's version alone settles
- * it, and the bxapi version is checked as well. bxapi 0.20.0 adds `from_id` to the provisions event, which the feed
- * reads to name the pack a shared ration came from. Since bxapi 0.19.0, the player view lists each feature's
- * `use_label` and `use_rejections`, which the scene panel's button for a feature reads. The battle board plays a member's hit points forward from the
- * players' `hit_points_reported` events, which need bxapi 0.18.0. Since bxapi 0.17.0, the battle board draws a wall
+ * The oldest bxapi that bxvtt runs with. bxapi 0.21.0 requires osrlib 2.31, so the engine's version alone settles
+ * it, and the bxapi version is checked as well. bxapi 0.21.0 accepts the `ready_item` command, declaration, and
+ * tactical action, and states the `item_readied` event's item names. Since bxapi 0.20.0, the provisions event has
+ * `from_id`, which the feed reads to name the pack a shared ration came from. Since bxapi 0.19.0, the player view lists
+ * each feature's `use_label` and `use_rejections`, which the scene panel's button for a feature reads. The battle
+ * board plays a member's hit points forward from the players' `hit_points_reported` events, which need bxapi 0.18.0. Since bxapi 0.17.0, the battle board draws a wall
  * only where the game lists one. Since bxapi 0.14.0, the `tactical` session mode, the five tactical commands, and
  * four more previews exist, and the error for an operation in the wrong mode is `wrong_mode`. Since bxapi 0.13.0,
  * `GET /v1/rules/encounter-table` returns the built-in wandering monster table for a level number, a refused
  * adventure has `errors` and `error_count`, and `GET /v1/adventures/{adventure_id}/parsed` returns an adventure as
  * osrlib reads it.
  */
-export const MIN_BXAPI_VERSION = '0.20.0';
+export const MIN_BXAPI_VERSION = '0.21.0';
 
 /**
  * Whether a dotted numeric version, such as `2.10.0`, is at least another. Missing parts count as zero, so `2.8`

@@ -320,6 +320,20 @@ describe('pickOffers', () => {
     });
   });
 
+  it('offers nothing again after a readying, since the item is in hand, and checks nothing', async () => {
+    const preview = vi.fn(async (candidates: readonly PreviewCandidate[]) => acceptAll(candidates));
+    const check = vi.fn(async () => ({ accepted: true, unavailable: false }));
+    const picked = await pickOffers(
+      { flarg: { previous: { action: 'ready_item', item_id: 'short_bow' }, suggestions: null } },
+      { flarg: gear },
+      ctx,
+      preview,
+      check,
+    );
+    expect(picked.flarg).toBeNull();
+    expect(check).not.toHaveBeenCalled();
+  });
+
   it('offers a hold from last round without asking bxapi', async () => {
     const preview = vi.fn(async (candidates: readonly PreviewCandidate[]) => acceptAll(candidates));
     const picked = await pickOffers(

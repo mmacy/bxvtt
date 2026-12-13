@@ -12,6 +12,7 @@ import type {
   EncounterView,
   MemberView,
   PlayerView,
+  ReadyItemOption,
   SpellModeView,
 } from '@bxvtt/shared/bxapi';
 import type {
@@ -24,9 +25,12 @@ import type {
 } from '@bxvtt/shared/protocol';
 import {
   battleActionLabel,
+  capitalizeFirst,
+  definiteItemList,
   describeRejection,
   encounterAudience,
   groupName,
+  itemNoun,
   itemPhrase,
   joinList,
   memberName,
@@ -714,6 +718,39 @@ export function turningRejections(
   return entry;
 }
 
+// Readying -----------------------------------------------------------------------------------------------------
+
+/**
+ * The items a member can ready from the pack, in pack order, from `EncounterView.ready_items`, with bxapi's answer
+ * for each. It's empty for a member with nothing to ready, in a tactical battle, and in an encounter view stored
+ * before osrlib 2.31.0, which has no `ready_items`.
+ */
+export function readyOptions(encounter: EncounterView | null, memberId: string): ReadyItemOption[] {
+  return encounter?.ready_items?.[memberId] ?? [];
+}
+
+/** A row's title for an item in a member's pack, as the Item and Give tabs name it: "Short bow". */
+export function readyTitle(itemId: string, gear: MemberGear, ctx: TextContext): string {
+  const carried = gear.items.find((item) => item.id === itemId);
+  return capitalizeFirst(carried?.name ?? itemNoun(itemId, ctx));
+}
+
+/**
+ * What readying an item puts back in the pack, from bxapi's `puts_away`, such as "Puts away the shield.", or `null`
+ * when it puts nothing away. It's `null` too when the row shows `items.curse.stuck`, whose reason already names the
+ * item in hand.
+ *
+ * @param reasonCode - The code of the reason the row shows, if any.
+ */
+export function putAwayNote(
+  itemIds: readonly string[],
+  ctx: TextContext,
+  reasonCode: string | null = null,
+): string | null {
+  if (itemIds.length === 0 || reasonCode === 'items.curse.stuck') return null;
+  return `Puts away ${joinList(definiteItemList(itemIds, ctx))}.`;
+}
+
 /** The creatures the encounter lists as defeated, the ones a blow can name as fallen. */
 export function fallenCreatures(encounter: EncounterView | null): Set<string> {
   return new Set(
@@ -899,6 +936,9 @@ export function describeDeclaration(
       }
       break;
     }
+    case 'ready_item':
+      text = `Ready ${declaredItem(d.item_id, gear, ctx)}`;
+      break;
     case 'give_item':
       text = `Give ${declaredItem(d.item_id, gear, ctx)} to ${targets[0] ? memberName(targets[0], ctx) : 'a party member'}`;
       break;

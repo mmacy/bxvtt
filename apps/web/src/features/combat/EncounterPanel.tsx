@@ -54,7 +54,14 @@ import {
 import { useWaking, type Waking } from '../sheet/wake';
 import { closeEncounter, openEncounter } from './encounterEnd';
 import { snapshotBefore } from './memory';
-import { memberGear, turningRejections, type CarriedItem } from './model';
+import {
+  memberGear,
+  putAwayNote,
+  readyOptions,
+  readyTitle,
+  turningRejections,
+  type CarriedItem,
+} from './model';
 import { PlaybackStrip } from './PlaybackStrip';
 import type { AnyEvent } from './playback';
 import { MonsterRoster, RefereeActions } from './RefereeTools';
@@ -788,12 +795,19 @@ function ItemOptions({
   const controllable = able.filter(
     (m) => commands.can('give_items', m.id).allowed || commands.can('use_item', m.id).allowed,
   );
-  if (controllable.length === 0 && waking.pairs.length === 0) return null;
+  // bxapi lists what each member can ready. The members the viewer can act for who have something to ready choose.
+  const readiers = able.filter(
+    (m) => readyOptions(encounter, m.id).length > 0 && commands.can('ready_item', m.id).allowed,
+  );
+  if (controllable.length === 0 && readiers.length === 0 && waking.pairs.length === 0) return null;
   const hasItems = controllable.length > 0;
   return (
     <div className={styles.itemOptions}>
       {hasItems && commands.legal('use_item') && (
         <UseItemPopover members={controllable} encounter={encounter} ctx={ctx} />
+      )}
+      {readiers.length > 0 && commands.legal('ready_item') && (
+        <ReadyItemPopover members={readiers} encounter={encounter} ctx={ctx} />
       )}
       {hasItems && commands.legal('give_items') && able.length > 1 && (
         <GivePopover members={controllable} all={able} ctx={ctx} />
@@ -991,6 +1005,91 @@ function UseItemPopover({
             </Button>
           </>
         )}
+      </div>
+    </Popover>
+  );
+}
+
+/**
+ * Readies a weapon or shield from a member's pack before a battle starts. The list shows the items bxapi lists in
+ * `ready_items` for the chosen member, in pack order, with bxapi's reason on one it refuses and what readying puts
+ * away. Choosing an item sends the command at once. A refusal shows in the popover, which stays open.
+ */
+function ReadyItemPopover({
+  members,
+  encounter,
+  ctx,
+}: {
+  members: MemberView[];
+  encounter: EncounterView;
+  ctx: TextContext;
+}) {
+  const { send, pending } = useSendCommand();
+  const [open, setOpen] = useState(false);
+  // Read against the list on every render, so a seat handed to someone else never leaves a stale member chosen.
+  const [chosenMember, setMemberId] = useState('');
+  const member = members.find((m) => m.id === chosenMember) ?? members[0];
+  const memberId = member?.id ?? '';
+  const gear = useMemo(() => (member ? memberGear(member, ctx) : { wielded: [], items: [] }), [member, ctx]);
+  const [error, setError] = useState<string | null>(null);
+  const ready = async (itemId: string) => {
+    if (pending) return;
+    setError(null);
+    const result = await send(
+      { command_type: 'ready_item', character_id: memberId, item_id: itemId },
+      { display: 'inline' },
+    );
+    if (result.status === 'accepted') setOpen(false);
+    else if (result.status === 'refused' || result.status === 'error') setError(result.message);
+  };
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setError(null);
+      }}
+      title="Ready an item"
+      width="300px"
+      side="top"
+      trigger={
+        <Button size="sm" variant="ghost" icon="weapon-dagger">
+          Ready an item
+        </Button>
+      }
+    >
+      <div className={styles.popoverForm}>
+        <MemberSelect
+          members={members}
+          value={memberId}
+          onChange={(id) => {
+            setMemberId(id);
+            setError(null);
+          }}
+          label="Who"
+        />
+        <List aria-label="Items to ready" onValueChange={(itemId) => void ready(itemId)}>
+          {readyOptions(encounter, memberId).map((option) => {
+            const [first] = option.rejections;
+            const reason = first
+              ? describeRejection({ code: first.code, params: toParamMap(first.params) }, ctx)
+              : null;
+            return (
+              <ListItem
+                key={option.item_id}
+                value={option.item_id}
+                title={readyTitle(option.item_id, gear, ctx)}
+                description={putAwayNote(option.puts_away, ctx, first?.code ?? null)}
+                disabled={reason !== null}
+                disabledReason={reason}
+              />
+            );
+          })}
+        </List>
+        <p className={styles.choiceHint}>
+          Readying takes one round, and then {audienceClause(ctx, 'act', 'acts')}.
+        </p>
+        {error && <Banner tone="danger">{error}</Banner>}
       </div>
     </Popover>
   );

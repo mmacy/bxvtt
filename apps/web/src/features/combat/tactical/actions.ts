@@ -43,7 +43,7 @@ export function sideWord(side: string): string {
 
 /** What a magic option is for the person, which is the verb of its button. */
 export type MagicKind =
-  'cast' | 'read' | 'use' | 'drink' | 'give_drink' | 'throw' | 'turn_undead' | 'wake' | 'give';
+  'cast' | 'read' | 'use' | 'drink' | 'give_drink' | 'throw' | 'turn_undead' | 'wake' | 'give' | 'ready';
 
 /** The kind of an item a member carries, or `null` for one the member's sheet doesn't list. */
 export function itemKindOf(
@@ -69,6 +69,8 @@ export function magicKind(option: TacticalMagicOption, kind: ItemKind | null): M
       return 'wake';
     case 'give_item':
       return 'give';
+    case 'ready_item':
+      return 'ready';
     case 'use_item':
       if (option.spell_id || kind === 'scroll') return 'read';
       if (kind === 'potion') return option.targets.length > 0 ? 'give_drink' : 'drink';
@@ -93,7 +95,7 @@ export interface MagicGroup {
 
 /**
  * Groups the preview's magic options into buttons: a cast of a spell with several usages is one menu, and so is the
- * read of a scroll. Handing an item over and waking a sleeper are left to the other actions.
+ * read of a scroll. Handing an item over, waking a sleeper, and readying an item are left to the other actions.
  *
  * @param kinds - The kind of each option's item, from the member's pack.
  */
@@ -105,7 +107,7 @@ export function magicGroups(
   const index = new Map<string, MagicGroup>();
   for (const option of magic) {
     const kind = magicKind(option, kindOf(option));
-    if (kind === 'give' || kind === 'wake') continue;
+    if (kind === 'give' || kind === 'wake' || kind === 'ready') continue;
     const key = [kind, option.item_id ?? '', option.spell_id ?? '', option.reversed ? 'r' : ''].join(':');
     const group = index.get(key);
     if (group) {
@@ -122,6 +124,11 @@ export function magicGroups(
 /** The options that hand an item over, each with the members it can go to. */
 export function giveOptions(preview: TacticalTurnPreview): TacticalMagicOption[] {
   return preview.magic.filter((option) => option.action === 'give_item' && option.targets.length > 0);
+}
+
+/** The options that ready an item from the pack, one for each item, in the order the preview lists them. */
+export function readyItemOptions(preview: TacticalTurnPreview): TacticalMagicOption[] {
+  return preview.magic.filter((option) => option.action === 'ready_item');
 }
 
 /** The options that wake a sleeper, one for each sleeper. */
@@ -158,6 +165,7 @@ export function groupLabel(group: MagicGroup, ctx: TextContext): string {
       return 'Turn undead';
     case 'wake':
     case 'give':
+    case 'ready':
       return name;
   }
 }
@@ -233,6 +241,8 @@ export function magicVerb(kind: MagicKind): string {
       return 'Throw';
     case 'turn_undead':
       return 'Turn';
+    case 'ready':
+      return 'Ready';
     default:
       return 'Use';
   }
