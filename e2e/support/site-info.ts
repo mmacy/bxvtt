@@ -27,7 +27,16 @@ export async function expectSiteInfo(page: Page): Promise<void> {
   await expect(license).toBeVisible();
   await expect(license).toHaveAttribute('href', '/license');
   await expect(license).toHaveAttribute('target', '_blank');
-  const version = page.getByText(`v${VERSION}`, { exact: true });
+  // The page shows `bxvtt 0.17.0` on one line, and the tool rail shows each name over its version. The last of
+  // the versions, which sits lowest, is the one that must stay near the bottom of the window.
+  const first = page
+    .getByText(`bxvtt ${VERSION}`, { exact: true })
+    .or(page.getByText(VERSION, { exact: true }));
+  await expect(first.first()).toBeVisible();
+  const version = page
+    .locator('[aria-hidden="true"]')
+    .filter({ hasText: /^(bxvtt|bxapi|osrlib)/ })
+    .last();
   await expect(version).toBeVisible();
   // The same place on every screen: the bottom left corner of the window.
   const size = page.viewportSize();
