@@ -19,6 +19,7 @@ import {
   countedLabel,
   creatureByLabel,
   dungeonName,
+  audienceClause,
   encounterAudience,
   entityName,
   extendContextWithEntryNames,
@@ -420,19 +421,22 @@ function spellModeName(
 
 /**
  * Phrase for how a weapon is named in an attack: ` with a sword`, ` with its claw`, or nothing. A creature whose label
- * is a proper name, such as Mag Corrie, is a person, so the line names no attack rather than call it "its".
+ * is a proper name, such as Mag Corrie, is a person, so the line names no attack rather than call it "its". A label
+ * that starts with "the", such as the warden, names one particular creature the same way, so an attack named in lower
+ * case is left out too.
  */
 function attackWeapon(attackName: string, attackerId: string, ctx: TextContext): string {
   const name = attackName.trim();
   if (name === '' || name.toLowerCase() === 'weapon') return '';
   const attacker = ctx.monsters[attackerId];
   if (attacker !== undefined && isProperLabel(attacker.label)) return '';
-  if (name === 'unarmed') return ' with bare hands';
-  if (name === 'improvised') return ' with an improvised weapon';
   if (/^[A-Z]/.test(name)) {
     const noun = itemNounByName(name);
     return ` with ${noun.noArticle ? noun.one : withArticle(noun.one)}`;
   }
+  if (attacker !== undefined && isDefiniteLabel(attacker.label)) return '';
+  if (name === 'unarmed') return ' with bare hands';
+  if (name === 'improvised') return ' with an improvised weapon';
   // A party member and an NPC adventurer are people too, so an attack named in lower case takes no "its".
   if (attacker?.name !== undefined || idKind(attackerId) === 'npc' || isParty(attackerId, ctx)) return '';
   return ` with its ${name}`;
@@ -3157,8 +3161,7 @@ function groupIsPlural(groupId: string, ctx: TextContext): boolean {
 
 /** A sentence about the company the party faces, with the verb phrase that agrees with it: "The goblins give chase." */
 function groupSentence(ctx: TextContext, plural: string, singular: string): string {
-  const audience = encounterAudience(ctx);
-  return `${capitalizeFirst(audience.text)} ${audience.plural ? plural : singular}.`;
+  return `${capitalizeFirst(audienceClause(ctx, plural, singular))}.`;
 }
 
 /**

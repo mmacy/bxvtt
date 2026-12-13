@@ -40,7 +40,7 @@ describe('the order strip', () => {
     const order = screen.getByRole('list', { name: 'Turn order, round 1' });
     const party = within(order).getByRole('listitem', { name: 'Party, acting' });
     expect(party).toHaveAttribute('aria-current', 'step');
-    expect(within(order).getByRole('listitem', { name: 'Monsters' })).not.toHaveAttribute('aria-current');
+    expect(within(order).getByRole('listitem', { name: 'Enemy' })).not.toHaveAttribute('aria-current');
     const phases = within(party).getByRole('list', { name: "Phases of the party's turn" });
     expect(
       within(phases)
@@ -161,7 +161,7 @@ describe('the strip between rounds', () => {
       return null;
     }
     useFrame.getState().setLastStrip(lastOrder);
-    useFrame.getState().showAccount(['The monsters attacked once and hit.']);
+    useFrame.getState().showAccount(['The goblins attacked twice and hit once.']);
     const { store } = renderWithTable(<Reset />, { snapshot: fixtureSnapshot('tactical-round', 'player') });
     expect(useFrame.getState().lastStrip).toBeNull();
     expect(useFrame.getState().account).toBeNull();
@@ -175,15 +175,16 @@ describe('the strip between rounds', () => {
 
 describe('the monsters account', () => {
   it('shows at the top of the Battle tab, and closes with its button', async () => {
-    useFrame.getState().showAccount(['The monsters attacked twice and missed every time.']);
+    useFrame.getState().showAccount(['The goblins attacked twice and missed every time.']);
     const snapshot = fixtureSnapshot('tactical-round', 'player');
     const { user } = renderWithTable(<BattleTab />, { snapshot });
-    const account = screen.getByRole('region', { name: 'What the monsters did' });
+    const account = screen.getByRole('region', { name: 'What the goblins did' });
+    expect(within(account).getByRole('heading', { name: 'What the goblins did' })).toBeInTheDocument();
     expect(
-      within(account).getByText('The monsters attacked twice and missed every time.'),
+      within(account).getByText('The goblins attacked twice and missed every time.'),
     ).toBeInTheDocument();
-    await user.click(within(account).getByRole('button', { name: "Close the monsters' account" }));
-    expect(screen.queryByRole('region', { name: 'What the monsters did' })).not.toBeInTheDocument();
+    await user.click(within(account).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('region', { name: 'What the goblins did' })).not.toBeInTheDocument();
   });
 });
 
@@ -327,10 +328,10 @@ describe('the battle sheet', () => {
   });
 
   it("peeks with the account's first line after the monsters acted", () => {
-    useFrame.getState().showAccount(['The monsters attacked once and hit.', 'Wren lost 3 hit points.']);
+    useFrame.getState().showAccount(['The goblins attacked twice and hit once.', 'Wren lost 3 hit points.']);
     renderWithTable(<BattleSheet />, { snapshot: fixtureSnapshot('tactical-round', 'player') });
     const sheet = screen.getByRole('region', { name: 'Battle' });
-    expect(within(sheet).getByText('The monsters attacked once and hit.')).toBeInTheDocument();
+    expect(within(sheet).getByText('The goblins attacked twice and hit once.')).toBeInTheDocument();
     expect(within(sheet).queryByText('Wren lost 3 hit points.')).not.toBeInTheDocument();
   });
 
@@ -379,7 +380,7 @@ describe('the key list', () => {
       "Delay the selected character's turn",
       'Nothing this round for the selected character',
       'Start the round',
-      "Cancel, or skip the monsters' turns",
+      'Cancel, or skip ahead',
       'Pan the board',
       'Zoom in, zoom out',
       'Show the whole battlefield',

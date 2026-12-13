@@ -191,7 +191,7 @@ export function TacticalActions() {
   useShortcut({
     id: 'tactical.skip',
     keys: 'escape',
-    label: "Cancel, or skip the monsters' turns",
+    label: 'Cancel, or skip ahead',
     group: GROUP,
     enabled: playing && skip !== null,
     run: doSkip,

@@ -1,6 +1,13 @@
-import { capitalizeFirst, conditionLabel, formatFeet, isProperLabel, joinList } from '@bxvtt/shared/text';
+import {
+  capitalizeFirst,
+  conditionLabel,
+  encounterAudience,
+  formatFeet,
+  isProperLabel,
+  joinList,
+} from '@bxvtt/shared/text';
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { tokenClass, useTableId } from '@/app';
+import { tokenClass, useTableId, useTextContext } from '@/app';
 import { breakpoints, cx, Icon, TokenPortrait, useMediaQuery } from '@/ui';
 import { groupStateText } from './lane';
 import { useCombatMemory } from './memory';
@@ -556,6 +563,7 @@ export function RangeTrack({
 }: RangeTrackProps) {
   // How many each group had at its largest, so a group that was all slain is named in the right number.
   const tableId = useTableId();
+  const ctx = useTextContext();
   const snapshots = useCombatMemory((s) => s.snapshots);
   const peaks = useMemo(() => {
     const map: Record<string, number> = {};
@@ -789,7 +797,7 @@ export function RangeTrack({
   return (
     <figure
       className={cx(styles.track, compact && styles.compact, !animate && styles.still)}
-      aria-label="Battlefield: party on the left, monsters on the right"
+      aria-label={`Battlefield: the party on the left, ${encounterAudience(ctx).text} on the right`}
     >
       <div ref={laneRef} className={styles.lane} style={laneStyle}>
         <div ref={lineRef} className={styles.line} style={{ left: at(0) }} aria-hidden="true"></div>

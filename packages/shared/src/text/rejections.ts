@@ -12,8 +12,8 @@
  */
 
 import type { components } from '../bxapi';
-import type { TextContext } from './context';
-import { emptyContext } from './context';
+import type { Audience, TextContext } from './context';
+import { emptyContext, encounterAudience, groupsAudience } from './context';
 import { capitalizeFirst, prettifyId } from './format';
 import { removeDashes } from './humanize';
 import { renderTemplate, type ParamMap, type Template } from './template';
@@ -39,13 +39,19 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
       when: ['character', 'group'],
       text: "That spell helps only allies, so {character|member} can't aim it at {group|group}.",
     },
-    { text: "That spell helps only allies, so it can't be aimed at the monsters." },
+    { text: "That spell helps only allies, so you can't aim it at an enemy." },
   ],
   'battle.declaration.back_stab_no_ability': "{character|member} can't back-stab.",
   'battle.declaration.back_stab_not_attack': "{character|member} isn't attacking, so they can't back-stab.",
   'battle.declaration.back_stab_not_melee': "{character|member} can't back-stab with a missile weapon.",
-  'battle.declaration.back_stab_target_aware':
-    "The monsters have noticed {character|member}, so a back-stab won't work.",
+  // `audience` names the groups the party faces, from the text context.
+  'battle.declaration.back_stab_target_aware': [
+    {
+      is: { audience_one: 'yes' },
+      text: "{audience} has noticed {character|member}, so a back-stab won't work.",
+    },
+    { text: "{audience} have noticed {character|member}, so a back-stab won't work." },
+  ],
   'battle.declaration.cannot_move': "{character|member} can't move this round.",
   'battle.declaration.cast_cannot_move': "{character|member} can't move and cast a spell in the same round.",
   'battle.declaration.hide_in_front_rank': [
@@ -75,7 +81,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
       text: "{item|itemcap} can't be used that way in battle.",
     },
   ],
-  'battle.declaration.item_needs_group': '{item|itemcap} needs a group of monsters as its target.',
+  'battle.declaration.item_needs_group': '{item|itemcap} needs an enemy group as its target.',
   'battle.declaration.member_afraid': [
     { when: ['character'], text: '{character|member} is afraid.' },
     { text: 'That member is afraid.' },
@@ -102,11 +108,11 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
       when: ['character'],
       text: 'There are no undead in this battle for {character|member} to turn.',
     },
-    { text: 'No monsters remain to target.' },
+    { text: 'No enemies are left to target.' },
   ],
   'battle.declaration.not_ammunition': "{item|itemcap} isn't ammunition.",
   'battle.declaration.not_in_front_rank':
-    "{character|member} isn't in the front rank, so they can't reach the monsters.",
+    "{character|member} isn't in the front rank, so they can't attack in melee.",
   'battle.declaration.replacement_unavailable':
     "{character|member} can't trade places with {replacement|member}. Choose a party member who can act and isn't falling back this round.",
   'battle.declaration.roster_mismatch': [
@@ -315,7 +321,11 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   ],
   'encounter.group.unknown': 'That group is gone.',
   'encounter.none_active': "The party isn't in an encounter.",
-  'encounter.parley.mid_pursuit': "The monsters are chasing the party, so there's no time to talk.",
+  // `audience` names the groups still chasing the party, from the text context.
+  'encounter.parley.mid_pursuit': [
+    { is: { audience_one: 'yes' }, text: "{audience} is chasing the party, so there's no time to talk." },
+    { text: "{audience} are chasing the party, so there's no time to talk." },
+  ],
   'encounter.spawn.mid_pursuit': "You can't spawn monsters during a chase. Wait until the chase ends.",
   'encounter.turning.mid_pursuit': "You can't turn undead during a chase.",
 
@@ -346,7 +356,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'exploration.door.stuck': 'The door is stuck.',
   'exploration.door.wedged': 'The door is wedged with an iron spike.',
   'exploration.feature.emptied': 'The party has already taken that treasure.',
-  'exploration.feature.guarded': 'The monsters here guard that treasure.',
+  'exploration.feature.guarded': 'That treasure is guarded.',
   // Taking, inspecting, and disarming treasure all get this code, so it never says whether a trap exists.
   // The author's refusal for a feature's gate, with a final period when the author left it off. Without one, the
   // sentence names the act: `describeRejection` adds `act` from the text context, the feature's `use_label` with a
@@ -918,6 +928,8 @@ export const OPTIONAL_PARAMS: Readonly<Record<string, readonly string[]>> = {
   // Text-layer params that `describeRejection` adds from the text context.
   'exploration.move.cannot_move': ['overloaded', 'overloaded_many'],
   'exploration.feature.gate_refused': ['act'],
+  'battle.declaration.back_stab_target_aware': ['audience', 'audience_one'],
+  'encounter.parley.mid_pursuit': ['audience', 'audience_one'],
   // A battle's wake declaration names the sleeper in `target`, and the waker in `character` (bxapi 0.11.0).
   'exploration.wake.not_asleep': ['target'],
   'exploration.wake.not_enchanted': ['target'],
@@ -980,6 +992,21 @@ export function fallbackRejectionText(code: string): string {
 }
 
 /**
+ * The codes whose text names the groups the party faces, with who they are: the whole company, or for a talk
+ * refused during a chase, the groups still chasing the party.
+ */
+const AUDIENCE_CODES: Readonly<Record<string, (ctx: TextContext) => Audience>> = {
+  'battle.declaration.back_stab_target_aware': encounterAudience,
+  'encounter.parley.mid_pursuit': (ctx) =>
+    groupsAudience(
+      Object.entries(ctx.groups)
+        .filter(([, group]) => group.pursuing === true && (group.count === undefined || group.count > 0))
+        .map(([groupId]) => groupId),
+      ctx,
+    ),
+};
+
+/**
  * The rejection's params, with the ones that only the text context knows. A move refused for the load names nobody,
  * so the text names the living members whose movement rate in the player view is 0.
  */
@@ -990,6 +1017,14 @@ function withContextParams(
   // A battle on the grid has its own wording for a few codes whose usual sentence describes the range track.
   const params =
     ctx.mode === 'tactical' ? { ...rejection.params, [GRID_PARAM]: 'yes' } : (rejection.params ?? {});
+  const audience = AUDIENCE_CODES[rejection.code]?.(ctx);
+  if (audience !== undefined) {
+    return {
+      ...params,
+      audience: capitalizeFirst(audience.text),
+      ...(audience.plural ? {} : { audience_one: 'yes' }),
+    };
+  }
   if (rejection.code === 'exploration.feature.gate_refused') {
     const feature = params.feature;
     const act = typeof feature === 'string' ? ctx.featureActs?.[feature] : undefined;

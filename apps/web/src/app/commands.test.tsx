@@ -277,13 +277,15 @@ describe('useSendCommand while a command is on its way', () => {
     api.sendCommand.mockReturnValueOnce(move.promise);
     await user.click(screen.getByRole('button', { name: 'Hold east' }));
     await user.click(screen.getByRole('button', { name: 'Rest' }));
-    const after = stepped(game, 'encounter');
+    const moved = stepped(game, 'encounter');
+    const encounter = fixtureSnapshot('encounter', 'player').game?.view.encounter;
+    const after = { ...moved, view: { ...moved.view, encounter } };
     await act(async () => move.resolve({ ...outcome(game, true), game: after, revision: after.revision }));
     await waitFor(() =>
       expect(screen.getByRole('list', { name: 'log' })).toHaveTextContent('rest: skipped stale'),
     );
     expect(sentTypes(api)).toEqual(['move_party']);
-    expect(notifications()).toMatch(/Couldn't .* because monsters appeared/);
+    expect(notifications()).toMatch(/Couldn't .* because the goblins appeared/);
   });
 
   it('drops a waiting action that names a direction once the party has moved', async () => {

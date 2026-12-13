@@ -4,7 +4,15 @@
  * events, so it never says what the party didn't see.
  */
 import type { GameEvent } from '@bxvtt/shared/protocol';
-import { conditionGained, memberName, type TextContext } from '@bxvtt/shared/text';
+import {
+  capitalizeFirst,
+  conditionGained,
+  entityName,
+  groupInfoName,
+  groupsAudience,
+  memberName,
+  type TextContext,
+} from '@bxvtt/shared/text';
 
 /** Anyone who isn't a party member fights for the monsters, as an NPC adventurer does. */
 const isMonster = (id: string | null | undefined): boolean => !!id && !id.startsWith('character-');
@@ -13,6 +21,12 @@ const isMember = (id: string | null | undefined): boolean => id?.startsWith('cha
 /** "once", "twice", then numerals from 3: "3 times". */
 export function times(count: number): string {
   return count === 1 ? 'once' : count === 2 ? 'twice' : `${count} times`;
+}
+
+/** A group that left the battle, by the labels and count its event states: "The goblins", "Mag Corrie". */
+function leavingGroup(event: { label: string; label_plural: string; count?: number | null }): string {
+  const count = event.count ?? 1;
+  return capitalizeFirst(groupInfoName({ label: event.label, labelPlural: event.label_plural, count }));
 }
 
 function hitPoints(amount: number): string {
@@ -42,17 +56,18 @@ export function partySurprised(events: readonly GameEvent[]): boolean {
 
 /**
  * The lines of the account for one command's events, in the order the spec gives, leaving out a line with nothing to
- * say. It is empty when no monster acted in the events, and says "The monsters didn't harm anyone." when they acted
+ * say. It is empty when no monster acted in the events, and says "No one in the party was hurt." when they acted
  * and nothing happened to the party. The events that open a battle with the monsters' free round, after they
  * surprised the party, start with a line that says so.
  *
  * @param events - The events of one feed entry, in the copy the person may see.
- * @param ctx - Names for the party's members.
+ * @param ctx - Names for the party's members, the creatures, and their groups.
  */
 export function monstersAccount(events: readonly GameEvent[], ctx: TextContext): string[] {
   if (!events.some(monsterActed)) return [];
   let attacks = 0;
   let hits = 0;
+  const attackers: string[] = [];
   const lost = new Map<string, number>();
   const died: string[] = [];
   const disrupted: string[] = [];
@@ -63,6 +78,7 @@ export function monstersAccount(events: readonly GameEvent[], ctx: TextContext):
       case 'attack_rolled':
         if (isMonster(event.attacker_id) && isMember(event.defender_id)) {
           attacks += 1;
+          attackers.push(event.attacker_id);
           // A blow on a helpless member is `combat.attack.auto_hit`, so every code but a miss is a hit.
           if (event.code !== 'combat.attack.missed') hits += 1;
         }
@@ -81,16 +97,12 @@ export function monstersAccount(events: readonly GameEvent[], ctx: TextContext):
         if (isMember(event.target_id) && !event.target_dead)
           afflicted.push(`${memberName(event.target_id, ctx)} ${conditionGained(event.condition)}.`);
         break;
-      case 'monster_fled': {
-        const group = (event.count ?? 1) === 1 ? event.label : event.label_plural;
-        left.push(`The ${group} ran.`);
+      case 'monster_fled':
+        left.push(`${leavingGroup(event)} ran.`);
         break;
-      }
-      case 'monster_escaped': {
-        const group = (event.count ?? 1) === 1 ? event.label : event.label_plural;
-        left.push(`The ${group} got away.`);
+      case 'monster_escaped':
+        left.push(`${leavingGroup(event)} got away.`);
         break;
-      }
       default:
         break;
     }
@@ -98,12 +110,18 @@ export function monstersAccount(events: readonly GameEvent[], ctx: TextContext):
   const surprised = partySurprised(events);
   const lines: string[] = [];
   if (surprised) lines.push("The party was surprised and couldn't act in the first round.");
-  if (attacks === 1) {
-    lines.push(hits === 1 ? 'A monster attacked once and hit.' : 'A monster attacked once and missed.');
+  const [attacker] = attackers;
+  if (attacks === 1 && attacker !== undefined) {
+    lines.push(
+      `${capitalizeFirst(entityName(attacker, ctx))} attacked and ${hits === 1 ? 'hit' : 'missed'}.`,
+    );
   } else if (attacks > 1) {
     const landed =
       hits === 0 ? 'missed every time' : hits === attacks ? 'hit every time' : `hit ${times(hits)}`;
-    lines.push(`The monsters attacked ${times(attacks)} and ${landed}.`);
+    const groups = attackers.flatMap((id) => ctx.monsters[id]?.groupId ?? []);
+    lines.push(
+      `${capitalizeFirst(groupsAudience(groups, ctx).text)} attacked ${times(attacks)} and ${landed}.`,
+    );
   }
   if (lost.size > 0) {
     lines.push(
@@ -120,5 +138,5 @@ export function monstersAccount(events: readonly GameEvent[], ctx: TextContext):
   for (const id of disrupted) lines.push(`${memberName(id, ctx)}'s spell was disrupted.`);
   lines.push(...afflicted, ...left);
   const harmed = lines.length > (surprised ? 1 : 0);
-  return harmed ? lines : [...lines, "The monsters didn't harm anyone."];
+  return harmed ? lines : [...lines, 'No one in the party was hurt.'];
 }

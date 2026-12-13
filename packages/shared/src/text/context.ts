@@ -56,6 +56,8 @@ export interface GroupInfo {
    * `the ink-stained clerk`, not `the ink-stained clerks`.
    */
   size?: number;
+  /** Whether the group chases the party now, as the player view's encounter states it. */
+  pursuing?: boolean;
 }
 
 export interface MonsterInfo {
@@ -71,6 +73,8 @@ export interface MonsterInfo {
    * label: `a goblin`.
    */
   tableName?: string;
+  /** The group the creature belongs to in the player view's encounter, such as `group-0001`. */
+  groupId?: string;
 }
 
 export interface TextContext {
@@ -284,6 +288,7 @@ export interface PlayerViewLike {
       label: string;
       label_plural?: string;
       count?: number;
+      pursuing?: boolean | null;
       members?: ReadonlyArray<{ id: string; status: 'alive' | 'defeated' | 'fled' }>;
     }>;
   } | null;
@@ -507,6 +512,7 @@ export function contextFromPlayerView(view: PlayerViewLike, base?: TextContext):
   for (const group of view.encounter?.groups ?? []) {
     const info: GroupInfo = { label: group.label, labelPlural: group.label_plural || pluralize(group.label) };
     if (group.count !== undefined) info.count = group.count;
+    if (group.pursuing !== undefined && group.pursuing !== null) info.pursuing = group.pursuing;
     const size = Math.max(group.count ?? 0, earlier[group.id]?.size ?? 0, earlier[group.id]?.count ?? 0);
     if (size > 0) info.size = size;
     ctx.groups[group.id] = info;
@@ -519,7 +525,7 @@ export function contextFromPlayerView(view: PlayerViewLike, base?: TextContext):
       label: group?.label ?? 'monster',
       ...(group === undefined ? {} : { labelPlural: group.labelPlural }),
     };
-    ctx.monsters[creature.id] = { ...known, tableName: creature.name };
+    ctx.monsters[creature.id] = { ...known, tableName: creature.name, groupId: creature.group_id };
   }
   if (view.town_name) ctx.townName = view.town_name;
   return ctx;
@@ -558,30 +564,36 @@ export function extendContextWithReferee(ctx: TextContext, view: RefereeViewLike
       prettifyId(monster.template.id);
     const labelPlural = monster.template.display_name_plural ?? labels?.labelPlural ?? pluralize(label);
     // What the table calls the monster stays, so the referee reads `Goblin 2` as the players do.
-    const tableName = next.monsters[monster.id]?.tableName;
+    const { tableName, groupId } = next.monsters[monster.id] ?? {};
     next.monsters[monster.id] = {
       label,
       labelPlural,
       templateId: monster.template.id,
       ...(tableName === undefined ? {} : { tableName }),
+      ...(groupId === undefined ? {} : { groupId }),
     };
   }
   for (const npc of view.npcs ?? []) {
     const info: MonsterInfo = { label: 'adventurer', labelPlural: 'adventurers', name: npc.name };
     if (npc.class_id) info.templateId = `npc:${npc.class_id}`;
-    const tableName = next.monsters[npc.id]?.tableName;
+    const { tableName, groupId } = next.monsters[npc.id] ?? {};
     if (tableName !== undefined) info.tableName = tableName;
+    if (groupId !== undefined) info.groupId = groupId;
     next.monsters[npc.id] = info;
   }
   for (const group of view.encounter?.groups ?? []) {
-    next.groups[group.id] = { label: group.label, labelPlural: group.label_plural || pluralize(group.label) };
+    const pursuing = next.groups[group.id]?.pursuing;
+    next.groups[group.id] = {
+      label: group.label,
+      labelPlural: group.label_plural || pluralize(group.label),
+      ...(pursuing === undefined ? {} : { pursuing }),
+    };
     for (const monsterId of group.monster_ids ?? []) {
-      if (!next.monsters[monsterId]) {
-        next.monsters[monsterId] = {
-          label: group.label,
-          labelPlural: group.label_plural || pluralize(group.label),
-        };
-      }
+      const known = next.monsters[monsterId] ?? {
+        label: group.label,
+        labelPlural: group.label_plural || pluralize(group.label),
+      };
+      next.monsters[monsterId] = { ...known, groupId: group.id };
     }
   }
   readAdventure(next, view.adventure);
@@ -1381,13 +1393,22 @@ export function groupName(
     return 'the monsters';
   }
   if (options.count !== undefined) return countedLabel(known.label, known.labelPlural, options.count);
-  const one = groupIsSingle(known);
+  return groupInfoName(known);
+}
+
+/**
+ * A group by its labels and size, as a sentence names it: `the goblins`, `the goblin` for one, `Mag Corrie`, or
+ * `the warden`. Use it for a group an event describes, such as one that splits off and runs; for a group by its ID,
+ * use {@link groupName}.
+ */
+export function groupInfoName(group: GroupInfo): string {
+  const one = groupIsSingle(group);
   // A label with its own "the" keeps it: `the warden`, or `the wardens` for several.
-  if (isDefiniteLabel(known.label))
-    return one === false ? `the ${pluralNoun(known.label, known.labelPlural)}` : definiteLabel(known.label);
+  if (isDefiniteLabel(group.label))
+    return one === false ? `the ${pluralNoun(group.label, group.labelPlural)}` : definiteLabel(group.label);
   // A proper name takes no article: `Mag Corrie`, or `Mag's bodyguards` for several.
-  if (isProperLabel(known.label)) return one === false ? known.labelPlural : known.label;
-  return one === true ? `the ${known.label}` : `the ${known.labelPlural}`;
+  if (isProperLabel(group.label)) return one === false ? group.labelPlural : group.label;
+  return one === true ? `the ${group.label}` : `the ${group.labelPlural}`;
 }
 
 /** The company the party faces, as a line names it, and whether a verb after it takes the plural. */
@@ -1409,12 +1430,47 @@ export function encounterAudience(ctx: TextContext): Audience {
   const groups = Object.entries(ctx.groups)
     .filter(([groupId]) => only === undefined || only.has(groupId))
     .filter(([, group]) => group.count === undefined || group.count > 0);
+  return audienceOf(groups, ctx) ?? { text: 'the monsters', plural: true };
+}
+
+/** Groups as one company, or `null` when there are none. */
+function audienceOf(groups: ReadonlyArray<[string, GroupInfo]>, ctx: TextContext): Audience | null {
   const [first] = groups;
-  if (first === undefined) return { text: 'the monsters', plural: true };
+  if (first === undefined) return null;
   return {
     text: joinList(groups.map(([groupId]) => groupName(groupId, ctx))),
     plural: groups.length > 1 || groupNameIsPlural(first[1]),
   };
+}
+
+/**
+ * Some of the groups the party faces, named as {@link encounterAudience} names the whole company: only the groups
+ * of the creatures that did something, such as "the goblins" that attacked. A group counts even when its last
+ * creature fell afterward, because what it did still happened. When the context knows none of the groups, it names
+ * the whole company.
+ *
+ * @param groupIds - The groups, by ID. A repeat counts once.
+ * @param ctx - The text context.
+ */
+export function groupsAudience(groupIds: Iterable<string>, ctx: TextContext): Audience {
+  const groups = [...new Set(groupIds)].flatMap((groupId): Array<[string, GroupInfo]> => {
+    const known = ctx.groups[groupId];
+    return known === undefined ? [] : [[groupId, known]];
+  });
+  return audienceOf(groups, ctx) ?? encounterAudience(ctx);
+}
+
+/**
+ * The company the party faces followed by the verb phrase that agrees with it: "the goblins give chase", or
+ * "the warden gives chase" for one creature.
+ *
+ * @param ctx - The text context, whose groups name the company. See {@link encounterAudience}.
+ * @param plural - The verb phrase for a company of several creatures.
+ * @param singular - The verb phrase for one creature.
+ */
+export function audienceClause(ctx: TextContext, plural: string, singular: string): string {
+  const audience = encounterAudience(ctx);
+  return `${audience.text} ${audience.plural ? plural : singular}`;
 }
 
 /**

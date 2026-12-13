@@ -173,6 +173,12 @@ describe('describeDeclaration', () => {
     );
   });
 
+  it('aims an action with no target group at the groups the party faces', () => {
+    const ctx = contextFromPlayerView(battle().view);
+    expect(describeDeclaration({ action: 'attack' }, ctx)).toBe('Attack the goblins');
+    expect(describeDeclaration({ action: 'move', move: 'close' }, ctx)).toBe('Close in on the goblins');
+  });
+
   it('names a hide as the button the player pressed', () => {
     const ctx = contextFromPlayerView(battle().view);
     expect(describeDeclaration({ action: 'hide' }, ctx)).toBe('Hide in shadows');

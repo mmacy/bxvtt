@@ -1,4 +1,4 @@
-import { joinList, memberName } from '@bxvtt/shared/text';
+import { audienceClause, encounterAudience, joinList, memberName } from '@bxvtt/shared/text';
 import {
   formatShortcut,
   useAction,
@@ -28,7 +28,7 @@ import { useEncounterCommands } from './useEncounterCommands';
 import styles from './combat.module.css';
 
 /** Why Talk is unavailable when nobody in the party can act, so nobody can speak. */
-const NO_SPEAKER = 'No one in the party can act, so no one can talk to the monsters.';
+const NO_SPEAKER = 'No one in the party can act, so no one can talk.';
 
 /**
  * The action bar in `encounter` and `battle` modes: the few primary actions, each with a shortcut. While the last
@@ -163,7 +163,7 @@ function EncounterActions() {
   useShortcut({
     id: 'combat.talk',
     keys: 't',
-    label: 'Talk to the monsters',
+    label: 'Talk',
     group,
     enabled: !commands.pursuit,
     run: talk,
@@ -186,7 +186,7 @@ function EncounterActions() {
   useShortcut({ id: 'combat.fight', keys: 'f', label: 'Fight', group, run: fight });
   useAction({
     id: 'combat.fight',
-    label: 'Fight the monsters',
+    label: 'Fight',
     group,
     icon: 'battle',
     shortcut: 'f',
@@ -210,7 +210,7 @@ function EncounterActions() {
       {!commands.pursuit && (
         <ActionButton
           label="Talk"
-          tooltip={speaker ? `Have ${speaker.name} talk to the monsters` : undefined}
+          tooltip={speaker ? `Have ${speaker.name} talk to ${encounterAudience(ctx).text}` : undefined}
           keys="t"
           icon="message"
           onClick={talk}
@@ -222,7 +222,9 @@ function EncounterActions() {
       <ActionButton
         label={commands.pursuit ? 'Keep running' : 'Wait'}
         tooltip={
-          commands.pursuit ? 'Run one more round of the chase' : 'Spend a round and see what the monsters do'
+          commands.pursuit
+            ? 'Run one more round of the chase'
+            : `Spend a round and see what ${audienceClause(ctx, 'do', 'does')}`
         }
         keys="w"
         icon={commands.pursuit ? 'footprints' : 'hourglass'}
@@ -234,7 +236,7 @@ function EncounterActions() {
       {!commands.pursuit && (
         <ActionButton
           label="Flee"
-          tooltip="Run from the monsters"
+          tooltip="Run before battle begins"
           keys="shift+f"
           icon="footprints"
           onClick={flee}
@@ -249,7 +251,7 @@ function EncounterActions() {
         tooltip={
           commands.pursuit
             ? 'Stop running and fight at the current distance'
-            : 'Start a battle with the monsters'
+            : `Start a battle with ${encounterAudience(ctx).text}`
         }
         keys="f"
         icon="battle"

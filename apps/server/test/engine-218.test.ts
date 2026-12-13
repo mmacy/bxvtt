@@ -530,7 +530,7 @@ describe('osrlib 2.18.0 events and what a player receives', () => {
     expect(lost.line).toBe(
       'The pit viper and the goblins win initiative and act first. The pit viper always acts first.',
     );
-    expect(lost.badge).toBe('Monsters first');
+    expect(lost.badge).toBe('Enemy first');
   }, 120_000);
 
   it('refuses each new referee command from a player with referee_command', async () => {

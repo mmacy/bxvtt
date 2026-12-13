@@ -7,12 +7,18 @@ const ctx = emptyContext();
 ctx.members['character-0001'] = { name: 'Wren' };
 ctx.members['character-0002'] = { name: 'Tomas' };
 ctx.members['character-0003'] = { name: 'Brenna' };
+ctx.groups['group-0001'] = { label: 'goblin', labelPlural: 'goblins', count: 2 };
+ctx.groups['group-0002'] = { label: 'Mag Corrie', labelPlural: 'Mag Corrie', count: 1 };
+ctx.monsters['monster-0001'] = { label: 'goblin', tableName: 'Goblin 1', groupId: 'group-0001' };
+ctx.monsters['monster-0002'] = { label: 'goblin', tableName: 'Goblin 2', groupId: 'group-0001' };
+ctx.monsters['monster-0003'] = { label: 'Mag Corrie', tableName: 'Mag Corrie', groupId: 'group-0002' };
+ctx.monsters['npc-0001'] = { label: 'adventurer', name: 'Aldric' };
 
-function attack(hit: boolean, defender = 'character-0001'): GameEvent {
+function attack(hit: boolean, defender = 'character-0001', attacker = 'monster-0001'): GameEvent {
   return {
     event_type: 'attack_rolled',
     code: hit ? 'combat.attack.hit' : 'combat.attack.missed',
-    attacker_id: 'monster-0001',
+    attacker_id: attacker,
     defender_id: defender,
   } as GameEvent;
 }
@@ -38,29 +44,42 @@ describe('monstersAccount', () => {
     ).toEqual([]);
   });
 
-  it('says the monsters did not harm anyone when they acted and nothing happened to the party', () => {
-    expect(monstersAccount([turn], ctx)).toEqual(["The monsters didn't harm anyone."]);
+  it('says no one in the party was hurt when the monsters acted and nothing happened to the party', () => {
+    expect(monstersAccount([turn], ctx)).toEqual(['No one in the party was hurt.']);
   });
 
-  it('counts attacks and hits', () => {
-    expect(monstersAccount([turn, attack(true)], ctx)[0]).toBe('A monster attacked once and hit.');
-    expect(monstersAccount([turn, attack(false)], ctx)[0]).toBe('A monster attacked once and missed.');
+  it('names the one attacker, and counts attacks and hits by the groups that attacked', () => {
+    expect(monstersAccount([turn, attack(true)], ctx)[0]).toBe('Goblin 1 attacked and hit.');
+    expect(monstersAccount([turn, attack(false)], ctx)[0]).toBe('Goblin 1 attacked and missed.');
     expect(monstersAccount([turn, attack(false), attack(false)], ctx)[0]).toBe(
-      'The monsters attacked twice and missed every time.',
+      'The goblins attacked twice and missed every time.',
     );
     expect(monstersAccount([turn, attack(true), attack(true)], ctx)[0]).toBe(
-      'The monsters attacked twice and hit every time.',
+      'The goblins attacked twice and hit every time.',
     );
-    expect(monstersAccount([turn, attack(true), attack(false), attack(false)], ctx)[0]).toBe(
-      'The monsters attacked 3 times and hit once.',
+    expect(
+      monstersAccount(
+        [turn, attack(true), attack(false), attack(false, 'character-0001', 'monster-0002')],
+        ctx,
+      )[0],
+    ).toBe('The goblins attacked 3 times and hit once.');
+  });
+
+  it('names only the groups whose creatures attacked', () => {
+    const corrie = attack(false, 'character-0001', 'monster-0003');
+    expect(monstersAccount([turn, corrie, corrie], ctx)[0]).toBe(
+      'Mag Corrie attacked twice and missed every time.',
+    );
+    expect(monstersAccount([turn, attack(true), corrie], ctx)[0]).toBe(
+      'The goblins and Mag Corrie attacked twice and hit once.',
     );
   });
 
   it('counts a blow on a helpless member as a hit', () => {
     const blow = { ...attack(true), code: 'combat.attack.auto_hit' } as GameEvent;
-    expect(monstersAccount([turn, blow], ctx)[0]).toBe('A monster attacked once and hit.');
+    expect(monstersAccount([turn, blow], ctx)[0]).toBe('Goblin 1 attacked and hit.');
     expect(monstersAccount([turn, blow, attack(false)], ctx)[0]).toBe(
-      'The monsters attacked twice and hit once.',
+      'The goblins attacked twice and hit once.',
     );
   });
 
@@ -68,7 +87,7 @@ describe('monstersAccount', () => {
     const npcTurn = { ...turn, combatant_id: 'npc-0001' } as GameEvent;
     const npcAttack = { ...attack(true), attacker_id: 'npc-0001' } as GameEvent;
     expect(monstersAccount([npcTurn, npcAttack, damage('character-0001', 2)], ctx)).toEqual([
-      'A monster attacked once and hit.',
+      'Aldric attacked and hit.',
       'Wren lost 2 hit points.',
     ]);
   });
@@ -110,6 +129,15 @@ describe('monstersAccount', () => {
     ]);
   });
 
+  it('names a group that left by a proper name or a "the" label without another "the"', () => {
+    const events = [
+      turn,
+      { event_type: 'monster_fled', label: 'Mag Corrie', label_plural: 'Mag Corrie', count: 1 } as GameEvent,
+      { event_type: 'monster_escaped', label: 'The warden', label_plural: 'wardens', count: 1 } as GameEvent,
+    ];
+    expect(monstersAccount(events, ctx)).toEqual(['Mag Corrie ran.', 'The warden got away.']);
+  });
+
   it('counts one hit point as one hit point', () => {
     expect(monstersAccount([turn, attack(true), damage('character-0001', 1)], ctx)[1]).toBe(
       'Wren lost 1 hit point.',
@@ -128,22 +156,22 @@ describe('monstersAccount', () => {
     it('says first that the party was surprised, then what the monsters did', () => {
       expect(
         monstersAccount([started(true, false), turn, attack(true), damage('character-0001', 3)], ctx),
-      ).toEqual([surprise, 'A monster attacked once and hit.', 'Wren lost 3 hit points.']);
+      ).toEqual([surprise, 'Goblin 1 attacked and hit.', 'Wren lost 3 hit points.']);
     });
 
     it('still says the monsters harmed nobody when they only moved', () => {
       expect(monstersAccount([started(true, false), turn], ctx)).toEqual([
         surprise,
-        "The monsters didn't harm anyone.",
+        'No one in the party was hurt.',
       ]);
     });
 
     it('says nothing of surprise when both sides were surprised or the party was not', () => {
       expect(monstersAccount([started(true, true), turn, attack(false)], ctx)).toEqual([
-        'A monster attacked once and missed.',
+        'Goblin 1 attacked and missed.',
       ]);
       expect(monstersAccount([started(false, false), turn, attack(false)], ctx)).toEqual([
-        'A monster attacked once and missed.',
+        'Goblin 1 attacked and missed.',
       ]);
     });
   });

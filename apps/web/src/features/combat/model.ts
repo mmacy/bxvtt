@@ -25,6 +25,7 @@ import type {
 import {
   battleActionLabel,
   describeRejection,
+  encounterAudience,
   groupName,
   itemPhrase,
   joinList,
@@ -822,6 +823,8 @@ export function describeDeclaration(
 ): string {
   const d = declaration as Partial<BattleDeclaration>;
   const group = d.target_group_id ? groupName(d.target_group_id, ctx) : null;
+  // With no target group, an action aims at the company the party faces.
+  const anyGroup = group ?? encounterAudience(ctx).text;
   const targets = d.targets ?? [];
   const [creature] = targets;
   const fallen = creature !== undefined && (scene.fallen?.has(creature) ?? false);
@@ -834,7 +837,7 @@ export function describeDeclaration(
       text =
         creature !== undefined && targets.length === 1
           ? creatureAttackLabel(option, manner, monsterName(creature, ctx), fallen, d.back_stab === true)
-          : attackLabel(option, manner, group ?? 'the monsters', d.back_stab === true);
+          : attackLabel(option, manner, anyGroup, d.back_stab === true);
       // A shot that names ammunition says which (spec B-5). The plain kind names none.
       if (d.ammunition_id) text += ` and ${ammunitionPlural(d.ammunition_id, gear, ctx)}`;
       break;
@@ -864,7 +867,7 @@ export function describeDeclaration(
       break;
     }
     case 'move':
-      if (d.move === 'close') text = `Close in on ${group ?? 'the monsters'}`;
+      if (d.move === 'close') text = `Close in on ${anyGroup}`;
       else if (d.move === 'fighting_withdrawal') text = 'Fighting withdrawal';
       else if (d.move === 'retreat') text = 'Retreat';
       else text = 'Move';
@@ -880,7 +883,7 @@ export function describeDeclaration(
         const at =
           creature !== undefined && targets.length === 1
             ? `${fallen ? 'the fallen ' : ''}${monsterName(creature, ctx)}`
-            : (group ?? 'the monsters');
+            : anyGroup;
         text = `Throw ${item} at ${at}`;
       } else if (carried?.kind === 'scroll') {
         text = `Read ${item}`;

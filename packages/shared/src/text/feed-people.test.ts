@@ -4,6 +4,8 @@ import {
   describeEvent,
   describeEvents,
   describeGameEntry,
+  describeRejection,
+  describeRoll,
   emptyContext,
   encounterAudience,
   encounterOutcomeSentence,
@@ -477,5 +479,66 @@ describe('an attack by a named person (lead ruling 1)', () => {
     );
     ctx.monsters['npc-0001'] = { label: 'adventurer', labelPlural: 'adventurers', name: 'Brother Anselm' };
     expect(describeEvents([attack('npc-0001', 'fist')], ctx)[0]?.text).toBe('Brother Anselm hits Tomas.');
+  });
+});
+
+describe('the other side outside the feed (#237)', () => {
+  it('leaves the attack out for an attacker whose label starts with "the"', () => {
+    const ctx = warden();
+    const attack = event({
+      event_type: 'attack_rolled',
+      code: 'combat.attack.hit',
+      attacker_id: 'monster-0001',
+      defender_id: 'character-0001',
+      attack_name: 'sword',
+    });
+    const damage = event({
+      event_type: 'damage_dealt',
+      code: 'combat.damage.dealt',
+      attacker_id: 'monster-0001',
+      target_id: 'character-0001',
+      amount: 3,
+      rolls: [3],
+      keys: [],
+    });
+    expect(describeEvents([attack, damage], ctx)[0]?.text).toBe('The warden hits Tomas for 3 damage.');
+  });
+
+  it('names the groups in a refused back-stab, with the verb that agrees', () => {
+    const params = { character: 'character-0002' };
+    const refusal = { code: 'battle.declaration.back_stab_target_aware', params };
+    expect(describeRejection(refusal, goblins())).toBe(
+      "The goblins have noticed Osric, so a back-stab won't work.",
+    );
+    expect(describeRejection(refusal, warden())).toBe(
+      "The warden has noticed Osric, so a back-stab won't work.",
+    );
+  });
+
+  it('names only the groups still chasing the party when talk is refused', () => {
+    const ctx = goblins();
+    ctx.groups['group-0001'] = {
+      label: 'goblin',
+      labelPlural: 'goblins',
+      count: 3,
+      size: 3,
+      pursuing: false,
+    };
+    ctx.groups['group-0002'] = { label: 'Mag Corrie', labelPlural: 'Mag Corries', count: 1, pursuing: true };
+    expect(describeRejection({ code: 'encounter.parley.mid_pursuit' }, ctx)).toBe(
+      "Mag Corrie is chasing the party, so there's no time to talk.",
+    );
+    ctx.groups['group-0001'] = { label: 'goblin', labelPlural: 'goblins', count: 3, size: 3, pursuing: true };
+    expect(describeRejection({ code: 'encounter.parley.mid_pursuit' }, ctx)).toBe(
+      "The goblins and Mag Corrie are chasing the party, so there's no time to talk.",
+    );
+  });
+
+  it('names the groups in the surprise roll row', () => {
+    const row = describeRoll(
+      event({ event_type: 'surprise_rolled', code: 'encounter.surprise.rolled', side: 'monsters', roll: 2 }),
+      magCorrie(),
+    );
+    expect(row?.label).toBe('Surprise for Mag Corrie');
   });
 });
