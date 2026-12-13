@@ -1232,7 +1232,9 @@
               "emptied": false,
               "guarded": false,
               "inspect_rejections": {},
-              "remove_trap_rejections": {}
+              "remove_trap_rejections": {},
+              "use_label": "",
+              "use_rejections": []
             },
             {
               "id": "feature:99e5bce511a08963c339d08038266b934d8c1b29c9c7b41c218e5bf5b2cb8300",
@@ -1244,7 +1246,9 @@
               "emptied": false,
               "guarded": false,
               "inspect_rejections": {},
-              "remove_trap_rejections": {}
+              "remove_trap_rejections": {},
+              "use_label": "",
+              "use_rejections": []
             }
           ],
           "transitions": [],
@@ -1409,7 +1413,8 @@
                 "status": "alive",
                 "helpless": false
               }
-            ]
+            ],
+            "intro": ""
           }
         ],
         "stance": "uncertain",
@@ -3380,7 +3385,8 @@
         "character-0003": {},
         "character-0004": {}
       },
-      "hooks_in_journal": []
+      "hooks_in_journal": [],
+      "flag_rounds": {}
     },
     "start_hour": 8,
     "started_unread": false,

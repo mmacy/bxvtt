@@ -17,6 +17,7 @@ import {
   PreviewCandidatesRequest,
   ResolveRoundRequest,
   SaveDeclarationRequest,
+  withPlayerIntros,
 } from '@bxvtt/shared/protocol';
 import type {
   CandidateJudgement,
@@ -349,7 +350,7 @@ export class BattleService {
         sessionId: live.sessionId,
         end_revision: live.revision,
         revision: before.revision,
-        encounter: before.view.encounter,
+        encounter: withPlayerIntros(before.view).encounter ?? before.view.encounter,
         party: before.view.party,
       });
     } else {

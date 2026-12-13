@@ -125,6 +125,18 @@ export interface TextContext {
    */
   overloaded?: string[];
   /**
+   * The act that works each feature the party can work, by its `feature:` handle: the author's `use_label` with a
+   * lower-case first letter, such as `pull the lever`. `contextFromPlayerView` replaces it with each view. A refused
+   * `use_feature` names the feature by its handle, so its sentence can name the act.
+   */
+  featureActs?: Record<string, string>;
+  /**
+   * The game clock in rounds when the feed entry being described was written, which `describeGameEntry` sets from
+   * the entry's `clock_rounds`. An event that happened earlier in the same command, such as a count of turns that a
+   * long rest passed, can say when it happened.
+   */
+  entryRounds?: number | null;
+  /**
    * The session mode of the latest player view, such as `tactical`, which `contextFromPlayerView` replaces with each
    * view. A refusal reads differently in a battle on the grid, where a few codes mean something other than the usual.
    */
@@ -292,6 +304,7 @@ export interface PlayerViewLike {
     dungeon_id: string;
     level_number: number;
     areas?: ReadonlyArray<{ id?: string; name?: string; handle?: string }>;
+    features?: ReadonlyArray<{ id: string; use_label?: string }>;
   }>;
 }
 
@@ -452,6 +465,15 @@ export function contextFromPlayerView(view: PlayerViewLike, base?: TextContext):
   }
   for (const dungeon of view.dungeons ?? []) {
     if (dungeon.id && dungeon.name) ctx.dungeons[dungeon.id] = dungeon.name;
+  }
+  if (view.explored !== undefined) {
+    ctx.featureActs = {};
+    for (const level of view.explored) {
+      for (const feature of level.features ?? []) {
+        const label = feature.use_label?.trim() ?? '';
+        if (label !== '') ctx.featureActs[feature.id] = lowerFirst(label);
+      }
+    }
   }
   for (const level of view.explored ?? []) {
     for (const area of level.areas ?? []) {
@@ -1053,6 +1075,7 @@ export function cloneContext(ctx: TextContext): TextContext {
   if (ctx.valuablePhrases !== undefined) copy.valuablePhrases = { ...ctx.valuablePhrases };
   if (ctx.reversedSpells !== undefined) copy.reversedSpells = { ...ctx.reversedSpells };
   if (ctx.overloaded !== undefined) copy.overloaded = [...ctx.overloaded];
+  if (ctx.featureActs !== undefined) copy.featureActs = { ...ctx.featureActs };
   if (ctx.mode !== undefined) copy.mode = ctx.mode;
   if (ctx.townName !== undefined) copy.townName = ctx.townName;
   if (ctx.triggers !== undefined) copy.triggers = { ...ctx.triggers };
@@ -1080,6 +1103,7 @@ export function mergeContexts(...contexts: readonly TextContext[]): TextContext 
     if (ctx.reversedSpells !== undefined)
       merged.reversedSpells = { ...merged.reversedSpells, ...ctx.reversedSpells };
     if (ctx.overloaded !== undefined) merged.overloaded = [...ctx.overloaded];
+    if (ctx.featureActs !== undefined) merged.featureActs = { ...ctx.featureActs };
     if (ctx.mode !== undefined) merged.mode = ctx.mode;
     if (ctx.townName !== undefined) merged.townName = ctx.townName;
     if (ctx.triggers !== undefined) merged.triggers = { ...merged.triggers, ...ctx.triggers };

@@ -99,7 +99,7 @@ test.describe('encounters', () => {
     await waitForGame(sam.client, table.tableId, (game) => game.revision > before, 'the parley to apply');
     // The talk entry names the speaker and the monsters (D-304).
     const feed = await openFeed(ann.page);
-    await expect(feed).toContainText('Clarence talks to the goblins.');
+    await expect(feed).toContainText(/Clarence talks to the goblins, who [a-z ]+\./);
     await expect(encounterPanel(ann.page).or(battleBoard(ann.page)).first()).toBeVisible();
   });
 

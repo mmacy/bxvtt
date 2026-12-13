@@ -736,7 +736,9 @@
               "cell": null,
               "area_id": "gatehouse_stair",
               "trap_state": null,
-              "emptied": false
+              "emptied": false,
+              "use_label": "",
+              "use_rejections": []
             }
           ],
           "transitions": [],

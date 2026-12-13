@@ -389,7 +389,8 @@ export function estimateRowHeight(row: FeedRow, options: EstimateOptions = {}): 
 
 /**
  * The command's label for a game entry's heading, such as "Open a door". The end of a turn on a grid names the member
- * whose turn ended or who delayed, or the party when the command ended every member's turn.
+ * whose turn ended or who delayed, or the party when the command ended every member's turn. A feature the party
+ * worked names the act by the author's label, such as "Pull the lever".
  *
  * @param entry - The game entry.
  * @param ctx - The text context, which names the member from the entry's own recorded names first.
@@ -403,6 +404,11 @@ export function commandLabel(entry: GameEntry, ctx: TextContext): string | null 
     return `${isDelay(entry) ? 'Delay' : 'End'} ${whose} turn`;
   }
   if (MOVEMENT_COMMANDS.has(entry.command_type)) return commandInfo('move_party').label;
+  if (entry.command_type === 'use_feature') {
+    // The author's label names the act, such as "Pull the lever", and the line under it is the author's text alone.
+    const used = entry.events.find((event) => event.event_type === 'feature_used');
+    if (used?.event_type === 'feature_used' && used.label.trim() !== '') return used.label;
+  }
   return commandInfo(entry.command_type).label;
 }
 

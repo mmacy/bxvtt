@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { memberTest, redactForPlayers, type GameEvent } from '../protocol';
+import {
+  memberTest,
+  redactEvent,
+  redactForPlayers,
+  withPlayerIntros,
+  type GameEvent,
+  type PlayerView,
+} from '../protocol';
 import { describeEvents, emptyContext, type TextContext } from './index';
 
 function context(): TextContext {
@@ -740,5 +747,83 @@ describe("a player's copy of a report of hit points", () => {
     );
     expect(player.events).toEqual([step, member]);
     expect(player.messages).toEqual(['Goblin 1 acts.', 'character-0001 has 3/8 hp.']);
+  });
+});
+
+describe('a player’s copy of a feature_used event', () => {
+  const used = {
+    event_type: 'feature_used',
+    code: 'exploration.feature.used',
+    visibility: 'player',
+    feature_id: 'lever',
+    feature_handle: 'feature:7c61',
+    dungeon_id: 'sluice',
+    level_number: 1,
+    area_id: 'wheel_room',
+    label: 'Pull the lever',
+    narrative: null,
+  } as unknown as GameEvent;
+
+  it('blanks the authored ID as the engine’s copy does, and keeps the handle', () => {
+    const player = redactForPlayers([used], ['The party acts: Pull the lever.'], memberTest([]));
+    expect(player.events[0]).toMatchObject({ feature_id: '', feature_handle: 'feature:7c61' });
+    expect(used).toHaveProperty('feature_id', 'lever');
+  });
+});
+
+describe('intros in a player copy', () => {
+  it("empties each group's intro in an opening or a joining group, which a disguise's template can give away", () => {
+    const started = {
+      event_type: 'encounter_started',
+      code: 'encounter.started',
+      visibility: 'player',
+      monster_name: 'robed corpse',
+      monster_name_plural: 'robed corpses',
+      count: 1,
+      distance_feet: 30,
+      party_surprised: false,
+      monsters_surprised: false,
+      group_labels: ['robed corpse'],
+      group_labels_plural: ['robed corpses'],
+      group_counts: [1],
+      group_intros: ['Prior Hadric Vole, who drowned with his treasure.'],
+      monster_ids: ['monster-0001'],
+      area_ref: null,
+    } as unknown as GameEvent;
+    expect(redactEvent(started, memberTest([]))).toMatchObject({ group_intros: [''] });
+    const joined = {
+      event_type: 'encounter_group_joined',
+      code: 'encounter.group.joined',
+      visibility: 'player',
+      group_id: 'group-0002',
+      label: 'zombie',
+      label_plural: 'zombies',
+      count: 2,
+      distance_feet: 30,
+      monster_ids: [],
+      intro: 'Listless corpses.',
+    } as unknown as GameEvent;
+    expect(redactEvent(joined, memberTest([]))).toMatchObject({ intro: '' });
+  });
+
+  it("keeps a group's intro in the view only where it is the rulebook's text for what the players see", () => {
+    const group = (label: string, intro: string) => ({
+      id: label,
+      label,
+      count: 1,
+      distance_feet: 30,
+      visible_conditions: [],
+      family_id: 'zombie',
+      categories: ['undead'],
+      intro,
+    });
+    const view = {
+      encounter: {
+        groups: [group('zombie', 'Listless corpses.'), group('robed corpse', 'Prior Hadric Vole.')],
+      },
+    } as unknown as PlayerView;
+    expect(withPlayerIntros(view).encounter?.groups.map((g) => g.intro)).toEqual(['Listless corpses.', '']);
+    const plain = { encounter: { groups: [group('zombie', 'Listless corpses.')] } } as unknown as PlayerView;
+    expect(withPlayerIntros(plain)).toBe(plain);
   });
 });

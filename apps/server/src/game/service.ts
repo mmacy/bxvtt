@@ -23,6 +23,7 @@ import {
   REFEREE_VIEW_OMITTED_FIELDS,
   hooksInJournal,
   redactForPlayers,
+  withPlayerIntros,
   type IsMember,
 } from '@bxvtt/shared/protocol';
 import { clockStartHour } from '@bxvtt/shared/text';
@@ -137,7 +138,7 @@ function partyTest(...views: Array<PlayerView | undefined>): IsMember {
   return memberTest(views.flatMap((view) => (view?.party ?? []).map((member) => member.id)));
 }
 
-/** The commands that name a treasure cache in `feature_id`. */
+/** The commands that name a treasure cache in `feature_id`, or `pile` for dropped goods. */
 const TREASURE_COMMANDS: ReadonlySet<string> = new Set([
   'take_treasure',
   'inspect_treasure',
@@ -145,18 +146,21 @@ const TREASURE_COMMANDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Refuses a player's treasure command whose `feature_id` is neither `pile` nor a `feature:` handle from the player
- * view. osrlib resolves a handle only against the features where the party stands, and refuses a hidden or emptied
- * cache by handle or by raw ID. A player has no use for a raw ID, so the server answers it with osrlib's own
- * rejection for an unknown feature and doesn't send it to bxapi.
+ * Refuses a player's feature command whose `feature_id` isn't a `feature:` handle from the player view, or `pile`
+ * for a treasure command. osrlib resolves a handle only against the features where the party stands, and refuses a
+ * hidden or emptied cache by handle or by raw ID. A player has no use for a raw ID, so the server answers it with
+ * osrlib's own rejection for an unknown feature and doesn't send it to bxapi. `use_feature` takes the handle of a
+ * feature the party can work, and never `pile`.
  *
  * @param command - The command.
  * @returns The rejection, or `null` to send the command to bxapi.
  */
 function rawFeatureId(command: Command): Rejection | null {
-  if (!TREASURE_COMMANDS.has(command.command_type)) return null;
+  const treasure = TREASURE_COMMANDS.has(command.command_type);
+  if (!treasure && command.command_type !== 'use_feature') return null;
   const featureId = command.feature_id;
-  if (typeof featureId !== 'string' || featureId === 'pile' || featureId.startsWith('feature:')) return null;
+  if (typeof featureId !== 'string' || featureId.startsWith('feature:')) return null;
+  if (treasure && featureId === 'pile') return null;
   return { code: 'exploration.feature.unknown', params: { feature: featureId } };
 }
 
@@ -571,7 +575,7 @@ export class GameService {
       mode: live.mode,
       ended: live.ended,
       revision: live.revision,
-      view: live.view,
+      view: withPlayerIntros(live.view),
       commands,
       seats: readSeats(this.ctx.db, live.tableId, live.sessionId),
       caller_user_id: this.ctx.tables.settings(live.tableId).caller_user_id,

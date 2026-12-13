@@ -12,6 +12,7 @@ export * from './events';
 export * from './format';
 export * from './group-counts';
 export * from './humanize';
+export * from './intro';
 export * from './labels';
 export * from './referee-text';
 export * from './rejections';

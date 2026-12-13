@@ -141,6 +141,34 @@ export interface Leak {
 }
 
 /**
+ * The player-visibility events that carry a `monster_ids` list of their own. Copied from `EVENTS_WITH_MONSTER_IDS` in
+ * `apps/server/test/helpers.ts`: the creatures that split off (osrlib 2.17.0), the members of a group that joins a
+ * battle (osrlib 2.18.0), and the encounter's creatures on its start, a parley's answer, a change of stance, and its
+ * end (osrlib 2.29.0).
+ */
+const EVENTS_WITH_MONSTER_IDS = new Set([
+  'monster_fled',
+  'monsters_left_behind',
+  'encounter_group_joined',
+  'encounter_started',
+  'parley_answered',
+  'stance_changed',
+  'encounter_ended',
+]);
+
+/**
+ * Whether the text at an index sits inside one of the events that list `monster_ids`. The marker `"monster_ids"`
+ * finds a referee view's encounter group, so a player's own event with the same key isn't a leak.
+ */
+function inEventWithMonsterIds(text: string, index: number): boolean {
+  const before = text.slice(0, index);
+  const at = before.lastIndexOf('"event_type":"');
+  if (at < 0) return false;
+  const type = /^"event_type":"([^"]*)"/.exec(before.slice(at))?.[1];
+  return type !== undefined && EVENTS_WITH_MONSTER_IDS.has(type);
+}
+
+/**
  * Finds markers in a player's received HTTP bodies and WebSocket frames.
  *
  * @param received - The bodies and frames, as text.
@@ -151,7 +179,10 @@ export function findLeaks(received: string[], markers: string[]): Leak[] {
   const leaks: Leak[] = [];
   for (const marker of markers) {
     for (const text of received) {
-      const index = text.indexOf(marker);
+      let index = text.indexOf(marker);
+      while (index >= 0 && marker === '"monster_ids"' && inEventWithMonsterIds(text, index)) {
+        index = text.indexOf(marker, index + marker.length);
+      }
       if (index < 0) continue;
       leaks.push({ marker, context: text.slice(Math.max(0, index - 120), index + marker.length + 120) });
       break;

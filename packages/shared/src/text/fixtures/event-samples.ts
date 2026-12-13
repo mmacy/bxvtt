@@ -168,6 +168,17 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
   evasion: { base: {} },
   exhaustion: { base: {} },
   fatigue: { base: {} },
+  feature_used: {
+    base: {
+      feature_id: '',
+      feature_handle: 'feature:7c61',
+      dungeon_id: 'sluice',
+      level_number: 1,
+      area_id: 'wheel_room',
+      label: 'Wind the winch',
+      narrative: 'The seal snaps off in the lock, and the winch turns.',
+    },
+  },
   flag_set: { base: { key: 'lever', value: 'pulled' } },
   game_over: { base: { reason: 'the party has fallen' } },
   group_morale_set: { base: { group_id: 'group-0001', score: 9 } },
@@ -391,6 +402,9 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
     base: { feet: 10, advance_feet: { [A]: 0 }, group_distance_feet: { 'group-0001': 30 } },
   },
   party_moved: { base: { x: 2, y: 0, facing: 'east', narrative: null } },
+  parley_answered: {
+    base: { character_id: A, stance: 'hostile', changed: true, monster_ids: [], area_ref: null },
+  },
   parley_unanswered: { base: { character_id: A } },
   party_ranks_changed: {
     base: { ranks: [[A], [B]], front_rank: [A], group_front_ranks: { 'group-0001': [A] } },
@@ -433,6 +447,7 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
   surprise_rolled: { base: { side: 'party', threshold: 2, roll: 1, surprised: true } },
   targets_selected: { base: { mode: 'hd_budget', target_ids: ['monster-0001'] } },
   time_advanced: { base: { n: 3, unit: 'turn', rounds_total: 3780 } },
+  time_elapsed: { base: { turns: 2, since_flag: 'sluice', occurrence: 1, rounds_total: 240 } },
   trap: {
     base: { trap_ref: 'hollow:1:pit_room', character_id: A, direction: null },
     codes: { 'exploration.trap.found': { direction: 'east' } },

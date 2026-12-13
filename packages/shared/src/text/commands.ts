@@ -113,6 +113,12 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'take treasure',
     'Collect coins and items from a treasure or from dropped goods. This takes one turn.',
   ),
+  use_feature: play(
+    'Use something here',
+    'Use',
+    'use that',
+    'Pull a lever, ring a bell, or use anything else here.',
+  ),
   drop_items: play(
     'Drop items',
     'Drop',
@@ -706,6 +712,9 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
       'Who takes it',
       'One member to take everything, up to what they can carry. Leave it empty to share it among the living members.',
     ),
+  },
+  use_feature: {
+    feature_id: field('What to use', 'Something the party can reach and use.'),
   },
   drop_items: {
     character_id: field('Who drops it', 'The party member dropping the items or coins.'),

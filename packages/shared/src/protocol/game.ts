@@ -241,8 +241,9 @@ export type Command = z.infer<typeof Command>;
  * `revision_conflict`.
  *
  * A player's `take_treasure`, `inspect_treasure`, or `remove_treasure_trap` names a `feature:` handle from the
- * player view (`features_here`), or `pile` for dropped goods. The server refuses any other `feature_id` from a
- * player with `exploration.feature.unknown` and doesn't send it to bxapi, because the player view doesn't show
+ * player view (`features_here`), or `pile` for dropped goods. A player's `use_feature` names the `feature:` handle of
+ * a feature in `explored[].features[]` whose `use_label` isn't empty. The server refuses any other `feature_id` from
+ * a player with `exploration.feature.unknown` and doesn't send it to bxapi, because the player view doesn't show
  * raw feature IDs. A referee's tools send the same handles, from the referee state's `feature_handles`.
  */
 export const CommandRequest = z.strictObject({

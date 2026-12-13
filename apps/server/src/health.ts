@@ -57,13 +57,16 @@ export const SERVER_VERSION = (
  * on the battlefield, and a spawn distance is a ceiling that the room or the party's longest sight line shortens.
  * Since osrlib 2.27, the party's view of a battlefield lists the walls beside the ground it sees and includes the
  * ground along its sight lines to monsters. Since osrlib 2.28, the players receive each `hit_points_reported` event
- * about a party member, which states the member's hit points after the change.
+ * about a party member, which states the member's hit points after the change. Since osrlib 2.29, a feature can
+ * have a use that the players work with `use_feature`, and an area's, a feature's, and the town's text can change
+ * with the state of the game.
  */
-export const MIN_ENGINE_VERSION = '2.28.0';
+export const MIN_ENGINE_VERSION = '2.29.0';
 
 /**
- * The oldest bxapi that bxvtt runs with. bxapi 0.18.0 requires osrlib 2.28, so the engine's version alone settles
- * it, and the bxapi version is checked as well. The battle board plays a member's hit points forward from the
+ * The oldest bxapi that bxvtt runs with. bxapi 0.19.0 requires osrlib 2.29, so the engine's version alone settles
+ * it, and the bxapi version is checked as well. Since bxapi 0.19.0, the player view lists each feature's
+ * `use_label` and `use_rejections`, which the scene panel's button for a feature reads. The battle board plays a member's hit points forward from the
  * players' `hit_points_reported` events, which need bxapi 0.18.0. Since bxapi 0.17.0, the battle board draws a wall
  * only where the game lists one. Since bxapi 0.14.0, the `tactical` session mode, the five tactical commands, and
  * four more previews exist, and the error for an operation in the wrong mode is `wrong_mode`. Since bxapi 0.13.0,
@@ -71,7 +74,7 @@ export const MIN_ENGINE_VERSION = '2.28.0';
  * adventure has `errors` and `error_count`, and `GET /v1/adventures/{adventure_id}/parsed` returns an adventure as
  * osrlib reads it.
  */
-export const MIN_BXAPI_VERSION = '0.18.0';
+export const MIN_BXAPI_VERSION = '0.19.0';
 
 /**
  * Whether a dotted numeric version, such as `2.10.0`, is at least another. Missing parts count as zero, so `2.8`
