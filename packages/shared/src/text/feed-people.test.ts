@@ -9,6 +9,8 @@ import {
   emptyContext,
   encounterAudience,
   encounterOutcomeSentence,
+  contextFromPlayerView,
+  extendContextWithReferee,
   isProperLabel,
   type LooseEvent,
   type TextContext,
@@ -540,5 +542,26 @@ describe('the other side outside the feed (#237)', () => {
       magCorrie(),
     );
     expect(row?.label).toBe('Surprise for Mag Corrie');
+  });
+
+  it('leaves out a group that fled, and keeps the player counts under the referee lens', () => {
+    const view = {
+      party: [],
+      encounter: {
+        groups: [
+          { id: 'group-0001', label: 'goblin', label_plural: 'goblins', count: 3 },
+          { id: 'group-0002', label: 'wolf', label_plural: 'wolves', count: 2, fled: true },
+          { id: 'group-0003', label: 'Mag Corrie', label_plural: 'Mag Corries', count: 0 },
+        ],
+      },
+    };
+    const ctx = contextFromPlayerView(view);
+    expect(encounterAudience(ctx)).toEqual({ text: 'the goblins', plural: true });
+    const referee = extendContextWithReferee(ctx, {
+      encounter: {
+        groups: view.encounter.groups.map(({ id, label, label_plural }) => ({ id, label, label_plural })),
+      },
+    });
+    expect(encounterAudience(referee)).toEqual({ text: 'the goblins', plural: true });
   });
 });

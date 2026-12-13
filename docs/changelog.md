@@ -12,7 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-In `@bxvtt/shared/protocol`, `EntryNames` gains the optional field `stance`. In `@bxvtt/shared/text`, `TextContext` gains the optional fields `audienceGroups` and `stance`, `stanceSentence` and `encounterOutcomeSentence` take the company the party faces as a second argument, and `encounterAudience`, `audienceClause`, `groupsAudience`, `groupInfoName`, `stanceClause`, `isDefiniteLabel`, `creatureByLabel`, `pluralNoun`, and `groupNameIsPlural` are new. `MonsterInfo` gains the optional field `groupId`, and `GroupInfo` gains the optional field `pursuing`.
+In `@bxvtt/shared/protocol`, `EntryNames` gains the optional field `stance`. In `@bxvtt/shared/text`, `TextContext` gains the optional fields `audienceGroups` and `stance`, `stanceSentence` and `encounterOutcomeSentence` take the company the party faces as a second argument, and `encounterAudience`, `audienceClause`, `groupsAudience`, `groupInfoName`, `groupInPlay`, `stanceClause`, `isDefiniteLabel`, `creatureByLabel`, `pluralNoun`, and `groupNameIsPlural` are new. `MonsterInfo` gains the optional field `groupId`, and `GroupInfo` gains the optional fields `pursuing` and `fled`.
 
 ### Added
 

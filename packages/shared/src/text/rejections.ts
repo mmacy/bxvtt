@@ -13,7 +13,7 @@
 
 import type { components } from '../bxapi';
 import type { Audience, TextContext } from './context';
-import { emptyContext, encounterAudience, groupsAudience } from './context';
+import { emptyContext, encounterAudience, groupInPlay, groupsAudience } from './context';
 import { capitalizeFirst, prettifyId } from './format';
 import { removeDashes } from './humanize';
 import { renderTemplate, type ParamMap, type Template } from './template';
@@ -1000,7 +1000,7 @@ const AUDIENCE_CODES: Readonly<Record<string, (ctx: TextContext) => Audience>> =
   'encounter.parley.mid_pursuit': (ctx) =>
     groupsAudience(
       Object.entries(ctx.groups)
-        .filter(([, group]) => group.pursuing === true && (group.count === undefined || group.count > 0))
+        .filter(([, group]) => group.pursuing === true && groupInPlay(group))
         .map(([groupId]) => groupId),
       ctx,
     ),

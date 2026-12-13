@@ -58,6 +58,12 @@ export interface GroupInfo {
   size?: number;
   /** Whether the group chases the party now, as the player view's encounter states it. */
   pursuing?: boolean;
+  /**
+   * Whether the group has run away and left the encounter, as the player view's encounter states it. Its creatures
+   * are alive, so `count` still counts them. A feed entry's own groups never carry it, because the entry records
+   * the counts of its own moment.
+   */
+  fled?: boolean;
 }
 
 export interface MonsterInfo {
@@ -289,6 +295,7 @@ export interface PlayerViewLike {
       label_plural?: string;
       count?: number;
       pursuing?: boolean | null;
+      fled?: boolean | null;
       members?: ReadonlyArray<{ id: string; status: 'alive' | 'defeated' | 'fled' }>;
     }>;
   } | null;
@@ -513,6 +520,7 @@ export function contextFromPlayerView(view: PlayerViewLike, base?: TextContext):
     const info: GroupInfo = { label: group.label, labelPlural: group.label_plural || pluralize(group.label) };
     if (group.count !== undefined) info.count = group.count;
     if (group.pursuing !== undefined && group.pursuing !== null) info.pursuing = group.pursuing;
+    if (group.fled === true) info.fled = true;
     const size = Math.max(group.count ?? 0, earlier[group.id]?.size ?? 0, earlier[group.id]?.count ?? 0);
     if (size > 0) info.size = size;
     ctx.groups[group.id] = info;
@@ -582,11 +590,15 @@ export function extendContextWithReferee(ctx: TextContext, view: RefereeViewLike
     next.monsters[npc.id] = info;
   }
   for (const group of view.encounter?.groups ?? []) {
-    const pursuing = next.groups[group.id]?.pursuing;
+    // What the player view states about the group's numbers and movement stays; the referee view adds its labels.
+    const { count, size, pursuing, fled } = next.groups[group.id] ?? {};
     next.groups[group.id] = {
       label: group.label,
       labelPlural: group.label_plural || pluralize(group.label),
+      ...(count === undefined ? {} : { count }),
+      ...(size === undefined ? {} : { size }),
       ...(pursuing === undefined ? {} : { pursuing }),
+      ...(fled === undefined ? {} : { fled }),
     };
     for (const monsterId of group.monster_ids ?? []) {
       const known = next.monsters[monsterId] ?? {
@@ -930,8 +942,11 @@ export function extendContextWithEntryNames(
   }
   for (const [id, entry] of Object.entries(names.groups ?? {})) {
     if (entry.label.trim() === '') continue;
+    // The entry describes its own moment, so a group that fled later still counts in it.
+    const known: Partial<GroupInfo> = { ...next.groups[id] };
+    delete known.fled;
     next.groups[id] = {
-      ...next.groups[id],
+      ...known,
       ...label(entry),
       ...(entry.count === undefined ? {} : { count: entry.count }),
       ...(entry.size === undefined ? {} : { size: entry.size }),
@@ -1419,9 +1434,15 @@ export interface Audience {
   plural: boolean;
 }
 
+/** Whether a group is still in the encounter: it has creatures alive, or its count is unknown, and it hasn't fled. */
+export function groupInPlay(group: GroupInfo): boolean {
+  return (group.count === undefined || group.count > 0) && group.fled !== true;
+}
+
 /**
- * Whom the party faces in the encounter: each group the context knows that still has creatures, joined into a list
- * ("the goblins", "Mag Corrie and the 2 guards"), or "the monsters" when it knows none. A context whose
+ * Whom the party faces in the encounter: each group the context knows that is still in it (see
+ * {@link groupInPlay}), joined into a list ("the goblins", "Mag Corrie and the 2 guards"), or "the monsters" when it
+ * knows none. A context whose
  * `audienceGroups` is set counts only those groups. `plural` is false only for a single creature, for the verb that
  * follows.
  */
@@ -1429,7 +1450,7 @@ export function encounterAudience(ctx: TextContext): Audience {
   const only = ctx.audienceGroups === undefined ? undefined : new Set(ctx.audienceGroups);
   const groups = Object.entries(ctx.groups)
     .filter(([groupId]) => only === undefined || only.has(groupId))
-    .filter(([, group]) => group.count === undefined || group.count > 0);
+    .filter(([, group]) => groupInPlay(group));
   return audienceOf(groups, ctx) ?? { text: 'the monsters', plural: true };
 }
 
