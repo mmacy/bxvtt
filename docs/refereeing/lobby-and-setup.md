@@ -101,7 +101,9 @@ Each table stores one set of settings. You set them before players create charac
 
 In the lobby, the **Table settings** panel summarizes the settings in the game's terms, in three groups: **Running the table**, **Creating characters**, and **Rules of play**. Select **Change settings** to open the **Table settings** dialog at **Creating characters**. During play, select **Table settings** in the **Table menu**, and the dialog opens at **Running the table**. The dialog has the table name and a **Rename** button above three tabs, one for each group. Each tab starts with a line that says when its changes apply. Players see each change in their summary without reloading, and a player who opens **Table settings** during play reads the same summary.
 
-During play, a player's summary shows the rules of play that the game started with, under the line "The rules this game started with." The other two groups show the table's settings now.
+During play, a player's summary shows the rules of play that the game started with, under the line "The rules this game started with." The other two groups show the table's settings now. Under **Running the table**, the **Caller** row names the caller, reads **You** when you're the caller, and reads **No caller** when nobody is.
+
+On a phone narrower than 480 pixels, the dialog's three tabs share one row, and their labels wrap onto two lines.
 
 ### Running the table
 
@@ -183,7 +185,7 @@ A rule that doesn't apply stays in the dialog, disabled, with its value kept and
 The footer of the **Table settings** dialog has three buttons:
 
 - **Save to file:** Downloads the table's settings as a JSON file named after the table, such as `Thursday at the Drowned Bell settings.json`. The file has every setting except the table name and the caller. During play, it has the rules of play for the next game, as the dialog shows them.
-- **Load from file:** Opens a settings file and asks you to confirm before it replaces this table's settings. The table keeps its name and its caller. If the file has settings that this version of bxvtt doesn't know, or values it doesn't allow, the confirmation says how many, and its **Full message** section lists each one. The table keeps its current value for each of those. During play, the loaded rules of play wait for the next game, and the other settings apply as they would if you changed them by hand. A file that isn't a bxvtt table settings file, or that a newer version of bxvtt saved, changes nothing, and a banner at the top of the dialog says why.
+- **Load from file:** Opens a settings file and asks you to confirm before it replaces this table's settings. The table keeps its name and its caller. If the file has settings that this version of bxvtt doesn't know, or values it doesn't allow, the confirmation says how many, and its **Settings the table won't use** and **Values the table won't use** sections list each one. The table keeps its current value for each of those. During play, the loaded rules of play wait for the next game, and the other settings apply as they would if you changed them by hand. A file that isn't a bxvtt table settings file, or that a newer version of bxvtt saved, changes nothing, and a banner at the top of the dialog says why.
 - **Use for new tables:** Makes this table's settings your default. Each table you create from then on starts with them, without a caller. If you already have a different default, it asks you to confirm first. While the table's settings equal your default, a **Your default** badge takes the button's place, and the lobby's **Table settings** panel shows the same badge.
 
 Setting or clearing a default never changes a table that exists. While you have a default, the **Create a table** card on the home page says "The table starts with your default settings." Select **Clear default** there, and confirm, to have new tables start with the standard settings again.

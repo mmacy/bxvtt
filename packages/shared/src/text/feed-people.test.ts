@@ -356,6 +356,17 @@ describe('the groups in the feed (#232)', () => {
     );
   });
 
+  it('reads an evasion that ends the encounter once, as the outcome, and keeps it when nothing follows', () => {
+    const slip = event({ event_type: 'evasion', code: 'encounter.evasion.succeeded' });
+    const ended = event({ event_type: 'encounter_ended', code: 'encounter.ended', outcome: 'evaded' });
+    expect(describeEvents([slip, ended], goblins()).map((described) => described.text)).toEqual([
+      'The party gets away from the goblins.',
+    ]);
+    expect(describeEvents([slip], goblins()).map((described) => described.text)).toEqual([
+      'The party slips away.',
+    ]);
+  });
+
   it('falls back to "the monsters" only when the context knows no group', () => {
     expect(encounterAudience(emptyContext())).toEqual({ text: 'the monsters', plural: true });
     expect(line(stance('hostile'), emptyContext())).toBe('The monsters are hostile.');

@@ -5,7 +5,7 @@
 import { describeEvents, formatClockReading } from '@bxvtt/shared/text';
 import type { FeedEntry } from '@bxvtt/shared/protocol';
 import { useMemo, useState } from 'react';
-import { useFeed, useGame, useMember, useParty, usePlayerView, useTextContext } from '@/app';
+import { useFeed, useGame, useHungerRule, useMember, useParty, usePlayerView, useTextContext } from '@/app';
 import { Button, EmptyState, Icon, Panel, type IconName } from '@/ui';
 import { gaps, readinessChecklist, type Suggestion } from './checklist';
 import { useTownServices } from './hooks';
@@ -26,6 +26,7 @@ const SHOP_HELP: Record<Exclude<Suggestion['key'], 'spells'>, string> = {
   light: 'Find a light source at the outfitter',
   tinder: 'Find a tinder box at the outfitter',
   rations: 'Find rations at the outfitter',
+  water: 'Find a waterskin at the outfitter',
   rope: 'Find rope at the outfitter',
 };
 
@@ -95,7 +96,12 @@ export function ChecklistPanel({
   const setSection = useTownUi((s) => s.setSection);
   const setSearch = useTownUi((s) => s.setOutfitterSearch);
   const advice = useSpellAdvice();
-  const checklist = useMemo(() => readinessChecklist(party, spellsForChecklist(advice)), [party, advice]);
+  const supplies = usePlayerView()?.supplies ?? null;
+  const hunger = useHungerRule();
+  const checklist = useMemo(
+    () => readinessChecklist(party, spellsForChecklist(advice), { supplies, hunger }),
+    [party, advice, supplies, hunger],
+  );
   const missing = gaps(checklist).length;
   const shop = (search: string) => {
     if (onShop) onShop(search);

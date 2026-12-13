@@ -4,7 +4,7 @@
  * the person does on the board (hover, click, tap, Enter) into the commands that the previews offer.
  */
 import { entityName, memberName } from '@bxvtt/shared/text';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   useGame,
   useMonsterCatalog,
@@ -14,7 +14,7 @@ import {
   useTextContext,
 } from '@/app';
 import { IconButton, StageLiveRegion } from '@/ui';
-import { showAftermath } from '../Aftermath';
+import { closeEncounter, openEncounter } from '../encounterEnd';
 import { useCombatUi } from '../state';
 import { TacticalBoard, type Board } from './board';
 import { centreOnSelected, toggleFollow } from './camera';
@@ -149,7 +149,7 @@ function BoardView({
   const selectedName = selected === null ? null : memberName(selected, ctx);
 
   return (
-    <div className={frame.stage}>
+    <div className={frame.stage} data-tactical-stage="">
       {shownMode === 'tactical' && <OrderStrip view={scene.view} referee={scene.referee} />}
       <div className={frame.boardArea} data-sheet={compact || undefined}>
         <div className={styles.stage}>
@@ -239,6 +239,11 @@ function Announcer() {
   return <StageLiveRegion className={styles.hidden}>{announcement?.text ?? ''}</StageLiveRegion>;
 }
 
+/** The battle's stage when focus is inside it, or `null`. */
+function focusInStage(): HTMLElement | null {
+  return document.activeElement?.closest<HTMLElement>('[data-tactical-stage]') ?? null;
+}
+
 /** The battle's stage while a battle on the grid is the game's mode. */
 export function TacticalStage() {
   const store = useTableStoreApi();
@@ -264,6 +269,8 @@ export function TacticalStage() {
   const shownMode = useShownMode();
   const ended = useTacticalUi((s) => s.ended);
   const endRevision = useRef<number | null>(null);
+  // The feed `seq` the battle began after, so a battle broken off before a round resolved announces its own end.
+  const afterSeq = useRef(store.getState().modeStartSeq);
   // Whether the board reached the end of the battle on screen, so closing the summary doesn't open it again.
   const reachedEnd = useRef(false);
   useEffect(() => {
@@ -285,19 +292,28 @@ export function TacticalStage() {
     setEnded('summary');
     // The summary covers the foot of the board, so the party moves to the middle of what shows.
     centreOnParty();
-    showAftermath(store, { played: true, endRevision: endRevision.current });
+    // A battle broken off before a round resolved has no summary, and the board leaves as the encounter closes.
+    closeEncounter(store, afterSeq.current, focusInStage(), {
+      played: true,
+      endRevision: endRevision.current,
+    });
   }, [ended, shownMode, store, setEnded]);
-  useEffect(
-    () => () => {
+  // A layout cleanup runs while the board is still in the page, so it can tell whether focus was inside it.
+  useLayoutEffect(() => {
+    const after = afterSeq.current;
+    openEncounter();
+    return () => {
       const reached = reachedEnd.current;
       setEnded(false);
       // A battle that ended with no round to play leaves the board at once, and the summary follows it over the map.
       const mode = store.getState().game?.mode;
       if (!reached && (mode === 'exploring' || mode === 'town'))
-        showAftermath(store, { played: true, endRevision: endRevision.current });
-    },
-    [setEnded, store],
-  );
+        closeEncounter(store, after, focusInStage(), {
+          played: true,
+          endRevision: endRevision.current,
+        });
+    };
+  }, [setEnded, store]);
 
   const playing = useCombatUi((s) => s.playing);
   const monstersActing = useTacticalUi((s) => s.monstersActing);

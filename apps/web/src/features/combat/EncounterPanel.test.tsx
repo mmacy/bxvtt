@@ -446,7 +446,12 @@ describe('the end of an encounter', () => {
 
   it('shows the summary of a battle that turned into a chase the party escaped, and announces nothing', () => {
     endEncounter(
-      [[STARTED], [{ event_type: 'battle_ended', code: 'battle.ended.fled' }]],
+      [
+        [STARTED],
+        [{ event_type: 'battle_started' }],
+        [{ event_type: 'battle_round', round: 1 }],
+        [{ event_type: 'battle_ended', code: 'battle.ended.fled' }],
+      ],
       [{ event_type: 'encounter_ended', outcome: 'evaded' }],
     );
     expect(useCombatStage.getState().aftermath).not.toBeNull();
@@ -478,6 +483,20 @@ describe('the end of an encounter', () => {
     );
     expect(useCombatStage.getState().aftermath).toBeNull();
     expect(region()?.textContent).toBe('The party escapes the chase.');
+  });
+
+  it('closes with no summary when the battle ended before a round resolved, and says how it ended', async () => {
+    endEncounter(
+      [[STARTED], [{ event_type: 'battle_started' }]],
+      [
+        { event_type: 'battle_ended', code: 'battle.ended.fled' },
+        { event_type: 'encounter_ended', outcome: 'departed' },
+      ],
+      true,
+    );
+    expect(useCombatStage.getState().aftermath).toBeNull();
+    expect(region()?.textContent).toMatch(/lets? the party go\.$/);
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('MAIN'));
   });
 
   it('shows the summary of a victory with no battle fought, and announces nothing', () => {

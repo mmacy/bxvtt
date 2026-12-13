@@ -19,7 +19,7 @@ import {
   useBattleMapShown,
 } from '@/features/combat';
 import { ScenePanel } from '@/features/explore';
-import { TownStage } from '@/features/town';
+import { TownStage, useSquareOnArrival } from '@/features/town';
 import { ConnectionBanner } from './ConnectionBanner';
 import { EndScreen } from './EndScreen';
 import { LoadingScreen } from './LoadingScreen';
@@ -85,6 +85,7 @@ function AftermathSlot({ mode, phone }: { mode: string | null; phone: boolean })
  */
 export function Stage() {
   const mode = useShownMode();
+  useSquareOnArrival();
   const location = usePartyLocation();
   const aftermath = useCombatStage((s) => s.aftermath);
   // Below the phone breakpoint the battle and the summary after it fill the stage instead of floating over the map.

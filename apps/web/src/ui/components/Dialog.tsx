@@ -174,6 +174,11 @@ export interface ConfirmDialogProps {
   tone?: 'primary' | 'danger';
   /** Runs on confirm. If it returns a promise, the button shows a spinner until it settles. */
   onConfirm: () => void | Promise<void>;
+  /**
+   * Which element takes focus on close when the element that opened the dialog has left the page, such as a
+   * button that the confirmed action removed.
+   */
+  returnFocus?: RefObject<HTMLElement | null>;
 }
 
 /** Asks the user to confirm an action before it happens. Focus starts on the cancel button. */
@@ -188,10 +193,11 @@ export function ConfirmDialog({
   tone = 'primary',
   onConfirm,
   children,
+  returnFocus,
 }: ConfirmDialogProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const focus = useReturnFocus(!trigger);
+  const focus = useReturnFocus(!trigger, returnFocus);
   const isOpen = open ?? internalOpen;
   const setOpen = (next: boolean) => {
     if (open === undefined) setInternalOpen(next);

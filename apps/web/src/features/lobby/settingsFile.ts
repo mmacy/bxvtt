@@ -35,12 +35,12 @@ export function unknownRulesSentence(count: number): string {
  */
 export function invalidValuesSentence(count: number): string {
   return count === 1
-    ? "1 setting has a value that this version of bxvtt doesn't allow, so the table keeps its current value."
-    : `${count} settings have values that this version of bxvtt doesn't allow, so the table keeps their current values.`;
+    ? "The file has 1 setting with a value that this version of bxvtt doesn't allow, so the table keeps its current value."
+    : `The file has ${count} settings with values that this version of bxvtt doesn't allow, so the table keeps their current values.`;
 }
 
 /**
- * The keys a file has that the table won't use, one `key: value` line each, for a "Full message" section.
+ * The keys a file has that the table won't use, one `key: value` line each, for a `FullMessage` section.
  *
  * @param entries - The keys with their values, as the file has them.
  */

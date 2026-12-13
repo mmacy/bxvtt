@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { useCombatStage } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
+import { osrlibDefaultRuleset } from '@bxvtt/shared/protocol';
 import { recordDaytime, resetDaytimes } from './clock';
 import { PartySupplies, TopBarSupplies, foodBadge, lightBadge, lightTime, waterBadge } from './Supplies';
 
@@ -49,7 +50,7 @@ describe('light left', () => {
     expect(lightBadge(supplies())).toEqual({
       text: 'No light',
       tone: 'danger',
-      tooltip: 'Burning now: none. No one can light the spare torches and oil now',
+      tooltip: 'Burning now: none. No one can light the spare torches and oil now.',
     });
     expect(lightBadge(supplies({ light_burning_rounds: 360 }))).toMatchObject({
       text: '1 hour',
@@ -61,13 +62,14 @@ describe('light left', () => {
     expect(lightBadge(supplies({ light_reserve_usable: true }))).toEqual({
       text: '6 hours',
       tone: 'neutral',
-      tooltip: 'Burning now: none. Spare torches and oil: 6 hours',
+      tooltip: 'Burning now: none. Spare torches and oil: 6 hours.',
     });
     const low = supplies({ light_reserve_usable: true, light_reserve_rounds: 0, light_burning_rounds: 90 });
     expect(lightBadge(low)).toMatchObject({ text: '1 turn', tone: 'warning' });
-    expect(lightBadge(supplies({ light_permanent: true }))).toMatchObject({
+    expect(lightBadge(supplies({ light_permanent: true }))).toEqual({
       text: 'Permanent',
       tone: 'neutral',
+      tooltip: "A light that doesn't burn out is lit.",
     });
   });
 });
@@ -95,7 +97,7 @@ describe('food left', () => {
     });
   });
 
-  it('is red when the rations are too few for everyone to eat, and says when', () => {
+  it('is Short in amber when the rations are too few for everyone to eat, and says when', () => {
     const none = supplies({
       rations: 2,
       food_days: 0,
@@ -103,8 +105,8 @@ describe('food left', () => {
       food_short_first_ids: ['character-0001', 'character-0003'],
     });
     expect(foodBadge(none, party)).toEqual({
-      text: '0 days',
-      tone: 'danger',
+      text: 'Short',
+      tone: 'warning',
       tooltip:
         'The party carries too few rations for everyone to eat tomorrow. Flarg and Clarence carry none.',
     });
@@ -174,7 +176,56 @@ describe('food left', () => {
   });
 });
 
+describe('food left with the hunger rule off', () => {
+  it('counts the shared days in the neutral tone, and names no one', () => {
+    const empty = supplies({
+      rations: 7,
+      food_days: 0,
+      food_days_shared: 2,
+      food_short_first_ids: ['character-0001', 'character-0003'],
+    });
+    expect(foodBadge(empty, party, false, false)).toEqual({
+      text: '2 days',
+      tone: 'neutral',
+      tooltip: "The party's rations last 2 days.",
+    });
+    const day = supplies({ rations: 3, food_days: 1, food_days_shared: 1 });
+    expect(foodBadge(day, party, false, false)).toMatchObject({ text: '1 day', tone: 'neutral' });
+  });
+
+  it('says the rations are too few for everyone to eat, in the neutral tone, when they last less than a day', () => {
+    const few = supplies({
+      rations: 1,
+      food_days: 0,
+      food_days_shared: 0,
+      food_short_first_ids: ['character-0003'],
+    });
+    expect(foodBadge(few, party, false, false)).toEqual({
+      text: '0 days',
+      tone: 'neutral',
+      tooltip: 'The party carries too few rations for everyone to eat tomorrow.',
+    });
+    expect(foodBadge(few, party, true, false).tooltip).toBe(
+      'The party carries too few rations for everyone to eat on the first day out of town.',
+    );
+  });
+
+  it('says no food in the neutral tone when no one carries rations', () => {
+    expect(foodBadge(supplies(), party, false, false)).toEqual({
+      text: 'No food',
+      tone: 'neutral',
+      tooltip: 'No one in the party carries rations.',
+    });
+  });
+});
+
 describe('water', () => {
+  it('shows no badge while the hunger rule is off', () => {
+    const none = supplies({ waterskins: 0, water_short_ids: party.map((member) => member.id) });
+    expect(waterBadge(none, party, false, false)).toBeNull();
+    expect(waterBadge(none, party, true, false)).toBeNull();
+  });
+
   it('shows no badge when every living member carries a waterskin, or a stored view lists no one', () => {
     expect(waterBadge(supplies({ waterskins: 3 }), party)).toBeNull();
   });
@@ -211,10 +262,11 @@ describe('water', () => {
 });
 
 describe('the supply badges', () => {
-  function render(value: SuppliesView | null, mode = 'exploring') {
+  function render(value: SuppliesView | null, mode = 'exploring', hunger: boolean | null = null) {
     const snapshot = fixtureSnapshot('exploring', 'player');
     if (snapshot.game === null) throw new Error('The fixture has no game.');
     snapshot.game.view = { ...snapshot.game.view, supplies: value, mode } as typeof snapshot.game.view;
+    if (hunger !== null) snapshot.game.ruleset = { ...osrlibDefaultRuleset(), deprivation_penalties: hunger };
     return renderWithTable(
       <>
         <TopBarSupplies />
@@ -243,6 +295,36 @@ describe('the supply badges', () => {
     await user.hover(screen.getAllByText('Short')[0] as HTMLElement);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
       'Wren carries no waterskin and goes thirsty on the first day out of town.',
+    );
+  });
+
+  it("follows the game's hunger rule, and reads it as on when the game states no ruleset", () => {
+    const short = supplies({
+      rations: 2,
+      food_days: 0,
+      food_days_shared: 0,
+      food_short_first_ids: ['character-0001'],
+      waterskins: 0,
+      water_short_ids: ['character-0001', 'character-0002'],
+    });
+    const off = render(short, 'exploring', false);
+    expect(screen.getAllByText('Food left:')[0]?.parentElement).toHaveTextContent('Food left: 0 days');
+    expect(screen.queryByText('Water:')).toBeNull();
+    off.unmount();
+    const on = render(short, 'exploring', true);
+    expect(screen.getAllByText('Food left:')[0]?.parentElement).toHaveTextContent('Food left: Short');
+    expect(screen.getAllByText('Water:')[0]?.parentElement).toHaveTextContent('Water: No water');
+    on.unmount();
+    render(short);
+    expect(screen.getAllByText('Water:')[0]?.parentElement).toHaveTextContent('Water: No water');
+  });
+
+  it('opens the sentence in a popover from the party panel, where a tap opens no tooltip', async () => {
+    const { user } = render(supplies({ waterskins: 1, water_short_ids: ['character-0002'] }));
+    const badge = screen.getByRole('button', { name: 'Water: Short' });
+    await user.click(badge);
+    expect(await screen.findByRole('dialog', { name: 'Water' })).toHaveTextContent(
+      'Wren carries no waterskin and goes thirsty tomorrow.',
     );
   });
 

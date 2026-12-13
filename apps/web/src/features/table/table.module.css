@@ -126,6 +126,24 @@
   border-radius: var(--radius-sm);
 }
 
+/* A phone's supply badge, which opens its sentence in a popover on a tap. */
+.supplyButton {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.supplyText {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
 .srOnly {
   position: absolute;
   width: 1px;

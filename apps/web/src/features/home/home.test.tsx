@@ -1,6 +1,6 @@
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { TableDetail, User } from '@bxvtt/shared/protocol';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -98,6 +98,39 @@ describe('HomePage', () => {
   beforeEach(() => {
     localStorage.clear();
     resetTableDefaults();
+  });
+
+  it('moves focus to the table name once the default is cleared', async () => {
+    const api = createFakeApi();
+    api.health.mockResolvedValue({
+      status: 'ok',
+      version: '0.17.0',
+      uptime_seconds: 1,
+      bxapi: { reachable: true, outdated: false, meta: null, error: null },
+    });
+    api.listTables.mockResolvedValue({ items: [] });
+    api.listCharacters.mockResolvedValue({ items: [] });
+    api.getTableDefaults.mockResolvedValue({
+      defaults: settingsFileOf(fixtureSnapshot('lobby', 'referee').table.settings),
+    });
+    api.clearTableDefaults.mockResolvedValue(undefined);
+    setApi(api);
+    useIdentity.setState({ status: 'ready', user: sam, token: 'bxt_sam' });
+    render(
+      <KitProvider>
+        <MemoryRouter>
+          <HomePage />
+        </MemoryRouter>
+      </KitProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Clear default' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Clear your default settings?' });
+    await user.click(within(confirm).getByRole('button', { name: 'Clear default' }));
+    await waitFor(() =>
+      expect(screen.queryByText(/The table starts with your default settings\./)).toBeNull(),
+    );
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Table name' })).toHaveFocus());
   });
 
   it("names a failed clear as the user's default settings, with the server's reason, and keeps the note", async () => {

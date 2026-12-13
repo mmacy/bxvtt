@@ -1,5 +1,5 @@
 import type { FeedEntry } from '@bxvtt/shared/protocol';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useCombatStage } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
@@ -38,6 +38,40 @@ function lastRound(snapshot: Snapshot, revision: number): FeedEntry {
       { event_type: 'encounter_ended', code: 'encounter.ended', visibility: player, outcome: 'victory' },
     ] as never,
   };
+}
+
+/** A game entry with these events, after the snapshot's newest entry. */
+function gameEntry(snapshot: Snapshot, revision: number, events: Array<Record<string, unknown>>): FeedEntry {
+  return {
+    seq: (snapshot.feed.entries.at(-1)?.seq ?? 0) + 1,
+    created_at: '2026-11-28T05:20:00Z',
+    user_id: null,
+    visibility: 'everyone',
+    to: [],
+    kind: 'game',
+    command_type: null,
+    revision,
+    session_id: snapshot.game?.session_id ?? '',
+    messages: [],
+    events: events.map((event) => ({ code: 'test', visibility: 'player', ...event })) as never,
+  };
+}
+
+/** The exploring snapshot after an encounter whose battle opened with `opening` and that the referee broke off. */
+function brokenOff(opening: Array<Record<string, unknown>>): Snapshot {
+  const snapshot = fixtureSnapshot('exploring', 'player');
+  const revision = snapshot.game?.revision ?? 0;
+  snapshot.feed.entries.push(gameEntry(snapshot, revision - 2, [{ event_type: 'encounter_started' }]));
+  snapshot.feed.entries.push(
+    gameEntry(snapshot, revision - 1, [{ event_type: 'battle_started' }, ...opening]),
+  );
+  snapshot.feed.entries.push(
+    gameEntry(snapshot, revision, [
+      { event_type: 'battle_ended', code: 'battle.ended.fled' },
+      { event_type: 'encounter_ended', outcome: 'departed' },
+    ]),
+  );
+  return snapshot;
 }
 
 function Slot() {
@@ -119,6 +153,33 @@ describe('the summary of a battle that ended before this browser opened the tabl
     );
     expect(within(summary).queryByRole('figure', { name: /^Battlefield/ })).toBeNull();
     expect(within(summary).getByRole('button', { name: 'Replay last round' })).toBeInTheDocument();
+  });
+
+  it('shows nothing for a battle the referee broke off before a round resolved', () => {
+    const api = createFakeApi();
+    renderWithTable(
+      <>
+        <RestoreAftermath />
+        <Slot />
+      </>,
+      { snapshot: brokenOff([]), api },
+    );
+    expect(api.getBattleEnd).not.toHaveBeenCalled();
+    expect(useCombatStage.getState().aftermath).toBeNull();
+  });
+
+  it('shows the summary of a battle broken off after the monsters struck in their free round', async () => {
+    const struck = [
+      { event_type: 'attack_rolled', attacker_id: 'monster-0001', defender_id: 'character-0001' },
+    ];
+    renderWithTable(
+      <>
+        <RestoreAftermath />
+        <Slot />
+      </>,
+      { snapshot: brokenOff(struck) },
+    );
+    await waitFor(() => expect(useCombatStage.getState().aftermath).not.toBeNull());
   });
 
   it('shows nothing once anyone has acted since the battle ended', () => {

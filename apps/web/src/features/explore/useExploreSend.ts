@@ -6,6 +6,7 @@
  *   instead of a toast, so holding an arrow key against a wall stays calm.
  * - An accepted command that produced nothing the players can see, such as a failed lock pick, says so.
  */
+import type { Rejection } from '@bxvtt/shared/bxapi';
 import { describeEvents, isPlayerVisible, type TextContext } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useRef } from 'react';
 import { useSendCommand, useTableStoreApi, useTextContext, type GameCommand, type SendResult } from '@/app';
@@ -23,6 +24,11 @@ export interface ExploreSendOptions {
   nothingText?: string;
   /** A held or repeated movement input, which the app drops while busy instead of queueing. */
   repeatable?: boolean;
+  /**
+   * A sentence to add after a refusal shown on the map, such as the way through a door that a step couldn't open,
+   * or `null` to show the refusal alone.
+   */
+  afterRefusal?: (rejections: readonly Rejection[]) => string | null;
 }
 
 /** Commands whose result the map already shows, so no line appears beside the party. */
@@ -100,7 +106,9 @@ export function useExploreSend(): {
           const refusal = result.sentences[0] ?? result.message;
           // A door's refusal can carry its author's words, such as what the door asks for, which it states in
           // full, as the door's menu does.
-          say(command.command_type === 'open_door' ? refusal : firstSentence(refusal));
+          const shown = command.command_type === 'open_door' ? refusal : firstSentence(refusal);
+          const next = options.afterRefusal?.(result.rejections) ?? null;
+          say(next === null ? shown : `${shown} ${next}`);
           const direction = command['direction'] ?? command['facing'];
           // A step that opens a door first bumps into the door that refused it.
           if (

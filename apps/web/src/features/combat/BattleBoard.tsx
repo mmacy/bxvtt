@@ -48,9 +48,9 @@ import {
   useMediaQuery,
   type IconName,
 } from '@/ui';
-import { showAftermath } from './Aftermath';
 import { memberCasts } from './casting';
 import { Composer } from './Composer';
+import { closeEncounter, openEncounter } from './encounterEnd';
 import { distanceLine, useLaneRows } from './lane';
 import { rememberDeclarations, useCombatMemory } from './memory';
 import {
@@ -437,20 +437,24 @@ export function BattleBoard() {
     if (endRevision.current === null) endRevision.current = store.getState().game?.revision ?? null;
   }, [ended, store]);
 
-  // When the battle ends and its last round has played, the summary takes the board's place over the map.
-  useEffect(
-    () => () => {
+  // When the battle ends and its last round has played, the summary takes the board's place over the map. A battle
+  // that ends before a round resolves, as when the referee breaks it off, closes as an encounter with no battle does.
+  // A layout cleanup runs while the board is still in the page, so it can tell whether focus was inside it.
+  useLayoutEffect(() => {
+    const afterSeq = store.getState().modeStartSeq;
+    openEncounter();
+    return () => {
       useCombatUi.getState().setComposing(null);
       const mode = store.getState().game?.mode;
       if (mode === 'exploring' || mode === 'town')
-        showAftermath(store, {
-          played: true,
-          fromHeight: endHeight.current,
-          endRevision: endRevision.current,
-        });
-    },
-    [store],
-  );
+        closeEncounter(
+          store,
+          afterSeq,
+          document.activeElement?.closest<HTMLElement>('[data-battle-board]') ?? null,
+          { played: true, fromHeight: endHeight.current, endRevision: endRevision.current },
+        );
+    };
+  }, [store]);
 
   const liveTrack = useMemo(() => trackFromView(encounter, party), [encounter, party]);
   const gears = useMemo(() => {
@@ -551,6 +555,7 @@ export function BattleBoard() {
       )}
       aria-label={`Battle, round ${round}`}
       role="region"
+      data-battle-board=""
     >
       <header className={cx(styles.boardHead, styles.headKeepClose)}>
         <div className={styles.boardTitle}>

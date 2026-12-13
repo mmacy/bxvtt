@@ -23,7 +23,7 @@ import {
   type TableStore,
 } from '@/app';
 import { Badge, breakpoints, Button, cx, Icon, useMediaQuery } from '@/ui';
-import { fightEvents, summarizeFight, xpSentence } from './fight';
+import { CLOSED_QUIETLY, encounterHadNoRound, fightEvents, summarizeFight, xpSentence } from './fight';
 import { claimStripFocus, PlaybackStrip } from './PlaybackStrip';
 import { RangeTrack } from './RangeTrack';
 import { useCombatPeople } from './people';
@@ -423,6 +423,14 @@ export function closeAftermath(): void {
   useCombatStage.getState().closeAftermath();
 }
 
+/** How `showAftermath` shows the summary. */
+export interface AftermathOptions {
+  played?: boolean;
+  fromHeight?: number | null;
+  endRevision?: number | null;
+  restored?: boolean;
+}
+
 /**
  * Shows the aftermath in the shell's after-fight slot, when the battle board or the encounter panel unmounts at
  * the end of a fight, or when a browser opens the table just after a battle ended.
@@ -435,15 +443,7 @@ export function closeAftermath(): void {
  *   someone acts while this browser still plays the last round. Defaults to the game's revision.
  * @param options.restored - Whether the browser opened the table after the battle ended.
  */
-export function showAftermath(
-  store: TableStore,
-  options: {
-    played?: boolean;
-    fromHeight?: number | null;
-    endRevision?: number | null;
-    restored?: boolean;
-  } = {},
-): void {
+export function showAftermath(store: TableStore, options: AftermathOptions = {}): void {
   const state = store.getState();
   const endRevision = options.endRevision ?? state.game?.revision;
   if (endRevision === undefined) return;
@@ -466,9 +466,14 @@ export function showAftermath(
     );
 }
 
+/** Whether an event ends the encounter in a way that, with no battle fought, closes with no summary. */
+function isQuietEnd(event: GameEntry['events'][number]): boolean {
+  return event.event_type === 'encounter_ended' && CLOSED_QUIETLY.has(event.outcome);
+}
+
 /**
  * Whether the game's newest entry ended a battle and nothing has happened since, so a browser that opens the table
- * now shows the fight's summary at rest.
+ * now shows the fight's summary at rest. A battle broken off before a round resolved has none.
  *
  * @param state - The table store's state.
  */
@@ -480,7 +485,9 @@ export function battleJustEnded(state: ReturnType<TableStore['getState']>): bool
     newest !== undefined &&
     newest.kind === 'game' &&
     newest.revision === game.revision &&
-    newest.events.some((e) => e.event_type === 'battle_ended')
+    newest.events.some((e) => e.event_type === 'battle_ended') &&
+    // A battle that closed quietly before a round resolved, as when the referee broke it off, has no summary.
+    !(encounterHadNoRound(state.feed) && newest.events.some(isQuietEnd))
   );
 }
 

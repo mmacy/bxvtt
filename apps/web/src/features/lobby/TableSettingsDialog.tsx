@@ -90,6 +90,8 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
   const { defaults, loaded, receive } = useTableDefaults();
   const { run, pending } = useApiAction();
   const fileInput = useRef<HTMLInputElement>(null);
+  // Focus goes to Load from file once the settings become the default, because the button that did it goes.
+  const loadButton = useRef<HTMLButtonElement>(null);
   const [pendingLoad, setPendingLoad] = useState<PendingLoad | null>(null);
   const [replaceDefault, setReplaceDefault] = useState(false);
   if (table === null) return null;
@@ -127,6 +129,7 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
       errorTitle: "Couldn't save your default settings",
     });
     if (result.ok) receive(result.value.defaults);
+    return result.ok;
   };
 
   const skipped = pendingLoad === null ? [] : [...pendingLoad.unknown, ...pendingLoad.invalid];
@@ -140,7 +143,7 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
       >
         Save to file
       </Button>
-      <Button variant="secondary" icon="upload" onClick={() => fileInput.current?.click()}>
+      <Button ref={loadButton} variant="secondary" icon="upload" onClick={() => fileInput.current?.click()}>
         Load from file
       </Button>
       <input
@@ -155,15 +158,18 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
       {/* The default loads once. Until then the slot stays empty, so a click never replaces a default unasked. */}
       {loaded && (
         <span className={styles.settingsFooterEnd}>
-          {isDefault ? (
-            <Badge tone="neutral">Your default</Badge>
-          ) : (
+          {/* A status region, so a screen reader hears the badge when the settings become the default. */}
+          <span role="status">{isDefault && <Badge tone="neutral">Your default</Badge>}</span>
+          {!isDefault && (
             <Button
               variant="secondary"
               loading={pending && pendingLoad === null}
               onClick={() => {
-                if (defaults === null) void storeDefault();
-                else setReplaceDefault(true);
+                if (defaults !== null) setReplaceDefault(true);
+                else
+                  void storeDefault().then((stored) => {
+                    if (stored) loadButton.current?.focus();
+                  });
               }}
             >
               Use for new tables
@@ -193,12 +199,23 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
                 <p className={styles.bannerLine}>This game keeps its rules of play.</p>
               )}
               {pendingLoad.unknown.length > 0 && (
-                <p className={styles.bannerLine}>{unknownRulesSentence(pendingLoad.unknown.length)}</p>
+                <>
+                  <p className={styles.bannerLine}>{unknownRulesSentence(pendingLoad.unknown.length)}</p>
+                  <FullMessage
+                    title="Settings the table won't use"
+                    message={entriesMessage(pendingLoad.unknown)}
+                  />
+                </>
               )}
               {pendingLoad.invalid.length > 0 && (
-                <p className={styles.bannerLine}>{invalidValuesSentence(pendingLoad.invalid.length)}</p>
+                <>
+                  <p className={styles.bannerLine}>{invalidValuesSentence(pendingLoad.invalid.length)}</p>
+                  <FullMessage
+                    title="Values the table won't use"
+                    message={entriesMessage(pendingLoad.invalid)}
+                  />
+                </>
               )}
-              {skipped.length > 0 && <FullMessage message={entriesMessage(skipped)} />}
             </div>
           ) : undefined}
         </ConfirmDialog>
@@ -213,6 +230,7 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
           title="Replace your default settings?"
           description="New tables you create will start with this table's settings instead."
           confirmLabel="Replace default"
+          returnFocus={loadButton}
           onConfirm={async () => {
             await storeDefault();
             setReplaceDefault(false);

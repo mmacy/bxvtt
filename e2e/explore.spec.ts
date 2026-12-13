@@ -295,12 +295,25 @@ test.describe('exploration', () => {
     expect(entries.slice(-2).map((entry) => entry.command_type)).toEqual(['open_door', 'move_party']);
 
     // The chapter house's north door is stuck. bxapi refuses to open it, the refusal shows beside the party as a
-    // blocked step's does, and the party stays put.
+    // blocked step's does with the door menu's way through, and the party stays put.
     await place(12, 9, 'south');
     await dungeonMap(sam.page).focus();
     await sam.page.keyboard.press('ArrowDown');
-    await expect(sam.page.getByText('The door is stuck.').first()).toBeVisible();
+    await expect(
+      sam.page.getByText('The door is stuck. To go through, choose Force door.', { exact: true }).first(),
+    ).toBeVisible();
     await expectPartyAt(sam.page, 12, 9);
+
+    // The cellarer's store is locked, and Tinks can pick its lock.
+    await place(2, 18, 'south');
+    await dungeonMap(sam.page).focus();
+    await sam.page.keyboard.press('ArrowDown');
+    await expect(
+      sam.page
+        .getByText('The door is locked. To go through, choose Pick lock or Force door.', { exact: true })
+        .first(),
+    ).toBeVisible();
+    await expectPartyAt(sam.page, 2, 18);
   });
 
   test('a member who already listened leaves the Listen menu, and Listen says so once both did', async ({

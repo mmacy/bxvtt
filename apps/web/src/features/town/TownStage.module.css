@@ -9,6 +9,11 @@
   scrollbar-gutter: stable;
 }
 
+/* A page heading takes focus when a shortcut or a card opens the page, but nobody operates it, so it shows no ring. */
+.stage h2[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
 .returnRow {
   position: sticky;
   top: 0;

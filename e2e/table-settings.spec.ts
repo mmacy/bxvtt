@@ -96,6 +96,8 @@ test.describe('table settings files and defaults', () => {
     await settings.getByRole('button', { name: 'Use for new tables' }).click();
     await expect(settings.getByText('Your default', { exact: true })).toBeVisible();
     await expect(settings.getByRole('button', { name: 'Use for new tables' })).toHaveCount(0);
+    // The button went, so focus moves to Load from file.
+    await expect(settings.getByRole('button', { name: 'Load from file' })).toBeFocused();
     await ruth.page.keyboard.press('Escape');
     const panel = ruth.page
       .getByRole('heading', { name: 'Table settings' })
@@ -133,6 +135,7 @@ test.describe('table settings files and defaults', () => {
     await confirm.getByRole('button', { name: 'Clear default' }).click();
     await expect(ruth.page.getByText('The table starts with your default settings.')).toHaveCount(0);
     await expect(ruth.page.getByRole('button', { name: 'Clear default' })).toHaveCount(0);
+    await expect(ruth.page.getByRole('textbox', { name: 'Table name' })).toBeFocused();
     expect(await ruth.client.getTableDefaults()).toEqual({ defaults: null });
     // A table made before keeps its settings.
     expect((await ruth.client.getTable(table.id)).settings.sub_par_restart).toBe(true);

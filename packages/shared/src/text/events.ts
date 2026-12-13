@@ -3407,7 +3407,8 @@ export interface DescribeEventsOptions {
    * Drop lines that repeat what another line says: a `dead` condition that a death event repeats, a `turned`
    * condition that ends with the monster's defeat, a hit point report that states the same numbers as the
    * last report for that creature, and a change of the monsters' bearing that a later change in the same list
-   * replaces, so the list states the bearing the encounter ends up with. Defaults to true.
+   * replaces, so the list states the bearing the encounter ends up with, and an evasion that the encounter's end
+   * repeats. Defaults to true.
    */
   dropRedundant?: boolean;
   /** Collapse a run of wandering-monster checks that found nothing into one line. Defaults to true. */
@@ -3482,6 +3483,15 @@ export function describeEvents(
       continue;
     // A parley's answer already says the stance it left, so the change of stance it caused has no line.
     if (dropRedundant && event.event_type === 'stance_changed' && event.cause === 'parley') continue;
+    // An evasion that ends the encounter reads once, as the encounter's outcome: "The party gets away from the
+    // goblins."
+    if (
+      dropRedundant &&
+      event.event_type === 'evasion' &&
+      event.code === 'encounter.evasion.succeeded' &&
+      list.some((other) => other.event_type === 'encounter_ended' && other.outcome === 'evaded')
+    )
+      continue;
     const learned = contextAt(index);
     // A condition that ends on a dead creature has no line: the death already said what happened (spec F-25,
     // mmacy/bxvtt#107).

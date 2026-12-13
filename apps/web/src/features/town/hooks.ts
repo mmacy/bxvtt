@@ -13,6 +13,7 @@ import {
   useParty,
   usePlayerView,
   useTableId,
+  useTableStoreApi,
 } from '@/app';
 import {
   GENERIC_PLACE,
@@ -211,4 +212,24 @@ export function usePlaceTitle(section: ServiceSection): string {
   const lines = view?.town_services ?? [];
   const named = lines.some((line) => sectionOf(line) === section && parseService(line).name === opened);
   return (named ? opened : null) ?? placeName(section, lines) ?? GENERIC_PLACE[section].name;
+}
+
+/**
+ * Shows the town square when the game's mode changes to `town` from another mode, as when the party returns from the
+ * dungeon, so everyone at the table arrives on the square with its news and the **Leave town** card, whatever page
+ * they left from. It changes the page as the game state arrives, before the town renders, so focus stays where it is:
+ * the arrival isn't the viewer's own navigation. Mount it where it stays mounted for the whole game.
+ */
+export function useSquareOnArrival(): void {
+  const store = useTableStoreApi();
+  useEffect(
+    () =>
+      store.subscribe((state, previous) => {
+        const mode = state.game?.mode ?? null;
+        const before = previous.game?.mode ?? null;
+        if (mode === 'town' && before !== null && before !== 'town')
+          useTownUi.getState().setSection('square', null, null);
+      }),
+    [store],
+  );
 }

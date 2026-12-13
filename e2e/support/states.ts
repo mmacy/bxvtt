@@ -3,7 +3,7 @@
  * accessibility and layout spec and the performance spec. Each helper returns a table with a referee (Ruth) and
  * a player (Sam), where Sam owns the first seat and is the caller.
  */
-import { USER_COLORS, type GameState } from '@bxvtt/shared/protocol';
+import { USER_COLORS, type GameState, type UpdateTableRequest } from '@bxvtt/shared/protocol';
 import { expect } from '@playwright/test';
 import type { Actor, Crew, PersonOptions } from './fixtures';
 import {
@@ -39,11 +39,13 @@ export interface StagedTable extends SetupResult {
  * @param crew - The crew fixture.
  * @param stage - The stage to reach.
  * @param options - Browser options for both people.
+ * @param settings - Table settings for the game, such as a rule of play to turn on.
  */
 export async function stagedTable(
   crew: Crew,
   stage: Stage,
   options: PersonOptions = {},
+  settings?: UpdateTableRequest['settings'],
 ): Promise<StagedTable> {
   const ruth = await crew.person('Ruth', options);
   const sam = await crew.person('Sam', options);
@@ -68,6 +70,7 @@ export async function stagedTable(
     start: stage !== 'lobby',
     // Flarg's seed rolls a 1 on the hit die, which the standard rules' hit die reroll would roll again.
     ...(stage === 'game_over' ? { settings: { ruleset: { hp_reroll_at_first_level: false } } } : {}),
+    ...(settings !== undefined ? { settings } : {}),
   });
   const tableId = setup.table.id;
   const staged: StagedTable = { ...setup, ruth, sam, tableId };

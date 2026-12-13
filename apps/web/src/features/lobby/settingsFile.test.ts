@@ -26,10 +26,10 @@ describe('the load confirmation', () => {
       "The file has 3 settings that this version of bxvtt doesn't know, so the table won't use them.",
     );
     expect(invalidValuesSentence(1)).toBe(
-      "1 setting has a value that this version of bxvtt doesn't allow, so the table keeps its current value.",
+      "The file has 1 setting with a value that this version of bxvtt doesn't allow, so the table keeps its current value.",
     );
     expect(invalidValuesSentence(2)).toBe(
-      "2 settings have values that this version of bxvtt doesn't allow, so the table keeps their current values.",
+      "The file has 2 settings with values that this version of bxvtt doesn't allow, so the table keeps their current values.",
     );
     expect(
       entriesMessage([
