@@ -257,8 +257,8 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
       title =
         names.length > 0
           ? `${capitalizeFirst(joinList(names))} ${one ? 'is' : 'are'} ${result}`
-          : `The monsters are ${result}`;
-      // The title already says the monsters are beaten.
+          : 'The party wins the fight';
+      // The title already says who won.
       sentence = '';
       break;
     }

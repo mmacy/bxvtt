@@ -950,7 +950,7 @@ describe('BattleBoard', () => {
     await user.click(within(composer).getByRole('radio', { name: 'Attack' }));
     const box = within(composer).getByRole('checkbox', { name: 'Back-stab' });
     expect(box).toBeChecked();
-    expect(box).toHaveAccessibleDescription("Strike a monster that hasn't noticed Wren.");
+    expect(box).toHaveAccessibleDescription("Strike an enemy that hasn't noticed Wren.");
   });
 
   it('offers a thief outside can_back_stab the usual quick action, not a back-stab', async () => {

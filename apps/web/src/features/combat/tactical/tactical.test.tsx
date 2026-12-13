@@ -233,7 +233,7 @@ describe('a round', () => {
   it('shows the heading for the monsters acting and hides the rest', () => {
     useTacticalUi.setState({ monstersActing: true, selected: 'character-0001' });
     screenOf(fixtureSnapshot('tactical-round', 'player'));
-    expect(screen.getByRole('heading', { name: 'The monsters are acting' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'The goblins are acting' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: "Brenna's turn" })).not.toBeInTheDocument();
     expect(screen.queryByText('Party')).not.toBeInTheDocument();
   });

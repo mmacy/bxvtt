@@ -108,6 +108,54 @@ describe('EncounterPanel', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    [false, true, 'The goblins are surprised', 'Fight now to take a free round.'],
+    [true, false, 'The party is caught off guard', 'The goblins surprise the party.'],
+  ])(
+    'names the groups when one side is surprised (party %s, monsters %s)',
+    (partySurprised, monstersSurprised, title, body) => {
+      const api = createFakeApi();
+      stubRules(api);
+      const snapshot = fixtureSnapshot('encounter', 'player');
+      const game = snapshot.game as GameState;
+      snapshot.feed.entries.push({
+        kind: 'game',
+        seq: (snapshot.feed.entries.at(-1)?.seq ?? 0) + 1,
+        created_at: '2026-11-22T05:20:00Z',
+        user_id: null,
+        visibility: 'everyone',
+        to: [],
+        command_type: 'move_party',
+        revision: game.revision,
+        session_id: game.session_id,
+        events: [
+          {
+            event_type: 'encounter_started',
+            code: 'encounter.started',
+            visibility: 'player',
+            monster_name: 'goblin',
+            count: 3,
+            distance_feet: 30,
+            party_surprised: partySurprised,
+            monsters_surprised: monstersSurprised,
+          } as never,
+        ],
+        messages: [],
+      });
+      renderWithTable(<EncounterPanel />, { snapshot, api });
+      expect(screen.getByText(title)).toBeInTheDocument();
+      expect(screen.getByText(body)).toBeInTheDocument();
+    },
+  );
+
+  it('names the groups in the descriptions of Talk and Wait', () => {
+    const api = createFakeApi();
+    stubRules(api);
+    renderWithTable(<EncounterPanel />, { snapshot: fixtureSnapshot('encounter', 'player'), api });
+    expect(screen.getByText(/^Talk and see how the goblins react\./)).toBeInTheDocument();
+    expect(screen.getByText('Spend a round and see what the goblins do.')).toBeInTheDocument();
+  });
+
   it('says what a wait did when the result arrives before the panel mounts (#29)', async () => {
     const api = createFakeApi();
     stubRules(api);
@@ -206,7 +254,8 @@ describe('EncounterPanel', () => {
       'aria-disabled',
       'true',
     );
-    expect(screen.getAllByText('None of these monsters are undead.').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('The party faces no undead.').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/monsters are undead/)).not.toBeInTheDocument();
   });
 });
 
@@ -875,9 +924,9 @@ describe('the chase names its pursuers', () => {
   it('marks a group that stopped pursuing as left behind, with its distance, and leaves the pursuers unmarked', () => {
     const snapshot = chase({ pursuing: false, distance_feet: 160 }, { ...ogre, pursuing: true });
     expect(heading(snapshot)).toHaveTextContent('The ogre gives chase');
-    const [goblins, theOgre] = within(screen.getByRole('list', { name: 'Monster groups' })).getAllByRole(
-      'listitem',
-    );
+    const [goblins, theOgre] = within(
+      screen.getByRole('list', { name: 'Groups the party meets' }),
+    ).getAllByRole('listitem');
     expect(goblins).toHaveTextContent(/Goblins.*Left behind.*160 feet away/);
     expect(theOgre).not.toHaveTextContent('Left behind');
   });

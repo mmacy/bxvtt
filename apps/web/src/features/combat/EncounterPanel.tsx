@@ -1,6 +1,7 @@
 import type { EncounterGroupView, EncounterView, MemberView, PlayerView } from '@bxvtt/shared/bxapi';
 import {
   conditionLabel,
+  audienceClause,
   describeRejection,
   encounterAudience,
   formatFeet,
@@ -146,7 +147,7 @@ export function EncounterPanel() {
         </div>
       </header>
 
-      <ul className={styles.groupCards} aria-label="Monster groups">
+      <ul className={styles.groupCards} aria-label="Groups the party meets">
         {shown.groups.map((group) => (
           <GroupCard key={group.id} group={group} behind={chase && leftBehind(group)} />
         ))}
@@ -174,13 +175,13 @@ export function EncounterPanel() {
         </Banner>
       )}
       {!chase && opening.monstersSurprised && !opening.partySurprised && (
-        <Banner tone="success" title="The monsters are surprised">
-          Engage now to take a free round before the monsters can act.
+        <Banner tone="success" title={capitalizeFirst(audienceClause(ctx, 'are surprised', 'is surprised'))}>
+          Fight now to take a free round.
         </Banner>
       )}
       {!chase && opening.partySurprised && !opening.monstersSurprised && (
         <Banner tone="warning" title="The party is caught off guard">
-          The monsters surprised the party.
+          {capitalizeFirst(audienceClause(ctx, 'surprise the party', 'surprises the party'))}.
         </Banner>
       )}
 
@@ -209,7 +210,7 @@ export function EncounterPanel() {
 
 /** What the monsters' bearing looks like after a quiet round, as a verb phrase for one or several. */
 const QUIET_BEARING: Record<string, { one: string; many: string }> = {
-  indifferent: { one: 'pays the party no mind', many: 'pay the party no mind' },
+  indifferent: { one: 'takes no interest in the party', many: 'take no interest in the party' },
   friendly: { one: 'seems friendly', many: 'seem friendly' },
   uncertain: { one: "hasn't decided what to do yet", many: "haven't decided what to do yet" },
   hostile: { one: 'glares but holds back for now', many: 'glare but hold back for now' },
@@ -217,7 +218,7 @@ const QUIET_BEARING: Record<string, { one: string; many: string }> = {
 
 /**
  * What a round said when bxapi reported no events for it, such as a wait while the monsters ignore the party:
- * "The party waits a round. The clerk and the bandit pay the party no mind."
+ * "The party waits a round. The clerk and the bandit take no interest in the party."
  */
 export function quietRound(commandType: string | null, encounter: EncounterView): string {
   const lead = commandType === 'wait' ? 'The party waits a round.' : 'The round passes.';
@@ -616,7 +617,7 @@ function PartyOptions({
     options.push({
       icon: 'message',
       label: 'Talk',
-      description: `Roll the monsters' reaction again. ${commands.speaker ? `${commands.speaker.name} has the best reaction bonus.` : ''}`,
+      description: `Talk and see how ${audienceClause(ctx, 'react', 'reacts')}. ${commands.speaker ? `${commands.speaker.name} has the best reaction bonus.` : ''}`,
       disabledReason: reasonFor(commands, 'parley'),
       party: true,
       loading: busy('parley'),
@@ -651,7 +652,7 @@ function PartyOptions({
       label: commands.pursuit ? 'Keep running' : 'Wait',
       description: commands.pursuit
         ? 'Run one more round of the chase.'
-        : 'Spend a round and see what the monsters do.',
+        : `Spend a round and see what ${audienceClause(ctx, 'do', 'does')}.`,
       disabledReason: reasonFor(commands, 'wait'),
       party: true,
       loading: busy('wait'),
@@ -699,11 +700,9 @@ function PartyOptions({
     options.push({
       icon: 'class-cleric',
       label: 'Turn undead',
-      description: undead
-        ? `Present a holy symbol. Any undead left standing attack at once.`
-        : 'None of these monsters are undead.',
+      description: 'Present a holy symbol. Any undead left standing attack at once.',
       disabledReason: !undead
-        ? 'None of these monsters are undead.'
+        ? 'The party faces no undead.'
         : turnable.length === 0
           ? turnReason(turners[0]?.id ?? '')
           : ownTurner
@@ -973,7 +972,9 @@ function UseItemPopover({
             <Field label={item?.kind === 'potion' ? 'Who drinks it' : 'Target'}>
               <Select size="sm" value={chosenTarget} onValueChange={setTarget} options={targets} />
             </Field>
-            <p className={styles.choiceHint}>Using an item takes one round, after which the monsters act.</p>
+            <p className={styles.choiceHint}>
+              Using an item takes one round, and then {audienceClause(ctx, 'act', 'acts')}.
+            </p>
             {error && <Banner tone="danger">{error}</Banner>}
             <Button size="sm" variant="primary" loading={pending} onClick={() => void use()}>
               Use {item?.name ?? 'the item'}

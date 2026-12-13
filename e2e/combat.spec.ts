@@ -233,7 +233,7 @@ test.describe('encounters', () => {
     const panel = encounterPanel(sam.page);
     // The goblins sleep and stop pursuing, so only the orcs give chase, and the goblins are marked as left behind.
     await expect(panel.getByRole('heading', { name: 'The orcs give chase' })).toBeVisible();
-    const cards = panel.getByRole('list', { name: 'Monster groups' }).getByRole('listitem');
+    const cards = panel.getByRole('list', { name: 'Groups the party meets' }).getByRole('listitem');
     const goblinCard = cards.filter({ hasText: 'Goblins' });
     await expect(goblinCard).toContainText('Left behind');
     await expect(cards.filter({ hasText: 'Orcs' })).not.toContainText('Left behind');
@@ -294,7 +294,7 @@ test.describe('encounters', () => {
 });
 
 test.describe('waiting on indifferent monsters', () => {
-  /** Brings a Toll party to the counting room, where the clerk and his bandit pay the party no mind. */
+  /** Brings a Toll party to the counting room, where the clerk and his bandit take no interest in the party. */
   async function countingRoom(crew: Crew) {
     const ruth = await crew.person('Ruth');
     const sam = await crew.person('Sam');
@@ -440,7 +440,7 @@ test.describe('battle', () => {
       .getByRole('radiogroup', { name: 'What Mazpar does this round' })
       .getByRole('radio', { name: 'Cast' })
       .click();
-    await composer.getByRole('group', { name: 'Monsters' }).getByRole('button', { name: 'Goblin 2' }).click();
+    await composer.getByRole('group', { name: 'Enemies' }).getByRole('button', { name: 'Goblin 2' }).click();
     await declaring(ann.page, () =>
       composer.getByRole('button', { name: 'Cast magic missile at Goblin 2' }).click(),
     );
@@ -590,7 +590,7 @@ test.describe('battle', () => {
     await declarationRow(ann.page, 'Mazpar').getByRole('button', { name: 'Actions' }).click();
     const composer = ann.page.getByRole('region', { name: 'Declare for Mazpar' });
     await composer.getByRole('radio', { name: 'Cast' }).click();
-    const monsters = composer.getByRole('group', { name: 'Monsters' });
+    const monsters = composer.getByRole('group', { name: 'Enemies' });
     await expect(monsters.getByRole('button', { name: 'Gashnak One-Ear', exact: true })).toBeVisible();
     await expect(monsters.getByRole('button', { name: /^Goblin \d$/ })).toHaveCount(2);
     await monsters.getByRole('button', { name: 'Gashnak One-Ear', exact: true }).click();
@@ -1110,7 +1110,7 @@ test.describe('hide in shadows and back-stab', () => {
     const backStab = wrenAgain.getByRole('checkbox', { name: /^Back-stab/ });
     await expect(backStab).toBeVisible();
     await expect(backStab).toBeChecked();
-    await expect(wrenAgain).toContainText("Strike a monster that hasn't noticed Wren.");
+    await expect(wrenAgain).toContainText("Strike an enemy that hasn't noticed Wren.");
     const tinksAgain = await openChoices('Tinks');
     await tabs(tinksAgain, 'Tinks').getByRole('radio', { name: 'Attack' }).click();
     await expect(tinksAgain.getByRole('checkbox', { name: /^Back-stab/ })).toHaveCount(0);

@@ -101,7 +101,7 @@ function Entry({ entry, name }: { entry: OrderEntry; name: string }) {
 }
 
 function SegmentPlace({ segment, free }: { segment: Segment; free: boolean }) {
-  const name = segment.side === 'party' ? 'Party' : 'Monsters';
+  const name = segment.side === 'party' ? 'Party' : 'Enemy';
   const classes = [
     styles.place,
     styles.segment,

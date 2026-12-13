@@ -65,7 +65,7 @@ describe('how a fight ended', () => {
 
   it('leaves the sentence out when the title already says it', () => {
     const won = summarizeFight(ended('battle.ended.victory'), emptyContext());
-    expect(won.title).toBe('The monsters are beaten');
+    expect(won.title).toBe('The party wins the fight');
     expect(won.sentence).toBe('');
     const fled = summarizeFight(ended('battle.ended.fled'), emptyContext());
     expect(fled.title).toBe('The party escaped');
@@ -159,7 +159,7 @@ describe('a quiet round in an encounter', () => {
     const encounter = game?.view.encounter;
     if (!encounter) throw new Error('No encounter.');
     expect(quietRound('wait', { ...encounter, stance: 'indifferent' })).toBe(
-      'The party waits a round. The goblins pay the party no mind.',
+      'The party waits a round. The goblins take no interest in the party.',
     );
   });
 });

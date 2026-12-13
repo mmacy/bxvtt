@@ -6,6 +6,7 @@
 
 import { capitalizeFirst, possessive } from './format';
 import {
+  encounterAudience,
   entityName,
   groupName,
   idKind,
@@ -132,10 +133,10 @@ export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): R
               badge: winnerActsFirst(event)
                 ? partyFirst
                   ? 'Party first'
-                  : 'Monsters first'
+                  : 'Enemy first'
                 : partyFirst
                   ? 'Party won'
-                  : 'Monsters won',
+                  : 'Enemy won',
             }
           : {}),
         owner: { kind: 'initiative' },
@@ -165,7 +166,10 @@ export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): R
       return row({ label: 'Reaction roll', owner: referee });
     case 'surprise_rolled':
       return row({
-        label: str(event, 'side') === 'party' ? 'Surprise for the party' : 'Surprise for the monsters',
+        label:
+          str(event, 'side') === 'party'
+            ? 'Surprise for the party'
+            : `Surprise for ${encounterAudience(ctx).text}`,
         owner: referee,
       });
     case 'wandering_check':

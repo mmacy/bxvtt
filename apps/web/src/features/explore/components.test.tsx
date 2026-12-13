@@ -679,7 +679,7 @@ describe('ScenePanel', () => {
     ).toEqual(['Guarded', 'Trapped']);
     const take = within(row).getByRole('button', { name: 'Take anyway' });
     expect(take).toHaveAttribute('aria-disabled', 'true');
-    expect(take).toHaveAccessibleDescription(/The monsters here guard that treasure\./);
+    expect(take).toHaveAccessibleDescription(/That treasure is guarded\./);
     expect(within(row).queryByRole('button', { name: /^More for/ })).toBeNull();
     unmount();
     chest.guarded = false;

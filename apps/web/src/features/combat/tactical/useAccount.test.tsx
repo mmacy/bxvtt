@@ -71,8 +71,8 @@ describe('the monsters account', () => {
     });
     expect(useFrame.getState().account).toBeNull();
     act(() => setPlaying(false));
-    expect(useFrame.getState().account?.lines).toEqual(['A monster attacked once and missed.']);
-    expect(useTacticalUi.getState().announcement?.text).toBe('A monster attacked once and missed.');
+    expect(useFrame.getState().account?.lines).toEqual(['Goblin 1 attacked and missed.']);
+    expect(useTacticalUi.getState().announcement?.text).toBe('Goblin 1 attacked and missed.');
   });
 
   it('appears after a short wait when no playback starts', () => {
@@ -119,13 +119,13 @@ describe('the monsters account', () => {
       }
     });
     act(() => setPlaying(false));
-    expect(useFrame.getState().account?.lines).toEqual(['The monsters attacked twice and hit once.']);
+    expect(useFrame.getState().account?.lines).toEqual(['The goblins attacked twice and hit once.']);
   });
 
   it('stays when the round closes and closes when the next round opens', () => {
     const snapshot = fixtureSnapshot('tactical-round', 'player');
     const { store } = renderWithTable(<Probe />, { snapshot });
-    act(() => useFrame.getState().showAccount(['The monsters attacked once and hit.']));
+    act(() => useFrame.getState().showAccount(['The goblins attacked twice and hit once.']));
     const move = (fields: { round: number; round_open: boolean }) => {
       const game = store.getState().game;
       const tactical = game?.view.encounter?.tactical;
@@ -158,7 +158,7 @@ describe('the monsters account', () => {
     act(() => setPlaying(false));
     expect(useFrame.getState().account?.lines).toEqual([
       "The party was surprised and couldn't act in the first round.",
-      'A monster attacked once and hit.',
+      'Goblin 1 attacked and hit.',
       `${game.view.party[0]?.name ?? ''} lost 2 hit points.`,
     ]);
   });

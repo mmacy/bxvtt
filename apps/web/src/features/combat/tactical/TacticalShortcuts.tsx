@@ -3,8 +3,8 @@
  * are registered in the group "Battle" while the stage is mounted, which is while the mode is `tactical`. The
  * command keys (Mod+Enter, E, Shift+E, D, Escape) live with their buttons in the action bar.
  */
-import { memberName, joinList } from '@bxvtt/shared/text';
-import { useEffect, useRef } from 'react';
+import { audienceClause, capitalizeFirst, memberName, joinList } from '@bxvtt/shared/text';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import { useShortcut, useTextContext } from '@/app';
 import { centreOnSelected, toggleFollow } from './camera';
 import {
@@ -56,9 +56,13 @@ function useTurnAnnouncements(): void {
     last.current = key;
     if (text !== '') announce(text);
   }, [key, text, announce]);
+  // Announced once when the other side starts acting, with the names the context has then.
+  const announceActing = useEffectEvent(() =>
+    announce(`${capitalizeFirst(audienceClause(ctx, 'are acting', 'is acting'))}.`),
+  );
   useEffect(() => {
-    if (monstersActing) announce('The monsters are acting.');
-  }, [monstersActing, announce]);
+    if (monstersActing) announceActing();
+  }, [monstersActing]);
   useEffect(() => {
     if (
       phase !== null &&

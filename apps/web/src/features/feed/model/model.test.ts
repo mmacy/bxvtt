@@ -277,6 +277,43 @@ describe('game entries', () => {
     expect(narration.weight).toBe('critical');
   });
 
+  it('folds a run of battle moves into one line that names only the groups that moved', () => {
+    const named: TextContext = {
+      ...ctx,
+      groups: {
+        'group-0001': { label: 'goblin', labelPlural: 'goblins', count: 3 },
+        'group-0002': { label: 'The warden', labelPlural: 'wardens', count: 1 },
+        'group-0003': { label: 'ogre', labelPlural: 'ogres', count: 1 },
+      },
+    };
+    const moved = (groupId: string, feet: number) => ({
+      event_type: 'group_moved',
+      code: 'battle.group.moved',
+      visibility: 'player',
+      group_id: groupId,
+      distance_feet: feet,
+    });
+    const member = {
+      event_type: 'member_moved',
+      code: 'battle.member.moved',
+      visibility: 'player',
+      character_id: 'character-0001',
+      group_id: 'group-0001',
+      move: 'close',
+      distance_feet: 10,
+    };
+    const summary = (events: Array<Record<string, unknown>>) => {
+      const [item] = narrateEntry(game(SAM, 'resolve_battle_round', events), named, { lens: false }).items;
+      return item?.kind === 'cluster' ? item.summary : null;
+    };
+    expect(summary([member, moved('group-0001', 30), moved('group-0001', 20), moved('group-0002', 40)])).toBe(
+      'One party member moves, and the goblins and the warden move 3 times.',
+    );
+    expect(summary([moved('group-0002', 50), moved('group-0002', 40), moved('group-0002', 30)])).toBe(
+      'The warden moves 3 times.',
+    );
+  });
+
   it('collapses party movement into one line', () => {
     const entry = game(SAM, 'move_party', [step('north')]);
     expect(movementSteps(entry, false)?.steps).toEqual([{ turned: false, facing: 'north' }]);

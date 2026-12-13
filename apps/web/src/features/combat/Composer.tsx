@@ -1074,7 +1074,7 @@ function AttackChoices({
           {canStab && (
             <Checkbox
               label="Back-stab"
-              description={`Strike a monster that hasn't noticed ${member.name}.`}
+              description={`Strike an enemy that hasn't noticed ${member.name}.`}
               checked={stab}
               onCheckedChange={setStab}
             />
@@ -1402,8 +1402,8 @@ function SpellTargets({
             </div>
           )}
           {atMonsters && monsters.length > 0 && !pickers && (
-            <div className={styles.chipGroup} role="group" aria-label="Monsters">
-              <span className={styles.chipLabel}>Monsters</span>
+            <div className={styles.chipGroup} role="group" aria-label="Enemies">
+              <span className={styles.chipLabel}>Enemies</span>
               {monsters.map(({ creature }) => {
                 const chosen = targets.includes(creature.id);
                 const reason = chipReason(creature.id);
@@ -1620,7 +1620,7 @@ function MoveChoices({
         <Tile
           icon="shield"
           title="Fighting withdrawal"
-          note="Back away from the monsters, facing them, without attacking."
+          note="Back away, facing the enemy, without attacking."
           disabledReason={stuck}
           refusal={refusal}
           label="Fighting withdrawal"
@@ -1818,7 +1818,7 @@ function ItemChoices({
               {!thrown && (
                 <Tile
                   title="No target"
-                  note="Use an effect that targets no monster group."
+                  note="Use an effect that isn't aimed at an enemy."
                   label={`Use ${item.name} without a target`}
                   selected={
                     used?.item_id === item.id && !used.target_group_id && (used.targets ?? []).length === 0
@@ -1970,7 +1970,7 @@ function TurnChoice({
   onSubmit,
 }: ChoiceProps & { refused: string | null }) {
   const undead = liveGroups(encounter).filter((g) => g.categories.includes('undead'));
-  const reason = refused ?? (undead.length === 0 ? 'None of these monsters are undead.' : null);
+  const reason = refused ?? (undead.length === 0 ? 'The party faces no undead.' : null);
   return (
     <div className={styles.tiles}>
       <Tile

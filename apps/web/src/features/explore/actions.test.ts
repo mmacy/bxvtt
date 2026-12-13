@@ -203,7 +203,7 @@ describe('cacheEntries', () => {
     expect(take).toMatchObject({
       label: 'Take',
       disabled: true,
-      disabledReason: 'The monsters here guard that treasure.',
+      disabledReason: 'That treasure is guarded.',
     });
     take?.onSelect?.();
     expect(run).not.toHaveBeenCalled();

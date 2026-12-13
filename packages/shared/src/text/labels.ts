@@ -34,7 +34,7 @@ const SESSION_MODES: Record<string, ModeInfo> = {
   exploring: { label: 'Exploring', description: 'The party is exploring a dungeon, one turn at a time.' },
   encounter: {
     label: 'Encounter',
-    description: 'The party has met monsters and can talk, run, wait, or fight.',
+    description: 'The party can talk, wait, flee, or fight.',
   },
   battle: { label: 'Battle', description: 'The party is fighting, one 10-second round at a time.' },
   // A table plays one combat mode, so a player sees one kind of battle, and the label is the same as the battle's.

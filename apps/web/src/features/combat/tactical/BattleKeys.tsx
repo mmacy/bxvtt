@@ -52,7 +52,7 @@ export function BattleKeys() {
       <Key id="delay" keys="d" label="Delay the selected character's turn" />
       <Key id="nothing" keys="n" label="Nothing this round for the selected character" />
       <Key id="start" keys="mod+enter" label="Start the round" />
-      <Key id="escape" keys="escape" label="Cancel, or skip the monsters' turns" />
+      <Key id="escape" keys="escape" label="Cancel, or skip ahead" />
       <Key id="pan" keys="shift+arrowup" label="Pan the board" display={[['Shift', 'Arrow keys']]} />
       <Key id="zoom" keys="+" label="Zoom in, zoom out" display={[['Plus'], ['Minus']]} />
       <Key id="fit" keys="0" label="Show the whole battlefield" />

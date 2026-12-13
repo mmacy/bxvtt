@@ -118,7 +118,7 @@ async function openAll(table: GridTable) {
 }
 
 /** The monsters' account, which opens when the monsters have acted. */
-const account = (page: Page) => page.getByRole('region', { name: 'What the monsters did' });
+const account = (page: Page) => page.getByRole('region', { name: 'What the goblins did' });
 
 test('a battle on a grid goes from the lobby to the aftermath', async ({ crew }) => {
   const table = await gridTable(crew, { lobby: true });
@@ -170,7 +170,7 @@ test('a battle on a grid goes from the lobby to the aftermath', async ({ crew })
   await expect(
     order.getByRole('list', { name: "Phases of the party's turn" }).getByRole('listitem'),
   ).toHaveText(['Movement', 'Missile fire', 'Spells', 'Melee']);
-  await expect(order.getByRole('listitem', { name: 'Monsters' })).toBeVisible();
+  await expect(order.getByRole('listitem', { name: 'Enemy' })).toBeVisible();
 
   // Ann owns Clarence, so Flarg's card gives her nothing to do.
   await memberRow(ann.page, 'Flarg').click();
@@ -220,9 +220,9 @@ test('a battle on a grid goes from the lobby to the aftermath', async ({ crew })
 
   // The party's turn is over and the monsters act. Their account names what they did.
   await expect(account(sam.page)).toBeVisible({ timeout: 30_000 });
-  await expect(account(sam.page).getByRole('heading', { name: 'What the monsters did' })).toBeVisible();
+  await expect(account(sam.page).getByRole('heading', { name: 'What the goblins did' })).toBeVisible();
   await expect(account(ann.page)).toBeVisible();
-  await account(sam.page).getByRole('button', { name: "Close the monsters' account" }).click();
+  await account(sam.page).getByRole('button', { name: 'Close' }).click();
   await expect(account(sam.page)).toHaveCount(0);
 
   // The battle goes on round by round until it ends. Each round the caller starts the round, and each member

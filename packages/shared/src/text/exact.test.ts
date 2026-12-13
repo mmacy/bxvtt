@@ -88,7 +88,7 @@ const rej = (
 describe('rejections', () => {
   it('names the member and says what to do', () => {
     expect(rej('battle.declaration.not_in_front_rank', { character: 'character-0003' })).toBe(
-      "Wren isn't in the front rank, so they can't reach the monsters.",
+      "Wren isn't in the front rank, so they can't attack in melee.",
     );
   });
 
@@ -251,7 +251,7 @@ describe('rejections', () => {
 
   it('names an unknown member as a party member, never as an ID', () => {
     expect(rej('battle.declaration.not_in_front_rank', { character: 'character-0099' }, emptyContext())).toBe(
-      "A party member isn't in the front rank, so they can't reach the monsters.",
+      "A party member isn't in the front rank, so they can't attack in melee.",
     );
   });
 

@@ -15,7 +15,13 @@ import type {
   Rejection,
   ResolveRoundResult,
 } from '@bxvtt/shared/protocol';
-import { commandInfo, describeRejection, describeRejections, type TextContext } from '@bxvtt/shared/text';
+import {
+  commandInfo,
+  describeRejection,
+  describeRejections,
+  encounterAudience,
+  type TextContext,
+} from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from '@/ui';
 import { describeProblem, getApi, hasOwnScreen, underTitle, type ProblemMessage } from './api';
@@ -177,8 +183,8 @@ function situationOf(store: TableStore, commandType: string): Situation {
   };
 }
 
+/** Why a waiting action no longer fits after the mode changes, by the new mode. `encounter` names the groups. */
 const MODE_CHANGES: Record<string, string> = {
-  encounter: 'monsters appeared',
   battle: 'a battle began',
   tactical: 'a battle began',
   exploring: 'the fight ended',
@@ -187,9 +193,16 @@ const MODE_CHANGES: Record<string, string> = {
   victory: 'the game ended',
 };
 
-/** Why a waiting action no longer fits, or `null` when it still does. */
-function staleReason(command: GameCommand, then: Situation, now: Situation): string | null {
-  if (now.mode !== then.mode) return MODE_CHANGES[now.mode ?? ''] ?? 'the situation changed';
+/**
+ * Why a waiting action no longer fits, or `null` when it still does.
+ *
+ * @param ctx - The text context of the game state now, which names the groups of an encounter that began.
+ */
+function staleReason(command: GameCommand, then: Situation, now: Situation, ctx: TextContext): string | null {
+  if (now.mode !== then.mode) {
+    if (now.mode === 'encounter') return `${encounterAudience(ctx).text} appeared`;
+    return MODE_CHANGES[now.mode ?? ''] ?? 'the situation changed';
+  }
   if (then.legal && !now.legal) return "it's no longer available";
   if (now.cell !== then.cell && PLACE_FIELDS.some((field) => field in command))
     return 'the party moved first';
@@ -312,7 +325,12 @@ function pump(store: TableStore, lane: Lane): void {
       message = droppedMessage(head.command, 'the action before it took too long');
       reason = 'expired';
     } else if (lane.inFlight === null) {
-      const stale = staleReason(head.command, head.situation, situationOf(store, head.command.command_type));
+      const stale = staleReason(
+        head.command,
+        head.situation,
+        situationOf(store, head.command.command_type),
+        store.getState().baseTextContext,
+      );
       if (stale !== null) message = droppedMessage(head.command, stale);
     }
     if (message !== null) {

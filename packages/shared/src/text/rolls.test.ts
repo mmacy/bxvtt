@@ -97,7 +97,7 @@ describe('engine roll rows', () => {
         }),
         ctx,
       ),
-    ).toMatchObject({ label: 'Initiative', badge: 'Monsters first', owner: { kind: 'initiative' } });
+    ).toMatchObject({ label: 'Initiative', badge: 'Enemy first', owner: { kind: 'initiative' } });
   });
 
   it('says a side won the roll, not that it went first, when a group with a fixed place leads the order', () => {
@@ -114,7 +114,7 @@ describe('engine roll rows', () => {
         context(),
       );
     expect(initiative(['group-0001', 'character-0001', 'group-0002'])?.badge).toBe('Party won');
-    expect(initiative(['group-0001', 'group-0002', 'character-0001'])?.badge).toBe('Monsters first');
+    expect(initiative(['group-0001', 'group-0002', 'character-0001'])?.badge).toBe('Enemy first');
   });
 
   it("marks the referee's rolls", () => {

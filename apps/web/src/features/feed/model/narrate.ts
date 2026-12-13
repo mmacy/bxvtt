@@ -9,6 +9,8 @@ import {
   describeGameEntry,
   extendContextWithEntryNames,
   facingLabel,
+  groupsAudience,
+  idKind,
   type EventLine,
   type TextContext,
 } from '@bxvtt/shared/text';
@@ -181,7 +183,12 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
       }
       const run = lines.slice(index, end + 1);
       if (run.length >= 3) {
-        items.push({ kind: 'cluster', key: `${line.key}-moves`, summary: movementSummary(run), lines: run });
+        items.push({
+          kind: 'cluster',
+          key: `${line.key}-moves`,
+          summary: movementSummary(run, ctx),
+          lines: run,
+        });
         index = end;
         continue;
       }
@@ -217,12 +224,24 @@ function linePlaces(events: GameEntry['events']): LinePlace[] {
   return places;
 }
 
-function movementSummary(run: readonly NarratedLine[]): string {
+/**
+ * The summary of a run of battle moves: "One party member moves, and the goblins move 3 times." It names only the
+ * groups that moved.
+ */
+function movementSummary(run: readonly NarratedLine[], ctx: TextContext): string {
   const party = run.filter((line) => line.eventType === 'member_moved').length;
-  const monsters = run.length - party;
+  const moved = run.filter((line) => line.eventType === 'group_moved');
+  const monsters = moved.length;
   const parts: string[] = [];
   if (party > 0) parts.push(party === 1 ? 'one party member moves' : `${party} party members move`);
-  if (monsters > 0) parts.push(monsters === 1 ? 'the monsters move' : `the monsters move ${monsters} times`);
+  if (monsters > 0) {
+    const movers = groupsAudience(
+      moved.flatMap((line) => line.actorIds.filter((id) => idKind(id) === 'group')),
+      ctx,
+    );
+    const verb = movers.plural ? 'move' : 'moves';
+    parts.push(monsters === 1 ? `${movers.text} ${verb}` : `${movers.text} ${verb} ${monsters} times`);
+  }
   const text = parts.join(', and ');
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 }

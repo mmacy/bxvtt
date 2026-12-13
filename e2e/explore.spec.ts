@@ -1099,7 +1099,7 @@ test.describe('exploration', () => {
     await expect(chest.getByText('Guarded', { exact: true })).toBeVisible();
     const take = chest.getByRole('button', { name: 'Take', exact: true });
     await expect(take).toHaveAttribute('aria-disabled', 'true');
-    await expect(take).toHaveAccessibleDescription(/The monsters here guard that treasure\./);
+    await expect(take).toHaveAccessibleDescription(/That treasure is guarded\./);
     await expect(chest.getByRole('button', { name: /^More for/ })).toHaveCount(0);
     await sam.page.screenshot({ path: `${SCREENS_DIR}/explore-guarded.png` });
 

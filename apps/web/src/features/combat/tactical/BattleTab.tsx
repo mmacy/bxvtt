@@ -7,7 +7,7 @@
  * the dock, the battle sheet shows the heading and this body.
  */
 import type { MemberView } from '@bxvtt/shared/bxapi';
-import { describeRejection } from '@bxvtt/shared/text';
+import { audienceClause, capitalizeFirst, describeRejection } from '@bxvtt/shared/text';
 import { Avatar, Badge, ConditionChip, HpBar, Icon, IconButton, SectionLabel, Spinner } from '@/ui';
 import { useParty, useRefereeLens, useTableUi, useTextContext } from '@/app';
 import { MonstersAccount } from './AccountPanel';
@@ -113,11 +113,12 @@ export function BattleHeading({ withRound = true }: { withRound?: boolean }) {
   const view = useTacticalView();
   const { state, fresh } = useTacticalSlice();
   const lens = useRefereeLens();
+  const ctx = useTextContext();
   const monstersActing = useTacticalUi((s) => s.monstersActing);
   if (view === null || state === null) return null;
   const round = roundToShow(view);
   const heading = monstersActing
-    ? 'The monsters are acting'
+    ? capitalizeFirst(audienceClause(ctx, 'are acting', 'is acting'))
     : !withRound
       ? null
       : view.round_open

@@ -130,7 +130,7 @@ describe('hiding thieves', () => {
     // Hiding isn't always possible in a round, so the refusal names the control that fixes the declaration.
     const params = { character: 'character-0002' };
     expect(describeRejection({ code: 'battle.declaration.back_stab_target_aware', params }, ctx)).toBe(
-      "The monsters have noticed Wren, so a back-stab won't work.",
+      "The goblins and Mag Corrie have noticed Wren, so a back-stab won't work.",
     );
     // A custom class can have the ability, so the refusal doesn't say that only thieves can back-stab.
     expect(describeRejection({ code: 'battle.declaration.back_stab_no_ability', params }, ctx)).toBe(
