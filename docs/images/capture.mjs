@@ -484,6 +484,10 @@ async function playTheGame() {
     item_ids: ['rations_standard'],
   });
 
+  // The town square, with its Town services cards and the Leave town card, before anyone opens a page.
+  await sleep(800);
+  await snap(samPage, 'town-square');
+
   // Town: Sam shops for Tinks.
   await samPage.getByRole('button', { name: "Visit Ostler's store" }).click();
   await samPage
@@ -713,7 +717,8 @@ async function cursorUntil(page, key, text) {
       await sleep(50);
     }
   }
-  throw new Error(`The cursor never reached a square that says ${text}.`);
+  const last = await cursorSays(page).allInnerTexts();
+  throw new Error(`The cursor never reached a square that says ${text}. It says ${JSON.stringify(last)}.`);
 }
 
 /**
@@ -887,7 +892,7 @@ async function playTheGrid() {
   await sleep(1200);
   await snap(phonePage, 'grid-phone');
 
-  // Mazpar aims the wand. The cursor goes to a goblin, and the board shades what the fireball covers.
+  // Mazpar aims the wand. The cursor goes to the far goblin, which the party sees now, and the board shades what the fireball covers.
   await theoPage
     .getByRole('button', { name: /^Mazpar/ })
     .first()
@@ -899,9 +904,9 @@ async function playTheGrid() {
     .getByRole('button', { name: 'Use' })
     .click();
   await theoPage.getByRole('heading', { name: /^Aim / }).waitFor();
-  await cursorUntil(theoPage, 'ArrowUp', /Catches Goblin 1 and Goblin 2\./);
+  await cursorUntil(theoPage, 'ArrowUp', /Catches Goblin 1, Goblin 2, and Goblin 3\./);
   await theoPage
-    .getByText(/^Catches Goblin 1 and Goblin 2\./)
+    .getByText(/^Catches Goblin 1, Goblin 2, and Goblin 3\./)
     .first()
     .waitFor();
   await sleep(800);
