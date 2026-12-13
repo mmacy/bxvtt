@@ -66,49 +66,63 @@ export function lightBadge(supplies: SuppliesView, daylit = false): SupplyBadge 
   return { text, tone, tooltip };
 }
 
+/** The names of the members with these ids, as a list in the party's words. */
+function namesOf(ids: readonly string[], party: readonly Pick<MemberView, 'id' | 'name'>[]): string {
+  return joinList(ids.map((id) => party.find((member) => member.id === id)?.name ?? 'A party member'));
+}
+
 /**
- * The food badge: the days the party eats before its first member goes short, as the packs are now.
+ * The food badge: the days the party's rations last shared out, in the warning tone at one day and when a member's
+ * pack is short of that, and in the danger tone only when the party carries no rations or can't feed everyone tomorrow.
  *
  * @param supplies - The player view's `supplies`.
- * @param party - The party, to name the members who run out first.
+ * @param party - The party, to name the members whose packs are short.
+ * @param inTown - Whether the party is in town, where the next day out is the first day out of town.
  */
 export function foodBadge(
   supplies: SuppliesView,
-  party: readonly Pick<MemberView, 'id' | 'name' | 'conditions'>[],
+  party: readonly Pick<MemberView, 'id' | 'name'>[],
+  inTown = false,
 ): SupplyBadge {
   if (supplies.rations === 0) {
-    return { text: 'No food', tone: 'danger', tooltip: 'No one in the party carries rations' };
+    return { text: 'No food', tone: 'danger', tooltip: 'No one in the party carries rations.' };
   }
-  const days = supplies.food_days;
+  const when = inTown ? 'on the first day out of town' : 'tomorrow';
+  const shared = supplies.food_days_shared;
+  const own = supplies.food_days;
   const short = supplies.food_short_first_ids;
-  const names = joinList(
-    short.map((id) => party.find((member) => member.id === id)?.name ?? 'A party member'),
-  );
+  const names = namesOf(short, party);
   const one = short.length === 1;
-  const living = party.filter((member) => !member.conditions.includes('dead')).length;
-  const shared =
-    supplies.food_days_shared > days
-      ? `. Shared out, the rations last ${count(supplies.food_days_shared, 'day')}`
-      : '';
-  if (days === 0) {
+  const carries = one ? 'carries' : 'carry';
+  const goes = one ? 'goes' : 'go';
+  const text = count(shared, 'day');
+  if (shared === 0) {
     return {
-      text: '0 days',
+      text,
       tone: 'danger',
-      tooltip: `${names} ${one ? 'carries' : 'carry'} no rations${shared}`,
+      tooltip: `The party carries too few rations for everyone to eat ${when}. ${names} ${carries} none.`,
     };
   }
-  // With one living member there is nobody to compare, so the tooltip says only how long the food lasts.
-  const everyone = short.length === living;
-  const first =
-    everyone && living === 1
-      ? ''
-      : everyone
-        ? '. Everyone runs out together'
-        : `. ${names} ${one ? 'runs' : 'run'} out first`;
+  if (own === shared) {
+    // One day is the last day of food, so it keeps the warning tone even when no pack is short.
+    return {
+      text,
+      tone: shared === 1 ? 'warning' : 'neutral',
+      tooltip: `The party's rations last ${text}.`,
+    };
+  }
+  const lasts = `Shared out, the party's rations last ${text}.`;
+  if (own === 0) {
+    return {
+      text,
+      tone: 'warning',
+      tooltip: `${lasts} ${names} ${carries} none and ${goes} hungry ${when} unless someone shares.`,
+    };
+  }
   return {
-    text: count(days, 'day'),
-    tone: days === 1 ? 'warning' : 'neutral',
-    tooltip: `Food for ${count(days, 'day')}${first}${shared}`,
+    text,
+    tone: 'warning',
+    tooltip: `${lasts} ${names} ${carries} enough for ${count(own, 'day')} and ${goes} hungry after that unless someone shares.`,
   };
 }
 
@@ -118,24 +132,24 @@ export function foodBadge(
  *
  * @param supplies - The player view's `supplies`.
  * @param party - The party, to name the members who carry no waterskin.
+ * @param inTown - Whether the party is in town, where the next day out is the first day out of town.
  */
 export function waterBadge(
   supplies: SuppliesView,
   party: readonly Pick<MemberView, 'id' | 'name'>[],
+  inTown = false,
 ): SupplyBadge | null {
   const short = supplies.water_short_ids ?? [];
   if (short.length === 0) return null;
   // No waterskin among the living members means the list names all of them.
   if (supplies.waterskins === 0) {
-    return { text: 'No water', tone: 'danger', tooltip: 'No one in the party carries a waterskin' };
+    return { text: 'No water', tone: 'danger', tooltip: 'No one in the party carries a waterskin.' };
   }
-  const names = joinList(
-    short.map((id) => party.find((member) => member.id === id)?.name ?? 'A party member'),
-  );
+  const one = short.length === 1;
   return {
-    text: 'No water',
-    tone: 'danger',
-    tooltip: `${names} ${short.length === 1 ? 'carries' : 'carry'} no waterskin`,
+    text: 'Short',
+    tone: 'warning',
+    tooltip: `${namesOf(short, party)} ${one ? 'carries' : 'carry'} no waterskin and ${one ? 'goes' : 'go'} thirsty ${inTown ? 'on the first day out of town' : 'tomorrow'}.`,
   };
 }
 
@@ -172,12 +186,13 @@ function SupplyBadges() {
   const supplies = view?.supplies;
   if (view === null || supplies === null || supplies === undefined || HIDDEN_MODES.includes(view.mode))
     return null;
-  const water = waterBadge(supplies, view.party);
+  const inTown = view.mode === 'town';
+  const water = waterBadge(supplies, view.party, inTown);
   const light = lightBadge(supplies, daylit);
   return (
     <>
       {light !== null && <SupplyItem label="Light left" icon="torch" badge={light} />}
-      <SupplyItem label="Food left" icon="food" badge={foodBadge(supplies, view.party)} />
+      <SupplyItem label="Food left" icon="food" badge={foodBadge(supplies, view.party, inTown)} />
       {water !== null && <SupplyItem label="Water" icon="water" badge={water} />}
     </>
   );
