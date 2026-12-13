@@ -143,14 +143,136 @@ describe("a day's meals when a member goes short", () => {
     ]);
   });
 
-  it('reads a day with no water events, as in town', () => {
-    const fed = ['character-0001', 'character-0002', 'character-0003'].map((id) => meal(id, 'food'));
-    expect(texts(fed.map(event))).toEqual(["The party eats the day's food."]);
+  it("says a companion who went hungry gives the day's food", () => {
+    // Osric has gone a day without food, so Wren's one ration feeds him and she goes short.
     const day = [
-      meal('character-0001', 'food'),
-      short('character-0002', 'food'),
-      short('character-0003', 'food'),
+      short('character-0001', 'food'),
+      meal('character-0001', 'water'),
+      meal('character-0002', 'food', 'character-0001'),
+      meal('character-0002', 'water'),
     ].map(event);
-    expect(texts(day)).toEqual(["Wren eats the day's food.", 'Osric and Tamsin have no food for the day.']);
+    expect(texts(day)).toEqual([
+      'Wren has no food for the day.',
+      "Wren drinks the day's water.",
+      "Osric eats and drinks the day's rations.",
+      "Wren gives the day's food to Osric.",
+    ]);
+  });
+});
+
+describe('several days of meals in one entry', () => {
+  it('reads each day on its own', () => {
+    const days = [
+      ...['character-0001', 'character-0002', 'character-0003'].flatMap((id) => [
+        meal(id, 'food'),
+        meal(id, 'water'),
+      ]),
+      meal('character-0001', 'food'),
+      meal('character-0001', 'water'),
+      short('character-0002', 'food'),
+      meal('character-0002', 'water'),
+      meal('character-0003', 'food', 'character-0001'),
+      meal('character-0003', 'water'),
+    ].map(event);
+    expect(texts(days)).toEqual([
+      "The party eats and drinks the day's rations.",
+      "Wren and Tamsin eat and drink the day's rations.",
+      'Osric has no food for the day.',
+      "Osric drinks the day's water.",
+      "Wren shares the day's food with Tamsin.",
+    ]);
+  });
+
+  const ordinaryDay = (ids: string[]) => ids.flatMap((id) => [meal(id, 'food'), meal(id, 'water')]);
+  const all = ['character-0001', 'character-0002', 'character-0003'];
+
+  it('reads ordinary days in a row as one line, with the names and verb of the one-day line', () => {
+    const three = [...ordinaryDay(all), ...ordinaryDay(all), ...ordinaryDay(all)].map(event);
+    expect(texts(three)).toEqual(["The party eats and drinks 3 days' rations."]);
+    // Tamsin is stone, so the day's line names the others.
+    const two = [...ordinaryDay(all.slice(0, 2)), ...ordinaryDay(all.slice(0, 2))].map(event);
+    expect(texts(two)).toEqual(["Wren and Osric eat and drink 2 days' rations."]);
+    const alone = [...ordinaryDay(['character-0003']), ...ordinaryDay(['character-0003'])].map(event);
+    expect(texts(alone)).toEqual(["Tamsin eats and drinks 2 days' rations."]);
+  });
+
+  it('keeps a day with a short member between ordinary days on its own', () => {
+    const days = [
+      ...ordinaryDay(all),
+      meal('character-0001', 'food'),
+      meal('character-0001', 'water'),
+      short('character-0002', 'food'),
+      meal('character-0002', 'water'),
+      meal('character-0003', 'food'),
+      meal('character-0003', 'water'),
+      ...ordinaryDay(all),
+    ].map(event);
+    expect(texts(days)).toEqual([
+      "The party eats and drinks the day's rations.",
+      "Wren and Tamsin eat and drink the day's rations.",
+      'Osric has no food for the day.',
+      "Osric drinks the day's water.",
+      "The party eats and drinks the day's rations.",
+    ]);
+  });
+
+  it('keeps an ordinary day after a day with a shared ration on its own', () => {
+    const shared = [
+      meal('character-0001', 'food'),
+      meal('character-0001', 'water'),
+      meal('character-0002', 'food', 'character-0001'),
+      meal('character-0002', 'water'),
+      meal('character-0003', 'food'),
+      meal('character-0003', 'water'),
+    ];
+    expect(texts([...shared, ...ordinaryDay(all)].map(event))).toEqual([
+      "The party eats and drinks the day's rations.",
+      "Wren shares the day's food with Osric.",
+      "The party eats and drinks the day's rations.",
+    ]);
+  });
+
+  it("reads the referee's copy, with effects between members, as the player's copy reads", () => {
+    const hunger = (id: string) =>
+      event({
+        event_type: 'effect_attached',
+        code: 'effects.effect.attached',
+        visibility: 'referee',
+        kind: 'deprivation',
+        target_ref: id,
+        effect_id: `effect-${id}`,
+      });
+    const dawn = event({
+      event_type: 'dawn_dusk',
+      code: 'session.time.dawn',
+      visibility: 'referee',
+      moment: 'dawn',
+    });
+    const referee = [
+      event(short('character-0001', 'food')),
+      event(short('character-0001', 'water')),
+      hunger('character-0001'),
+      event(meal('character-0002', 'food', 'character-0001')),
+      event(short('character-0002', 'water')),
+      hunger('character-0002'),
+      dawn,
+      event(short('character-0001', 'food')),
+      event(short('character-0001', 'water')),
+      event(short('character-0002', 'food')),
+      event(short('character-0002', 'water')),
+    ];
+    const player = referee.filter((entry) => entry.visibility === 'player');
+    const day = [
+      'Wren has no food for the day.',
+      'Wren has no water for the day.',
+      'Osric has no water for the day.',
+      "Osric eats the day's food.",
+      "Wren gives the day's food to Osric.",
+    ];
+    const second = ['Wren and Osric have no food for the day.', 'Wren and Osric have no water for the day.'];
+    expect(texts(player)).toEqual([...day, ...second]);
+    const lines = texts(referee);
+    expect(lines.slice(0, day.length)).toEqual(day);
+    expect(lines.filter((line) => [...day, ...second].includes(line))).toEqual([...day, ...second]);
   });
 });

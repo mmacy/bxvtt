@@ -16,7 +16,7 @@ This release needs `bxapi` 0.20.0 or later, which runs `osrlib` 2.30.0 or later.
 
 ### Added
 
-- **The feed says who shared their rations (`@bxvtt/shared`):** A shared ration counts as a meal in the day's line, such as "The party eats and drinks the day's rations.". A line for each member who shared follows it, in marching order, such as "Flarg shares the day's food with Tinks and Clarence.", and it links the giver and the members fed. A food event the feed shows alone reads "Tinks eats the day's food, shared by Flarg.".
+- **The feed says who shared their rations (`@bxvtt/shared`):** A shared ration counts as a meal in the day's line, such as "The party eats and drinks the day's rations.". A line for each member who shared follows it, in marching order, such as "Flarg shares the day's food with Tinks and Clarence.", and it links the giver and the members fed. A member who went hungry while a companion ate their ration reads "Flarg gives the day's food to Tinks.". A food event the feed shows alone reads "Tinks eats the day's food, shared by Flarg.".
 
 ### Changed
 
@@ -26,7 +26,7 @@ This release needs `bxapi` 0.20.0 or later, which runs `osrlib` 2.30.0 or later.
 
 ### Fixed
 
-- **A day's meals name each member once (`@bxvtt/shared`):** The feed groups a day's food and water by what happened to each member. A member who goes short reads "Osric has no food for the day." and then "Osric drinks the day's water.", and the line for the rest names only the members who ate and drank, such as "Wren and Tamsin eat and drink the day's rations.". The feed used to name a member who went short among those who ate. Members with the same outcome share a line, such as "The party has no food for the day." or "Osric and Tamsin have no food for the day.".
+- **A day's meals name each member once (`@bxvtt/shared`):** The feed groups a day's food and water by what happened to each member. A member who goes short reads "Osric has no food for the day." and then "Osric drinks the day's water.", and the line for the rest names only the members who ate and drank, such as "Wren and Tamsin eat and drink the day's rations.". The feed used to name a member who went short among those who ate. Members with the same outcome share a line, such as "The party has no food for the day." or "Osric and Tamsin have no food for the day.". A command that passes several days, such as the referee's **Advance time**, reads each day on its own, where the feed used to read the days as one and drop a member who went short after the first. Days in a row on which every member eats and drinks their own rations read as one line, such as "The party eats and drinks 3 days' rations.". The referee's feed reads a day as the players' feed does, with the hunger effects after it.
 
 ## [0.18.0] - 2026-12-13
 

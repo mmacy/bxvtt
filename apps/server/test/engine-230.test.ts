@@ -88,4 +88,29 @@ describe('osrlib 2.30.0: the party eats from what it carries together', () => {
     expect(lines.some((line) => line.includes('shared by'))).toBe(false);
     expect(lines.join('\n')).not.toMatch(/has no (food|water)/);
   });
+
+  it("reads each of several days on its own, in the players' feed and the referee's alike", async () => {
+    // Three rations are left, so the party eats on the first of the two days and goes hungry on the second.
+    await referee.client.sendCommand(tableId, { command_type: 'advance_time', unit: 'day', n: 2 });
+    const read = async (user: TestUser) => {
+      const page = await user.client.getFeed(tableId, { limit: 5 });
+      const entry = page.entries.findLast(
+        (candidate): candidate is GameEntry =>
+          candidate.kind === 'game' && candidate.events.some((event) => event.event_type === 'provisions'),
+      );
+      if (entry === undefined) throw new Error('The feed has no entry for the days that passed.');
+      return describeEvents(entry.events, extendContextWithEntryNames(emptyContext(), entry.names)).map(
+        (line) => line.text,
+      );
+    };
+    const days = [
+      "The party eats and drinks the day's rations.",
+      "Wren shares the day's food with Osric and Tamsin.",
+      'The party has no food for the day.',
+      "The party drinks the day's water.",
+    ];
+    const meals = (lines: string[]) => lines.filter((line) => /the day|for the day/.test(line));
+    expect(meals(await read(alice))).toEqual(days);
+    expect(meals(await read(referee))).toEqual(days);
+  });
 });

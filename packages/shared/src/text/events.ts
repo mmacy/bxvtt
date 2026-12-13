@@ -3445,14 +3445,21 @@ export function isPlayerVisible(event: { visibility?: string }): boolean {
 
 type ProvisionsEvent = Extract<GameEvent, { event_type: 'provisions' }>;
 
+/** A day's lines, and for a day that reads as one line of members who ate and drank, that line's subject. */
+interface DayLines {
+  lines: EventLine[];
+  ordinary: { who: string; plural: boolean } | null;
+}
+
 /**
- * A day's food and water for the party, from a run of provisions events. Every line is true of every member it
+ * A day's food and water for the party, from one day's provisions events. Every line is true of every member it
  * names, and it accounts for each member's food and water once. Members with the same outcome share a line, in the
  * order of their first event: those who ate and drank share "eat and drink the day's rations", and a member who went
  * short of a supply has the "has no ... for the day" line and then a line for what they did get. A shared ration
- * counts as a meal, and each companion who shared it gets a line at the end, in marching order (osrlib 2.30.0).
+ * counts as a meal, and each companion who shared it gets a line at the end, in marching order (osrlib 2.30.0). A
+ * companion who went hungry while others ate their rations "gives" the food rather than "shares" it.
  */
-function describeDay(run: readonly ProvisionsEvent[], ctx: TextContext): EventLine[] {
+function describeDay(run: readonly ProvisionsEvent[], ctx: TextContext): DayLines {
   type Outcome = 'ate' | 'short' | 'none';
   const outcome = (id: string, kind: string): Outcome => {
     const found = run.find((entry) => entry.character_id === id && entry.kind === kind);
@@ -3467,14 +3474,17 @@ function describeDay(run: readonly ProvisionsEvent[], ctx: TextContext): EventLi
   }
   const party = Object.keys(ctx.members);
   const lines: EventLine[] = [];
+  let ordinary: DayLines['ordinary'] = null;
   /** A line made from one of the group's events, with the group's names and verb. */
   const push = (ids: readonly string[], kind: string, verb: (plural: boolean) => string) => {
     const source = run.find((entry) => entry.character_id === ids[0] && entry.kind === kind);
     if (source === undefined) return;
     const whole = party.length > 0 && party.every((id) => ids.includes(id));
     const who = whole ? 'The party' : joinList(ids.map((id) => memberName(id, ctx)));
+    const plural = !whole && ids.length > 1;
     const line = describeEvent(source, ctx);
-    lines.push({ ...line, text: `${who} ${verb(!whole && ids.length > 1)}.`, actorIds: [...ids] });
+    lines.push({ ...line, text: `${who} ${verb(plural)}.`, actorIds: [...ids] });
+    ordinary = { who, plural };
   };
   for (const [key, ids] of groups) {
     const [food, water] = key.split('/') as [Outcome, Outcome];
@@ -3495,18 +3505,24 @@ function describeDay(run: readonly ProvisionsEvent[], ctx: TextContext): EventLi
   const givers = [...new Set(run.flatMap((entry) => (entry.from_id ? [entry.from_id] : [])))].sort(
     (a, b) => place(a) - place(b),
   );
+  // Only a day that reads as one line, in which everyone named ate and drank their own, can join the days around it.
+  const plain = groups.size === 1 && groups.has('ate/ate') && givers.length === 0 && lines.length === 1;
   for (const giver of givers) {
     const shared = run.filter((entry) => entry.from_id === giver);
     const first = shared[0];
     if (first === undefined) continue;
-    const fed = [...new Set(shared.map((entry) => entry.character_id))];
+    const fedIds = [...new Set(shared.map((entry) => entry.character_id))];
+    const fed = joinList(fedIds.map((id) => memberName(id, ctx)));
     lines.push({
       ...describeEvent(first, ctx),
-      text: `${memberName(giver, ctx)} shares the day's food with ${joinList(fed.map((id) => memberName(id, ctx)))}.`,
-      actorIds: [giver, ...fed],
+      text:
+        outcome(giver, 'food') === 'short'
+          ? `${memberName(giver, ctx)} gives the day's food to ${fed}.`
+          : `${memberName(giver, ctx)} shares the day's food with ${fed}.`,
+      actorIds: [giver, ...fedIds],
     });
   }
-  return lines;
+  return { lines, ordinary: plain ? ordinary : null };
 }
 
 /**
@@ -3543,6 +3559,10 @@ export function describeEvents(
   const lines: EventLine[] = [];
   // The last hit point report for each creature, so a report that repeats it can be dropped.
   const lastReport = new Map<string, string>();
+  // The provisions events that an earlier day's lines already read.
+  const gathered = new Set<number>();
+  // The last line of ordinary days, which the next ordinary day with the same subject joins while it is still last.
+  let ordinaryDays: { line: EventLine; days: number; who: string; plural: boolean } | null = null;
   for (let index = 0; index < list.length; index += 1) {
     const event = list[index];
     if (event === undefined || isSilentEvent(event)) continue;
@@ -3753,13 +3773,47 @@ export function describeEvents(
       continue;
     }
     if (dropRedundant && event.event_type === 'provisions') {
-      // A day's food and water read as a few lines, by what happened to each member (`describeDay`).
-      let end = index;
-      while (end < list.length && list[end]?.event_type === 'provisions') end += 1;
-      if (end - index > 1) {
-        const run = list.slice(index, end) as ProvisionsEvent[];
-        lines.push(...describeDay(run, learned));
-        index = end - 1;
+      // A day's food and water read as a few lines, by what happened to each member (`describeDay`). Each day comes
+      // on its own: a command that passes several days feeds the party once a day, member by member, so a member's
+      // second event of a kind starts the next day. Under the hunger rule, a member's effects and hunger damage come
+      // between members' events, and the referee sees effects that a player doesn't, so the day gathers its events
+      // past them, and they read after it.
+      if (gathered.has(index)) continue;
+      const day: number[] = [];
+      const run: ProvisionsEvent[] = [];
+      const seen = new Set<string>();
+      for (let next = index; next < list.length; next += 1) {
+        const later = list[next];
+        if (later?.event_type !== 'provisions') continue;
+        const key = `${String(later.character_id)}/${String(later.kind)}`;
+        if (seen.has(key)) break;
+        seen.add(key);
+        day.push(next);
+        run.push(later as ProvisionsEvent);
+      }
+      if (run.length > 1) {
+        for (const at of day) gathered.add(at);
+        const described = describeDay(run, learned);
+        const ordinary = described.ordinary;
+        const last = lines[lines.length - 1];
+        if (
+          ordinary !== null &&
+          ordinaryDays !== null &&
+          last !== undefined &&
+          last === ordinaryDays.line &&
+          ordinaryDays.who === ordinary.who
+        ) {
+          // Ordinary days in a row read as one line: "The party eats and drinks 3 days' rations."
+          const days: number = ordinaryDays.days + 1;
+          const verb = ordinary.plural ? 'eat and drink' : 'eats and drinks';
+          const joined: EventLine = { ...last, text: `${ordinary.who} ${verb} ${days} days' rations.` };
+          lines[lines.length - 1] = joined;
+          ordinaryDays = { line: joined, days, who: ordinary.who, plural: ordinary.plural };
+          continue;
+        }
+        lines.push(...described.lines);
+        const only = described.lines[0];
+        ordinaryDays = ordinary !== null && only !== undefined ? { line: only, days: 1, ...ordinary } : null;
         continue;
       }
     }
