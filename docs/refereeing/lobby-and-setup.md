@@ -1,13 +1,13 @@
 ---
 title: Set up a table and lobby
 sidebar_label: Lobby and setup
-description: Create a table, manage invites and returning players, choose, upload, or roll an adventure, choose the table's rules, and assign seats and the caller.
+description: Create a table, manage invites and returning players, choose, upload, or roll an adventure, change the table settings, and assign seats.
 sidebar_position: 1
 ---
 
 # Set up a table and lobby
 
-As the referee, you create the table, invite players, select the adventure and the table's rules, organize the party's marching order and seats, and launch or restore the game.
+As the referee, you create the table, invite players, select the adventure and the table settings, organize the party's marching order and seats, and launch or restore the game.
 
 ## Create a table
 
@@ -95,29 +95,42 @@ When a game starts on an unread dungeon, your referee lens starts off the first 
 
 A rolled adventure's card has a book button named **Read the stocking of** followed by the adventure's name. For a dungeon added unread, the button asks you to confirm first, because reading ends its unread state for every referee at the table, and you can't undo it. Select **Read the stocking** to continue. The stocking then opens, and the referees' feed says who read it. The feed also says who rolled a dungeon, such as "Ruth rolls a dungeon, The Sealed Halls." For a dungeon that's already read, the button opens the stocking at once. The card's trash button deletes the adventure and its stocking.
 
-## Choose the table's rules
+## Change the table settings
 
-Each table stores one set of rules. You set them before players create characters, because the rules decide how each player rolls a character, and again before you start a game, because they also decide how the game plays. Every member can read them, and only a referee can change them.
+Each table stores one set of settings. You set them before players create characters, because they decide how each player rolls a character, and again before you start a game, because they also decide how the game plays. Every member can read them, and only a referee can change them.
 
-In the lobby, the **Table rules** panel summarizes the rules in the game's terms: how characters are created and how the game plays. Select **Change rules** to open the form, and **Done** to return to the summary. During play, open **Table settings** in the **Table menu** and select the **Rules** tab. The form starts with **Starting rules**, then **Optional rules**, **House rules**, and **Rules for play**. Each change takes effect for everyone at once, and players see it in their summary without reloading.
+In the lobby, the **Table settings** panel summarizes the settings in the game's terms, in three groups: **Running the table**, **Creating characters**, and **Rules of play**. Select **Change settings** to open the **Table settings** dialog at **Creating characters**. During play, select **Table settings** in the **Table menu**, and the dialog opens at **Running the table**. The dialog has the table name and a **Rename** button above three tabs, one for each group. Each tab starts with a line that says when its changes apply. Players see each change in their summary without reloading, and a player who opens **Table settings** during play reads the same summary.
 
-### Start from a set of rules
+During play, a player's summary shows the rules of play that the game started with, under the line "The rules this game started with." The other two groups show the table's settings now.
 
-**Starting rules** has two choices:
+### Running the table
+
+Changes on this tab apply at once.
+
+- **Who moves the party:** **The caller** (default, matching B/X procedure) or **Anyone with a character** (convenient for small or informal groups).
+- **Caller:** Pick a member, or leave it at **No caller**. In the lobby, the hint under it says what happens without one: when a game starts with no caller, the owner of the first character in marching order becomes the caller. During a game with no caller, only a referee moves the party. While **Anyone with a character** moves the party, the select is disabled, keeps its value, and says "Applies only when the caller moves the party."
+- **Resolve rounds automatically:** On by default. It applies only to battles without a map, and shows disabled while **Battles in dungeons** is **On a grid**. In a battle without a map, the server resolves each round as soon as every eligible character has declared and the game checks that every action will work. If an action won't work, the round waits for that player to choose a different action. Turn it off to have the caller or a referee resolve each round. Turning it on during a battle resolves a round that everyone has already declared.
+- **Save automatically:** On by default. The game saves at major transitions and keeps the 10 newest autosaves. The **Table settings** button beside the autosave line in the **Saves** dialog opens this tab.
+
+### Creating characters
+
+Changes on this tab apply to characters rolled after the change.
+
+**Preset** has two choices:
 
 - **Standard B/X:** The rules of the SRD, with **Hit die reroll** turned on.
-- **Creation house rules:** **Standard B/X** with **4d6 drop lowest** and **Maximum hit points** turned on.
+- **4d6 and maximum hit points:** **Standard B/X** with **4d6 drop lowest** and **Maximum hit points** turned on.
 
-Choosing one sets every rule in the panel to match it, including the three rules for a battle on a grid, which both choices put back to **Without a map**, then lets you change any rule on its own. **Starting rules** doesn't change **Ability score rerolls**. When the switches match neither choice, **Starting rules** shows **Custom**, and choosing a starting ruleset first asks you to confirm, because it discards your changes. A new table starts with **Standard B/X**, as do tables that existed before the rules were stored.
+Choosing one sets **Hit die reroll**, **4d6 drop lowest**, and **Maximum hit points** to match it, and you can then change any of them on its own. It doesn't change **Sub-par characters** or **Ability score rerolls**. When the three switches match neither choice, **Preset** shows **Custom**. A new table starts with **Standard B/X**, unless you've set a default (see [Save, load, and reuse settings](#save-load-and-reuse-settings)).
 
-### Optional rules from the SRD
+#### Optional rules from the SRD
 
 The SRD has two optional rules for creating a character, and both are switches under **Optional rules**. The two quotes from the SRD below are Open Game Content under the [Open Game License](../license.mdx).
 
 - **Hit die reroll (on by default):** The SRD says: "If your roll for hit points comes up 1 or 2 (before applying any CON modifier), the referee may allow you to re-roll. This is in order to increase the survivability of 1st level PCs." With the rule on, a first-level character rolls the hit die again whenever it comes up 1 or 2. The hit points step of the wizard shows the dice that were set aside.
 - **Sub-par characters (off by default):** The SRD says: "If you roll a character with very poor ability scores - for example an 8 or less in every score or an extremely low rating in more than one ability - the referee may allow you to discard the character and start again." With the rule on, a player whose roll `bxapi` finds sub-par sees a **Sub-par** badge and a **Start again** button, which rolls new scores without using one of the player's rerolls. `bxapi` decides what counts as sub-par, so you don't judge the scores.
 
-### House rules
+#### House rules
 
 **House rules** change character creation in ways the SRD doesn't describe.
 
@@ -125,34 +138,36 @@ The SRD has two optional rules for creating a character, and both are switches u
 - **Ability score rerolls (0 by default):** How many times each player can roll new ability scores for one character. A player's first roll is free, and each later roll uses one reroll. Enter a whole number from 0 to 99, or check **Unlimited**. At 0, the wizard offers no **Roll again** button, and the player keeps the first roll. Creating a character starts the count again for the next character, and a player can't make a character from an older roll once they roll again. A change to the number takes effect when you leave the field or press Enter.
 - **Maximum hit points (off by default):** A first-level character starts with the highest number on the hit die instead of rolling it. The wizard's hit points step shows **Maximum hit points** and a **Take the maximum** button, and the review step says the table gives the maximum.
 
-### When a change takes effect
+#### When a change takes effect
 
 A player's roll keeps the rules in effect when the player made it: how the scores were rolled, the hit die rules, and whether sub-par characters may start again. A change you make doesn't alter a character that a player has started, and players who roll after your change get the new rules. The exception is **Ability score rerolls**, which the server checks against the number you've set at the moment the player rolls again.
 
-During a game, the **Rules for play** section says "Changes apply to the next new game", because a game keeps the rules it started with.
+### Rules of play
 
-### Rules for play
+These rules decide how the game plays. Changes on this tab apply to the next new game. A game in progress and a restored save keep the rules they started with.
 
-These switches decide how the game plays, and the game starts with the table's current values. **Start game** names the table's rules as **Standard B/X**, **Creation house rules**, or **Custom rules**.
+The **Preset** row shows a **Standard B/X** badge when every rule of play matches the **Standard B/X** preset, and **Custom** otherwise. When it shows **Custom**, select **Use standard B/X** to set every rule of play back to standard B/X. It asks you to confirm first, because it discards your changes, and it doesn't change the rules on the **Creating characters** tab. **Start game** names the rules of play as **Standard B/X** or **Custom rules**.
 
-| Rule | Default | Effect |
-| --- | --- | --- |
-| **Encumbrance** | **Basic** | **Basic**: worn armour and heavy treasure slow a character down. **None**: carried weight never slows a character down. **Detailed**: the total weight of a character's armour, gear, and treasure sets their movement rate. |
-| **Experience awards** | **On return to town** | **On return to town**: characters receive experience when the party returns to town alive, as B/X states. **Right away**: characters receive experience as soon as they earn it, which suits an adventure with no trip back to town. |
-| **Variable weapon damage** | On | Weapons roll their listed damage dice. Turn it off and every weapon rolls 1d6. |
-| **Individual initiative** | Off | Every combatant rolls their own initiative, instead of one roll for each side. |
-| **Battles in dungeons** | **Without a map** | How a battle in a dungeon is fought. **Without a map**: distances are kept in feet, and the party fights in ranks. **On a grid**: each combatant has a square on a map of the battlefield and moves along a path. A battle outside a dungeon is always fought without a map. |
-| **Turns on the grid** | **In phases** | How the party's members share the party's turn under side initiative. **In phases**: the party moves, then shoots, then casts spells, then fights in melee, and within each phase members act in any order. **One member at a time**: each member takes a whole turn before the next one starts, in the order the players choose. |
-| **Back-stab in melee** | On | A thief can back-stab a monster that someone else is fighting in melee, from behind it. |
-| **THAC0 arithmetic** | Off | The roll to hit is THAC0 minus the target's armour class, instead of the number in the attack matrix. |
-| **Weapon reload** | Off | Crossbows and other slow-loading weapons must spend a round reloading between shots. |
-| **Monsters bypassing immunity** | Off | Monsters with at least 5 hit dice or immunity to mundane weapons can harm other immune monsters. |
-| **Magic item saves** | On | When a breath weapon or another destructive effect kills a character, each of their magic items makes a saving throw to survive. |
-| **Hunger and thirst** | Off | A character without food or water takes penalties to attacks, movement, and rest, and eventually loses hit points. |
-| **Friendly fire** | On | An area spell cast at monsters in melee also hits the party members fighting them. On a grid, an area catches party members only while this is on. |
-| **Passage width** | On | The width of a passage limits how many combatants can fight side by side. |
-| **Failed trap removal** | On | A thief who fails to remove a treasure trap springs it. |
-| **Strict back-stab** | On | Back-stabbing from hiding requires both hide in shadows and move silently to succeed, rather than just one. |
+The tab lists the SRD's optional rules under **Optional rules**, and rules that aren't in the SRD under **House rules**.
+
+| Rule | Group | Default | Effect |
+| --- | --- | --- | --- |
+| **Encumbrance** | Optional | **Basic** | **Basic**: worn armour and heavy treasure slow a character down. **None**: carried weight never slows a character down. **Detailed**: the total weight of a character's armour, gear, and treasure sets their movement rate. |
+| **Variable weapon damage** | Optional | On | Weapons roll their listed damage dice. Turn it off and every weapon rolls 1d6. |
+| **Individual initiative** | Optional | Off | Every combatant rolls their own initiative, instead of one roll for each side. |
+| **THAC0 arithmetic** | Optional | Off | The roll to hit is THAC0 minus the target's armour class, instead of the number in the attack matrix. |
+| **Weapon reload** | Optional | Off | Crossbows and other slow-loading weapons must spend a round reloading between shots. |
+| **Monsters bypassing immunity** | Optional | Off | Monsters with at least 5 hit dice or immunity to mundane weapons can harm other immune monsters. |
+| **Magic item saves** | Optional | On | When a breath weapon or another destructive effect kills a character, each of their magic items makes a saving throw to survive. |
+| **Battles in dungeons** | House | **Without a map** | How a battle in a dungeon is fought. **Without a map**: distances are kept in feet, and the party fights in ranks. **On a grid**: each combatant has a square on a map of the battlefield and moves along a path. A battle outside a dungeon is always fought without a map. |
+| **Turns on the grid** | House | **In phases** | How the party's members share the party's turn under side initiative. **In phases**: the party moves, then shoots, then casts spells, then fights in melee, and within each phase members act in any order. **One member at a time**: each member takes a whole turn before the next one starts, in the order the players choose. |
+| **Back-stab in melee** | House | On | A thief can back-stab a monster that someone else is fighting in melee, from behind it. |
+| **Experience awards** | House | **On return to town** | **On return to town**: characters receive experience when the party returns to town alive, as B/X states. **Right away**: characters receive experience as soon as they earn it, which suits an adventure with no trip back to town. |
+| **Hunger and thirst** | House | Off | A character without food or water takes penalties to attacks, movement, and rest, and eventually loses hit points. |
+| **Friendly fire** | House | On | An area spell cast at monsters in melee also hits the party members fighting them. On a grid, an area catches party members only while this is on. |
+| **Passage width** | House | On | The width of a passage limits how many combatants can fight side by side. |
+| **Failed trap removal** | House | On | A thief who fails to remove a treasure trap springs it. |
+| **Strict back-stab** | House | On | Back-stabbing from hiding requires both hide in shadows and move silently to succeed, rather than just one. |
 
 #### When the battle rules apply
 
@@ -161,9 +176,19 @@ These switches decide how the game plays, and the game starts with the table's c
 - **Turns on the grid** has no effect while **Battles in dungeons** is **Without a map**, and none while **Individual initiative** is on, because each combatant then takes a whole turn in the order the dice set.
 - **Back-stab in melee** has no effect while **Battles in dungeons** is **Without a map**.
 
-A rule that doesn't apply stays on the form, disabled, with its value kept and one line under it that says why, such as "Applies only to battles on a grid." or "Doesn't apply with individual initiative, where each combatant takes a whole turn." Players see the same rules and the same lines, read-only. **Resolve rounds automatically** (see [Configure table settings, seats, and the caller](#configure-table-settings-seats-and-the-caller)) is the same: while **Battles in dungeons** is **On a grid**, it shows disabled with "Applies only to battles without a map." and keeps its value, because a round on a grid starts when the caller or you select **Start round**.
+A rule that doesn't apply stays in the dialog, disabled, with its value kept and one line under it that says why, such as "Applies only to battles on a grid." or "Doesn't apply with individual initiative, where each combatant takes a whole turn." Players read the same lines in their summary. **Resolve rounds automatically** (see [Running the table](#running-the-table)) is the same: while **Battles in dungeons** is **On a grid**, it shows disabled with "Applies only to battles without a map." and keeps its value, because a round on a grid starts when the caller or you select **Start round**.
 
-### Check characters from other tables
+### Save, load, and reuse settings
+
+The footer of the **Table settings** dialog has three buttons:
+
+- **Save to file:** Downloads the table's settings as a JSON file named after the table, such as `Thursday at the Drowned Bell settings.json`. The file has every setting except the table name and the caller. During play, it has the rules of play for the next game, as the dialog shows them.
+- **Load from file:** Opens a settings file and asks you to confirm before it replaces this table's settings. The table keeps its name and its caller. If the file has rules that this version of bxvtt doesn't have, or values it doesn't allow, the confirmation says how many, and its **Full message** section lists each one. The table keeps its current value for each of those. During play, the loaded rules of play wait for the next game, and the other settings apply as they would if you changed them by hand. A file that isn't a bxvtt table settings file, or that a newer version of bxvtt saved, changes nothing, and a banner at the top of the dialog says why.
+- **Use for new tables:** Makes this table's settings your default. Each table you create from then on starts with them, without a caller. If you already have a different default, it asks you to confirm first. While the table's settings equal your default, a **Your default** badge takes the button's place, and the lobby's **Table settings** panel shows the same badge.
+
+Setting or clearing a default never changes a table that exists. While you have a default, the **Create a table** card on the home page says "The table starts with your default settings." Select **Clear default** there, and confirm, to have new tables start with the standard settings again.
+
+## Check characters from other tables
 
 A player can bring a character that was built at another table, or before the table stored its rules. You decide whether to accept it, and bxvtt never refuses one. On each card in **Party**, you see at most one badge:
 
@@ -173,16 +198,9 @@ A player can bring a character that was built at another table, or before the ta
 
 A card with no badge was rolled at this table under the table's current rules. To keep a character out, remove it from the party with its remove button. Players don't see these badges.
 
-## Configure table settings, seats, and the caller
+## Assign seats
 
-Open **Table settings** in the lobby, which only a referee sees (or select **Table settings** in the **Table menu** at any point during play, where it is the **Table** tab) to control table flow:
-
-- **Who moves the party:** **The caller** (default, matching B/X procedure) or **Anyone with a character** (convenient for small or informal groups).
-- **Caller:** Pick a specific member or leave it **Not chosen** (when a game starts with no caller chosen, the owner of the first character in marching order becomes the caller automatically).
-- **Resolve rounds automatically:** On by default. It applies only to battles without a map, and shows disabled while **Battles in dungeons** is **On a grid**. In a battle without a map, resolves each round as soon as every eligible character has declared and the game checks that every action will work. If an action won't work, the round waits for that player to choose a different action. Turn off to have the caller or a referee trigger resolution manually.
-- **Save automatically:** On by default. Retains the 10 most recent autosaves across major transitions.
-
-When you start a game, bxvtt assigns each character's seat to the member who created that character, and you control any character whose seat is empty. During play, select **Seats and caller** in the **Table menu** to change the caller or reassign any character's seat (including **Empty seat (referee controls)**).
+When you start a game, bxvtt assigns each character's seat to the member who created that character, and you control any character whose seat is empty. During play, select **Seats** in the **Table menu** to reassign any character's seat, including **Empty seat (referee controls)**. The caller is a table setting, under **Running the table**.
 
 ## Start a new game or continue from a save
 

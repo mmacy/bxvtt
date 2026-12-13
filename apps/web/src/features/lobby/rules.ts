@@ -13,44 +13,83 @@ import type {
 } from '@bxvtt/shared/protocol';
 import { RULESET_FIELDS, rulesetValues } from '@bxvtt/shared/protocol';
 
-/** The name of each starting ruleset. */
-export const STARTING_RULESET_NAMES: Record<StartingRulesetId, string> = {
-  standard: 'Standard B/X',
-  creation_house_rules: 'Creation house rules',
-};
+/** The `Ruleset` fields that change character creation. Each starting ruleset differs from the other only in these. */
+export const CREATION_RULE_FIELDS: ReadonlyArray<keyof Ruleset> = [
+  'hp_reroll_at_first_level',
+  'ability_score_method',
+  'max_hp_at_first_level',
+];
 
-/** The words the confirmation uses for each starting ruleset, inside a sentence and on its button. */
-export const STARTING_RULESET_CONFIRM: Record<
-  StartingRulesetId,
-  { title: string; inSentence: string; confirm: string }
-> = {
-  standard: {
-    title: 'Use standard B/X rules?',
-    inSentence: 'standard B/X',
-    confirm: 'Use standard B/X',
-  },
-  creation_house_rules: {
-    title: 'Use creation house rules?',
-    inSentence: 'creation house rules',
-    confirm: 'Use creation house rules',
-  },
+/** The `Ruleset` fields that apply once a game starts: every field that doesn't change character creation. */
+export const PLAY_RULE_FIELDS: ReadonlyArray<keyof Ruleset> = RULESET_FIELDS.filter(
+  (field) => !CREATION_RULE_FIELDS.includes(field),
+);
+
+/** The name of each starting ruleset as a preset for creating characters. */
+export const CREATION_PRESET_NAMES: Record<StartingRulesetId, string> = {
+  standard: 'Standard B/X',
+  creation_house_rules: '4d6 and maximum hit points',
 };
 
 /**
- * The starting ruleset whose every `Ruleset` field has the table's value, or `null` when none does. The reroll
- * limit and the sub-par setting aren't `Ruleset` fields, so they never change the match.
+ * The starting ruleset whose creation rules the table has, or `null` when none matches. Only the `Ruleset`
+ * fields that change character creation count, so a change to a rule of play never changes the match.
  *
  * @param ruleset - The table's ruleset.
  * @param startingRulesets - The starting rulesets from `GET /api/rulesets`.
  */
-export function matchStartingRuleset(
+export function matchCreationPreset(
   ruleset: Ruleset,
   startingRulesets: readonly StartingRuleset[],
 ): StartingRulesetId | null {
   const match = startingRulesets.find((starting) =>
-    RULESET_FIELDS.every((field) => starting.ruleset[field] === ruleset[field]),
+    CREATION_RULE_FIELDS.every((field) => starting.ruleset[field] === ruleset[field]),
   );
   return match?.id ?? null;
+}
+
+/**
+ * Whether a ruleset has the rules of play of the `standard` starting ruleset. The creation rules don't count.
+ *
+ * @param ruleset - The ruleset, such as the table's.
+ * @param startingRulesets - The starting rulesets from `GET /api/rulesets`.
+ */
+export function hasStandardPlayRules(
+  ruleset: Ruleset,
+  startingRulesets: readonly StartingRuleset[],
+): boolean {
+  const standard = startingRulesets.find((starting) => starting.id === 'standard');
+  return (
+    standard !== undefined && PLAY_RULE_FIELDS.every((field) => standard.ruleset[field] === ruleset[field])
+  );
+}
+
+/**
+ * The ruleset change that gives a table the rules of play of a starting ruleset, and keeps its creation rules.
+ *
+ * @param starting - The starting ruleset.
+ */
+export function playRulesOf(starting: StartingRuleset): Partial<Ruleset> {
+  return pickRules(starting.ruleset, PLAY_RULE_FIELDS);
+}
+
+/**
+ * The ruleset change that gives a table the creation rules of a starting ruleset, and keeps its rules of play.
+ *
+ * @param starting - The starting ruleset.
+ */
+export function creationRulesOfPreset(starting: StartingRuleset): Partial<Ruleset> {
+  return pickRules(starting.ruleset, CREATION_RULE_FIELDS);
+}
+
+/** Some fields of a ruleset. */
+function pickRules(ruleset: Ruleset, fields: ReadonlyArray<keyof Ruleset>): Partial<Ruleset> {
+  const patch: Partial<Ruleset> = {};
+  const copy = <K extends keyof Ruleset>(field: K) => {
+    patch[field] = ruleset[field];
+  };
+  for (const field of fields) copy(field);
+  return patch;
 }
 
 /** The creation rules a new character at the table gets now, from the table's settings. */
@@ -101,9 +140,16 @@ type BooleanRule = {
   [K in keyof Ruleset]: Ruleset[K] extends boolean ? K : never;
 }[keyof Ruleset];
 
-/** A rule for play that is on or off. */
+/**
+ * Where the SRD stands on a rule of play: `optional` for one of its optional rules, and `house` for a rule that
+ * isn't in the SRD.
+ */
+export type PlayRuleGroup = 'optional' | 'house';
+
+/** A rule of play that is on or off. */
 export interface BooleanPlayRule {
   kind: 'boolean';
+  group: PlayRuleGroup;
   key: BooleanRule;
   label: string;
   description: string;
@@ -115,6 +161,7 @@ type SelectRule = 'encumbrance' | 'xp_award_timing' | 'combat_mode' | 'tactical_
 export type SelectPlayRule = {
   [K in SelectRule]: {
     kind: 'select';
+    group: PlayRuleGroup;
     key: K;
     label: string;
     description: string;
@@ -173,7 +220,7 @@ function optionsOf<K extends SelectRule>(
   return rulesetValues(key).map((value) => ({ value, ...text[value] }));
 }
 
-/** The rules that matter only in a battle on a grid. The summary lists them apart from the optional rules. */
+/** The rules that matter only in a battle on a grid. The summary lists them apart from the house rules. */
 export const GRID_RULE_KEYS: ReadonlyArray<keyof Ruleset> = [
   'combat_mode',
   'tactical_side_turns',
@@ -212,12 +259,14 @@ export function autoResolveHint(ruleset: Ruleset): string | null {
 }
 
 /**
- * The `Ruleset` switches that apply once a game starts, each with a sentence that says what it changes. The
+ * The rules of play: the `Ruleset` fields that apply once a game starts, each with a sentence that says what it
+ * changes. The SRD's optional rules come first, then the house rules, in the order the settings list them. The
  * meanings come from osrlib's `Ruleset` model, and the values from the table's stored ruleset.
  */
 export const RULES_FOR_PLAY: Array<BooleanPlayRule | SelectPlayRule> = [
   {
     kind: 'select',
+    group: 'optional',
     key: 'encumbrance',
     label: 'Encumbrance',
     description: 'How carried weight affects movement rate.',
@@ -236,7 +285,95 @@ export const RULES_FOR_PLAY: Array<BooleanPlayRule | SelectPlayRule> = [
     ],
   },
   {
+    kind: 'boolean',
+    group: 'optional',
+    key: 'variable_weapon_damage',
+    label: 'Variable weapon damage',
+    description: 'Weapons roll their listed damage dice instead of 1d6 for every weapon.',
+  },
+  {
+    kind: 'boolean',
+    group: 'optional',
+    key: 'individual_initiative',
+    label: 'Individual initiative',
+    description: 'Every combatant rolls their own initiative, instead of one roll for each side.',
+  },
+  {
+    kind: 'boolean',
+    group: 'optional',
+    key: 'thac0_arithmetic',
+    label: 'THAC0 arithmetic',
+    description:
+      "The roll to hit is THAC0 minus the target's armour class, instead of the number in the attack matrix.",
+  },
+  {
+    kind: 'boolean',
+    group: 'optional',
+    key: 'weapon_reload',
+    label: 'Weapon reload',
+    description: 'Crossbows and other slow-loading weapons must spend a round reloading between shots.',
+  },
+  {
+    kind: 'boolean',
+    group: 'optional',
+    key: 'hd5_counts_as_magical',
+    label: 'Monsters bypassing immunity',
+    description:
+      'Monsters with at least 5 hit dice or immunity to mundane weapons can harm other immune monsters.',
+  },
+  {
+    kind: 'boolean',
+    group: 'optional',
+    key: 'magic_item_death_save',
+    label: 'Magic item saves',
+    description:
+      'When a breath weapon or another destructive effect kills a character, each of their magic items makes a saving throw to survive.',
+  },
+  {
     kind: 'select',
+    group: 'house',
+    key: 'combat_mode',
+    label: 'Battles in dungeons',
+    description: 'How a battle in a dungeon is fought.',
+    options: optionsOf('combat_mode', {
+      abstract: {
+        label: 'Without a map',
+        description: 'Distances are kept in feet, and the party fights in ranks.',
+      },
+      tactical: {
+        label: 'On a grid',
+        description: 'Each combatant has a square on a map of the battlefield and moves along a path.',
+      },
+    }),
+  },
+  {
+    kind: 'select',
+    group: 'house',
+    key: 'tactical_side_turns',
+    label: 'Turns on the grid',
+    description: "How the party's members share the party's turn under side initiative.",
+    options: optionsOf('tactical_side_turns', {
+      phases: {
+        label: 'In phases',
+        description:
+          'The party moves, then shoots, then casts spells, then fights in melee. Within each phase, members act in any order.',
+      },
+      combatants: {
+        label: 'One member at a time',
+        description: 'Each member takes a whole turn before the next one starts, in the order you choose.',
+      },
+    }),
+  },
+  {
+    kind: 'boolean',
+    group: 'house',
+    key: 'back_stab_engaged_foe',
+    label: 'Back-stab in melee',
+    description: 'A thief can back-stab a monster that someone else is fighting in melee, from behind it.',
+  },
+  {
+    kind: 'select',
+    group: 'house',
     key: 'xp_award_timing',
     label: 'Experience awards',
     description: 'When the party receives the experience it earns.',
@@ -256,84 +393,7 @@ export const RULES_FOR_PLAY: Array<BooleanPlayRule | SelectPlayRule> = [
   },
   {
     kind: 'boolean',
-    key: 'variable_weapon_damage',
-    label: 'Variable weapon damage',
-    description: 'Weapons roll their listed damage dice instead of 1d6 for every weapon.',
-  },
-  {
-    kind: 'boolean',
-    key: 'individual_initiative',
-    label: 'Individual initiative',
-    description: 'Every combatant rolls their own initiative, instead of one roll for each side.',
-  },
-  {
-    kind: 'select',
-    key: 'combat_mode',
-    label: 'Battles in dungeons',
-    description: 'How a battle in a dungeon is fought.',
-    options: optionsOf('combat_mode', {
-      abstract: {
-        label: 'Without a map',
-        description: 'Distances are kept in feet, and the party fights in ranks.',
-      },
-      tactical: {
-        label: 'On a grid',
-        description: 'Each combatant has a square on a map of the battlefield and moves along a path.',
-      },
-    }),
-  },
-  {
-    kind: 'select',
-    key: 'tactical_side_turns',
-    label: 'Turns on the grid',
-    description: "How the party's members share the party's turn under side initiative.",
-    options: optionsOf('tactical_side_turns', {
-      phases: {
-        label: 'In phases',
-        description:
-          'The party moves, then shoots, then casts spells, then fights in melee. Within each phase, members act in any order.',
-      },
-      combatants: {
-        label: 'One member at a time',
-        description: 'Each member takes a whole turn before the next one starts, in the order you choose.',
-      },
-    }),
-  },
-  {
-    kind: 'boolean',
-    key: 'back_stab_engaged_foe',
-    label: 'Back-stab in melee',
-    description: 'A thief can back-stab a monster that someone else is fighting in melee, from behind it.',
-  },
-  {
-    kind: 'boolean',
-    key: 'thac0_arithmetic',
-    label: 'THAC0 arithmetic',
-    description:
-      "The roll to hit is THAC0 minus the target's armour class, instead of the number in the attack matrix.",
-  },
-  {
-    kind: 'boolean',
-    key: 'weapon_reload',
-    label: 'Weapon reload',
-    description: 'Crossbows and other slow-loading weapons must spend a round reloading between shots.',
-  },
-  {
-    kind: 'boolean',
-    key: 'hd5_counts_as_magical',
-    label: 'Monsters bypassing immunity',
-    description:
-      'Monsters with at least 5 hit dice or immunity to mundane weapons can harm other immune monsters.',
-  },
-  {
-    kind: 'boolean',
-    key: 'magic_item_death_save',
-    label: 'Magic item saves',
-    description:
-      'When a breath weapon or another destructive effect kills a character, each of their magic items makes a saving throw to survive.',
-  },
-  {
-    kind: 'boolean',
+    group: 'house',
     key: 'deprivation_penalties',
     label: 'Hunger and thirst',
     description:
@@ -341,24 +401,28 @@ export const RULES_FOR_PLAY: Array<BooleanPlayRule | SelectPlayRule> = [
   },
   {
     kind: 'boolean',
+    group: 'house',
     key: 'aoe_friendly_fire',
     label: 'Friendly fire',
     description: 'An area spell cast at monsters in melee also hits the party members fighting them.',
   },
   {
     kind: 'boolean',
+    group: 'house',
     key: 'formation_width_limit',
     label: 'Passage width',
     description: 'The width of a passage limits how many combatants can fight side by side.',
   },
   {
     kind: 'boolean',
+    group: 'house',
     key: 'failed_trap_removal_springs',
     label: 'Failed trap removal',
     description: 'A thief who fails to remove a treasure trap springs it.',
   },
   {
     kind: 'boolean',
+    group: 'house',
     key: 'back_stab_needs_both_skills',
     label: 'Strict back-stab',
     description:

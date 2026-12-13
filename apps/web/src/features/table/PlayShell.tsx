@@ -23,6 +23,7 @@ import { Dock, ErrorBoundary, TableLayout, toast, type DockTab } from '@/ui';
 import { BattleTab, useCompactBattle, usePhoneBattleView } from '@/features/combat';
 import { FeedPanel } from '@/features/feed';
 import { JournalPanel } from '@/features/journal';
+import { TableSettingsDialog } from '@/features/lobby';
 import { SavesDialog } from '@/features/referee';
 import { BookSlot, PlayAdventureBook, usePlayPane } from '@/features/referee/book';
 import { CharacterSheet, PartyPanel } from '@/features/sheet';
@@ -31,7 +32,6 @@ import { MapToolRail } from './MapToolRail';
 import { SeatsDialog } from './SeatsDialog';
 import { ShellActionBar } from './ShellActionBar';
 import { Stage } from './Stage';
-import { TableSettingsDialog } from './TableSettingsDialog';
 import { ShellTopBar } from './TopBar';
 
 // The compendium loads in the background once the play screen shows, apart from the play screen's own code.
@@ -125,13 +125,13 @@ function ShellShortcuts() {
   useAction({ id: 'table.saves', label: 'Saves', icon: 'download', run: () => setSavesOpen(true) });
   useAction({
     id: 'table.settings',
-    label: referee ? 'Table settings' : 'Table rules',
-    icon: referee ? 'settings' : 'scroll',
+    label: 'Table settings',
+    icon: 'settings',
     run: () => setSettingsOpen(true),
   });
   useAction({
     id: 'table.seats',
-    label: 'Seats and caller',
+    label: 'Seats',
     group: 'Referee',
     icon: 'users',
     disabled: !referee,

@@ -1,11 +1,12 @@
 export { LobbyPage } from './LobbyPage';
-export { TableSettingsForm } from './TableSettingsForm';
-export { TableRulesForm } from './TableRulesForm';
-export { RulesSummary } from './RulesSummary';
+export { RunningTableForm, TableNameForm } from './TableSettingsForm';
+export { CreatingCharactersForm, RulesOfPlayForm } from './TableRulesForm';
+export { TableSettingsSummary } from './TableSettingsSummary';
+export { TableSettingsDialog } from './TableSettingsDialog';
 export { InvitePanel, copyInviteLink, inviteLink } from './InvitePanel';
 export { MembersPanel } from './MembersPanel';
 export { RosterPanel, moveItem } from './RosterPanel';
 export { AdventurePicker, partyRecommendation } from './AdventurePicker';
-export { RULES_FOR_PLAY, matchStartingRuleset } from './rules';
+export { RULES_FOR_PLAY, hasStandardPlayRules, matchCreationPreset } from './rules';
 export { StartGamePanel, startChecks } from './StartGamePanel';
 export { useTableExit } from './TableExit';

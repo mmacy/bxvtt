@@ -81,8 +81,8 @@ test.describe('first run and lobby', () => {
     await expect(sam.page.getByRole('button', { name: 'Replace invite link' })).toHaveCount(0);
     await expect(sam.page.getByRole('button', { name: 'Table settings' })).toHaveCount(0);
     await expect(sam.page.getByRole('button', { name: /Actions for/ })).toHaveCount(0);
-    await expect(sam.page.getByRole('heading', { name: 'Table rules' })).toBeVisible();
-    await expect(sam.page.getByRole('button', { name: 'Change rules' })).toHaveCount(0);
+    await expect(sam.page.getByRole('heading', { name: 'Table settings' })).toBeVisible();
+    await expect(sam.page.getByRole('button', { name: 'Change settings' })).toHaveCount(0);
 
     // When Sam closes the tab, Ruth sees him go away.
     await sam.page.close();
@@ -291,24 +291,41 @@ test.describe('first run and lobby', () => {
     // A player never sees the referee's choice before the game starts.
     await expect(sam.page.getByRole('radiogroup', { name: 'Adventure' })).toHaveCount(0);
 
-    // Settings save and reach the player's copy of the table.
-    await ruth.page.getByRole('radio', { name: 'Anyone with a character' }).click();
-    await expect(ruth.page.getByRole('radio', { name: 'Anyone with a character' })).toBeChecked();
-    await ruth.page.getByRole('switch', { name: 'Resolve rounds automatically' }).click();
-    await expect(ruth.page.getByRole('switch', { name: 'Resolve rounds automatically' })).not.toBeChecked();
-    await expect
-      .poll(async () => (await sam.client.getTable(table.id)).settings)
-      .toMatchObject({ party_control: 'anyone', auto_resolve: false });
+    // The settings dialog opens at "Running the table" from its tab.
+    const openSettings = async () => {
+      await ruth.page.getByRole('button', { name: 'Change settings' }).click();
+      const dialog = ruth.page.getByRole('dialog', { name: 'Table settings' });
+      await dialog.getByRole('tab', { name: 'Running the table' }).click();
+      return dialog;
+    };
+    let settings = await openSettings();
 
-    // The caller can be any member.
-    await ruth.page.getByRole('combobox', { name: 'Caller' }).click();
+    // The caller can be any member, and starts as no caller.
+    const caller = settings.getByRole('combobox', { name: 'Caller' });
+    await expect(caller).toHaveText('No caller');
+    await caller.click();
     await ruth.page.getByRole('option', { name: 'Sam' }).click();
     await expect
       .poll(async () => (await ruth.client.getTable(table.id)).settings.caller_user_id)
       .toBe(sam.id);
+
+    // Settings save and reach the player's copy of the table.
+    await settings.getByRole('radio', { name: 'Anyone with a character' }).click();
+    await expect(settings.getByRole('radio', { name: 'Anyone with a character' })).toBeChecked();
+    await settings.getByRole('switch', { name: 'Resolve rounds automatically' }).click();
+    await expect(settings.getByRole('switch', { name: 'Resolve rounds automatically' })).not.toBeChecked();
+    await expect
+      .poll(async () => (await sam.client.getTable(table.id)).settings)
+      .toMatchObject({ party_control: 'anyone', auto_resolve: false });
+    // While anyone moves the party, the caller keeps its value and says why it's off.
+    await expect(caller).toBeDisabled();
+    await expect(caller).toHaveText('Sam');
+    await expect(settings.getByText('Applies only when the caller moves the party.')).toBeVisible();
+
     await ruth.page.reload();
-    await expect(ruth.page.getByRole('combobox', { name: 'Caller' })).toContainText('Sam');
-    await expect(ruth.page.getByRole('radio', { name: 'Anyone with a character' })).toBeChecked();
+    settings = await openSettings();
+    await expect(settings.getByRole('combobox', { name: 'Caller' })).toContainText('Sam');
+    await expect(settings.getByRole('radio', { name: 'Anyone with a character' })).toBeChecked();
   });
 
   test('the referee starts the game and everyone moves to the play screen', async ({ crew }) => {
@@ -514,11 +531,16 @@ test.describe('first run and lobby', () => {
     await ruth.page.getByRole('button', { name: 'Continue from a save' }).click();
     const lobbySaves = ruth.page.getByRole('dialog', { name: 'Continue from a save' });
     await expect(lobbySaves.getByRole('textbox', { name: 'Save label' })).toHaveCount(0);
-    // In the lobby, no save is badged "Earlier game" (R-111), and the autosave note has no dead "Change" button
-    // (R-103).
+    // In the lobby, no save is badged "Earlier game" (R-111), and the autosave line opens the table settings,
+    // which the lobby renders too (R-103).
     await expect(lobbySaves.getByText('Earlier game', { exact: true })).toHaveCount(0);
     await expect(lobbySaves.getByRole('button', { name: 'Change', exact: true })).toHaveCount(0);
-    await expect(lobbySaves).toContainText('Change this under “Save automatically” in table settings.');
+    await lobbySaves.getByRole('button', { name: 'Table settings' }).click();
+    const settings = ruth.page.getByRole('dialog', { name: 'Table settings' });
+    await expect(settings.getByRole('switch', { name: 'Save automatically' })).toBeVisible();
+    await ruth.page.keyboard.press('Escape');
+    await expect(settings).toHaveCount(0);
+    await expect(lobbySaves).toBeVisible();
     await lobbySaves.getByRole('button', { name: 'Restore In the chapel' }).click();
     const confirm = ruth.page.getByRole('alertdialog', { name: 'Restore “In the chapel”?' });
     await expect(confirm).toContainText('with the saved party rather than the lobby roster');

@@ -9,7 +9,7 @@ import { standardRuleset } from './rulesets';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 14;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -207,6 +207,15 @@ CREATE TABLE tactical_declarations (
 );
 `;
 
+/**
+ * The column that layout version 14 added: `users.table_defaults_json`, the settings a user's new tables start with,
+ * as a table settings file (`TableSettingsFile`), or `NULL` for none. The server checks the file when the user
+ * stores it and again when it creates a table from it.
+ */
+const TABLE_DEFAULTS = `
+ALTER TABLE users ADD COLUMN table_defaults_json TEXT;
+`;
+
 /** The SQL that upgrades a database from the version before each key to that version. */
 const MIGRATIONS: Record<number, string> = {
   2: TARGET_HANDLES,
@@ -226,6 +235,7 @@ const MIGRATIONS: Record<number, string> = {
   11: SAVE_START_HOUR,
   12: ROLLED_DUNGEONS,
   13: TACTICAL_DECLARATIONS,
+  14: TABLE_DEFAULTS,
 };
 
 const SCHEMA = `
@@ -370,7 +380,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

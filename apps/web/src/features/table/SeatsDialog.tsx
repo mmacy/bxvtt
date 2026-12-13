@@ -6,17 +6,16 @@ import {
   useParty,
   useSeats,
   useTableDetail,
-  useTableStoreApi,
   useTableUi,
 } from '@/app';
-import { Dialog, Field, Select, TokenPortrait } from '@/ui';
+import { Dialog, Select, TokenPortrait } from '@/ui';
 import styles from './table.module.css';
 
 const EMPTY = 'empty';
 
 /**
- * The referee's seat management: which player controls each party member, and who the caller is. A referee
- * controls every empty seat.
+ * The referee's seat management: which player controls each party member. A referee controls every empty seat.
+ * The caller is a table setting, in the "Running the table" tab of the table settings dialog.
  */
 export function SeatsDialog() {
   const open = useTableUi((s) => s.seatsOpen);
@@ -25,7 +24,6 @@ export function SeatsDialog() {
   const seats = useSeats();
   const party = useParty();
   const members = useMembers();
-  const store = useTableStoreApi();
   const { run, pending } = useApiAction();
   if (table === null) return null;
 
@@ -43,34 +41,15 @@ export function SeatsDialog() {
       errorTitle: `Couldn't change ${name}'s seat`,
     });
 
-  const setCaller = async (value: string) => {
-    const result = await run(
-      () => getApi().updateTable(table.id, { settings: { caller_user_id: value === EMPTY ? null : value } }),
-      { errorTitle: "Couldn't change the caller" },
-    );
-    if (result.ok) store.getState().receiveTable(result.value);
-  };
-
   return (
     <Dialog
       open={open}
       onOpenChange={setOpen}
-      title="Seats and caller"
-      description="Assign each character to a player. The caller speaks for the party and controls party actions."
+      title="Seats"
+      description="Assign each character to a player."
       size="md"
     >
       <div className={styles.seats}>
-        <Field label="Caller">
-          <Select
-            value={table.settings.caller_user_id ?? EMPTY}
-            disabled={pending}
-            options={[
-              { value: EMPTY, label: 'No caller' },
-              ...members.map((m) => ({ value: m.user_id, label: m.name })),
-            ]}
-            onValueChange={(value) => void setCaller(value)}
-          />
-        </Field>
         <ul className={styles.seatList} aria-label="Seats in marching order">
           {seats.map((seat) => {
             const member = party.find((m) => m.id === seat.member_id);

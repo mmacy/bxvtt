@@ -1,9 +1,18 @@
 import type { FastifyInstance } from 'fastify';
-import type { User, UserColor } from '@bxvtt/shared/protocol';
-import { CreateUserRequest, UpdateUserRequest, USER_COLORS } from '@bxvtt/shared/protocol';
+import type { TableDefaultsResponse, TableSettingsFile, User, UserColor } from '@bxvtt/shared/protocol';
+import {
+  CreateUserRequest,
+  TableSettingsFile as TableSettingsFileSchema,
+  UpdateUserRequest,
+  USER_COLORS,
+  readSettingsObject,
+  settingsFileOf,
+} from '@bxvtt/shared/protocol';
 import type { Context } from './context';
 import type { Database, Row } from './db';
-import { num, str } from './db';
+import { num, str, strOrNull } from './db';
+import type { NewTableSettings } from './rulesets';
+import { newTableSettings } from './rulesets';
 import { ApiError, parseBody } from './errors';
 import { clearOwnerFromSaves } from './game/seats';
 import { hashToken, newId, newToken, now } from './ids';
@@ -138,6 +147,64 @@ export class UserStore {
     const user = this.get(id);
     if (user === null) throw new ApiError('unauthorized', 'Your user account was not found.');
     return user;
+  }
+}
+
+/**
+ * The default settings a user's new tables start with, as a file the user stored, read again on each use with
+ * `readSettingsObject`. A setting the stored file lacks takes the built-in value, and a rule or value that this
+ * server no longer knows falls away, so a default that an older server stored never stops a table from being
+ * created. A file this server can't read at all counts as no default.
+ */
+export class TableDefaultsStore {
+  /**
+   * @param db - The database.
+   */
+  constructor(private readonly db: Database) {}
+
+  /**
+   * Reads a user's default settings.
+   *
+   * @param userId - The user ID.
+   * @returns The settings a new table of the user's starts with, or `null` for no default.
+   */
+  get(userId: string): NewTableSettings | null {
+    const row = this.db.get('SELECT table_defaults_json FROM users WHERE id = ?', userId);
+    const text = row === undefined ? null : strOrNull(row, 'table_defaults_json');
+    if (text === null) return null;
+    let stored: unknown;
+    try {
+      stored = JSON.parse(text);
+    } catch {
+      return null;
+    }
+    const read = readSettingsObject(stored);
+    return read.kind === 'ok' ? newTableSettings(read.patch) : null;
+  }
+
+  /**
+   * Stores or clears a user's default settings. Setting or clearing a default never changes a table.
+   *
+   * @param userId - The user ID.
+   * @param file - The settings, already checked with `TableSettingsFile`, or `null` to clear the default.
+   */
+  set(userId: string, file: TableSettingsFile | null): void {
+    this.db.run(
+      'UPDATE users SET table_defaults_json = ? WHERE id = ?',
+      file === null ? null : JSON.stringify(file),
+      userId,
+    );
+  }
+
+  /**
+   * The answer of `GET /api/users/me/table-defaults`: the user's default as the settings a new table would start
+   * with.
+   *
+   * @param userId - The user ID.
+   */
+  response(userId: string): TableDefaultsResponse {
+    const defaults = this.get(userId);
+    return { defaults: defaults === null ? null : settingsFileOf(defaults) };
   }
 }
 
@@ -320,8 +387,8 @@ function deleteUserRows(db: Database, userId: string): ReplacedReferences {
 }
 
 /**
- * Registers the user routes: `POST /api/users`, `GET`, `PATCH`, and `DELETE /api/users/me`, and
- * `POST /api/users/me/sign-out`.
+ * Registers the user routes: `POST /api/users`, `GET`, `PATCH`, and `DELETE /api/users/me`,
+ * `POST /api/users/me/sign-out`, and `GET`, `PUT`, and `DELETE /api/users/me/table-defaults`.
  *
  * @param app - The Fastify instance.
  * @param ctx - The server's services.
@@ -351,6 +418,23 @@ export function registerUserRoutes(app: FastifyInstance, ctx: Context): void {
     const user = ctx.auth.user(request);
     await deleteUser(ctx, user.id);
     request.log.info({ user: user.id }, 'user deleted');
+    return reply.status(204).send();
+  });
+
+  app.get('/api/users/me/table-defaults', async (request) =>
+    ctx.tableDefaults.response(ctx.auth.user(request).id),
+  );
+
+  app.put('/api/users/me/table-defaults', async (request) => {
+    const user = ctx.auth.user(request);
+    const body = parseBody(TableSettingsFileSchema, request);
+    ctx.tableDefaults.set(user.id, body);
+    return ctx.tableDefaults.response(user.id);
+  });
+
+  app.delete('/api/users/me/table-defaults', async (request, reply) => {
+    const user = ctx.auth.user(request);
+    ctx.tableDefaults.set(user.id, null);
     return reply.status(204).send();
   });
 

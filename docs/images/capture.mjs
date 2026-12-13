@@ -444,7 +444,7 @@ async function playTheGame() {
   await ruthPage.goto(`${base}/tables/${tableId}`);
   await ruthPage.getByRole('button', { name: 'Start game' }).waitFor();
   await sleep(1200);
-  // The lobby is taller than the other screens now that the Table rules panel sits under the party, so this shot
+  // The lobby is taller than the other screens now that the Table settings panel sits under the party, so this shot
   // uses a taller window to show the whole panel.
   await ruthPage.setViewportSize({ width: viewport.width, height: 1340 });
   await sleep(500);

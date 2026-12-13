@@ -1,6 +1,7 @@
 import {
   osrlibDefaultRuleset,
   rulesetValues,
+  settingsFileOf,
   type AdventureListing,
   type CreationRules,
   type Ruleset,
@@ -9,17 +10,20 @@ import {
 } from '@bxvtt/shared/protocol';
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import { act, screen, waitFor, within } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetMyCharacters } from '@/app';
+import { resetMyCharacters, useIdentity } from '@/app';
 import { draftKey, emptyDraft } from '@/features/wizard/draft';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { LobbyPage } from './LobbyPage';
 import { moveItem } from './RosterPanel';
 import {
+  PLAY_RULE_FIELDS,
   RULES_FOR_PLAY,
   creationRuleDifferences,
-  matchStartingRuleset,
+  hasStandardPlayRules,
+  matchCreationPreset,
   playRuleHint,
   rosterMark,
   selectRulePatch,
@@ -46,6 +50,8 @@ const bell: AdventureListing = {
 };
 
 beforeEach(() => {
+  // A wizard draft is stored under its user, and these tests start without one.
+  useIdentity.setState({ status: 'unknown', user: null, token: null });
   resetMyCharacters();
   resetStartingRulesets();
 });
@@ -60,9 +66,20 @@ const STARTING: StartingRuleset[] = [
   },
 ];
 
-/** The referee's button that swaps the Table rules summary for the form. */
-function changeRules() {
-  return screen.getByRole('button', { name: 'Change rules' });
+/** The referee's button that opens the table settings dialog. */
+function changeSettings() {
+  return screen.getByRole('button', { name: 'Change settings' });
+}
+
+/** Opens the table settings dialog at a tab, as the lobby's button or the play screen's menu does. */
+async function openSettings(
+  user: UserEvent,
+  tab: 'Running the table' | 'Creating characters' | 'Rules of play',
+) {
+  await user.click(changeSettings());
+  const dialog = await screen.findByRole('dialog', { name: 'Table settings' });
+  await user.click(within(dialog).getByRole('tab', { name: tab }));
+  return dialog;
 }
 
 /** Every boolean rule for play turned off. */
@@ -78,13 +95,22 @@ const TABLE_RULES: CreationRules = {
   sub_par_restart: false,
 };
 
-describe('matchStartingRuleset', () => {
-  it('names the starting ruleset whose every rule the table has, and none for a custom table', () => {
-    expect(matchStartingRuleset(STANDARD, STARTING)).toBe('standard');
-    expect(matchStartingRuleset(STARTING[1]!.ruleset, STARTING)).toBe('creation_house_rules');
-    expect(
-      matchStartingRuleset({ ...STANDARD, weapon_reload: !STANDARD.weapon_reload }, STARTING),
-    ).toBeNull();
+describe('the presets', () => {
+  it('names the creation preset from the creation rules alone, and none for custom creation rules', () => {
+    expect(matchCreationPreset(STANDARD, STARTING)).toBe('standard');
+    expect(matchCreationPreset(STARTING[1]!.ruleset, STARTING)).toBe('creation_house_rules');
+    expect(matchCreationPreset({ ...STANDARD, weapon_reload: !STANDARD.weapon_reload }, STARTING)).toBe(
+      'standard',
+    );
+    expect(matchCreationPreset({ ...STANDARD, max_hp_at_first_level: true }, STARTING)).toBeNull();
+  });
+
+  it('says whether the rules of play are standard B/X, whatever the creation rules', () => {
+    expect(PLAY_RULE_FIELDS).toHaveLength(16);
+    expect(hasStandardPlayRules(STARTING[1]!.ruleset, STARTING)).toBe(true);
+    expect(hasStandardPlayRules({ ...STANDARD, weapon_reload: !STANDARD.weapon_reload }, STARTING)).toBe(
+      false,
+    );
   });
 });
 
@@ -137,11 +163,11 @@ describe('the rules for a battle on a grid', () => {
     return found;
   };
 
-  it('lists the three after individual initiative, with the values bxapi allows and its defaults', () => {
-    const keys = RULES_FOR_PLAY.map((candidate) => candidate.key);
-    expect(
-      keys.slice(keys.indexOf('individual_initiative'), keys.indexOf('individual_initiative') + 4),
-    ).toEqual(['individual_initiative', 'combat_mode', 'tactical_side_turns', 'back_stab_engaged_foe']);
+  it('lists the three first among the house rules, with the values bxapi allows and its defaults', () => {
+    const keys = RULES_FOR_PLAY.filter((candidate) => candidate.group === 'house').map(
+      (candidate) => candidate.key,
+    );
+    expect(keys.slice(0, 3)).toEqual(['combat_mode', 'tactical_side_turns', 'back_stab_engaged_foe']);
     for (const key of ['combat_mode', 'tactical_side_turns'] as const) {
       const select = rule(key);
       if (select.kind !== 'select') throw new Error(`${key} is a select.`);
@@ -310,17 +336,17 @@ describe('LobbyPage', () => {
     // The referee's cards don't render for a player, so the page has nothing that looks barred.
     expect(screen.queryByRole('heading', { name: 'Invite players' })).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Invite link' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Table settings' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Change rules' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Change settings' })).not.toBeInTheDocument();
   });
 
-  it("shows a player the table's rules as a summary with no controls, and no marks on the party", async () => {
+  it("shows a player the table's settings as a summary with no controls, and no marks on the party", async () => {
     const snapshot = fixtureSnapshot('lobby', 'player');
     const table: TableDetail = {
       ...snapshot.table,
       settings: {
         ...snapshot.table.settings,
         ability_score_rerolls: 2,
+        auto_resolve: false,
         ruleset: {
           ...snapshot.table.settings.ruleset,
           ...NO_OPTIONAL_RULES,
@@ -334,29 +360,35 @@ describe('LobbyPage', () => {
     fake.listRulesets.mockResolvedValue({ items: STARTING });
     fake.listCharacters.mockResolvedValue({ items: [] });
     const { user } = renderWithTable(<LobbyPage />, { snapshot: { ...snapshot, table }, api: fake });
-    const panel = screen.getByRole('heading', { name: 'Table rules' }).closest('section');
-    if (panel === null) throw new Error('No Table rules panel.');
-    const rules = within(panel);
-    // The badge names the starting rules, unless the table's rules match neither.
-    expect(await rules.findByText('Custom')).toBeInTheDocument();
-    const creating = within(rules.getByRole('region', { name: 'Creating a character' }));
+    const panel = screen.getByRole('heading', { name: 'Table settings' }).closest('section');
+    if (panel === null) throw new Error('No Table settings panel.');
+    const settings = within(panel);
+    const running = within(settings.getByRole('region', { name: 'Running the table' }));
+    expect(running.getByText('Who moves the party').nextSibling).toHaveTextContent('The caller');
+    expect(running.getByText('Resolve rounds automatically').nextSibling).toHaveTextContent(/^Off$/);
+    expect(running.getByText('Save automatically').nextSibling).toHaveTextContent('On');
+    const creating = within(settings.getByRole('region', { name: 'Creating characters' }));
     expect(creating.getByText('Ability scores').nextSibling).toHaveTextContent('Roll 3d6');
-    expect(creating.getByText('Rerolls').nextSibling).toHaveTextContent('2 per character');
+    expect(creating.getByText('Ability score rerolls').nextSibling).toHaveTextContent('2 per character');
     expect(creating.getByText('First-level hit points').nextSibling).toHaveTextContent(
       'Roll, and reroll a 1 or 2',
     );
-    expect(creating.getByText('Poor ability scores').nextSibling).toHaveTextContent('Keep the character');
-    const playing = within(rules.getByRole('region', { name: 'Playing' }));
+    expect(creating.getByText('Sub-par characters').nextSibling).toHaveTextContent('Keep the character');
+    const playing = within(settings.getByRole('region', { name: 'Rules of play' }));
     expect(playing.getByText('Encumbrance').nextSibling).toHaveTextContent('Basic');
-    expect(playing.getByText('Optional rules').nextSibling).toHaveTextContent('Weapon reload, Friendly fire');
-    // Nothing in the panel changes a rule.
-    expect(rules.queryByRole('switch')).toBeNull();
-    expect(rules.queryByRole('combobox')).toBeNull();
-    expect(rules.queryByRole('spinbutton')).toBeNull();
-    expect(rules.queryByText(/Only a referee can change the rules/)).toBeNull();
+    // The SRD's optional rules and the house rules each have a row.
+    expect(playing.getByText('Optional rules').nextSibling).toHaveTextContent(/^Weapon reload$/);
+    expect(playing.getByText('House rules').nextSibling).toHaveTextContent(/^Friendly fire$/);
+    // In the lobby, the rules of play are the table's, so the summary doesn't call them the game's.
+    expect(settings.queryByText('The rules this game started with.')).toBeNull();
+    // Nothing in the panel changes a setting, and a player sees no default.
+    expect(settings.queryByRole('switch')).toBeNull();
+    expect(settings.queryByRole('combobox')).toBeNull();
+    expect(settings.queryByRole('spinbutton')).toBeNull();
+    expect(settings.queryByText('Your default')).toBeNull();
     expect(screen.queryByText(/Rules unknown|Other table|Different rules/)).toBeNull();
     // A rule's name opens its explanation in place.
-    await user.click(rules.getByRole('button', { name: 'Friendly fire' }));
+    await user.click(settings.getByRole('button', { name: 'Friendly fire' }));
     expect(await screen.findByRole('dialog', { name: 'Friendly fire' })).toHaveTextContent(
       'An area spell cast at monsters in melee also hits the party members fighting them.',
     );
@@ -377,7 +409,7 @@ describe('LobbyPage', () => {
       snapshot: { ...snapshot, table: table(abstract) },
       api: fake,
     });
-    const playing = within(await screen.findByRole('region', { name: 'Playing' }));
+    const playing = within(await screen.findByRole('region', { name: 'Rules of play' }));
     expect(playing.getByText('Battles in dungeons').nextSibling).toHaveTextContent('Without a map');
     expect(playing.getByText('Turns on the grid').nextSibling).toHaveTextContent(
       'In phasesApplies only to battles on a grid.',
@@ -385,8 +417,10 @@ describe('LobbyPage', () => {
     expect(playing.getByText('Back-stab in melee').nextSibling).toHaveTextContent(
       'OnApplies only to battles on a grid.',
     );
-    // They have rows of their own, so the optional rules do not repeat the back-stab rule.
-    expect(playing.getByText('Optional rules').nextSibling).toHaveTextContent('None');
+    // They have rows of their own, so the house rules do not repeat the back-stab rule.
+    expect(playing.getByText('House rules').nextSibling).toHaveTextContent('None');
+    const running = within(screen.getByRole('region', { name: 'Running the table' }));
+    expect(running.getByText('Resolve rounds automatically').nextSibling).toHaveTextContent(/^On$/);
     act(() =>
       store.getState().receiveTable(
         table({
@@ -402,9 +436,12 @@ describe('LobbyPage', () => {
     );
     expect(playing.getByText('Turns on the grid').nextSibling).toHaveTextContent(/^One member at a time$/);
     expect(playing.getByText('Back-stab in melee').nextSibling).toHaveTextContent(/^Off$/);
+    expect(running.getByText('Resolve rounds automatically').nextSibling).toHaveTextContent(
+      'OnApplies only to battles without a map.',
+    );
   });
 
-  it('says none when no optional rule is on, and names the standard starting rules', async () => {
+  it('says none when no rule of play is on', async () => {
     const snapshot = fixtureSnapshot('lobby', 'player');
     const table: TableDetail = {
       ...snapshot.table,
@@ -420,38 +457,52 @@ describe('LobbyPage', () => {
     fake.listRulesets.mockResolvedValue({ items: STARTING });
     fake.listCharacters.mockResolvedValue({ items: [] });
     renderWithTable(<LobbyPage />, { snapshot: { ...snapshot, table }, api: fake });
-    const summary = within(await screen.findByRole('region', { name: 'Creating a character' }));
-    expect(summary.getByText('Rerolls').nextSibling).toHaveTextContent('Unlimited');
+    const summary = within(await screen.findByRole('region', { name: 'Creating characters' }));
+    expect(summary.getByText('Ability score rerolls').nextSibling).toHaveTextContent('Unlimited');
     expect(summary.getByText('First-level hit points').nextSibling).toHaveTextContent('Maximum');
-    expect(summary.getByText('Poor ability scores').nextSibling).toHaveTextContent('Can start over');
-    const playing = within(screen.getByRole('region', { name: 'Playing' }));
-    expect(playing.getByText('Moving the party').nextSibling).toHaveTextContent('Anyone with a character');
+    expect(summary.getByText('Sub-par characters').nextSibling).toHaveTextContent('Can start over');
+    const running = within(screen.getByRole('region', { name: 'Running the table' }));
+    expect(running.getByText('Who moves the party').nextSibling).toHaveTextContent('Anyone with a character');
+    const playing = within(screen.getByRole('region', { name: 'Rules of play' }));
     expect(playing.getByText('Optional rules').nextSibling).toHaveTextContent('None');
+    expect(playing.getByText('House rules').nextSibling).toHaveTextContent('None');
   });
 
-  it('gives a referee the same summary, and a form that Done closes', async () => {
+  it('gives a referee the same summary, and a button that opens the settings at Creating characters', async () => {
     const snapshot = fixtureSnapshot('lobby', 'referee');
     const fake = createFakeApi();
     fake.listRulesets.mockResolvedValue({ items: STARTING });
     fake.listAdventures.mockResolvedValue({ items: [] });
     fake.listCharacters.mockResolvedValue({ items: [] });
     const { user } = renderWithTable(<LobbyPage />, { snapshot, api: fake });
-    const panel = screen.getByRole('heading', { name: 'Table rules' }).closest('section');
-    if (panel === null) throw new Error('No Table rules panel.');
-    expect(await within(panel).findByText('Standard B/X')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Creating a character' })).toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: 'Starting rules' })).toBeNull();
-    await user.click(changeRules());
-    expect(screen.queryByRole('region', { name: 'Creating a character' })).toBeNull();
-    // Focus moves to the first control of the form.
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Starting rules' })).toHaveFocus());
-    await user.click(screen.getByRole('button', { name: 'Done' }));
-    expect(screen.getByRole('region', { name: 'Creating a character' })).toBeInTheDocument();
-    expect(changeRules()).toHaveFocus();
+    expect(screen.getByRole('region', { name: 'Creating characters' })).toBeInTheDocument();
+    // The side column has no settings of its own.
+    expect(screen.getAllByRole('heading', { name: 'Table settings' })).toHaveLength(1);
+    await user.click(changeSettings());
+    const dialog = await screen.findByRole('dialog', { name: 'Table settings' });
+    expect(dialog).not.toHaveAccessibleDescription();
+    expect(within(dialog).getByRole('tab', { name: 'Creating characters' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(within(dialog).getByText('Changes apply to characters rolled after the change.')).toBeVisible();
+    expect(await within(dialog).findByRole('combobox', { name: 'Preset' })).toHaveTextContent('Standard B/X');
+    expect(within(dialog).getByRole('textbox', { name: 'Table name' })).toHaveValue(snapshot.table.name);
+    await user.click(within(dialog).getByRole('tab', { name: 'Rules of play' }));
+    expect(
+      within(dialog).getByText(
+        'Changes apply to the next new game. A game in progress and a restored save keep the rules they started with.',
+      ),
+    ).toBeVisible();
+    expect(within(dialog).getByText('Standard B/X')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Use standard B/X' })).toBeNull();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(changeSettings()).toHaveFocus();
     expect(fake.updateTable).not.toHaveBeenCalled();
   });
 
-  it('lets a referee pick starting rules, and asks first when it discards changes', async () => {
+  it('sets the three creation rules from a preset without asking, and asks before standard rules of play', async () => {
     const snapshot = fixtureSnapshot('lobby', 'referee');
     const [first, ...rest] = snapshot.table.roster;
     const custom: TableDetail = {
@@ -468,28 +519,74 @@ describe('LobbyPage', () => {
       snapshot: { ...snapshot, table: custom },
       api: fake,
     });
-    api.updateTable.mockResolvedValue(snapshot.table);
+    api.updateTable.mockResolvedValue(custom);
     // A tap on the mark shows the reason, so a referee on a touch screen reads it too.
     await user.click(screen.getByRole('button', { name: 'Rules unknown: show why' }));
     expect(await screen.findByRole('dialog', { name: 'Rules unknown' })).toHaveTextContent(
       `No creation rules were recorded for ${first?.name ?? ''}.`,
     );
     await user.keyboard('{Escape}');
-    await user.click(changeRules());
-    await user.click(await screen.findByRole('combobox', { name: 'Starting rules' }));
-    await user.click(await screen.findByRole('option', { name: 'Creation house rules' }));
-    expect(await screen.findByText('Use creation house rules?')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'This changes every rule to creation house rules and discards the changes you made. Sub-par characters and ability score rerolls stay as they are.',
-      ),
-    ).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Use creation house rules' }));
-    await waitFor(() =>
-      expect(api.updateTable).toHaveBeenCalledWith(custom.id, {
-        settings: { ruleset: STARTING[1]!.ruleset },
-      }),
+    const dialog = await openSettings(user, 'Creating characters');
+    // A change to a rule of play leaves the creation preset as it was.
+    const preset = await within(dialog).findByRole('combobox', { name: 'Preset' });
+    expect(preset).toHaveTextContent('Standard B/X');
+    expect(preset).toHaveAccessibleDescription(
+      'Choosing one sets Hit die reroll, 4d6 drop lowest, and Maximum hit points.',
     );
+    await user.click(preset);
+    await user.click(await screen.findByRole('option', { name: '4d6 and maximum hit points' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(api.updateTable).toHaveBeenCalledWith(custom.id, {
+      settings: {
+        ruleset: {
+          hp_reroll_at_first_level: true,
+          ability_score_method: '4d6_drop_lowest',
+          max_hp_at_first_level: true,
+        },
+      },
+    });
+    await user.click(within(dialog).getByRole('tab', { name: 'Rules of play' }));
+    expect(within(dialog).getByText('Custom')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Use standard B/X' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Use standard B/X rules of play?' });
+    expect(confirm).toHaveAccessibleDescription(
+      'This sets every rule of play to standard B/X and discards the changes you made.',
+    );
+    await user.click(within(confirm).getByRole('button', { name: 'Use standard B/X' }));
+    await waitFor(() => expect(api.updateTable).toHaveBeenCalledTimes(2));
+    const sent = api.updateTable.mock.calls[1]?.[1].settings?.ruleset;
+    expect(sent).toMatchObject({ weapon_reload: STANDARD.weapon_reload });
+    // The creation rules stay as they are.
+    expect(Object.keys(sent ?? {})).toHaveLength(16);
+    expect(sent).not.toHaveProperty('ability_score_method');
+  });
+
+  it('puts the caller under who moves the party, and holds it while anyone moves the party', async () => {
+    const snapshot = fixtureSnapshot('lobby', 'referee');
+    const fake = createFakeApi();
+    fake.listRulesets.mockResolvedValue({ items: STARTING });
+    fake.listAdventures.mockResolvedValue({ items: [] });
+    fake.listCharacters.mockResolvedValue({ items: [] });
+    const withControl = (party_control: 'caller' | 'anyone'): TableDetail => ({
+      ...snapshot.table,
+      settings: { ...snapshot.table.settings, party_control, caller_user_id: null },
+    });
+    const { store, user } = renderWithTable(<LobbyPage />, {
+      snapshot: { ...snapshot, table: withControl('caller') },
+      api: fake,
+    });
+    const dialog = await openSettings(user, 'Running the table');
+    expect(within(dialog).getByText('Changes apply at once.')).toBeVisible();
+    const caller = within(dialog).getByRole('combobox', { name: 'Caller' });
+    expect(caller).toHaveTextContent('No caller');
+    expect(caller).toBeEnabled();
+    expect(caller).toHaveAccessibleDescription(
+      'When the game starts without a caller, the player whose character leads the marching order becomes the caller.',
+    );
+    act(() => store.getState().receiveTable(withControl('anyone')));
+    await waitFor(() => expect(caller).toBeDisabled());
+    expect(caller).toHaveTextContent('No caller');
+    expect(caller).toHaveAccessibleDescription('Applies only when the caller moves the party.');
   });
 
   it("sends a referee's rule changes one at a time, and unlimited rerolls as no limit", async () => {
@@ -500,7 +597,7 @@ describe('LobbyPage', () => {
     fake.listCharacters.mockResolvedValue({ items: [] });
     const { api, user } = renderWithTable(<LobbyPage />, { snapshot, api: fake });
     api.updateTable.mockResolvedValue(snapshot.table);
-    await user.click(changeRules());
+    await openSettings(user, 'Creating characters');
     await user.click(screen.getByRole('switch', { name: /4d6 drop lowest/ }));
     expect(api.updateTable).toHaveBeenCalledWith(snapshot.table.id, {
       settings: { ruleset: { ability_score_method: '4d6_drop_lowest' } },
@@ -537,21 +634,21 @@ describe('LobbyPage', () => {
       api: fake,
     });
     api.updateTable.mockResolvedValue(abstract);
-    await user.click(changeRules());
-    const mode = await screen.findByRole('combobox', { name: 'Battles in dungeons' });
+    const dialog = within(await openSettings(user, 'Rules of play'));
+    const mode = await dialog.findByRole('combobox', { name: 'Battles in dungeons' });
     expect(mode).toHaveTextContent('Without a map');
     expect(mode).toBeEnabled();
     expect(
-      screen.getByText('Distances are kept in feet, and the party fights in ranks.'),
+      dialog.getByText('Distances are kept in feet, and the party fights in ranks.'),
     ).toBeInTheDocument();
-    const turns = screen.getByRole('combobox', { name: 'Turns on the grid' });
+    const turns = dialog.getByRole('combobox', { name: 'Turns on the grid' });
     expect(turns).toBeDisabled();
     expect(turns).toHaveTextContent('In phases');
-    const backStab = screen.getByRole('switch', { name: 'Back-stab in melee' });
+    const backStab = dialog.getByRole('switch', { name: 'Back-stab in melee' });
     expect(backStab).toBeDisabled();
     expect(backStab).toBeChecked();
     // The hint sits under each control, and the switch names it as its description.
-    expect(screen.getAllByText('Applies only to battles on a grid.')).toHaveLength(2);
+    expect(dialog.getAllByText('Applies only to battles on a grid.')).toHaveLength(2);
     expect(turns).toHaveAccessibleDescription('Applies only to battles on a grid.');
     expect(backStab).toHaveAccessibleDescription(/Applies only to battles on a grid\./);
     await user.click(mode);
@@ -576,24 +673,24 @@ describe('LobbyPage', () => {
       snapshot: { ...snapshot, table: withRules(grid) },
       api: fake,
     });
-    await user.click(changeRules());
-    expect(await screen.findByRole('combobox', { name: 'Turns on the grid' })).toBeEnabled();
-    expect(screen.getByRole('switch', { name: 'Back-stab in melee' })).toBeEnabled();
-    expect(screen.queryByText('Applies only to battles on a grid.')).toBeNull();
+    const dialog = within(await openSettings(user, 'Rules of play'));
+    expect(await dialog.findByRole('combobox', { name: 'Turns on the grid' })).toBeEnabled();
+    expect(dialog.getByRole('switch', { name: 'Back-stab in melee' })).toBeEnabled();
+    expect(dialog.queryByText('Applies only to battles on a grid.')).toBeNull();
     // The same table turns on individual initiative.
     act(() => store.getState().receiveTable(withRules({ ...grid, individual_initiative: true })));
-    const turns = await screen.findByRole('combobox', { name: 'Turns on the grid' });
+    const turns = await dialog.findByRole('combobox', { name: 'Turns on the grid' });
     await waitFor(() => expect(turns).toBeDisabled());
     // The select also names the reason as its description, so the text can appear twice.
     expect(
-      screen.getAllByText(
+      dialog.getAllByText(
         "Doesn't apply with individual initiative, where each combatant takes a whole turn.",
       ).length,
     ).toBeGreaterThan(0);
     expect(turns).toHaveAccessibleDescription(
       "Doesn't apply with individual initiative, where each combatant takes a whole turn.",
     );
-    expect(screen.getByRole('switch', { name: 'Back-stab in melee' })).toBeEnabled();
+    expect(dialog.getByRole('switch', { name: 'Back-stab in melee' })).toBeEnabled();
   });
 
   it('turns off automatic round resolution on a grid, keeps its value, and says why once', async () => {
@@ -606,22 +703,113 @@ describe('LobbyPage', () => {
       ...snapshot.table,
       settings: { ...snapshot.table.settings, auto_resolve: true, ruleset },
     });
-    const { store } = renderWithTable(<LobbyPage />, {
+    const { store, user } = renderWithTable(<LobbyPage />, {
       snapshot: { ...snapshot, table: withRules(osrlibDefaultRuleset()) },
       api: fake,
     });
-    const resolve = () => screen.getByRole('switch', { name: 'Resolve rounds automatically' });
+    const dialog = within(await openSettings(user, 'Running the table'));
+    const resolve = () => dialog.getByRole('switch', { name: 'Resolve rounds automatically' });
     expect(resolve()).toBeEnabled();
-    expect(screen.queryByText('Applies only to battles without a map.')).toBeNull();
+    expect(dialog.queryByText('Applies only to battles without a map.')).toBeNull();
     act(() =>
       store.getState().receiveTable(withRules({ ...osrlibDefaultRuleset(), combat_mode: 'tactical' })),
     );
     await waitFor(() => expect(resolve()).toBeDisabled());
     expect(resolve()).toBeChecked();
-    expect(screen.getAllByText('Applies only to battles without a map.')).toHaveLength(1);
+    expect(dialog.getAllByText('Applies only to battles without a map.')).toHaveLength(1);
     expect(resolve()).toHaveAccessibleDescription(
       /^A battle round resolves as soon as every character who can act has declared.*Applies only to battles without a map\.$/,
     );
+  });
+
+  it("loads a settings file after the referee confirms, and names what the table won't use", async () => {
+    const snapshot = fixtureSnapshot('lobby', 'referee');
+    const fake = createFakeApi();
+    fake.listRulesets.mockResolvedValue({ items: STARTING });
+    fake.listAdventures.mockResolvedValue({ items: [] });
+    fake.listCharacters.mockResolvedValue({ items: [] });
+    const { api, user } = renderWithTable(<LobbyPage />, { snapshot, api: fake });
+    api.updateTable.mockResolvedValue(snapshot.table);
+    const dialog = await openSettings(user, 'Running the table');
+    const input = () => {
+      // The adventure picker has a file input of its own, outside the dialog.
+      const found = dialog.querySelector<HTMLInputElement>('input[type="file"]');
+      if (found === null) throw new Error('No file input.');
+      return found;
+    };
+    // A file that isn't a settings file changes nothing, and the banner names it.
+    await user.upload(input(), new File(['{"kind":"adventure"}'], 'bell.json', { type: 'application/json' }));
+    const banner = await within(dialog).findByRole('alert');
+    expect(banner).toHaveTextContent("Couldn't load bell.json");
+    expect(banner).toHaveTextContent("It isn't a bxvtt table settings file.");
+    expect(api.updateTable).not.toHaveBeenCalled();
+    const file = {
+      format: 'bxvtt-table-settings',
+      version: 1,
+      settings: {
+        party_control: 'anyone',
+        autosave: 'often',
+        ruleset: { weapon_reload: true, lantern_light: true, encumbrance: 'heavy' },
+      },
+    };
+    await user.upload(
+      input(),
+      new File([JSON.stringify(file)], 'thursday.json', { type: 'application/json' }),
+    );
+    const confirm = await screen.findByRole('alertdialog', { name: "Replace this table's settings?" });
+    expect(confirm).toHaveAccessibleDescription(
+      "The settings in thursday.json replace this table's settings, except the table name and the caller.",
+    );
+    expect(confirm).toHaveTextContent(
+      "This version of bxvtt doesn't have 1 rule in the file, so the table won't use it.",
+    );
+    expect(confirm).toHaveTextContent(
+      "2 settings have values that this version of bxvtt doesn't allow, so the table keeps their current values.",
+    );
+    // In the lobby, there is no game to keep its rules.
+    expect(confirm).not.toHaveTextContent('This game keeps its rules of play.');
+    await user.click(within(confirm).getByRole('button', { name: 'Full message' }));
+    expect(confirm).toHaveTextContent('lantern_light: true');
+    expect(confirm).toHaveTextContent('encumbrance: "heavy"');
+    await user.click(within(confirm).getByRole('button', { name: 'Load settings' }));
+    await waitFor(() =>
+      expect(api.updateTable).toHaveBeenCalledWith(snapshot.table.id, {
+        settings: { party_control: 'anyone', ruleset: { weapon_reload: true } },
+      }),
+    );
+    // The toast and its announcement both say so.
+    expect((await screen.findAllByText('Loaded thursday.json')).length).toBeGreaterThan(0);
+    // The banner about the earlier file went away when a file loaded.
+    expect(within(dialog).queryByText("Couldn't load bell.json")).toBeNull();
+  });
+
+  it("stores the table's settings as the default for new tables, and shows them as the default after", async () => {
+    const snapshot = fixtureSnapshot('lobby', 'referee');
+    const fake = createFakeApi();
+    fake.listRulesets.mockResolvedValue({ items: STARTING });
+    fake.listAdventures.mockResolvedValue({ items: [] });
+    fake.listCharacters.mockResolvedValue({ items: [] });
+    const other = settingsFileOf({ ...snapshot.table.settings, autosave: !snapshot.table.settings.autosave });
+    const stored = settingsFileOf(snapshot.table.settings);
+    fake.getTableDefaults.mockResolvedValue({ defaults: other });
+    fake.setTableDefaults.mockResolvedValue({ defaults: stored });
+    useIdentity.setState({ status: 'ready', user: snapshot.user, token: 'bxt_test' });
+    const { api, user } = renderWithTable(<LobbyPage />, { snapshot, api: fake });
+    const dialog = await openSettings(user, 'Running the table');
+    // Another default exists, so storing this one asks first.
+    await user.click(await within(dialog).findByRole('button', { name: 'Use for new tables' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Replace your default settings?' });
+    expect(confirm).toHaveAccessibleDescription(
+      "New tables you create will start with this table's settings instead.",
+    );
+    await user.click(within(confirm).getByRole('button', { name: 'Replace default' }));
+    expect(api.setTableDefaults).toHaveBeenCalledWith(stored);
+    expect(await within(dialog).findByText('Your default')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Use for new tables' })).toBeNull();
+    await user.keyboard('{Escape}');
+    const panel = screen.getByRole('heading', { name: 'Table settings' }).closest('section');
+    if (panel === null) throw new Error('No Table settings panel.');
+    expect(within(panel).getByText('Your default')).toBeInTheDocument();
   });
 
   it("adds one of the user's characters to the party", async () => {
@@ -720,7 +908,7 @@ describe('LobbyPage', () => {
         }),
     );
     const { user, unmount } = renderWithTable(<LobbyPage />, { snapshot, api: fake });
-    await user.click(changeRules());
+    await openSettings(user, 'Creating characters');
     const rerolls = screen.getByRole('spinbutton', { name: 'Ability score rerolls' });
     await user.clear(rerolls);
     await user.type(rerolls, '5{Enter}');

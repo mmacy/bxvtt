@@ -1,4 +1,4 @@
-import type { StartingRulesetId, UpdateTableRequest } from '@bxvtt/shared/protocol';
+import type { StartingRuleset, StartingRulesetId, UpdateTableRequest } from '@bxvtt/shared/protocol';
 import {
   useEffect,
   useId,
@@ -8,19 +8,36 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { getApi, underTitle, useApiAction, useIsReferee, useTableDetail, useTableStoreApi } from '@/app';
-import { Checkbox, ConfirmDialog, Field, NumberInput, Select, Skeleton, Switch, cx, toast } from '@/ui';
+import { getApi, underTitle, useApiAction, useTableDetail, useTableStoreApi } from '@/app';
 import {
+  Badge,
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  Field,
+  NumberInput,
+  Select,
+  Skeleton,
+  Switch,
+  cx,
+  toast,
+} from '@/ui';
+import {
+  CREATION_PRESET_NAMES,
   RULES_FOR_PLAY,
-  STARTING_RULESET_CONFIRM,
-  STARTING_RULESET_NAMES,
   booleanRulePatch,
-  matchStartingRuleset,
+  creationRulesOfPreset,
+  hasStandardPlayRules,
+  matchCreationPreset,
   playRuleHint,
+  playRulesOf,
   selectRulePatch,
+  type BooleanPlayRule,
+  type PlayRuleGroup,
+  type SelectPlayRule,
 } from './rules';
 import { HintedSwitch } from './HintedSwitch';
-import { useStartingRulesets } from './startingRulesets';
+import { useStartingRulesets, type StartingRulesetsState } from './startingRulesets';
 import styles from './lobby.module.css';
 
 /** The settings a rules change sends. */
@@ -72,12 +89,10 @@ function useRulesUpdate() {
  */
 function RerollsField({
   stored,
-  readOnly,
   saving,
   onSave,
 }: {
   stored: number | null;
-  readOnly: boolean;
   /** Whether another rules change is on its way, which holds the Unlimited box. */
   saving: boolean;
   onSave: (value: number | null) => Promise<boolean>;
@@ -146,9 +161,8 @@ function RerollsField({
           value={unlimited ? null : shown}
           min={0}
           max={MAX_REROLLS}
-          // Unlimited leaves no number to read, so the field is off for everyone then.
+          // Unlimited leaves no number to read, so the field is off then.
           disabled={unlimited}
-          readOnly={readOnly}
           decrementLabel="Fewer rerolls"
           incrementLabel="More rerolls"
           maxReason="For more than 99, choose Unlimited."
@@ -169,7 +183,7 @@ function RerollsField({
         <Checkbox
           label="Unlimited"
           checked={unlimited}
-          readOnly={readOnly || saving}
+          readOnly={saving}
           onCheckedChange={(checked) => {
             cancel();
             setLocal(null);
@@ -198,45 +212,36 @@ function RulesSection({ title, hint, children }: { title: string; hint?: string;
   );
 }
 
+/** Why the presets are missing, once `GET /api/rulesets` failed. */
+const PRESETS_FAILED = "Couldn't load the presets. Reload the page to try again.";
+
+/** The starting ruleset with an ID, once the presets load. */
+function presetOf(starting: StartingRulesetsState, id: StartingRulesetId): StartingRuleset | undefined {
+  return starting.items?.find((item) => item.id === id);
+}
+
 /**
- * The rules part of the table's settings: the starting rules, the SRD's optional rules for creating a character,
- * the house rules, and the rules for play. A referee changes them, and each change applies at once. A player sees
- * the same values read-only. The lobby's Table rules panel shows it to a referee who chooses to change the rules,
- * and the Rules tab of the play screen's settings dialog renders it.
+ * The "Creating characters" settings: a preset, the SRD's optional rules for creating a character, and the house
+ * rules. Each change applies to characters rolled after it. The referee's table settings dialog shows it.
  */
-export function TableRulesForm() {
+export function CreatingCharactersForm() {
   const table = useTableDetail();
-  const referee = useIsReferee();
   const starting = useStartingRulesets();
   const { save, saving } = useRulesUpdate();
-  const formId = useId();
-  const [confirm, setConfirm] = useState<StartingRulesetId | null>(null);
   if (table === null) return null;
   const settings = table.settings;
   const ruleset = settings.ruleset;
-  const readOnly = !referee;
-  // A player reads the switches at full contrast. A referee's switches hold while a change is on its way, so two
-  // quick toggles never send overlapping changes. Read-only keeps focus on the switch the referee just pressed.
-  const switchesReadOnly = readOnly || saving;
-  const matched = starting.items === null ? null : matchStartingRuleset(ruleset, starting.items);
-
-  const apply = (id: StartingRulesetId) => {
-    const chosen = starting.items?.find((item) => item.id === id);
-    if (chosen !== undefined) void save({ ruleset: chosen.ruleset });
-  };
+  // The switches hold while a change is on its way, so two quick toggles never send overlapping changes.
+  // Read-only keeps focus on the switch the referee just pressed.
+  const switchesReadOnly = saving;
+  const matched = starting.items === null ? null : matchCreationPreset(ruleset, starting.items);
 
   return (
     <div className={styles.rules}>
       <Field
-        label="Starting rules"
-        hint={
-          readOnly
-            ? undefined
-            : 'Choosing one changes every rule below to match it, except sub-par characters and ability score rerolls.'
-        }
-        error={
-          starting.failed ? "Couldn't load the starting rules. Reload the page to try again." : undefined
-        }
+        label="Preset"
+        hint="Choosing one sets Hit die reroll, 4d6 drop lowest, and Maximum hit points."
+        error={starting.failed ? PRESETS_FAILED : undefined}
       >
         {starting.items === null && !starting.failed ? (
           <Skeleton shape="block" height={36} />
@@ -247,19 +252,18 @@ export function TableRulesForm() {
             // Custom is the table's state, not an empty choice, so it reads like a value.
             placeholderTone="value"
             disabled={starting.items === null}
-            readOnly={readOnly}
-            options={STARTING_IDS.map((id) => ({ value: id, label: STARTING_RULESET_NAMES[id] }))}
+            options={STARTING_IDS.map((id) => ({ value: id, label: CREATION_PRESET_NAMES[id] }))}
             onValueChange={(value) => {
               if (!isStartingId(value) || value === matched) return;
-              // Only a custom table loses changes the referee made, so only that choice asks first.
-              if (matched === null) setConfirm(value);
-              else apply(value);
+              // The three switches it changes sit right below it, so it asks nothing first.
+              const chosen = presetOf(starting, value);
+              if (chosen !== undefined) void save({ ruleset: creationRulesOfPreset(chosen) });
             }}
           />
         )}
       </Field>
 
-      <RulesSection title="Optional rules" hint="Optional rules from the SRD for creating a character.">
+      <RulesSection title="Optional rules" hint="Optional rules from the SRD.">
         <li className={styles.rule}>
           <Switch
             label="Sub-par characters"
@@ -282,7 +286,7 @@ export function TableRulesForm() {
         </li>
       </RulesSection>
 
-      <RulesSection title="House rules" hint="Rules for creating a character that aren't in the SRD.">
+      <RulesSection title="House rules" hint="Rules that aren't in the SRD.">
         <li className={styles.rule}>
           <Switch
             label="4d6 drop lowest"
@@ -298,7 +302,6 @@ export function TableRulesForm() {
         <li className={styles.rule}>
           <RerollsField
             stored={settings.ability_score_rerolls}
-            readOnly={readOnly}
             saving={saving}
             onSave={(value) => save({ ability_score_rerolls: value })}
           />
@@ -314,77 +317,157 @@ export function TableRulesForm() {
           />
         </li>
       </RulesSection>
+    </div>
+  );
+}
 
-      <RulesSection
-        title="Rules for play"
-        hint={table.phase === 'playing' ? 'Changes apply to the next new game.' : undefined}
-      >
-        {RULES_FOR_PLAY.map((rule) => {
-          // A rule that doesn't apply stays on screen with its stored value, and says why.
-          const hint = playRuleHint(rule.key, ruleset);
-          return (
-            <li key={rule.key} className={styles.rule}>
-              {rule.kind === 'boolean' ? (
-                <HintedSwitch
-                  label={rule.label}
-                  description={rule.description}
-                  hint={hint}
-                  labelPosition="start"
-                  readOnly={switchesReadOnly}
-                  checked={ruleset[rule.key]}
-                  onCheckedChange={(checked) => void save({ ruleset: booleanRulePatch(rule, checked) })}
-                />
-              ) : (
-                <div className={styles.ruleSelect}>
-                  <div>
-                    <label
-                      htmlFor={`${formId}-${rule.key}`}
-                      className={cx(styles.ruleLabel, hint !== null && styles.ruleLabelOff)}
-                    >
-                      {rule.label}
-                    </label>
-                    <p className={styles.ruleDescription}>
-                      {rule.options.find((option) => option.value === ruleset[rule.key])?.description ??
-                        rule.description}
-                    </p>
-                    {hint !== null && (
-                      <p id={`${formId}-${rule.key}-hint`} className={styles.ruleHint}>
-                        {hint}
-                      </p>
-                    )}
-                  </div>
-                  <Select
-                    id={`${formId}-${rule.key}`}
-                    readOnly={readOnly}
-                    disabled={hint !== null}
-                    aria-describedby={hint === null ? undefined : `${formId}-${rule.key}-hint`}
-                    value={ruleset[rule.key]}
-                    options={rule.options.map((option) => ({ value: option.value, label: option.label }))}
-                    onValueChange={(value) => {
-                      const patch = selectRulePatch(rule, value);
-                      if (patch !== null) void save({ ruleset: patch });
-                    }}
-                  />
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </RulesSection>
+/** One rule of play: a switch, or a select with the description of the chosen value. */
+function PlayRule({
+  rule,
+  saving,
+  onSave,
+}: {
+  rule: BooleanPlayRule | SelectPlayRule;
+  saving: boolean;
+  onSave: (patch: RulesChange) => void;
+}) {
+  const table = useTableDetail();
+  const id = useId();
+  if (table === null) return null;
+  const ruleset = table.settings.ruleset;
+  // A rule that doesn't apply stays on screen with its stored value, and says why.
+  const hint = playRuleHint(rule.key, ruleset);
+  if (rule.kind === 'boolean') {
+    return (
+      <HintedSwitch
+        label={rule.label}
+        description={rule.description}
+        hint={hint}
+        labelPosition="start"
+        readOnly={saving}
+        checked={ruleset[rule.key]}
+        onCheckedChange={(checked) => onSave({ ruleset: booleanRulePatch(rule, checked) })}
+      />
+    );
+  }
+  return (
+    <div className={styles.ruleSelect}>
+      <div>
+        <label htmlFor={id} className={cx(styles.ruleLabel, hint !== null && styles.ruleLabelOff)}>
+          {rule.label}
+        </label>
+        <p className={styles.ruleDescription}>
+          {rule.options.find((option) => option.value === ruleset[rule.key])?.description ?? rule.description}
+        </p>
+        {hint !== null && (
+          <p id={`${id}-hint`} className={styles.ruleHint}>
+            {hint}
+          </p>
+        )}
+      </div>
+      <Select
+        id={id}
+        disabled={hint !== null}
+        aria-describedby={hint === null ? undefined : `${id}-hint`}
+        value={ruleset[rule.key]}
+        options={rule.options.map((option) => ({ value: option.value, label: option.label }))}
+        onValueChange={(value) => {
+          const patch = selectRulePatch(rule, value);
+          if (patch !== null) onSave({ ruleset: patch });
+        }}
+      />
+    </div>
+  );
+}
 
-      {confirm !== null && (
+/** The rules of play in one group, in the order the settings list them. */
+function PlayRuleSection({
+  group,
+  title,
+  hint,
+  saving,
+  onSave,
+}: {
+  group: PlayRuleGroup;
+  title: string;
+  hint: string;
+  saving: boolean;
+  onSave: (patch: RulesChange) => void;
+}) {
+  return (
+    <RulesSection title={title} hint={hint}>
+      {RULES_FOR_PLAY.filter((rule) => rule.group === group).map((rule) => (
+        <li key={rule.key} className={styles.rule}>
+          <PlayRule rule={rule} saving={saving} onSave={onSave} />
+        </li>
+      ))}
+    </RulesSection>
+  );
+}
+
+/**
+ * The "Rules of play" settings: whether the rules match standard B/X, the SRD's optional rules, and the house rules.
+ * Each change applies to the next new game. The referee's table settings dialog shows it.
+ */
+export function RulesOfPlayForm() {
+  const table = useTableDetail();
+  const starting = useStartingRulesets();
+  const { save, saving } = useRulesUpdate();
+  const [confirm, setConfirm] = useState(false);
+  if (table === null) return null;
+  const standard = presetOf(starting, 'standard');
+  const isStandard =
+    starting.items === null ? null : hasStandardPlayRules(table.settings.ruleset, starting.items);
+  const onSave = (patch: RulesChange) => void save(patch);
+
+  return (
+    <div className={styles.rules}>
+      <div className={styles.presetRow}>
+        <span className={styles.ruleLabel}>Preset</span>
+        {starting.failed ? (
+          <p className={styles.ruleHint}>{PRESETS_FAILED}</p>
+        ) : isStandard === null ? (
+          <Skeleton width="var(--space-24)" />
+        ) : (
+          <>
+            <Badge tone="neutral">{isStandard ? 'Standard B/X' : 'Custom'}</Badge>
+            {!isStandard && (
+              <Button size="sm" variant="secondary" onClick={() => setConfirm(true)}>
+                Use standard B/X
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+
+      <PlayRuleSection
+        group="optional"
+        title="Optional rules"
+        hint="Optional rules from the SRD."
+        saving={saving}
+        onSave={onSave}
+      />
+      <PlayRuleSection
+        group="house"
+        title="House rules"
+        hint="Rules that aren't in the SRD."
+        saving={saving}
+        onSave={onSave}
+      />
+
+      {confirm && standard !== undefined && (
         <ConfirmDialog
           open
           onOpenChange={(open) => {
-            if (!open) setConfirm(null);
+            if (!open) setConfirm(false);
           }}
-          title={STARTING_RULESET_CONFIRM[confirm].title}
-          description={`This changes every rule to ${STARTING_RULESET_CONFIRM[confirm].inSentence} and discards the changes you made. Sub-par characters and ability score rerolls stay as they are.`}
-          confirmLabel={STARTING_RULESET_CONFIRM[confirm].confirm}
+          title="Use standard B/X rules of play?"
+          description="This sets every rule of play to standard B/X and discards the changes you made."
+          confirmLabel="Use standard B/X"
           tone="danger"
           onConfirm={() => {
-            apply(confirm);
-            setConfirm(null);
+            void save({ ruleset: playRulesOf(standard) });
+            setConfirm(false);
           }}
         />
       )}

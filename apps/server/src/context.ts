@@ -12,7 +12,7 @@ import type { Hub } from './hub';
 import type { RejoinService } from './rejoin';
 import type { RulesCache } from './rules';
 import type { TableStore } from './tables';
-import type { UserStore } from './users';
+import type { TableDefaultsStore, UserStore } from './users';
 import type { RateLimiter } from './util';
 
 /** The server's services, which every route module receives. */
@@ -22,6 +22,8 @@ export interface Context {
   db: Database;
   bxapi: BxapiClient;
   users: UserStore;
+  /** Each user's default settings for the tables they create. */
+  tableDefaults: TableDefaultsStore;
   auth: Auth;
   tables: TableStore;
   characters: CharacterStore;

@@ -42,8 +42,11 @@ export type Permission = { allowed: true; reason: null } | { allowed: false; rea
 
 const ALLOWED: Permission = { allowed: true, reason: null };
 
-/** Where a referee changes who plays whom and who the caller is, for the second sentence of a reason. */
-const SEATS = 'A referee can change this under Seats and caller.';
+/** Where a referee changes who plays whom, for the second sentence of a reason. */
+const SEATS = 'A referee can change this under Seats.';
+
+/** Where a referee chooses the caller, for the second sentence of a reason. */
+const CALLER = 'A referee can change this in Table settings.';
 
 function deny(reason: string): Permission {
   return { allowed: false, reason };
@@ -117,12 +120,12 @@ export function canActForParty(ctx: PermissionContext, phrase = 'act for the par
     return deny(`Only players with a character in the party can ${phrase}. ${SEATS}`);
   }
   if (callerId === null) {
-    return deny(`The party has no caller, so only a referee can ${phrase}. ${SEATS}`);
+    return deny(`The party has no caller, so only a referee can ${phrase}. ${CALLER}`);
   }
   const caller = userName(ctx, callerId);
   return deny(
     caller === null
-      ? `Only the caller can ${phrase}. ${SEATS}`
+      ? `Only the caller can ${phrase}. ${CALLER}`
       : `Only the caller can ${phrase}. ${caller} is the caller.`,
   );
 }

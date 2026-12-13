@@ -57,24 +57,54 @@ describe('PlayShell', () => {
     expect(screen.getByRole('alertdialog', { name: 'Delete table?' })).toBeInTheDocument();
   });
 
-  it('gives a player the table rules to read, and a referee the invite link and the settings', async () => {
-    const player = renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('town', 'player') });
+  it('gives a player the table settings to read, and a referee the invite link, the settings, and seats', async () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    const tableRules = snapshot.table.settings.ruleset;
+    // The referee changed a rule for the next game. The game keeps the rules it started with.
+    const playerSnapshot = {
+      ...snapshot,
+      table: {
+        ...snapshot.table,
+        settings: {
+          ...snapshot.table.settings,
+          ruleset: { ...tableRules, xp_award_timing: 'immediate' as const },
+        },
+      },
+      game:
+        snapshot.game === null
+          ? null
+          : { ...snapshot.game, ruleset: { ...tableRules, xp_award_timing: 'on_return' as const } },
+    };
+    const player = renderWithTable(<PlayShell />, { snapshot: playerSnapshot });
     await player.user.click(screen.getByRole('button', { name: 'Table menu' }));
-    expect(screen.queryByRole('menuitem', { name: 'Table settings' })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Copy invite link' })).not.toBeInTheDocument();
-    await player.user.click(await screen.findByRole('menuitem', { name: 'Table rules' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Table rules' });
+    expect(screen.queryByRole('menuitem', { name: 'Seats' })).not.toBeInTheDocument();
+    await player.user.click(await screen.findByRole('menuitem', { name: 'Table settings' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Table settings' });
+    expect(dialog).toHaveAccessibleDescription('Only a referee can change these settings.');
     expect(within(dialog).getByText('Ability scores')).toBeInTheDocument();
-    expect(within(dialog).queryByText('Changes apply to the next new game.')).not.toBeInTheDocument();
+    const playing = within(within(dialog).getByRole('region', { name: 'Rules of play' }));
+    expect(playing.getByText('The rules this game started with.')).toBeInTheDocument();
+    expect(playing.getByText('Experience awards').nextSibling).toHaveTextContent('On return to town');
     expect(within(dialog).queryByRole('switch')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('tab')).not.toBeInTheDocument();
     player.unmount();
 
     const referee = renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('town', 'referee') });
     await referee.user.click(screen.getByRole('button', { name: 'Table menu' }));
     expect(await screen.findByRole('menuitem', { name: 'Copy invite link' })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: 'Table rules' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Seats' })).toBeInTheDocument();
     await referee.user.click(screen.getByRole('menuitem', { name: 'Table settings' }));
-    expect(await screen.findByRole('dialog', { name: 'Table settings' })).toBeInTheDocument();
+    const settings = await screen.findByRole('dialog', { name: 'Table settings' });
+    expect(within(settings).getByRole('tab', { name: 'Running the table' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    // During play, the lobby's sentence about the first character's owner would be wrong.
+    const caller = within(settings).getByRole('combobox', { name: 'Caller' });
+    expect(caller).not.toHaveAccessibleDescription();
+    expect(within(settings).getByRole('button', { name: 'Save to file' })).toBeInTheDocument();
+    expect(within(settings).getByRole('button', { name: 'Load from file' })).toBeInTheDocument();
   });
 
   it('says so when the connection drops, without unmounting the table', () => {

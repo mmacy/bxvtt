@@ -54,10 +54,14 @@ type GridTable = Awaited<ReturnType<typeof gridTable>>;
 async function startOnAGrid(table: GridTable) {
   const { ruth, setup, tableId } = table;
   await openTable(ruth.page, setup.path);
-  await ruth.page.getByRole('button', { name: 'Change rules' }).click();
-  await ruth.page.getByRole('combobox', { name: 'Battles in dungeons' }).click();
+  await ruth.page.getByRole('button', { name: 'Change settings' }).click();
+  const settings = ruth.page.getByRole('dialog', { name: 'Table settings' });
+  await settings.getByRole('tab', { name: 'Rules of play' }).click();
+  await settings.getByRole('combobox', { name: 'Battles in dungeons' }).click();
   await ruth.page.getByRole('option', { name: 'On a grid' }).click();
-  await ruth.page.getByRole('button', { name: 'Done' }).click();
+  await expect(settings.getByRole('combobox', { name: 'Battles in dungeons' })).toHaveText('On a grid');
+  await ruth.page.keyboard.press('Escape');
+  await expect(settings).toHaveCount(0);
   await ruth.page
     .getByRole('radiogroup', { name: 'Adventure' })
     .getByRole('radio', { name: /^The Drowned Bell/ })

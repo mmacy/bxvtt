@@ -3,7 +3,7 @@ import { joinList } from '@bxvtt/shared/text';
 import { useId, useState } from 'react';
 import { describeProblem, getApi, useTableStoreApi, type ProblemMessage } from '@/app';
 import { Banner, Button, FullMessage, Icon } from '@/ui';
-import { STARTING_RULESET_NAMES, matchStartingRuleset } from './rules';
+import { hasStandardPlayRules } from './rules';
 import { useStartingRulesets } from './startingRulesets';
 import styles from './lobby.module.css';
 
@@ -78,8 +78,9 @@ export function StartGamePanel({ table, adventure }: StartGamePanelProps) {
   const [problem, setProblem] = useState<ProblemMessage | null>(null);
   const { blockers, warnings } = startChecks(table, adventure);
   const starting = useStartingRulesets();
-  const matched =
-    starting.items === null ? undefined : matchStartingRuleset(table.settings.ruleset, starting.items);
+  // Only the rules of play reach the game, so only they name the rules here.
+  const standard =
+    starting.items === null ? undefined : hasStandardPlayRules(table.settings.ruleset, starting.items);
 
   const start = async () => {
     if (adventure === null) return;
@@ -101,11 +102,9 @@ export function StartGamePanel({ table, adventure }: StartGamePanelProps) {
         <p className={styles.metaLine}>
           <span>
             {table.roster.length === 1 ? '1 character' : `${table.roster.length} characters`}
-            {matched !== undefined && <span className="visually-hidden-inline">,</span>}
+            {standard !== undefined && <span className="visually-hidden-inline">,</span>}
           </span>
-          {matched !== undefined && (
-            <span>{matched === null ? 'Custom rules' : STARTING_RULESET_NAMES[matched]}</span>
-          )}
+          {standard !== undefined && <span>{standard ? 'Standard B/X' : 'Custom rules'}</span>}
         </p>
       </div>
       {blockers.length > 0 && (

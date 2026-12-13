@@ -7,8 +7,13 @@ import { USER_COLORS } from '@bxvtt/shared/protocol';
 import { Database, SCHEMA_VERSION } from './db';
 import { standardRuleset } from './rulesets';
 
+/** Takes a new database back to layout version 13, before each user's default table settings. */
+const UNDO_VERSION_14 = `
+  ALTER TABLE users DROP COLUMN table_defaults_json;
+`;
+
 /** Takes a new database back to layout version 12, before a tactical battle's declarations. */
-const UNDO_VERSION_13 = `
+const UNDO_VERSION_13 = `${UNDO_VERSION_14}
   DROP TABLE tactical_declarations;
 `;
 
@@ -316,6 +321,22 @@ describe('the database layout', () => {
     );
     db.run("DELETE FROM tables WHERE id = 'tbl_1'");
     expect(db.get('SELECT count(*) AS n FROM tactical_declarations')).toEqual({ n: 0 });
+    db.close();
+  });
+
+  it('adds the default table settings column to a version 13 database and keeps its users without one', () => {
+    new Database(dir).close();
+    const raw = new DatabaseSync(join(dir, 'bxvtt.db'));
+    raw.exec(`${UNDO_VERSION_14}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
+      PRAGMA user_version = 13;`);
+    raw.close();
+    const db = new Database(dir);
+    expect(db.get('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION });
+    expect(db.get("SELECT name, table_defaults_json FROM users WHERE id = 'usr_1'")).toEqual({
+      name: 'Rhea',
+      table_defaults_json: null,
+    });
     db.close();
   });
 
