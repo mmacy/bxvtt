@@ -14,6 +14,18 @@
   position: absolute;
   bottom: var(--space-3);
   left: var(--space-2);
+  right: var(--space-2);
+  /* If the five items don't fit on a very narrow screen, the last one wraps to a second line. */
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
+/* On a phone, the line sits in the footer's flow, so a wrapped second line grows the footer band under its border
+   instead of crossing it. */
+@media (max-width: 640px) {
+  .page {
+    position: static;
+  }
 }
 
 .stack {
@@ -21,4 +33,11 @@
   align-items: center;
   gap: var(--space-1);
   padding-block: var(--space-2);
+}
+
+/* A name over its version, with no gap between them. The gap between pairs is the stack's own. */
+.pair {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
