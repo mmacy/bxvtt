@@ -1,7 +1,7 @@
 /**
  * The turn panel's sections after the attacks: magic and items (spec 3.5), then the other actions: hide, doors,
- * exits, a blow at a body, handing an item over, waking a sleeper, and readying an item. A button exists only for an option that the
- * member's turn preview lists, and a magic option that the session can't take shows its reason.
+ * exits, a blow at a body, handing an item over, waking a sleeper, and readying an item. A button exists only for an
+ * option that the member's turn preview lists, and a magic option that the session can't take shows its reason.
  */
 import type { MemberView, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
 import { useEffect } from 'react';
@@ -120,7 +120,7 @@ function MagicButton({ group, turn }: { group: MagicGroup; turn: TurnActions }) 
   );
 }
 
-/** One button for each magic option the preview lists, apart from handing an item over and waking. */
+/** One button for each magic option the preview lists, apart from handing an item over, waking, and readying. */
 export function MagicSection({ member, preview }: { member: MemberView; preview: TacticalTurnPreview }) {
   const ctx = useTextContext();
   const turn = useTurnActions(member.id, preview);
@@ -171,7 +171,11 @@ export function OtherActions({ member, preview }: { member: MemberView; preview:
       !startable(option) && option.rejection ? capitalizeFirst(why(option.rejection, ctx)) : null;
     return {
       label: option.item_id ? readyTitle(option.item_id, gear, ctx) : 'An item',
-      description: putAwayNote(option.puts_away, ctx),
+      description: putAwayNote(
+        option.puts_away,
+        ctx,
+        reason === null ? null : (option.rejection?.code ?? null),
+      ),
       disabled: reason !== null,
       disabledReason: reason,
       onSelect: () => turn.chooseMagic(option),

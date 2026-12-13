@@ -115,7 +115,7 @@ describe('the Ready tab in a battle', () => {
     });
   });
 
-  it('says what a refused readying puts away under its reason', async () => {
+  it('leaves out what a readying puts away when a curse holds it, since the reason names the item', async () => {
     const api = createFakeApi();
     stubRules(api);
     const stuck: ReadyItemOption = {
@@ -130,8 +130,9 @@ describe('the Ready tab in a battle', () => {
     const composer = await openComposer(user, 'Wren');
     await user.click(within(composer).getByRole('radio', { name: 'Ready' }));
     expect(within(composer).getByRole('button', { name: 'Ready a long bow' })).toHaveAccessibleDescription(
-      'Until the curse is lifted, no one can remove the shield. Puts away the shield.',
+      'Until the curse is lifted, no one can remove the shield.',
     );
+    expect(within(composer).queryByText('Puts away the shield.')).not.toBeInTheDocument();
   });
 
   it('opens on the Ready tab with the saved tile selected', async () => {
@@ -157,6 +158,29 @@ describe('the Ready tab in a battle', () => {
       'aria-pressed',
       'false',
     );
+  });
+  it('declares a readying with no move for a member who had a withdrawal saved', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = withReadying('battle', { [WREN]: [bow] });
+    const declarations = snapshot.declarations as DeclarationsState;
+    declarations.declarations[WREN] = {
+      character_id: WREN,
+      action: 'move',
+      move: 'fighting_withdrawal',
+    } as never;
+    declarations.declared = [...declarations.declared, WREN];
+    api.declare.mockResolvedValue(declarations);
+    const { user, store } = renderWithTable(<BattleBoard />, { snapshot, api });
+    const composer = await openComposer(user, 'Wren');
+    expect(within(composer).getByRole('radio', { name: 'Move' })).toBeChecked();
+    await user.click(within(composer).getByRole('radio', { name: 'Ready' }));
+    await user.click(within(composer).getByRole('button', { name: 'Ready a short bow' }));
+    // bxapi refuses a readying that carries a move, so the withdrawal doesn't come along.
+    expect(api.declare).toHaveBeenCalledWith(store.getState().tableId, WREN, {
+      action: 'ready_item',
+      item_id: 'short_bow',
+    });
   });
 });
 

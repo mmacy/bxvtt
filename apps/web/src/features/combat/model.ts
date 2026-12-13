@@ -737,10 +737,18 @@ export function readyTitle(itemId: string, gear: MemberGear, ctx: TextContext): 
 
 /**
  * What readying an item puts back in the pack, from bxapi's `puts_away`, such as "Puts away the shield.", or `null`
- * when it puts nothing away.
+ * when it puts nothing away. It's `null` too when the row shows `items.curse.stuck`, whose reason already names the
+ * item in hand.
+ *
+ * @param reasonCode - The code of the reason the row shows, if any.
  */
-export function putAwayNote(itemIds: readonly string[], ctx: TextContext): string | null {
-  return itemIds.length === 0 ? null : `Puts away ${joinList(definiteItemList(itemIds, ctx))}.`;
+export function putAwayNote(
+  itemIds: readonly string[],
+  ctx: TextContext,
+  reasonCode: string | null = null,
+): string | null {
+  if (itemIds.length === 0 || reasonCode === 'items.curse.stuck') return null;
+  return `Puts away ${joinList(definiteItemList(itemIds, ctx))}.`;
 }
 
 /** The creatures the encounter lists as defeated, the ones a blow can name as fallen. */

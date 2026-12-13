@@ -1975,7 +1975,7 @@ function ReadyChoices({
           <Tile
             key={option.item_id}
             title={readyTitle(option.item_id, gear, ctx)}
-            note={putAwayNote(option.puts_away, ctx)}
+            note={putAwayNote(option.puts_away, ctx, first?.code ?? null)}
             keepNote
             disabledReason={
               first ? rejectionText({ code: first.code, params: first.params ?? {} }, ctx) : null

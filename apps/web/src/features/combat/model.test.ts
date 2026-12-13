@@ -26,6 +26,7 @@ import {
   refusalTexts,
   usableItems,
   indefiniteItem,
+  putAwayNote,
 } from './model';
 
 function battle() {
@@ -392,6 +393,18 @@ describe('indefiniteItem', () => {
     expect(indefiniteItem('Staff of Striking')).toBe('a staff of striking');
     expect(indefiniteItem('an Ivory Staff')).toBe('an ivory staff');
     expect(indefiniteItem('Unicorn-Horn Staff')).toBe('a unicorn-horn staff');
+  });
+});
+
+describe('putAwayNote', () => {
+  it('says what goes back in the pack, unless the reason shown is a curse that names the item', () => {
+    const ctx = emptyContext();
+    expect(putAwayNote([], ctx)).toBeNull();
+    expect(putAwayNote(['shield'], ctx)).toBe('Puts away the shield.');
+    expect(putAwayNote(['spear', 'two_handed_sword'], ctx, 'items.equip.weapon_not_allowed')).toBe(
+      'Puts away the spear and the two-handed sword.',
+    );
+    expect(putAwayNote(['shield'], ctx, 'items.curse.stuck')).toBeNull();
   });
 });
 

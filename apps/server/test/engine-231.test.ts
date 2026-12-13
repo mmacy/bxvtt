@@ -103,7 +103,7 @@ describe('osrlib 2.31.0: readying a carried weapon or shield', () => {
       });
     });
 
-    it("refuses a player who readies another player's member, and lets the seat holder and the referee", async () => {
+    it("refuses a player who readies another player's member, as a member command", async () => {
       await expect(
         bob.client.sendCommand(tableId, { command_type: 'ready_item', character_id: WREN, item_id: 'torch' }),
       ).rejects.toSatisfy((error) => isProblem(error, 'forbidden'));
@@ -220,7 +220,7 @@ describe('osrlib 2.31.0: readying a carried weapon or shield', () => {
   });
 });
 
-/** Readying on a grid. Alice plays Wren, alone, in the barrow's guard room. */
+/** Readying on a grid. Alice plays Wren, alone, in the barrow's guard room. Bob sits at the table with no member. */
 describe('osrlib 2.31.0: readying an item in a tactical battle', () => {
   let server: TestServer;
 
@@ -232,7 +232,8 @@ describe('osrlib 2.31.0: readying an item in a tactical battle', () => {
     server = await startServer();
     const referee = await createUser(server, 'Rhea');
     const alice = await createUser(server, 'Alice');
-    const tableId = (await createTable(referee, [alice])).id;
+    const bob = await createUser(server, 'Bob');
+    const tableId = (await createTable(referee, [alice, bob])).id;
     await referee.client.updateTable(tableId, {
       settings: { ruleset: { combat_mode: 'tactical' }, auto_resolve: false },
     });
@@ -279,6 +280,13 @@ describe('osrlib 2.31.0: readying an item in a tactical battle', () => {
       rejection: null,
       puts_away: ['shield'],
     });
+    // Only the player in Wren's seat, or the referee, takes her action.
+    await expect(
+      bob.client.sendCommand(tableId, {
+        command_type: 'take_tactical_action',
+        action: { character_id: WREN, action: 'ready_item', item_id: 'short_bow' },
+      }),
+    ).rejects.toSatisfy((error) => isProblem(error, 'forbidden'));
     const result = await alice.client.sendCommand(tableId, {
       command_type: 'take_tactical_action',
       action: { character_id: WREN, action: 'ready_item', item_id: 'short_bow' },

@@ -1079,7 +1079,7 @@ function ReadyItemPopover({
                 key={option.item_id}
                 value={option.item_id}
                 title={readyTitle(option.item_id, gear, ctx)}
-                description={putAwayNote(option.puts_away, ctx)}
+                description={putAwayNote(option.puts_away, ctx, first?.code ?? null)}
                 disabled={reason !== null}
                 disabledReason={reason}
               />
