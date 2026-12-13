@@ -261,3 +261,70 @@ describe('osrlib 2.29.0: features the players work, and text that follows the ga
     expect(refereeTexts).toContain('"time_elapsed"');
   });
 });
+
+describe("osrlib 2.29.0: a creature's intro reaches players only as the catalog's text", () => {
+  let server: TestServer;
+  let referee: TestUser;
+  let alice: TestUser;
+  let tableId: string;
+
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it("empties the intro of the adventure's own template under the rulebook's name", async () => {
+    server = await startServer();
+    referee = await createUser(server, 'Rhea');
+    alice = await createUser(server, 'Alice');
+    tableId = (await createTable(referee, [alice], 'Sluice')).id;
+    const character = await createCharacter(alice, 'Wren', 'fighter', 71, tableId);
+    await alice.client.addToRoster(tableId, character.id);
+    // The granary holds one giant rat from the catalog and one from the adventure's own template, which keeps the
+    // catalog's name and kind and gives the referee's text as its intro.
+    const rat = await server.server.ctx.bxapi.get<Record<string, unknown>>('/v1/rules/monsters/giant_rat');
+    const catalogIntro = rat.intro;
+    const { overrides_applied: _overrides, ...template } = rat;
+    const document = JSON.parse(await readFile(FIXTURE, 'utf8')) as {
+      kind: string;
+      payload: {
+        monsters: unknown[];
+        dungeons: Array<{ levels: Array<{ areas: Array<{ encounter: { monsters: unknown[] } | null }> }> }>;
+      };
+    };
+    document.payload.monsters = [
+      {
+        ...template,
+        id: 'masked_rat',
+        family_id: 'giant_rat',
+        intro: 'REFEREE-ONLY The miller, in a rat mask.',
+      },
+    ];
+    const line = (template_id: string) => ({
+      template_id,
+      count_dice: null,
+      count_fixed: 1,
+      hit_points: null,
+      leader_line: null,
+    });
+    for (const area of document.payload.dungeons
+      .flatMap((dungeon) => dungeon.levels)
+      .flatMap((l) => l.areas)) {
+      if (area.encounter !== null) area.encounter.monsters = [line('giant_rat'), line('masked_rat')];
+    }
+    const adventureId = (await referee.client.uploadAdventure(tableId, document)).id;
+    const ws = await connect(server, alice, tableId);
+    try {
+      await referee.client.startGame(tableId, { adventure_id: adventureId, seed: 11 });
+      await alice.client.sendCommand(tableId, { command_type: 'enter_dungeon', dungeon_id: 'sluice' });
+      for (let step = 0; step < 3; step += 1)
+        await alice.client.sendCommand(tableId, { command_type: 'move_party', direction: 'east' });
+      const game = await alice.client.getGame(tableId);
+      expect(game.mode).toBe('encounter');
+      expect(game.view.encounter?.groups.map((group) => group.intro)).toEqual([catalogIntro, '']);
+      const texts = [...alice.received, ...ws.messages.map((message) => JSON.stringify(message))];
+      expect(findRefereeData(texts, ['REFEREE-ONLY'])).toEqual([]);
+    } finally {
+      ws.close();
+    }
+  });
+});

@@ -49,6 +49,7 @@ import { BattleService } from './battle';
 import { TacticalService } from './tactical';
 import type { CommandInfo } from './classify';
 import { CommandClassifier, OPEN_TACTICAL_ROUND, memberOf } from './classify';
+import { CatalogIntros } from './intros';
 import { SaveService } from './saves';
 import {
   appendSeat,
@@ -180,6 +181,8 @@ export class GameService {
   readonly tactical: TacticalService;
   /** The saves. */
   readonly saves: SaveService;
+  /** The built-in catalog's creature intros, which the players' copy of an encounter keeps only word for word. */
+  readonly intros: CatalogIntros;
 
   /**
    * @param ctx - The server's services.
@@ -189,6 +192,7 @@ export class GameService {
     this.battle = new BattleService(ctx, this);
     this.tactical = new TacticalService(ctx, this);
     this.saves = new SaveService(ctx, this);
+    this.intros = new CatalogIntros(ctx.rules);
   }
 
   /**
@@ -567,6 +571,7 @@ export class GameService {
       });
     }
     const game = this.ctx.tables.game(live.tableId);
+    await this.intros.load(live.view);
     return {
       table_id: live.tableId,
       session_id: live.sessionId,
@@ -575,7 +580,7 @@ export class GameService {
       mode: live.mode,
       ended: live.ended,
       revision: live.revision,
-      view: withPlayerIntros(live.view),
+      view: withPlayerIntros(live.view, this.intros.text),
       commands,
       seats: readSeats(this.ctx.db, live.tableId, live.sessionId),
       caller_user_id: this.ctx.tables.settings(live.tableId).caller_user_id,

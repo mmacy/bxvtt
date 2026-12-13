@@ -377,20 +377,44 @@ export function redactEvent(event: GameEvent, isMember: IsMember): GameEvent | n
 }
 
 /**
+ * The kinds (`family_id`) of the encounter groups whose intro {@link withPlayerIntros} keeps only when it matches
+ * the built-in catalog's text, so a server can read that text first.
+ *
+ * @param view - The player view.
+ */
+export function introFamilies(view: PlayerView): string[] {
+  const families = new Set<string>();
+  for (const group of view.encounter?.groups ?? []) {
+    if (group.family_id && rulebookIntro(group) !== null) families.add(group.family_id);
+  }
+  return [...families];
+}
+
+/**
  * The player view with each encounter group's `intro` left only where it is the rulebook's text for what the
- * players see ({@link rulebookIntro}), and emptied elsewhere. osrlib gives a group the intro of its template, and an
- * adventure's own template can put text for the referee there, such as who a disguised creature really is. Every
- * reader's game state carries this copy, because the referee reads a template's intro in the adventure document.
+ * players see ({@link rulebookIntro}) and matches the built-in catalog's intro for the group's kind word for word,
+ * and emptied elsewhere. osrlib gives a group the intro of its template, and an adventure's own template can put
+ * text for the referee there, such as who a disguised creature really is, under the rulebook's name. Every reader's
+ * game state carries this copy, because the referee reads a template's intro in the adventure document.
  *
  * @param view - The player view, which isn't changed.
+ * @param catalogIntro - The built-in catalog's intro for a kind, or `undefined` when the caller doesn't know it, which
+ *   empties the group's intro.
  * @returns The view itself when no intro changes, or a copy.
  */
-export function withPlayerIntros(view: PlayerView): PlayerView {
+export function withPlayerIntros(
+  view: PlayerView,
+  catalogIntro: (familyId: string) => string | undefined,
+): PlayerView {
   const encounter = view.encounter;
   if (encounter == null) return view;
   let changed = false;
   const groups = encounter.groups.map((group) => {
-    const intro = rulebookIntro(group) ?? '';
+    const rulebook = rulebookIntro(group);
+    const intro =
+      rulebook !== null && group.family_id && catalogIntro(group.family_id) === group.intro
+        ? group.intro
+        : '';
     if (intro === group.intro) return group;
     changed = true;
     return { ...group, intro };

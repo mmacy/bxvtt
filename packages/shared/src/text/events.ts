@@ -3079,7 +3079,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         clockText(event.rounds_total, ctx) !== clockText(entryRounds, ctx)
       )
         details.push(
-          `${n === 1 ? '1 turn had passed' : `${formatInteger(n)} turns had passed`} at ${clockText(event.rounds_total, ctx)}.`,
+          `${n === 1 ? '1 turn had passed' : `${formatInteger(n)} turns had passed`} ${atClockText(event.rounds_total, ctx)}.`,
         );
       return {
         text: `${passed} since ${since}.`,

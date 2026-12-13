@@ -3,6 +3,7 @@ import {
   memberTest,
   redactEvent,
   redactForPlayers,
+  introFamilies,
   withPlayerIntros,
   type GameEvent,
   type PlayerView,
@@ -806,7 +807,7 @@ describe('intros in a player copy', () => {
     expect(redactEvent(joined, memberTest([]))).toMatchObject({ intro: '' });
   });
 
-  it("keeps a group's intro in the view only where it is the rulebook's text for what the players see", () => {
+  it("keeps a group's intro in the view only where it is the catalog's text for what the players see", () => {
     const group = (label: string, intro: string) => ({
       id: label,
       label,
@@ -817,13 +818,30 @@ describe('intros in a player copy', () => {
       categories: ['undead'],
       intro,
     });
+    const catalog = (family: string) => (family === 'zombie' ? 'Listless corpses.' : undefined);
     const view = {
       encounter: {
-        groups: [group('zombie', 'Listless corpses.'), group('robed corpse', 'Prior Hadric Vole.')],
+        groups: [
+          group('zombie', 'Listless corpses.'),
+          group('robed corpse', 'Prior Hadric Vole.'),
+          // The adventure's own template, with the rulebook's name and the author's text.
+          group('zombie', 'Prior Hadric Vole, risen.'),
+        ],
       },
     } as unknown as PlayerView;
-    expect(withPlayerIntros(view).encounter?.groups.map((g) => g.intro)).toEqual(['Listless corpses.', '']);
+    expect(introFamilies(view)).toEqual(['zombie']);
+    expect(withPlayerIntros(view, catalog).encounter?.groups.map((g) => g.intro)).toEqual([
+      'Listless corpses.',
+      '',
+      '',
+    ]);
+    // A kind whose catalog text the server hasn't read keeps no intro.
+    expect(withPlayerIntros(view, () => undefined).encounter?.groups.map((g) => g.intro)).toEqual([
+      '',
+      '',
+      '',
+    ]);
     const plain = { encounter: { groups: [group('zombie', 'Listless corpses.')] } } as unknown as PlayerView;
-    expect(withPlayerIntros(plain)).toBe(plain);
+    expect(withPlayerIntros(plain, catalog)).toBe(plain);
   });
 });

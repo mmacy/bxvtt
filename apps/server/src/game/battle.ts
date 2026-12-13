@@ -350,7 +350,7 @@ export class BattleService {
         sessionId: live.sessionId,
         end_revision: live.revision,
         revision: before.revision,
-        encounter: withPlayerIntros(before.view).encounter ?? before.view.encounter,
+        encounter: withPlayerIntros(before.view, this.game.intros.text).encounter ?? before.view.encounter,
         party: before.view.party,
       });
     } else {

@@ -95,9 +95,10 @@ export function currentGameStart(feed: readonly FeedEntry[]): number {
 }
 
 /**
- * Looks up a room's text in the player view, the same view for a player and a referee. A room's text never changes
- * during a game, and the view lists every room the party has entered. An entry from an earlier game reads no text,
- * because the current view's rooms belong to another adventure.
+ * Looks up a room's text in the player view, the same view for a player and a referee. An adventure can change a
+ * room's text as the game goes on, and no event says so, so every line reads the text of the latest view. The view
+ * lists every room the party has entered. An entry from an earlier game reads no text, because the current view's
+ * rooms belong to another adventure.
  *
  * @param view - The player view, or `null` outside a game.
  * @param gameStart - The `seq` from {@link currentGameStart}.

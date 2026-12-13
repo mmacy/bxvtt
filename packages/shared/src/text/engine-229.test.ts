@@ -139,6 +139,9 @@ describe('osrlib 2.29.0 feed lines', () => {
     // A long rest that passed the mark hours before the entry's clock says when.
     const rested = describeEvent(event(elapsed), { ...context(), startHour: 8, entryRounds: 240 + 6 * 360 });
     expect(rested.detail).toMatch(/^2 turns had passed at .+\.$/);
+    // Without the game's start hour, the reading is the time since play began.
+    const unclocked = describeEvent(event(elapsed), { ...context(), entryRounds: 240 + 6 * 360 });
+    expect(unclocked.detail).toBe('2 turns had passed 40 minutes in.');
     expect(describeEvent(event(elapsed), { ...context(), entryRounds: 240 }).detail).toBeUndefined();
   });
 
