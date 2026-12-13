@@ -69,12 +69,20 @@ export function TownStage() {
   const section = allowed[stored] ? stored : 'square';
 
   const shown = useRef(section);
+  const asked = useRef(stored);
   useEffect(() => {
+    const requested = asked.current !== stored;
+    asked.current = stored;
     if (shown.current === section) return;
     shown.current = section;
-    if (stageRef.current !== null) moveFocus(stageRef.current, section, returnCard.current);
+    const stage = stageRef.current;
+    // A page that closes or reopens because its service changed, not because the viewer asked, takes focus only
+    // when the focus was on the page and went with it, so it never takes focus from the chat or the dock.
+    const active = document.activeElement;
+    const lost = active === null || active === document.body || (stage?.contains(active) ?? false);
+    if (stage !== null && (requested || lost)) moveFocus(stage, section, returnCard.current);
     returnCard.current = null;
-  }, [section]);
+  }, [section, stored]);
 
   if (view === null) return null;
 

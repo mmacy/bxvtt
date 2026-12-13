@@ -1,5 +1,5 @@
 import type { GameEvent } from '@bxvtt/shared/protocol';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { ShortcutLayer, useRegisteredShortcuts } from '@/app';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
@@ -181,6 +181,39 @@ describe('the town square', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Temple of the Lantern' })).toHaveFocus();
   });
 
+  it("heads a page with the town's own name when the stored card name belongs to another town", () => {
+    useTownUi.getState().setSection('temple', 'Chapel of the Drowned', 1);
+    setup();
+    expect(screen.getByRole('heading', { level: 2, name: 'Temple of the Lantern' })).toBeInTheDocument();
+  });
+
+  it('leaves focus in the dock when a page closes and reopens because its service changed', async () => {
+    const api = createFakeApi();
+    stubCatalog(api, ADVENTURES);
+    const snapshot = fixtureSnapshot('town', 'player');
+    const { user, store } = renderWithTable(
+      <>
+        <TownStage />
+        <button type="button">Send</button>
+      </>,
+      { snapshot, api },
+    );
+    const commands = store.getState().game?.commands ?? [];
+    const setCommands = (next: typeof commands) =>
+      act(() => {
+        store.setState((state) => (state.game ? { game: { ...state.game, commands: next } } : {}));
+      });
+    await user.click(screen.getByRole('button', { name: VISIT.temple }));
+    const send = screen.getByRole('button', { name: 'Send' });
+    send.focus();
+    setCommands(commands.filter((command) => command.command_type !== 'purchase_healing'));
+    expect(screen.getByRole('heading', { name: 'Town services' })).toBeInTheDocument();
+    expect(send).toHaveFocus();
+    setCommands(commands);
+    expect(screen.getByRole('heading', { level: 2, name: 'Temple of the Lantern' })).toBeInTheDocument();
+    expect(send).toHaveFocus();
+  });
+
   it('opens no page for a service whose command is not legal', () => {
     const snapshot = fixtureSnapshot('town', 'player');
     if (!snapshot.game) throw new Error('No game.');
@@ -190,8 +223,7 @@ describe('the town square', () => {
     setup(snapshot);
     expect(screen.getByRole('button', { name: VISIT.temple })).toBeEnabled();
     for (const name of [VISIT.outfitter, VISIT.treasure]) {
-      const button = screen.queryByRole('button', { name });
-      if (button !== null) expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
     }
   });
 

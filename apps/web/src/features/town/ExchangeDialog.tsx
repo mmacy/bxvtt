@@ -177,16 +177,13 @@ export function exchangeBlock(member: MemberView, purse: Purse, inTown: boolean)
  *
  * @param member - The member whose coins change.
  * @param variant - `ghost` in the outfitter's cart, `secondary` beside the sheet's Treasure title.
- * @param className - A class for the button, such as one that pushes it to the end of a row.
  */
 export function ExchangeButton({
   member,
   variant = 'ghost',
-  className,
 }: {
   member: MemberView;
   variant?: 'ghost' | 'secondary';
-  className?: string;
 }) {
   const controllable = useControllableMembers();
   const legal = useLegalCommand('exchange_coins');
@@ -200,7 +197,6 @@ export function ExchangeButton({
       <Button
         size="sm"
         variant={variant}
-        className={className}
         icon="coins"
         aria-label={`Exchange ${member.name}'s coins`}
         tooltip={`Change ${member.name}'s coins into other coins`}

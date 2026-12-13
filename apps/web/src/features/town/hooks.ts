@@ -14,7 +14,14 @@ import {
   usePlayerView,
   useTableId,
 } from '@/app';
-import { GENERIC_PLACE, placeName, townListsService, type ServiceSection } from './services';
+import {
+  GENERIC_PLACE,
+  parseService,
+  placeName,
+  sectionOf,
+  townListsService,
+  type ServiceSection,
+} from './services';
 import { useTownUi } from './townUi';
 
 /** A dungeon the party can set out for. */
@@ -193,12 +200,15 @@ export function useTownServices(): TownServices {
 
 /**
  * The heading of a service page: the name of the card that opened it, else the name the town's text gives the
- * place, else the place's plain name, such as "Inn".
+ * place, else the place's plain name, such as "Inn". The stored card name counts only while the town's text still
+ * names that place for this page, because the store outlives a table and a town.
  *
  * @param section - The page's section.
  */
 export function usePlaceTitle(section: ServiceSection): string {
   const view = usePlayerView();
   const opened = useTownUi((s) => (s.section === section ? s.placeName : null));
-  return opened ?? placeName(section, view?.town_services ?? []) ?? GENERIC_PLACE[section].name;
+  const lines = view?.town_services ?? [];
+  const named = lines.some((line) => sectionOf(line) === section && parseService(line).name === opened);
+  return (named ? opened : null) ?? placeName(section, lines) ?? GENERIC_PLACE[section].name;
 }
