@@ -1,15 +1,23 @@
 /**
  * Which part of the town the table is looking at, and whether the leave dialog is open. `TownStage` renders
- * both, and `TownActions` and the shortcuts change them, so the two components share this small store.
+ * both, and the square's cards and the town's shortcuts change them, so the components share this small store.
  */
 import { create } from 'zustand';
 
-/** The places in town, in the order the tabs show them. */
+/** The square and the service pages it leads to. */
 export type TownSection = 'square' | 'outfitter' | 'temple' | 'treasure' | 'rest';
 
 export interface TownUiState {
   section: TownSection;
-  setSection: (section: TownSection) => void;
+  /** The name of the card that opened the page, or `null` when a shortcut, the palette, or a button did. */
+  placeName: string | null;
+  /** The index of the card on the square that opened the page, or `null` when no card did. */
+  originCard: number | null;
+  /**
+   * Shows the square or a service page. A card on the square passes its name and index, and every other caller
+   * passes `null` for both.
+   */
+  setSection: (section: TownSection, placeName: string | null, originCard: number | null) => void;
   /** Whether the "set out" dialog is open. */
   leaveOpen: boolean;
   setLeaveOpen: (open: boolean) => void;
@@ -47,6 +55,8 @@ export interface RestReport {
 
 const INITIAL = {
   section: 'square',
+  placeName: null,
+  originCard: null,
   leaveOpen: false,
   leaveDungeonId: null,
   buyerId: null,
@@ -57,7 +67,7 @@ const INITIAL = {
 
 export const useTownUi = create<TownUiState>()((set) => ({
   ...INITIAL,
-  setSection: (section) => set({ section }),
+  setSection: (section, placeName, originCard) => set({ section, placeName, originCard }),
   setLeaveOpen: (leaveOpen) => set({ leaveOpen }),
   setLeaveDungeonId: (leaveDungeonId) => set({ leaveDungeonId }),
   setBuyerId: (buyerId) => set({ buyerId }),

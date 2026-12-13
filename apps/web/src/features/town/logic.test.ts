@@ -14,7 +14,7 @@ import { makeCaster } from './testKit';
 import { readInventory } from './inventory';
 import { neediestFirst, memberStatus } from './members';
 import { buildCommand, missingRequired, readFields } from './schemaForm';
-import { parseService, placeName, sectionOf, townListsService } from './services';
+import { parseService, placeName, sectionOf, townCards, townListsService } from './services';
 
 function shopItem(id: string, name: string, cost: number, lotSize = 1): ShopItem {
   const detail = {
@@ -489,5 +489,45 @@ describe('why a town service is unavailable', () => {
 
   it('gives no reason when the service is available', () => {
     expect(serviceReason(true, true, null, town)).toBeNull();
+  });
+});
+
+describe('the cards on the town square', () => {
+  const none = { outfitter: null, temple: null, treasure: null, rest: null };
+
+  it('keeps a named place without a button when it is unavailable and there is no reason to give', () => {
+    const cards = townCards(['The Smoked Eel: beds'], {
+      outfitter: false,
+      temple: false,
+      treasure: false,
+      rest: false,
+      reasons: none,
+    });
+    expect(cards).toEqual([
+      {
+        name: 'The Smoked Eel',
+        offer: 'beds',
+        section: 'rest',
+        visit: 'Visit The Smoked Eel',
+        button: false,
+        reason: null,
+      },
+    ]);
+  });
+
+  it("adds an unnamed service after the lines, and leaves out an unnamed one the party can't use", () => {
+    const cards = townCards(['Guild hall', "Ostler's store: gear"], {
+      outfitter: true,
+      temple: false,
+      treasure: true,
+      rest: true,
+      reasons: { ...none, temple: 'Hollin Ferry has no temple that offers healing.' },
+    });
+    expect(cards.map((card) => [card.name, card.button])).toEqual([
+      ['Guild hall', false],
+      ["Ostler's store", true],
+      ['Treasure buyers', true],
+      ['Inn', true],
+    ]);
   });
 });

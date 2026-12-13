@@ -1,7 +1,7 @@
 /**
  * The town's service lines are free text that the adventure's author wrote, such as "Ostler's store: weapons,
  * armour, and adventuring gear". This module splits a line into a name and an offer, and matches a line to the
- * part of the town that does the job by the words in it. The match only decides which button a line gets and
+ * part of the town that does the job by the words in it. The match only decides which card a line becomes and
  * which name heads a page. The legal commands decide what the party can do.
  */
 import type { TownSection } from './townUi';
@@ -64,4 +64,89 @@ export function townListsService(section: ServiceSection, lines: readonly string
     known.has(candidate as ServiceSection),
   );
   return lines.length === 0 || !readable || known.has(section);
+}
+
+/** The name, offer, and **Visit** button name of a place that the town's text doesn't name. */
+export const GENERIC_PLACE: Record<ServiceSection, { name: string; offer: string; visit: string }> = {
+  outfitter: {
+    name: 'Outfitter',
+    offer: 'Weapons, armour, and adventuring gear.',
+    visit: 'Visit the outfitter',
+  },
+  temple: { name: 'Temple', offer: 'Healing and cures.', visit: 'Visit the temple' },
+  treasure: {
+    name: 'Treasure buyers',
+    offer: 'Gold for gems and jewellery.',
+    visit: 'Visit the treasure buyers',
+  },
+  rest: { name: 'Inn', offer: 'A place to rest and prepare spells.', visit: 'Visit the inn' },
+};
+
+/** The order of the cards for places that the town's text doesn't name. */
+const GENERIC_ORDER: readonly ServiceSection[] = ['outfitter', 'temple', 'treasure', 'rest'];
+
+/** One card on the town square. */
+export interface TownCard {
+  name: string;
+  /** What the place offers, or an empty string. */
+  offer: string;
+  /** The page the card's **Visit** button opens, or `null` for a place without a page, such as a guild hall. */
+  section: ServiceSection | null;
+  /** The accessible name of the **Visit** button. */
+  visit: string;
+  /** Whether the **Visit** button shows. */
+  button: boolean;
+  /** Why the **Visit** button is disabled, or `null` while it works. */
+  reason: string | null;
+}
+
+/** Which services the viewer can use, and why each one is unavailable. */
+export interface CardServices {
+  outfitter: boolean;
+  temple: boolean;
+  treasure: boolean;
+  rest: boolean;
+  reasons: Record<ServiceSection, string | null>;
+}
+
+/**
+ * The cards of the town square: one for each line of the town's text, in its order, then one for each available
+ * service that no line names. A line that names an unavailable service keeps its card, with a disabled **Visit**
+ * button that states the reason, or no button when there is no reason to state.
+ *
+ * @param lines - `PlayerView.town_services`.
+ * @param services - What the viewer can use, from `useTownServices`.
+ * @returns The cards in the order they show.
+ */
+export function townCards(lines: readonly string[], services: CardServices): TownCard[] {
+  const named = new Set<ServiceSection>();
+  const cards: TownCard[] = lines.map((line) => {
+    const section = sectionOf(line);
+    const { name, offer } = parseService(line);
+    if (section === null)
+      return { name, offer, section, visit: `Visit ${name}`, button: false, reason: null };
+    named.add(section);
+    const reason = services[section] ? null : services.reasons[section];
+    return {
+      name,
+      offer,
+      section,
+      visit: `Visit ${name}`,
+      button: services[section] || reason !== null,
+      reason,
+    };
+  });
+  for (const section of GENERIC_ORDER) {
+    if (named.has(section) || !services[section]) continue;
+    const place = GENERIC_PLACE[section];
+    cards.push({
+      name: place.name,
+      offer: place.offer,
+      section,
+      visit: place.visit,
+      button: true,
+      reason: null,
+    });
+  }
+  return cards;
 }

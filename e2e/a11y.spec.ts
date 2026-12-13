@@ -22,7 +22,7 @@ async function shoot(page: Page, label: string): Promise<void> {
 
 /** Waits for the play screen of a stage to settle. */
 async function settle(page: Page, stage: Stage): Promise<void> {
-  if (stage === 'town') await expect(page.getByRole('tablist', { name: 'Town locations' })).toBeVisible();
+  if (stage === 'town') await expect(page.getByRole('heading', { name: 'Town services' })).toBeVisible();
   if (stage === 'exploring' || stage === 'encounter' || stage === 'battle') {
     await expect(page.getByRole('application', { name: /^Dungeon map/ })).toBeVisible();
   }
@@ -117,18 +117,26 @@ test.describe('axe finds no serious or critical violations', () => {
     await openTable(page, staged.path);
     await settle(page, 'town');
     const found: string[] = [];
-    const tabs = page.getByRole('tablist', { name: 'Town locations' }).getByRole('tab');
-    const count = await tabs.count();
-    for (let index = 0; index < count; index += 1) {
-      const tab = tabs.nth(index);
-      const name = ((await tab.textContent()) ?? `tab ${index}`).trim();
-      await tab.click();
+    const check = async (name: string) => {
       await page.waitForTimeout(400);
       const label = `town-${name.toLowerCase().replace(/[^a-z]+/g, '-')}`;
       await shoot(page, label);
       found.push(
         ...describeViolations(await seriousViolations(page, testInfo, label)).map((v) => `${name}: ${v}`),
       );
+    };
+    await check('Town square');
+    // Each card's Visit button opens a page, and the page's Town square button returns.
+    const visits = page.getByRole('button', { name: /^Visit / });
+    const count = await visits.count();
+    expect(count).toBeGreaterThan(0);
+    for (let index = 0; index < count; index += 1) {
+      const visit = visits.nth(index);
+      const name = ((await visit.getAttribute('aria-label')) ?? `place ${index}`).replace(/^Visit /, '');
+      await visit.click();
+      await check(name);
+      await page.getByRole('button', { name: 'Back to the town square' }).click();
+      await expect(visits.nth(index)).toBeFocused();
     }
     expect(found).toEqual([]);
   });
