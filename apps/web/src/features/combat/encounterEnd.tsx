@@ -1,6 +1,6 @@
 /**
  * The close of an encounter that ends with no battle fought after a parley, an evasion, the monsters leaving, a
- * turning, or an escape from a chase. The encounter panel closes with no summary, so the stage says once, in a polite
+ * turning, or an escape from a chase. A battle counts as fought once a round resolves in it. The encounter panel closes with no summary, so the stage says once, in a polite
  * live region, how the encounter ended, and focus that was in the panel moves to the scene panel's title, or to the
  * stage when the scene panel isn't shown. Every other end, such as a victory with no battle, gets the summary.
  */
@@ -16,13 +16,10 @@ import { useState } from 'react';
 import { create } from 'zustand';
 import { useFeed, useTextContext, type TableStore } from '@/app';
 import { StageLiveRegion } from '@/ui';
-import { showAftermath } from './Aftermath';
-import { encounterHadBattle, entryHasBattle } from './fight';
+import { showAftermath, type AftermathOptions } from './Aftermath';
+import { CLOSED_QUIETLY, encounterHadBattle, entryHasBattle } from './fight';
 
 type GameEntry = Extract<FeedEntry, { kind: 'game' }>;
-
-/** The outcomes of an encounter that, with no battle fought, close with no summary and that the stage announces. */
-const CLOSED_QUIETLY: ReadonlySet<string> = new Set(['parley', 'evaded', 'departed', 'turned', 'escaped']);
 
 interface EncounterEndState {
   /** The feed `seq` that the encounter closed last with no summary began after, or `null`. */
@@ -94,29 +91,35 @@ function whenEntryArrives(
 }
 
 /**
- * Closes an encounter whose panel has just left the stage for exploring or the town. A battle fought in the
- * encounter, or an end that can't close quietly, such as a victory, shows the summary. Any other end records the
- * close for the announcement and moves focus that was inside the panel. The decision waits for the entry of the
- * command that ended the encounter, which can arrive after the game state and can hold a whole battle, as when the
- * monsters' morale breaks as the battle begins.
+ * Closes an encounter whose panel, or whose battle board, has just left the stage for exploring or the town. A battle
+ * in which a round resolved, or an end that can't close quietly, such as a victory, shows the summary. Any other end,
+ * including a battle broken off before a round resolved, records the close for the announcement and moves focus
+ * that was inside the panel. The decision waits for the entry of the command that ended the encounter, which can
+ * arrive after the game state and can hold a whole battle, as when the monsters' morale breaks as the battle begins.
  *
  * @param afterSeq - The feed `seq` the encounter began after, so the announcement reads this encounter's end.
  * @param focused - The panel's root when focus is inside the panel, while the panel is still in the page, or `null`.
+ * @param aftermath - What the summary needs from the battle board, when the board is what closed.
  */
-export function closeEncounter(store: TableStore, afterSeq: number, focused: HTMLElement | null): void {
+export function closeEncounter(
+  store: TableStore,
+  afterSeq: number,
+  focused: HTMLElement | null,
+  aftermath: AftermathOptions = {},
+): void {
   const state = store.getState();
   if (encounterHadBattle(state.feed)) {
-    showAftermath(store);
+    showAftermath(store, aftermath);
     return;
   }
-  const endRevision = state.game?.revision;
+  const endRevision = aftermath.endRevision ?? state.game?.revision;
   if (endRevision === undefined) return;
   // The panel leaves the page now, so the stage is found while the panel is still in it.
   const stage = focused?.closest('main') ?? null;
   whenEntryArrives(store, endRevision, (entry) => {
     const outcome = entry === null ? null : endedOutcome(entry);
     if (entry === null || entryHasBattle(entry) || outcome === null || !CLOSED_QUIETLY.has(outcome)) {
-      showAftermath(store, { endRevision });
+      showAftermath(store, { ...aftermath, endRevision });
       return;
     }
     useEncounterEnd.getState().close(afterSeq);

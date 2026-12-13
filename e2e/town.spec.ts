@@ -23,6 +23,9 @@ const PLACE = {
   inn: 'The Smoked Eel',
 } as const;
 
+/** Table settings that turn on the hunger rule, which Standard B/X leaves off. */
+const HUNGER_ON = { ruleset: { deprivation_penalties: true } };
+
 /** Opens a place from its card on the town square. The page's heading is the card's name. */
 async function visit(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name: `Visit ${name}` }).click();
@@ -604,7 +607,8 @@ test.describe('town', () => {
   test('the top bar shows who carries no waterskin, in town too, and the badge goes when everyone has one', async ({
     crew,
   }) => {
-    const staged = await stagedTable(crew, 'town');
+    // Water matters only while the hunger rule is on.
+    const staged = await stagedTable(crew, 'town', {}, HUNGER_ON);
     const { ruth, sam, tableId } = staged;
     await openTable(sam.page, staged.path);
     const bar = sam.page.getByRole('banner');
@@ -633,5 +637,72 @@ test.describe('town', () => {
     for (const character_id of ['character-0002', 'character-0003', 'character-0004'])
       await send(ruth.client, tableId, { command_type: 'grant_item', character_id, item_id: 'waterskin' });
     await expect(bar.getByText(/^Water: /)).toHaveCount(0);
+  });
+  test('with the hunger rule off, food shows the days in the neutral tone and water shows nothing', async ({
+    crew,
+  }) => {
+    const staged = await stagedTable(crew, 'town');
+    const { ruth, sam, tableId } = staged;
+    await send(ruth.client, tableId, {
+      command_type: 'grant_item',
+      character_id: 'character-0001',
+      item_id: 'rations_standard',
+    });
+    const supplies = (await sam.client.getGame(tableId)).view.supplies;
+    await openTable(sam.page, staged.path);
+    const bar = sam.page.getByRole('banner');
+    const days = supplies?.food_days_shared ?? -1;
+    const food = bar.getByText(`Food left: ${days} ${days === 1 ? 'day' : 'days'}`);
+    await expect(food).toBeVisible();
+    await food.hover();
+    await expect(sam.page.getByRole('tooltip')).toHaveText(
+      `The party's rations last ${days} ${days === 1 ? 'day' : 'days'}.`,
+    );
+    await expect(bar.getByText(/^Water: /)).toHaveCount(0);
+    // The checklist keeps its rations row and has no waterskins row.
+    await expect(stage(sam.page).getByText('Flarg carries rations.')).toBeVisible();
+    await expect(stage(sam.page).getByText('Waterskins')).toHaveCount(0);
+  });
+
+  test('with the hunger rule on, the checklist and the leave dialog name who carries no rations or waterskin', async ({
+    crew,
+  }) => {
+    const staged = await stagedTable(crew, 'town', {}, HUNGER_ON);
+    const { ruth, sam, tableId } = staged;
+    await send(ruth.client, tableId, {
+      command_type: 'grant_item',
+      character_id: 'character-0001',
+      item_id: 'rations_standard',
+    });
+    await send(ruth.client, tableId, {
+      command_type: 'grant_item',
+      character_id: 'character-0001',
+      item_id: 'waterskin',
+    });
+    await openTable(sam.page, staged.path);
+    const checklist = stage(sam.page);
+    await expect(checklist.getByText(/Rations\s*:\s*missing/)).toBeVisible();
+    await expect(checklist.getByText('Tinks, Clarence, and Mazpar carry no rations.')).toBeVisible();
+    await expect(checklist.getByText(/Waterskins\s*:\s*missing/)).toBeVisible();
+    await expect(checklist.getByText('Tinks, Clarence, and Mazpar carry no waterskin.')).toBeVisible();
+
+    await stage(sam.page).getByRole('button', { name: 'Set out' }).click();
+    const leave = sam.page.getByRole('dialog', { name: /^Set out for/ });
+    await expect(leave.getByText('Rations for Tinks, Clarence, and Mazpar')).toBeVisible();
+    await expect(leave.getByText('A waterskin for Tinks, Clarence, and Mazpar')).toBeVisible();
+    await leave.getByRole('button', { name: 'Go to the outfitter' }).click();
+    await expect(sam.page.getByRole('heading', { name: PLACE.outfitter, level: 2 })).toBeFocused();
+  });
+
+  test('a party back from the dungeon lands on the square, whatever page it left from', async ({ crew }) => {
+    const staged = await stagedTable(crew, 'town');
+    const { sam, tableId } = staged;
+    await openTable(sam.page, staged.path);
+    await visit(sam.page, PLACE.outfitter);
+    await send(sam.client, tableId, { command_type: 'enter_dungeon', dungeon_id: 'priory' });
+    await expect(sam.page.getByRole('application', { name: /^Dungeon map/ })).toBeVisible();
+    await send(sam.client, tableId, { command_type: 'travel_to_town' });
+    await expect(stage(sam.page).getByRole('heading', { name: 'Town services' })).toBeVisible();
+    await expect(sam.page.getByRole('button', { name: 'Back to the town square' })).toHaveCount(0);
   });
 });

@@ -160,8 +160,73 @@ describe('MapStage', () => {
       );
       renderWithTable(<MapStage />, { snapshot, api });
       press();
-      await waitFor(() => expect(useMapFeedback.getState().message?.text).toBe('The door is stuck.'));
+      await waitFor(() =>
+        expect(useMapFeedback.getState().message?.text).toBe(
+          'The door is stuck. To go through, choose Force door.',
+        ),
+      );
       expect(sent(api)).toEqual(['open_door']);
+    });
+
+    it('names Pick lock beside Force door at a locked door only when someone can pick it', async () => {
+      const { snapshot, game } = exploring('referee');
+      // Wren, the thief, can pick the lock, and bxapi would refuse everyone else.
+      addNorthDoor(snapshot, {
+        pick_lock_rejections: rejectionMap({
+          'character-0001': ['exploration.lock.not_a_thief'],
+          'character-0003': ['exploration.lock.not_a_thief'],
+          'character-0004': ['exploration.lock.not_a_thief'],
+        }),
+      });
+      const api = createFakeApi();
+      api.sendCommand.mockResolvedValue(
+        result(game, { accepted: false, rejections: [{ code: 'exploration.door.locked', params: {} }] }),
+      );
+      renderWithTable(<MapStage />, { snapshot, api });
+      press();
+      await waitFor(() =>
+        expect(useMapFeedback.getState().message?.text).toBe(
+          'The door is locked. To go through, choose Pick lock or Force door.',
+        ),
+      );
+    });
+
+    it('names Force door alone at a locked door that nobody can pick', async () => {
+      const { snapshot, game } = exploring('referee');
+      addNorthDoor(snapshot, {
+        pick_lock_rejections: rejectionMap({
+          'character-0001': ['exploration.lock.not_a_thief'],
+          'character-0002': ['exploration.lock.not_a_thief'],
+          'character-0003': ['exploration.lock.not_a_thief'],
+          'character-0004': ['exploration.lock.not_a_thief'],
+        }),
+      });
+      const api = createFakeApi();
+      api.sendCommand.mockResolvedValue(
+        result(game, { accepted: false, rejections: [{ code: 'exploration.door.locked', params: {} }] }),
+      );
+      renderWithTable(<MapStage />, { snapshot, api });
+      press();
+      await waitFor(() =>
+        expect(useMapFeedback.getState().message?.text).toBe(
+          'The door is locked. To go through, choose Force door.',
+        ),
+      );
+    });
+
+    it('shows the refusal alone when the door offers no way through', async () => {
+      const { snapshot, game } = exploring();
+      addNorthDoor(snapshot);
+      game.commands = game.commands.filter(
+        (command) => command.command_type !== 'force_door' && command.command_type !== 'pick_lock',
+      );
+      const api = createFakeApi();
+      api.sendCommand.mockResolvedValue(
+        result(game, { accepted: false, rejections: [{ code: 'exploration.door.stuck', params: {} }] }),
+      );
+      renderWithTable(<MapStage />, { snapshot, api });
+      press();
+      await waitFor(() => expect(useMapFeedback.getState().message?.text).toBe('The door is stuck.'));
     });
 
     it('stays put when opening the door starts an encounter', async () => {

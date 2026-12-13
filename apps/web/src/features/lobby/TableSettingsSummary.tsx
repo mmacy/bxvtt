@@ -1,6 +1,6 @@
 import type { Ruleset, TableSettings } from '@bxvtt/shared/protocol';
 import { Fragment, type ReactNode } from 'react';
-import { useGame, useTableDetail } from '@/app';
+import { useCaller, useGame, useTableDetail } from '@/app';
 import { LinkButton, Popover, SectionLabel } from '@/ui';
 import { GRID_RULE_KEYS, RULES_FOR_PLAY, autoResolveHint, playRuleHint, type PlayRuleGroup } from './rules';
 import styles from './lobby.module.css';
@@ -76,6 +76,7 @@ function RulesOn({ ruleset, group }: { ruleset: Ruleset; group: PlayRuleGroup })
 export function TableSettingsSummary() {
   const table = useTableDetail();
   const game = useGame();
+  const caller = useCaller();
   if (table === null) return null;
   const { settings } = table;
   // A game keeps the rules it started with, which can differ from the table's rules for the next game.
@@ -96,6 +97,7 @@ export function TableSettingsSummary() {
           <Row label="Who moves the party">
             {settings.party_control === 'caller' ? 'The caller' : 'Anyone with a character'}
           </Row>
+          <Row label="Caller">{caller.isMe ? 'You' : (caller.member?.name ?? 'No caller')}</Row>
           <Row label="Resolve rounds automatically">
             {settings.auto_resolve ? 'On' : 'Off'}
             <RuleHint hint={autoResolveHint(play)} />

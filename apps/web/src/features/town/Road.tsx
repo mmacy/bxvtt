@@ -1,7 +1,7 @@
 /** Leaving town: the dungeons the party can set out for, and the dialog that confirms the trip. */
 import { nameInSentence } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { useFocusRescue, useParty, useSendCommand } from '@/app';
+import { useFocusRescue, useHungerRule, useParty, usePlayerView, useSendCommand } from '@/app';
 import { Banner, Button, Dialog, EmptyState, Icon, RadioGroup, Skeleton } from '@/ui';
 import { gaps, readinessChecklist } from './checklist';
 import { SpellActions, hasSpellAdvice, spellsForChecklist, useSpellAdvice } from './SpellAdvice';
@@ -103,7 +103,9 @@ export function LeaveDialog() {
     list[0] ??
     null;
   const advice = useSpellAdvice();
-  const missing = gaps(readinessChecklist(party, spellsForChecklist(advice)));
+  const supplies = usePlayerView()?.supplies ?? null;
+  const hunger = useHungerRule();
+  const missing = gaps(readinessChecklist(party, spellsForChecklist(advice), { supplies, hunger }));
 
   const close = (next: boolean) => {
     setOpen(next);
@@ -167,7 +169,7 @@ export function LeaveDialog() {
             <p className={styles.gapsTitle}>Suggested before you go:</p>
             <ul className={styles.gapList}>
               {missing.map((line) => (
-                <li key={line.key}>{line.key === 'spells' ? line.detail : line.title}</li>
+                <li key={line.key}>{line.key === 'spells' ? line.detail : (line.gap ?? line.title)}</li>
               ))}
             </ul>
             {hasSpellAdvice(advice) && (
@@ -183,7 +185,7 @@ export function LeaveDialog() {
                 close(false);
               }}
             >
-              Go to outfitter
+              Go to the outfitter
             </Button>
           </div>
         ) : (

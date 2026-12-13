@@ -1,4 +1,4 @@
-import type { MemberView, PlayerView } from '@bxvtt/shared/bxapi';
+import type { MemberView, PlayerView, SuppliesView } from '@bxvtt/shared/bxapi';
 import { contextFromPlayerView } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
@@ -84,6 +84,64 @@ function packWith(party: MemberView[], names: string[], ids: string[]): MemberVi
   }
   return copy;
 }
+
+describe('the checklist under the hunger rule', () => {
+  const base = fixtureSnapshot('town', 'player').game?.view.party ?? [];
+  const party = packWith(base, ['Brenna'], ['torch', 'tinder_box', 'rations_standard', 'rope', 'waterskin']);
+  // Brenna carries rations and a waterskin, and Wren, Osric, and Tamsin carry neither.
+  const supplies: SuppliesView = {
+    light_burning_rounds: 0,
+    light_permanent: false,
+    light_reserve_rounds: 360,
+    light_reserve_usable: true,
+    torches: 1,
+    oil_flasks: 0,
+    lanterns: 0,
+    rations: 1,
+    rations_standard: 1,
+    rations_iron: 0,
+    food_days: 0,
+    food_days_shared: 0,
+    food_short_first_ids: ['character-0002', 'character-0003', 'character-0004'],
+    waterskins: 1,
+    water_short_ids: ['character-0002', 'character-0003', 'character-0004'],
+  };
+  const line = (list: ReturnType<typeof readinessChecklist>, key: string) =>
+    list.find((candidate) => candidate.key === key);
+
+  it('with the rule on, names who carries no rations or waterskin, and the leave list names them too', () => {
+    const list = readinessChecklist(party, undefined, { supplies, hunger: true });
+    expect(list.map((candidate) => candidate.key)).toEqual(['light', 'tinder', 'rations', 'water', 'rope']);
+    expect(line(list, 'rations')).toMatchObject({
+      covered: false,
+      detail: 'Wren, Osric, and Tamsin carry no rations.',
+      gap: 'Rations for Wren, Osric, and Tamsin',
+      search: 'rations',
+    });
+    expect(line(list, 'water')).toMatchObject({
+      title: 'Waterskins',
+      covered: false,
+      detail: 'Wren, Osric, and Tamsin carry no waterskin.',
+      gap: 'A waterskin for Wren, Osric, and Tamsin',
+      search: 'waterskin',
+    });
+    expect(gaps(list).map((candidate) => candidate.key)).toEqual(['rations', 'water']);
+  });
+
+  it('with the rule on, covers both lines once every pack holds rations and a waterskin', () => {
+    const full = { ...supplies, food_days: 1, food_short_first_ids: ['character-0001'], water_short_ids: [] };
+    const list = readinessChecklist(party, undefined, { supplies: full, hunger: true });
+    expect(line(list, 'rations')).toMatchObject({ covered: true, detail: 'Brenna carries rations.' });
+    expect(line(list, 'water')).toMatchObject({ covered: true, detail: 'Everyone carries a waterskin.' });
+  });
+
+  it('with the rule off, keeps the rations line as it was and adds no water line', () => {
+    const list = readinessChecklist(party, undefined, { supplies, hunger: false });
+    expect(list.map((candidate) => candidate.key)).toEqual(['light', 'tinder', 'rations', 'rope']);
+    expect(line(list, 'rations')).toMatchObject({ covered: true, detail: 'Brenna carries rations.' });
+    expect(line(list, 'rations')?.gap).toBeUndefined();
+  });
+});
 
 describe('the checklist wording', () => {
   const base = fixtureSnapshot('town', 'player').game?.view.party ?? [];

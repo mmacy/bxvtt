@@ -923,6 +923,23 @@
   background: var(--color-surface-1);
 }
 
+/* On a narrow phone the three tabs share the row and their labels wrap, so no tab is cut off at the edge. */
+@media (max-width: 479px) {
+  /* The role selectors outweigh the kit's own tab list and tab rules. */
+  .settingsTabs[role='tablist'] {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .settingsTabs[role='tablist'] [role='tab'] {
+    height: auto;
+    min-height: 38px;
+    padding-block: var(--space-1);
+    white-space: normal;
+    text-align: center;
+  }
+}
+
 .settingsTab {
   display: grid;
   gap: var(--space-3);

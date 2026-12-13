@@ -305,6 +305,31 @@ test.describe('encounters', () => {
     await shot(sam.page, 'parley-closes');
   });
 
+  test('a battle the referee breaks off before a round resolves closes with no summary', async ({ crew }) => {
+    const table = await combatTable(crew);
+    const { ruth, sam, tableId } = table;
+    await walkIntoGuardroom(sam.client, tableId);
+    await send(sam.client, tableId, { command_type: 'engage_battle' });
+    await openTable(sam.page, table.path);
+    const board = battleBoard(sam.page);
+    await expect(board).toBeVisible();
+    await board.getByRole('button').first().focus();
+
+    // Nobody has declared when the referee lets the goblins go.
+    await send(ruth.client, tableId, { command_type: 'end_encounter', outcome: 'departed' });
+    await expect(board).toHaveCount(0);
+    await expect(scenePanel(sam.page)).toBeVisible();
+    await expect(sam.page.locator('[data-slot="aftermath"]')).toHaveCount(0);
+    await expect(
+      sam.page.locator('[aria-live="polite"]').filter({ hasText: 'The goblins let the party go.' }),
+    ).toHaveCount(1);
+    await expect(scenePanel(sam.page).getByRole('heading', { level: 2 })).toBeFocused();
+    // A reload shows no summary either.
+    await sam.page.reload();
+    await expect(scenePanel(sam.page)).toBeVisible();
+    await expect(sam.page.locator('[data-slot="aftermath"]')).toHaveCount(0);
+  });
+
   test('the cleric turns undead from the encounter panel', async ({ crew }) => {
     // With seed 4, three skeletons appear without attacking, and Clarence's turning destroys them.
     const table = await combatTable(crew, { seed: 4 });

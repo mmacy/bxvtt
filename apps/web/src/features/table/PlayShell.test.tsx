@@ -385,6 +385,9 @@ describe('PlayShell at the end of a battle', () => {
 
   it('sums up the battle, not the command someone sent while this viewer still watched', () => {
     current = endTheBattle();
+    // A round resolved in the battle, so it has a summary.
+    const before = store().getState().game?.revision ?? 0;
+    act(() => store().setState({ feed: [...store().getState().feed, entryAt(before, ['battle_round'])] }));
     pausedOnARound();
     current.end();
     const ended = store().getState().game?.revision ?? 0;

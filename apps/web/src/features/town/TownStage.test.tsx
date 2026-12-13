@@ -4,7 +4,9 @@ import { ShortcutLayer, useRegisteredShortcuts } from '@/app';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
-import { resetDungeonCache } from './hooks';
+import { osrlibDefaultRuleset, type GameState } from '@bxvtt/shared/protocol';
+import { useGameMode } from '@/app';
+import { resetDungeonCache, useSquareOnArrival } from './hooks';
 import {
   accepted,
   gameEntry,
@@ -126,8 +128,8 @@ describe('the town square', () => {
     ]);
     const card = servicesCard();
     expect(within(card).getByRole('heading', { name: 'Inn' })).toBeInTheDocument();
-    expect(within(card).getByText('A place to rest and prepare spells.')).toBeInTheDocument();
-    expect(within(card).getByText('Gold for gems and jewellery.')).toBeInTheDocument();
+    expect(within(card).getByText('A place to rest and prepare spells')).toBeInTheDocument();
+    expect(within(card).getByText('Gold for gems and jewellery')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Visit the inn' }));
     expect(screen.getByRole('heading', { level: 2, name: 'Inn' })).toHaveFocus();
   });
@@ -263,6 +265,77 @@ describe('leaving town', () => {
         game.revision,
       ),
     );
+  });
+
+  it('with the hunger rule on, lists rations and a waterskin for the members who carry none', async () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    const game = snapshot.game as GameState;
+    game.view.party = partyWithPackItem(game, 'character-0001', {
+      id: 'rations_standard',
+      name: 'Rations',
+      itemType: 'gear',
+    });
+    game.view.supplies = {
+      light_burning_rounds: 0,
+      light_permanent: false,
+      light_reserve_rounds: 0,
+      light_reserve_usable: false,
+      torches: 0,
+      oil_flasks: 0,
+      lanterns: 0,
+      rations: 1,
+      rations_standard: 1,
+      rations_iron: 0,
+      food_days: 0,
+      food_days_shared: 0,
+      food_short_first_ids: ['character-0003'],
+      waterskins: 0,
+      water_short_ids: ['character-0003'],
+    };
+    game.ruleset = { ...osrlibDefaultRuleset(), deprivation_penalties: true };
+    const { user } = setup(snapshot);
+    expect(screen.getByText('Osric carries no rations.')).toBeInTheDocument();
+    expect(screen.getByText('Osric carries no waterskin.')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Set out' }));
+    const dialog = await screen.findByRole('dialog', { name: "Set out for the priory on Corvane's Holm?" });
+    expect(within(dialog).getByText('Rations for Osric')).toBeInTheDocument();
+    expect(within(dialog).getByText('A waterskin for Osric')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Go to the outfitter' })).toBeInTheDocument();
+  });
+
+  it('with the hunger rule off, keeps the rations line and adds no waterskin line', async () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    const game = snapshot.game as GameState;
+    game.view.party = partyWithPackItem(game, 'character-0001', {
+      id: 'rations_standard',
+      name: 'Rations',
+      itemType: 'gear',
+    });
+    game.view.supplies = {
+      light_burning_rounds: 0,
+      light_permanent: false,
+      light_reserve_rounds: 0,
+      light_reserve_usable: false,
+      torches: 0,
+      oil_flasks: 0,
+      lanterns: 0,
+      rations: 1,
+      rations_standard: 1,
+      rations_iron: 0,
+      food_days: 0,
+      food_days_shared: 0,
+      food_short_first_ids: ['character-0003'],
+      waterskins: 0,
+      water_short_ids: ['character-0003'],
+    };
+    game.ruleset = { ...osrlibDefaultRuleset(), deprivation_penalties: false };
+    const { user } = setup(snapshot);
+    expect(screen.getByText('Brenna carries rations.')).toBeInTheDocument();
+    expect(screen.queryByText('Waterskins')).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Set out' }));
+    const dialog = await screen.findByRole('dialog', { name: "Set out for the priory on Corvane's Holm?" });
+    expect(within(dialog).queryByText(/Rations/)).toBeNull();
+    expect(within(dialog).queryByText(/waterskin/)).toBeNull();
   });
 
   it('confirms the dungeon whose Set out button was pressed, not the first one', async () => {
@@ -1164,5 +1237,28 @@ describe('which characters are yours', () => {
     const group = await screen.findByRole('group', { name: 'Patient' });
     expect(within(group).getByRole('button', { name: /^Wren, yours, / })).toBeInTheDocument();
     expect(within(group).getByRole('button', { name: /^Osric, / })).not.toHaveAccessibleName(/yours/);
+  });
+});
+
+describe('returning to town', () => {
+  function Host() {
+    useSquareOnArrival();
+    return useGameMode() === 'town' ? <TownStage /> : <p>The dungeon</p>;
+  }
+
+  it('lands on the square whatever page the party left from, and leaves focus alone', async () => {
+    const api = createFakeApi();
+    stubCatalog(api, ADVENTURES);
+    const { store } = renderWithTable(<Host />, { snapshot: fixtureSnapshot('town', 'player'), api });
+    act(() => useTownUi.getState().setSection('outfitter', "Ostler's store", 0));
+    expect(await screen.findByRole('button', { name: 'Back to the town square' })).toBeInTheDocument();
+    const game = store.getState().game as GameState;
+    act(() => store.getState().receiveGame({ ...game, mode: 'exploring', revision: game.revision + 1 }));
+    expect(screen.getByText('The dungeon')).toBeInTheDocument();
+    act(() => store.getState().receiveGame({ ...game, mode: 'town', revision: game.revision + 2 }));
+    expect(useTownUi.getState()).toMatchObject({ section: 'square', placeName: null, originCard: null });
+    expect(await screen.findByText('Town services')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Back to the town square' })).toBeNull();
+    expect(document.activeElement).toBe(document.body);
   });
 });

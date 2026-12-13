@@ -414,6 +414,9 @@ export function RulesOfPlayForm() {
   const starting = useStartingRulesets();
   const { save, saving } = useRulesUpdate();
   const [confirm, setConfirm] = useState(false);
+  const rules = useRef<HTMLDivElement>(null);
+  // The first control of the tab, the Encumbrance select, which takes focus once standard B/X removes the button.
+  const firstRule = useRef<HTMLElement | null>(null);
   if (table === null) return null;
   const standard = presetOf(starting, 'standard');
   const isStandard =
@@ -421,7 +424,7 @@ export function RulesOfPlayForm() {
   const onSave = (patch: RulesChange) => void save(patch);
 
   return (
-    <div className={styles.rules}>
+    <div ref={rules} className={styles.rules}>
       <div className={styles.presetRow}>
         <span className={styles.ruleLabel}>Preset</span>
         {starting.failed ? (
@@ -465,9 +468,10 @@ export function RulesOfPlayForm() {
           description="This sets every rule of play to standard B/X and discards the changes you made."
           confirmLabel="Use standard B/X"
           tone="danger"
-          onConfirm={() => {
-            void save({ ruleset: playRulesOf(standard) });
-            setConfirm(false);
+          returnFocus={firstRule}
+          onConfirm={async () => {
+            firstRule.current = rules.current?.querySelector<HTMLElement>('[role="combobox"]') ?? null;
+            await save({ ruleset: playRulesOf(standard) });
           }}
         />
       )}

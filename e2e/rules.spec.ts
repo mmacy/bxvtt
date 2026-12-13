@@ -99,6 +99,7 @@ test.describe('table rules', () => {
     await expect(confirm).toBeVisible();
     await confirm.getByRole('button', { name: 'Use standard B/X' }).click();
     await expect(settings.getByText('Standard B/X', { exact: true })).toBeVisible();
+    await expect(settings.getByRole('combobox', { name: 'Encumbrance' })).toBeFocused();
     await expect(samSettings.getByRole('button', { name: 'Weapon reload' })).toHaveCount(0);
     await expect(sam.page.getByText('Roll 4d6, drop the lowest', { exact: true })).toBeVisible();
     expect((await sam.client.getTable(table.id)).settings.ruleset.ability_score_method).toBe(

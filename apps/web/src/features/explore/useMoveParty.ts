@@ -4,17 +4,21 @@
  *
  * A step toward a closed door opens the door first, with `open_door`, and steps through only once bxapi has opened
  * it. bxapi decides whether the door opens: a stuck, locked, held, or gated door refuses, and its refusal shows
- * beside the party where a blocked step's does, while the party stays where it is. The client never guesses at a
+ * beside the party where a blocked step's does, while the party stays where it is. A stuck or locked door's refusal
+ * adds the way through that the door's own menu offers now, such as Force door. The client never guesses at a
  * door's state beyond what the player view states. A step toward a door whose trap the party has seen spring
  * sends nothing and says how to go through.
  */
+import type { Rejection } from '@bxvtt/shared/bxapi';
 import type { PlayerView } from '@bxvtt/shared/protocol';
-import { directionLabel } from '@bxvtt/shared/text';
+import { directionLabel, joinList } from '@bxvtt/shared/text';
 import { useCallback } from 'react';
 import { canSendCommand, usePermissionContext, useTableStoreApi, type TableStore } from '@/app';
 import type { Direction } from '@/map';
-import { doorsHere, partyEdge } from './actions';
+import type { MenuEntry } from '@/ui';
+import { doorEntries, doorsHere, partyEdge } from './actions';
 import { useMapFeedback } from './feedback';
+import { useActionContext } from './hooks';
 import { useExploreSend } from './useExploreSend';
 
 /** The closed door the party knows on one side of its cell, or `undefined`. */
@@ -49,6 +53,34 @@ export function opensDoorFirst(view: PlayerView, direction: Direction, mayOpen: 
   if (!mayOpen) return false;
   const door = closedDoor(view, direction);
   return door !== undefined && door.trap !== 'sprung';
+}
+
+/**
+ * The way through a door that a step couldn't open because it is stuck or locked, from the actions its menu offers
+ * now (`doorEntries`): Force door for a stuck door, and Pick lock or Force door for a locked one, each only when the
+ * menu offers it to someone. `null` for another refusal, or when the menu offers neither.
+ *
+ * @param rejections - bxapi's refusal of `open_door`.
+ * @param entries - The door's menu, from `doorEntries`.
+ */
+export function doorWayThrough(
+  rejections: readonly Pick<Rejection, 'code'>[],
+  entries: readonly MenuEntry[],
+): string | null {
+  const codes = new Set(rejections.map((rejection) => rejection.code));
+  const offered = (action: string) =>
+    entries.some(
+      (entry) =>
+        (entry.type === undefined || entry.type === 'item' || entry.type === 'submenu') &&
+        entry.disabled !== true &&
+        (entry.label === action || entry.label.startsWith(`${action}: `)),
+    );
+  const actions = codes.has('exploration.door.locked')
+    ? ['Pick lock', 'Force door'].filter(offered)
+    : codes.has('exploration.door.stuck')
+      ? ['Force door'].filter(offered)
+      : [];
+  return actions.length === 0 ? null : `To go through, choose ${joinList(actions, 'or')}.`;
 }
 
 /** Whether two locations are the same cell of the same level. */
@@ -99,6 +131,7 @@ export function useMoveParty(): (direction: Direction, options?: MoveOptions) =>
   const permissions = usePermissionContext();
   const say = useMapFeedback((s) => s.say);
   const bumpInto = useMapFeedback((s) => s.bumpInto);
+  const actions = useActionContext();
   return useCallback(
     async (direction: Direction, options: MoveOptions = {}) => {
       // A repeat of the key that opens a door would send a second `open_door`, or step before the door opens.
@@ -115,7 +148,16 @@ export function useMoveParty(): (direction: Direction, options?: MoveOptions) =>
         try {
           const opened = await send(
             { command_type: 'open_door', direction },
-            { feedback: 'map', repeatable: options.repeatable },
+            {
+              feedback: 'map',
+              repeatable: options.repeatable,
+              afterRefusal: (rejections) => {
+                const now = store.getState().game?.view ?? null;
+                const door = now === null ? undefined : doorsHere(now).find((d) => d.direction === direction);
+                if (actions === null || now === null || door === undefined) return null;
+                return doorWayThrough(rejections, doorEntries({ ...actions, view: now }, direction, door));
+              },
+            },
           );
           if (opened.status !== 'accepted' || !stepsThrough(store.getState(), direction, view.location))
             return;
@@ -131,6 +173,6 @@ export function useMoveParty(): (direction: Direction, options?: MoveOptions) =>
         { feedback: 'map', repeatable: options.repeatable },
       );
     },
-    [send, store, permissions, say, bumpInto],
+    [send, store, permissions, say, bumpInto, actions],
   );
 }

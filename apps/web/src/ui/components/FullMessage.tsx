@@ -10,15 +10,22 @@ export interface FullMessageProps {
    * with no list of problems. It starts closed by default.
    */
   defaultOpen?: boolean;
+  /** The section's title, which says what opening it shows. Defaults to "Full message". */
+  title?: string;
   className?: string;
 }
 
 /**
- * Detail that the reader opens on purpose, under a "Full message" section, inside a `Banner` that already states the
- * cause. The message keeps its line breaks and spaces. The title is no larger than the banner's own, so the banner
+ * Detail that the reader opens on purpose, under a "Full message" section or a `title` that names what it lists,
+ * inside a `Banner` that already states the cause. The message keeps its line breaks and spaces. The title is no larger than the banner's own, so the banner
  * stays the higher level.
  */
-export function FullMessage({ message, defaultOpen = false, className }: FullMessageProps) {
+export function FullMessage({
+  message,
+  defaultOpen = false,
+  title = 'Full message',
+  className,
+}: FullMessageProps) {
   return (
     <Accordion
       className={cx(styles.root, className)}
@@ -26,7 +33,7 @@ export function FullMessage({ message, defaultOpen = false, className }: FullMes
       items={[
         {
           value: 'full-message',
-          title: 'Full message',
+          title,
           content: <p className={styles.text}>{message}</p>,
         },
       ]}

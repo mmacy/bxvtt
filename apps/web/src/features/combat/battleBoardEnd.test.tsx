@@ -1,9 +1,11 @@
-import type { FeedEntry } from '@bxvtt/shared/protocol';
-import { act, screen } from '@testing-library/react';
+import type { FeedEntry, GameState } from '@bxvtt/shared/protocol';
+import { act, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useCombatStage, useGameMode } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { BattleBoard, DECLARATIONS_WAIT_MS } from './BattleBoard';
+import { EncounterEndAnnouncer } from './encounterEnd';
 import { resetCombatMemory } from './memory';
 import { resetCombatUi, useCombatUi } from './state';
 
@@ -121,5 +123,85 @@ describe('the battle board when a round arrives', () => {
     expect(useCombatUi.getState().playing).toBe(false);
     act(() => vi.advanceTimersByTime(DECLARATIONS_WAIT_MS));
     expect(useCombatUi.getState().playing).toBe(true);
+  });
+});
+
+describe('the battle board when the encounter ends', () => {
+  function Host() {
+    const mode = useGameMode();
+    return (
+      <main tabIndex={-1}>
+        {mode === 'battle' && <BattleBoard />}
+        <EncounterEndAnnouncer />
+      </main>
+    );
+  }
+
+  /** A game entry with these events. */
+  function entry(game: GameState, seq: number, revision: number, events: Array<Record<string, unknown>>) {
+    return {
+      seq,
+      created_at: '2026-12-13T18:46:00Z',
+      user_id: null,
+      visibility: 'everyone',
+      to: [],
+      kind: 'game',
+      command_type: 'end_encounter',
+      revision,
+      session_id: game.session_id,
+      events: events.map((event) => ({ code: 'test', visibility: 'player', ...event })),
+      messages: [],
+    } as unknown as FeedEntry;
+  }
+
+  /** Ends the battle with the monsters leaving, after `history` entries, with focus on the board when asked. */
+  function breakOff(history: Array<Array<Record<string, unknown>>>, focusBoard: boolean) {
+    useCombatStage.getState().closeAftermath();
+    const snapshot = fixtureSnapshot('battle', 'player');
+    const game = snapshot.game as GameState;
+    let seq = snapshot.feed.entries.at(-1)?.seq ?? 0;
+    for (const events of history) {
+      seq += 1;
+      snapshot.feed.entries.push(entry(game, seq, game.revision, events));
+    }
+    const { store } = renderWithTable(<Host />, { snapshot });
+    const board = screen.getByRole('region', { name: /^Battle, round/ });
+    if (focusBoard) {
+      board.tabIndex = -1;
+      board.focus();
+    }
+    const revision = game.revision + 1;
+    act(() => {
+      store.getState().receive({
+        type: 'feed',
+        entry: entry(game, seq + 1, revision, [
+          { event_type: 'battle_ended', code: 'battle.ended.fled' },
+          { event_type: 'encounter_ended', outcome: 'departed' },
+        ]),
+      });
+      store.getState().receiveGame({
+        ...game,
+        mode: 'exploring',
+        revision,
+        view: { ...game.view, encounter: null },
+      });
+    });
+  }
+
+  const region = () => document.querySelector('[aria-live="polite"]');
+
+  it('closes with no summary when the referee breaks the battle off before a round resolves', async () => {
+    breakOff([], true);
+    expect(screen.queryByRole('region', { name: /^Battle, round/ })).toBeNull();
+    expect(useCombatStage.getState().aftermath).toBeNull();
+    expect(region()?.textContent).toMatch(/lets? the party go\.$/);
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('MAIN'));
+  });
+
+  it('shows the summary once a round has resolved', () => {
+    breakOff([[{ event_type: 'battle_round', round: 1 }]], false);
+    expect(useCombatStage.getState().aftermath).not.toBeNull();
+    expect(region()?.textContent).toBe('');
+    act(() => useCombatStage.getState().closeAftermath());
   });
 });

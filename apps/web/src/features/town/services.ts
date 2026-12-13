@@ -70,16 +70,16 @@ export function townListsService(section: ServiceSection, lines: readonly string
 export const GENERIC_PLACE: Record<ServiceSection, { name: string; offer: string; visit: string }> = {
   outfitter: {
     name: 'Outfitter',
-    offer: 'Weapons, armour, and adventuring gear.',
+    offer: 'Weapons, armour, and adventuring gear',
     visit: 'Visit the outfitter',
   },
-  temple: { name: 'Temple', offer: 'Healing and cures.', visit: 'Visit the temple' },
+  temple: { name: 'Temple', offer: 'Healing and cures', visit: 'Visit the temple' },
   treasure: {
     name: 'Treasure buyers',
-    offer: 'Gold for gems and jewellery.',
+    offer: 'Gold for gems and jewellery',
     visit: 'Visit the treasure buyers',
   },
-  rest: { name: 'Inn', offer: 'A place to rest and prepare spells.', visit: 'Visit the inn' },
+  rest: { name: 'Inn', offer: 'A place to rest and prepare spells', visit: 'Visit the inn' },
 };
 
 /** The order of the cards for places that the town's text doesn't name. */

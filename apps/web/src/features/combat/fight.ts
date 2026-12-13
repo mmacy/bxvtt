@@ -88,18 +88,27 @@ export function fightEntries(
   return games.slice(start);
 }
 
-/** The events that only a battle has: its start, its rounds on the range track or the grid, and its end. */
-const BATTLE_EVENTS: ReadonlySet<string> = new Set([
-  'battle_started',
-  'battle_round',
-  'tactical_round',
-  'battle_ended',
+/**
+ * The outcomes of an encounter that, with no battle fought, close with no summary: a parley, an evasion, the
+ * monsters leaving, a turning, or an escape from a chase.
+ */
+export const CLOSED_QUIETLY: ReadonlySet<string> = new Set([
+  'parley',
+  'evaded',
+  'departed',
+  'turned',
+  'escaped',
 ]);
 
+/** The events of a resolved battle round, on the range track or on the grid. */
+const ROUND_EVENTS: ReadonlySet<string> = new Set(['battle_round', 'tactical_round']);
+
 /**
- * Whether the party fought a battle in the newest encounter in the feed, as before a retreat that led to a chase. An
- * encounter that ends with no battle, such as after a parley, an evasion, or the monsters leaving, has no summary.
- * When the feed doesn't reach back to the encounter's start, the answer is `false`, so an earlier fight never counts.
+ * Whether the party fought a battle in the newest encounter in the feed: whether a battle round resolved in it, on
+ * the range track or on the grid, as before a retreat that led to a chase. A battle that began but ended before a
+ * round resolved, as when the referee breaks it off, counts as no battle. An encounter that ends with no battle, such
+ * as after a parley, an evasion, or the monsters leaving, has no summary. When the feed doesn't reach back to the
+ * encounter's start, the answer is `false`, so an earlier fight never counts.
  *
  * @param feed - The feed, oldest first.
  */
@@ -113,9 +122,25 @@ export function encounterHadBattle(feed: readonly FeedEntry[]): boolean {
   return false;
 }
 
-/** Whether a game entry holds any part of a battle: its start, a round, or its end. */
+/**
+ * Whether the newest encounter in the feed is known to have had no resolved battle round: the feed reaches back to
+ * the encounter's start and holds no round since. `false` when the feed doesn't reach back that far.
+ *
+ * @param feed - The feed, oldest first.
+ */
+export function encounterHadNoRound(feed: readonly FeedEntry[]): boolean {
+  for (let i = feed.length - 1; i >= 0; i -= 1) {
+    const entry = feed[i];
+    if (entry?.kind !== 'game') continue;
+    if (entryHasBattle(entry)) return false;
+    if (entry.events.some((event) => event.event_type === 'encounter_started')) return true;
+  }
+  return false;
+}
+
+/** Whether a game entry holds a resolved battle round, on the range track or on the grid. */
 export function entryHasBattle(entry: Extract<FeedEntry, { kind: 'game' }>): boolean {
-  return entry.events.some((event) => BATTLE_EVENTS.has(event.event_type));
+  return entry.events.some((event) => ROUND_EVENTS.has(event.event_type));
 }
 
 /**

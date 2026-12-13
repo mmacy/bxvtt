@@ -156,6 +156,15 @@ export function useRevision(): number | null {
   return useTableStore((s) => s.game?.revision ?? null);
 }
 
+/**
+ * Whether the game applies hunger and thirst (`Ruleset.deprivation_penalties` in the game's ruleset). bxapi counts
+ * the party's food and water either way, but a member goes hungry or thirsty only while the rule is on. `true` when
+ * the server doesn't know the game's ruleset.
+ */
+export function useHungerRule(): boolean {
+  return useTableStore((s) => s.game?.ruleset?.deprivation_penalties ?? true);
+}
+
 /** bxapi's player view, or `null` in the lobby. */
 export function usePlayerView(): PlayerView | null {
   return useTableStore((s) => s.game?.view ?? null);

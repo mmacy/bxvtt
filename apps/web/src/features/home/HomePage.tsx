@@ -1,7 +1,7 @@
 import { LIMITS, type TableSummary } from '@bxvtt/shared/protocol';
 import { isProblem } from '@bxvtt/shared/client';
 import { sessionModeLabel } from '@bxvtt/shared/text';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   describeProblem,
@@ -276,23 +276,28 @@ function CharacterList() {
   );
 }
 
-/** The note that the user's new tables start with their default settings, with the link that clears it. */
-function DefaultSettingsNote() {
+/**
+ * The note that the user's new tables start with their default settings, with the link that clears it. Once the
+ * default is cleared, the note goes and focus moves to `afterClear`.
+ */
+function DefaultSettingsNote({ afterClear }: { afterClear: RefObject<HTMLElement | null> }) {
   const { defaults, receive } = useTableDefaults();
   const { run } = useApiAction();
   const [confirm, setConfirm] = useState(false);
-  if (defaults === null) return null;
   return (
     <>
-      <p className={styles.defaultNote}>
-        The table starts with your default settings.{' '}
-        <LinkButton tone="inline" onClick={() => setConfirm(true)}>
-          Clear default
-        </LinkButton>
-      </p>
+      {defaults !== null && (
+        <p className={styles.defaultNote}>
+          The table starts with your default settings.{' '}
+          <LinkButton tone="inline" onClick={() => setConfirm(true)}>
+            Clear default
+          </LinkButton>
+        </p>
+      )}
       <ConfirmDialog
         open={confirm}
         onOpenChange={setConfirm}
+        returnFocus={afterClear}
         title="Clear your default settings?"
         description="New tables you create will start with the standard settings. Tables you already created keep theirs."
         confirmLabel="Clear default"
@@ -310,6 +315,7 @@ function DefaultSettingsNote() {
 
 function CreateTable() {
   const navigate = useNavigate();
+  const nameInput = useRef<HTMLInputElement>(null);
   const [name, setName] = useState('');
   const [hostKey, setHostKey] = useState('');
   const [needsKey, setNeedsKey] = useState(false);
@@ -380,9 +386,10 @@ function CreateTable() {
         <p className={styles.cardLead}>
           You become the referee and get an invite link for your players in the lobby.
         </p>
-        <DefaultSettingsNote />
+        <DefaultSettingsNote afterClear={nameInput} />
         <Field label="Table name" error={error ?? undefined}>
           <TextInput
+            ref={nameInput}
             value={name}
             maxLength={LIMITS.tableName}
             placeholder="Thursday at the Drowned Bell"
