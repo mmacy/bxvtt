@@ -99,6 +99,7 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
       'magic.turning.fizzled': { reason: 'battle.declaration.no_target' },
       'items.scroll.fizzled': { item_id: 'magic-item-0002', reason: 'exploration.action.requires_light' },
       'battle.wake.fizzled': { target_id: B, reason: 'battle.declaration.member_out_of_reach' },
+      'battle.ready.fizzled': { item_id: 'short_bow', reason: 'items.curse.stuck' },
     },
   },
   detection_rolled: { base: { character_id: B, kind: 'listening', chance: 2, roll: 3, passed: false } },
@@ -291,6 +292,15 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
       template_id: 'potion_of_healing',
       display_name: 'potion of healing',
       display_name_plural: 'potions of healing',
+    },
+  },
+  item_readied: {
+    base: {
+      character_id: A,
+      item_id: 'short_bow',
+      put_away_ids: ['shield'],
+      item_names: { short_bow: 'Short bow', shield: 'Shield' },
+      item_names_plural: { short_bow: 'Short bows', shield: 'Shields' },
     },
   },
   item_used: { base: { character_id: A, instance_id: 'magic-item-0001', manual: [], target_id: null } },

@@ -192,6 +192,12 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'use a magic item',
     'Drink a potion, read a scroll, or use a wand, staff, or rod. This takes one round.',
   ),
+  ready_item: play(
+    'Ready an item',
+    'Ready',
+    'ready an item',
+    'Take a weapon or shield from the pack into hand, putting away what it replaces. This takes one round.',
+  ),
   use_stairs: play(
     'Use the stairs',
     'Take stairs',
@@ -793,6 +799,10 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     ),
     reversed: field('Reversed', "Read the scroll's spell in its reversed form."),
   },
+  ready_item: {
+    character_id: field('Who readies it', 'The member who takes the item into hand.'),
+    item_id: field('Item', "The weapon or shield to ready. It must be in this member's pack."),
+  },
   enter_dungeon: { dungeon_id: field('Dungeon', 'Which dungeon to set out for.') },
   purchase_equipment: {
     character_id: field('Buyer', 'The member whose purse pays and whose pack receives the goods.'),
@@ -1126,7 +1136,10 @@ export const DECLARATION_FIELD_TEXT: Record<string, FieldText> = {
     'Trade places with',
     'A member to trade marching-order places with, for a fighting withdrawal or retreat made alone.',
   ),
-  item_id: field('Item', 'The magic item to use, the splash weapon to throw, or the item to hand over.'),
+  item_id: field(
+    'Item',
+    'The magic item to use, the splash weapon to throw, the item to hand over, or the weapon or shield to ready.',
+  ),
   gaze_defense: field(
     'Guard against a gaze',
     "Avert your eyes or use a mirror to avoid a monster's gaze, with an attack penalty.",
@@ -1173,7 +1186,7 @@ export const TACTICAL_ACTION_FIELD_TEXT: Record<string, FieldText> = {
   spell_id: field('Spell', 'The spell the member declared for this round.'),
   spell_mode: field('Spell mode', "Which of the spell's uses to cast."),
   reversed: field('Reversed form', 'Cast the reversed form of the spell.'),
-  item_id: field('Item', 'The item to use or hand over.'),
+  item_id: field('Item', 'The item to use, hand over, or ready.'),
   aim: field('Aim', 'The square the area is centred on, or the square a cone points toward.'),
   toward: field('Toward', 'For a line, a second square it runs toward.'),
 };

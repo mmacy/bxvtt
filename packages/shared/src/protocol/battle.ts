@@ -16,7 +16,18 @@ const OptionalId = z.string().max(100).nullable().optional();
  */
 const DECLARATION_FIELDS = {
   character_id: z.string().max(64).optional(),
-  action: z.enum(['attack', 'cast', 'turn_undead', 'move', 'use_item', 'give_item', 'hide', 'hold', 'wake']),
+  action: z.enum([
+    'attack',
+    'cast',
+    'turn_undead',
+    'move',
+    'use_item',
+    'give_item',
+    'hide',
+    'hold',
+    'wake',
+    'ready_item',
+  ]),
   target_group_id: OptionalId,
   weapon_id: OptionalId,
   spell_id: OptionalId,

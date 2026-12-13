@@ -473,6 +473,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'items.equip.weapon_not_allowed': "{class|classcap} can't wield {item|item}.",
   'items.purchase.insufficient_funds': "That costs {cost_gp|gp}, but you don't have enough gold.",
   'items.purchase.not_stocked': "Merchants in town don't sell {item|item}.",
+  'items.ready.not_weapon_or_shield': "{item|itemcap} can't be readied in a fight.",
   'items.remove.not_carried': "{character|member} isn't carrying {item|item}.",
   'items.ring.hands_full':
     'This character already wears a ring on each hand. Take one off before putting on {item|item}.',

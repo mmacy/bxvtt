@@ -100,8 +100,9 @@
   margin-inline-start: var(--space-4);
 }
 
-/* An unavailable item grows to hold its reason under the label. */
-.unavailable {
+/* An unavailable item, or an item with a description, grows to hold the sentence under its label. */
+.unavailable,
+.described {
   height: auto;
   min-height: var(--control-md);
   padding-block: var(--space-1-5);

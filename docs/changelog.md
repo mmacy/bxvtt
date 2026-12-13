@@ -12,6 +12,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+This release needs `bxapi` 0.21.0 or later, which runs `osrlib` 2.31.0 or later. The minimums were `bxapi` 0.20.0 and `osrlib` 2.30.0. It was built and tested against `bxapi` 0.21.0 (tag `v0.21.0`, commit `9cc2bba`), and the file `.bxapi-version` names that release. Update and restart `bxapi` before you start this version. `SCHEMA_VERSION`, the database layout version, stays at 14. In `@bxvtt/shared/protocol`, the `action` of `DeclarationBody` and of `TacticalActionBody` accepts `ready_item`. In `@bxvtt/shared/text`, `describeEvents` reads the `item_readied` event and the `battle.ready.fizzled` declaration that fizzled, `describeRejection` reads `items.ready.not_weapon_or_shield`, `definiteItemList` is new, and `EventIcon` gains `dagger`. Nothing in `@bxvtt/shared` was removed. A client of the server's HTTP and WebSocket interface needs no change.
+
+### Added
+
+- **Ready a weapon or shield from the pack (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`):** A player can take a carried weapon or shield into hand during an encounter, a chase, or a battle, and readying takes the round. The encounter panel has **Ready an item**, which lists what each member can ready, says what goes back in the pack, such as "Puts away the shield.", and shows the game's reason on a row it refuses, such as "Magic-users can't wield a sword." The action composer has a **Ready** tab with the same rows, and on a grid the turn panel has a **Ready an item** menu. The feed reads "Wren readies a short bow and puts away the shield.", and a readying the game refuses when the round resolves reads "Wren can't ready a short bow." with the reason. The next round, the **Weapon** list offers the readied weapon. The `ready_item` command has the same permission as `use_item`.
+
+### Changed
+
+- **The server requires `bxapi` 0.21.0 and `osrlib` 2.31.0 (`@bxvtt/server`):** In `osrlib` 2.31.0, the encounter view lists in `ready_items` what each member can ready, with the game's refusals and the items each one puts away, and a battle on a grid offers the same choices as `ready_item` options.
+
 ## [0.19.0] - 2026-12-13
 
 This release needs `bxapi` 0.20.0 or later, which runs `osrlib` 2.30.0 or later. The minimums were `bxapi` 0.19.0 and `osrlib` 2.29.0. It was built and tested against `bxapi` 0.20.0 (tag `v0.20.0`, commit `82c06fc`), and the file `.bxapi-version` names that release. Update and restart `bxapi` before you start this version. `SCHEMA_VERSION`, the database layout version, stays at 14. In `@bxvtt/shared/text`, `describeEvents` reads a run of provisions events as a day, grouped by what happened to each member, and a food event with `from_id` reads as a shared meal. Nothing in `@bxvtt/shared` was removed. A client of the server's HTTP and WebSocket interface needs no change.

@@ -83,6 +83,7 @@ export type EventIcon =
   | 'monsters'
   | 'run'
   | 'sword'
+  | 'dagger'
   | 'shield'
   | 'arrow'
   | 'dice'

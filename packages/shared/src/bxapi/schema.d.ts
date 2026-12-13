@@ -1565,10 +1565,26 @@ export interface paths {
          *       `target_id`. The player view's `wake_member_rejections`, keyed by the sleeper and then by the waker, gives the
          *       rejections each pair would get. Only a sleep from a *sleep* spell ends this way, and another sleep, such as a
          *       referee's `asleep`, gets `exploration.wake.not_enchanted`. The outcome has a `sleeper_woken` event.
+         *     - **Readying a weapon or shield (`ready_item`):** Once monsters are met, `equip_item` gets
+         *       `session.command.wrong_mode`, and a member readies a weapon, gear with a combat use such as a torch, or a
+         *       shield from their pack instead. In `encounter` mode, send `ready_item` with `character_id` and `item_id`. In
+         *       `battle` mode, declare `action` `"ready_item"` with `item_id`, and in `tactical` mode, send it as the `action`
+         *       of a `take_tactical_action`. Each takes the member's action for the round. Send an `item_id` from the player
+         *       view's `encounter.ready_items` in `encounter` and `battle` mode, or from a `"ready_item"` option in the tactical
+         *       turn preview's `magic`. The readying first puts back in the pack the worn shield for a two-handed weapon, or
+         *       the worn shield and every wielded two-handed weapon for a shield. The outcome has an `item_readied` event whose
+         *       `put_away_ids` lists those items. osrlib refuses an item that isn't in the member's pack with
+         *       `exploration.item.not_carried`, an item that can't be equipped with `items.equip.not_equippable`, armour, a
+         *       ring, or another item that isn't a weapon or a shield with `items.ready.not_weapon_or_shield`, an item the
+         *       member's class may not use with `items.equip.shield_forbidden`, `items.equip.weapon_not_allowed`, or
+         *       `items.equip.weapon_forbidden`, and a readying that has to put away an item whose curse is revealed with
+         *       `items.curse.stuck`. A battle readying resolves in the party's magic phase. When a monster's blow earlier in
+         *       the round reveals the curse of a shield it has to put away, it fizzles with a `declaration_fizzled` event at
+         *       `battle.ready.fizzled`, whose `reason` is `items.curse.stuck`, and nothing changes.
          *     - **Members who won't act:** Outside a battle, a confused member gets `session.command.member_confused` from a
          *       command in which they act, such as `give_items`, `light_source`, or `wake_member`. While an encounter is open,
          *       an afraid member gets `session.command.member_afraid` from `give_items`, `take_items`, `use_item`, `parley`,
-         *       `turn_undead`, and `wake_member`. A thief weakened by *raise dead* or a referee's `weakened` gets
+         *       `turn_undead`, `wake_member`, and `ready_item`. A thief weakened by *raise dead* or a referee's `weakened` gets
          *       `session.command.member_weakened` from `pick_lock`, `inspect_treasure`, and `remove_treasure_trap`. The player
          *       view's rejection maps give the same answers.
          *     - **Daily provisions:** Any command that passes time, such as `rest` or `advance_time`, feeds and waters the
@@ -1714,6 +1730,10 @@ export interface paths {
          *       `item_id`, at member IDs in `targets`.
          *     - Handing over an item is a `give_item` with `item_id`, at member IDs in `targets`.
          *
+         *     A `ready_item`, which readies a weapon or a shield from the member's pack, takes no target. Judge it in
+         *     `declarations`, or read the player view's `encounter.ready_items`, which has the round's answer for each weapon
+         *     and shield in each declarer's pack and the items each readying would put away.
+         *
          *     Name `weapon_id` in every `attack` candidate. When you leave it out, the session picks the weapon at the member's
          *     projected distance to each group, and the answer doesn't say which weapon it judged. A `move` with
          *     `fighting_withdrawal` or `retreat` can't be a candidate, because it takes no target and can turn the plan into a
@@ -1843,10 +1863,13 @@ export interface paths {
          *     **Other actions.** `can_hide` says whether the session accepts a `hide`. `doors` lists the doors the member
          *     can open or close, each with the `action` and `door_side` to send. `magic` has one `TacticalMagicOption` for
          *     each magic action the member has the means for: the declared cast, each item, the turning, each item to hand
-         *     over, and the wake. Send its `action`, `spell_id`, `spell_mode`, `reversed`, and `item_id`, and then nothing
-         *     more when `accepted_untargeted` is `true`, one ID from its `targets`, or an `aim` that meets the rule in its
-         *     `aim`. An option whose `rejection` is set is refused whatever it names. To show the squares and creatures an
-         *     aimed area would cover, call `POST /v1/sessions/{session_id}/tactical-area/preview`.
+         *     over, the wake, and each weapon, piece of gear with a combat use such as a torch, or shield in the member's pack
+         *     to ready. Send its `action`, `spell_id`, `spell_mode`, `reversed`, and `item_id`, and then nothing more when
+         *     `accepted_untargeted` is `true`, one ID from its `targets`, or an `aim` that meets the rule in its `aim`. An
+         *     option whose `rejection` is set is refused whatever it names. A `"ready_item"` option's `puts_away` lists the
+         *     items the readying would put back in the pack first, such as the shield for a two-handed sword, so warn the
+         *     player before they choose it. A readying ends the member's turn. To show the squares and creatures an aimed area
+         *     would cover, call `POST /v1/sessions/{session_id}/tactical-area/preview`.
          *
          *     The preview is the players': it plans moves only over squares the party has seen, and lists attacks only at
          *     monsters the party sees, which are the monsters on the field that aren't invisible. A path the preview doesn't
@@ -2094,8 +2117,14 @@ export interface paths {
          *       `visible_conditions` and `condition_counts`. Use an `"alive"` member's `id` in `targets` for a `single` or
          *       `up_to_n` spell or scroll, or for an `attack`. `turn_undead_rejections` gives, for each member, the
          *       rejections a turning by that member would get now. `engage_rejections` gives the rejections an
-         *       `engage_battle` would get now, such as `encounter.engage.nobody_able_to_act`. A group of a disguised creature
-         *       shows the `label`, `family_id`, and `categories` of the template it appears as until the creature dies.
+         *       `engage_battle` would get now, such as `encounter.engage.nobody_able_to_act`. `ready_items` lists, for each
+         *       member, each weapon, piece of gear with a combat use such as a torch, and shield in their pack as osrlib's
+         *       `ReadyItemOption`: the `item_id` to send in `ready_item` or a `ready_item` declaration, the `rejections` the
+         *       session would give the readying now, and `puts_away`, the equipped items it would put back in the pack first.
+         *       It has an entry for every member in `encounter` mode and for each declarer in `battle` mode, and it's empty in
+         *       every other mode, including `tactical`, where the turn preview's `magic` lists the readyings. A group of a
+         *       disguised creature shows the `label`, `family_id`, and `categories` of the template it appears as until the
+         *       creature dies.
          *       A group's `intro` is the description of the creature the players are shown, or `""` when it has none.
          *       `ranks` lists every row of living members toward the nearest group, nearest row first, each row in marching
          *       order, and its first row is `front_rank`. To find catalog templates matching a group's `family_id`, search
@@ -4547,6 +4576,10 @@ export interface components {
          *     - Handing over an item is a `give_item` with `item_id`, at member ids in `targets`.
          *     - Shaking a sleeping member awake is a `wake`, at member ids in `targets`.
          *
+         *     A `ready_item`, like a `turn_undead` or a `hold`, takes no target, so judge it as a planned declaration in
+         *     `declarations`, or read `EncounterView.ready_items`. A candidate
+         *     of one is judged as the declaration, and the readying's checks ignore the target.
+         *
          *     Name `weapon_id` in every `attack` candidate. When you leave it out, the session picks the
          *     weapon at the member's projected distance to each group, so an accepted answer doesn't say
          *     which weapon it judged. The judgement's `attack_kinds` still says whether that attack is a
@@ -4765,6 +4798,15 @@ export interface components {
          *       the round's item uses. The session checks it as `WakeMember` is
          *       checked, and the two members have to reach each other once the round's moves are made, as for a
          *       `give_item`. The session refuses the `WakeMember` command in a battle.
+         *     - `ready_item` uses `item_id`. The member readies a weapon, gear with a combat use, or a shield from their pack,
+         *       as `ReadyItem` does in an encounter, putting the shield away for a
+         *       two-handed weapon, or the shield already worn and every wielded two-handed weapon away for a shield. It's the
+         *       member's action for the
+         *       round, and it resolves in the party's magic phase with the round's other item uses, so the member attacks with
+         *       the weapon from the next round. The session checks it as it checks `ReadyItem`, and the item's own checks
+         *       don't depend on where anyone stands.
+         *       `EncounterView.ready_items` gives what the round would refuse
+         *       for each item in each declarer's pack, and what each readying would put away.
          *     - `turn_undead` uses nothing else. It reaches every living monster in the groups that
          *       haven't fled when it resolves. Turning resolves with the spells in the round. A hit
          *       can't disrupt it, because it's a class ability, not a spell.
@@ -4780,8 +4822,8 @@ export interface components {
          *       in `declarers` needs a declaration.
          *
          *     Only `attack` and `move` take a `move`. The session refuses a `cast` that sets one with
-         *     `battle.declaration.cast_cannot_move`, and a `turn_undead`, `use_item`, `give_item`, `wake`, `hide`,
-         *     or `hold` that sets one with `battle.declaration.move_not_combinable`.
+         *     `battle.declaration.cast_cannot_move`, and a `turn_undead`, `use_item`, `give_item`, `wake`, `ready_item`,
+         *     `hide`, or `hold` that sets one with `battle.declaration.move_not_combinable`.
          *
          *     A member who is afraid, as `MemberView.conditions` shows, flees: the
          *     OSE SRD's *cause fear* makes its target "flee for the duration", and a wand of fear's creatures "flee from the
@@ -4811,7 +4853,8 @@ export interface components {
              *     declaration sets one, `cast` casts a spell, `turn_undead` presents a holy symbol, `move` moves
              *     the member toward the monsters or away from them, `use_item` uses a magic item or throws an
              *     item, `give_item` hands an item to another member, `wake` shakes awake a member a *sleep* spell put
-             *     to sleep, `hide` has a thief try to hide in shadows,
+             *     to sleep, `ready_item` readies a weapon or a shield from the member's pack, `hide` has a thief try to hide in
+             *     shadows,
              *     and `hold` does nothing. This field determines which other fields apply, and `hide` and `hold`
              *     need none of them.
              *
@@ -4845,7 +4888,7 @@ export interface components {
              *     back-stab in the party's free round after it surprises the monsters needs no `hide`.
              * @enum {string}
              */
-            action: "attack" | "cast" | "turn_undead" | "move" | "use_item" | "give_item" | "hide" | "hold" | "wake";
+            action: "attack" | "cast" | "turn_undead" | "move" | "use_item" | "give_item" | "hide" | "hold" | "wake" | "ready_item";
             /**
              * Target Group Id
              * @description Which monster group the action is aimed at, by
@@ -4917,7 +4960,8 @@ export interface components {
              *
              *     Name a mundane weapon by its catalog id, or a magic weapon by its per-instance id. The weapon
              *     has to be equipped already, so equip it with `EquipItem`
-             *     before the fight. The session refuses a weapon that's only carried with
+             *     before the fight, or ready it from the pack with a `ready_item` declaration in an earlier
+             *     round. The session refuses a weapon that's only carried with
              *     `battle.declaration.weapon_not_wielded`, and a wielded magic item with no weapon stats, like a
              *     wand, with `battle.declaration.item_unusable`. Every magic staff is a staff, so a member who
              *     wields one can attack with it. A torch burning on the member is in their hand, so `"torch"`
@@ -5250,7 +5294,8 @@ export interface components {
              *     `battle.declaration.move_not_combinable` with a `fighting_withdrawal` or a `retreat`. A `cast`
              *     that sets any move gets `battle.declaration.cast_cannot_move`, because the OSE SRD says "The
              *     spell caster cannot move and cast a spell in the same round". A `turn_undead`, a `use_item`, a
-             *     `give_item`, a `hide`, or a `hold` that sets any move gets `battle.declaration.move_not_combinable`. Each
+             *     `give_item`, a `wake`, a `ready_item`, a `hide`, or a `hold` that sets any move gets
+             *     `battle.declaration.move_not_combinable`. Each
              *     of these two codes has the member's id as its `character` param. The session checks for them
              *     after the back-stab checks and before the action's own checks.
              *     [The adaptations register](https://mmacy.github.io/osrlib-python/adaptations/)
@@ -5317,6 +5362,10 @@ export interface components {
              *     of jewellery. The session refuses an item the giver doesn't carry, or no item, with
              *     `exploration.item.not_carried`, and a magic item whose curse has been revealed with
              *     `items.curse.stuck`.
+             *
+             *     For a `ready_item` declaration, it's the weapon or shield to ready from the member's pack, named as in
+             *     `ReadyItem.item_id`. The session refuses it with the rejections
+             *     `ReadyItem` lists after its checks of the member.
              */
             item_id?: string | null;
             /**
@@ -7833,7 +7882,7 @@ export interface components {
              *     `monster_defeated` event's `template_id` and `xp`. For `referee`, each is the event as osrlib
              *     emitted it.
              */
-            events: (components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["MirrorImageDestroyedEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["FeatureUsedEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"] | components["schemas"]["HitEffectDueEvent"] | components["schemas"]["HiddenStateSetEvent"] | components["schemas"]["AreaResolvedEvent"] | components["schemas"]["ParleyUnansweredEvent"] | components["schemas"]["MonsterDisintegratedEvent"] | components["schemas"]["GroupMoraleSetEvent"] | components["schemas"]["JointSpellEvent"] | components["schemas"]["SleeperWokenEvent"] | components["schemas"]["MonsterRevealedEvent"] | components["schemas"]["DawnDuskEvent"] | components["schemas"]["TimeElapsedEvent"] | components["schemas"]["TacticalRoundEvent"] | components["schemas"]["TacticalTurnEvent"] | components["schemas"]["TacticalInitiativeRolledEvent"] | components["schemas"]["CombatantBlockedEvent"] | components["schemas"]["CombatantFacedEvent"] | components["schemas"]["CombatantMovedEvent"] | components["schemas"]["CombatantPlacedEvent"] | components["schemas"]["CombatantLeftEvent"] | components["schemas"]["BattlefieldSetEvent"] | components["schemas"]["ParleyAnsweredEvent"])[];
+            events: (components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["MirrorImageDestroyedEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["FeatureUsedEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"] | components["schemas"]["HitEffectDueEvent"] | components["schemas"]["HiddenStateSetEvent"] | components["schemas"]["AreaResolvedEvent"] | components["schemas"]["ParleyUnansweredEvent"] | components["schemas"]["MonsterDisintegratedEvent"] | components["schemas"]["GroupMoraleSetEvent"] | components["schemas"]["JointSpellEvent"] | components["schemas"]["SleeperWokenEvent"] | components["schemas"]["ItemReadiedEvent"] | components["schemas"]["MonsterRevealedEvent"] | components["schemas"]["DawnDuskEvent"] | components["schemas"]["TimeElapsedEvent"] | components["schemas"]["TacticalRoundEvent"] | components["schemas"]["TacticalTurnEvent"] | components["schemas"]["TacticalInitiativeRolledEvent"] | components["schemas"]["CombatantBlockedEvent"] | components["schemas"]["CombatantFacedEvent"] | components["schemas"]["CombatantMovedEvent"] | components["schemas"]["CombatantPlacedEvent"] | components["schemas"]["CombatantLeftEvent"] | components["schemas"]["BattlefieldSetEvent"] | components["schemas"]["ParleyAnsweredEvent"])[];
             /**
              * Messages
              * @description Human-readable English summary line for each entry in `events`, in matching order, formatted
@@ -8949,7 +8998,10 @@ export interface components {
          *     can no longer act, or the two members no longer stand within 5' of each other. Either event has the item in
          *     `item_id` and the member it was for in `target_id`. A `wake` fizzles with the code `battle.wake.fizzled` when the
          *     waker can no longer act, the sleeper is awake already or has died, or the two members no longer stand within 5'
-         *     of each other, with the sleeper in `target_id` and no `item_id`.
+         *     of each other, with the sleeper in `target_id` and no `item_id`. A `ready_item` fizzles with the code
+         *     `battle.ready.fizzled` when the readying's checks refuse it now, with the item in `item_id`: an item it has to put
+         *     away has had its curse revealed earlier in the round, as a shield's is when a monster attacks the member who
+         *     carries it.
          *
          *     A melee attack fizzles when the party's melee step comes and the attack has nothing left to strike, or the
          *     member stands in the wrong place. The session judges a melee attack before the round starts, as if every move the
@@ -8997,8 +9049,8 @@ export interface components {
             /**
              * Code
              * @description Which declaration fizzled: `magic.device.fizzled`, `magic.potion.fizzled`, `magic.turning.fizzled`,
-             *     `battle.give.fizzled`, `battle.melee.fizzled`, `battle.missile.fizzled`, `battle.wake.fizzled`, or
-             *     `items.scroll.fizzled`.
+             *     `battle.give.fizzled`, `battle.melee.fizzled`, `battle.missile.fizzled`, `battle.wake.fizzled`,
+             *     `battle.ready.fizzled`, or `items.scroll.fizzled`.
              */
             code: string;
             /**
@@ -9020,8 +9072,9 @@ export interface components {
             /**
              * Item Id
              * @description The item the declaration's `item_id` gave, on a `magic.device.fizzled`, a `magic.potion.fizzled`, or a
-             *     `battle.give.fizzled` event, and on a `battle.missile.fizzled` event for a thrown flask: a device's or a potion's
-             *     instance id, the id of the item a hand-over moves, or the flask's catalog id, such as `oil_flask`.
+             *     `battle.give.fizzled` event, on a `battle.ready.fizzled` event, and on a `battle.missile.fizzled` event for a
+             *     thrown flask: a device's or a potion's instance id, the id of the item a hand-over moves or a readying readies, or
+             *     the flask's catalog id, such as `oil_flask`.
              *
              *     The player already used this id, so it reveals nothing about an item that isn't identified. It's `null` on a
              *     `magic.turning.fizzled` or a `battle.melee.fizzled` event, and on a `battle.missile.fizzled` event for a shot or
@@ -9093,6 +9146,7 @@ export interface components {
              *       healing's touch no longer stand within 5' of each other.
              *     - `exploration.wake.not_asleep` and `party.member.dead`: the member a `wake` was for woke or died earlier in the
              *       round.
+             *     - `items.curse.stuck`: an item a `ready_item` has to put away had its curse revealed earlier in the round.
              *     - `items.use.target_cannot_be_healed` and `items.use.target_healed_today`: the creature a staff of healing
              *       was to touch died or turned to stone, or the staff already healed it today.
              *
@@ -13191,6 +13245,47 @@ export interface components {
                 [key: string]: components["schemas"]["Rejection"][];
             };
             /**
+             * Ready Items
+             * @description The weapons and shields each member could ready from their pack now, keyed by member id, in marching order.
+             *
+             *     Read it to offer a Ready choice in a fight, where `EquipItem` isn't legal. Each
+             *     value is a tuple of `ReadyItemOption` models, one for each weapon, piece of
+             *     gear with a combat use, and shield in the member's pack, in pack order, each id once. Each option's `rejections`
+             *     is what the session would give the readying now, empty when it accepts it, and its `puts_away` names the items the
+             *     readying would put back in the pack first. Every answer comes from the check the session runs, so the map and the
+             *     session can't disagree. A member with nothing to ready has an empty tuple. The entries are for the way a readying
+             *     is sent in the current mode:
+             *
+             *     - In the `encounter` mode, a `ReadyItem` command, which is legal there
+             *       whether or not a pursuit is running. Every member has an entry, the dead included.
+             *     - In a battle, a `ready_item` `BattleDeclaration`. Each member in
+             *       `declarers` has an entry, and nobody else, because a round that has a declaration from any other member is
+             *       refused with `battle.declaration.roster_mismatch`. Each value is what the round lists for that declaration, and
+             *       every rejection has the member's id as its `character` param.
+             *
+             *     The codes you'll meet are these:
+             *
+             *     - `session.command.member_incapacitated`, `session.command.member_confused`, and `session.command.member_afraid`,
+             *       in the `encounter` mode, for a member who can't be told to act.
+             *     - `battle.declaration.member_afraid`, in a battle, for a member who is afraid and fleeing.
+             *     - `items.equip.not_equippable` and `items.ready.not_weapon_or_shield`, never for an item listed here, which is
+             *       always a weapon, gear with a combat use, or a shield.
+             *     - `items.equip.shield_forbidden`, `items.equip.weapon_not_allowed`, and `items.equip.weapon_forbidden`, for an
+             *       item the member's class may not use. An unidentified magic weapon, staff, or shield gets the answer for the
+             *       mundane item underneath, so the answer reveals nothing the view masks.
+             *     - `items.curse.stuck`, for a readying that has to put away an item whose curse has been revealed.
+             *
+             *     The map is empty in every other mode, such as once play has ended. In a tactical battle it's empty too, because a
+             *     readying there is a `TacticalAction`, and
+             *     `TacticalTurnPreview.magic` lists one `"ready_item"` option
+             *     for each item, with the same `puts_away`. An `EncounterView` that osrlib 2.30.0 built, such as one in a stored
+             *     feed entry, has no `ready_items`, and it validates with the map empty.
+             * @default {}
+             */
+            ready_items: {
+                [key: string]: components["schemas"]["ReadyItemOption"][];
+            };
+            /**
              * Engage Rejections
              * @description Why the session would refuse an `EngageBattle` now, from the check the
              *     command makes. An empty tuple means that the session accepts it.
@@ -13733,7 +13828,10 @@ export interface components {
          * @description Equip an item from a member's pack: wear armour or a ring, or wield a weapon (takes no game time).
          *
          *     It's legal in town and while exploring. A weapon has to be equipped before a member can
-         *     attack with it in battle. The session checks the member's class rules for armour and
+         *     attack with it in battle. Once monsters are met, a member readies a weapon or a shield from
+         *     the pack instead, with `ReadyItem` in an encounter or a
+         *     `ready_item` declaration or action in a battle, which takes the member's action for the
+         *     round. The session checks the member's class rules for armour and
          *     weapons before anything changes. Name a magic item by its instance id, and a mundane
          *     item by its catalog id, because mundane items have no per-instance id. A mundane id is
          *     either a built-in one from `load_equipment` (see the
@@ -14232,7 +14330,7 @@ export interface components {
              *     `referee`, each is the event as logged, and an event without a local model class is the raw JSON
              *     object.
              */
-            events: ((components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["MirrorImageDestroyedEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["FeatureUsedEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"] | components["schemas"]["HitEffectDueEvent"] | components["schemas"]["HiddenStateSetEvent"] | components["schemas"]["AreaResolvedEvent"] | components["schemas"]["ParleyUnansweredEvent"] | components["schemas"]["MonsterDisintegratedEvent"] | components["schemas"]["GroupMoraleSetEvent"] | components["schemas"]["JointSpellEvent"] | components["schemas"]["SleeperWokenEvent"] | components["schemas"]["MonsterRevealedEvent"] | components["schemas"]["DawnDuskEvent"] | components["schemas"]["TimeElapsedEvent"] | components["schemas"]["TacticalRoundEvent"] | components["schemas"]["TacticalTurnEvent"] | components["schemas"]["TacticalInitiativeRolledEvent"] | components["schemas"]["CombatantBlockedEvent"] | components["schemas"]["CombatantFacedEvent"] | components["schemas"]["CombatantMovedEvent"] | components["schemas"]["CombatantPlacedEvent"] | components["schemas"]["CombatantLeftEvent"] | components["schemas"]["BattlefieldSetEvent"] | components["schemas"]["ParleyAnsweredEvent"]) | components["schemas"]["JsonObject"])[];
+            events: ((components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["MirrorImageDestroyedEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["FeatureUsedEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"] | components["schemas"]["HitEffectDueEvent"] | components["schemas"]["HiddenStateSetEvent"] | components["schemas"]["AreaResolvedEvent"] | components["schemas"]["ParleyUnansweredEvent"] | components["schemas"]["MonsterDisintegratedEvent"] | components["schemas"]["GroupMoraleSetEvent"] | components["schemas"]["JointSpellEvent"] | components["schemas"]["SleeperWokenEvent"] | components["schemas"]["ItemReadiedEvent"] | components["schemas"]["MonsterRevealedEvent"] | components["schemas"]["DawnDuskEvent"] | components["schemas"]["TimeElapsedEvent"] | components["schemas"]["TacticalRoundEvent"] | components["schemas"]["TacticalTurnEvent"] | components["schemas"]["TacticalInitiativeRolledEvent"] | components["schemas"]["CombatantBlockedEvent"] | components["schemas"]["CombatantFacedEvent"] | components["schemas"]["CombatantMovedEvent"] | components["schemas"]["CombatantPlacedEvent"] | components["schemas"]["CombatantLeftEvent"] | components["schemas"]["BattlefieldSetEvent"] | components["schemas"]["ParleyAnsweredEvent"]) | components["schemas"]["JsonObject"])[];
             /**
              * Messages
              * @description Human-readable English line for each entry in `events` (or the event's `code` for unrecognized
@@ -18200,6 +18298,74 @@ export interface components {
              * @default 1
              */
             quantity: number;
+        };
+        /**
+         * ItemReadiedEvent
+         * @description A party member readied a weapon or a shield from their pack in a fight.
+         *
+         *     Emitted by `ReadyItem` in an encounter, by
+         *     `ResolveBattleRound` for a `ready_item` declaration in the party's
+         *     magic phase, and by `TakeTacticalAction` for a `ready_item` action.
+         *     The readied item is in the member's wielded items, or in their shield slot, and the items in `put_away_ids` are
+         *     back in their pack. Update the member's equipment on screen when it arrives.
+         *
+         *     The effect events of the items put away and of the readied item come before it, in that order.
+         */
+        ItemReadiedEvent: {
+            /**
+             * Code
+             * @description The message code, always `items.item.readied`.
+             * @default items.item.readied
+             */
+            code: string;
+            /**
+             * @description Player visibility: the party watched the member draw the weapon or take up the shield.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `item_readied`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "item_readied";
+            /**
+             * Character Id
+             * @description The member who readied the item.
+             */
+            character_id: string;
+            /**
+             * Item Id
+             * @description The item readied, as the command named it: a magic item's instance id, or a mundane item's catalog id.
+             */
+            item_id: string;
+            /**
+             * Put Away Ids
+             * @description The items the readying put back in the member's pack first, named as `item_id` is, in the order they went:
+             *     the shield, when the readied item is a two-handed weapon, or, when it's a shield, the shield already worn and then
+             *     every wielded two-handed weapon. It's empty when nothing had to be put away.
+             * @default []
+             */
+            put_away_ids: string[];
+            /**
+             * Item Names
+             * @description What to call one of `item_id` and of each item in `put_away_ids`, keyed by the same ids, such as
+             *     `{"short_bow": "short bow", "shield": "shield"}`. Each name is the name that
+             *     `PlayerView.item_names` has for that id, so an unidentified magic
+             *     item has its masked name, such as `"sword with a faint aura"`, and never its true name.
+             * @default {}
+             */
+            item_names: {
+                [key: string]: string;
+            };
+            /**
+             * Item Names Plural
+             * @description What to call two or more of each item in `item_names`, with the same keys, from
+             *     `PlayerView.item_names_plural`.
+             * @default {}
+             */
+            item_names_plural: {
+                [key: string]: string;
+            };
         };
         /**
          * ItemUsedEvent
@@ -28567,6 +28733,136 @@ export interface components {
             bands: components["schemas"]["ReactionBand"][];
         };
         /**
+         * ReadyItem
+         * @description Ready a weapon or a shield from a member's pack before a battle starts (one round).
+         *
+         *     The SRD has no rule for changing weapons in a fight, so this is osrlib's ruling: readying a carried weapon or
+         *     shield takes the member's action for the round. `EquipItem` and
+         *     `UnequipItem` aren't legal once monsters are met, so this is how a fighter
+         *     with a sword and shield draws the short bow from the pack while the goblins are still 60' away. In a battle,
+         *     declare a `BattleDeclaration` with `action="ready_item"` instead, and
+         *     on a grid take a `TacticalAction` with `action="ready_item"`. All three
+         *     give the same result.
+         *
+         *     The member can ready a weapon, gear with a combat use such as a torch, or a shield, mundane or magic, that is in
+         *     their pack and not equipped. The result is what `EquipItem` gives while exploring, with one difference. The same
+         *     class checks run, the weapon joins the member's wielded items beside the ones already there, and a magic item's
+         *     worn effects attach. The difference is that readying puts what the item would displace or conflict with back in
+         *     the pack first, in the same action, as `UnequipItem` would, where `EquipItem` would refuse or displace it:
+         *     readying a two-handed weapon puts the shield away, and readying a shield puts away the shield already worn and
+         *     then every wielded two-handed weapon. An item that can't
+         *     come off, such as one whose curse has been revealed, makes the session refuse the readying, and nothing changes.
+         *
+         *     The round passes as it does for a `UseItem` in an encounter: the monsters act on
+         *     their reaction to the party, as for a `Wait`, and while monsters pursue the party,
+         *     the round is a round of the pursuit. Readying draws no dice.
+         *
+         *     `EncounterView.ready_items` lists, for each member, every weapon
+         *     and shield in the pack with the rejections the session would give the readying now and the items it would put
+         *     away, from the same check the command makes.
+         *
+         *     Modes:
+         *
+         *     `encounter`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.wrong_mode` - no encounter is open, a battle is underway, or the session has ended.
+         *     - `session.command.unknown_member` - `character_id` matches no party member.
+         *     - `session.command.member_incapacitated` - the member can't act.
+         *     - `session.command.member_confused` - the member is confused and can't be told to act.
+         *     - `session.command.member_afraid` - the member is afraid and fleeing.
+         *     - `exploration.item.not_carried` - nothing by that id is in the member's pack. An item the member already
+         *       has equipped isn't in the pack.
+         *     - `items.equip.not_equippable` - potions, scrolls, ammunition, and gear with no combat use can't be
+         *       equipped.
+         *     - `items.ready.not_weapon_or_shield` - the item is one that `EquipItem` equips but that isn't a weapon, gear
+         *       with a combat use, or a shield: armour, a ring, a wand, a rod, or a miscellaneous magic item.
+         *     - `items.equip.shield_forbidden`, `items.equip.weapon_not_allowed`, `items.equip.weapon_forbidden` - the
+         *       member's class may not use it. An unidentified magic staff gets the answer for a mundane staff, as it does
+         *       from `EquipItem`. A readying never gets `items.equip.two_handed_with_shield`, because it puts the
+         *       conflicting items away.
+         *     - `items.curse.stuck` - an item the readying has to put away is cursed, and its curse has been revealed. A
+         *       curse that hasn't been revealed doesn't stop the item going back to the pack, as it doesn't stop an
+         *       `UnequipItem`.
+         *
+         *     A refused command takes no draw, spends no time, and changes nothing.
+         *
+         *     **Events:**
+         *
+         *     An `EffectReleasedEvent` for each worn effect of an item put away,
+         *     an `EffectAttachedEvent` for each worn effect of the readied item,
+         *     then an `ItemReadiedEvent`. The encounter round's events follow.
+         *     During a pursuit, a `PursuitEvent` round follows instead.
+         */
+        ReadyItem: {
+            /**
+             * @description Always `"ready_item"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "ready_item";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Character Id
+             * @description The member who readies the item, by `MemberView.id`. What they may wield
+             *     depends on their class.
+             */
+            character_id: string;
+            /**
+             * Item Id
+             * @description What to ready, which has to be in this member's pack. Name it as for
+             *     `EquipItem.item_id`: a magic item by its per-instance id, and a mundane
+             *     item by its catalog id. A mundane id readies the member's stack of that item, as `EquipItem` equips it.
+             */
+            item_id: string;
+        };
+        /**
+         * ReadyItemOption
+         * @description One weapon or shield a member could ready from their pack, with the session's answer and what it puts away.
+         *
+         *     You get these from `EncounterView.ready_items`, one for each
+         *     weapon, piece of gear with a combat use, and shield in a member's pack. Read `rejections` to offer the readying or
+         *     to show why it's refused, and `puts_away` to warn the player before they choose, such as "Readying the short bow
+         *     puts the shield away." To ready the item, send `item_id` as
+         *     `ReadyItem.item_id` in an encounter or as the `item_id` of a
+         *     `ready_item` `BattleDeclaration` in a battle.
+         *
+         *     The model is frozen.
+         */
+        ReadyItemOption: {
+            /**
+             * Item Id
+             * @description The item to ready, named as a command names it: a magic item by its instance id, and a mundane item by its
+             *     catalog id. `PlayerView.item_names` has its name.
+             */
+            item_id: string;
+            /**
+             * Rejections
+             * @description Why the session would refuse the readying now, as `Rejection` models with
+             *     the `code` and `params` that it gets. An empty tuple means that the session accepts it.
+             * @default []
+             */
+            rejections: components["schemas"]["Rejection"][];
+            /**
+             * Puts Away
+             * @description The equipped items the readying puts back in the pack first, named as `item_id` is, in the order they go: the
+             *     shield for a two-handed weapon, or for a shield the shield already worn and then every wielded two-handed weapon.
+             *     They're the items the
+             *     `ItemReadiedEvent` reports in `put_away_ids` when the readying happens.
+             *
+             *     The tuple is filled whenever the conflict exists, including when `rejections` refuses the readying for another
+             *     reason. When the readying is refused because one of these items can't come off, the tuple still names it, and
+             *     `rejections` says why, with `items.curse.stuck`. It's empty when nothing conflicts. It follows from the item and
+             *     from what the member has equipped, which the player view shows, so it reveals nothing the view masks.
+             * @default []
+             */
+            puts_away: string[];
+        };
+        /**
          * RecordNote
          * @description Referee: write a note into the logs, with no effect on the game.
          *
@@ -29559,7 +29855,7 @@ export interface components {
          *       `battle.declaration.unknown_group`, and `battle.declaration.cannot_move`.
          *     - A `move` set on an action that can't take it: `battle.declaration.cast_cannot_move`
          *       on a `cast`, and `battle.declaration.move_not_combinable` on a `turn_undead`, a
-         *       `use_item`, a `give_item`, a `hide`, or a `hold`, and on an `attack` with a
+         *       `use_item`, a `give_item`, a `wake`, a `ready_item`, a `hide`, or a `hold`, and on an `attack` with a
          *       `fighting_withdrawal` or a `retreat`. Each has the member's id as its `character` param.
          *       The session checks for them after the back-stab checks and before the action's own
          *       checks.
@@ -29665,6 +29961,10 @@ export interface components {
          *       `session.command.unknown_member`, `session.command.member_incapacitated`,
          *       `items.curse.stuck`, `exploration.item.not_carried`, and
          *       `battle.declaration.member_out_of_reach`, in that order.
+         *     - Readying declarations, `ready_item`: the rejections of
+         *       `ReadyItem` after its checks of the member, in its order:
+         *       `exploration.item.not_carried`, `items.equip.not_equippable`, `items.ready.not_weapon_or_shield`, the
+         *       class codes of `items.equip.*`, and `items.curse.stuck` for an item the readying has to put away.
          *
          *     **Events:**
          *
@@ -29711,7 +30011,7 @@ export interface components {
          *     engine picks the spell's targets,
          *     `SpellDisruptedEvent`,
          *     `DeclarationFizzledEvent` when a
-         *     device use, a potion given to another member, a hand-over, or a turning fails the
+         *     device use, a potion given to another member, a hand-over, a readying, or a turning fails the
          *     check the session makes just before it resolves, at `battle.melee.fizzled` when
          *     a melee attack can't resolve when it comes up, because its group has no monster left
          *     to strike or because of where the member stands, and at `battle.missile.fizzled` when
@@ -29728,7 +30028,9 @@ export interface components {
          *
          *     Items: `ItemsGivenEvent` for a hand-over,
          *     after an `EffectReleasedEvent` for each effect
-         *     of an equipped magic item handed over, and
+         *     of an equipped magic item handed over,
+         *     `ItemReadiedEvent` for a readying, after the
+         *     effect events of the items it puts away and of the item it readies, and
          *     `ItemUsedEvent`, with
          *     `ItemIdentifiedEvent` and
          *     `CurseRevealedEvent` the first time an
@@ -34083,15 +34385,21 @@ export interface components {
              *       `targets`), or throw an oil or holy-water flask at a monster or corpse in `targets`.
              *     - `"give_item"`: transfer `item_id` to an adjacent party member in `targets`.
              *     - `"wake"`: shake awake an adjacent party member in `targets` who is asleep from a *sleep* spell.
+             *     - `"ready_item"`: ready the weapon or shield `item_id` names from the member's pack, as
+             *       `ReadyItem` does in an encounter, putting the shield away for a two-handed
+             *       weapon, or the shield already worn and every wielded two-handed weapon away for a shield. It ends the member's
+             *       turn, as a `"use_item"` does, and runs in the `"spells"` phase.
+             *       `TacticalTurnPreview.magic` lists one option for each weapon
+             *       and shield in the pack.
              * @enum {string}
              */
-            action: "attack" | "hide" | "hold" | "open_door" | "close_door" | "cast" | "turn_undead" | "use_item" | "give_item" | "wake";
+            action: "attack" | "hide" | "hold" | "open_door" | "close_door" | "cast" | "turn_undead" | "use_item" | "give_item" | "wake" | "ready_item";
             /**
              * Targets
              * @description Target combatant IDs (`1` ID for `"attack"`, thrown flasks, charged staff strikes, *sleep*, `"give_item"`,
              *     `"wake"`, and administered potions; `"attack"` and thrown flasks also accept corpses from
-             *     `TacticalView.bodies`; ignored by `"hide"`, `"hold"`, and door
-             *     actions).
+             *     `TacticalView.bodies`; ignored by `"hide"`, `"hold"`, `"ready_item"`, and
+             *     door actions).
              * @default []
              */
             targets: string[];
@@ -34140,7 +34448,7 @@ export interface components {
             reversed: boolean;
             /**
              * Item Id
-             * @description Magic-item instance ID or mundane gear catalog ID for `"use_item"` and `"give_item"`.
+             * @description Magic-item instance ID or mundane gear catalog ID for `"use_item"`, `"give_item"`, and `"ready_item"`.
              */
             item_id?: string | null;
             /**
@@ -34791,7 +35099,7 @@ export interface components {
         };
         /**
          * TacticalMagicOption
-         * @description Spell, item, turning, item-transfer, or wake option in a turn preview.
+         * @description Spell, item, turning, item-transfer, wake, or readying option in a turn preview.
          *
          *     Listed in `TacticalTurnPreview.magic`. Verify
          *     `rejection is None` first (an unusable device can populate `aim` alongside `rejection`), copy `action`, `spell_id`,
@@ -34810,7 +35118,7 @@ export interface components {
              * @description `TacticalAction.action` discriminator.
              * @enum {string}
              */
-            action: "cast" | "use_item" | "turn_undead" | "give_item" | "wake";
+            action: "cast" | "use_item" | "turn_undead" | "give_item" | "wake" | "ready_item";
             /**
              * Spell Id
              * @description Declared spell catalog ID for `"cast"` or an identified scroll read, or `null` otherwise.
@@ -34830,7 +35138,8 @@ export interface components {
             reversed: boolean;
             /**
              * Item Id
-             * @description Magic-item instance ID or mundane gear template ID for `"use_item"` and `"give_item"`, or `null` otherwise.
+             * @description Magic-item instance ID or mundane gear template ID for `"use_item"`, `"give_item"`, and `"ready_item"`, or `null`
+             *     otherwise.
              */
             item_id?: string | null;
             /**
@@ -34853,6 +35162,18 @@ export interface components {
              *     or class restrictions), or `null` when usable.
              */
             rejection?: components["schemas"]["Rejection"] | null;
+            /**
+             * Puts Away
+             * @description For a `"ready_item"`, the items the readying puts back in the pack first, named as `item_id` is, in the order
+             *     they go: the shield for a two-handed weapon, or for a shield the shield already worn and then every wielded
+             *     two-handed weapon. They're the items the
+             *     `ItemReadiedEvent` reports in `put_away_ids` when the action is taken. The
+             *     tuple is filled whenever the conflict exists, including when `rejection` refuses the option for another reason,
+             *     and when it refuses it because one of these items can't come off. It's empty when nothing conflicts, and for every
+             *     other action. A preview built by osrlib 2.30.0 validates with it empty.
+             * @default []
+             */
+            puts_away: string[];
         };
         /**
          * TacticalMoveOption
@@ -35014,8 +35335,8 @@ export interface components {
              *     `Ruleset.tactical_side_turns` `== "phases"`, or `null` otherwise.
              *
              *     Advances monotonically through `"movement"` (moves, `"hide"`, door actions), `"missiles"` (ranged weapon attacks and
-             *     thrown flasks), `"spells"` (`"cast"`, `"use_item"`, `"turn_undead"`, `"give_item"`, `"wake"`), and `"melee"` (melee
-             *     attacks and charged staff strikes).
+             *     thrown flasks), `"spells"` (`"cast"`, `"use_item"`, `"turn_undead"`, `"give_item"`, `"wake"`, `"ready_item"`), and
+             *     `"melee"` (melee attacks and charged staff strikes).
              */
             phase?: ("movement" | "missiles" | "spells" | "melee") | null;
             /**
@@ -35275,8 +35596,12 @@ export interface components {
             disrupted: boolean;
             /**
              * Magic
-             * @description Spell, item, thrown-flask, `"turn_undead"`, `"give_item"`, and `"wake"` options in that order (inspect each
-             *     entry's `.rejection` before offering it).
+             * @description Spell, item, thrown-flask, `"turn_undead"`, `"give_item"`, `"wake"`, and `"ready_item"` options in that order
+             *     (inspect each entry's `.rejection` before offering it).
+             *
+             *     The `"ready_item"` options come one for each weapon, piece of gear with a combat use, and shield in the member's
+             *     pack, in pack order, including those the member's class may not use, which carry the class rejection. Each has its
+             *     item's `puts_away`, so warn the player before they choose a readying that puts the shield away.
              * @default []
              */
             magic: components["schemas"]["TacticalMagicOption"][];
@@ -35617,7 +35942,8 @@ export interface components {
          *       `TacticalDeclaration`, checking grid range and line of sight for
          *       targeted spells, `area_squares` and
          *       `Ruleset.aoe_friendly_fire` for areas, and adjacency for touch,
-         *       potions, `"give_item"`, and `"wake"`.
+         *       potions, `"give_item"`, and `"wake"`. A `"ready_item"` readies a weapon or shield from the pack with the checks
+         *       and the result of `ReadyItem`.
          *     - **Doors**: `"open_door"` and `"close_door"` apply `OpenDoor` /
          *       `CloseDoor` checks on map-derived battlefields (keyed locks require the acting
          *       member to carry the key; stuck doors cannot be forced in combat; single-target open-trigger traps fire on the
@@ -35665,6 +35991,8 @@ export interface components {
          *       `battle.declaration.weapon_not_wielded`, `battle.declaration.back_stab_target_aware`,
          *       `combat.attack.out_of_range`, `battle.declaration.hide_in_front_rank`, `magic.cast.out_of_range`,
          *       `magic.cast.silenced_area`, `battle.declaration.member_out_of_reach`, and `items.device.inert`.
+         *     - The rejections of `ReadyItem` after its checks of the member, for a
+         *       `"ready_item"`, such as `items.ready.not_weapon_or_shield` and `items.curse.stuck`.
          *
          *     **Events:**
          *
@@ -39749,6 +40077,7 @@ export type ItemAcquiredPattern = components['schemas']['ItemAcquiredPattern'];
 export type ItemConsumedEvent = components['schemas']['ItemConsumedEvent'];
 export type ItemIdentifiedEvent = components['schemas']['ItemIdentifiedEvent'];
 export type ItemInstance = components['schemas']['ItemInstance'];
+export type ItemReadiedEvent = components['schemas']['ItemReadiedEvent'];
 export type ItemUsedEvent = components['schemas']['ItemUsedEvent'];
 export type ItemsDroppedEvent = components['schemas']['ItemsDroppedEvent'];
 export type ItemsGivenEvent = components['schemas']['ItemsGivenEvent'];
@@ -39902,6 +40231,8 @@ export type ReactionBand = components['schemas']['ReactionBand'];
 export type ReactionResult = components['schemas']['ReactionResult'];
 export type ReactionRolledEvent = components['schemas']['ReactionRolledEvent'];
 export type ReactionTable = components['schemas']['ReactionTable'];
+export type ReadyItem = components['schemas']['ReadyItem'];
+export type ReadyItemOption = components['schemas']['ReadyItemOption'];
 export type RecordNote = components['schemas']['RecordNote'];
 export type RefereeSection = components['schemas']['RefereeSection'];
 export type RefereeView = components['schemas']['RefereeView'];
@@ -46839,7 +47170,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"] | components["schemas"]["ExchangeCoins"] | components["schemas"]["SetCarryingTreasure"] | components["schemas"]["SetTrapState"] | components["schemas"]["TakeItems"] | components["schemas"]["SetPartyColumns"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["SetMemberCondition"] | components["schemas"]["ClearMemberCondition"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["GrantValuable"] | components["schemas"]["SetGroupMorale"] | components["schemas"]["WakeMember"] | components["schemas"]["DeclareTacticalRound"] | components["schemas"]["MoveCombatant"] | components["schemas"]["EndTacticalTurn"] | components["schemas"]["SetBattlefield"] | components["schemas"]["TakeTacticalAction"] | components["schemas"]["UseFeature"];
+                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"] | components["schemas"]["ExchangeCoins"] | components["schemas"]["SetCarryingTreasure"] | components["schemas"]["SetTrapState"] | components["schemas"]["TakeItems"] | components["schemas"]["SetPartyColumns"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["SetMemberCondition"] | components["schemas"]["ClearMemberCondition"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["GrantValuable"] | components["schemas"]["SetGroupMorale"] | components["schemas"]["WakeMember"] | components["schemas"]["DeclareTacticalRound"] | components["schemas"]["MoveCombatant"] | components["schemas"]["EndTacticalTurn"] | components["schemas"]["SetBattlefield"] | components["schemas"]["TakeTacticalAction"] | components["schemas"]["UseFeature"] | components["schemas"]["ReadyItem"];
             };
         };
         responses: {
@@ -47853,7 +48184,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"] | components["schemas"]["ExchangeCoins"] | components["schemas"]["SetCarryingTreasure"] | components["schemas"]["SetTrapState"] | components["schemas"]["TakeItems"] | components["schemas"]["SetPartyColumns"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["SetMemberCondition"] | components["schemas"]["ClearMemberCondition"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["GrantValuable"] | components["schemas"]["SetGroupMorale"] | components["schemas"]["WakeMember"] | components["schemas"]["DeclareTacticalRound"] | components["schemas"]["MoveCombatant"] | components["schemas"]["EndTacticalTurn"] | components["schemas"]["SetBattlefield"] | components["schemas"]["TakeTacticalAction"] | components["schemas"]["UseFeature"];
+                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"] | components["schemas"]["ExchangeCoins"] | components["schemas"]["SetCarryingTreasure"] | components["schemas"]["SetTrapState"] | components["schemas"]["TakeItems"] | components["schemas"]["SetPartyColumns"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["SetMemberCondition"] | components["schemas"]["ClearMemberCondition"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["GrantValuable"] | components["schemas"]["SetGroupMorale"] | components["schemas"]["WakeMember"] | components["schemas"]["DeclareTacticalRound"] | components["schemas"]["MoveCombatant"] | components["schemas"]["EndTacticalTurn"] | components["schemas"]["SetBattlefield"] | components["schemas"]["TakeTacticalAction"] | components["schemas"]["UseFeature"] | components["schemas"]["ReadyItem"];
             };
         };
         responses: {

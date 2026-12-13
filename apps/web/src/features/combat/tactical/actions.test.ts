@@ -8,7 +8,10 @@ import {
   giveOptions,
   magicAction,
   magicGroups,
+  magicKind,
+  magicVerb,
   pickPlan,
+  readyItemOptions,
   wakeTargets,
 } from './actions';
 
@@ -107,6 +110,15 @@ describe('the buttons magic makes', () => {
       ['turn_undead', 1],
     ]);
     expect(groupLabel(groups[1] as never, ctx)).toBe('Turn undead');
+  });
+
+  it('leaves readying to the other actions, in the order the preview lists, and confirms with Ready', () => {
+    const ready = option({ action: 'ready_item', item_id: 'short_bow', accepted_untargeted: true });
+    const torch = option({ action: 'ready_item', item_id: 'torch', accepted_untargeted: true });
+    const magic = [ready, option({ action: 'turn_undead', accepted_untargeted: true }), torch];
+    expect(magicGroups(magic, kindOf).map((group) => group.kind)).toEqual(['turn_undead']);
+    expect(readyItemOptions({ magic } as never)).toEqual([ready, torch]);
+    expect(magicVerb(magicKind(ready, null))).toBe('Ready');
   });
 
   it('lists who an item goes to and who can be woken', () => {

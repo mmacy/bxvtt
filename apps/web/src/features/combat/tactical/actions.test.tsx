@@ -279,6 +279,52 @@ describe('the other actions', () => {
     });
   });
 
+  it('has no menu to ready an item when the preview lists none', () => {
+    turnOf({ magic: [option({ action: 'turn_undead', accepted_untargeted: true })] });
+    expect(screen.queryByRole('button', { name: /^Ready an item/ })).not.toBeInTheDocument();
+  });
+
+  it('readies an item from the menu, with what each puts away and the reason first on a refused one, after asking to end a phase', async () => {
+    const { user, api } = turnOf({
+      magic: [
+        option({
+          action: 'ready_item',
+          item_id: 'short_bow',
+          accepted_untargeted: true,
+          puts_away: ['shield'],
+        }),
+        option({
+          action: 'ready_item',
+          item_id: 'spear',
+          puts_away: ['dagger'],
+          rejection: {
+            code: 'items.equip.weapon_not_allowed',
+            params: { class: 'magic_user', item: 'spear' },
+          },
+        }),
+      ],
+    });
+    // Readying isn't a magic button of its own.
+    expect(screen.queryByRole('button', { name: /^Use / })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Ready an item/ }));
+    const entries = await screen.findAllByRole('menuitem');
+    expect(entries.map((entry) => entry.textContent)).toEqual([
+      'Short bowPuts away the shield.',
+      "SpearMagic-users can't wield a spear.Puts away the dagger.",
+    ]);
+    expect(entries[0]).toHaveAccessibleDescription('Puts away the shield.');
+    expect(entries[1]).toHaveAccessibleDescription("Magic-users can't wield a spear. Puts away the dagger.");
+    expect(entries[1]).toHaveAttribute('aria-disabled', 'true');
+    await user.click(entries[0] as HTMLElement);
+    const dialog = await screen.findByRole('alertdialog', { name: /^End the .* phases?\?$/ });
+    await user.click(within(dialog).getByRole('button', { name: 'Ready' }));
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    expect(sent(api)).toMatchObject({
+      command_type: 'take_tactical_action',
+      action: { character_id: BRENNA, action: 'ready_item', item_id: 'short_bow' },
+    });
+  });
+
   it('strikes a body with the weapon the preview lists', async () => {
     const { user, api } = turnOf({
       body_attacks: [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'sword', ammunition_id: null }],

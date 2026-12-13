@@ -551,6 +551,7 @@ const BATTLE_ACTIONS: Record<string, { label: string; description: string }> = {
     description: 'Drink a potion, read a scroll, use a wand or staff, or throw a flask of oil.',
   },
   give_item: { label: 'Give an item', description: 'Hand an item to a party member within reach.' },
+  ready_item: { label: 'Ready an item', description: 'Take a weapon or shield from the pack into hand.' },
   turn_undead: { label: 'Turn undead', description: 'Present a holy symbol to drive off undead monsters.' },
   hide: {
     label: 'Hide',

@@ -1,6 +1,6 @@
 /**
  * The turn panel's sections after the attacks: magic and items (spec 3.5), then the other actions: hide, doors,
- * exits, a blow at a body, handing an item over, and waking a sleeper. A button exists only for an option that the
+ * exits, a blow at a body, handing an item over, waking a sleeper, and readying an item. A button exists only for an option that the
  * member's turn preview lists, and a magic option that the session can't take shows its reason.
  */
 import type { MemberView, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
@@ -18,11 +18,13 @@ import {
   itemKindOf,
   magicGroups,
   modeLabel,
+  readyItemOptions,
   startable,
   wakeTargets,
   why,
   type MagicGroup,
 } from './actions';
+import { memberGear, putAwayNote, readyTitle } from '../model';
 import { useTacticalUi } from './state';
 import { useTacticalView } from './hooks';
 import { doorways, exitEnds } from './tactics';
@@ -39,6 +41,7 @@ const MAGIC_ICONS: Record<MagicGroup['kind'], IconName> = {
   turn_undead: 'sun',
   wake: 'bell',
   give: 'hand',
+  ready: 'weapon-dagger',
 };
 
 /** One magic button, or a menu where the spell has several usages or the potion has several drinkers. */
@@ -136,7 +139,7 @@ export function MagicSection({ member, preview }: { member: MemberView; preview:
   );
 }
 
-/** Hide, doors, exits, bodies, handing an item over, and waking a sleeper. */
+/** Hide, doors, exits, bodies, handing an item over, waking a sleeper, and readying an item. */
 export function OtherActions({ member, preview }: { member: MemberView; preview: TacticalTurnPreview }) {
   const ctx = useTextContext();
   const turn = useTurnActions(member.id, preview);
@@ -160,13 +163,28 @@ export function OtherActions({ member, preview }: { member: MemberView; preview:
     onSelect: () => turn.strikeBody(attack),
   }));
   const wakes = wakeTargets(preview);
+  // One entry for each item the preview lists, named as the Item and Give tabs name it, with what goes back in the
+  // pack. A refused one says why first.
+  const gear = memberGear(member, ctx);
+  const readies: MenuEntry[] = readyItemOptions(preview).map((option) => {
+    const reason =
+      !startable(option) && option.rejection ? capitalizeFirst(why(option.rejection, ctx)) : null;
+    return {
+      label: option.item_id ? readyTitle(option.item_id, gear, ctx) : 'An item',
+      description: putAwayNote(option.puts_away, ctx),
+      disabled: reason !== null,
+      disabledReason: reason,
+      onSelect: () => turn.chooseMagic(option),
+    };
+  });
   if (
     !preview.can_hide &&
     preview.doors.length === 0 &&
     ways.length === 0 &&
     blows.length === 0 &&
     gifts.length === 0 &&
-    wakes.length === 0
+    wakes.length === 0 &&
+    readies.length === 0
   )
     return null;
   return (
@@ -232,6 +250,22 @@ export function OtherActions({ member, preview }: { member: MemberView; preview:
           trigger={
             <Button size="sm" variant="secondary" icon="hand" iconEnd="chevron-down" disabled={turn.pending}>
               Give an item
+            </Button>
+          }
+        />
+      )}
+      {readies.length > 0 && (
+        <DropdownMenu
+          items={readies}
+          trigger={
+            <Button
+              size="sm"
+              variant="secondary"
+              icon="weapon-dagger"
+              iconEnd="chevron-down"
+              disabled={turn.pending}
+            >
+              Ready an item
             </Button>
           }
         />

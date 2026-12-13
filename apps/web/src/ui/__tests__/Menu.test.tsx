@@ -153,6 +153,54 @@ describe('DropdownMenu checkbox entries with secondary text and marks', () => {
   });
 });
 
+describe('DropdownMenu item descriptions', () => {
+  it('shows a description under the label as the item’s accessible description, and chooses the item', async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    render(
+      <DropdownMenu
+        trigger={<Button>Ready an item</Button>}
+        items={[
+          { label: 'Short bow', description: 'Puts away the shield.', onSelect },
+          { label: 'Torch', description: null, onSelect: () => {} },
+        ]}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Ready an item' }));
+    const bow = await screen.findByRole('menuitem', { name: 'Short bow' });
+    expect(bow).toHaveAccessibleDescription('Puts away the shield.');
+    expect(screen.getByRole('menuitem', { name: 'Torch' })).not.toHaveAttribute('aria-describedby');
+    await user.click(bow);
+    expect(onSelect).toHaveBeenCalledOnce();
+  });
+
+  it('puts the reason first and the description after it on an unavailable item', async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    render(
+      <DropdownMenu
+        trigger={<Button>Ready an item</Button>}
+        items={[
+          {
+            label: 'Spear',
+            description: 'Puts away the sword.',
+            disabled: true,
+            disabledReason: "Thieves can't wield a spear.",
+            onSelect,
+          },
+        ]}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Ready an item' }));
+    const spear = await screen.findByRole('menuitem', { name: 'Spear' });
+    expect(spear).toHaveAttribute('aria-disabled', 'true');
+    expect(spear).toHaveAccessibleDescription("Thieves can't wield a spear. Puts away the sword.");
+    expect(spear).toHaveTextContent("SpearThieves can't wield a spear.Puts away the sword.");
+    await user.click(spear);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+});
+
 describe('gutterShift', () => {
   it('leaves a menu that keeps the gutter where it is', () => {
     expect(gutterShift(16, 200, 390, 16)).toBe(0);

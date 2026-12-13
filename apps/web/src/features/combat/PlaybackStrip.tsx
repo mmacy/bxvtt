@@ -35,6 +35,7 @@ const ICONS: Partial<Record<EventIcon, IconName>> = {
   step: 'footprints',
   run: 'footprints',
   sword: 'weapon-sword',
+  dagger: 'weapon-dagger',
   shield: 'shield',
   arrow: 'weapon-bow',
   dice: 'dice',

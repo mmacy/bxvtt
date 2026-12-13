@@ -70,6 +70,7 @@ const cast: TacticalMagicOption = {
   accepted_untargeted: false,
   aim: null,
   rejection: null,
+  puts_away: [],
 };
 
 const none: Work = { movement: false, missiles: false, spells: false, melee: false };
