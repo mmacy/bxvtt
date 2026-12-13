@@ -193,6 +193,23 @@ describe('food left with the hunger rule off', () => {
     expect(foodBadge(day, party, false, false)).toMatchObject({ text: '1 day', tone: 'neutral' });
   });
 
+  it('says the rations are too few for everyone to eat, in the neutral tone, when they last less than a day', () => {
+    const few = supplies({
+      rations: 1,
+      food_days: 0,
+      food_days_shared: 0,
+      food_short_first_ids: ['character-0003'],
+    });
+    expect(foodBadge(few, party, false, false)).toEqual({
+      text: '0 days',
+      tone: 'neutral',
+      tooltip: 'The party carries too few rations for everyone to eat tomorrow.',
+    });
+    expect(foodBadge(few, party, true, false).tooltip).toBe(
+      'The party carries too few rations for everyone to eat on the first day out of town.',
+    );
+  });
+
   it('says no food in the neutral tone when no one carries rations', () => {
     expect(foodBadge(supplies(), party, false, false)).toEqual({
       text: 'No food',

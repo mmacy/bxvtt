@@ -104,6 +104,12 @@ export const CLOSED_QUIETLY: ReadonlySet<string> = new Set([
 const ROUND_EVENTS: ReadonlySet<string> = new Set(['battle_round', 'tactical_round']);
 
 /**
+ * The events by which the monsters act in their free round on the range track, which runs in the command that starts
+ * the battle with no `battle_round` event. On the grid, the free round has its own `tactical_round`.
+ */
+const FREE_ROUND_EVENTS: ReadonlySet<string> = new Set(['attack_rolled', 'damage_dealt', 'spell_cast']);
+
+/**
  * Whether the party fought a battle in the newest encounter in the feed: whether a battle round resolved in it, on
  * the range track or on the grid, as before a retreat that led to a chase. A battle that began but ended before a
  * round resolved, as when the referee breaks it off, counts as no battle. An encounter that ends with no battle, such
@@ -138,9 +144,14 @@ export function encounterHadNoRound(feed: readonly FeedEntry[]): boolean {
   return false;
 }
 
-/** Whether a game entry holds a resolved battle round, on the range track or on the grid. */
+/**
+ * Whether a game entry holds a resolved battle round, on the range track or on the grid, or the monsters' free round
+ * after they surprised the party.
+ */
 export function entryHasBattle(entry: Extract<FeedEntry, { kind: 'game' }>): boolean {
-  return entry.events.some((event) => ROUND_EVENTS.has(event.event_type));
+  if (entry.events.some((event) => ROUND_EVENTS.has(event.event_type))) return true;
+  const start = entry.events.findIndex((event) => event.event_type === 'battle_started');
+  return start >= 0 && entry.events.slice(start + 1).some((event) => FREE_ROUND_EVENTS.has(event.event_type));
 }
 
 /**

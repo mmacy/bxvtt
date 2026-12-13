@@ -1,4 +1,4 @@
-import type { GameState } from '@bxvtt/shared/protocol';
+import type { FeedEntry, GameState } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShownModeProvider, useCombatStage, useHeldMode } from '@/app';
@@ -215,7 +215,45 @@ function afterBattle(game: GameState): GameState {
   } as unknown as GameState;
 }
 
+/** The entry in which the referee lets the monsters go, at the revision of `game`. */
+function letGo(game: GameState, seq: number) {
+  return {
+    seq,
+    created_at: '2026-12-13T18:46:00Z',
+    user_id: null,
+    visibility: 'everyone',
+    to: [],
+    kind: 'game',
+    command_type: 'end_encounter',
+    revision: game.revision,
+    session_id: game.session_id,
+    messages: [],
+    events: [
+      { event_type: 'battle_ended', code: 'battle.ended.fled', visibility: 'player' },
+      { event_type: 'encounter_ended', code: 'encounter.ended', visibility: 'player', outcome: 'departed' },
+    ],
+  } as unknown as FeedEntry;
+}
+
 describe('the end of the battle', () => {
+  it('closes with no summary when the referee breaks the battle off before a round resolves', async () => {
+    const snapshot = fixtureSnapshot('tactical-declare', 'player');
+    const { store } = renderWithTable(<Stage />, { snapshot });
+    expect(screen.getByRole('application', { name: BOARD })).toBeInTheDocument();
+    const after = afterBattle(store.getState().game as GameState);
+    act(() => {
+      store
+        .getState()
+        .receive({ type: 'feed', entry: letGo(after, (snapshot.feed.entries.at(-1)?.seq ?? 0) + 1) });
+      store.getState().receiveGame(after);
+    });
+    await waitFor(() => expect(screen.queryByRole('application', { name: BOARD })).not.toBeInTheDocument());
+    const said = () =>
+      [...document.querySelectorAll('[aria-live="polite"]')].map((region) => region.textContent ?? '');
+    await waitFor(() => expect(said().some((text) => /party go\.$/.test(text))).toBe(true));
+    expect(useCombatStage.getState().aftermath).toBeNull();
+  });
+
   it('shows the summary once when the board leaves with the battle, and leaves it closed after the person closes it', async () => {
     const { api, snapshot } = round();
     const { store } = renderWithTable(<Stage />, { snapshot, api });

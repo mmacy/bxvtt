@@ -229,6 +229,19 @@ describe('MapStage', () => {
       await waitFor(() => expect(useMapFeedback.getState().message?.text).toBe('The door is stuck.'));
     });
 
+    it('shows the refusal alone for a held door, though the menu offers Force door', async () => {
+      const { snapshot, game } = exploring();
+      addNorthDoor(snapshot);
+      const api = createFakeApi();
+      api.sendCommand.mockResolvedValue(
+        result(game, { accepted: false, rejections: [{ code: 'exploration.door.held', params: {} }] }),
+      );
+      renderWithTable(<MapStage />, { snapshot, api });
+      press();
+      await waitFor(() => expect(useMapFeedback.getState().message).not.toBeNull());
+      expect(useMapFeedback.getState().message?.text).not.toMatch(/To go through/);
+    });
+
     it('stays put when opening the door starts an encounter', async () => {
       const { snapshot, game } = exploring();
       addNorthDoor(snapshot);

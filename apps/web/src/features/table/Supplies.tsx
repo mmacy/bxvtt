@@ -96,11 +96,15 @@ export function foodBadge(
       tooltip: 'No one in the party carries rations.',
     };
   }
+  const when = inTown ? 'on the first day out of town' : 'tomorrow';
   if (!hunger) {
     const days = count(supplies.food_days_shared, 'day');
-    return { text: days, tone: 'neutral', tooltip: `The party's rations last ${days}.` };
+    const tooltip =
+      supplies.food_days_shared === 0
+        ? `The party carries too few rations for everyone to eat ${when}.`
+        : `The party's rations last ${days}.`;
+    return { text: days, tone: 'neutral', tooltip };
   }
-  const when = inTown ? 'on the first day out of town' : 'tomorrow';
   const shared = supplies.food_days_shared;
   const own = supplies.food_days;
   const short = supplies.food_short_first_ids;
