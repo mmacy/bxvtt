@@ -14,7 +14,7 @@ When the referee starts or restores a game, the play screen opens for everyone a
 - **Top bar:** Displays the table name, mode badge (**In town**, **Exploring**, **Encounter**, **Battle**, **Game over**, or **Victory**), game clock (the day and the time of day, such as `Day 1, 08:00`, with a sun named **Day** or a moon named **Night** beside it, plus the round counter in battle), the party's light and food left (such as `17 hours` and `7 days`, with what makes up each number and who runs out first on hover and keyboard focus), a **No water** badge while any living member carries no waterskin (hover or focus names who), online avatars, and the **Table menu**. Hover or focus the clock to read how many turns have passed ("Turn 1,204 of the adventure."). Use **Collapse table panels** / **Show table panels** at the right end to collapse or expand the dock (on windows narrower than 1100 pixels, the dock becomes a drawer opened with **Open table panels**).
 - **Tool rail (left):** Contains the dungeon map tools (shown while in a dungeon, and hidden during a battle on a grid) and, at the bottom, **Rules reference** (`B`). Under the rail, **Docs** opens this documentation in a new tab, and the line below it shows the bxvtt version, such as `v0.13.0`. Every other screen shows the same two items in its bottom left corner.
 - **Stage (center):** Displays the active scene for the current game mode: town services, the dungeon map, an encounter prompt, the battle board (a range track at a table that fights without a map, or a map of squares at a table that fights on a grid), or the end-of-adventure summary.
-- **Action bar (bottom):** Displays who the caller is alongside contextual actions for the current mode. On narrower screens, buttons condense to icons and excess items move into **More actions**.
+- **Action bar (bottom):** Displays who the caller is alongside contextual actions for the current mode. The action bar is hidden in town and after the game ends. On narrower screens, buttons condense to icons and excess items move into **More actions**.
 - **Dock (right):** Contains the **Party** (`Alt+1`), **Feed** (`Alt+2`), and **Journal** (`Alt+3`) tabs, plus **Referee** (`Alt+4`) for referees with the referee lens enabled. During a battle on a grid, the **Battle** tab takes the place of **Party**.
 
 Open the **Table menu** in the top bar for **Save game** (`Ctrl+S`, or `Cmd+S` on macOS), **Saves**, **Table rules** (referees see **Table settings** and **Copy invite link** instead), **Rules reference** (`B`), **Keyboard shortcuts** (`?`), **Command palette** (`Ctrl+K` or `Cmd+K`), **Your tables**, and **Leave table**. Referees also see **Seats and caller** (to assign who controls each character and who speaks for the party), **Return to lobby**, and **Delete table**. See [Leave or delete a table](../refereeing/lobby-and-setup.md#leave-or-delete-a-table) for what leaving and deleting do.
@@ -42,18 +42,20 @@ When a referee removes a member from the game, the character stays on the table'
 
 ## Prepare in town
 
-Between trips into the dungeon, each player buys and equips gear for their characters and prepares any spells, then the caller selects **Set out** (`G`) to travel to the dungeon. Navigate town services with the five stage tabs or the action bar shortcuts: **Town square**, **Outfitter** (`O`), **Temple** (`T`), **Treasure buyers** (`M`), and **Rest and prepare** (`Shift+R` opens the rest menu). On the town square, the **Town services** card lists the places the adventure names in town. A place that matches one of the tabs has a button named after that tab, and the card doesn't show when the adventure names no place.
+Between trips into the dungeon, each player buys and equips gear for their characters and prepares any spells, then the caller selects **Set out** (`G`) to travel to the dungeon.
+
+The town square's **Town services** card lists the places in town. Each place the adventure names has a card, and each service the party can use that the adventure doesn't name has a card with a plain name: **Outfitter**, **Temple**, **Treasure buyers**, or **Inn**. A town with two temples shows two cards. Select **Visit** on a card to open its page, and select **Town square** at the top of the page to return to the square. A place without a page, such as a guild hall, has no **Visit** button. When the party can't use a place the adventure names, its **Visit** button is unavailable, and hover or keyboard focus shows the reason. The keyboard shortcuts open the same pages: `O` for the outfitter, `T` for the temple, `M` for the treasure buyers, and `Shift+R` for the inn. The action bar is hidden in town.
 
 ![The town outfitter showing Tinks's shopping cart beside the dungeon readiness checklist](../images/town.webp)
 
 ### Day and night in town
 
-The town square's picture follows the time of day. By day the sky is blue with a sun and the windows are dark, and by night the sky has stars and a moon. The picture fades from one to the other over about a second, or changes at once if your system is set to reduce motion. The clock in the top bar says the same time. **Rest and prepare** moves the clock, and the picture changes when the time of day does.
+The town square's picture follows the time of day. By day the sky is blue with a sun and the windows are dark, and by night the sky has stars and a moon. The picture fades from one to the other over about a second, or changes at once if your system is set to reduce motion. The clock in the top bar says the same time. Resting at the inn moves the clock, and the picture changes when the time of day does.
 
 ### Buy gear at the outfitter
 
-1. Select **Outfitter** (`O`).
-2. Under **Shopping for**, select the character buying equipment. Each button displays that character's available gold.
+1. Select **Visit** on the outfitter's card (`O`).
+2. Under **Shopping for**, select the character buying equipment. Each button displays that character's available gold, and the cart shows the coins that the character carries.
 3. Search or filter items across **All**, **Weapons**, **Armour**, **Gear**, and **Ammunition** (prices are in gold pieces and weights are measured in coins, where 10 coins equal 1 pound). Select an item's name to inspect its stats, or select **Add** to place it in that character's cart.
 4. Optionally select **Copy to your other characters** to copy the current cart to your other living characters.
 5. Select **Buy for** that character (such as **Buy for Wren**, or **Buy all carts** when multiple characters have items queued). If a character lacks enough gold for their entire cart, `bxapi` rejects that purchase without spending anything. After buying weapons, armour, or a shield, use **Wear** or **Wield** followed by the item's name under **Equip now** on the confirmation card to equip it immediately.
@@ -62,7 +64,7 @@ The **Ready for the dungeon?** card checks whether the party has prepared spells
 
 ### Heal and recover at the temple
 
-1. Select **Temple** (`T`).
+1. Select **Visit** on the temple's card (`T`).
 2. Choose a character under **Patient**.
 3. Select **Buy** beside a temple service: **Cure light wounds**, **Cure paralysis**, **Cure serious wounds**, **Cure disease**, **Neutralize poison**, **Remove curse**, or **Raise dead**.
 
@@ -72,7 +74,7 @@ The whole party shares temple fees. `bxapi` charges the patient's purse first, t
 
 ### Sell gems and jewellery
 
-Select **Treasure buyers** (`M`) to appraise and sell gems and jewellery in the party's packs for full gold value. Choose individual items and select **Sell selected**, or select **Sell everything**; proceeds go into the purse of the character who had each piece.
+Select **Visit** on the treasure buyers' card (`M`) to appraise and sell gems and jewellery in the party's packs for full gold value. Choose individual items and select **Sell selected**, or select **Sell everything**; proceeds go into the purse of the character who had each piece.
 
 When a sale could leave a member carrying too much to move, a line under **Selected** or **Everything** names the member, and a hint says to exchange coins afterwards. The warning never blocks the sale. It appears only for a member who can move now, and with a bag of holding it can be a false alarm.
 
@@ -80,8 +82,8 @@ When a sale could leave a member carrying too much to move, a line under **Selec
 
 Coins weigh the same whatever their metal, so changing many small coins into a few large ones lightens a purse. Exchanging works only in town.
 
-- **Lighten purse:** When a member carries too much to move, the **Leave town** card and the **Treasure buyers** tab show **The party can't move**, with a row for each overloaded member and a **Lighten purse** button for each member you play. The button changes every coin in that member's purse into the fewest coins of the same value. When **Lighten purse** can't free a member, the row says that the coins are now (or already) the fewest they can be and offers **Open inventory**, because giving coins or gear to a member who can carry more is the next step. A member who is overloaded by gear alone has no coins to exchange, so the row offers **Open inventory** from the start. After you choose a button with the keyboard and its row goes away, focus moves to the next row's button, or to the card's heading when no row is left.
-- **Exchange:** Select **Exchange** on a member's row in **Party purses**, or beside **Treasure** on the character sheet, to choose which coins to change and what to change them into. The dialog starts with the whole purse chosen and **Fewest coins** selected. When the coins don't exchange into a whole number of the coin you choose, the dialog says so and offers the amount that does, such as **Exchange 10 gp**.
+- **Lighten purse:** When a member carries too much to move, the **Leave town** card and the treasure buyers' page show **The party can't move**, with a row for each overloaded member and a **Lighten purse** button for each member you play. The button changes every coin in that member's purse into the fewest coins of the same value. When **Lighten purse** can't free a member, the row says that the coins are now (or already) the fewest they can be and offers **Open inventory**, because giving coins or gear to a member who can carry more is the next step. A member who is overloaded by gear alone has no coins to exchange, so the row offers **Open inventory** from the start. After you choose a button with the keyboard and its row goes away, focus moves to the next row's button, or to the card's heading when no row is left.
+- **Exchange:** Select **Exchange** beside the coins in the outfitter's cart, for the character you shop for, or beside **Treasure** on the character sheet, to choose which coins to change and what to change them into. The dialog starts with the whole purse chosen and **Fewest coins** selected. When the coins don't exchange into a whole number of the coin you choose, the dialog says so and offers the amount that does, such as **Exchange 10 gp**.
 
 A referee can exchange coins for any member. A player can exchange coins only for the members they play.
 
@@ -89,7 +91,7 @@ A referee can exchange coins for any member. A player can exchange coins only fo
 
 When a caster in the party has nothing memorized and could prepare spells, the town square shows a **Spells to prepare** banner. It names who needs a night's rest before preparing spells and who can prepare spells now, as the game reports for each caster, with a **Rest for a night** button and an **Open** button for each caster who can prepare (such as **Open Mazpar's spells**). While the banner shows, the **Spells to prepare** line of the readiness checklist shows only its status.
 
-Select **Rest and prepare** (or press `Shift+R` for the quick rest menu) and choose a rest:
+Select **Visit** on the inn's card (`Shift+R`) and choose a rest:
 
 - **Rest for one turn:** A short break.
 - **Rest for a night:** Sleep, so casters can prepare spells.
@@ -99,7 +101,7 @@ After a rest, the panel reports the game time that passed and the hit points eac
 
 ### Leave for the dungeon
 
-Select **Set out** (`G`), review any readiness reminders in the confirmation dialog, and select **Set out** again to travel to the dungeon entrance.
+Select **Set out** on the **Leave town** card (`G`), review any readiness reminders in the confirmation dialog, and select **Set out** again to travel to the dungeon entrance.
 
 ## Use the character sheet
 

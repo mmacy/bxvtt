@@ -15,18 +15,33 @@ function gold(gp: number): RegExp {
   return new RegExp(`(^|\\D)${gp}\\s*gp \\(gold\\)`);
 }
 
-/** The town's tab list. */
-async function openTownTab(page: Page, name: string): Promise<void> {
-  await page.getByRole('tablist', { name: 'Town locations' }).getByRole('tab', { name }).click();
-  await expect(page.getByRole('tabpanel', { name })).toBeVisible();
+/** Hollin Ferry's places, as the adventure's text names them. */
+const PLACE = {
+  outfitter: "Ostler's store",
+  temple: 'Temple of the Lantern',
+  treasure: 'Widow Marl, moneychanger',
+  inn: 'The Smoked Eel',
+} as const;
+
+/** Opens a place from its card on the town square. The page's heading is the card's name. */
+async function visit(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: `Visit ${name}` }).click();
+  await expect(page.getByRole('heading', { name, level: 2 })).toBeFocused();
 }
 
-/** The coins line for a member on the town square's party list. */
-function squareMember(page: Page, name: string) {
-  return page
-    .getByRole('tabpanel', { name: 'Town square' })
-    .getByRole('listitem')
-    .filter({ has: page.getByRole('heading', { name, level: 3 }) });
+/** The stage, which holds the town square or the page of a place in town. */
+function stage(page: Page) {
+  return page.getByRole('main');
+}
+
+/** Expects a member's coins on the Inventory tab of their sheet, opened from the marching order. */
+async function expectSheetCoins(page: Page, name: string, gp: number): Promise<void> {
+  await marchingRow(page, name).click();
+  const sheet = page.getByRole('dialog', { name });
+  await sheet.getByRole('tab', { name: 'Inventory' }).click();
+  await expect(sheet.getByRole('list', { name: 'Coins' }).first()).toHaveText(gold(gp));
+  await sheet.getByRole('button', { name: 'Close' }).first().click();
+  await expect(sheet).toHaveCount(0);
 }
 
 /** A member's name button in the Party panel's marching order. Its description gives the hit points. */
@@ -48,7 +63,7 @@ test.describe('town', () => {
     // Before anyone shops, nobody has a tinder box.
     await expect(alice.page.getByText(/Tinder box\s*:\s*missing/)).toBeVisible();
 
-    await openTownTab(sam.page, 'Outfitter');
+    await visit(sam.page, PLACE.outfitter);
     const shoppingFor = sam.page.getByRole('group', { name: 'Shopping for' });
     // Sam shops only for the members in his seats.
     await expect(shoppingFor.getByRole('button')).toHaveText([/^Flarg/, /^Tinks/]);
@@ -59,25 +74,21 @@ test.describe('town', () => {
 
     // Tinks paid 4 gp of her 74. Alice and Ruth see it without a reload.
     for (const page of [alice.page, ruth.page]) {
-      await expect(squareMember(page, 'Tinks').getByRole('list', { name: 'Coins' })).toHaveText(gold(70));
       await expect(page.getByText(/Tinder box\s*:\s*carried/)).toBeVisible();
+      await expectSheetCoins(page, 'Tinks', 70);
     }
     await expect(
-      alice.page
-        .getByRole('tabpanel', { name: 'Town square' })
-        .getByText('Tinks buys a 50’ coil of rope and a tinder box.'),
+      stage(alice.page).getByText('Tinks buys a 50’ coil of rope and a tinder box.'),
     ).toBeVisible();
 
     // Alice outfits Clarence. She can't shop for Sam's members.
-    await openTownTab(alice.page, 'Outfitter');
+    await visit(alice.page, PLACE.outfitter);
     await expect(alice.page.getByRole('group', { name: 'Shopping for' }).getByRole('button')).toHaveText([
       /^Clarence/,
     ]);
     await alice.page.getByRole('button', { name: 'Add Rations (standard, 7 days) to the cart' }).click();
     await alice.page.getByRole('button', { name: 'Buy for Clarence' }).click();
-    await expect(squareMember(ruth.page, 'Clarence').getByRole('list', { name: 'Coins' })).toHaveText(
-      gold(15),
-    );
+    await expectSheetCoins(ruth.page, 'Clarence', 15);
   });
 
   test('a purchase the member can’t afford is refused with the reason', async ({ crew }) => {
@@ -86,7 +97,7 @@ test.describe('town', () => {
     const alice = await crew.person('Alice');
     const table = await townTable(ruth, sam, alice);
     await openTable(sam.page, table.path);
-    await openTownTab(sam.page, 'Outfitter');
+    await visit(sam.page, PLACE.outfitter);
     // Flarg has 19 gp, and plate mail costs 60 gp.
     await sam.page.getByRole('button', { name: 'Add Plate mail to the cart' }).click();
     await sam.page.getByRole('button', { name: 'Buy for Flarg' }).click();
@@ -116,7 +127,7 @@ test.describe('town', () => {
       if (body?.command?.command_type === 'purchase_healing') purchases.push(body.command);
     });
 
-    await openTownTab(sam.page, 'Temple');
+    await visit(sam.page, PLACE.temple);
     const patients = sam.page.getByRole('group', { name: 'Patient' });
     await expect(patients.getByRole('button', { name: /^Flarg, yours, 7 of 10 hp/ })).toHaveAttribute(
       'aria-pressed',
@@ -126,9 +137,7 @@ test.describe('town', () => {
     await expect(sam.page.getByText(/Cleric level/)).toHaveCount(0);
 
     // The services Flarg can use come first. The rest say why the temple can't help him.
-    const services = sam.page
-      .getByRole('tabpanel', { name: 'Temple' })
-      .getByRole('button', { name: /^Buy / });
+    const services = stage(sam.page).getByRole('button', { name: /^Buy / });
     await expect
       .poll(() => services.evaluateAll((buttons) => buttons.map((b) => b.getAttribute('aria-label'))))
       .toEqual([
@@ -171,9 +180,7 @@ test.describe('town', () => {
     const level = before.town_healing_caster_levels[flargId]?.cure_light_wounds;
     expect(level).toBeDefined();
     await sam.page.getByRole('button', { name: 'Buy cure light wounds for Flarg' }).click();
-    await expect(
-      sam.page.getByRole('tabpanel', { name: 'Temple' }).getByText('Cure light wounds for Flarg'),
-    ).toBeVisible();
+    await expect(stage(sam.page).getByText('Cure light wounds for Flarg')).toBeVisible();
     await expect(marchingRow(alice.page, 'Flarg')).toHaveAccessibleDescription(/, (8|9|10) of 10 hit points/);
     // The purchase has settled, so any command the Enter on raise dead sent would be listed before it.
     expect(purchases).toEqual([
@@ -197,8 +204,8 @@ test.describe('town', () => {
     await returnToTown(table);
     for (const actor of [sam, alice]) await openTable(actor.page, table.path);
 
-    await openTownTab(sam.page, 'Treasure buyers');
-    const buyers = sam.page.getByRole('tabpanel', { name: 'Treasure buyers' });
+    await visit(sam.page, PLACE.treasure);
+    const buyers = stage(sam.page);
     await expect(buyers.getByRole('checkbox', { name: 'Silver altar candlestick' })).toHaveCount(2);
     const sale = buyers.getByRole('complementary', { name: 'Sale' });
     await expect(sale.getByRole('button', { name: 'Sell selected' })).toBeDisabled();
@@ -206,12 +213,10 @@ test.describe('town', () => {
     // Sell Flarg's candlestick alone first, then everything that's left.
     await buyers.getByRole('checkbox', { name: 'Silver altar candlestick' }).first().check();
     await sale.getByRole('button', { name: 'Sell selected' }).click();
-    await expect(squareMember(alice.page, 'Flarg').getByRole('list', { name: 'Coins' })).toHaveText(gold(79));
+    await expectSheetCoins(alice.page, 'Flarg', 79);
     await expect(buyers.getByRole('checkbox', { name: 'Silver altar candlestick' })).toHaveCount(1);
     await sale.getByRole('button', { name: 'Sell everything' }).click();
-    await expect(squareMember(alice.page, 'Tinks').getByRole('list', { name: 'Coins' })).toHaveText(
-      gold(134),
-    );
+    await expectSheetCoins(alice.page, 'Tinks', 134);
     await expect(buyers.getByRole('checkbox')).toHaveCount(0);
   });
 
@@ -225,27 +230,25 @@ test.describe('town', () => {
     const clock = (page: Page) => page.getByRole('banner').getByText(/^Day \d+, \d\d:\d\d$/);
     const before = await clock(alice.page).textContent();
 
-    await openTownTab(sam.page, 'Rest and prepare');
+    await visit(sam.page, PLACE.inn);
     await sam.page.getByRole('button', { name: 'Rest for a full day' }).click();
     await expect(clock(alice.page)).not.toHaveText(before ?? '');
     // A full day of rest heals Flarg's wounds a little.
     await expect(marchingRow(alice.page, 'Flarg')).toHaveAccessibleDescription(/, (8|9|10) of 10 hit points/);
     // "Recently in town" leads with the rest itself (R-506).
     await expect(
-      alice.page
-        .getByRole('tabpanel', { name: 'Town square' })
-        .getByRole('listitem')
-        .filter({ hasText: 'The party rests for a full day.' })
-        .first(),
+      stage(alice.page).getByRole('listitem').filter({ hasText: 'The party rests for a full day.' }).first(),
     ).toBeVisible();
 
-    // Only the caller sets out.
-    const aliceSetOut = alice.page
-      .getByRole('toolbar', { name: 'Party actions' })
-      .getByRole('button', { name: /^Set out/ });
-    await expect(aliceSetOut).toBeDisabled();
-    await sam.page
-      .getByRole('toolbar', { name: 'Party actions' })
+    // The inn's page returns to the square, and focus goes back to the card that opened it.
+    await sam.page.getByRole('button', { name: 'Back to the town square' }).click();
+    await expect(sam.page.getByRole('button', { name: `Visit ${PLACE.inn}` })).toBeFocused();
+
+    // Only the caller sets out. In town the action bar is gone, so the Leave town card has the only button.
+    await expect(alice.page.getByRole('toolbar', { name: 'Party actions' })).toHaveCount(0);
+    const leaveTown = (page: Page) => page.getByRole('region', { name: 'Leave town' });
+    await expect(leaveTown(alice.page).getByRole('button', { name: /^Set out/ })).toBeDisabled();
+    await leaveTown(sam.page)
       .getByRole('button', { name: /^Set out/ })
       .click();
     const destination = sam.page.getByRole('dialog').or(sam.page.getByRole('menu'));
@@ -295,7 +298,7 @@ test.describe('town', () => {
     expect((await read('Tinks'))?.movement_rate_feet).toBe(0);
     for (const actor of [ruth, sam, alice]) await openTable(actor.page, table.path);
 
-    const square = (page: Page) => page.getByRole('tabpanel', { name: 'Town square' });
+    const square = stage;
     const leaveCard = (page: Page) =>
       square(page)
         .locator('section')
@@ -320,9 +323,6 @@ test.describe('town', () => {
       row(ruth.page, 'Tinks').getByRole('button', { name: 'Lighten purse for Tinks' }),
     ).toBeVisible();
     await expect(alice.page.getByRole('button', { name: /^Lighten / })).toHaveCount(0);
-    await expect(square(alice.page).getByRole('button', { name: "Exchange Flarg's coins" })).toHaveCount(0);
-    await expect(square(sam.page).getByRole('button', { name: "Exchange Flarg's coins" })).toBeVisible();
-    await expect(square(ruth.page).getByRole('button', { name: "Exchange Clarence's coins" })).toBeVisible();
     await screenshot(sam.page, 'town-overload-notice');
 
     // The Leave dialog warns too, and still lets the party set out.
@@ -359,9 +359,7 @@ test.describe('town', () => {
     );
     // The feed tells the table.
     await expect(
-      alice.page
-        .getByRole('tabpanel', { name: 'Town square' })
-        .getByText(/^Flarg exchanges 1,922 gold pieces and 887 silver pieces for /),
+      stage(alice.page).getByText(/^Flarg exchanges 1,922 gold pieces and 887 silver pieces for /),
     ).toBeVisible();
 
     // Exchange can't lighten Tinks's platinum. The notice says so and sends the player to the inventory, and the
@@ -429,8 +427,7 @@ test.describe('town', () => {
           .getByRole('tab', { name: 'Feed' })
           .click();
       }
-      const row = sam.page
-        .getByRole('tabpanel', { name: 'Town square' })
+      const row = stage(sam.page)
         .locator('section')
         .filter({ has: sam.page.getByRole('heading', { name: 'Leave town' }) })
         .getByRole('listitem')
@@ -550,11 +547,17 @@ test.describe('town', () => {
     const id = table.table.id;
     const read = async (name: string) =>
       (await ruth.client.getGame(id)).view.party.find((member) => member.name === name);
-    await openTable(sam.page, table.path);
+    for (const actor of [sam, alice]) await openTable(actor.page, table.path);
     const flarg = await read('Flarg');
     const before = (flarg?.inventory as { purse: { pp: number; gp: number } }).purse;
 
-    await squareMember(sam.page, 'Flarg').getByRole('button', { name: "Exchange Flarg's coins" }).click();
+    // The outfitter's cart offers the exchange for the member being shopped for, and only for a member in the
+    // viewer's seats.
+    await visit(alice.page, PLACE.outfitter);
+    await expect(stage(alice.page).getByRole('button', { name: "Exchange Clarence's coins" })).toBeVisible();
+    await expect(stage(alice.page).getByRole('button', { name: "Exchange Flarg's coins" })).toHaveCount(0);
+    await visit(sam.page, PLACE.outfitter);
+    await stage(sam.page).getByRole('button', { name: "Exchange Flarg's coins" }).click();
     const dialog = sam.page.getByRole('dialog', { name: "Exchange Flarg's coins" });
     // The dialog starts with the whole purse chosen. 19 gp is the purse's only coin, so choose 13 of it.
     await expect(dialog.getByRole('spinbutton', { name: /^Gold \(19\)/ })).toHaveValue('19');
@@ -580,8 +583,8 @@ test.describe('town', () => {
     const staged = await stagedTable(crew, 'town');
     const { page } = staged.ruth;
     await openTable(page, staged.path);
-    await openTownTab(page, 'Rest and prepare');
-    const rest = page.getByRole('tabpanel', { name: 'Rest and prepare' });
+    await visit(page, PLACE.inn);
+    const rest = stage(page);
     await expect(rest.getByRole('button', { name: "Open Flarg's sheet" })).toBeVisible();
     await expect(rest.getByText('Level 1 Magic-User, 1 in spell book, none memorized')).toBeVisible();
     await rest.getByRole('button', { name: "Open Clarence's spells" }).click();

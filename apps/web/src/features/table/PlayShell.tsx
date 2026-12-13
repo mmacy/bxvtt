@@ -316,7 +316,9 @@ export function PlayShell() {
         stage={panel('The stage', <Stage />)}
         dock={<Dock aria-label="Table panels" tabs={tabs} value={tab} onValueChange={selectTab} />}
         dockLabel="Table panels"
-        actionBar={ended ? undefined : <ShellActionBar />}
+        // In town, the square's cards and the Leave town card hold every action, so the bar would show only the
+        // caller, which the Leave town card and the inn page already state when it matters.
+        actionBar={ended || mode === 'town' ? undefined : <ShellActionBar />}
         dockWidth={dockWidth}
         onDockWidthChange={(width) => setPreference('dockWidth', width)}
         dockCollapsed={dockCollapsed}

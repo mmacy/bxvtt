@@ -282,43 +282,53 @@ describe('the notice that the party can’t move', () => {
   });
 });
 
-describe('the Exchange button on the party purses card', () => {
-  const purses = () =>
-    screen.getByRole('heading', { name: 'Party purses' }).closest('section') as HTMLElement;
+describe("the Exchange button in the outfitter's cart", () => {
+  /** Opens the outfitter, if it isn't open, and shops for a member, whose coins the cart shows. */
+  async function shopFor(user: ReturnType<typeof setup>['user'], name: string): Promise<HTMLElement> {
+    const visit = screen.queryByRole('button', { name: "Visit Ostler's store" });
+    if (visit !== null) await user.click(visit);
+    const group = await screen.findByRole('group', { name: 'Shopping for' });
+    await user.click(within(group).getByRole('button', { name: new RegExp(`^${name},`) }));
+    const carries = screen.getByText(`${name} carries`).parentElement;
+    if (carries === null) throw new Error('No purse row.');
+    return carries;
+  }
 
-  it('shows for the members a player plays, never for another player’s members', () => {
-    setup(overloadedTown());
-    expect(within(purses()).getByRole('button', { name: "Exchange Brenna's coins" })).toBeInTheDocument();
-    expect(within(purses()).getByRole('button', { name: "Exchange Wren's coins" })).toBeInTheDocument();
-    expect(
-      within(purses()).queryByRole('button', { name: "Exchange Osric's coins" }),
-    ).not.toBeInTheDocument();
+  it('shows for the members a player plays, never for another player’s members', async () => {
+    const { user } = setup(overloadedTown());
+    const brenna = await shopFor(user, 'Brenna');
+    expect(within(brenna).getByRole('button', { name: "Exchange Brenna's coins" })).toBeInTheDocument();
+    const wren = await shopFor(user, 'Wren');
+    expect(within(wren).getByRole('button', { name: "Exchange Wren's coins" })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Osric,/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Exchange Osric's coins" })).not.toBeInTheDocument();
   });
 
-  it('shows on every living member for a referee, and on none who is dead', () => {
+  it('shows on every living member for a referee, and on none who is dead', async () => {
     const snapshot = overloadedTown('referee');
     const tamsin = snapshot.game?.view.party[3];
     if (!tamsin) throw new Error('No member.');
     Object.assign(tamsin, { current_hp: 0, conditions: ['dead'] });
-    setup(snapshot);
-    expect(within(purses()).getByRole('button', { name: "Exchange Osric's coins" })).toBeInTheDocument();
-    expect(
-      within(purses()).queryByRole('button', { name: "Exchange Tamsin's coins" }),
-    ).not.toBeInTheDocument();
+    const { user } = setup(snapshot);
+    const osric = await shopFor(user, 'Osric');
+    expect(within(osric).getByRole('button', { name: "Exchange Osric's coins" })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Tamsin,/ }));
+    expect(screen.queryByRole('button', { name: "Exchange Tamsin's coins" })).not.toBeInTheDocument();
   });
 
-  it('is disabled with the reason when the purse is empty', () => {
+  it('is disabled with the reason when the purse is empty', async () => {
     const snapshot = overloadedTown();
     givePurse(snapshot, 'Wren', {});
-    setup(snapshot);
-    const button = within(purses()).getByRole('button', { name: "Exchange Wren's coins" });
+    const { user } = setup(snapshot);
+    const wren = await shopFor(user, 'Wren');
+    const button = within(wren).getByRole('button', { name: "Exchange Wren's coins" });
     expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).toHaveAccessibleDescription('Wren has no coins.');
   });
 
   it('is gone from the generated "Other town actions" form', async () => {
     const { user } = setup(overloadedTown());
-    await user.click(screen.getByRole('tab', { name: 'Rest and prepare' }));
+    await user.click(screen.getByRole('button', { name: 'Visit The Smoked Eel' }));
     expect(screen.queryByText('Exchange coins')).not.toBeInTheDocument();
   });
 });
@@ -326,8 +336,8 @@ describe('the Exchange button on the party purses card', () => {
 describe('the exchange dialog', () => {
   async function open(snapshot = overloadedTown()) {
     const rendered = setup(snapshot);
-    const purses = screen.getByRole('heading', { name: 'Party purses' }).closest('section') as HTMLElement;
-    await rendered.user.click(within(purses).getByRole('button', { name: "Exchange Brenna's coins" }));
+    await rendered.user.click(screen.getByRole('button', { name: "Visit Ostler's store" }));
+    await rendered.user.click(await screen.findByRole('button', { name: "Exchange Brenna's coins" }));
     const dialog = await screen.findByRole('dialog', { name: "Exchange Brenna's coins" });
     return { ...rendered, dialog: within(dialog) };
   }
@@ -479,7 +489,7 @@ describe('the exchange dialog', () => {
 describe('the warning before a sale', () => {
   async function treasure(snapshot: Snapshot) {
     const rendered = setup(snapshot);
-    await rendered.user.click(screen.getByRole('tab', { name: 'Treasure buyers' }));
+    await rendered.user.click(screen.getByRole('button', { name: 'Visit Widow Marl, moneychanger' }));
     await screen.findByRole('complementary', { name: 'Sale' });
     return rendered;
   }

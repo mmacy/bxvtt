@@ -1,14 +1,13 @@
 /** The treasure buyers: every gem and piece of jewellery in the party, with its value, to sell in one go. */
 import { describeEvents, formatCoins, formatGold, joinList } from '@bxvtt/shared/text';
 import { useMemo, useState } from 'react';
-import { useFocusRescue, useParty, usePlayerView, useSendCommand, useTextContext } from '@/app';
+import { useFocusRescue, useParty, useSendCommand, useTextContext } from '@/app';
 import { Badge, Banner, Button, Checkbox, CoinPurse, EmptyState, Icon, Panel } from '@/ui';
-import { usePartyAccess } from './hooks';
+import { usePartyAccess, usePlaceTitle } from './hooks';
 import { readInventory, totalValue, type Valuable } from './inventory';
 import { OverloadNotice } from './OverloadNotice';
 import { membersOverloadedBySale } from './overload';
 import { MemberToken, PlaceHeader, classLine } from './parts';
-import { placeName } from './services';
 import styles from './Treasure.module.css';
 
 interface Holder {
@@ -30,7 +29,6 @@ function SaleWarning({ names }: { names: readonly string[] }) {
 }
 
 export function Treasure() {
-  const view = usePlayerView();
   const party = useParty();
   const ctx = useTextContext();
   const access = usePartyAccess('sell_treasure');
@@ -55,7 +53,7 @@ export function Treasure() {
   const all = holders.flatMap((holder) => holder.valuables);
   const live = new Set(all.map((valuable) => valuable.instanceId));
   const chosen = all.filter((valuable) => picked.has(valuable.instanceId) && live.has(valuable.instanceId));
-  const who = placeName('treasure', view?.town_services ?? []);
+  const title = usePlaceTitle('treasure');
   // The members a sale could leave unable to move: the selection, and everything.
   const selectedWarned = chosen.length > 0 ? membersOverloadedBySale(party, holders, picked) : [];
   const everythingWarned = membersOverloadedBySale(party, holders, null);
@@ -91,7 +89,7 @@ export function Treasure() {
     <div ref={rescue} className={styles.treasure}>
       <PlaceHeader
         icon="gem"
-        title={who ?? 'Treasure buyers'}
+        title={title}
         lead="Sell gems and jewellery for their full gold value. Each character receives the gold for the items they carry."
       />
 

@@ -14,7 +14,8 @@ import {
   usePlayerView,
   useTableId,
 } from '@/app';
-import { townListsService } from './services';
+import { GENERIC_PLACE, placeName, townListsService, type ServiceSection } from './services';
+import { useTownUi } from './townUi';
 
 /** A dungeon the party can set out for. */
 export interface Dungeon {
@@ -188,4 +189,16 @@ export function useTownServices(): TownServices {
       leave: has('enter_dungeon') ? null : leave.reason,
     },
   };
+}
+
+/**
+ * The heading of a service page: the name of the card that opened it, else the name the town's text gives the
+ * place, else the place's plain name, such as "Inn".
+ *
+ * @param section - The page's section.
+ */
+export function usePlaceTitle(section: ServiceSection): string {
+  const view = usePlayerView();
+  const opened = useTownUi((s) => (s.section === section ? s.placeName : null));
+  return opened ?? placeName(section, view?.town_services ?? []) ?? GENERIC_PLACE[section].name;
 }

@@ -206,10 +206,10 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
   });
 
   await test.step('in town, the caller rests the party and the casters prepare sleep', async () => {
-    await sam.page.getByRole('tab', { name: 'Rest and prepare' }).click();
+    await sam.page.getByRole('button', { name: "Visit The Drover's Rest" }).click();
     await sam.page.getByRole('button', { name: 'Rest for a night' }).click();
     await expect(ann.page.getByRole('banner').getByText(/Day 1, (0[89]|14):/)).toBeVisible();
-    await ann.page.getByRole('tab', { name: 'Rest and prepare' }).click();
+    await ann.page.getByRole('button', { name: "Visit The Drover's Rest" }).click();
     for (const name of ['Mazpar', 'Elfy']) {
       // A caster's button opens the sheet at its Spells tab.
       await ann.page.getByRole('button', { name: `Open ${name}'s spells` }).click();
@@ -232,7 +232,7 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
   });
 
   await test.step('the party sets out for Crookback Bridge', async () => {
-    await sam.page.getByRole('tab', { name: 'Town square' }).click();
+    await sam.page.getByRole('button', { name: 'Back to the town square' }).click();
     await sam.page
       .getByRole('region', { name: 'Leave town' })
       .getByRole('button', { name: 'Set out' })

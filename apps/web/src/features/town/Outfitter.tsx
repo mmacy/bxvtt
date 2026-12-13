@@ -6,20 +6,18 @@ import { CartPanel, PurchaseCard } from './Cart';
 import { Catalog } from './Catalog';
 import { cartCount } from './cartLines';
 import { useShopItems } from './equipment';
-import { useShoppers } from './hooks';
-import { usePlayerView } from '@/app';
+import { usePlaceTitle, useShoppers } from './hooks';
 import { ChecklistPanel } from './Glance';
 import { ItemDetails } from './ItemDetails';
 import { readInventory, readPurse } from './inventory';
 import { memberStatus } from './members';
 import { MemberChooser, PlaceHeader } from './parts';
-import { placeName } from './services';
 import { usePurchase } from './purchase';
 import { useTownUi } from './townUi';
 import styles from './Outfitter.module.css';
 
 export function Outfitter() {
-  const view = usePlayerView();
+  const title = usePlaceTitle('outfitter');
   const shoppers = useShoppers();
   const { items, loading, error, retry } = useShopItems();
   const buyerId = useTownUi((s) => s.buyerId);
@@ -59,7 +57,7 @@ export function Outfitter() {
       <PlaceHeader
         icon="chest"
         dense
-        title={placeName('outfitter', view?.town_services ?? []) ?? 'Outfitter'}
+        title={title}
         lead="Buy weapons, armour, and adventuring gear for each character."
       />
       <div className={styles.buyers}>
