@@ -655,8 +655,11 @@ test.describe('town', () => {
     const food = bar.getByText(`Food left: ${days} ${days === 1 ? 'day' : 'days'}`);
     await expect(food).toBeVisible();
     await food.hover();
+    // Rations too few for a full day shared out read as too few for everyone to eat.
     await expect(sam.page.getByRole('tooltip')).toHaveText(
-      `The party's rations last ${days} ${days === 1 ? 'day' : 'days'}.`,
+      days === 0
+        ? 'The party carries too few rations for everyone to eat on the first day out of town.'
+        : `The party's rations last ${days} ${days === 1 ? 'day' : 'days'}.`,
     );
     await expect(bar.getByText(/^Water: /)).toHaveCount(0);
     // The checklist keeps its rations row and has no waterskins row.
