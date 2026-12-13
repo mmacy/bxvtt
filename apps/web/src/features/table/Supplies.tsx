@@ -1,5 +1,5 @@
 /**
- * The party's light and food left, and who has no water, as badges: in the top bar on a wide screen, and at the top
+ * The party's light and food left, and whether it has no water, as badges: in the top bar on a wide screen, and at the top
  * of the party panel on a phone. Every number comes from bxapi's `PlayerView.supplies`. The client only converts rounds to hours,
  * turns, or rounds, by the clock's own arithmetic. While the game's hunger rule (`Ruleset.deprivation_penalties`) is
  * off, nobody goes hungry or thirsty, so the food badge only counts days and the water badge doesn't show.
@@ -73,13 +73,13 @@ function namesOf(ids: readonly string[], party: readonly Pick<MemberView, 'id' |
 }
 
 /**
- * The food badge: the days the party's rations last shared out, in the warning tone at one day and when a member's
- * pack is short of that, `Short` in the warning tone when the party carries too few rations for everyone to eat
- * tomorrow, and in the danger tone only when the party carries no rations. With the hunger rule off, it shows the
- * days, or `No food`, in the neutral tone.
+ * The food badge: the days the party's rations last, `Short` in the warning tone when the party carries too few
+ * rations for everyone to eat tomorrow, the warning tone at one day, and the danger tone only when the party carries
+ * no rations. The party eats from its rations together, so `food_days` is the only count. With the hunger rule off,
+ * it shows the days, or `No food`, in the neutral tone.
  *
  * @param supplies - The player view's `supplies`.
- * @param party - The party, to name the members whose packs are short.
+ * @param party - The party, to name the members who go hungry first.
  * @param inTown - Whether the party is in town, where the next day out is the first day out of town.
  * @param hunger - Whether the game's hunger rule is on.
  */
@@ -97,79 +97,35 @@ export function foodBadge(
     };
   }
   const when = inTown ? 'on the first day out of town' : 'tomorrow';
-  if (!hunger) {
-    const days = count(supplies.food_days_shared, 'day');
-    const tooltip =
-      supplies.food_days_shared === 0
-        ? `The party carries too few rations for everyone to eat ${when}.`
-        : `The party's rations last ${days}.`;
-    return { text: days, tone: 'neutral', tooltip };
-  }
-  const shared = supplies.food_days_shared;
-  const own = supplies.food_days;
+  const days = supplies.food_days;
+  const text = count(days, 'day');
   const short = supplies.food_short_first_ids;
-  const names = namesOf(short, party);
-  const one = short.length === 1;
-  const carries = one ? 'carries' : 'carry';
-  const goes = one ? 'goes' : 'go';
-  const text = count(shared, 'day');
-  if (shared === 0) {
-    return {
-      text: 'Short',
-      tone: 'warning',
-      tooltip: `The party carries too few rations for everyone to eat ${when}. ${names} ${carries} none.`,
-    };
+  if (days === 0) {
+    const tooltip =
+      hunger && short.length > 0
+        ? `${namesOf(short, party)} ${short.length === 1 ? 'goes' : 'go'} hungry ${when}.`
+        : `The party carries too few rations for everyone to eat ${when}.`;
+    return { text: hunger ? 'Short' : text, tone: hunger ? 'warning' : 'neutral', tooltip };
   }
-  if (own === shared) {
-    // One day is the last day of food, so it keeps the warning tone even when no pack is short.
-    return {
-      text,
-      tone: shared === 1 ? 'warning' : 'neutral',
-      tooltip: `The party's rations last ${text}.`,
-    };
-  }
-  const lasts = `Shared out, the party's rations last ${text}.`;
-  if (own === 0) {
-    return {
-      text,
-      tone: 'warning',
-      tooltip: `${lasts} ${names} ${carries} none and ${goes} hungry ${when} unless someone shares.`,
-    };
-  }
+  // One day is the last day of food, so it warns while hunger has a cost.
   return {
     text,
-    tone: 'warning',
-    tooltip: `${lasts} ${names} ${carries} enough for ${count(own, 'day')} and ${goes} hungry after that unless someone shares.`,
+    tone: hunger && days === 1 ? 'warning' : 'neutral',
+    tooltip: `The party's rations last ${text}.`,
   };
 }
 
 /**
- * The water badge: the living members who carry no waterskin, or `null` when every living member carries one or the
- * hunger rule is off. A waterskin is never used up, so water has no countdown and the badge states only who is short.
+ * The water badge: `No water` when no living member carries a waterskin, or `null` when one does or the hunger rule
+ * is off. One waterskin waters the whole party and is never used up, so water has no countdown.
  *
  * @param supplies - The player view's `supplies`.
- * @param party - The party, to name the members who carry no waterskin.
- * @param inTown - Whether the party is in town, where the next day out is the first day out of town.
  * @param hunger - Whether the game's hunger rule is on.
  */
-export function waterBadge(
-  supplies: SuppliesView,
-  party: readonly Pick<MemberView, 'id' | 'name'>[],
-  inTown = false,
-  hunger = true,
-): SupplyBadge | null {
-  const short = supplies.water_short_ids ?? [];
-  if (!hunger || short.length === 0) return null;
-  // No waterskin among the living members means the list names all of them.
-  if (supplies.waterskins === 0) {
-    return { text: 'No water', tone: 'danger', tooltip: 'No one in the party carries a waterskin.' };
-  }
-  const one = short.length === 1;
-  return {
-    text: 'Short',
-    tone: 'warning',
-    tooltip: `${namesOf(short, party)} ${one ? 'carries' : 'carry'} no waterskin and ${one ? 'goes' : 'go'} thirsty ${inTown ? 'on the first day out of town' : 'tomorrow'}.`,
-  };
+export function waterBadge(supplies: SuppliesView, hunger = true): SupplyBadge | null {
+  // `water_short_ids` names every living member when none carries a waterskin, and nobody otherwise.
+  if (!hunger || (supplies.water_short_ids ?? []).length === 0) return null;
+  return { text: 'No water', tone: 'danger', tooltip: 'No one in the party carries a waterskin.' };
 }
 
 /**
@@ -231,7 +187,7 @@ function SupplyBadges({ popover = false }: { popover?: boolean }) {
   if (view === null || supplies === null || supplies === undefined || HIDDEN_MODES.includes(view.mode))
     return null;
   const inTown = view.mode === 'town';
-  const water = waterBadge(supplies, view.party, inTown, hunger);
+  const water = waterBadge(supplies, hunger);
   const light = lightBadge(supplies, daylit);
   return (
     <>

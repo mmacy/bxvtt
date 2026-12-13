@@ -2086,12 +2086,17 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       const supply =
         event.kind === 'water' ? 'water' : event.kind === 'food' ? 'food' : prettifyId(event.kind);
       if (event.code === 'exploration.provisions.consumed') {
+        // A member with no ration of their own eats from a companion's pack (`from_id`, osrlib 2.30.0).
+        const giver = event.from_id ?? null;
         return {
-          text: `${who} ${event.kind === 'water' ? 'drinks' : 'eats'} the day's ${supply}.`,
+          text:
+            giver === null
+              ? `${who} ${event.kind === 'water' ? 'drinks' : 'eats'} the day's ${supply}.`
+              : `${who} eats the day's ${supply}, shared by ${memberName(giver, ctx)}.`,
           category: 'exploration',
           tone: 'neutral',
           icon: 'food',
-          ids: [event.character_id],
+          ids: giver === null ? [event.character_id] : [event.character_id, giver],
         };
       }
       return {
@@ -3438,6 +3443,72 @@ export function isPlayerVisible(event: { visibility?: string }): boolean {
   return event.visibility !== 'referee';
 }
 
+type ProvisionsEvent = Extract<GameEvent, { event_type: 'provisions' }>;
+
+/**
+ * A day's food and water for the party, from a run of provisions events. Every line is true of every member it
+ * names, and it accounts for each member's food and water once. Members with the same outcome share a line, in the
+ * order of their first event: those who ate and drank share "eat and drink the day's rations", and a member who went
+ * short of a supply has the "has no ... for the day" line and then a line for what they did get. A shared ration
+ * counts as a meal, and each companion who shared it gets a line at the end, in marching order (osrlib 2.30.0).
+ */
+function describeDay(run: readonly ProvisionsEvent[], ctx: TextContext): EventLine[] {
+  type Outcome = 'ate' | 'short' | 'none';
+  const outcome = (id: string, kind: string): Outcome => {
+    const found = run.find((entry) => entry.character_id === id && entry.kind === kind);
+    if (found === undefined) return 'none';
+    return found.code === 'exploration.provisions.consumed' ? 'ate' : 'short';
+  };
+  const members = [...new Set(run.map((entry) => entry.character_id))];
+  const groups = new Map<string, string[]>();
+  for (const id of members) {
+    const key = `${outcome(id, 'food')}/${outcome(id, 'water')}`;
+    groups.set(key, [...(groups.get(key) ?? []), id]);
+  }
+  const party = Object.keys(ctx.members);
+  const lines: EventLine[] = [];
+  /** A line made from one of the group's events, with the group's names and verb. */
+  const push = (ids: readonly string[], kind: string, verb: (plural: boolean) => string) => {
+    const source = run.find((entry) => entry.character_id === ids[0] && entry.kind === kind);
+    if (source === undefined) return;
+    const whole = party.length > 0 && party.every((id) => ids.includes(id));
+    const who = whole ? 'The party' : joinList(ids.map((id) => memberName(id, ctx)));
+    const line = describeEvent(source, ctx);
+    lines.push({ ...line, text: `${who} ${verb(!whole && ids.length > 1)}.`, actorIds: [...ids] });
+  };
+  for (const [key, ids] of groups) {
+    const [food, water] = key.split('/') as [Outcome, Outcome];
+    if (food === 'short') push(ids, 'food', (plural) => `${plural ? 'have' : 'has'} no food for the day`);
+    if (water === 'short') push(ids, 'water', (plural) => `${plural ? 'have' : 'has'} no water for the day`);
+    if (food === 'ate' && water === 'ate')
+      push(ids, 'food', (plural) => `${plural ? 'eat and drink' : 'eats and drinks'} the day's rations`);
+    else if (food === 'ate') push(ids, 'food', (plural) => `${plural ? 'eat' : 'eats'} the day's food`);
+    else if (water === 'ate')
+      push(ids, 'water', (plural) => `${plural ? 'drink' : 'drinks'} the day's water`);
+  }
+  // The events come in marching order, so a giver's place is where their own meal is, or failing that, the first
+  // ration they shared.
+  const place = (id: string) => {
+    const own = run.findIndex((entry) => entry.character_id === id);
+    return own === -1 ? run.length + run.findIndex((entry) => entry.from_id === id) : own;
+  };
+  const givers = [...new Set(run.flatMap((entry) => (entry.from_id ? [entry.from_id] : [])))].sort(
+    (a, b) => place(a) - place(b),
+  );
+  for (const giver of givers) {
+    const shared = run.filter((entry) => entry.from_id === giver);
+    const first = shared[0];
+    if (first === undefined) continue;
+    const fed = [...new Set(shared.map((entry) => entry.character_id))];
+    lines.push({
+      ...describeEvent(first, ctx),
+      text: `${memberName(giver, ctx)} shares the day's food with ${joinList(fed.map((id) => memberName(id, ctx)))}.`,
+      actorIds: [giver, ...fed],
+    });
+  }
+  return lines;
+}
+
 /**
  * Describe the events of a command outcome as lines of the game log.
  *
@@ -3681,39 +3752,13 @@ export function describeEvents(
       // Natural healing that heals nothing, such as for an unhurt member after a rest, says nothing.
       continue;
     }
-    if (
-      dropRedundant &&
-      event.event_type === 'provisions' &&
-      event.code === 'exploration.provisions.consumed'
-    ) {
-      // The day's rations of a run of members read as one line.
+    if (dropRedundant && event.event_type === 'provisions') {
+      // A day's food and water read as a few lines, by what happened to each member (`describeDay`).
       let end = index;
-      while (end < list.length) {
-        const next = list[end];
-        if (next?.event_type !== 'provisions' || next.code !== 'exploration.provisions.consumed') break;
-        end += 1;
-      }
+      while (end < list.length && list[end]?.event_type === 'provisions') end += 1;
       if (end - index > 1) {
-        const run = list.slice(index, end) as Extract<GameEvent, { event_type: 'provisions' }>[];
-        const eaters = [...new Set(run.map((entry) => entry.character_id))];
-        const kinds = new Set(run.map((entry) => entry.kind));
-        const party = Object.keys(learned.members);
-        const who =
-          party.length > 0 && party.every((id) => eaters.includes(id))
-            ? 'The party'
-            : joinList(eaters.map((id) => memberName(id, learned)));
-        const plural = who === 'The party' ? false : eaters.length > 1;
-        const what =
-          kinds.has('food') && kinds.has('water')
-            ? `${plural ? 'eat and drink' : 'eats and drinks'} the day's rations`
-            : kinds.has('water')
-              ? `${plural ? 'drink' : 'drinks'} the day's water`
-              : `${plural ? 'eat' : 'eats'} the day's food`;
-        lines.push({
-          ...describeEvent(event, learned, messageOption(index)),
-          text: `${who} ${what}.`,
-          actorIds: eaters,
-        });
+        const run = list.slice(index, end) as ProvisionsEvent[];
+        lines.push(...describeDay(run, learned));
         index = end - 1;
         continue;
       }

@@ -169,7 +169,7 @@ export function LeaveDialog() {
             <p className={styles.gapsTitle}>Suggested before you go:</p>
             <ul className={styles.gapList}>
               {missing.map((line) => (
-                <li key={line.key}>{line.key === 'spells' ? line.detail : (line.gap ?? line.title)}</li>
+                <li key={line.key}>{line.key === 'spells' ? line.detail : line.title}</li>
               ))}
             </ul>
             {hasSpellAdvice(advice) && (

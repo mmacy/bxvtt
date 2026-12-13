@@ -267,7 +267,7 @@ describe('leaving town', () => {
     );
   });
 
-  it('with the hunger rule on, lists rations and a waterskin for the members who carry none', async () => {
+  it('with the hunger rule on, says who goes hungry and that everyone goes thirsty, and the leave list names the rows', async () => {
     const snapshot = fixtureSnapshot('town', 'player');
     const game = snapshot.game as GameState;
     game.view.party = partyWithPackItem(game, 'character-0001', {
@@ -283,23 +283,24 @@ describe('leaving town', () => {
       torches: 0,
       oil_flasks: 0,
       lanterns: 0,
-      rations: 1,
-      rations_standard: 1,
+      rations: 3,
+      rations_standard: 3,
       rations_iron: 0,
       food_days: 0,
       food_days_shared: 0,
       food_short_first_ids: ['character-0003'],
       waterskins: 0,
-      water_short_ids: ['character-0003'],
+      water_short_ids: ['character-0001', 'character-0002', 'character-0003', 'character-0004'],
     };
     game.ruleset = { ...osrlibDefaultRuleset(), deprivation_penalties: true };
     const { user } = setup(snapshot);
-    expect(screen.getByText('Osric carries no rations.')).toBeInTheDocument();
-    expect(screen.getByText('Osric carries no waterskin.')).toBeInTheDocument();
+    expect(screen.getByText('Osric goes hungry on the first day out of town.')).toBeInTheDocument();
+    expect(screen.getByText(': too few')).toBeInTheDocument();
+    expect(screen.getByText('Everyone goes thirsty on the first day out of town.')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Set out' }));
     const dialog = await screen.findByRole('dialog', { name: "Set out for the priory on Corvane's Holm?" });
-    expect(within(dialog).getByText('Rations for Osric')).toBeInTheDocument();
-    expect(within(dialog).getByText('A waterskin for Osric')).toBeInTheDocument();
+    expect(within(dialog).getByText('Rations')).toBeInTheDocument();
+    expect(within(dialog).getByText('Waterskin')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Go to the outfitter' })).toBeInTheDocument();
   });
 
@@ -331,7 +332,7 @@ describe('leaving town', () => {
     game.ruleset = { ...osrlibDefaultRuleset(), deprivation_penalties: false };
     const { user } = setup(snapshot);
     expect(screen.getByText('Brenna carries rations.')).toBeInTheDocument();
-    expect(screen.queryByText('Waterskins')).toBeNull();
+    expect(screen.queryByText('Waterskin')).toBeNull();
     await user.click(await screen.findByRole('button', { name: 'Set out' }));
     const dialog = await screen.findByRole('dialog', { name: "Set out for the priory on Corvane's Holm?" });
     expect(within(dialog).queryByText(/Rations/)).toBeNull();

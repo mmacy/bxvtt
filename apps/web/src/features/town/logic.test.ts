@@ -88,7 +88,7 @@ function packWith(party: MemberView[], names: string[], ids: string[]): MemberVi
 describe('the checklist under the hunger rule', () => {
   const base = fixtureSnapshot('town', 'player').game?.view.party ?? [];
   const party = packWith(base, ['Brenna'], ['torch', 'tinder_box', 'rations_standard', 'rope', 'waterskin']);
-  // Brenna carries rations and a waterskin, and Wren, Osric, and Tamsin carry neither.
+  // Brenna carries one ration and a waterskin, which waters the whole party, and the party of four shares the ration.
   const supplies: SuppliesView = {
     light_burning_rounds: 0,
     light_permanent: false,
@@ -104,42 +104,64 @@ describe('the checklist under the hunger rule', () => {
     food_days_shared: 0,
     food_short_first_ids: ['character-0002', 'character-0003', 'character-0004'],
     waterskins: 1,
-    water_short_ids: ['character-0002', 'character-0003', 'character-0004'],
+    water_short_ids: [],
   };
   const line = (list: ReturnType<typeof readinessChecklist>, key: string) =>
     list.find((candidate) => candidate.key === key);
 
-  it('with the rule on, names who carries no rations or waterskin, and the leave list names them too', () => {
+  it('with the rule on, names who goes hungry when the rations are too few, and the leave list names the row', () => {
     const list = readinessChecklist(party, undefined, { supplies, hunger: true });
     expect(list.map((candidate) => candidate.key)).toEqual(['light', 'tinder', 'rations', 'water', 'rope']);
-    expect(line(list, 'rations')).toMatchObject({
+    expect(line(list, 'rations')).toEqual({
+      key: 'rations',
+      title: 'Rations',
       covered: false,
-      detail: 'Wren, Osric, and Tamsin carry no rations.',
-      gap: 'Rations for Wren, Osric, and Tamsin',
+      detail: 'Wren, Osric, and Tamsin go hungry on the first day out of town.',
+      status: 'too few',
       search: 'rations',
     });
-    expect(line(list, 'water')).toMatchObject({
-      title: 'Waterskins',
-      covered: false,
-      detail: 'Wren, Osric, and Tamsin carry no waterskin.',
-      gap: 'A waterskin for Wren, Osric, and Tamsin',
-      search: 'waterskin',
-    });
-    expect(gaps(list).map((candidate) => candidate.key)).toEqual(['rations', 'water']);
+    expect(gaps(list).map((candidate) => candidate.title)).toEqual(['Rations']);
   });
 
-  it('with the rule on, covers both lines once every pack holds rations and a waterskin', () => {
-    const full = { ...supplies, food_days: 1, food_short_first_ids: ['character-0001'], water_short_ids: [] };
+  it('with the rule on, covers the rations for as many days as they last, and names who carries a waterskin', () => {
+    const full = { ...supplies, rations: 8, food_days: 2, food_short_first_ids: ['character-0001'] };
     const list = readinessChecklist(party, undefined, { supplies: full, hunger: true });
-    expect(line(list, 'rations')).toMatchObject({ covered: true, detail: 'Brenna carries rations.' });
-    expect(line(list, 'water')).toMatchObject({ covered: true, detail: 'Everyone carries a waterskin.' });
+    expect(line(list, 'rations')).toMatchObject({
+      covered: true,
+      detail: "The party's rations last 2 days.",
+    });
+    expect(line(list, 'water')).toMatchObject({
+      title: 'Waterskin',
+      covered: true,
+      detail: 'Brenna carries a waterskin.',
+    });
+    const two = packWith(base, ['Brenna', 'Wren'], ['waterskin']);
+    const twoLines = readinessChecklist(two, undefined, { supplies: full, hunger: true });
+    expect(line(twoLines, 'water')?.detail).toBe('Brenna and Wren carry waterskins.');
+  });
+
+  it('with the rule on, says everyone goes thirsty when no one carries a waterskin', () => {
+    const dry = { ...supplies, waterskins: 0, water_short_ids: base.map((member) => member.id) };
+    const list = readinessChecklist(party, undefined, { supplies: dry, hunger: true });
+    expect(line(list, 'water')).toEqual({
+      key: 'water',
+      title: 'Waterskin',
+      covered: false,
+      detail: 'Everyone goes thirsty on the first day out of town.',
+      search: 'waterskin',
+    });
+    expect(gaps(list).map((candidate) => candidate.title)).toEqual(['Rations', 'Waterskin']);
+  });
+
+  it('with the rule on, covers the waterskin with no detail when no living pack shows one', () => {
+    const list = readinessChecklist(base, undefined, { supplies, hunger: true });
+    expect(line(list, 'water')).toMatchObject({ covered: true, detail: '' });
   });
 
   it('with the rule off, keeps the rations line as it was and adds no water line', () => {
     const list = readinessChecklist(party, undefined, { supplies, hunger: false });
     expect(list.map((candidate) => candidate.key)).toEqual(['light', 'tinder', 'rations', 'rope']);
     expect(line(list, 'rations')).toMatchObject({ covered: true, detail: 'Brenna carries rations.' });
-    expect(line(list, 'rations')?.gap).toBeUndefined();
   });
 });
 
