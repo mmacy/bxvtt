@@ -8,6 +8,7 @@
  */
 
 import catalog from './data/catalog.json' with { type: 'json' };
+import type { Audience } from './context';
 import { capitalizeFirst, coinName, lowerFirst, prettifyId } from './format';
 
 function fallbackLabel(value: string): string {
@@ -473,31 +474,31 @@ export function doorStateFromEdge(edge: {
 
 // Monster bearing -------------------------------------------------------------------------------------------
 
-const STANCES: Record<string, { label: string; description: string; sentence: string }> = {
+const STANCES: Record<string, { label: string; description: string; predicate: [string, string] }> = {
   attacks: {
     label: 'Attacking',
-    description: 'The monsters attack at once.',
-    sentence: 'The monsters attack.',
+    description: 'They attack at once.',
+    predicate: ['attack', 'attacks'],
   },
   hostile: {
     label: 'Hostile',
-    description: 'The monsters are hostile and will attack soon unless the party acts.',
-    sentence: 'The monsters are hostile.',
+    description: 'They will attack soon unless the party acts.',
+    predicate: ['are hostile', 'is hostile'],
   },
   uncertain: {
     label: 'Uncertain',
-    description: 'The monsters have not decided how to act. Talking might change their mood.',
-    sentence: 'The monsters are uncertain.',
+    description: "They haven't decided what to do.",
+    predicate: ['are unsure of the party', 'is unsure of the party'],
   },
   indifferent: {
     label: 'Indifferent',
-    description: 'The monsters take no interest in the party.',
-    sentence: 'The monsters pay the party no mind.',
+    description: 'They take no interest in the party.',
+    predicate: ['take no interest in the party', 'takes no interest in the party'],
   },
   friendly: {
     label: 'Friendly',
-    description: 'The monsters are friendly.',
-    sentence: 'The monsters are friendly.',
+    description: 'They are friendly.',
+    predicate: ['are friendly', 'is friendly'],
   },
 };
 
@@ -508,20 +509,38 @@ export function stanceLabel(stance: string): string {
   return lookup(STANCES, stance)?.label ?? fallbackLabel(stance);
 }
 
-/** One sentence that describes what a bearing means for the party. */
+/** One sentence that describes what a bearing means for the party, for a panel that names the groups above it. */
 export function stanceDescription(stance: string): string {
   return lookup(STANCES, stance)?.description ?? `${fallbackLabel(stance)}.`;
 }
 
-/** A narrated sentence about the bearing, such as `The monsters are hostile.` */
-export function stanceSentence(stance: string): string {
-  return lookup(STANCES, stance)?.sentence ?? `The monsters seem ${prettifyId(stance)}.`;
+/**
+ * A bearing as a clause about the company, in the middle of a sentence and without a final period, such as
+ * `the goblins are hostile` or `Mag Corrie is unsure of the party`.
+ *
+ * @param stance - The stance, such as `hostile`.
+ * @param subject - The company the party faces.
+ */
+export function stanceClause(stance: string, subject: Audience): string {
+  const predicate = lookup(STANCES, stance)?.predicate;
+  const [many, one] = predicate ?? [`seem ${prettifyId(stance)}`, `seems ${prettifyId(stance)}`];
+  return `${subject.text} ${subject.plural ? many : one}`;
+}
+
+/**
+ * A narrated sentence about the bearing, such as `The goblins are hostile.` or `Mag Corrie is hostile.`
+ *
+ * @param stance - The stance, such as `hostile`.
+ * @param subject - The company the party faces.
+ */
+export function stanceSentence(stance: string, subject: Audience): string {
+  return `${capitalizeFirst(stanceClause(stance, subject))}.`;
 }
 
 // Battle actions and moves ----------------------------------------------------------------------------------
 
 const BATTLE_ACTIONS: Record<string, { label: string; description: string }> = {
-  attack: { label: 'Attack', description: 'Strike or shoot at a monster group, closing in first if needed.' },
+  attack: { label: 'Attack', description: 'Strike or shoot at an enemy, closing in first if needed.' },
   cast: {
     label: 'Cast a spell',
     description: 'Cast a memorized spell. A caster cannot move in the round they cast.',
@@ -573,17 +592,17 @@ export function battleActionDescription(action: string): string {
 const BATTLE_MOVES: Record<string, { label: string; description: string; past: string }> = {
   close: {
     label: 'Close in',
-    description: 'Move toward a monster group, stopping 5 feet away.',
+    description: 'Move toward an enemy, stopping 5 feet away.',
     past: 'closes in',
   },
   fighting_withdrawal: {
     label: 'Fighting withdrawal',
-    description: 'Back away slowly while facing the monsters, at half the usual rate.',
+    description: 'Back away slowly, facing the enemy, at half the usual rate.',
     past: 'falls back',
   },
   retreat: {
     label: 'Retreat',
-    description: 'Turn and run from the monsters at full speed.',
+    description: 'Turn and run at full speed.',
     past: 'retreats',
   },
 };
@@ -734,13 +753,20 @@ export function healingServiceDescription(service: string): string {
   return lookup(HEALING_SERVICES, service)?.description ?? `${fallbackLabel(service)}.`;
 }
 
-const ENCOUNTER_OUTCOMES: Record<string, { label: string; sentence: string }> = {
-  victory: { label: 'Victory', sentence: 'The monsters are beaten.' },
-  evaded: { label: 'Evaded', sentence: 'The party evaded the monsters.' },
+const ENCOUNTER_OUTCOMES: Record<
+  string,
+  { label: string; sentence: string | ((subject: Audience) => string) }
+> = {
+  victory: { label: 'Victory', sentence: 'The party wins the fight.' },
+  evaded: { label: 'Evaded', sentence: (subject) => `The party gets away from ${subject.text}.` },
   escaped: { label: 'Escaped', sentence: 'The party escaped the chase.' },
   turned: { label: 'Turned', sentence: 'The undead were driven off.' },
-  parley: { label: 'Parley', sentence: 'The party and the monsters came to terms.' },
-  departed: { label: 'Departed', sentence: 'The party walked away and the monsters let them go.' },
+  parley: { label: 'Parley', sentence: (subject) => `The party and ${subject.text} come to terms.` },
+  departed: {
+    label: 'Departed',
+    sentence: (subject) =>
+      `${capitalizeFirst(subject.text)} ${subject.plural ? 'let' : 'lets'} the party go.`,
+  },
 };
 
 /** Label for how an encounter ended: `Escaped`. */
@@ -748,12 +774,17 @@ export function encounterOutcomeLabel(outcome: string): string {
   return lookup(ENCOUNTER_OUTCOMES, outcome)?.label ?? fallbackLabel(outcome);
 }
 
-/** A narrated sentence for how an encounter ended. */
-export function encounterOutcomeSentence(outcome: string): string {
-  return (
-    lookup(ENCOUNTER_OUTCOMES, outcome)?.sentence ??
-    `The encounter ended with the outcome ${prettifyId(outcome).toLowerCase()}.`
-  );
+/**
+ * A narrated sentence for how an encounter ended, such as `The party gets away from the goblins.`
+ *
+ * @param outcome - The encounter's outcome, such as `evaded`.
+ * @param subject - The company the party faced.
+ */
+export function encounterOutcomeSentence(outcome: string, subject: Audience): string {
+  const sentence = lookup(ENCOUNTER_OUTCOMES, outcome)?.sentence;
+  if (sentence === undefined)
+    return `The encounter ended with the outcome ${prettifyId(outcome).toLowerCase()}.`;
+  return typeof sentence === 'string' ? sentence : sentence(subject);
 }
 
 /** Label for a light source: `torch` gives `Torch`. */

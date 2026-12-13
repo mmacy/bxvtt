@@ -254,10 +254,10 @@ describe('a player sees only the outcome of a monster’s roll', () => {
       });
       expect(player.messages[0]).toBe('Initiative (side): party 2. Order: group-0001, character-0001.');
       expect(describeEvents(player.events, ctx())[0]).toMatchObject({
-        text: 'The monsters win initiative and act first.',
+        text: 'The goblin wins initiative and acts first.',
         detail: 'Party rolled 2.',
       });
-      expect(describeEvents([side], ctx())[0]?.detail).toBe('Party rolled 2. Monsters rolled 4.');
+      expect(describeEvents([side], ctx())[0]?.detail).toBe('Party rolled 2. The goblin rolled 4.');
     });
 
     it('lists only the party’s rolls in a player’s individual initiative, with the order unchanged', () => {
@@ -294,7 +294,7 @@ describe('a player sees only the outcome of a monster’s roll', () => {
       expect(player.messages[0]).toBe('Initiative (side): party 5. Order: character-0001, group-0001.');
       expect(describeEvents(player.events, ctx())[0]?.detail).toBe('Party rolled 5.');
       expect(describeEvents([tied], ctx())[0]?.detail).toBe(
-        'Party rolled 3, then 5. Monsters rolled 3, then 2.',
+        'Party rolled 3, then 5. The goblin rolled 3, then 2.',
       );
       // A copy stored before the tie was redacted has no monsters' rolls left to show the tie, and is trimmed too.
       const stored = {

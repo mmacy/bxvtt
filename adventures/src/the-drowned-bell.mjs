@@ -943,7 +943,7 @@ const drownedPrior = {
   family_id: 'zombie',
   page: '',
   intro:
-    'Prior Hadric Vole, who drowned with his treasure rather than leave it, and who rings the sunken bell to call his brothers back.',
+    "A drowned corpse in a prior's rotting robe, with a silver chain of office on its chest. Black water runs from its sleeves.",
   ac: 7,
   ac_ascending: 12,
   ac_alternates: [],
@@ -1129,7 +1129,7 @@ const payload = {
     npc(
       'hadric-vole',
       'Prior Hadric Vole',
-      "The last prior, drowned in the flood with the priory's gold. The players see him only as a robed corpse wearing a prior's silver chain. He rings Mercy to call his brothers home, and he cannot speak or be reasoned with.",
+      "The last prior, who drowned in the flood rather than leave the priory's gold. The players see him only as a robed corpse wearing a prior's silver chain. He rings Mercy to call his brothers home, and he cannot speak or be reasoned with.",
     ),
     faction(
       'red-thumbs',
@@ -1271,7 +1271,7 @@ const payload = {
       display_name: 'Gashnak One-Ear',
       display_name_plural: 'Gashnak One-Ears',
       family_id: 'hobgoblin',
-      intro: 'The hobgoblin with a ragged left ear who leads the Red Thumb goblins.',
+      intro: 'A big hobgoblin with a ragged stump where his left ear was.',
     }),
   ],
   items: [

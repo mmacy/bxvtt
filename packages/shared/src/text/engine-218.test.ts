@@ -167,7 +167,9 @@ describe('osrlib 2.18.0 feed lines', () => {
             entries: [{ key: 'party', rolls: [1], modifier: 0, total: 1 }],
           }),
         ),
-      ).toBe('The monsters win initiative and act first. The zombie always acts first.');
+      ).toBe(
+        'The zombies, the zombie, and the goblins win initiative and act first. The zombie always acts first.',
+      );
       // A group that trails the order doesn't change who acts first.
       expect(
         line(
@@ -176,7 +178,9 @@ describe('osrlib 2.18.0 feed lines', () => {
             fixed: [{ key: 'group-0001', place: 'last' }],
           }),
         ),
-      ).toBe('The monsters win initiative and act first. The zombies always act last.');
+      ).toBe(
+        'The zombies, the zombie, and the goblins win initiative and act first. The zombies always act last.',
+      );
     });
 
     it('reads an event stored before osrlib 2.18.0 as before', () => {
@@ -465,7 +469,7 @@ describe('osrlib 2.18.0 feed lines', () => {
       ],
     };
     expect(describeGameEntry(entry, context()).map((l) => l.text)).toEqual([
-      "Brenna calls out to parley, but the monsters don't answer.",
+      "Brenna talks to the zombies, the zombie, and the goblins, who won't listen.",
     ]);
   });
 
@@ -476,7 +480,7 @@ describe('osrlib 2.18.0 feed lines', () => {
         code: 'encounter.parley.unanswered',
         character_id: 'character-0001',
       }),
-    ).toBe("Brenna calls out to parley, but the monsters don't answer.");
+    ).toBe("Brenna talks to the zombies, the zombie, and the goblins, who won't listen.");
     expect(
       line({ event_type: 'party_moved', code: 'exploration.party.placed', x: 1, y: 1, facing: 'east' }),
     ).toBe('The referee places the party, facing east.');

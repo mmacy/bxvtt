@@ -1,5 +1,6 @@
 import {
   capitalizeFirst,
+  encounterAudience,
   conditionLabel,
   countedLabel,
   groupName,
@@ -78,7 +79,7 @@ export function digestChips(
   const chips: Array<{ text: string; tone: 'good' | 'bad' | 'neutral' }> = [];
   if (digest.first)
     chips.push({
-      text: `${digest.first === 'party' ? 'The party' : 'The monsters'} ${digest.fixedPlace ? 'won initiative' : 'acted first'}`,
+      text: `${digest.first === 'party' ? 'The party' : capitalizeFirst(encounterAudience(ctx).text)} ${digest.fixedPlace ? 'won initiative' : 'acted first'}`,
       tone: 'neutral',
     });
   if (digest.damageDealt > 0) chips.push({ text: `${digest.damageDealt} damage dealt`, tone: 'good' });

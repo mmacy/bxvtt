@@ -143,7 +143,8 @@ describe('text from the QA pass', () => {
     const opening = narrate(meeting);
     // osrlib 2.18.0 caps a keyed encounter's distance at the room's extent, so the goblins open at 20 feet, not 30.
     expect(opening).toContain('The party meets 2 goblins, 20 feet away.');
-    expect(opening.filter((line) => line.startsWith('The monsters '))).toHaveLength(1);
+    // The opening stance names the goblins.
+    expect(opening.filter((line) => line.startsWith('The goblins '))).toHaveLength(1);
   });
 
   it('lists Mag Corrie and her bodyguard by name when the party meets them', async () => {

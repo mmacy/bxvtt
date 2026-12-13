@@ -65,8 +65,11 @@ export function creatureNames(groups: readonly CreatureGroupLike[] | undefined):
   }
   const names: CreatureName[] = [];
   for (const group of groups ?? []) {
-    const label = group.label.trim() === '' ? 'Monster' : group.label;
+    const label = group.label.trim() === '' ? 'Monster' : group.label.trim();
     const base = label.charAt(0).toUpperCase() + label.slice(1);
+    // A number tells the creatures apart, so a label's own "the" goes before one: `Guard 2`, not `The guard 2`.
+    const bare = label.replace(/^the\s+(?=\S)/i, '');
+    const numbered = bare.charAt(0).toUpperCase() + bare.slice(1);
     const shared = (byLabel.get(group.label)?.length ?? 0) > 1;
     for (const member of group.members ?? []) {
       const number = shared ? (numbers.get(member.id) ?? 1) : null;
@@ -74,7 +77,7 @@ export function creatureNames(groups: readonly CreatureGroupLike[] | undefined):
         id: member.id,
         group_id: group.id,
         status: member.status,
-        name: number === null ? base : `${base} ${number}`,
+        name: number === null ? base : `${numbered} ${number}`,
         number,
       });
     }

@@ -767,13 +767,16 @@ describe('talking and the bearing (D-304)', () => {
       { command_type: 'parley', actor_id: 'character-0003', events: [stance('uncertain')] as never, names },
       emptyContext(),
     );
-    expect(lines.map((line) => line.text)).toEqual(['Osric talks to the goblins. They are uncertain now.']);
+    expect(lines.map((line) => line.text)).toEqual([
+      'Osric talks to the goblins.',
+      'The goblins are unsure of the party.',
+    ]);
   });
 
   it('states one bearing when the bearing changes within one entry', () => {
     // Reported: "The monsters are uncertain." and then "The monsters pay the party no mind." in one entry.
     const lines = describeEvents([stance('uncertain'), stance('indifferent')] as never, emptyContext());
-    expect(lines.map((line) => line.text)).toEqual(['The monsters pay the party no mind.']);
+    expect(lines.map((line) => line.text)).toEqual(['The monsters take no interest in the party.']);
   });
 });
 
@@ -1029,7 +1032,10 @@ describe('The Toll at Crookback Bridge read-through', () => {
       },
       emptyContext(),
     );
-    expect(lines[0]?.text).toBe("Osric talks to Mag Corrie and Mag's bodyguard. They are uncertain now.");
+    expect(lines.map((line) => line.text)).toEqual([
+      "Osric talks to Mag Corrie and Mag's bodyguard.",
+      "Mag Corrie and Mag's bodyguard are unsure of the party.",
+    ]);
   });
 
   it('counts like items in a drop', () => {
@@ -1095,7 +1101,7 @@ describe('The Toll at Crookback Bridge read-through', () => {
     });
     const same = describeEvents([roll('uncertain', 7), roll('uncertain', 8)] as never, emptyContext());
     expect(same.map((line) => line.text)).toEqual([
-      'Reaction rolls for 2 groups: the monsters are uncertain.',
+      'Reaction rolls for 2 groups: the monsters are unsure of the party.',
     ]);
     expect(same[0]?.detail).toBe('Rolled 7 +0 = 7 on 2d6. Rolled 8 +0 = 8 on 2d6.');
     const different = describeEvents([roll('uncertain', 7), roll('hostile', 4)] as never, emptyContext());

@@ -2,13 +2,13 @@ import type { EncounterGroupView, EncounterView, MemberView, PlayerView } from '
 import {
   conditionLabel,
   describeRejection,
+  encounterAudience,
   formatFeet,
   joinList,
   memberName,
   signed,
   rulebookIntro,
   spellName,
-  stanceDescription,
   stanceLabel,
   capitalizeFirst,
   count,
@@ -158,9 +158,7 @@ export function EncounterPanel() {
             Bearing
           </SectionLabel>
           <Badge tone={STANCE_TONE[stance] ?? 'neutral'}>{stanceLabel(stance)}</Badge>
-          <span className={styles.bearingText}>
-            {stanceDescription(stance)} {STANCE_IMPLICATIONS[stance] ?? ''}
-          </span>
+          <span className={styles.bearingText}>{STANCE_IMPLICATIONS[stance] ?? ''}</span>
         </div>
       )}
 
@@ -172,7 +170,7 @@ export function EncounterPanel() {
       )}
       {!chase && opening.monstersSurprised && opening.partySurprised && (
         <Banner tone="info" title="Both sides are caught off guard">
-          The party and the monsters surprised each other, so neither side gets a free round.
+          The party and {encounterAudience(ctx).text} surprise each other, so neither side gets a free round.
         </Banner>
       )}
       {!chase && opening.monstersSurprised && !opening.partySurprised && (

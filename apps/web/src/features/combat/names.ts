@@ -3,7 +3,14 @@
  * name: no article, no plural, no count, and never in lower case. The rule comes from the text layer: a label the
  * adventure capitalizes is a proper name (`isProperLabel`).
  */
-import { countedLabel, isProperLabel, pluralize } from '@bxvtt/shared/text';
+import {
+  countedLabel,
+  creatureByLabel,
+  isDefiniteLabel,
+  isProperLabel,
+  pluralNoun,
+  pluralize,
+} from '@bxvtt/shared/text';
 
 /** The parts of a group these helpers read, from the view or from the range track. */
 export interface GroupLabels {
@@ -28,9 +35,11 @@ export function groupHeading(group: GroupLabels): string {
   return noun.charAt(0).toUpperCase() + noun.slice(1);
 }
 
-/** The group in a sentence: "the goblins", "the goblin", "Mag Corrie". */
+/** The group in a sentence: "the goblins", "the goblin", "Mag Corrie", or "the warden" for a label with its "the". */
 export function theGroup(group: GroupLabels): string {
   if (isNamedOne(group)) return group.label;
+  if (isDefiniteLabel(group.label))
+    return group.count <= 1 ? creatureByLabel(group.label) : `the ${pluralNoun(group.label, group.plural)}`;
   return `the ${group.count === 1 ? group.label : pluralOf(group)}`;
 }
 

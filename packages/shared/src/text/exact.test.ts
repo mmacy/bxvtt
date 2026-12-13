@@ -525,7 +525,7 @@ describe('events', () => {
         visibility: 'player',
         stance: 'hostile',
       },
-      'The monsters are hostile.',
+      'The goblins are hostile.',
       'danger',
       'encounter',
     ],
@@ -1757,6 +1757,6 @@ describe('the refusals, commands, and events of osrlib 2.16.0 and 2.17.0', () =>
         ],
         ['party', 'monsters'],
       ).detail,
-    ).toBe('Party rolled 3, then 5. Monsters rolled 3, then 2.');
+    ).toBe('Party rolled 3, then 5. The goblins rolled 3, then 2.');
   });
 });

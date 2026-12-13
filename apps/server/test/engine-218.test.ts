@@ -527,7 +527,9 @@ describe('osrlib 2.18.0 events and what a player receives', () => {
     expect(again.badge).toBe('Party won');
     const lost = await meet(1);
     expect(lost.order).toEqual(['group-0001', 'group-0002', 'character-0001']);
-    expect(lost.line).toBe('The monsters win initiative and act first. The pit viper always acts first.');
+    expect(lost.line).toBe(
+      'The pit viper and the goblins win initiative and act first. The pit viper always acts first.',
+    );
     expect(lost.badge).toBe('Monsters first');
   }, 120_000);
 

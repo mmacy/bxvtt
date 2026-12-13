@@ -491,8 +491,7 @@ const payload = {
       display_name: 'Mag Corrie',
       display_name_plural: 'Mag Corries',
       family_id: 'veteran',
-      intro:
-        'The self-styled captain of Crookback Bridge: a hard, clever fighter who leads the toll bandits.',
+      intro: 'A hard-faced woman in a mail shirt, with a shield on her arm.',
       // A mail shirt and a shield, not the plate armour of the template.
       changes: { ac: 4, ac_ascending: 15 },
     }),
@@ -502,8 +501,7 @@ const payload = {
       display_name: "Mag's bodyguard",
       display_name_plural: "Mag's bodyguards",
       family_id: 'berserker',
-      intro:
-        'A huge, bare-chested man with a meat cleaver who fights in a rage and never leaves the captain.',
+      intro: 'A huge, bare-chested man with a meat cleaver.',
     }),
     // The toll clerk looks like a harmless bookkeeper. His family is normal_human so that the encounter
     // panel doesn't reveal that he casts spells.
@@ -513,8 +511,7 @@ const payload = {
       display_name: 'ink-stained clerk',
       display_name_plural: 'ink-stained clerks',
       family_id: 'normal_human',
-      intro:
-        "The bandits' bookkeeper, a wizened hedge-wizard who passes for a clerk until he starts to cast.",
+      intro: 'A wizened little man in an ink-stained robe, with a pen behind his ear.',
     }),
   ],
   items: [

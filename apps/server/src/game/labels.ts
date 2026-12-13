@@ -265,6 +265,22 @@ export function entryNames(
       ...(size > 0 ? { size } : {}),
     };
   }
+  // A command that ended the encounter leaves no groups in the view after it, so the groups of the encounter open
+  // before it name whom the party got away from or came to terms with. They have no count, because the view after
+  // doesn't say how many are alive.
+  if (context.view !== undefined && !context.view.encounter) {
+    for (const group of context.before?.encounter?.groups ?? []) {
+      const size = Math.max(group.count, book.groups.get(group.id)?.size ?? 0);
+      names.groups[group.id] = {
+        label: group.label,
+        label_plural: group.label_plural === '' ? `${group.label}s` : group.label_plural,
+        ...(size > 0 ? { size } : {}),
+      };
+    }
+  }
+  // The stance of the open encounter, so a talk that changes nothing says how the groups stay.
+  const stance = context.view?.encounter?.stance;
+  if (stance) names.stance = stance;
   for (const id of strings(events, new Set())) {
     const member = book.members.get(id);
     if (member !== undefined) names.members[id] = member;

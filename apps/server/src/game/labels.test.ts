@@ -280,3 +280,25 @@ describe('group counts from before a command', () => {
     expect(without.groups['group-0002']?.count_before).toBeUndefined();
   });
 });
+
+describe('the groups and the stance of an encounter for a feed entry', () => {
+  const groups = [{ id: 'group-0001', label: 'guard', label_plural: 'guards', count: 2, members: [] }];
+
+  it('records the stance of the open encounter', () => {
+    const open = { party: [], encounter: { groups, stance: 'hostile' } } as unknown as PlayerView;
+    expect(entryNames([], newLabelBook(), itemNames(open), { view: open }).stance).toBe('hostile');
+  });
+
+  it('records the groups open before a command that ended the encounter, without a count', () => {
+    const before = { party: [], encounter: { groups, stance: 'friendly' } } as unknown as PlayerView;
+    const after = { party: [], encounter: null } as unknown as PlayerView;
+    const names = entryNames([], newLabelBook(), itemNames(after), { view: after, before });
+    expect(names.groups['group-0001']).toEqual({
+      label: 'guard',
+      label_plural: 'guards',
+      size: 2,
+      count_before: 2,
+    });
+    expect(names.stance).toBeUndefined();
+  });
+});

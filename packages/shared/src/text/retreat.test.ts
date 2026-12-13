@@ -58,32 +58,32 @@ function texts(events: GameEvent[]): string[] {
 }
 
 describe('an attack on a retreating defender', () => {
-  it('opens a member’s hit on a monster with the moment it turns to run, and merges the damage', () => {
+  it('says a member’s hit on a monster that turned to run came from behind, and merges the damage', () => {
     expect(texts([attack({}), damage('character-0001', 'monster-0002', 4)])).toEqual([
-      'As Goblin 2 turns to run, Mazpar hits it with a dagger for 4 damage.',
+      'Mazpar hits Goblin 2 from behind with a dagger for 4 damage.',
     ]);
   });
 
   it('words a hit with no damage after it, and a miss', () => {
     expect(texts([attack({ attacker_id: 'character-0003', attack_name: 'Sword' })])).toEqual([
-      'As Goblin 2 turns to run, Flarg hits it with a sword.',
+      'Flarg hits Goblin 2 from behind with a sword.',
     ]);
     expect(texts([attack({ code: 'combat.attack.missed' })])).toEqual([
-      'As Goblin 2 turns to run, Mazpar misses it with a dagger.',
+      'Mazpar misses Goblin 2 from behind with a dagger.',
     ]);
   });
 
   it('words a back-stab that hits and one that misses', () => {
     const stab = { attacker_id: 'character-0002', attack_name: 'Sword', back_stab: true };
     expect(texts([attack(stab), damage('character-0002', 'monster-0002', 6)])).toEqual([
-      'As Goblin 2 turns to run, Tinks back-stabs it with a sword for 6 damage.',
+      'Tinks back-stabs Goblin 2 from behind with a sword for 6 damage.',
     ]);
     expect(texts([attack({ ...stab, code: 'combat.attack.missed' })])).toEqual([
-      'As Goblin 2 turns to run, Tinks misses a back-stab on it with a sword.',
+      'Tinks misses a back-stab on Goblin 2 from behind with a sword.',
     ]);
   });
 
-  it('keeps the ending of a hit that the defender absorbs, and names a labelled monster with “the”', () => {
+  it('keeps the ending of a hit that the defender absorbs', () => {
     const absorbed = {
       event_type: 'damage_absorbed',
       code: 'combat.damage.absorbed',
@@ -97,7 +97,7 @@ describe('an attack on a retreating defender', () => {
         attack({ attacker_id: 'character-0003', defender_id: 'monster-0003', attack_name: 'Sword' }),
         absorbed,
       ]),
-    ).toEqual(['As the skeleton turns to run, Flarg hits it with a sword, but it has no effect.']);
+    ).toEqual(['Flarg hits a skeleton from behind with a sword, but it has no effect.']);
   });
 
   it('leaves an automatic hit on a helpless defender as it was', () => {
@@ -114,41 +114,41 @@ describe('an attack on a retreating defender', () => {
       target_id: 'monster-0002',
     } as unknown as GameEvent;
     const lines = texts([attack({}), damage('character-0001', 'monster-0002', 4), death]);
-    expect(lines[0]).toBe('As Goblin 2 turns to run, Mazpar hits it with a dagger for 4 damage.');
+    expect(lines[0]).toBe('Mazpar hits Goblin 2 from behind with a dagger for 4 damage.');
     expect(lines).toHaveLength(2);
     expect(lines[1]).toBe('Goblin 2 dies.');
   });
 
-  it('keeps a leading "An" in a member’s name, and drops the article only from a monster’s label', () => {
+  it('keeps a leading "An" in a member’s name', () => {
     const ctx = context();
     ctx.members['character-0004'] = { name: 'An Li' };
     const lines = describeEvents(
       [attack({ attacker_id: 'monster-0001', defender_id: 'character-0004', attack_name: 'weapon' })],
       ctx,
     ).map((line) => line.text);
-    expect(lines).toEqual(['As An Li turns to retreat, Goblin 1 hits them.']);
+    expect(lines).toEqual(['Goblin 1 hits An Li from behind.']);
   });
 
-  it('opens a monster’s attack on a member who declared a retreat with the member turning to retreat', () => {
+  it('says a monster’s attack on a member who declared a retreat came from behind', () => {
     const goblin = { attacker_id: 'monster-0001', defender_id: 'character-0002', attack_name: 'weapon' };
     expect(texts([attack(goblin), damage('monster-0001', 'character-0002', 3)])).toEqual([
-      'As Tinks turns to retreat, Goblin 1 hits them for 3 damage.',
+      'Goblin 1 hits Tinks from behind for 3 damage.',
     ]);
     expect(texts([attack({ ...goblin, code: 'combat.attack.missed' })])).toEqual([
-      'As Tinks turns to retreat, Goblin 1 misses them.',
+      'Goblin 1 misses Tinks from behind.',
     ]);
     const wolf = { attacker_id: 'monster-0004', defender_id: 'character-0002', attack_name: 'bite' };
     expect(texts([attack(wolf), damage('monster-0004', 'character-0002', 2)])).toEqual([
-      'As Tinks turns to retreat, a wolf hits them with its bite for 2 damage.',
+      'A wolf hits Tinks from behind with its bite for 2 damage.',
     ]);
   });
 
-  it('names a monster with a proper name and an NPC adventurer as “them”', () => {
+  it('names a monster with a proper name and an NPC adventurer, with no pronoun', () => {
     expect(texts([attack({ defender_id: 'monster-0005' })])).toEqual([
-      'As Gashnak One-Ear turns to run, Mazpar hits them with a dagger.',
+      'Mazpar hits Gashnak One-Ear from behind with a dagger.',
     ]);
     expect(texts([attack({ defender_id: 'npc-0001' })])).toEqual([
-      'As Mag Corrie turns to run, Mazpar hits them with a dagger.',
+      'Mazpar hits Mag Corrie from behind with a dagger.',
     ]);
   });
 
@@ -189,22 +189,19 @@ describe('a player’s copy of an attack on a retreating defender', () => {
       describeEvents(list, context()).map((line) => [line.text, line.detail]);
     expect(read(events)).toEqual([
       [
-        'As Goblin 2 turns to run, Mazpar hits it with a dagger for 4 damage.',
+        'Mazpar hits Goblin 2 from behind with a dagger for 4 damage.',
         'Rolled 16 +2 = 18, needed 13 against armour class 6. Damage dice: 4.',
       ],
     ]);
     expect(read(player)).toEqual([
-      [
-        'As Goblin 2 turns to run, Mazpar hits it with a dagger for 4 damage.',
-        'Rolled 16 +2 = 18. Damage dice: 4.',
-      ],
+      ['Mazpar hits Goblin 2 from behind with a dagger for 4 damage.', 'Rolled 16 +2 = 18. Damage dice: 4.'],
     ]);
     const onTinks = [
       attack({ attacker_id: 'monster-0001', defender_id: 'character-0002', attack_name: 'weapon' }),
       damage('monster-0001', 'character-0002', 3),
     ];
     expect(read(redactForPlayers(onTinks, [], members).events)).toEqual([
-      ['As Tinks turns to retreat, Goblin 1 hits them for 3 damage.', undefined],
+      ['Goblin 1 hits Tinks from behind for 3 damage.', undefined],
     ]);
   });
 });
