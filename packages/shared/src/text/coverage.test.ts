@@ -231,7 +231,7 @@ describe('event coverage', () => {
     const silent = [...SILENT_EVENT_TYPES].flatMap(
       (type) => (codes.events as Record<string, { codes: string[] }>)[type]?.codes ?? [],
     );
-    expect(cases.length + silent.length + SILENT_EVENT_CODES.size).toBe(198);
+    expect(cases.length + silent.length + SILENT_EVENT_CODES.size).toBe(201);
   });
 
   it('lists as silent only event codes that osrlib defines, and writes no feed line for them', () => {
@@ -355,7 +355,7 @@ describe('command coverage', () => {
   const commandTypes = Object.keys(mapping);
 
   it('covers every command in the OpenAPI document', () => {
-    expect(commandTypes.length).toBe(79);
+    expect(commandTypes.length).toBe(80);
     expect(commandTypes.filter((type) => !(type in COMMAND_INFO))).toEqual([]);
     expect(Object.keys(COMMAND_INFO).filter((type) => !commandTypes.includes(type))).toEqual([]);
   });

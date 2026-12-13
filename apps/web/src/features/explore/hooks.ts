@@ -37,6 +37,10 @@ export function useActionContext(): ActionContext | null {
     (commandType: string, memberId?: string) => canSendCommand(permissions, commandType, memberId).allowed,
     [permissions],
   );
+  const permission = useCallback(
+    (commandType: string, act?: string) => canSendCommand(permissions, commandType, undefined, act),
+    [permissions],
+  );
   return useMemo(
     () =>
       view === null
@@ -45,12 +49,13 @@ export function useActionContext(): ActionContext | null {
             view,
             here,
             can,
+            permission,
             text,
             run: (command, options) => {
               void send(command, options);
             },
           },
-    [view, here, can, send, text],
+    [view, here, can, permission, send, text],
   );
 }
 

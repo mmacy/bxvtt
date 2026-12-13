@@ -1018,7 +1018,7 @@ describe('contexts', () => {
         },
         extended,
       ).text,
-    ).toBe('Brenna uses up a moon blade.');
+    ).toBe('Brenna parts with a moon blade.');
   });
 });
 

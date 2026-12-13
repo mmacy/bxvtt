@@ -70,6 +70,7 @@ import {
   type Rich,
 } from '../model/describe';
 import {
+  flagAge,
   flagCatalog,
   matchesNoAuthoredValue,
   flagUseKey,
@@ -615,10 +616,13 @@ function CurrentValue({
   entry,
   value,
   adventure,
+  age,
 }: {
   entry: FlagEntry;
   value: unknown;
   adventure: Adventure;
+  /** How long ago the flag was written, such as `Set 3 turns ago`, or `null` when the game didn't record it. */
+  age: string | null;
 }) {
   if (value === undefined) return <Badge tone="neutral">Not set</Badge>;
   return (
@@ -629,6 +633,7 @@ function CurrentValue({
         <Literal>{JSON.stringify(value)}</Literal>
       )}
       {matchesNoAuthoredValue(entry, value) && <Badge tone="warning">No match</Badge>}
+      {age !== null && <span className={styles.secondary}>{age}</span>}
     </span>
   );
 }
@@ -759,6 +764,8 @@ const Flags = memo(function Flags({
   entries,
   shown,
   flags,
+  flagRounds,
+  clockRounds,
   expanded,
   onExpandedChange,
 }: {
@@ -766,6 +773,10 @@ const Flags = memo(function Flags({
   entries: readonly FlagEntry[];
   shown: readonly FlagEntry[];
   flags: Readonly<Record<string, unknown>>;
+  /** The round of each flag's latest write, from the referee view's `flag_rounds`. */
+  flagRounds: Readonly<Record<string, number>>;
+  /** The game clock in rounds. */
+  clockRounds: number;
   expanded: string[];
   onExpandedChange: (value: string[]) => void;
 }) {
@@ -792,7 +803,17 @@ const Flags = memo(function Flags({
                   <Literal>{entry.key}</Literal>
                 </Anchored>
               ),
-              meta: <CurrentValue entry={entry} value={current} adventure={adventure} />,
+              meta: (
+                <CurrentValue
+                  entry={entry}
+                  value={current}
+                  adventure={adventure}
+                  age={flagAge(
+                    Object.hasOwn(flagRounds, entry.key) ? flagRounds[entry.key] : undefined,
+                    clockRounds,
+                  )}
+                />
+              ),
               content: <FlagBody entry={entry} current={current} adventure={adventure} />,
             };
           })}
@@ -1122,6 +1143,7 @@ function countMeta(shown: number, total: number, searching: boolean): string {
 
 const NO_QUESTS: QuestStates = {};
 const NO_FLAGS: Readonly<Record<string, unknown>> = {};
+const NO_FLAG_ROUNDS: Readonly<Record<string, number>> = {};
 const NO_FIRED: readonly string[] = [];
 const NO_MEMBERS: readonly CharacterSheet[] = [];
 const NO_DOORS: Readonly<Record<string, DoorState>> = {};
@@ -1261,6 +1283,7 @@ function StoryBody({ data, adventure }: { data: RefereeData; adventure: Adventur
   const ctx = useSame(data.ctx);
   const questStates = useSame(data.state?.quests ?? NO_QUESTS);
   const flagValues = useSame(data.state?.flags ?? NO_FLAGS);
+  const flagRounds = useSame(data.state?.flag_rounds ?? NO_FLAG_ROUNDS);
   const fired = useSame(data.state?.fired_triggers ?? NO_FIRED);
   const members = useSame(data.state?.party.members ?? NO_MEMBERS);
   const doors = useSame(data.record?.doors ?? NO_DOORS);
@@ -1384,6 +1407,8 @@ function StoryBody({ data, adventure }: { data: RefereeData; adventure: Adventur
               entries={flags}
               shown={shownFlags}
               flags={flagValues}
+              flagRounds={flagRounds}
+              clockRounds={data.state?.clock_rounds ?? 0}
               expanded={expanded.flag}
               onExpandedChange={onFlagsChange}
             />

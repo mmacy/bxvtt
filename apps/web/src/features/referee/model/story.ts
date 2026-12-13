@@ -3,7 +3,7 @@
  * and the text each quest, flag, gate, and trigger is found by. Everything here reads the document. None of it
  * decides whether a condition holds or what firing a trigger does: the engine does.
  */
-import { triggerTitles, type AdventureGate } from '@bxvtt/shared/text';
+import { ROUNDS_PER_TURN, triggerTitles, type AdventureGate } from '@bxvtt/shared/text';
 import type { Adventure, Condition, QuestSpec, TriggerClause } from './adventure';
 import { isFlagValue, type FlagValue } from './describe';
 
@@ -273,4 +273,19 @@ export class SearchIndex {
     }
     return matchesQuery(text, words);
   }
+}
+
+/**
+ * How long ago the adventure last wrote a flag, in whole turns, for the flag's header: `Set 3 turns ago`, or
+ * `Set this turn` within the first turn. A trigger on `time_elapsed` counts turns from that write. A flag with no
+ * recorded round, one written before osrlib 2.29.0, gets `null`.
+ *
+ * @param writtenAt - The round of the flag's latest write, from the referee view's `flag_rounds`.
+ * @param now - The game clock in rounds, from the referee view's `clock_rounds`.
+ */
+export function flagAge(writtenAt: number | undefined, now: number): string | null {
+  if (writtenAt === undefined) return null;
+  const turns = Math.floor((now - writtenAt) / ROUNDS_PER_TURN);
+  if (turns < 1) return 'Set this turn';
+  return turns === 1 ? 'Set 1 turn ago' : `Set ${turns} turns ago`;
 }

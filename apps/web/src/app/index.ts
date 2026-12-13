@@ -70,7 +70,14 @@ export type {
   SkipReason,
 } from './commands';
 export { usePlayerTextContext, useTextContext } from './text';
-export { cachesNotEmptied, cachesToTake, partyHere, rolledTreasureNumbers, treasureRowText } from './here';
+export {
+  cachesNotEmptied,
+  cachesToTake,
+  featuresToUse,
+  partyHere,
+  rolledTreasureNumbers,
+  treasureRowText,
+} from './here';
 export type { Cell, Here, HereFeature } from './here';
 export {
   chosenUsage,

@@ -19,6 +19,7 @@ import {
 import {
   arrivalPlaces,
   cachesNotEmptied,
+  featuresToUse,
   pileContentsSentence,
   placeKey,
   rolledTreasureNumbers,
@@ -64,6 +65,8 @@ import {
   cacheSnippet,
   doorEntries,
   doorsHere,
+  featureUseEntries,
+  featureUseEntry,
   guardedReason,
   joinGroups,
   openTrapsHere,
@@ -398,6 +401,40 @@ function TreasureRow({
         )}
       </span>
       {here.exploring && !cache.inReach && <span className={styles.sceneSub}>Step closer to reach it.</span>}
+    </Row>
+  );
+}
+
+/**
+ * One feature where the party stands: its description, which the latest view states, and for a feature the party
+ * can work, such as a lever, a button with the author's label. bxapi's reasons disable the button while it would
+ * refuse the act. A feature the party can't reach from its square has no button, and says to step closer while the
+ * party explores.
+ */
+function FeatureRow({ feature, here, ctx }: { feature: HereFeature; here: Here; ctx: ActionContext }) {
+  const descriptionId = useId();
+  const usable = featuresToUse(here).some((candidate) => candidate.id === feature.id);
+  const entry = usable ? featureUseEntry(ctx, feature) : null;
+  const action = entry ? (
+    <Button
+      size="sm"
+      variant="secondary"
+      aria-describedby={feature.description.trim() === '' ? undefined : descriptionId}
+      disabled={entry.disabled}
+      disabledReason={entry.disabledReason}
+      onClick={() => entry.onSelect?.()}
+    >
+      {entry.label}
+    </Button>
+  ) : undefined;
+  const outOfReach = here.exploring && feature.useLabel !== '' && !usable;
+  return (
+    <Row
+      icon={feature.kind === 'construction_trick' ? 'search' : feature.useLabel !== '' ? 'hand' : 'eye'}
+      action={action}
+    >
+      <span id={descriptionId}>{feature.description}</span>
+      {outOfReach && <span className={styles.sceneSub}>Step closer to reach it.</span>}
     </Row>
   );
 }
@@ -855,6 +892,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
         }))
       : [],
     treasureEntries(ctx),
+    featureUseEntries(ctx),
     doors.flatMap((door) => {
       const entries = doorEntries(
         ctx,
@@ -1112,9 +1150,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
                   );
                 })}
                 {here.features.map((feature) => (
-                  <Row key={feature.id} icon={feature.kind === 'construction_trick' ? 'search' : 'eye'}>
-                    {feature.description}
-                  </Row>
+                  <FeatureRow key={feature.id} feature={feature} here={here} ctx={ctx} />
                 ))}
               </ul>
             </div>

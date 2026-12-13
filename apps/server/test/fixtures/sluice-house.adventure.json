@@ -1,0 +1,419 @@
+{
+  "kind": "adventure",
+  "schema_version": 5,
+  "engine_version": "2.29.0",
+  "payload": {
+    "name": "The Sluice House",
+    "description": "",
+    "hooks": [],
+    "party": null,
+    "referee_sections": [],
+    "roster": [],
+    "town": {
+      "name": "Weirford",
+      "description": "A village beside a brimming millpond.",
+      "description_when": [
+        {
+          "condition": {
+            "condition_type": "flag_equals",
+            "key": "pond",
+            "value": "drained",
+            "negate": false
+          },
+          "text": "A village beside a bed of cracked mud, where the millpond was."
+        }
+      ],
+      "referee_notes": "",
+      "services": [],
+      "travel_turns": {
+        "sluice": 1
+      },
+      "healing_prices": {}
+    },
+    "dungeons": [
+      {
+        "id": "sluice",
+        "name": "The Sluice House",
+        "description": "",
+        "referee_notes": "",
+        "levels": [
+          {
+            "number": 1,
+            "width": 4,
+            "height": 1,
+            "edges": {
+              "1,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,0:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
+            "areas": [
+              {
+                "id": "wheel_room",
+                "name": "Wheel room",
+                "description": "The great wheel stands still, and the race is dry.",
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "sluice",
+                      "value": "open",
+                      "negate": false
+                    },
+                    "text": "Water roars down the race, and the great wheel turns."
+                  }
+                ],
+                "referee_notes": "REFEREE-ONLY-WHEEL-ROOM",
+                "cells": [[1, 0]],
+                "encounter": null,
+                "features": [
+                  {
+                    "id": "lever",
+                    "kind": "custom",
+                    "description": "An iron lever stands upright beside the sluice gate.",
+                    "description_when": [
+                      {
+                        "condition": {
+                          "condition_type": "flag_equals",
+                          "key": "sluice",
+                          "value": "open",
+                          "negate": false
+                        },
+                        "text": "An iron lever lies flat beside the open sluice gate."
+                      }
+                    ],
+                    "description_emptied": "",
+                    "referee_notes": "REFEREE-ONLY-LEVER: the lever opens the sluice.",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [],
+                    "magic_items": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 0,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": null,
+                    "hidden": false,
+                    "guarded": true,
+                    "use": {
+                      "label": "Pull the lever",
+                      "requires": null,
+                      "turns": 1
+                    }
+                  },
+                  {
+                    "id": "winch",
+                    "kind": "custom",
+                    "description": "A winch with a brass lock on its pawl.",
+                    "description_when": [],
+                    "description_emptied": "",
+                    "referee_notes": "REFEREE-ONLY-WINCH: the seal in the strongbox opens it.",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [],
+                    "magic_items": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 0,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": null,
+                    "hidden": false,
+                    "guarded": true,
+                    "use": {
+                      "label": "Wind the winch",
+                      "requires": {
+                        "condition": {
+                          "condition_type": "has_item",
+                          "item_id": "millers_seal",
+                          "consumes": true,
+                          "negate": false
+                        },
+                        "narrative": {
+                          "refusal": "The winch is locked, and the lock wants the miller's seal.",
+                          "success": "The seal snaps off in the lock, and the winch turns.",
+                          "fired": "",
+                          "offer": "",
+                          "progress": "",
+                          "completion": "",
+                          "journal": "",
+                          "guidance": "",
+                          "speaker": ""
+                        }
+                      },
+                      "turns": 0
+                    }
+                  },
+                  {
+                    "id": "millstone",
+                    "kind": "custom",
+                    "description": "A cracked millstone leans on the wall.",
+                    "description_when": [],
+                    "description_emptied": "",
+                    "referee_notes": "",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [],
+                    "magic_items": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 0,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": null,
+                    "hidden": false,
+                    "guarded": true,
+                    "use": null
+                  }
+                ],
+                "trap": null,
+                "treasure": null
+              },
+              {
+                "id": "counting_room",
+                "name": "Counting room",
+                "description": "",
+                "description_when": [],
+                "referee_notes": "",
+                "cells": [[2, 0]],
+                "encounter": null,
+                "features": [
+                  {
+                    "id": "strongbox",
+                    "kind": "treasure_cache",
+                    "description": "A strongbox is bolted to the floor.",
+                    "description_when": [],
+                    "description_emptied": "The strongbox stands open and empty.",
+                    "referee_notes": "REFEREE-ONLY-STRONGBOX: it holds the miller's seal.",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [],
+                    "magic_items": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 10,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [
+                      {
+                        "id": "millers_seal",
+                        "kind": "jewellery",
+                        "name": "The miller's seal",
+                        "phrase": "",
+                        "value_gp": 300,
+                        "weight_coins": 0
+                      }
+                    ],
+                    "trap": null,
+                    "hidden": false,
+                    "guarded": true,
+                    "use": null
+                  }
+                ],
+                "trap": null,
+                "treasure": null
+              },
+              {
+                "id": "granary",
+                "name": "Granary",
+                "description": "",
+                "description_when": [],
+                "referee_notes": "",
+                "cells": [[3, 0]],
+                "encounter": {
+                  "monsters": [
+                    {
+                      "template_id": "goblin",
+                      "count_dice": null,
+                      "count_fixed": 2,
+                      "hit_points": null,
+                      "leader_line": null
+                    }
+                  ],
+                  "alignment": null,
+                  "aware": true,
+                  "stance": "indifferent",
+                  "hoard": false,
+                  "carried_treasure": false,
+                  "requires": null,
+                  "party_aware": true,
+                  "stance_fixed": false,
+                  "distance_feet": 10,
+                  "in_lair": false
+                },
+                "features": [],
+                "trap": null,
+                "treasure": null
+              }
+            ],
+            "features": [],
+            "transitions": [],
+            "wandering": {
+              "chance_in_six": 6,
+              "interval_turns": 1,
+              "table": {
+                "id": "sluice",
+                "label": "The sluice house",
+                "min_level": 1,
+                "max_level": 1,
+                "dice": "1d6",
+                "rows": [
+                  {
+                    "roll": 1,
+                    "roll_max": 6,
+                    "name": "the miller's rats",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": ["giant_rat"],
+                      "variant_dice": null
+                    },
+                    "count_dice": null,
+                    "count_fixed": 1,
+                    "requires": {
+                      "condition_type": "flag_equals",
+                      "key": "rats",
+                      "value": "loose",
+                      "negate": false
+                    }
+                  }
+                ],
+                "overrides_applied": []
+              },
+              "enabled": true
+            },
+            "entrance": [0, 0],
+            "name": "The Sluice House",
+            "description": "",
+            "referee_notes": "REFEREE-ONLY-LEVEL",
+            "guidance": "",
+            "light": "daylight"
+          }
+        ]
+      }
+    ],
+    "monsters": [],
+    "items": [],
+    "spells": [],
+    "triggers": [
+      {
+        "id": "sluice-opens",
+        "name": "",
+        "when": {
+          "pattern_type": "feature_used",
+          "dungeon_id": "sluice",
+          "level_number": 1,
+          "feature_id": "lever"
+        },
+        "conditions": [],
+        "repeatable": true,
+        "chance_in_six": null,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "sluice",
+            "value": "open"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "journal": "The sluice gate grinds open.",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "pond-drains",
+        "name": "",
+        "when": {
+          "pattern_type": "time_elapsed",
+          "turns": 2,
+          "since_flag": "sluice",
+          "repeats": false
+        },
+        "conditions": [],
+        "repeatable": true,
+        "chance_in_six": null,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "pond",
+            "value": "drained"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "journal": "The millpond has drained.",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "goblins-answer",
+        "name": "",
+        "when": {
+          "pattern_type": "parley_answered",
+          "template_id": "goblin",
+          "stance": null
+        },
+        "conditions": [],
+        "repeatable": true,
+        "chance_in_six": null,
+        "consequences": [
+          {
+            "command_type": "end_encounter",
+            "source": null,
+            "outcome": "parley",
+            "resolve_area": true
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "journal": "The goblins answer.",
+          "guidance": "",
+          "speaker": ""
+        }
+      }
+    ],
+    "quests": [],
+    "start_hour": 8,
+    "dawn_hour": 6,
+    "dusk_hour": 18
+  }
+}

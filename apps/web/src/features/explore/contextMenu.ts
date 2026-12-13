@@ -18,6 +18,7 @@ import {
   searchEntries,
   stairsEntries,
   treasureEntries,
+  featureUseEntries,
   turnEntries,
   type ActionContext,
 } from './actions';
@@ -111,13 +112,20 @@ function partyCellActions(ctx: ActionContext, map: LevelMap, doors: MapMenuInput
     }
   }
   const rest = restEntries(ctx);
-  return joinGroups(stairsEntries(ctx), treasureEntries(ctx), doorGroups, searchEntries(ctx), [
-    ...lightEntries(ctx),
-    ...(rest.length > 0
-      ? [{ type: 'submenu' as const, label: 'Rest', icon: 'rest' as const, items: rest }]
-      : []),
-    ...turnEntries(ctx),
-  ]);
+  return joinGroups(
+    stairsEntries(ctx),
+    treasureEntries(ctx),
+    featureUseEntries(ctx),
+    doorGroups,
+    searchEntries(ctx),
+    [
+      ...lightEntries(ctx),
+      ...(rest.length > 0
+        ? [{ type: 'submenu' as const, label: 'Rest', icon: 'rest' as const, items: rest }]
+        : []),
+      ...turnEntries(ctx),
+    ],
+  );
 }
 
 /** Builds the context menu for a right-click (or a long press) on the map. */

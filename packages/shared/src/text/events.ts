@@ -223,6 +223,10 @@ const KNOWN_EVENT_TYPES = new Set([
   'tactical_initiative_rolled',
   'tactical_round',
   'tactical_turn',
+  // osrlib 2.29.0
+  'feature_used',
+  'parley_answered',
+  'time_elapsed',
 ]);
 
 /**
@@ -1930,7 +1934,9 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     }
     case 'item_consumed':
       return {
-        text: `${memberName(event.character_id, ctx)} uses up ${itemName(event.item_id, ctx)}.`,
+        // A toll or a gift isn't used up, so the line says the member parts with it, and the next line says what it
+        // bought. A spike driven into a door is used up.
+        text: `${memberName(event.character_id, ctx)} ${event.item_id === 'iron_spikes' ? 'uses up' : 'parts with'} ${itemName(event.item_id, ctx)}.`,
         category: 'item',
         tone: 'neutral',
         icon: 'chest',
@@ -2098,9 +2104,14 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         event.roll === null || event.roll === undefined
           ? `No die rolled. The chance was ${event.chance} in 6.`
           : `Rolled ${event.roll} on d6 against ${event.chance} in 6.`;
+      // A check that hit a row whose condition doesn't hold found nothing (osrlib 2.29.0).
+      const absent = nonEmpty(event.absent_row);
       return {
         text: event.encounter ? 'Wandering monsters appear.' : 'No wandering monsters come.',
-        detail,
+        detail:
+          absent === undefined
+            ? detail
+            : `${detail} The table gave "${absent}", but that row's condition doesn't hold.`,
         category: 'encounter',
         tone: event.encounter ? 'danger' : 'info',
         icon: 'dice',
@@ -2154,7 +2165,16 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           : event.stance === 'friendly'
             ? 'good'
             : 'info';
-      return { text: stanceSentence(event.stance), category: 'encounter', tone, icon: 'monsters' };
+      // A new stance after a reroll or a failed turning reads with the group's name (osrlib 2.29.0). The opening
+      // stance, and a stance from an older engine, keep their sentence.
+      const text =
+        event.cause === 'reroll' || event.cause === 'turn_failed'
+          ? (() => {
+              const audience = encounterAudience(ctx);
+              return `${capitalizeFirst(audience.text)} ${stanceAnswer(event.stance, true, audience.plural)}.`;
+            })()
+          : stanceSentence(event.stance);
+      return { text, category: 'encounter', tone, icon: 'monsters' };
     }
     case 'evasion':
       return event.code === 'encounter.evasion.succeeded'
@@ -3020,11 +3040,106 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         tone: 'info',
         icon: 'clock',
       };
+    // New in osrlib 2.29.0: a feature the party works, a parley's answer, and a count of turns for the referee.
+    case 'feature_used':
+      // The entry's heading names the act by its label, so the line is the author's success text alone, and a use
+      // without one has no line (`describeEvents` leaves it out).
+      return {
+        text: nonEmpty(event.narrative) ?? '',
+        category: 'exploration',
+        tone: 'info',
+        icon: 'info',
+      };
+    case 'parley_answered': {
+      const audience = encounterAudience(ctx);
+      const tone: EventTone =
+        event.stance === 'attacks' || event.stance === 'hostile'
+          ? 'danger'
+          : event.stance === 'friendly'
+            ? 'good'
+            : 'info';
+      return {
+        text: `${capitalizeFirst(memberName(event.character_id, ctx))} talks to ${audience.text}, who ${stanceAnswer(event.stance, event.changed, audience.plural)}.`,
+        category: 'encounter',
+        tone,
+        icon: 'monsters',
+        ids: [event.character_id],
+      };
+    }
+    case 'time_elapsed': {
+      const n = event.turns * event.occurrence;
+      const passed = n === 1 ? '1 turn has passed' : `${formatInteger(n)} turns have passed`;
+      const since = event.since_flag == null ? 'play began' : `${flagName(event.since_flag)} was set`;
+      const details: string[] = [];
+      if (event.occurrence > 1) details.push(`The count repeats every ${count(event.turns, 'turn')}.`);
+      const entryRounds = ctx.entryRounds;
+      if (
+        entryRounds != null &&
+        event.rounds_total < entryRounds &&
+        clockText(event.rounds_total, ctx) !== clockText(entryRounds, ctx)
+      )
+        details.push(
+          `${n === 1 ? '1 turn had passed' : `${formatInteger(n)} turns had passed`} ${atClockText(event.rounds_total, ctx)}.`,
+        );
+      return {
+        text: `${passed} since ${since}.`,
+        detail: details.length > 0 ? details.join(' ') : undefined,
+        category: 'referee',
+        tone: 'info',
+        icon: 'clock',
+      };
+    }
     default: {
       const unreachable: never = event;
       return { text: fallbackEventText(unreachable), category: 'system', tone: 'neutral', icon: 'info' };
     }
   }
+}
+
+/**
+ * Whom the party faces in the open encounter, as a talk names them: each group the context knows that still has
+ * creatures, joined into a list ("the goblins", "Mag Corrie and the 2 guards"), or "the monsters" when it knows
+ * none. `plural` is false only for a single creature, for the verb that follows.
+ */
+function encounterAudience(ctx: TextContext): { text: string; plural: boolean } {
+  const groups = Object.entries(ctx.groups)
+    .filter(([, group]) => group.count === undefined || group.count > 0)
+    .map(([groupId]) => groupId);
+  if (groups.length === 0) return { text: 'the monsters', plural: true };
+  const [only] = groups;
+  return {
+    text: joinList(groups.map((groupId) => groupName(groupId, ctx))),
+    plural: groups.length > 1 || only === undefined || groupIsPlural(only, ctx),
+  };
+}
+
+/** How a group's stance reads after "who" or the group's name, plural and singular, by whether it changed. */
+const STANCE_ANSWERS: Record<string, { changed: [string, string]; same: [string, string] }> = {
+  attacks: { changed: ['attack', 'attacks'], same: ['attack', 'attacks'] },
+  hostile: { changed: ['turn hostile', 'turns hostile'], same: ['stay hostile', 'stays hostile'] },
+  uncertain: {
+    changed: ['now seem unsure of the party', 'now seems unsure of the party'],
+    same: ['still seem unsure of the party', 'still seems unsure of the party'],
+  },
+  indifferent: {
+    changed: ['lose interest in the party', 'loses interest in the party'],
+    same: ['still take no interest in the party', 'still takes no interest in the party'],
+  },
+  friendly: {
+    changed: ['warm to the party', 'warms to the party'],
+    same: ['stay friendly', 'stays friendly'],
+  },
+};
+
+/**
+ * A group's answer to the party, such as "turn hostile" or "still seems unsure of the party", from its new stance,
+ * whether the stance changed, and whether the group is more than one creature.
+ */
+function stanceAnswer(stance: string, changed: boolean, plural: boolean): string {
+  const answers = Object.hasOwn(STANCE_ANSWERS, stance) ? STANCE_ANSWERS[stance] : undefined;
+  if (answers === undefined) return `${plural ? 'seem' : 'seems'} ${prettifyId(stance).toLowerCase()}`;
+  const [many, one] = changed ? answers.changed : answers.same;
+  return plural ? many : one;
 }
 
 /** What stops a move on the grid, by the `problem` of a `combatant_blocked` event, as a verb phrase. */
@@ -3345,6 +3460,14 @@ export function describeEvents(
   for (let index = 0; index < list.length; index += 1) {
     const event = list[index];
     if (event === undefined || isSilentEvent(event)) continue;
+    // A feature used with no success text has no line: the entry's heading names the act (osrlib 2.29.0).
+    if (
+      event.event_type === 'feature_used' &&
+      (typeof event.narrative !== 'string' || nonEmpty(event.narrative) === undefined)
+    )
+      continue;
+    // A parley's answer already says the stance it left, so the change of stance it caused has no line.
+    if (dropRedundant && event.event_type === 'stance_changed' && event.cause === 'parley') continue;
     const learned = contextAt(index);
     // A condition that ends on a dead creature has no line: the death already said what happened (spec F-25,
     // mmacy/bxvtt#107).
@@ -3776,6 +3899,8 @@ export interface GameEntryLike {
   command_type: string | null;
   /** The party member who acted, such as the speaker of a `parley`. */
   actor_id?: string | null;
+  /** The game clock in rounds when the server wrote the entry, after the command. */
+  clock_rounds?: number | null;
   events: ReadonlyArray<GameEvent | LooseEvent>;
   messages?: readonly string[];
   names?: Parameters<typeof extendContextWithEntryNames>[1];
@@ -3807,7 +3932,11 @@ export function describeGameEntry(
   ctx: TextContext,
   options: Omit<DescribeEventsOptions, 'messages'> = {},
 ): EventLine[] {
-  const context = { ...extendContextWithEntryNames(ctx, entry.names), startHour: entry.start_hour ?? null };
+  const context: TextContext = {
+    ...extendContextWithEntryNames(ctx, entry.names),
+    startHour: entry.start_hour ?? null,
+    ...(entry.clock_rounds == null ? {} : { entryRounds: entry.clock_rounds }),
+  };
   const counts = options.groupCounts ?? entryGroupCounts(entry.names);
   const described = describeEvents(entry.events, context, {
     ...options,
@@ -3817,15 +3946,12 @@ export function describeGameEntry(
   const lines = cappedAwards(described, entry, context);
   if (lines.length === 0 && entry.command_type === 'wait') return [waitLine(entry, context)];
   if (entry.command_type !== 'parley' || !entry.actor_id) return lines;
+  // An answered parley's line names the speaker and the answer (osrlib 2.29.0), and an unanswered parley's line
+  // says who called out, so neither needs a lead.
+  if (lines.some((line) => line.eventType === 'parley_unanswered' || line.eventType === 'parley_answered'))
+    return lines;
   const speaker = memberName(entry.actor_id, context);
-  const groups = Object.entries(context.groups)
-    .filter(([, group]) => group.count === undefined || group.count > 0)
-    .map(([groupId]) => groupId);
-  const audience =
-    groups.length === 0 ? 'the monsters' : joinList(groups.map((groupId) => groupName(groupId, context)));
-  const lead = `${capitalizeFirst(speaker)} talks to ${audience}.`;
-  // An unanswered parley's own line already says who called out, so it needs no lead.
-  if (lines.some((line) => line.eventType === 'parley_unanswered')) return lines;
+  const lead = `${capitalizeFirst(speaker)} talks to ${encounterAudience(context).text}.`;
   const stance = lines.findIndex((line) => line.category === 'encounter' && /^The monsters /.test(line.text));
   if (stance < 0) {
     const line: EventLine = {

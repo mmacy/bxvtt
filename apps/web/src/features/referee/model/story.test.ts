@@ -5,6 +5,7 @@ import { asAdventure, type Adventure } from './adventure';
 import { adventureFlagKeys } from '../schema/fields';
 import {
   countedFlagKeys,
+  flagAge,
   flagCatalog,
   matchesNoAuthoredValue,
   matchesQuery,
@@ -207,5 +208,14 @@ describe('counted flags', () => {
 
   it('lists a flag that only a count names', () => {
     expect(adventureFlagKeys(counted)).toContain('crypt.skeletons');
+  });
+});
+
+describe('flagAge', () => {
+  it('counts whole turns since the write, and says nothing for a flag the game has no round for', () => {
+    expect(flagAge(600, 659)).toBe('Set this turn');
+    expect(flagAge(600, 660)).toBe('Set 1 turn ago');
+    expect(flagAge(600, 840)).toBe('Set 4 turns ago');
+    expect(flagAge(undefined, 840)).toBeNull();
   });
 });

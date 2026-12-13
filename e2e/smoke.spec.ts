@@ -260,7 +260,7 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     await encounterPanel(sam.page).getByRole('button', { name: 'Talk' }).click();
     // The member with the best reaction bonus is first in the list.
     await sam.page.getByRole('dialog', { name: 'Choose a speaker' }).getByRole('option').first().click();
-    await expect(await openFeed(sam.page)).toContainText(/talks to the bandits\./);
+    await expect(await openFeed(sam.page)).toContainText(/talks to the bandits, who [a-z ]+\./);
 
     const tools = encounterPanel(ruth.page);
     await tools.getByText('Monsters and referee tools').click();

@@ -160,13 +160,20 @@ function notLegal(ctx: PermissionContext, game: GameState, commandType: string):
  * @param ctx - The permission context.
  * @param commandType - The command, such as `move_party` or `cast_spell`.
  * @param memberId - The acting member, for a member command.
+ * @param act - The act as the reason names it, such as `pull the lever` for the author's label of a feature, in
+ *   place of the command's phrase.
  */
-export function canSendCommand(ctx: PermissionContext, commandType: string, memberId?: string): Permission {
+export function canSendCommand(
+  ctx: PermissionContext,
+  commandType: string,
+  memberId?: string,
+  act?: string,
+): Permission {
   const game = ctx.game;
   if (game === null) return NO_GAME;
   const command = game.commands.find((candidate) => candidate.command_type === commandType);
   if (command === undefined) return notLegal(ctx, game, commandType);
-  const phrase = commandInfo(commandType).phrase;
+  const phrase = act ?? commandInfo(commandType).phrase;
   switch (command.class) {
     case 'battle':
       return deny(

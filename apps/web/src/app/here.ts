@@ -3,7 +3,13 @@
  * knows and what it can reach. These functions only pick out the parts at the party's cell, so a screen can list
  * them. Whether a command works there is bxapi's decision, and its refusal explains why.
  */
-import type { EnteredAreaView, MapFeatureView, PileView, TransitionView } from '@bxvtt/shared/bxapi';
+import type {
+  EnteredAreaView,
+  MapFeatureView,
+  PileView,
+  Rejection,
+  TransitionView,
+} from '@bxvtt/shared/bxapi';
 import type { PlayerView } from '@bxvtt/shared/protocol';
 
 /** A cell position: `[x, y]`. */
@@ -14,10 +20,13 @@ const CACHE_KINDS: ReadonlySet<MapFeatureView['kind']> = new Set(['treasure_cach
 
 /** A feature of the player view where the party stands. */
 export interface HereFeature {
-  /** The `feature:` handle that `take_treasure`, `inspect_treasure`, and `remove_treasure_trap` take. */
+  /** The `feature:` handle that `take_treasure`, `inspect_treasure`, `remove_treasure_trap`, and `use_feature` take. */
   id: string;
   kind: MapFeatureView['kind'];
-  /** The author's description, or an empty string for a rolled cache. */
+  /**
+   * The author's description as the latest view states it, or an empty string for a rolled cache. The text can
+   * change with the state of the game, and no event says so, so a screen reads it from the latest view.
+   */
   description: string;
   /** The feature's cell, or `null` for a feature of the whole area. */
   cell: Cell | null;
@@ -33,6 +42,16 @@ export interface HereFeature {
    * commands refuse it. A view from an older engine lacks the field, and reads as not guarded.
    */
   guarded: boolean;
+  /**
+   * The author's text for the button that works the feature with `use_feature`, such as "Pull the lever", or an
+   * empty string for a feature the party can't work.
+   */
+  useLabel: string;
+  /**
+   * The rejections that `use_feature` would get now, one list for the whole party (`MapFeatureView.use_rejections`).
+   * It's empty outside the exploring mode, and for a feature the party can't work.
+   */
+  useRejections: Rejection[];
 }
 
 /** What the party perceives on its current cell. */
@@ -98,6 +117,8 @@ export function partyHere(view: PlayerView): Here | null {
       inReach,
       emptied: feature.emptied,
       guarded: feature.guarded === true,
+      useLabel: feature.use_label,
+      useRejections: feature.use_rejections,
     });
   }
   const pileRef = `cell:${dungeonId}:${levelNumber}:${position[0]},${position[1]}`;
@@ -120,6 +141,21 @@ export function partyHere(view: PlayerView): Here | null {
 /** The caches the treasure commands accept where the party stands: in reach and not emptied. */
 export function cachesToTake(here: Here | null): HereFeature[] {
   return (here?.caches ?? []).filter((cache) => cache.inReach && !cache.emptied);
+}
+
+/** The rejection `use_feature` gets for a feature the party can't reach from where it stands. */
+const OUT_OF_REACH = 'exploration.feature.unknown';
+
+/**
+ * The features where the party stands that it can work with `use_feature`, such as a lever: each has a `use_label`,
+ * and its `use_rejections` don't say it is out of reach. A feature elsewhere in the room isn't offered, as bxapi's
+ * client guide says, and bxapi's refusal would say only that it isn't here.
+ */
+export function featuresToUse(here: Here | null): HereFeature[] {
+  return (here?.features ?? []).filter(
+    (feature) =>
+      feature.useLabel !== '' && !feature.useRejections.some((rejection) => rejection.code === OUT_OF_REACH),
+  );
 }
 
 /** The caches where the party stands that it hasn't emptied, in reach or not. */

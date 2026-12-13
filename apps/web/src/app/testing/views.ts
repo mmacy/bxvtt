@@ -106,6 +106,8 @@ export function mapFeature(fields: Partial<MapFeatureView> & Pick<MapFeatureView
     guarded: false,
     inspect_rejections: {},
     remove_trap_rejections: {},
+    use_label: '',
+    use_rejections: [],
     ...fields,
   };
 }
@@ -132,6 +134,8 @@ export function hereFeature(fields: Partial<HereFeature> & Pick<HereFeature, 'id
     inReach: true,
     emptied: false,
     guarded: false,
+    useLabel: '',
+    useRejections: [],
     ...fields,
   };
 }

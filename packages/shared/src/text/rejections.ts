@@ -348,6 +348,16 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'exploration.feature.emptied': 'The party has already taken that treasure.',
   'exploration.feature.guarded': 'The monsters here guard that treasure.',
   // Taking, inspecting, and disarming treasure all get this code, so it never says whether a trap exists.
+  // The author's refusal for a feature's gate, with a final period when the author left it off. Without one, the
+  // sentence names the act: `describeRejection` adds `act` from the text context, the feature's `use_label` with a
+  // lower-case first letter. A refusal for a feature the context doesn't list falls back to the command's phrase.
+  'exploration.feature.gate_refused': [
+    { when: ['refusal'], text: '{refusal|sentence}' },
+    { when: ['act'], text: "The party can't {act|raw}." },
+    { text: "The party can't use that." },
+  ],
+  'exploration.feature.nobody_able_to_act': 'No one in the party can act.',
+  'exploration.feature.not_usable': "There's nothing the party can do with that.",
   'exploration.feature.unknown': "The party can't do that here.",
   'exploration.give.same_member': "{character|member} can't give items to themselves.",
   'exploration.item.nothing_named': "You haven't chosen any items or coins.",
@@ -907,6 +917,7 @@ export const OPTIONAL_PARAMS: Readonly<Record<string, readonly string[]>> = {
   'town.exchange.inexact': ['coin', 'exact_amount'],
   // Text-layer params that `describeRejection` adds from the text context.
   'exploration.move.cannot_move': ['overloaded', 'overloaded_many'],
+  'exploration.feature.gate_refused': ['act'],
   // A battle's wake declaration names the sleeper in `target`, and the waker in `character` (bxapi 0.11.0).
   'exploration.wake.not_asleep': ['target'],
   'exploration.wake.not_enchanted': ['target'],
@@ -979,6 +990,11 @@ function withContextParams(
   // A battle on the grid has its own wording for a few codes whose usual sentence describes the range track.
   const params =
     ctx.mode === 'tactical' ? { ...rejection.params, [GRID_PARAM]: 'yes' } : (rejection.params ?? {});
+  if (rejection.code === 'exploration.feature.gate_refused') {
+    const feature = params.feature;
+    const act = typeof feature === 'string' ? ctx.featureActs?.[feature] : undefined;
+    return act === undefined ? params : { ...params, act };
+  }
   if (rejection.code !== 'exploration.move.cannot_move' || params.reason !== 'overloaded') return params;
   const ids = (ctx.overloaded ?? []).filter((id) => ctx.members[id] !== undefined);
   if (ids.length === 0) return params;

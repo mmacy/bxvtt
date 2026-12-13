@@ -135,7 +135,7 @@ describe('text from the QA pass', () => {
       'group-0001': { label: 'goblin', label_plural: 'goblins', count: 2, size: 2, count_before: 2 },
     });
     if (talk === undefined) throw new Error('no talk entry');
-    expect(narrate(talk)[0]).toMatch(/^Osric talks to the goblins\. They .+ now\.$/);
+    expect(narrate(talk)[0]).toMatch(/^Osric talks to the goblins, who [a-z ]+\.$/);
     const meeting = entries.find(
       (entry) => entry.command_type === 'move_party' && entry.revision === met.revision,
     );

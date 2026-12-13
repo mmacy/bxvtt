@@ -105,6 +105,7 @@ export const TEMPLATE_FORMATS = [
   'rest',
   'number',
   'itemplural',
+  'sentence',
 ] as const;
 
 function first(value: ParamValue | null | undefined): number | string | undefined {
@@ -232,6 +233,9 @@ function formatValue(value: ParamValue | null | undefined, format: string, ctx: 
       return text ? itemNoun(text, ctx) : 'item';
     case 'itemplural':
       return text ? itemNoun(text, ctx, 2) : 'items';
+    case 'sentence':
+      // An author's sentence as written, with a final period when it ends without one.
+      return text === undefined || /[.!?…]["'”’)]*$/.test(text.trim()) ? (text ?? 'that') : `${text.trim()}.`;
     case 'raw':
     default:
       return text ?? 'that';

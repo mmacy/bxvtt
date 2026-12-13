@@ -1,194 +1,194 @@
 {
-  "osrlib_version": "2.28.0",
+  "osrlib_version": "2.29.0",
   "rejections": {
     "battle.declaration.ammunition_not_attack": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/battle.py:4479"]
+      "sources": ["crawl/battle.py:4474"]
     },
     "battle.declaration.ammunition_not_carried": {
       "params": ["character", "item"],
       "param_sets": [["character", "item"]],
-      "sources": ["crawl/battle.py:4503"]
+      "sources": ["crawl/battle.py:4498"]
     },
     "battle.declaration.area_around_caster": {
       "params": ["target"],
       "param_sets": [["target"]],
-      "sources": ["crawl/battle.py:5231"]
+      "sources": ["crawl/battle.py:5226"]
     },
     "battle.declaration.area_for_allies": {
       "params": ["character", "group"],
       "param_sets": [["character", "group"]],
-      "sources": ["crawl/battle.py:5133"]
+      "sources": ["crawl/battle.py:5128"]
     },
     "battle.declaration.back_stab_no_ability": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/battle.py:4465"]
+      "sources": ["crawl/battle.py:4460"]
     },
     "battle.declaration.back_stab_not_attack": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/battle.py:4463"]
+      "sources": ["crawl/battle.py:4458"]
     },
     "battle.declaration.back_stab_not_melee": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/battle.py:4742"]
+      "sources": ["crawl/battle.py:4737"]
     },
     "battle.declaration.back_stab_target_aware": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/battle.py:4467"]
+      "sources": ["crawl/battle.py:4462"]
     },
     "battle.declaration.cannot_move": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/battle.py:4738", "crawl/battle.py:4987"]
+      "sources": ["crawl/battle.py:4733", "crawl/battle.py:4982"]
     },
     "battle.declaration.cast_cannot_move": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/_tactical_magic.py:577", "crawl/battle.py:4349"]
+      "sources": ["crawl/_tactical_magic.py:577", "crawl/battle.py:4344"]
     },
     "battle.declaration.hide_in_front_rank": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/battle.py:2978"]
+      "sources": ["crawl/battle.py:2973"]
     },
     "battle.declaration.hide_not_a_thief": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/battle.py:2973"]
+      "sources": ["crawl/battle.py:2968"]
     },
     "battle.declaration.invisible_target": {
       "params": ["target"],
       "param_sets": [["target"]],
-      "sources": ["crawl/_party_members.py:342", "crawl/battle.py:4827"]
+      "sources": ["crawl/_party_members.py:342", "crawl/battle.py:4822"]
     },
     "battle.declaration.item_needs_group": {
       "params": ["character", "item"],
       "param_sets": [["character", "item"]],
-      "sources": ["crawl/battle.py:5568"]
+      "sources": ["crawl/battle.py:5563"]
     },
     "battle.declaration.item_unusable": {
       "params": ["item"],
       "param_sets": [["item"]],
       "sources": [
         "crawl/_tactical_magic.py:837",
-        "crawl/battle.py:4733",
-        "crawl/battle.py:4999",
-        "crawl/battle.py:5593"
+        "crawl/battle.py:4728",
+        "crawl/battle.py:4994",
+        "crawl/battle.py:5588"
       ]
     },
     "battle.declaration.member_afraid": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/_tactical_doors.py:120", "crawl/battle.py:4697"]
+      "sources": ["crawl/_tactical_doors.py:120", "crawl/battle.py:4692"]
     },
     "battle.declaration.member_out_of_reach": {
       "params": ["character", "target"],
       "param_sets": [["character", "target"]],
-      "sources": ["crawl/battle.py:2551"]
+      "sources": ["crawl/battle.py:2546"]
     },
     "battle.declaration.missing_move": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/battle.py:4981"]
+      "sources": ["crawl/battle.py:4976"]
     },
     "battle.declaration.missing_spell": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/battle.py:5030"]
+      "sources": ["crawl/battle.py:5025"]
     },
     "battle.declaration.move_not_combinable": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/battle.py:4350"]
+      "sources": ["crawl/battle.py:4345"]
     },
     "battle.declaration.no_ammunition": {
       "params": ["character", "weapon"],
       "param_sets": [["character", "weapon"]],
-      "sources": ["crawl/battle.py:4578"]
+      "sources": ["crawl/battle.py:4573"]
     },
     "battle.declaration.no_mirror": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/_tactical_monsters.py:407", "crawl/battle.py:6382"]
+      "sources": ["crawl/_tactical_monsters.py:407", "crawl/battle.py:6377"]
     },
     "battle.declaration.no_target": {
       "params": ["character", "group"],
       "param_sets": [["character"], ["group"]],
       "sources": [
-        "crawl/battle.py:4722",
-        "crawl/battle.py:5012",
-        "crawl/battle.py:5026",
-        "crawl/battle.py:5583"
+        "crawl/battle.py:4717",
+        "crawl/battle.py:5007",
+        "crawl/battle.py:5021",
+        "crawl/battle.py:5578"
       ]
     },
     "battle.declaration.not_ammunition": {
       "params": ["character", "item"],
       "param_sets": [["character", "item"]],
-      "sources": ["crawl/battle.py:4506"]
+      "sources": ["crawl/battle.py:4501"]
     },
     "battle.declaration.not_in_front_rank": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/battle.py:2809"]
+      "sources": ["crawl/battle.py:2804"]
     },
     "battle.declaration.replacement_unavailable": {
       "params": ["character", "replacement"],
       "param_sets": [["character", "replacement"]],
-      "sources": ["crawl/battle.py:4403", "crawl/battle.py:4428"]
+      "sources": ["crawl/battle.py:4398", "crawl/battle.py:4423"]
     },
     "battle.declaration.roster_mismatch": {
       "params": ["declared", "expected"],
       "param_sets": [["declared", "expected"]],
-      "sources": ["crawl/battle.py:6477"]
+      "sources": ["crawl/battle.py:6472"]
     },
     "battle.declaration.target_count": {
       "params": ["character", "expected", "supplied"],
       "param_sets": [["character", "expected", "supplied"]],
-      "sources": ["crawl/battle.py:4295"]
+      "sources": ["crawl/battle.py:4290"]
     },
     "battle.declaration.unknown_action": {
       "params": ["action"],
       "param_sets": [["action"]],
-      "sources": ["crawl/battle.py:5059"]
+      "sources": ["crawl/battle.py:5054"]
     },
     "battle.declaration.unknown_group": {
       "params": ["character"],
       "param_sets": [["character"]],
       "sources": [
-        "crawl/battle.py:4714",
-        "crawl/battle.py:4985",
-        "crawl/battle.py:5002",
-        "crawl/battle.py:5128",
-        "crawl/battle.py:5575",
-        "crawl/battle.py:5612",
-        "crawl/battle.py:5636"
+        "crawl/battle.py:4709",
+        "crawl/battle.py:4980",
+        "crawl/battle.py:4997",
+        "crawl/battle.py:5123",
+        "crawl/battle.py:5570",
+        "crawl/battle.py:5607",
+        "crawl/battle.py:5631"
       ]
     },
     "battle.declaration.unknown_target": {
       "params": ["character", "reason", "supplied", "target"],
       "param_sets": [["reason"], ["character", "reason", "supplied"], ["character", "reason", "target"]],
       "sources": [
-        "crawl/battle.py:4792",
+        "crawl/battle.py:4787",
+        "crawl/battle.py:4791",
         "crawl/battle.py:4796",
-        "crawl/battle.py:4801",
-        "crawl/battle.py:4834",
-        "crawl/battle.py:5680"
+        "crawl/battle.py:4829",
+        "crawl/battle.py:5675"
       ]
     },
     "battle.declaration.weapon_not_wielded": {
       "params": ["character", "item"],
       "param_sets": [["item"], ["character", "item"]],
-      "sources": ["crawl/_tactical_turns.py:340", "crawl/battle.py:4728"]
+      "sources": ["crawl/_tactical_turns.py:340", "crawl/battle.py:4723"]
     },
     "battle.none_active": {
       "params": [],
       "param_sets": [[]],
-      "sources": ["crawl/_tactical_turns.py:432", "crawl/battle.py:6473"]
+      "sources": ["crawl/_tactical_turns.py:432", "crawl/battle.py:6468"]
     },
     "combat.attack.ammunition_spent": {
       "params": ["attacker", "item"],
@@ -221,7 +221,7 @@
     "combat.attack.out_of_reach": {
       "params": ["attacker", "distance_feet", "target"],
       "param_sets": [["distance_feet"], ["attacker", "distance_feet"], ["distance_feet", "target"]],
-      "sources": ["core/combat.py:1517", "crawl/battle.py:2807", "crawl/battle.py:5765"]
+      "sources": ["core/combat.py:1517", "crawl/battle.py:2802", "crawl/battle.py:5760"]
     },
     "combat.attack.reload": {
       "params": ["attacker"],
@@ -321,27 +321,27 @@
     "encounter.engage.nobody_able_to_act": {
       "params": [],
       "param_sets": [[]],
-      "sources": ["crawl/encounter.py:1560"]
+      "sources": ["crawl/encounter.py:1619"]
     },
     "encounter.evade.already_evading": {
       "params": [],
       "param_sets": [[]],
-      "sources": ["crawl/encounter.py:1319"]
+      "sources": ["crawl/encounter.py:1378"]
     },
     "encounter.evade.cannot_move": {
       "params": ["character", "reason"],
       "param_sets": [["character", "reason"]],
-      "sources": ["crawl/encounter.py:1328", "crawl/encounter.py:1341"]
+      "sources": ["crawl/encounter.py:1387", "crawl/encounter.py:1400"]
     },
     "encounter.evade.door_shut": {
       "params": ["direction"],
       "param_sets": [["direction"]],
-      "sources": ["crawl/encounter.py:1379"]
+      "sources": ["crawl/encounter.py:1438"]
     },
     "encounter.evade.nobody_able_to_act": {
       "params": [],
       "param_sets": [[]],
-      "sources": ["crawl/encounter.py:1323"]
+      "sources": ["crawl/encounter.py:1382"]
     },
     "encounter.evade.not_a_door_spell": {
       "params": ["spell"],
@@ -351,42 +351,42 @@
     "encounter.evade.nothing_to_drop": {
       "params": ["drop"],
       "param_sets": [["drop"]],
-      "sources": ["crawl/encounter.py:1331", "crawl/encounter.py:1336"]
+      "sources": ["crawl/encounter.py:1390", "crawl/encounter.py:1395"]
     },
     "encounter.group.unknown": {
       "params": ["group"],
       "param_sets": [["group"]],
-      "sources": ["crawl/session.py:4267"]
+      "sources": ["crawl/session.py:4399"]
     },
     "encounter.none_active": {
       "params": [],
       "param_sets": [[]],
       "sources": [
         "crawl/_tactical_battle.py:796",
-        "crawl/encounter.py:1241",
-        "crawl/encounter.py:1250",
-        "crawl/encounter.py:1317",
-        "crawl/encounter.py:1569",
-        "crawl/encounter.py:1597",
-        "crawl/encounter.py:1664",
-        "crawl/session.py:4248",
-        "crawl/session.py:4264"
+        "crawl/encounter.py:1294",
+        "crawl/encounter.py:1303",
+        "crawl/encounter.py:1376",
+        "crawl/encounter.py:1628",
+        "crawl/encounter.py:1656",
+        "crawl/encounter.py:1723",
+        "crawl/session.py:4380",
+        "crawl/session.py:4396"
       ]
     },
     "encounter.parley.mid_pursuit": {
       "params": [],
       "param_sets": [[]],
-      "sources": ["crawl/encounter.py:1252"]
+      "sources": ["crawl/encounter.py:1305"]
     },
     "encounter.spawn.mid_pursuit": {
       "params": [],
       "param_sets": [[]],
-      "sources": ["crawl/session.py:3853"]
+      "sources": ["crawl/session.py:3985"]
     },
     "encounter.turning.mid_pursuit": {
       "params": [],
       "param_sets": [[]],
-      "sources": ["crawl/encounter.py:1599"]
+      "sources": ["crawl/encounter.py:1658"]
     },
     "exploration.action.requires_light": {
       "params": ["character"],
@@ -434,13 +434,13 @@
         "crawl/_doors.py:637",
         "crawl/_doors.py:754",
         "crawl/_tactical_doors.py:135",
-        "crawl/encounter.py:1376"
+        "crawl/encounter.py:1435"
       ]
     },
     "exploration.door.no_spike": {
       "params": [],
       "param_sets": [[]],
-      "sources": ["crawl/_doors.py:609", "crawl/encounter.py:1383"]
+      "sources": ["crawl/_doors.py:609", "crawl/encounter.py:1442"]
     },
     "exploration.door.not_stuck": {
       "params": [],
@@ -455,25 +455,41 @@
     "exploration.door.wedged": {
       "params": [],
       "param_sets": [[]],
-      "sources": ["crawl/_doors.py:462", "crawl/_doors.py:599", "crawl/encounter.py:1381"]
+      "sources": ["crawl/_doors.py:462", "crawl/_doors.py:599", "crawl/encounter.py:1440"]
     },
     "exploration.feature.emptied": {
       "params": ["feature"],
       "param_sets": [["feature"]],
-      "sources": ["crawl/_hauling.py:82"]
+      "sources": ["crawl/_hauling.py:83"]
+    },
+    "exploration.feature.gate_refused": {
+      "params": ["feature", "refusal"],
+      "param_sets": [["feature", "refusal"]],
+      "sources": ["crawl/_feature_use.py:57"]
     },
     "exploration.feature.guarded": {
       "params": ["feature"],
       "param_sets": [["feature"]],
-      "sources": ["crawl/_hauling.py:66", "crawl/_search.py:414", "crawl/_search.py:492"]
+      "sources": ["crawl/_hauling.py:67", "crawl/_search.py:414", "crawl/_search.py:492"]
+    },
+    "exploration.feature.nobody_able_to_act": {
+      "params": [],
+      "param_sets": [[]],
+      "sources": ["crawl/_feature_use.py:52"]
+    },
+    "exploration.feature.not_usable": {
+      "params": ["feature", "refusal"],
+      "param_sets": [["feature", "refusal"]],
+      "sources": ["crawl/_feature_use.py:50"]
     },
     "exploration.feature.unknown": {
-      "params": ["feature"],
-      "param_sets": [["feature"]],
+      "params": ["feature", "refusal"],
+      "param_sets": [["feature"], ["feature", "refusal"]],
       "sources": [
-        "crawl/_hauling.py:57",
-        "crawl/_hauling.py:65",
-        "crawl/_hauling.py:79",
+        "crawl/_feature_use.py:48",
+        "crawl/_hauling.py:58",
+        "crawl/_hauling.py:66",
+        "crawl/_hauling.py:80",
         "crawl/_search.py:403",
         "crawl/_search.py:488"
       ]
@@ -481,7 +497,7 @@
     "exploration.give.same_member": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/_items.py:98", "crawl/battle.py:5795"]
+      "sources": ["crawl/_items.py:98", "crawl/battle.py:5790"]
     },
     "exploration.item.not_carried": {
       "params": ["item"],
@@ -643,72 +659,72 @@
     "items.coins.insufficient": {
       "params": ["character", "coin"],
       "param_sets": [["character", "coin"]],
-      "sources": ["crawl/_town.py:137", "crawl/session.py:3252"]
+      "sources": ["crawl/_town.py:137", "crawl/session.py:3369"]
     },
     "items.coins.insufficient_value": {
       "params": ["character", "value_cp"],
       "param_sets": [["character", "value_cp"]],
-      "sources": ["crawl/session.py:3233"]
+      "sources": ["crawl/session.py:3350"]
     },
     "items.coins.nothing_named": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/session.py:3125", "crawl/session.py:3245"]
+      "sources": ["crawl/session.py:3227", "crawl/session.py:3362"]
     },
     "items.curse.stuck": {
       "params": ["item"],
       "param_sets": [["item"]],
-      "sources": ["core/items.py:3882", "crawl/_items.py:71"]
+      "sources": ["core/items.py:3898", "crawl/_items.py:71"]
     },
     "items.device.inert": {
       "params": ["item"],
       "param_sets": [["item"]],
-      "sources": ["crawl/_magic_items.py:882", "crawl/battle.py:5557"]
+      "sources": ["crawl/_magic_items.py:882", "crawl/battle.py:5552"]
     },
     "items.equip.armour_forbidden": {
       "params": ["class"],
       "param_sets": [["class"]],
-      "sources": ["core/items.py:3977"]
+      "sources": ["core/items.py:3993"]
     },
     "items.equip.armour_not_allowed": {
       "params": ["class", "item"],
       "param_sets": [["class", "item"]],
-      "sources": ["core/items.py:3980"]
+      "sources": ["core/items.py:3996"]
     },
     "items.equip.not_equippable": {
       "params": ["item"],
       "param_sets": [["item"]],
-      "sources": ["core/items.py:3804", "core/items.py:3808", "core/items.py:3811", "core/items.py:3990"]
+      "sources": ["core/items.py:3820", "core/items.py:3824", "core/items.py:3827", "core/items.py:4006"]
     },
     "items.equip.not_usable": {
       "params": ["item"],
       "param_sets": [["item"]],
-      "sources": ["core/items.py:3820"]
+      "sources": ["core/items.py:3836"]
     },
     "items.equip.shield_forbidden": {
       "params": ["class"],
       "param_sets": [["class"]],
-      "sources": ["core/items.py:3970"]
+      "sources": ["core/items.py:3986"]
     },
     "items.equip.two_handed_with_shield": {
       "params": ["class", "item"],
       "param_sets": [["class"], ["item"]],
-      "sources": ["core/items.py:3843", "core/items.py:3974"]
+      "sources": ["core/items.py:3859", "core/items.py:3990"]
     },
     "items.equip.weapon_forbidden": {
       "params": ["class", "item"],
       "param_sets": [["class", "item"]],
-      "sources": ["core/items.py:3836"]
+      "sources": ["core/items.py:3852"]
     },
     "items.equip.weapon_not_allowed": {
       "params": ["class", "item"],
       "param_sets": [["class", "item"]],
-      "sources": ["core/items.py:3834"]
+      "sources": ["core/items.py:3850"]
     },
     "items.purchase.insufficient_funds": {
       "params": ["cost_gp", "item"],
       "param_sets": [["cost_gp"], ["cost_gp", "item"]],
-      "sources": ["core/items.py:3639", "crawl/_town.py:63", "crawl/_town.py:236"]
+      "sources": ["core/items.py:3655", "crawl/_town.py:63", "crawl/_town.py:236"]
     },
     "items.purchase.not_stocked": {
       "params": ["item"],
@@ -718,17 +734,17 @@
     "items.remove.not_carried": {
       "params": ["character", "item"],
       "param_sets": [["character", "item"]],
-      "sources": ["crawl/session.py:3171"]
+      "sources": ["crawl/session.py:3276"]
     },
     "items.ring.hands_full": {
       "params": ["item"],
       "param_sets": [["item"]],
-      "sources": ["core/items.py:3801"]
+      "sources": ["core/items.py:3817"]
     },
     "items.scroll.no_such_spell": {
       "params": ["spell"],
       "param_sets": [["spell"]],
-      "sources": ["crawl/_magic_items.py:421", "crawl/battle.py:5523"]
+      "sources": ["crawl/_magic_items.py:421", "crawl/battle.py:5518"]
     },
     "items.scroll.reader_blind": {
       "params": ["character"],
@@ -743,7 +759,7 @@
     "items.scroll.unknown_spell": {
       "params": ["item"],
       "param_sets": [["item"]],
-      "sources": ["crawl/_magic_items.py:424", "crawl/battle.py:5526"]
+      "sources": ["crawl/_magic_items.py:424", "crawl/battle.py:5521"]
     },
     "items.scroll.wrong_caster": {
       "params": ["item"],
@@ -751,8 +767,8 @@
       "sources": [
         "crawl/_magic_items.py:411",
         "crawl/_magic_items.py:416",
-        "crawl/battle.py:5514",
-        "crawl/battle.py:5518"
+        "crawl/battle.py:5509",
+        "crawl/battle.py:5513"
       ]
     },
     "items.use.battle_only": {
@@ -768,7 +784,7 @@
     "items.use.not_usable": {
       "params": ["item"],
       "param_sets": [["item"]],
-      "sources": ["crawl/_magic_items.py:880", "crawl/_magic_items.py:1222", "crawl/battle.py:5555"]
+      "sources": ["crawl/_magic_items.py:880", "crawl/_magic_items.py:1222", "crawl/battle.py:5550"]
     },
     "items.use.target_cannot_be_healed": {
       "params": ["item", "target"],
@@ -866,13 +882,13 @@
         "crawl/_spells.py:214",
         "crawl/_spells.py:303",
         "crawl/_tactical_magic.py:597",
-        "crawl/battle.py:5047"
+        "crawl/battle.py:5042"
       ]
     },
     "magic.cast.not_reversible": {
       "params": ["spell"],
       "param_sets": [["spell"]],
-      "sources": ["core/spells.py:2537", "crawl/_tactical_magic.py:593", "crawl/battle.py:5106"]
+      "sources": ["core/spells.py:2537", "crawl/_tactical_magic.py:593", "crawl/battle.py:5101"]
     },
     "magic.cast.out_of_range": {
       "params": ["distance_feet", "range_feet", "spell"],
@@ -882,7 +898,7 @@
     "magic.cast.silenced_area": {
       "params": ["caster"],
       "param_sets": [["caster"]],
-      "sources": ["crawl/_spells.py:202", "crawl/_spells.py:297", "crawl/battle.py:5037"]
+      "sources": ["crawl/_spells.py:202", "crawl/_spells.py:297", "crawl/battle.py:5032"]
     },
     "magic.cast.target_count": {
       "params": ["expected", "mode", "supplied"],
@@ -894,7 +910,7 @@
         "core/spells.py:2567",
         "core/spells.py:2571",
         "crawl/_tactical_magic.py:392",
-        "crawl/battle.py:5220"
+        "crawl/battle.py:5215"
       ]
     },
     "magic.cast.target_must_be_creature": {
@@ -910,7 +926,7 @@
     "magic.cast.unknown_mode": {
       "params": ["mode", "spell"],
       "param_sets": [["mode"], ["mode", "spell"]],
-      "sources": ["core/spells.py:2541", "crawl/_town.py:317", "crawl/battle.py:5110"]
+      "sources": ["core/spells.py:2541", "crawl/_town.py:317", "crawl/battle.py:5105"]
     },
     "magic.cast.unknown_spell": {
       "params": ["spell"],
@@ -919,7 +935,7 @@
         "crawl/_spells.py:200",
         "crawl/_spells.py:295",
         "crawl/_tactical_magic.py:591",
-        "crawl/battle.py:5034"
+        "crawl/battle.py:5029"
       ]
     },
     "magic.cast.unknown_target": {
@@ -930,8 +946,8 @@
         "crawl/_party_members.py:325",
         "crawl/_party_members.py:329",
         "crawl/_party_members.py:333",
-        "crawl/battle.py:5228",
-        "crawl/battle.py:9527"
+        "crawl/battle.py:5223",
+        "crawl/battle.py:9522"
       ]
     },
     "magic.memorize.divine_reverses_at_cast": {
@@ -987,72 +1003,72 @@
     "party.add.carries_instances": {
       "params": ["item", "name"],
       "param_sets": [["item", "name"]],
-      "sources": ["crawl/session.py:3287"]
+      "sources": ["crawl/session.py:3404"]
     },
     "party.add.id_assigned": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/session.py:3278"]
+      "sources": ["crawl/session.py:3395"]
     },
     "party.add.under_effects": {
       "params": ["name"],
       "param_sets": [["name"]],
-      "sources": ["crawl/session.py:3280"]
+      "sources": ["crawl/session.py:3397"]
     },
     "party.condition.already_set": {
       "params": ["character", "condition"],
       "param_sets": [["character", "condition"]],
-      "sources": ["crawl/session.py:4392"]
+      "sources": ["crawl/session.py:4524"]
     },
     "party.condition.not_set": {
       "params": ["character", "condition", "reason"],
       "param_sets": [["character", "condition", "reason"]],
-      "sources": ["crawl/session.py:4424"]
+      "sources": ["crawl/session.py:4556"]
     },
     "party.heal.blocked": {
       "params": ["character", "reason"],
       "param_sets": [["character", "reason"]],
-      "sources": ["crawl/session.py:4363"]
+      "sources": ["crawl/session.py:4495"]
     },
     "party.member.dead": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/_waking.py:40", "crawl/session.py:4309"]
+      "sources": ["crawl/_waking.py:40", "crawl/session.py:4441"]
     },
     "party.remove.carries_quest_item": {
       "params": ["character", "item"],
       "param_sets": [["character", "item"]],
-      "sources": ["crawl/session.py:3329"]
+      "sources": ["crawl/session.py:3447", "crawl/session.py:3455"]
     },
     "party.remove.last_standing": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/session.py:3320"]
+      "sources": ["crawl/session.py:3437"]
     },
     "party.remove.same_member": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/session.py:3316"]
+      "sources": ["crawl/session.py:3433"]
     },
     "session.area.encounter_open": {
       "params": ["area"],
       "param_sets": [["area"]],
-      "sources": ["crawl/session.py:4150"]
+      "sources": ["crawl/session.py:4282"]
     },
     "session.area.no_encounter": {
       "params": ["area"],
       "param_sets": [["area"]],
-      "sources": ["crawl/session.py:4147"]
+      "sources": ["crawl/session.py:4279"]
     },
     "session.command.flag_count_limit": {
       "params": ["key", "limit"],
       "param_sets": [["key", "limit"]],
-      "sources": ["crawl/session.py:3526"]
+      "sources": ["crawl/session.py:3653"]
     },
     "session.command.flag_not_a_count": {
       "params": ["key"],
       "param_sets": [["key"]],
-      "sources": ["crawl/session.py:3523"]
+      "sources": ["crawl/session.py:3650"]
     },
     "session.command.member_afraid": {
       "params": ["character"],
@@ -1067,7 +1083,7 @@
     "session.command.member_incapacitated": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/_party_members.py:81", "crawl/session.py:3318"]
+      "sources": ["crawl/_party_members.py:81", "crawl/session.py:3435"]
     },
     "session.command.member_weakened": {
       "params": ["character"],
@@ -1077,12 +1093,12 @@
     "session.command.no_door": {
       "params": ["x", "y"],
       "param_sets": [["x", "y"]],
-      "sources": ["crawl/session.py:3941"]
+      "sources": ["crawl/session.py:4073"]
     },
     "session.command.no_living_members": {
       "params": [],
       "param_sets": [[]],
-      "sources": ["crawl/_hauling.py:44"]
+      "sources": ["crawl/_hauling.py:45"]
     },
     "session.command.no_transition": {
       "params": ["x", "y"],
@@ -1092,7 +1108,7 @@
     "session.command.no_trap": {
       "params": ["trap"],
       "param_sets": [["trap"]],
-      "sources": ["crawl/session.py:4056"]
+      "sources": ["crawl/session.py:4188"]
     },
     "session.command.not_hidden": {
       "params": ["feature", "x", "y"],
@@ -1102,32 +1118,32 @@
     "session.command.out_of_bounds": {
       "params": [],
       "param_sets": [[]],
-      "sources": ["crawl/session.py:4173"]
+      "sources": ["crawl/session.py:4305"]
     },
     "session.command.quest_state": {
       "params": ["objective", "quest", "state"],
       "param_sets": [["objective", "quest", "state"]],
-      "sources": ["crawl/session.py:3596"]
+      "sources": ["crawl/session.py:3724"]
     },
     "session.command.scroll_spells": {
       "params": ["item", "reason"],
       "param_sets": [["item", "reason"]],
-      "sources": ["crawl/session.py:3026", "crawl/session.py:3041"]
+      "sources": ["crawl/session.py:3128", "crawl/session.py:3143"]
     },
     "session.command.unknown_area": {
       "params": ["area"],
       "param_sets": [["area"]],
-      "sources": ["crawl/session.py:4045", "crawl/session.py:4145"]
+      "sources": ["crawl/session.py:4177", "crawl/session.py:4277"]
     },
     "session.command.unknown_feature": {
       "params": ["feature"],
       "param_sets": [["feature"]],
-      "sources": ["crawl/_hidden.py:128", "crawl/session.py:4053"]
+      "sources": ["crawl/_hidden.py:128", "crawl/session.py:4185"]
     },
     "session.command.unknown_item": {
       "params": ["item"],
       "param_sets": [["item"]],
-      "sources": ["crawl/_town.py:58", "crawl/session.py:3037", "crawl/session.py:3929"]
+      "sources": ["crawl/_town.py:58", "crawl/session.py:3139", "crawl/session.py:4061"]
     },
     "session.command.unknown_location": {
       "params": ["dungeon"],
@@ -1136,10 +1152,10 @@
         "crawl/_hidden.py:123",
         "crawl/_movement.py:267",
         "crawl/_movement.py:270",
-        "crawl/session.py:3938",
-        "crawl/session.py:4040",
-        "crawl/session.py:4142",
-        "crawl/session.py:4171"
+        "crawl/session.py:4070",
+        "crawl/session.py:4172",
+        "crawl/session.py:4274",
+        "crawl/session.py:4303"
       ]
     },
     "session.command.unknown_member": {
@@ -1150,43 +1166,43 @@
         "crawl/_party_members.py:58",
         "crawl/_town.py:219",
         "crawl/_waking.py:71",
-        "crawl/battle.py:5830",
-        "crawl/battle.py:5832",
-        "crawl/session.py:3019",
-        "crawl/session.py:3074",
-        "crawl/session.py:3123",
-        "crawl/session.py:3180",
-        "crawl/session.py:3228",
-        "crawl/session.py:3268",
-        "crawl/session.py:3308",
-        "crawl/session.py:3314",
-        "crawl/session.py:3510",
-        "crawl/session.py:3926",
-        "crawl/session.py:4318",
-        "crawl/session.py:4352",
-        "crawl/session.py:4387",
-        "crawl/session.py:4441"
+        "crawl/battle.py:5825",
+        "crawl/battle.py:5827",
+        "crawl/session.py:3121",
+        "crawl/session.py:3176",
+        "crawl/session.py:3225",
+        "crawl/session.py:3295",
+        "crawl/session.py:3345",
+        "crawl/session.py:3385",
+        "crawl/session.py:3425",
+        "crawl/session.py:3431",
+        "crawl/session.py:3636",
+        "crawl/session.py:4058",
+        "crawl/session.py:4450",
+        "crawl/session.py:4484",
+        "crawl/session.py:4519",
+        "crawl/session.py:4573"
       ]
     },
     "session.command.unknown_monster": {
       "params": ["template"],
       "param_sets": [["template"]],
-      "sources": ["crawl/session.py:3849"]
+      "sources": ["crawl/session.py:3981"]
     },
     "session.command.unknown_objective": {
       "params": ["objective", "quest"],
       "param_sets": [["objective", "quest"]],
-      "sources": ["crawl/session.py:3590"]
+      "sources": ["crawl/session.py:3718"]
     },
     "session.command.unknown_quest": {
       "params": ["quest"],
       "param_sets": [["quest"]],
-      "sources": ["crawl/session.py:3584"]
+      "sources": ["crawl/session.py:3712"]
     },
     "session.command.wrong_mode": {
       "params": ["command", "mode"],
       "param_sets": [["command", "mode"]],
-      "sources": ["crawl/_movement.py:197", "crawl/session.py:3769"]
+      "sources": ["crawl/_movement.py:197", "crawl/session.py:3901"]
     },
     "tactical.action.casting": {
       "params": ["character"],
@@ -1890,7 +1906,9 @@
       "visibility": "player",
       "codes": ["encounter.ended"],
       "fields": {
-        "outcome": "<class 'str'>"
+        "outcome": "<class 'str'>",
+        "monster_ids": "tuple[str, ...]",
+        "area_ref": "str | None"
       }
     },
     "encounter_group_joined": {
@@ -1903,7 +1921,8 @@
         "label_plural": "<class 'str'>",
         "count": "<class 'int'>",
         "distance_feet": "<class 'int'>",
-        "monster_ids": "tuple[str, ...]"
+        "monster_ids": "tuple[str, ...]",
+        "intro": "<class 'str'>"
       }
     },
     "encounter_started": {
@@ -1919,7 +1938,10 @@
         "monsters_surprised": "<class 'bool'>",
         "group_labels": "tuple[str, ...]",
         "group_labels_plural": "tuple[str, ...]",
-        "group_counts": "tuple[int, ...]"
+        "group_counts": "tuple[int, ...]",
+        "group_intros": "tuple[str, ...]",
+        "monster_ids": "tuple[str, ...]",
+        "area_ref": "str | None"
       }
     },
     "equipment_destroyed": {
@@ -1971,6 +1993,20 @@
       "visibility": "player",
       "codes": ["exploration.fatigue.gained", "exploration.fatigue.recovered"],
       "fields": {}
+    },
+    "feature_used": {
+      "class": "FeatureUsedEvent",
+      "visibility": "player",
+      "codes": ["exploration.feature.used"],
+      "fields": {
+        "feature_id": "<class 'str'>",
+        "feature_handle": "<class 'str'>",
+        "dungeon_id": "<class 'str'>",
+        "level_number": "<class 'int'>",
+        "area_id": "str | None",
+        "label": "<class 'str'>",
+        "narrative": "str | None"
+      }
     },
     "flag_set": {
       "class": "FlagSetEvent",
@@ -2113,7 +2149,8 @@
         "item_names": "collections.abc.Mapping[str, str]",
         "item_names_plural": "collections.abc.Mapping[str, str]",
         "valuable_names": "collections.abc.Mapping[str, str]",
-        "valuable_phrases": "collections.abc.Mapping[str, str]"
+        "valuable_phrases": "collections.abc.Mapping[str, str]",
+        "valuable_authored_ids": "collections.abc.Mapping[str, str]"
       }
     },
     "item_consumed": {
@@ -2124,7 +2161,9 @@
         "character_id": "<class 'str'>",
         "item_id": "<class 'str'>",
         "item_names": "collections.abc.Mapping[str, str]",
-        "item_names_plural": "collections.abc.Mapping[str, str]"
+        "item_names_plural": "collections.abc.Mapping[str, str]",
+        "valuable_names": "collections.abc.Mapping[str, str]",
+        "valuable_phrases": "collections.abc.Mapping[str, str]"
       }
     },
     "item_identified": {
@@ -2580,6 +2619,18 @@
         "speaker": "str | None"
       }
     },
+    "parley_answered": {
+      "class": "ParleyAnsweredEvent",
+      "visibility": "player",
+      "codes": ["encounter.parley.answered"],
+      "fields": {
+        "character_id": "<class 'str'>",
+        "stance": "<class 'str'>",
+        "changed": "<class 'bool'>",
+        "monster_ids": "tuple[str, ...]",
+        "area_ref": "str | None"
+      }
+    },
     "parley_unanswered": {
       "class": "ParleyUnansweredEvent",
       "visibility": "player",
@@ -2801,7 +2852,10 @@
       "visibility": "player",
       "codes": ["encounter.stance.changed"],
       "fields": {
-        "stance": "<class 'str'>"
+        "stance": "<class 'str'>",
+        "cause": "Literal['opened', 'parley', 'reroll', 'turn_failed'] | None",
+        "monster_ids": "tuple[str, ...]",
+        "area_ref": "str | None"
       }
     },
     "surprise_rolled": {
@@ -2862,6 +2916,17 @@
       "fields": {
         "n": "<class 'int'>",
         "unit": "<class 'str'>",
+        "rounds_total": "<class 'int'>"
+      }
+    },
+    "time_elapsed": {
+      "class": "TimeElapsedEvent",
+      "visibility": "referee",
+      "codes": ["session.time.elapsed"],
+      "fields": {
+        "turns": "<class 'int'>",
+        "since_flag": "str | None",
+        "occurrence": "<class 'int'>",
         "rounds_total": "<class 'int'>"
       }
     },
@@ -2938,7 +3003,8 @@
       "fields": {
         "chance": "<class 'int'>",
         "roll": "int | None",
-        "encounter": "<class 'bool'>"
+        "encounter": "<class 'bool'>",
+        "absent_row": "str | None"
       }
     },
     "xp_awarded": {
