@@ -23,10 +23,10 @@ In `@bxvtt/shared/protocol`, `EntryNames` gains the optional field `stance`. In 
 ### Fixed
 
 - **A label that starts with "the" reads as written (`@bxvtt/shared`, `@bxvtt/web`):** A group labelled "the warden" or "The warden" reads "The party meets the warden, 30 feet away." and "The warden hits Tomas.", where the text added "a" or a second "the" before. Its possessive is "the warden's", a count goes after the article ("the 3 wardens"), and a numbered creature reads "Guard 2". `isProperLabel` returns `false` for such a label.
-- **An attack names no "its" for a person (`@bxvtt/shared`):** A creature whose label is a proper name, such as Mag Corrie, hits with no attack named: "Mag Corrie hits Tomas for 3 damage." Any other creature still hits "with its bite".
+- **An attack names no "its" for a person (`@bxvtt/shared`):** A creature whose label is a proper name, such as Mag Corrie, hits with no attack named: "Mag Corrie hits Tomas for 3 damage." An NPC adventurer's or a party member's attack never reads "its" either. Any other creature still hits "with its bite".
 - **A blow on a defender who turned away reads "from behind" (`@bxvtt/shared`):** "Mazpar hits Goblin 2 from behind with a dagger for 4 damage." replaces "As Goblin 2 turns to run, Mazpar hits it with a dagger for 4 damage.", so the line needs no pronoun for the defender.
 - **A group whose last creature dies is no longer among the groups the party faces (`@bxvtt/shared`):** A line later in the same entry, such as "The guards give chase.", leaves it out.
-- **A feed entry names only the groups it recorded (`@bxvtt/shared`, `@bxvtt/server`):** A talk in an older entry named the groups of the encounter open now as well. The server now records the groups open before a command that ends the encounter, and the stance of the open encounter in `names.stance`.
+- **A feed entry names only the groups it recorded (`@bxvtt/shared`, `@bxvtt/server`):** A talk or a quiet wait in an older entry named the groups of the encounter open now as well. The server now records the groups open before a command that ends the encounter, and the stance of the open encounter in `names.stance`.
 
 ## [0.16.0] - 2026-12-12
 

@@ -236,7 +236,7 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
   ),
   parley: play(
     'Talk',
-    'Parley',
+    'Talk',
     'talk',
     "Talk to them and see how they react. The speaker's Charisma affects their reaction.",
   ),

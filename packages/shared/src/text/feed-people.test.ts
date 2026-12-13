@@ -11,6 +11,7 @@ import {
   type LooseEvent,
   type TextContext,
 } from './index';
+import type { EntryNames } from '../protocol';
 
 // People in the feed (mmacy/bxvtt#230 and #232): a label that starts with "the", and lines that name the groups
 // the party faces instead of "the monsters".
@@ -390,6 +391,18 @@ describe('a feed entry', () => {
     expect(describeGameEntry(entry, later).map((l) => l.text)).toEqual(['The guards give chase.']);
   });
 
+  it('names only the recorded groups in a quiet wait', () => {
+    const later = emptyContext();
+    later.groups['group-0007'] = { label: 'wolf', labelPlural: 'wolves', count: 4, size: 4 };
+    const wait = (entryNames?: EntryNames) =>
+      describeGameEntry(
+        { command_type: 'wait', actor_id: null, events: [], ...(entryNames ? { names: entryNames } : {}) },
+        later,
+      ).map((l) => l.text);
+    expect(wait(names)).toEqual(['The party waits. The guards hold back.']);
+    expect(wait({ ...names, groups: {} })).toEqual(['The party waits.']);
+  });
+
   it('reads a parley from before osrlib 2.29.0 as two lines', () => {
     const lines = describeGameEntry(
       {
@@ -462,5 +475,7 @@ describe('an attack by a named person (lead ruling 1)', () => {
     expect(describeEvents([attack('monster-0002', 'bite')], ctx)[0]?.text).toBe(
       'A wolf hits Tomas with its bite.',
     );
+    ctx.monsters['npc-0001'] = { label: 'adventurer', labelPlural: 'adventurers', name: 'Brother Anselm' };
+    expect(describeEvents([attack('npc-0001', 'fist')], ctx)[0]?.text).toBe('Brother Anselm hits Tomas.');
   });
 });

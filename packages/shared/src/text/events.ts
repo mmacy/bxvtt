@@ -433,6 +433,8 @@ function attackWeapon(attackName: string, attackerId: string, ctx: TextContext):
     const noun = itemNounByName(name);
     return ` with ${noun.noArticle ? noun.one : withArticle(noun.one)}`;
   }
+  // A party member and an NPC adventurer are people too, so an attack named in lower case takes no "its".
+  if (attacker?.name !== undefined || idKind(attackerId) === 'npc' || isParty(attackerId, ctx)) return '';
   return ` with its ${name}`;
 }
 
@@ -3997,15 +3999,13 @@ function cappedAwards(lines: EventLine[], entry: GameEntryLike, ctx: TextContext
 
 /** The line for a wait that changed nothing the players can see: "The party waits. The goblins hold back." */
 function waitLine(entry: GameEntryLike, ctx: TextContext): EventLine {
-  const groups = Object.entries(ctx.groups).filter(
-    ([, group]) => group.count === undefined || group.count > 0,
+  // The entry's own groups, as every line about the company names them. With none, the line names nobody.
+  const known = Object.entries(ctx.groups).some(
+    ([groupId, group]) =>
+      (ctx.audienceGroups === undefined || ctx.audienceGroups.includes(groupId)) &&
+      (group.count === undefined || group.count > 0),
   );
-  let rest = '';
-  if (groups.length > 0) {
-    const names = joinList(groups.map(([groupId]) => groupName(groupId, ctx)));
-    const several = groups.length > 1 || groups.some(([groupId]) => groupIsPlural(groupId, ctx));
-    rest = ` ${capitalizeFirst(names)} ${several ? 'hold' : 'holds'} back.`;
-  }
+  const rest = known ? ` ${groupSentence(ctx, 'hold back', 'holds back')}` : '';
   return {
     text: `The party waits.${rest}`,
     category: 'encounter',
