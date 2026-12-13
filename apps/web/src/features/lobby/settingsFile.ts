@@ -24,8 +24,8 @@ export function settingsFileName(tableName: string): string {
  */
 export function unknownRulesSentence(count: number): string {
   return count === 1
-    ? "This version of bxvtt doesn't have 1 rule in the file, so the table won't use it."
-    : `This version of bxvtt doesn't have ${count} rules in the file, so the table won't use them.`;
+    ? "The file has 1 setting that this version of bxvtt doesn't know, so the table won't use it."
+    : `The file has ${count} settings that this version of bxvtt doesn't know, so the table won't use them.`;
 }
 
 /**

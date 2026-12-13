@@ -100,10 +100,12 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
     event.target.value = '';
     if (file === undefined) return;
     const fileName = file.name;
-    const read =
-      file.size > SETTINGS_FILE_MAX_BYTES
-        ? ({ kind: 'not_settings' } as const)
-        : readSettingsFile(await file.text());
+    let text: string | null = null;
+    if (file.size <= SETTINGS_FILE_MAX_BYTES) {
+      // A file the browser can't read, such as one removed after it was chosen, counts as no settings file.
+      text = await file.text().catch(() => null);
+    }
+    const read = text === null ? ({ kind: 'not_settings' } as const) : readSettingsFile(text);
     if (read.kind !== 'ok') {
       onProblem({ fileName, body: read.kind === 'newer' ? NEWER : NOT_SETTINGS });
       return;
@@ -121,8 +123,9 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
   };
 
   const storeDefault = async () => {
-    // A failure shows the server's own title. The table's settings don't change, so the settings title would mislead.
-    const result = await run(() => getApi().setTableDefaults(settingsFileOf(table.settings)));
+    const result = await run(() => getApi().setTableDefaults(settingsFileOf(table.settings)), {
+      errorTitle: "Couldn't save your default settings",
+    });
     if (result.ok) receive(result.value.defaults);
   };
 

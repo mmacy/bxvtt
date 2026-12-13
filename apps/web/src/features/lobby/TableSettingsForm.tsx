@@ -72,11 +72,9 @@ export function RunningTableForm() {
   const { update, pending } = useTableUpdate();
   if (table === null) return null;
   const settings = table.settings;
-  // The caller matters only while the caller moves the party, so the select keeps its value and says why it's off.
-  const callerOff = settings.party_control === 'anyone';
-  const callerHint = callerOff
-    ? 'Applies only when the caller moves the party.'
-    : table.phase === 'lobby'
+  // The caller can act for the party whoever moves it, so the select works in both modes.
+  const callerHint =
+    table.phase === 'lobby'
       ? 'When the game starts without a caller, the player whose character leads the marching order becomes the caller.'
       : undefined;
 
@@ -110,10 +108,10 @@ export function RunningTableForm() {
         />
       </fieldset>
 
-      <Field label="Caller" hint={callerHint} disabled={callerOff}>
+      <Field label="Caller" hint={callerHint}>
         <Select
           value={settings.caller_user_id ?? NO_CALLER}
-          disabled={callerOff || pending}
+          disabled={pending}
           options={callerOptions}
           onValueChange={(value) =>
             void update({ settings: { caller_user_id: value === NO_CALLER ? null : value } })

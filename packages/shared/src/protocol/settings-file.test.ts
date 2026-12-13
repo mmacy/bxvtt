@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { osrlibDefaultRuleset } from './rulesets';
 import type { TableSettings } from './tables';
+import { UpdateTableRequest } from './tables';
 import {
   SETTINGS_FILE_MAX_BYTES,
   TableSettingsFile,
@@ -80,6 +81,52 @@ describe('readSettingsFile', () => {
         { key: 'ability_score_rerolls', value: 100 },
         { key: 'encumbrance', value: 'heavy' },
       ],
+    });
+  });
+  it('reads hostile text as a change that the table update accepts, with nothing from the prototype', () => {
+    // JSON.parse makes "__proto__" an own key, as a file from anywhere can have it.
+    const text = `{"format":"bxvtt-table-settings","version":1,"settings":{
+      "__proto__":{"autosave":false},"constructor":{"prototype":{"x":1}},"toString":1,
+      "name":"Thursday","caller_user_id":"usr_1","sub_par_restart":"yes","ability_score_rerolls":-1,
+      "ruleset":{"__proto__":{"thac0_arithmetic":true},"constructor":true,"hasOwnProperty":1,"weapon_reload":true}}}`;
+    const read = readSettingsFile(text);
+    if (read.kind !== 'ok') throw new Error(`Read as ${read.kind}.`);
+    expect(read.patch).toEqual({ ruleset: { weapon_reload: true } });
+    expect(Object.getPrototypeOf(read.patch)).toBe(Object.prototype);
+    expect(read.unknown.map((entry) => entry.key)).toEqual([
+      '__proto__',
+      'constructor',
+      'toString',
+      '__proto__',
+      'constructor',
+      'hasOwnProperty',
+    ]);
+    expect(read.invalid.map((entry) => entry.key)).toEqual(['sub_par_restart', 'ability_score_rerolls']);
+    expect(UpdateTableRequest.parse({ settings: read.patch })).toEqual({ settings: read.patch });
+  });
+
+  it("reports a ruleset that isn't an object, and leaves a setting the file lacks out of the change", () => {
+    for (const ruleset of [[], 'standard', null, 3]) {
+      const read = readSettingsFile(
+        JSON.stringify({
+          format: 'bxvtt-table-settings',
+          version: 1,
+          settings: { autosave: false, ruleset },
+        }),
+      );
+      expect(read).toEqual({
+        kind: 'ok',
+        patch: { autosave: false },
+        unknown: [],
+        invalid: [{ key: 'ruleset', value: ruleset }],
+      });
+    }
+    // A file with no settings it knows changes nothing.
+    expect(readSettingsFile('{"format":"bxvtt-table-settings","settings":{}}')).toEqual({
+      kind: 'ok',
+      patch: {},
+      unknown: [],
+      invalid: [],
     });
   });
 });

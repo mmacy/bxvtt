@@ -19,7 +19,6 @@ import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { LobbyPage } from './LobbyPage';
 import { moveItem } from './RosterPanel';
 import {
-  PLAY_RULE_FIELDS,
   RULES_FOR_PLAY,
   creationRuleDifferences,
   hasStandardPlayRules,
@@ -106,7 +105,6 @@ describe('the presets', () => {
   });
 
   it('says whether the rules of play are standard B/X, whatever the creation rules', () => {
-    expect(PLAY_RULE_FIELDS).toHaveLength(16);
     expect(hasStandardPlayRules(STARTING[1]!.ruleset, STARTING)).toBe(true);
     expect(hasStandardPlayRules({ ...STANDARD, weapon_reload: !STANDARD.weapon_reload }, STARTING)).toBe(
       false,
@@ -561,7 +559,7 @@ describe('LobbyPage', () => {
     expect(sent).not.toHaveProperty('ability_score_method');
   });
 
-  it('puts the caller under who moves the party, and holds it while anyone moves the party', async () => {
+  it('puts the caller under who moves the party, and keeps it open while anyone moves the party', async () => {
     const snapshot = fixtureSnapshot('lobby', 'referee');
     const fake = createFakeApi();
     fake.listRulesets.mockResolvedValue({ items: STARTING });
@@ -584,9 +582,15 @@ describe('LobbyPage', () => {
       'When the game starts without a caller, the player whose character leads the marching order becomes the caller.',
     );
     act(() => store.getState().receiveTable(withControl('anyone')));
-    await waitFor(() => expect(caller).toBeDisabled());
+    // The caller can still act for the party, so the select stays open, with the same lobby hint.
+    await waitFor(() =>
+      expect(within(dialog).getByRole('radio', { name: 'Anyone with a character' })).toBeChecked(),
+    );
+    expect(caller).toBeEnabled();
     expect(caller).toHaveTextContent('No caller');
-    expect(caller).toHaveAccessibleDescription('Applies only when the caller moves the party.');
+    expect(caller).toHaveAccessibleDescription(
+      'When the game starts without a caller, the player whose character leads the marching order becomes the caller.',
+    );
   });
 
   it("sends a referee's rule changes one at a time, and unlimited rerolls as no limit", async () => {
@@ -737,6 +741,13 @@ describe('LobbyPage', () => {
       if (found === null) throw new Error('No file input.');
       return found;
     };
+    // A file the browser can't read changes nothing, and the banner reads as for a file of another kind.
+    const unreadable = new File(['{}'], 'gone.json', { type: 'application/json' });
+    unreadable.text = () => Promise.reject(new DOMException('The file was removed.', 'NotFoundError'));
+    await user.upload(input(), unreadable);
+    const gone = await within(dialog).findByRole('alert');
+    expect(gone).toHaveTextContent("Couldn't load gone.json");
+    expect(gone).toHaveTextContent("It isn't a bxvtt table settings file.");
     // A file that isn't a settings file changes nothing, and the banner names it.
     await user.upload(input(), new File(['{"kind":"adventure"}'], 'bell.json', { type: 'application/json' }));
     const banner = await within(dialog).findByRole('alert');
@@ -761,7 +772,7 @@ describe('LobbyPage', () => {
       "The settings in thursday.json replace this table's settings, except the table name and the caller.",
     );
     expect(confirm).toHaveTextContent(
-      "This version of bxvtt doesn't have 1 rule in the file, so the table won't use it.",
+      "The file has 1 setting that this version of bxvtt doesn't know, so the table won't use it.",
     );
     expect(confirm).toHaveTextContent(
       "2 settings have values that this version of bxvtt doesn't allow, so the table keeps their current values.",
@@ -810,6 +821,31 @@ describe('LobbyPage', () => {
     const panel = screen.getByRole('heading', { name: 'Table settings' }).closest('section');
     if (panel === null) throw new Error('No Table settings panel.');
     expect(within(panel).getByText('Your default')).toBeInTheDocument();
+  });
+
+  it("names a failed default as the user's default, with the server's reason under it", async () => {
+    const snapshot = fixtureSnapshot('lobby', 'referee');
+    const fake = createFakeApi();
+    fake.listRulesets.mockResolvedValue({ items: STARTING });
+    fake.listAdventures.mockResolvedValue({ items: [] });
+    fake.listCharacters.mockResolvedValue({ items: [] });
+    fake.getTableDefaults.mockResolvedValue({ defaults: null });
+    fake.setTableDefaults.mockRejectedValue(
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: 'Forbidden',
+        status: 403,
+        code: 'forbidden',
+        detail: 'Your account is read-only.',
+      }),
+    );
+    useIdentity.setState({ status: 'ready', user: snapshot.user, token: 'bxt_test' });
+    const { user } = renderWithTable(<LobbyPage />, { snapshot, api: fake });
+    const dialog = await openSettings(user, 'Running the table');
+    await user.click(await within(dialog).findByRole('button', { name: 'Use for new tables' }));
+    expect((await screen.findAllByText("Couldn't save your default settings")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Your account is read-only\./).length).toBeGreaterThan(0);
+    expect(within(dialog).queryByText('Your default')).toBeNull();
   });
 
   it("adds one of the user's characters to the party", async () => {

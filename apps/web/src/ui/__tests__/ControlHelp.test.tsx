@@ -489,17 +489,17 @@ describe('tooltips around other triggers', () => {
         actions={[
           {
             id: 'seats',
-            label: 'Seats and caller',
+            label: 'Seats',
             disabled: true,
-            disabledReason: 'Only a referee can assign seats and choose the caller.',
+            disabledReason: 'Only a referee can assign seats.',
             onRun: () => {},
           },
         ]}
       />,
     );
-    const option = screen.getByRole('option', { name: 'Seats and caller' });
+    const option = screen.getByRole('option', { name: 'Seats' });
     expect(option).toHaveAttribute('aria-disabled', 'true');
-    expect(option).toHaveAccessibleDescription('Only a referee can assign seats and choose the caller.');
+    expect(option).toHaveAccessibleDescription('Only a referee can assign seats.');
   });
 });
 

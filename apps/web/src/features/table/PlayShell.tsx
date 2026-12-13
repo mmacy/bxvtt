@@ -135,7 +135,7 @@ function ShellShortcuts() {
     group: 'Referee',
     icon: 'users',
     disabled: !referee,
-    disabledReason: 'Only a referee can assign seats and choose the caller.',
+    disabledReason: 'Only a referee can assign seats.',
     run: () => setSeatsOpen(true),
   });
   useAction({

@@ -412,7 +412,7 @@ A table settings file is JSON with `format: "bxvtt-table-settings"`, `version: 1
 
 - **`not_settings`:** The text is larger than 64 KiB or isn't JSON, or it has no `format: "bxvtt-table-settings"` or no `settings` object.
 - **`newer`:** The file has a `version` greater than 1.
-- **`ok`:** `patch` is an `UpdateTableRequest.settings` with every known key that has a valid value. `unknown` lists each key this version doesn't have, and `invalid` lists each known key whose value fails validation, each as `{ key, value }`, with a rule's key as `ruleset.{field}`. The function drops `name` and `caller_user_id` without listing them.
+- **`ok`:** `patch` is an `UpdateTableRequest.settings` with every known key that has a valid value. `unknown` lists each key this version doesn't know, and `invalid` lists each known key whose value fails validation, each as `{ key, value }`. A rule's key is its field name alone, such as `weapon_reload`. The function drops `name` and `caller_user_id` without listing them.
 
 The client loads a file by sending `patch` with `PATCH /api/tables/{t}`, so a key the file lacks leaves the table's value as it is.
 

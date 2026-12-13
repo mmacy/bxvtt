@@ -298,8 +298,9 @@ function DefaultSettingsNote() {
         confirmLabel="Clear default"
         tone="danger"
         onConfirm={async () => {
-          // A failure shows the server's own title, such as the server being unreachable.
-          const result = await run(() => getApi().clearTableDefaults());
+          const result = await run(() => getApi().clearTableDefaults(), {
+            errorTitle: "Couldn't clear your default settings",
+          });
           if (result.ok) receive(null);
         }}
       />

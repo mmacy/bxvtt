@@ -317,10 +317,9 @@ test.describe('first run and lobby', () => {
     await expect
       .poll(async () => (await sam.client.getTable(table.id)).settings)
       .toMatchObject({ party_control: 'anyone', auto_resolve: false });
-    // While anyone moves the party, the caller keeps its value and says why it's off.
-    await expect(caller).toBeDisabled();
+    // While anyone moves the party, the caller can still act for it, so the select stays open.
+    await expect(caller).toBeEnabled();
     await expect(caller).toHaveText('Sam');
-    await expect(settings.getByText('Applies only when the caller moves the party.')).toBeVisible();
 
     await ruth.page.reload();
     settings = await openSettings();
