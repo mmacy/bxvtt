@@ -558,7 +558,7 @@ export function BattleBoard() {
           <h2 className={styles.heading}>Round {round}</h2>
           {!holding && encounter.party_free_round && (
             <Badge tone="success" icon="flag">
-              Free round: the monsters can't act
+              Free round
             </Badge>
           )}
           {lens && (

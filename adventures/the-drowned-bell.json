@@ -78,7 +78,7 @@
         "id": "hadric-vole",
         "name": "Prior Hadric Vole",
         "kind": "npc",
-        "referee_notes": "The last prior, drowned in the flood with the priory's gold. The players see him only as a robed corpse wearing a prior's silver chain. He rings Mercy to call his brothers home, and he cannot speak or be reasoned with."
+        "referee_notes": "The last prior, who drowned in the flood rather than leave the priory's gold. The players see him only as a robed corpse wearing a prior's silver chain. He rings Mercy to call his brothers home, and he cannot speak or be reasoned with."
       },
       {
         "id": "red-thumbs",
@@ -10553,7 +10553,7 @@
         "display_name_plural": "robed corpses",
         "family_id": "zombie",
         "page": "",
-        "intro": "Prior Hadric Vole, who drowned with his treasure rather than leave it, and who rings the sunken bell to call his brothers back.",
+        "intro": "A drowned corpse in a prior's rotting robe, with a silver chain of office on its chest. Black water runs from its sleeves.",
         "ac": 7,
         "ac_ascending": 12,
         "ac_alternates": [],
@@ -10663,7 +10663,7 @@
         "display_name_plural": "Gashnak One-Ears",
         "family_id": "hobgoblin",
         "page": "",
-        "intro": "The hobgoblin with a ragged left ear who leads the Red Thumb goblins.",
+        "intro": "A big hobgoblin with a ragged stump where his left ear was.",
         "ac": 6,
         "ac_ascending": 13,
         "ac_alternates": [],

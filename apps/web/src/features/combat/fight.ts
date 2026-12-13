@@ -4,6 +4,8 @@
  */
 import type { FeedEntry } from '@bxvtt/shared/protocol';
 import {
+  creatureByLabel,
+  encounterAudience,
   encounterOutcomeLabel,
   encounterOutcomeSentence,
   extendContextWithEntryNames,
@@ -14,7 +16,9 @@ import {
   memberName,
   pluralize,
   countedLabel,
+  isDefiniteLabel,
   isProperLabel,
+  pluralNoun,
   capitalizeFirst,
   coinParts,
   prettifyId,
@@ -96,6 +100,12 @@ export function fightEvents(
   const entries = fightEntries(feed, endSeq);
   let named = ctx;
   for (const entry of entries) named = extendContextWithEntryNames(named, entry.names);
+  // The summary names the groups the fight's entries recorded, and never those of a later encounter.
+  const recorded = entries.filter((entry) => entry.names !== undefined);
+  if (recorded.length > 0) {
+    const groups = new Set(recorded.flatMap((entry) => Object.keys(entry.names?.groups ?? {})));
+    named = { ...named, audienceGroups: [...groups] };
+  }
   return { events: entries.flatMap((entry) => entry.events as AnyEvent[]), ctx: named };
 }
 
@@ -236,7 +246,8 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
         kinds.set(d.label, kind);
       }
       const names = [...kinds.entries()].map(([label, k]) => {
-        if (isProperLabel(label) && k.count <= 1) return label;
+        if ((isProperLabel(label) || isDefiniteLabel(label)) && k.count <= 1) return creatureByLabel(label);
+        if (isDefiniteLabel(label)) return `the ${pluralNoun(label, k.plural)}`;
         return `the ${k.count === 1 ? label : (k.plural ?? pluralize(label))}`;
       });
       const one = kinds.size === 1 && [...kinds.values()][0]?.count === 1;
@@ -265,7 +276,7 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
       break;
     default:
       title = encounterOutcomeLabel(outcome);
-      sentence = encounterOutcomeSentence(outcome);
+      sentence = encounterOutcomeSentence(outcome, encounterAudience(learned));
   }
   return {
     outcome,

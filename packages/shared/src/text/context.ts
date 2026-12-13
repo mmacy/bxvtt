@@ -28,6 +28,7 @@ import {
   capitalizeFirst,
   classInSentence,
   clockStartHour,
+  joinList,
   lowerFirst,
   pluralize,
   prettifyId,
@@ -166,6 +167,18 @@ export interface TextContext {
    * the view, and `describeGameEntry` replaces it with the entry's own `start_hour`.
    */
   startHour?: number | null;
+  /**
+   * The groups the text is about, by group ID, when a feed entry recorded them: the groups of the encounter open
+   * when its command ran. `describeGameEntry` sets it from the entry's `names.groups`, so an entry names the groups
+   * it recorded and never those of a later encounter that the context also knows. When it's missing, every group
+   * the context knows counts. See {@link encounterAudience}.
+   */
+  audienceGroups?: readonly string[];
+  /**
+   * The stance of the encounter open when a feed entry's command ran, such as `hostile`, from the entry's
+   * `names.stance`. `describeGameEntry` sets it. An entry stored before the server recorded it has none.
+   */
+  stance?: string;
 }
 
 /** A hidden cache or transition of the adventure, for the referee's text. */
@@ -865,6 +878,8 @@ export interface EntryNamesLike {
    * with `""` for a level with no name. An entry stored before the server recorded them has none.
    */
   levels?: Readonly<Record<string, string>>;
+  /** The stance of the encounter open after the command, such as `hostile`. An older entry has none. */
+  stance?: string;
 }
 
 /**
@@ -1082,6 +1097,8 @@ export function cloneContext(ctx: TextContext): TextContext {
   if (ctx.flags !== undefined) copy.flags = { ...ctx.flags };
   if (ctx.hidden !== undefined) copy.hidden = { ...ctx.hidden };
   if (ctx.startHour !== undefined) copy.startHour = ctx.startHour;
+  if (ctx.audienceGroups !== undefined) copy.audienceGroups = [...ctx.audienceGroups];
+  if (ctx.stance !== undefined) copy.stance = ctx.stance;
   return copy;
 }
 
@@ -1270,18 +1287,38 @@ export function monsterName(
   if (known) return tabledName(known);
   // An event that states the creature's group (osrlib 2.16.0) names it by the label the players saw for the group.
   const group = groupId ? ctx.groups[groupId] : undefined;
-  if (group) return oneOf(group.label);
+  if (group) return creatureByLabel(group.label);
   const sole = soleGroupLabel(ctx);
-  return sole ? oneOf(sole) : 'a monster';
+  return sole ? creatureByLabel(sole) : 'a monster';
 }
 
 /**
  * Whether a group label is a proper name, such as `Mag Corrie`, `Gashnak One-Ear`, or `Mag's bodyguard`: the
  * adventure writes it with a capital letter. A proper name takes no article and no plural. A common noun, such
- * as `goblin` or `robed corpse`, is written in lower case.
+ * as `goblin` or `robed corpse`, is written in lower case. A label that starts with "the", such as `The warden`,
+ * isn't a proper name: see {@link isDefiniteLabel}.
  */
 export function isProperLabel(label: string): boolean {
-  return /^\p{Lu}/u.test(label.trim());
+  return !isDefiniteLabel(label) && /^\p{Lu}/u.test(label.trim());
+}
+
+/**
+ * Whether a label starts with "the" in any case, such as `the warden` or `The warden`. The author gave it its own
+ * article, so it names one creature, and the text adds no other article: `the warden`, `the warden's`, and with a
+ * count above one, `the 3 wardens`.
+ */
+export function isDefiniteLabel(label: string): boolean {
+  return /^the\s+\S/i.test(label.trim());
+}
+
+/** A label without the "the" that starts it: `warden` for `The warden`. Any other label is returned trimmed. */
+function withoutThe(label: string): string {
+  return label.trim().replace(/^the\s+/i, '');
+}
+
+/** A label that starts with "the", as it reads in the middle of a sentence: `the warden` for `The warden`. */
+function definiteLabel(label: string): string {
+  return `the ${withoutThe(label)}`;
 }
 
 /**
@@ -1290,24 +1327,43 @@ export function isProperLabel(label: string): boolean {
  */
 function tabledName(known: MonsterInfo): string {
   const table = known.tableName;
-  if (table !== undefined && table !== capitalizeFirst(known.label)) return table;
-  return oneOf(known.label);
+  if (table !== undefined && table !== capitalizeFirst(known.label.trim())) return table;
+  return creatureByLabel(known.label);
 }
 
-/** One creature by its label: `a goblin`, or `Mag Corrie` for a proper name. */
-function oneOf(label: string): string {
+/**
+ * One creature by its label, as it reads in the middle of a sentence: `a goblin`, `Mag Corrie` for a proper name,
+ * or `the warden` for a label that starts with "the".
+ */
+export function creatureByLabel(label: string): string {
+  if (isDefiniteLabel(label)) return definiteLabel(label);
   return isProperLabel(label) ? label : withArticle(label);
 }
 
 /**
+ * The plural noun of a label, without an article, for a phrase such as "One of the {noun}": `goblins`, or `wardens`
+ * for `the warden`.
+ *
+ * @param label - What to call one of them.
+ * @param labelPlural - What to call several, when known.
+ */
+export function pluralNoun(label: string, labelPlural: string | null | undefined): string {
+  const plural = labelPlural && labelPlural.trim() !== '' ? labelPlural : pluralize(withoutThe(label));
+  return withoutThe(plural);
+}
+
+/**
  * A group by its label and size, as it reads in a list: `2 goblins`, `a robed corpse`, or `Mag Corrie` for a
- * proper name, which takes no count.
+ * proper name, which takes no count. A label that starts with "the" keeps its article, with the count after it:
+ * `the warden`, or `the 3 wardens`.
  *
  * @param label - What to call one of them.
  * @param labelPlural - What to call several.
  * @param count - How many there are.
  */
 export function countedLabel(label: string, labelPlural: string | undefined, count: number): string {
+  if (isDefiniteLabel(label))
+    return count <= 1 ? definiteLabel(label) : `the ${count} ${pluralNoun(label, labelPlural)}`;
   if (isProperLabel(label) && count <= 1) return label;
   if (count === 1) return withArticle(label);
   return `${count} ${labelPlural && labelPlural !== '' ? labelPlural : pluralize(label)}`;
@@ -1326,19 +1382,60 @@ export function groupName(
   }
   if (options.count !== undefined) return countedLabel(known.label, known.labelPlural, options.count);
   const one = groupIsSingle(known);
+  // A label with its own "the" keeps it: `the warden`, or `the wardens` for several.
+  if (isDefiniteLabel(known.label))
+    return one === false ? `the ${pluralNoun(known.label, known.labelPlural)}` : definiteLabel(known.label);
   // A proper name takes no article: `Mag Corrie`, or `Mag's bodyguards` for several.
   if (isProperLabel(known.label)) return one === false ? known.labelPlural : known.label;
   return one === true ? `the ${known.label}` : `the ${known.labelPlural}`;
 }
 
+/** The company the party faces, as a line names it, and whether a verb after it takes the plural. */
+export interface Audience {
+  /** Each group's name joined into a list: `the goblins`, `Mag Corrie and Mag's bodyguard`, or `the monsters`. */
+  text: string;
+  /** `false` only when the company is one creature. */
+  plural: boolean;
+}
+
+/**
+ * Whom the party faces in the encounter: each group the context knows that still has creatures, joined into a list
+ * ("the goblins", "Mag Corrie and the 2 guards"), or "the monsters" when it knows none. A context whose
+ * `audienceGroups` is set counts only those groups. `plural` is false only for a single creature, for the verb that
+ * follows.
+ */
+export function encounterAudience(ctx: TextContext): Audience {
+  const only = ctx.audienceGroups === undefined ? undefined : new Set(ctx.audienceGroups);
+  const groups = Object.entries(ctx.groups)
+    .filter(([groupId]) => only === undefined || only.has(groupId))
+    .filter(([, group]) => group.count === undefined || group.count > 0);
+  const [first] = groups;
+  if (first === undefined) return { text: 'the monsters', plural: true };
+  return {
+    text: joinList(groups.map(([groupId]) => groupName(groupId, ctx))),
+    plural: groups.length > 1 || groupNameIsPlural(first[1]),
+  };
+}
+
+/**
+ * Whether a group's name is a plural: a proper name and a label that starts with "the" are one creature unless the
+ * group is known to have several, and a common label is several unless it is known to be one.
+ */
+export function groupNameIsPlural(group: GroupInfo): boolean {
+  const one = groupIsSingle(group);
+  if (isProperLabel(group.label) || isDefiniteLabel(group.label)) return one === false;
+  return one !== true;
+}
+
 /**
  * Whether an ID names a group of several creatures, so its name is a plural: a group the context knows with more
- * than one, or a group it doesn't know, which reads as "the monsters". A party, a member, or a monster is one.
+ * than one, or a group it doesn't know, which reads as "the monsters". A proper name or a label that starts with
+ * "the" is one unless the group is known to have several. A party, a member, or a monster is one.
  */
 export function isPluralGroup(id: string | null | undefined, ctx: TextContext): boolean {
   if (!id || idKind(id) !== 'group') return false;
   const known = ctx.groups[id];
-  return known === undefined || groupIsSingle(known) !== true;
+  return known === undefined || groupNameIsPlural(known);
 }
 
 /**
@@ -1541,7 +1638,7 @@ export function entityName(id: string | null | undefined, ctx: TextContext): str
     case 'temple':
       return 'the temple cleric';
     case 'side':
-      return id === 'party' ? 'the party' : 'the monsters';
+      return id === 'party' ? 'the party' : encounterAudience(ctx).text;
     default:
       if (ctx.members[id]) return memberName(id, ctx);
       if (isUnnamedReference(id)) return UNNAMED_TARGET;

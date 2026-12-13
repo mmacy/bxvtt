@@ -69,7 +69,43 @@ describe('EncounterPanel', () => {
     expect(screen.getByRole('heading', { name: 'The party meets 3 goblins' })).toBeInTheDocument();
     expect(screen.getByText(/30 feet away/)).toBeInTheDocument();
     expect(screen.getByText('Indifferent')).toBeInTheDocument();
-    expect(screen.getByText(/Talk if you want to test their reaction/)).toBeInTheDocument();
+    // The badge and the group cards say who and how, so the bearing adds only what it means for the party.
+    expect(screen.getByText('Talk if you want to test their reaction.')).toBeInTheDocument();
+  });
+
+  it('names the groups when both sides surprise each other', () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('encounter', 'player');
+    const game = snapshot.game as GameState;
+    snapshot.feed.entries.push({
+      kind: 'game',
+      seq: (snapshot.feed.entries.at(-1)?.seq ?? 0) + 1,
+      created_at: '2026-11-22T05:20:00Z',
+      user_id: null,
+      visibility: 'everyone',
+      to: [],
+      command_type: 'move_party',
+      revision: game.revision,
+      session_id: game.session_id,
+      events: [
+        {
+          event_type: 'encounter_started',
+          code: 'encounter.started',
+          visibility: 'player',
+          monster_name: 'goblin',
+          count: 3,
+          distance_feet: 30,
+          party_surprised: true,
+          monsters_surprised: true,
+        } as never,
+      ],
+      messages: [],
+    });
+    renderWithTable(<EncounterPanel />, { snapshot, api });
+    expect(
+      screen.getByText('The party and the goblins surprise each other, so neither side gets a free round.'),
+    ).toBeInTheDocument();
   });
 
   it('says what a wait did when the result arrives before the panel mounts (#29)', async () => {

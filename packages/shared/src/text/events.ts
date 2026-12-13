@@ -17,7 +17,9 @@ import {
 import {
   areaName,
   countedLabel,
+  creatureByLabel,
   dungeonName,
+  encounterAudience,
   entityName,
   extendContextWithEntryNames,
   extendContextWithEvents,
@@ -25,6 +27,8 @@ import {
   flagValueText,
   groupIsSingle,
   groupName,
+  groupNameIsPlural,
+  isDefiniteLabel,
   isProperLabel,
   isUnnamedReference,
   idKind,
@@ -36,6 +40,7 @@ import {
   memberClass,
   memberName,
   monsterName,
+  pluralNoun,
   namedTargets,
   spellFormName,
   spellName,
@@ -90,6 +95,7 @@ import {
   healingServiceLabel,
   saveVersus,
   searchKindNoun,
+  stanceClause,
   stanceSentence,
   restKindLabel,
   timeUnitNoun,
@@ -412,40 +418,22 @@ function spellModeName(
   return nonEmpty(displayName) ?? modes?.[mode];
 }
 
-/** Phrase for how a weapon is named in an attack: ` with a sword`, ` with its claw`, or nothing. */
+/**
+ * Phrase for how a weapon is named in an attack: ` with a sword`, ` with its claw`, or nothing. A creature whose label
+ * is a proper name, such as Mag Corrie, is a person, so the line names no attack rather than call it "its".
+ */
 function attackWeapon(attackName: string, attackerId: string, ctx: TextContext): string {
   const name = attackName.trim();
   if (name === '' || name.toLowerCase() === 'weapon') return '';
+  const attacker = ctx.monsters[attackerId];
+  if (attacker !== undefined && isProperLabel(attacker.label)) return '';
   if (name === 'unarmed') return ' with bare hands';
   if (name === 'improvised') return ' with an improvised weapon';
   if (/^[A-Z]/.test(name)) {
     const noun = itemNounByName(name);
     return ` with ${noun.noArticle ? noun.one : withArticle(noun.one)}`;
   }
-  void attackerId;
-  void ctx;
   return ` with its ${name}`;
-}
-
-/**
- * The opening of an attack line on a retreating defender: "As Goblin 2 turns to run" for a monster or an NPC, and
- * "As Tinks turns to retreat" for a party member. A defender named by its label reads with "the": "As the ogre".
- */
-function retreatClause(defender: string, defenderId: string, member: boolean): string {
-  // Only a monster's label starts with an article. A member or an NPC named "An Li" keeps the name.
-  const name = idKind(defenderId) === 'monster' ? defender.replace(/^(?:a|an)\s+/i, 'the ') : defender;
-  return `As ${name} turns to ${member ? 'retreat' : 'run'}`;
-}
-
-/**
- * The pronoun for a defender already named in the line: "it" for a monster known by a common label, such as a
- * goblin, and "them" for a party member, an NPC adventurer, or a monster with a proper name.
- */
-function defenderPronoun(defenderId: string, ctx: TextContext): string {
-  if (isParty(defenderId, ctx) || idKind(defenderId) === 'npc') return 'them';
-  const known = ctx.monsters[defenderId];
-  if (known?.name || (known && isProperLabel(known.label))) return 'them';
-  return 'it';
 }
 
 function rollDetail(event: {
@@ -874,7 +862,9 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
             ? 'The party rolls initiative.'
             : winner === 'party'
               ? `The party wins initiative${acts ? ' and acts first' : ''}.`
-              : `The monsters win initiative${acts ? ' and act first' : ''}.`
+              : acts
+                ? groupSentence(ctx, 'win initiative and act first', 'wins initiative and acts first')
+                : groupSentence(ctx, 'win initiative', 'wins initiative')
           : `Initiative order: ${joinList(event.order.map((id) => entityName(id, ctx)))}.`;
       // osrlib 2.18.0 lists each group with a fixed place in the order, such as zombies, which always act last.
       const fixed = (event.fixed ?? []).map(
@@ -891,7 +881,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
             entry.key === 'party'
               ? 'Party'
               : entry.key === 'monsters'
-                ? 'Monsters'
+                ? capitalizeFirst(encounterAudience(ctx).text)
                 : capitalizeFirst(entityName(entry.key, ctx));
           // Under side initiative, a tied side rolls again and its last roll counts. Under individual initiative the
           // first roll plus the modifier is the total, and any later rolls broke a tie with the combatants who had the
@@ -937,18 +927,16 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           : `${attacker} strikes the helpless ${defender.replace(/^(?:a|an|the)\s+/i, '')}${weapon}.`;
         return { text, detail, category: 'battle', tone: byParty ? 'good' : 'bad', icon: 'sword', ids };
       }
-      // osrlib 2.14 marks an attack on a defender that turned away, such as a monster group that broke and ran.
-      // The line opens with the moment of the blow and names the defender again with a pronoun. An event stored
-      // before 2.14 has no field and reads as before.
-      const retreating = event.defender_retreating === true;
-      const opening = retreating ? `${retreatClause(defender, event.defender_id, targetIsParty)}, ` : '';
-      const object = retreating ? defenderPronoun(event.defender_id, ctx) : defender;
+      // osrlib 2.14 marks an attack on a defender that turned away, such as a monster group that broke and ran. The
+      // blow comes "from behind", and needs no pronoun for the defender. An event stored before 2.14 has no field and
+      // reads as before.
+      const object = event.defender_retreating === true ? `${defender} from behind` : defender;
       // osrlib 2.18.0 marks a shot, a throw, and a monster's missile. An event stored before it reads as a blow.
       const range = event.missile === true ? ' at range' : '';
       if (event.code === 'combat.attack.hit') {
         const verb = event.back_stab ? 'back-stabs' : 'hits';
         return {
-          text: `${opening}${attacker} ${verb} ${object}${weapon}${range}.`,
+          text: `${attacker} ${verb} ${object}${weapon}${range}.`,
           detail,
           category: 'battle',
           tone: byParty ? 'good' : targetIsParty ? 'bad' : 'neutral',
@@ -958,7 +946,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       }
       const target = event.back_stab ? `a back-stab on ${object}` : object;
       return {
-        text: `${opening}${attacker} misses ${target}${weapon}${range}.`,
+        text: `${attacker} misses ${target}${weapon}${range}.`,
         detail,
         category: 'battle',
         tone: 'neutral',
@@ -1068,9 +1056,8 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       };
     }
     case 'reaction_rolled': {
-      const reaction = stanceSentence(event.result);
       return {
-        text: `Reaction roll: ${reaction.replace(/^The monsters /, 'the monsters ').replace(/\.$/, '')}.`,
+        text: `Reaction roll: ${stanceClause(event.result, encounterAudience(ctx))}.`,
         detail: `Rolled ${event.roll} ${signed(event.modifier)} = ${event.total} on 2d6.`,
         category: 'encounter',
         tone: 'info',
@@ -1366,11 +1353,14 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       if (event.code === 'battle.melee.fizzled') {
         const group = event.group_id ? groupName(event.group_id, ctx) : 'the group';
         const known = event.group_id ? ctx.groups[event.group_id] : undefined;
-        const named = known !== undefined && isProperLabel(known.label) && groupIsSingle(known) !== false;
+        const named =
+          known !== undefined &&
+          (isProperLabel(known.label) || isDefiniteLabel(known.label)) &&
+          groupIsSingle(known) !== false;
         const text =
           event.reason === 'battle.declaration.no_target'
             ? named
-              ? `${known.label} is already down, so ${actor} makes no attack.`
+              ? `${capitalizeFirst(creatureByLabel(known.label))} is already down, so ${actor} makes no attack.`
               : `${actor} finds nothing left of ${group} to strike and makes no attack.`
             : event.reason === 'battle.declaration.not_in_front_rank'
               ? `${actor} can't get into the front rank against ${group} and makes no attack.`
@@ -2123,7 +2113,11 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       let text = `The party meets ${encounterCompany(event, ctx)}, ${formatFeet(event.distance_feet)} away.`;
       if (event.party_surprised && event.monsters_surprised) text += ' Both sides are surprised.';
       else if (event.party_surprised) text += ' The party is surprised.';
-      else if (event.monsters_surprised) text += ' The monsters are surprised.';
+      else if (event.monsters_surprised)
+        text +=
+          event.count === 1
+            ? ` ${capitalizeFirst(soleCreature(event))} is surprised.`
+            : ' They are surprised.';
       return {
         text,
         category: 'encounter',
@@ -2144,8 +2138,9 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       };
     }
     case 'surprise_rolled': {
-      const side = event.side === 'party' ? 'The party' : 'The monsters';
-      const verb = event.side === 'party' ? 'is' : 'are';
+      const them = encounterAudience(ctx);
+      const side = event.side === 'party' ? 'The party' : capitalizeFirst(them.text);
+      const verb = event.side === 'party' || !them.plural ? 'is' : 'are';
       const detail =
         event.roll === null || event.roll === undefined
           ? 'No roll was needed.'
@@ -2165,26 +2160,29 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           : event.stance === 'friendly'
             ? 'good'
             : 'info';
-      // A new stance after a reroll or a failed turning reads with the group's name (osrlib 2.29.0). The opening
-      // stance, and a stance from an older engine, keep their sentence.
+      // A new stance after a reroll or a failed turning says the group changed (osrlib 2.29.0). The opening stance,
+      // and a stance from an older engine, state the stance.
+      const audience = encounterAudience(ctx);
       const text =
         event.cause === 'reroll' || event.cause === 'turn_failed'
-          ? (() => {
-              const audience = encounterAudience(ctx);
-              return `${capitalizeFirst(audience.text)} ${stanceAnswer(event.stance, true, audience.plural)}.`;
-            })()
-          : stanceSentence(event.stance);
+          ? `${capitalizeFirst(audience.text)} ${stanceAnswer(event.stance, true, audience.plural)}.`
+          : stanceSentence(event.stance, audience);
       return { text, category: 'encounter', tone, icon: 'monsters' };
     }
     case 'evasion':
       return event.code === 'encounter.evasion.succeeded'
         ? { text: 'The party slips away.', category: 'encounter', tone: 'good', icon: 'run' }
-        : { text: 'The monsters give chase.', category: 'encounter', tone: 'danger', icon: 'run' };
+        : {
+            text: groupSentence(ctx, 'give chase', 'gives chase'),
+            category: 'encounter',
+            tone: 'danger',
+            icon: 'run',
+          };
     case 'pursuit': {
       switch (event.code) {
         case 'encounter.pursuit.distracted':
           return {
-            text: 'The monsters stop for what the party dropped.',
+            text: groupSentence(ctx, 'stop for what the party dropped', 'stops for what the party dropped'),
             detail: `Chase round ${event.round}.`,
             category: 'encounter',
             tone: 'good',
@@ -2211,7 +2209,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           };
         case 'encounter.pursuit.caught':
           return {
-            text: 'The monsters catch the party.',
+            text: groupSentence(ctx, 'catch the party', 'catches the party'),
             detail: `Chase round ${event.round}.`,
             category: 'encounter',
             tone: 'danger',
@@ -2265,7 +2263,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
     case 'encounter_ended':
       return {
         text: 'The encounter ends.',
-        detail: encounterOutcomeSentence(event.outcome),
+        detail: encounterOutcomeSentence(event.outcome, encounterAudience(ctx)),
         category: 'encounter',
         tone: event.outcome === 'victory' || event.outcome === 'turned' ? 'good' : 'info',
         icon: 'flag',
@@ -2404,8 +2402,8 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       const split =
         event.source_group_id && event.label && typeof event.count === 'number' && event.count > 0
           ? event.count === 1
-            ? `One of the ${event.label_plural || pluralize(event.label)} breaks and runs.`
-            : `${event.count} of the ${event.label_plural || pluralize(event.label)} break and run.`
+            ? `One of the ${pluralNoun(event.label, event.label_plural)} breaks and runs.`
+            : `${event.count} of the ${pluralNoun(event.label, event.label_plural)} break and run.`
           : null;
       return {
         text:
@@ -2430,9 +2428,9 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       };
     case 'monsters_left_behind': {
       const known = ctx.groups[event.group_id];
-      if (known && isProperLabel(known.label) && event.count === 1) {
+      if (known && (isProperLabel(known.label) || isDefiniteLabel(known.label)) && event.count === 1) {
         return {
-          text: `${known.label} is left behind, helpless.`,
+          text: `${capitalizeFirst(creatureByLabel(known.label))} is left behind, helpless.`,
           category: 'battle',
           tone: 'good',
           icon: 'monsters',
@@ -2443,7 +2441,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       const noun = known
         ? event.count === 1
           ? known.label
-          : known.labelPlural
+          : pluralNoun(known.label, known.labelPlural)
         : event.count === 1
           ? 'monster'
           : 'monsters';
@@ -2880,9 +2878,12 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       };
     }
     case 'parley_unanswered': {
-      const who = memberName(event.character_id, ctx);
+      // The stance is fixed, so the talk changes nothing. The entry's stance, when it recorded one, says how they stay.
+      const audience = encounterAudience(ctx);
+      const answer =
+        ctx.stance === undefined ? "won't listen" : stanceAnswer(ctx.stance, false, audience.plural);
       return {
-        text: `${who} calls out to parley, but the monsters don't answer.`,
+        text: `${capitalizeFirst(memberName(event.character_id, ctx))} talks to ${audience.text}, who ${answer}.`,
         category: 'encounter',
         tone: 'neutral',
         icon: 'monsters',
@@ -2895,10 +2896,12 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       // The event names no group, so a curse names the monster's kind as a group: "the sprites'" (spec F-38).
       const kind = ctx.monsters[event.monster_id];
       if (attack === 'curse' && kind !== undefined) {
-        // A named monster's curse is its own: "Mag Corrie's curse", not "the Mag Corries' curse".
-        const owner = isProperLabel(kind.label)
-          ? possessive(kind.label)
-          : `the ${possessive(kind.labelPlural ?? pluralize(kind.label), true)}`;
+        // A named monster's curse is its own: "Mag Corrie's curse", not "the Mag Corries' curse". A label with its
+        // own "the" names one creature too: "the warden's curse".
+        const owner =
+          isProperLabel(kind.label) || isDefiniteLabel(kind.label)
+            ? possessive(creatureByLabel(kind.label))
+            : `the ${possessive(kind.labelPlural ?? pluralize(kind.label), true)}`;
         return {
           text: `Ruling due: ${entityName(event.target_id, ctx)} fails to resist ${owner} curse.`,
           category: 'referee',
@@ -2985,7 +2988,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         text:
           truly === ''
             ? `${capitalizeFirst(seen)} reverts to its true form.`
-            : `${capitalizeFirst(seen)} reverts to its true form: ${isProperLabel(truly) ? truly : withArticle(truly)}.`,
+            : `${capitalizeFirst(seen)} reverts to its true form: ${creatureByLabel(truly)}.`,
         category: 'battle',
         tone: 'info',
         icon: 'monsters',
@@ -3004,7 +3007,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
       const n = event.caster_ids.length;
       const of = event.count ?? n;
       const target = entityName(event.target_id, ctx);
-      const plural = event.label_plural || pluralize(event.label);
+      const plural = pluralNoun(event.label, event.label_plural);
       const text =
         event.label === ''
           ? `${n} monsters curse ${target} together.`
@@ -3096,23 +3099,6 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
   }
 }
 
-/**
- * Whom the party faces in the open encounter, as a talk names them: each group the context knows that still has
- * creatures, joined into a list ("the goblins", "Mag Corrie and the 2 guards"), or "the monsters" when it knows
- * none. `plural` is false only for a single creature, for the verb that follows.
- */
-function encounterAudience(ctx: TextContext): { text: string; plural: boolean } {
-  const groups = Object.entries(ctx.groups)
-    .filter(([, group]) => group.count === undefined || group.count > 0)
-    .map(([groupId]) => groupId);
-  if (groups.length === 0) return { text: 'the monsters', plural: true };
-  const [only] = groups;
-  return {
-    text: joinList(groups.map((groupId) => groupName(groupId, ctx))),
-    plural: groups.length > 1 || only === undefined || groupIsPlural(only, ctx),
-  };
-}
-
 /** How a group's stance reads after "who" or the group's name, plural and singular, by whether it changed. */
 const STANCE_ANSWERS: Record<string, { changed: [string, string]; same: [string, string] }> = {
   attacks: { changed: ['attack', 'attacks'], same: ['attack', 'attacks'] },
@@ -3164,10 +3150,22 @@ function countA(n: number, noun: string): string {
 
 function groupIsPlural(groupId: string, ctx: TextContext): boolean {
   const known = ctx.groups[groupId];
-  if (!known) return true;
-  const one = groupIsSingle(known);
-  if (isProperLabel(known.label)) return one === false;
-  return one !== true;
+  return known === undefined || groupNameIsPlural(known);
+}
+
+/** A sentence about the company the party faces, with the verb phrase that agrees with it: "The goblins give chase." */
+function groupSentence(ctx: TextContext, plural: string, singular: string): string {
+  const audience = encounterAudience(ctx);
+  return `${capitalizeFirst(audience.text)} ${audience.plural ? plural : singular}.`;
+}
+
+/**
+ * The one creature an encounter starts with, by the name a group takes: "the goblin", "Mag Corrie", or "the warden".
+ */
+function soleCreature(event: { monster_name: string; group_labels?: readonly string[] }): string {
+  const label = event.group_labels?.[0] ?? event.monster_name;
+  if (isProperLabel(label) || isDefiniteLabel(label)) return creatureByLabel(label);
+  return `the ${label}`;
 }
 
 /**
@@ -3517,7 +3515,7 @@ export function describeEvents(
         // The monsters chasing the party open a door it shut (spec F-22).
         lines.push({
           ...describeEvent(event, learned, messageOption(index)),
-          text: `The monsters open the door to the ${side}.`,
+          text: groupSentence(learned, `open the door to the ${side}`, `opens the door to the ${side}`),
         });
         continue;
       }
@@ -3917,7 +3915,7 @@ export interface GameEntryLike {
 /**
  * Describe a game entry of the bxvtt feed: its events, named with the names the entry recorded (see
  * [`extendContextWithEntryNames`][extendContextWithEntryNames]), and told from the command's side where the
- * events leave out who acted. A talk names its speaker: "Osric talks to the goblins. They are uncertain now."
+ * events leave out who acted. A talk names its speaker: "Osric talks to the goblins, who stay hostile."
  *
  * ```ts
  * const lines = describeGameEntry(entry, ctx, { only: 'player' });
@@ -3932,10 +3930,14 @@ export function describeGameEntry(
   ctx: TextContext,
   options: Omit<DescribeEventsOptions, 'messages'> = {},
 ): EventLine[] {
+  const stance = entry.names?.stance;
   const context: TextContext = {
     ...extendContextWithEntryNames(ctx, entry.names),
     startHour: entry.start_hour ?? null,
     ...(entry.clock_rounds == null ? {} : { entryRounds: entry.clock_rounds }),
+    // An entry names the groups it recorded, and never those of a later encounter the context also knows.
+    ...(entry.names === undefined ? {} : { audienceGroups: Object.keys(entry.names.groups ?? {}) }),
+    ...(stance === undefined ? {} : { stance }),
   };
   const counts = options.groupCounts ?? entryGroupCounts(entry.names);
   const described = describeEvents(entry.events, context, {
@@ -3951,30 +3953,18 @@ export function describeGameEntry(
   if (lines.some((line) => line.eventType === 'parley_unanswered' || line.eventType === 'parley_answered'))
     return lines;
   const speaker = memberName(entry.actor_id, context);
-  const lead = `${capitalizeFirst(speaker)} talks to ${encounterAudience(context).text}.`;
-  const stance = lines.findIndex((line) => line.category === 'encounter' && /^The monsters /.test(line.text));
-  if (stance < 0) {
-    const line: EventLine = {
-      text: lead,
-      category: 'encounter',
-      tone: 'info',
-      icon: 'monsters',
-      actorIds: [entry.actor_id],
-      code: 'bxvtt.parley.spoke',
-      eventType: 'parley',
-      visibility: 'player',
-    };
-    return [line, ...lines];
-  }
-  return lines.map((line, index) =>
-    index === stance
-      ? {
-          ...line,
-          text: `${lead} ${line.text.replace(/^The monsters /, 'They ').replace(/\.$/, ' now.')}`,
-          actorIds: [entry.actor_id ?? '', ...(line.actorIds ?? [])].filter((id) => id !== ''),
-        }
-      : line,
-  );
+  // A parley from before osrlib 2.29.0 has only the stance line, so a lead names who talked to whom.
+  const line: EventLine = {
+    text: `${capitalizeFirst(speaker)} talks to ${encounterAudience(context).text}.`,
+    category: 'encounter',
+    tone: 'info',
+    icon: 'monsters',
+    actorIds: [entry.actor_id],
+    code: 'bxvtt.parley.spoke',
+    eventType: 'parley',
+    visibility: 'player',
+  };
+  return [line, ...lines];
 }
 
 /** Why a member gained less than the award, as bxapi's `clamped` field defines it. */

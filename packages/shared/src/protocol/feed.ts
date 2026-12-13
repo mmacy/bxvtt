@@ -91,7 +91,7 @@ export type EntryLabel = z.infer<typeof EntryLabel>;
  *
  * Each record holds only the IDs that the entry's events name, except `groups`, which also holds every group of
  * the encounter open when the command ran, with its size, so a talk or the start of an encounter can name the
- * monsters. A monster has its group's label as the player view showed it, such as `robed corpse`, never its
+ * monsters. When the command ended the encounter, `groups` holds the groups open before it, without a count. A monster has its group's label as the player view showed it, such as `robed corpse`, never its
  * template's true name. An item has the name the party knew, so an unidentified magic item keeps its masked
  * name. The server reads every name from what a player can see, never from the referee view.
  */
@@ -138,6 +138,12 @@ export const EntryNames = z.object({
    * still parse.
    */
   levels: z.record(z.string(), z.string()).optional(),
+  /**
+   * The stance of the encounter open after the command, such as `hostile`, from the player view, so a talk that
+   * changes nothing can say how the groups stay. Missing when no encounter is open, and for an entry stored before
+   * the server recorded it.
+   */
+  stance: z.string().optional(),
 });
 /** The display names for the IDs in a game entry's events. */
 export type EntryNames = z.infer<typeof EntryNames>;

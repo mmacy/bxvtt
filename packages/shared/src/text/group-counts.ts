@@ -110,8 +110,8 @@ export function advanceGroupCounts(
 }
 
 /**
- * A context whose groups have the living counts of `counts`. A group with none alive keeps no count, so it
- * reads by the most it has had alive, as a group whose last member fell does.
+ * A context whose groups have the living counts of `counts`. A group with none alive has a count of 0, so it no
+ * longer counts among the groups the party faces, and it reads by the most it has had alive.
  *
  * @param ctx - The context, which isn't changed.
  * @param counts - The counts.
@@ -121,9 +121,8 @@ export function withGroupCounts(ctx: TextContext, counts: GroupCounts): TextCont
   for (const [id, alive] of Object.entries(counts.alive)) {
     const group = next.groups[id];
     if (group === undefined) continue;
-    const { count: _count, ...rest } = group;
     const size = Math.max(group.size ?? 0, alive);
-    next.groups[id] = { ...rest, ...(alive > 0 ? { count: alive } : {}), ...(size > 0 ? { size } : {}) };
+    next.groups[id] = { ...group, count: alive, ...(size > 0 ? { size } : {}) };
   }
   return next;
 }

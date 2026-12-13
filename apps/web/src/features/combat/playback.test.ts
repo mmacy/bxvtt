@@ -438,7 +438,7 @@ describe('the melee on the track during playback', () => {
     expect(beats.map((beat) => beat.lines.map((line) => line.text))).toEqual([
       ['The goblins break and run.'],
       ['The goblins are now 90 feet away.'],
-      ['As Goblin 2 turns to run, Brenna hits it with a dagger for 4 damage.'],
+      ['Brenna hits Goblin 2 from behind with a dagger for 4 damage.'],
     ]);
     expect(beats[2]?.lines[0]?.detail).toBe('Rolled 16 +2 = 18. Damage dice: 4.');
   });
@@ -471,7 +471,7 @@ describe('the melee on the track during playback', () => {
       non_regenerable: false,
     });
 
-    it('opens with the moment the member turns to retreat, and shows a player no numbers', () => {
+    it('says the blow on a retreating member came from behind, and shows a player no numbers', () => {
       const { view } = battle();
       const ctx = contextFromPlayerView(view);
       const name = ctx.members['character-0002']?.name;
@@ -486,9 +486,7 @@ describe('the melee on the track during playback', () => {
       expect(events[0]).not.toHaveProperty('roll');
       const beats = buildBeats(events as AnyEvent[], ctx, { includeReferee: false, lookup });
       expect(beats).toHaveLength(1);
-      expect(beats[0]?.lines[0]?.text).toBe(
-        `As ${name} turns to retreat, Goblin 1 hits them with a club for 3 damage.`,
-      );
+      expect(beats[0]?.lines[0]?.text).toBe(`Goblin 1 hits ${name} from behind with a club for 3 damage.`);
       expect(beats[0]?.lines[0]?.detail).toBeUndefined();
       expect(beats[0]?.roll).toBeNull();
     });
@@ -499,9 +497,7 @@ describe('the melee on the track during playback', () => {
       const name = ctx.members['character-0002']?.name;
       const numbers = { roll: 14, modifier: 0, total: 14, required: 12, defender_ac: 4, natural: 14 };
       const beats = buildBeats([hit(numbers), damage], ctx, { includeReferee: true, lookup });
-      expect(beats[0]?.lines[0]?.text).toBe(
-        `As ${name} turns to retreat, Goblin 1 hits them with a club for 3 damage.`,
-      );
+      expect(beats[0]?.lines[0]?.text).toBe(`Goblin 1 hits ${name} from behind with a club for 3 damage.`);
       expect(beats[0]?.lines[0]?.detail).toContain('Rolled 14');
     });
   });

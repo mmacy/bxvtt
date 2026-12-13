@@ -199,7 +199,8 @@ describe('names on feed entries', () => {
     // One goblin dies, and the other runs away alone until it gets away (strings F-18).
     expect(lines).toContain('The goblin breaks and runs.');
     expect(lines).toContain('A goblin gets away.');
-    expect(lines.filter((line) => /^The goblins /.test(line))).toEqual([]);
+    // An initiative roll names both goblins while both stand.
+    expect(lines.filter((line) => /^The goblins /.test(line) && !/ win initiative/.test(line))).toEqual([]);
   });
 
   it('stores the label players see for a disguised monster, never its true name', async () => {

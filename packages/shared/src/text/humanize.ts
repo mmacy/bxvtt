@@ -10,6 +10,7 @@ import { equipmentNoun, magicItemTemplateName, monsterTemplateLabels, spellCatal
 import {
   areaName,
   countedLabel,
+  creatureByLabel,
   dungeonName,
   ENTITY_ID_PATTERN,
   entityName,
@@ -94,11 +95,7 @@ function encounterList(list: string, ctx: TextContext): string {
   }
   const first = groups[0];
   if (groups.length === 1 && first) return encounterCompany(first.n, first.label, ctx);
-  return joinList(
-    groups.map(({ n, label }) =>
-      n === 1 ? (isProperLabel(label) ? label : withArticle(label)) : count(n, label, label),
-    ),
-  );
+  return joinList(groups.map(({ n, label }) => (n === 1 ? creatureByLabel(label) : count(n, label, label))));
 }
 
 /**

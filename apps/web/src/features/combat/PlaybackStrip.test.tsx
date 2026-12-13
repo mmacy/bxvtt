@@ -332,12 +332,14 @@ describe('the last round’s summary', () => {
   });
 
   it('says a side won initiative, not that it acted first, when a group has a fixed place', () => {
+    const ctx = emptyContext();
+    ctx.groups['group-0001'] = { label: 'goblin', labelPlural: 'goblins', count: 2, size: 2 };
     const chip = (first: 'party' | 'monsters', fixedPlace: boolean) =>
-      digestChips({ ...digest, first, fixedPlace }, emptyContext())[0]?.text;
+      digestChips({ ...digest, first, fixedPlace }, ctx)[0]?.text;
     expect(chip('party', true)).toBe('The party won initiative');
-    expect(chip('monsters', true)).toBe('The monsters won initiative');
+    expect(chip('monsters', true)).toBe('The goblins won initiative');
     expect(chip('party', false)).toBe('The party acted first');
-    expect(chip('monsters', false)).toBe('The monsters acted first');
+    expect(chip('monsters', false)).toBe('The goblins acted first');
   });
 
   it('keeps every chip in the live region for a screen reader', () => {

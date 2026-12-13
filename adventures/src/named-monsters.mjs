@@ -317,7 +317,9 @@ export function named(
     display_name_plural,
     family_id,
     ...(appears_as === undefined ? {} : { appears_as }),
-    intro: intro ?? base.intro,
+    // A template that names a person shows players nothing until its author writes an intro, because the rulebook's
+    // intro describes the kind, such as "Low level fighters, often on their way to or from war."
+    intro: intro ?? '',
     page: '',
   };
 }
