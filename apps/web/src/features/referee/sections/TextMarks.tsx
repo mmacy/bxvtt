@@ -61,7 +61,7 @@ export function PlayerTextSlip({
 export type NotesMarker = { heading: 3 | 4 | 5 | 6 } | 'label' | 'none';
 
 /**
- * What only the referee reads, such as a room's or a feature's `referee_notes`: the crown and "Referee notes", then
+ * What only the referee reads, such as a room's or a feature's `referee_notes`: the whistle and "Referee notes", then
  * the text in the interface face beside a rule in the referee's colour. An empty or whitespace-only text shows
  * nothing.
  */

@@ -130,6 +130,11 @@ describe('OutfitStep on a wider screen', () => {
   });
 });
 
+/** The purse at the top of the cart panel: the gold left, the bar, and what the cart costs. */
+function purse() {
+  return within(screen.getByRole('complementary', { name: 'Cart' }));
+}
+
 describe('the gold left while the cart sits under the equipment', () => {
   /** The Equipment heading row, where the badge sits beside the kit button. */
   function headingRow() {
@@ -144,7 +149,11 @@ describe('the gold left while the cart sits under the equipment', () => {
     await user.click(screen.getByRole('button', { name: 'Add Mace to the cart' }));
     expect(headingRow().getByText('23 gp left')).toBeInTheDocument();
     // The purse and the badge read the same amount.
-    expect(screen.getByText('5 gp spent, 23 gp left')).toBeInTheDocument();
+    expect(purse().getByText('5 of 28 gp spent')).toBeInTheDocument();
+    expect(purse().getByRole('progressbar', { name: 'Gold left' })).toHaveAttribute(
+      'aria-valuetext',
+      '23 of 28 gp',
+    );
     // The holy symbol costs more than the 23 gp left, so it can't be added.
     expect(screen.getByRole('button', { name: 'Add Holy symbol to the cart' })).toHaveAttribute(
       'aria-disabled',
@@ -159,13 +168,37 @@ describe('the gold left while the cart sits under the equipment', () => {
     ]);
     await screen.findByRole('table', { name: 'Equipment for sale' });
     expect(headingRow().getByText('Over by 2 gp')).toBeInTheDocument();
-    expect(screen.getByText('30 gp spent, over by 2 gp')).toBeInTheDocument();
+    expect(purse().getByText('Over by 2 gp')).toBeInTheDocument();
+    // The bar is empty, and the big number shows no gold rather than a debt.
+    const bar = purse().getByRole('progressbar', { name: 'Gold left' });
+    expect(bar).toHaveAttribute('aria-valuenow', '0');
+    expect(bar).toHaveAttribute('aria-valuetext', '0 of 28 gp');
   });
 
   it('leaves the gold to the purse when the cart sits beside the equipment', async () => {
     renderStep(1440, 30);
     await screen.findByRole('table', { name: 'Equipment for sale' });
     expect(headingRow().queryByText(/gp left|Over by/)).toBeNull();
+  });
+});
+
+describe('the purse', () => {
+  it('drains the bar as the cart fills, and reads the label, gold left, and cost as one live sentence', async () => {
+    const { user } = renderStep(1440, 28);
+    await screen.findByRole('table', { name: 'Equipment for sale' });
+    const bar = purse().getByRole('progressbar', { name: 'Gold left' });
+    expect(bar).toHaveAttribute('aria-valuenow', '28');
+    expect(bar).toHaveAttribute('aria-valuemax', '28');
+    expect(bar).toHaveAttribute('aria-valuetext', '28 of 28 gp');
+    const live = purse().getByText('Gold left').closest('[aria-live]');
+    expect(live).toHaveAttribute('aria-atomic', 'true');
+    expect(live).toHaveTextContent(/^Gold left28gp0 of 28 gp spent$/);
+    // The bar sits outside the live region, so a screen reader doesn't read it with each change.
+    expect(live).not.toContainElement(bar);
+
+    await user.click(screen.getByRole('button', { name: 'Add Mace to the cart' }));
+    expect(bar).toHaveAttribute('aria-valuenow', '23');
+    expect(live).toHaveTextContent(/^Gold left23gp5 of 28 gp spent$/);
   });
 });
 

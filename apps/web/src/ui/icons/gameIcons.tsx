@@ -2,8 +2,8 @@ import type { ReactNode } from 'react';
 
 /**
  * Original game icons drawn on the lucide grid: a 24 unit view box, 2 unit padding, round caps
- * and joins, and no fills. They inherit stroke width and color from the parent `<svg>`, so they
- * sit beside lucide interface icons without a visible change in style.
+ * and joins, and no fills except the torch's flame. They inherit stroke width and color from the
+ * parent `<svg>`, so they sit beside lucide interface icons without a visible change in style.
  */
 
 function polygonPoints(
@@ -169,11 +169,17 @@ export const gameIconNodes = {
     </>
   ),
   torch: (
-    <>
-      <path d="M10.5 22 9 12.5h6L13.5 22Z" />
-      <path d="M9.4 15.25h5.2" />
-      <path d="M12 2c1.6 2 3.5 3.6 3.5 6.2a3.5 3.5 0 0 1-7 0c0-1.5.8-2.6 1.5-3.4.2 1 .8 1.6 1.5 1.8-.5-1.8-.2-3.2.5-4.6Z" />
-    </>
+    // Drawn upright and tilted as one piece. The flame is filled and stands apart from the head,
+    // because an outlined flame closes into a ring at 16 px.
+    <g transform="rotate(20 12 12)">
+      <path
+        d="M12.9.8C14.9 3.2 16.2 5.3 16.2 7.6A4.2 4.2 0 0 1 7.8 7.6c0-1.8.5-3.2 1.2-4.4.3 1.3.9 2.1 1.6 2.5C11 3.6 11.7 2.1 12.9.8Z"
+        fill="currentColor"
+        stroke="none"
+      />
+      <path d="M9.25 14h5.5v2.5h-5.5Z" />
+      <path d="M11 16.5V22h2v-5.5" />
+    </g>
   ),
   lantern: (
     <>

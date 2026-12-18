@@ -88,7 +88,7 @@ test.describe('character wizard', () => {
       await next(dialog);
 
       const rolled = await rollHitPointsAndGold(dialog);
-      await expect(cart(dialog)).toContainText(`0 gp spent, ${rolled.gold} gp left`);
+      await expect(cart(dialog)).toContainText(`0 of ${rolled.gold} gp spent`);
       await addToCart(dialog, [WEAPONS[classId]]);
       await next(dialog);
       await createFromReview(sam.page, dialog, NAMES[classId]);
@@ -149,7 +149,7 @@ test.describe('character wizard', () => {
     await expect(more).toHaveAttribute('aria-disabled', 'true');
     await expect(more).toHaveAccessibleDescription('This costs 60 gp, and you have 50 gp left.');
     await more.click({ force: true });
-    await expect(shop).toContainText('60 gp spent, 50 gp left');
+    await expect(shop).toContainText('60 of 110 gp spent');
     // A keyboard user reaches the button with Tab, and the reason shows on focus.
     await shop.getByRole('button', { name: 'Remove one suit of plate mail' }).focus();
     await sam.page.keyboard.press('Tab');
@@ -158,7 +158,7 @@ test.describe('character wizard', () => {
 
     await shop.getByRole('button', { name: 'Remove Plate mail from the cart' }).click();
     await addToCart(dialog, ['Plate mail', 'Sword', 'Shield', 'Torches (6)']);
-    await expect(shop).toContainText('81 gp spent, 29 gp left');
+    await expect(shop).toContainText('81 of 110 gp spent');
     // The first armour, shield, and weapon the class can use go on as they're added (D-101). Each checkbox's name is
     // its visible label (R-102).
     await expect(shop.getByRole('checkbox', { name: 'Wear the plate mail', exact: true })).toBeChecked();
@@ -419,8 +419,10 @@ test.describe('character wizard', () => {
     await expect(cart(dialog)).toContainText('Sword');
     await expect(list.getByRole('button', { name: 'Add one sword' })).toBeFocused();
     // The cart sits under the list, so the Equipment heading row shows the gold left, the same amount as the purse.
-    const purse = cart(dialog).getByText(/^\d+ gp spent, \d+ gp left$/);
-    const left = /(\d+) gp left/.exec((await purse.textContent()) ?? '')?.[1] ?? '';
+    const purse = cart(dialog).getByText(/^\d+ of \d+ gp spent$/);
+    const [, spent = '', total = ''] =
+      /^(\d+) of (\d+) gp spent$/.exec((await purse.textContent()) ?? '') ?? [];
+    const left = Number(total) - Number(spent);
     const headingRow = dialog.getByRole('heading', { name: 'Equipment', level: 3 }).locator('..');
     await expect(headingRow.getByText(`${left} gp left`, { exact: true })).toBeVisible();
     await list.getByRole('button', { name: 'Remove one sword' }).click();
@@ -511,7 +513,7 @@ test.describe('character wizard', () => {
 
     await next(dialog);
     const gp = /(\d+) gold piece/.exec(goldText)?.[1] ?? '';
-    await expect(cart(dialog)).toContainText(`0 gp spent, ${gp} gp left`);
+    await expect(cart(dialog)).toContainText(`0 of ${gp} gp spent`);
   });
 
   test('rolling hit points fixes the class, and going back shows why it can’t change', async ({ crew }) => {

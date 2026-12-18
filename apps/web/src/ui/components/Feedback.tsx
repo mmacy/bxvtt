@@ -86,6 +86,11 @@ export interface ProgressBarProps {
   label: string;
   /** Shows the label and value above the bar. */
   showLabel?: boolean;
+  /**
+   * What a screen reader says for the value, such as "75 of 120 gp". Leave it out to read the value as a
+   * percentage.
+   */
+  valueText?: string;
   tone?: 'accent' | 'success' | 'danger' | 'magic' | 'gold';
   size?: 'sm' | 'md';
   className?: string;
@@ -97,6 +102,7 @@ export function ProgressBar({
   max = 100,
   label,
   showLabel = false,
+  valueText,
   tone = 'accent',
   size = 'md',
   className,
@@ -115,6 +121,7 @@ export function ProgressBar({
         value={value ?? null}
         max={max}
         aria-label={label}
+        {...(valueText === undefined ? {} : { getValueLabel: () => valueText })}
       >
         <Progress.Indicator
           className={cx(styles.indicator, pct === undefined && styles.indeterminate)}

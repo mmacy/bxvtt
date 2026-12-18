@@ -448,35 +448,36 @@ export function OutfitStep({
       </section>
       <aside className={styles.cartPanel} aria-labelledby="wizard-cart">
         <div className={styles.purse}>
-          <span className={styles.purseLabel}>Starting gold</span>
+          {gold.status === 'known' ? (
+            <>
+              {/* One live region, so a change to the cart reads as one sentence. The bar sits outside it. */}
+              <div className={styles.purseText} aria-live="polite" aria-atomic="true">
+                <span className={styles.purseLabel}>Gold left</span>
+                <span className={styles.goldBig}>
+                  <span className={styles.goldCoin} aria-hidden="true" />
+                  {Math.max(gold.gp - spent, 0)}
+                  <span className={styles.goldUnit}>gp</span>
+                </span>
+                <span className={cx(styles.purseLeft, spent > gold.gp && styles.over)}>
+                  {spent > gold.gp ? `Over by ${spent - gold.gp} gp` : `${spent} of ${gold.gp} gp spent`}
+                </span>
+              </div>
+              <ProgressBar
+                value={Math.max(gold.gp - spent, 0)}
+                max={Math.max(1, gold.gp)}
+                label="Gold left"
+                valueText={`${Math.max(gold.gp - spent, 0)} of ${gold.gp} gp`}
+                tone={spent > gold.gp ? 'danger' : 'gold'}
+                size="sm"
+              />
+            </>
+          ) : (
+            <span className={styles.purseLabel}>Gold left</span>
+          )}
           {gold.status === 'loading' && (
             <span className={styles.checking}>
               <Spinner size={14} label="" /> Loading your gold
             </span>
-          )}
-          {gold.status === 'known' && (
-            <>
-              <span className={styles.goldBig}>
-                <span className={styles.goldCoin} aria-hidden="true" />
-                {gold.gp}
-                <span className={styles.goldUnit}>gp</span>
-              </span>
-              <ProgressBar
-                value={Math.min(spent, gold.gp)}
-                max={Math.max(1, gold.gp)}
-                label="Gold spent"
-                tone={left !== null && left < 0 ? 'danger' : 'gold'}
-                size="sm"
-              />
-              <span
-                className={cx(styles.purseLeft, left !== null && left < 0 && styles.over)}
-                aria-live="polite"
-              >
-                {left !== null && left >= 0
-                  ? `${spent} gp spent, ${left} gp left`
-                  : `${spent} gp spent, over by ${Math.abs(left ?? 0)} gp`}
-              </span>
-            </>
           )}
           {gold.status === 'unknown' && <span className={styles.muted}>{gold.message}</span>}
         </div>
