@@ -1,5 +1,4 @@
 import type { LevelRef } from '@bxvtt/shared/protocol';
-import { directionLabel } from '@bxvtt/shared/text';
 import {
   useCallback,
   useEffect,
@@ -34,6 +33,7 @@ import {
   usePartyDaylit,
   usePartyLight,
   useShownMode,
+  useTableStoreApi,
   useTableUser,
   useTextContext,
   viewLevelLight,
@@ -97,15 +97,13 @@ import { isStageCompact } from './sceneSize';
 import { STROKE_WIDTH, useMapAnnotations } from './useMapAnnotations';
 import { useExploreSend } from './useExploreSend';
 import { useMoveParty } from './useMoveParty';
+import { createPartyKeys, partyKey, type PartyKey, type PartyKeys } from './partyKeys';
 import { useMapAnnouncements } from './useMapAnnouncements';
 import styles from './explore.module.css';
 
-const KEY_DIRECTIONS: Record<string, Direction> = {
-  ArrowUp: 'north',
-  ArrowDown: 'south',
-  ArrowLeft: 'west',
-  ArrowRight: 'east',
-};
+/** What the arrow keys do while the party can move or turn. */
+const MOVE_KEYS_HELP =
+  'The up arrow key moves the party forward. The left and right arrow keys turn it, and the down arrow key turns it around.';
 
 /** The shortest time between two pings from this browser. The server allows 5 pings in 2 seconds. */
 const PING_INTERVAL_MS = 450;
@@ -116,20 +114,15 @@ const FALLBACK_COLOR = '#e76742';
 const chromePrefs = scopedStorage('explore');
 const MINIMAP_KEY = 'minimap.open';
 
-/** The direction an arrow key names, or `null`. Letters stay with the app's shortcuts. */
-export function keyDirection(event: Pick<KeyboardEvent, 'key' | 'code'>): Direction | null {
-  return KEY_DIRECTIONS[event.key] ?? null;
-}
-
 /**
  * The dungeon map with its tools. The shell renders it as the stage whenever the party is in a dungeon, in every
  * mode, and draws the encounter and battle overlays above it.
  *
  * - The map shows the viewed level: the party's, or another one the switcher picks. A player sees the party's
  *   map from the player view, with the caches it emptied. A referee with the lens on sees the whole keyed level.
- * - The arrow keys move the party while the map has focus, and Alt with an arrow key turns it. A click
- *   on a neighbouring square steps there. A click or right-click on a door, the party, or a square offers what
- *   bxapi allows there.
+ * - The arrow keys work as in a first-person dungeon (`partyKeys.ts`): up steps forward, left and right turn a
+ *   quarter turn, and down turns the party around. A click on a neighbouring square steps there. A click or
+ *   right-click on a door, the party, or a square offers what bxapi allows there.
  * - The tool rail's tool, the pick requests of other features, and focus requests come over the map bus.
  */
 export function MapStage() {
@@ -277,19 +270,24 @@ export function MapStage() {
   const bottomFree = !combat && !aftermath;
   useOverlayCamera(mapRef, rootRef, !bottomFree, map?.party ?? null, setFollow);
 
-  // Movement.
+  // Movement. A click steps as a held key does, dropped while another action is on its way.
   const moveParty = useMoveParty();
-  const move = useCallback(
-    (direction: Direction) => {
+  const step = useCallback(
+    (direction: Direction, repeatable: boolean) => {
       if (offLevel) setViewedLevel(null);
-      void moveParty(direction, { repeatable: true });
+      return moveParty(direction, { repeatable });
     },
     [moveParty, offLevel, setViewedLevel],
   );
+  const move = useCallback((direction: Direction) => void step(direction, true), [step]);
+  // The live region reads the new facing after a turn from the keyboard, and gives way to the next map message.
+  const [facingNote, setFacingNote] = useState<string | null>(null);
   const turn = useCallback(
-    (facing: Direction) => {
+    async (facing: Direction, repeatable: boolean) => {
       if (offLevel) setViewedLevel(null);
-      void send({ command_type: 'turn_party', facing }, { feedback: 'map', repeatable: true });
+      const result = await send({ command_type: 'turn_party', facing }, { feedback: 'map', repeatable });
+      if (result.status === 'accepted') setFacingNote(`Facing ${facing}.`);
+      return result;
     },
     [send, offLevel, setViewedLevel],
   );
@@ -395,10 +393,31 @@ export function MapStage() {
     };
     openMenu({ kind: 'party', party }, at, world);
   }, [map?.party, openMenu]);
-  const keyState = useRef({ canMove, canTurn, move, turn, openPartyMenu });
+  const keyState = useRef({ canMove, canTurn, step, turn, openPartyMenu });
   useEffect(() => {
-    keyState.current = { canMove, canTurn, move, turn, openPartyMenu };
+    keyState.current = { canMove, canTurn, step, turn, openPartyMenu };
   });
+  // The arrow keys read the facing and the mode from the store when each press sends, so a press that waited behind
+  // a turn uses the facing the turn left.
+  const store = useTableStoreApi();
+  const partyKeys = useRef<PartyKeys | null>(null);
+  const pressKey = useCallback(
+    (key: PartyKey, repeat: boolean) => {
+      const exploringNow = () => store.getState().game?.mode === 'exploring';
+      partyKeys.current ??= createPartyKeys({
+        facing: () => {
+          const location = store.getState().game?.view.location;
+          return location?.kind === 'dungeon' ? (location.facing ?? null) : null;
+        },
+        canMove: () => exploringNow() && keyState.current.canMove,
+        canTurn: () => exploringNow() && keyState.current.canTurn,
+        move: (direction, { repeatable }) => keyState.current.step(direction, repeatable),
+        turn: (facing, { repeatable }) => keyState.current.turn(facing, repeatable),
+      });
+      partyKeys.current.press(key, repeat);
+    },
+    [store],
+  );
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
@@ -416,25 +435,24 @@ export function MapStage() {
         state.openPartyMenu();
         return;
       }
-      const direction = keyDirection(event);
-      if (direction === null || event.shiftKey) return;
+      const key = partyKey(event);
+      if (key === null || event.shiftKey) return;
       // While the map's keyboard cursor or a measurement owns the arrow keys, the map handles them.
       if (mapRef.current?.hasKeyboardCursor()) return;
+      // Alt with an arrow key does nothing on the map. It turned the party once, and the browser's Back on Alt+Left
+      // would take a player who still presses it away from the table.
       if (event.altKey) {
-        if (!state.canTurn) return;
         event.preventDefault();
-        event.stopPropagation();
-        if (!event.repeat) state.turn(direction);
         return;
       }
-      if (!state.canMove) return;
+      if (!state.canMove && !state.canTurn) return;
       event.preventDefault();
       event.stopPropagation();
-      state.move(direction);
+      pressKey(key, event.repeat);
     };
     root.addEventListener('keydown', onKey, true);
     return () => root.removeEventListener('keydown', onKey, true);
-  }, []);
+  }, [pressKey]);
 
   // Focus requests from other features. A request for another level switches the level first, and the camera
   // moves once its map is in place.
@@ -533,6 +551,12 @@ export function MapStage() {
   const sceneOpen = sceneRect !== null;
   const bump = useMapFeedback((s) => s.bump);
   const clearMessage = useMapFeedback((s) => s.clear);
+  // A new map message takes the live region back from the facing a turn left there.
+  const [heardMessage, setHeardMessage] = useState(message);
+  if (message !== heardMessage) {
+    setHeardMessage(message);
+    if (message !== null && facingNote !== null) setFacingNote(null);
+  }
   useEffect(() => {
     if (message === null) return;
     const timer = setTimeout(() => clearMessage(message.id), messageDuration(message.text));
@@ -666,9 +690,10 @@ export function MapStage() {
 
   if (view === null) return null;
 
-  const ariaLabel = canMove
-    ? "Dungeon map. The arrow keys move the party. Alt with an arrow key changes facing. Shift with an arrow key pans. Shift+F10 opens actions at the party's square. With the pin, ping, ruler, or picker tools, the arrow keys move a cursor and Enter confirms."
-    : 'Dungeon map. With the pin, ping, ruler, or picker tools, the arrow keys move a cursor and Enter confirms.';
+  const ariaLabel =
+    canMove || canTurn
+      ? `Dungeon map. ${MOVE_KEYS_HELP} Shift with an arrow key pans. Shift+F10 opens actions at the party's square. With the pin, ping, ruler, or picker tools, the arrow keys move a cursor and Enter confirms.`
+      : 'Dungeon map. With the pin, ping, ruler, or picker tools, the arrow keys move a cursor and Enter confirms.';
 
   // The pins list opens from the toolbar's button on a wide stage and from "More map options" on a compact one.
   const pinsProps: Omit<PinsPanelProps, 'open' | 'onOpenChange' | 'button' | 'returnFocusTo' | 'placement'> =
@@ -746,8 +771,8 @@ export function MapStage() {
             : qualifiedLevelLabel(levelNames, { dungeonId: map.dungeonId, levelNumber: map.levelNumber })
         }
         showWandering={false}
-        arrowKeys={canMove ? 'move' : 'pan'}
-        onMoveKey={(direction) => move(direction)}
+        arrowKeys={canMove || canTurn ? 'move' : 'pan'}
+        moveKeysHelp={MOVE_KEYS_HELP}
         ariaLabel={ariaLabel}
         className={styles.map}
         onCellClick={(target, info) => {
@@ -850,10 +875,8 @@ export function MapStage() {
       {/* The map's focus ring, drawn above the darkness so a keyboard user sees it with no light too. */}
       <div className={styles.focusRing} aria-hidden="true" />
 
-      {/* Screen readers hear the same lines the map shows beside the party. */}
-      <div className={styles.srOnly} aria-live="polite">
-        {message?.text ?? ''}
-      </div>
+      {/* Screen readers hear the same lines the map shows beside the party, and the facing a turn key left. */}
+      <StageLiveRegion className={styles.srOnly}>{facingNote ?? message?.text ?? ''}</StageLiveRegion>
       {/* And what other people do on the map: pings, pins, and drawings. */}
       <StageLiveRegion className={styles.srOnly}>{announcement}</StageLiveRegion>
 
@@ -988,7 +1011,7 @@ export function MapStage() {
         )}
       </div>
 
-      <MoveShortcuts canMove={canMove} canTurn={canTurn} move={move} turn={turn} />
+      <PartyKeyShortcuts canMove={canMove} canTurn={canTurn} press={pressKey} />
 
       <PointMenu
         at={menu?.at ?? null}
@@ -1077,55 +1100,46 @@ function useStageCompact(ref: RefObject<HTMLElement | null>, mounted: boolean): 
   return compact;
 }
 
-const SHORTCUT_KEYS: ReadonlyArray<readonly [string, Direction]> = [
-  ['arrowup', 'north'],
-  ['arrowright', 'east'],
-  ['arrowdown', 'south'],
-  ['arrowleft', 'west'],
+/** The party's arrow keys, in the order the shortcuts list shows them. */
+const PARTY_SHORTCUTS: ReadonlyArray<{ keys: string; action: PartyKey; label: string }> = [
+  { keys: 'arrowup', action: 'forward', label: 'Move the party forward' },
+  { keys: 'arrowleft', action: 'left', label: 'Turn the party left' },
+  { keys: 'arrowright', action: 'right', label: 'Turn the party right' },
+  { keys: 'arrowdown', action: 'around', label: 'Turn the party around' },
 ];
 
-interface MoveShortcutsProps {
+interface PartyKeyShortcutsProps {
   canMove: boolean;
   canTurn: boolean;
-  move: (direction: Direction) => void;
-  turn: (direction: Direction) => void;
+  press: (key: PartyKey, repeat: boolean) => void;
 }
 
-/** The arrow keys move the party from anywhere outside a text field, and Alt with them turns it. */
-function MoveShortcuts(props: MoveShortcutsProps) {
+/** The party's arrow keys from anywhere outside a text field. The focused map handles them itself first. */
+function PartyKeyShortcuts(props: PartyKeyShortcutsProps) {
   return (
     <>
-      {SHORTCUT_KEYS.map(([key, direction]) => (
-        <DirectionShortcut key={direction} keyName={key} direction={direction} {...props} />
+      {PARTY_SHORTCUTS.map((shortcut) => (
+        <PartyKeyShortcut key={shortcut.action} {...shortcut} {...props} />
       ))}
     </>
   );
 }
 
-function DirectionShortcut({
-  keyName,
-  direction,
+function PartyKeyShortcut({
+  keys,
+  action,
+  label,
   canMove,
   canTurn,
-  move,
-  turn,
-}: MoveShortcutsProps & { keyName: string; direction: Direction }) {
-  const name = directionLabel(direction).toLowerCase();
+  press,
+}: PartyKeyShortcutsProps & (typeof PARTY_SHORTCUTS)[number]) {
   useShortcut({
-    id: `explore.move.${direction}`,
-    keys: keyName,
-    label: `Move the party ${name}`,
+    id: `explore.party.${action}`,
+    keys,
+    label,
     group: 'Party',
-    enabled: canMove,
-    run: () => move(direction),
-  });
-  useShortcut({
-    id: `explore.turn.${direction}`,
-    keys: `alt+${keyName}`,
-    label: `Turn the party to face ${name}`,
-    group: 'Party',
-    enabled: canTurn,
-    run: () => turn(direction),
+    enabled: action === 'forward' ? canMove : canTurn,
+    run: (event) => press(action, event.repeat),
   });
   return null;
 }

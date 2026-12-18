@@ -248,9 +248,9 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
   });
 
   await test.step('at the toll gate, the caller talks and the referee settles the toll', async () => {
-    await stepParty(sam.page, 'ArrowRight', [2, 6]);
-    await stepParty(sam.page, 'ArrowRight', [3, 6]);
-    await stepParty(sam.page, 'ArrowRight', [4, 6]);
+    await stepParty(sam.page, 'east', [2, 6]);
+    await stepParty(sam.page, 'east', [3, 6]);
+    await stepParty(sam.page, 'east', [4, 6]);
     for (const page of everyone) {
       await expect(
         encounterPanel(page).getByRole('heading', { name: 'The party meets 3 bandits' }),
@@ -297,10 +297,10 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
 
   await test.step('the party crosses the gate and walks the bridge to the counting room', async () => {
     await openDoor(sam.page, 'east');
-    for (let x = 5; x <= 12; x += 1) await stepParty(sam.page, 'ArrowRight', [x, 6]);
-    await stepParty(sam.page, 'ArrowUp', [12, 5]);
+    for (let x = 5; x <= 12; x += 1) await stepParty(sam.page, 'east', [x, 6]);
+    await stepParty(sam.page, 'north', [12, 5]);
     await openDoor(sam.page, 'north');
-    await stepParty(sam.page, 'ArrowUp', [12, 4]);
+    await stepParty(sam.page, 'north', [12, 4]);
     // A single monster reads without a count (R-523).
     for (const page of everyone) {
       await expect(
@@ -425,15 +425,15 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
       .getByRole('button', { name: /^Go down the stairs/ })
       .click();
     await expect(sam.page.getByText(/The party is at 12, 4, facing/)).toBeAttached({ timeout: 30_000 });
-    await stepParty(sam.page, 'ArrowDown', [12, 5]);
-    for (let x = 13; x <= 18; x += 1) await stepParty(sam.page, 'ArrowRight', [x, 5]);
-    await stepParty(sam.page, 'ArrowDown', [18, 6]);
-    await stepParty(sam.page, 'ArrowRight', [19, 6]);
+    await stepParty(sam.page, 'south', [12, 5]);
+    for (let x = 13; x <= 18; x += 1) await stepParty(sam.page, 'east', [x, 5]);
+    await stepParty(sam.page, 'south', [18, 6]);
+    await stepParty(sam.page, 'east', [19, 6]);
     // The last step ends the game, so the map goes away. Press again only if the step didn't register.
     const won = sam.page.getByRole('heading', { name: 'Victory', level: 2 });
     for (let attempt = 0; attempt < 3 && !(await won.isVisible()); attempt += 1) {
       await sam.page.getByRole('application', { name: /^Dungeon map/ }).focus();
-      await sam.page.keyboard.press('ArrowRight');
+      await sam.page.keyboard.press('ArrowUp');
       await won.waitFor({ timeout: 3000 }).catch(() => undefined);
     }
 

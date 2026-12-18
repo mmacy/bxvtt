@@ -176,28 +176,45 @@ function doorOpen(game: GameState, x: number, y: number, side: string): boolean 
   return level?.edges[`${x},${y}:${side}`]?.door_open === true;
 }
 
+/** A compass direction on the dungeon map. */
+export type Compass = 'north' | 'east' | 'south' | 'west';
+
+const CLOCKWISE: readonly Compass[] = ['north', 'east', 'south', 'west'];
+
+/** The arrow key that turns the party by a number of quarter turns clockwise. */
+const TURN_KEYS: Record<number, string> = { 1: 'ArrowRight', 2: 'ArrowDown', 3: 'ArrowLeft' };
+
 /**
- * Moves the party one cell with an arrow key on the map, and waits until the map's position text shows the new
- * cell. The client drops a key press while the previous move is still settling, as it should, so this presses
- * again only when the map still shows the old cell after two seconds.
+ * Turns the party to face a direction with the arrow keys on the map, and waits until the map's position text shows
+ * the new facing. The left and right arrows turn a quarter turn, and the down arrow turns the party around.
+ */
+export async function faceParty(page: Page, facing: Compass): Promise<void> {
+  const status = page.getByText(/^The party is at \d+, \d+, facing (north|east|south|west)\.$/).first();
+  const now = /facing (\w+)\./.exec((await status.textContent()) ?? '')?.[1];
+  const from = CLOCKWISE.findIndex((direction) => direction === now);
+  expect(from, 'the map should say which way the party faces').toBeGreaterThanOrEqual(0);
+  const key = TURN_KEYS[(CLOCKWISE.indexOf(facing) - from + 4) % 4];
+  if (key === undefined) return;
+  await page.getByRole('application', { name: /^Dungeon map/ }).focus();
+  await page.keyboard.press(key);
+  await expect(
+    page.getByText(new RegExp(`^The party is at \\d+, \\d+, facing ${facing}\\.$`)),
+  ).toBeAttached();
+}
+
+/**
+ * Moves the party one cell in a compass direction with the arrow keys on the map: it turns the party to face that
+ * way first, then presses the up arrow, and waits until the map's position text shows the new cell.
  */
 export async function stepParty(
   page: Page,
-  key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight',
+  direction: Compass,
   to: readonly [number, number],
 ): Promise<void> {
-  const arrived = page.getByText(new RegExp(`The party is at ${to[0]}, ${to[1]}, facing`));
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    await page.getByRole('application', { name: /^Dungeon map/ }).focus();
-    await page.keyboard.press(key);
-    try {
-      await expect(arrived).toBeAttached({ timeout: 2000 });
-      return;
-    } catch {
-      // The press arrived while the last move was settling. Press again.
-    }
-  }
-  await expect(arrived).toBeAttached();
+  await faceParty(page, direction);
+  await page.getByRole('application', { name: /^Dungeon map/ }).focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByText(new RegExp(`The party is at ${to[0]}, ${to[1]}, facing`))).toBeAttached();
 }
 
 /** The encounter panel over the map. */

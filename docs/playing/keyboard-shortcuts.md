@@ -42,10 +42,12 @@ In a battle on a grid, the map tools are hidden, and their keys do nothing. Thos
 | --- | --- |
 | `O`, `T`, `M` | In town: go to the outfitter, the temple, or the treasure buyers. |
 | `Shift+R`, `G` | In town: go to the inn, or **Set out** for the dungeon. |
-| `Arrow keys` | While exploring: move and face one square in that direction. |
-| `Alt+Arrow keys` | While exploring: turn to face that direction without moving. |
+| `Up` | While exploring: move the party forward. |
+| `Left`, `Right` | While exploring: turn the party left or right. |
+| `Down` | While exploring: turn the party around. |
 | `S`, `L`, `T`, `Z` | While exploring: **Search**, **Listen**, **Light**, or **Rest**. |
 | `G`, `U`, `M` | While exploring: **Treasure**, use stairs/transitions, or open **Other**. |
+| `Shift+R` | While exploring: **Return to town** from the dungeon entrance. |
 | `I` | While exploring: open the scene panel and move focus to it. |
 
 ## Encounters and battle

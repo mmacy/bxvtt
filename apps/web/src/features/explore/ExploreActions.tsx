@@ -347,6 +347,7 @@ export function ExploreActions() {
           id="explore.town"
           label="Return to town"
           icon="town"
+          keys="shift+r"
           run={() => void send({ command_type: 'travel_to_town' })}
           loading={pendingType === 'travel_to_town'}
         />

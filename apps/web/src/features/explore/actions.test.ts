@@ -20,6 +20,7 @@ import {
   lightEntries,
   lightUnavailableReason,
   searchEntries,
+  townEntries,
   transitionAction,
   transitionDescription,
   treasureEntries,
@@ -319,6 +320,31 @@ describe('transitions', () => {
     expect(transitionDescription({ kind: 'stairs_up' })).toBe('Stairs lead up.');
     expect(transitionDescription({ kind: 'chute' })).toBe('A chute slopes down into the dark.');
     expect(transitionDescription({ kind: 'trapdoor' })).toBe("There's a trapdoor here.");
+  });
+});
+
+describe('townEntries', () => {
+  it('offers the way back to town only while the player view says the party can travel', () => {
+    expect(
+      townEntries(context('player', (s) => s.game && (s.game.view.can_travel_to_town = false)).ctx),
+    ).toEqual([]);
+    const { ctx, run } = context('player', (s) => s.game && (s.game.view.can_travel_to_town = true));
+    const [entry, ...rest] = townEntries(ctx);
+    expect(rest).toEqual([]);
+    expect(entry && entryLabel(entry)).toBe('Return to town');
+    if (entry?.type === undefined || entry.type === 'item') entry?.onSelect?.();
+    expect(run).toHaveBeenCalledWith({ command_type: 'travel_to_town' });
+  });
+
+  it('offers nothing to a viewer who may not send the trip', () => {
+    const { ctx } = context('player', (s) => {
+      if (s.game) {
+        s.game.view.can_travel_to_town = true;
+        s.game.caller_user_id = null;
+      }
+      s.table.settings.caller_user_id = null;
+    });
+    expect(townEntries(ctx)).toEqual([]);
   });
 });
 

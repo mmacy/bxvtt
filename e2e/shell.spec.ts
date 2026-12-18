@@ -124,7 +124,7 @@ test.describe('play screen shell', () => {
       await route.continue();
     });
     await map.focus();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowUp');
     await expect.poll(() => sent).toContain('move_party');
     await page.getByRole('toolbar', { name: 'Party actions' }).getByRole('button', { name: 'Rest' }).click();
     const restEntry = page.getByRole('menuitem').first();

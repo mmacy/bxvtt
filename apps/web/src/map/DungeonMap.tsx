@@ -57,6 +57,8 @@ export interface DungeonMapProps {
   viewInset?: ViewInset;
   /** What the arrow keys do: pan the camera (default), or call `onMoveKey`. With `'move'`, Shift and the arrows pan. */
   arrowKeys?: 'pan' | 'move';
+  /** What the map's keyboard help says the arrow keys do with `arrowKeys="move"`. Defaults to "Arrow keys move the party." */
+  moveKeysHelp?: string;
   /**
    * Handles letter keys on the focused map: W, A, S, and D pan, C centres on the party, and F toggles follow mode.
    * Defaults to false, so letters reach the app's shortcuts. Turn it on where the map is the whole page, such as
@@ -378,6 +380,7 @@ export function DungeonMap(props: DungeonMapProps) {
     followParty = false,
     viewInset = NO_INSET,
     arrowKeys = 'pan',
+    moveKeysHelp = 'Arrow keys move the party.',
     letterKeys = false,
     reducedMotion,
     daylit = false,
@@ -516,7 +519,7 @@ export function DungeonMap(props: DungeonMapProps) {
       />
       <div id={helpId} style={hiddenText}>
         {arrowKeys === 'move'
-          ? `Arrow keys move the party. Shift and the arrow keys${letterKeys ? ' or W, A, S, and D' : ''} pan the map.`
+          ? `${moveKeysHelp} Shift and the arrow keys${letterKeys ? ' or W, A, S, and D' : ''} pan the map.`
           : `Arrow keys${letterKeys ? ' or W, A, S, and D' : ''} pan the map.`}{' '}
         Plus and minus zoom. {(props.explored ?? true) ? 'Zero fits the explored map.' : 'Zero fits the map.'}
         {letterKeys ? ' C centers on the party. F follows the party.' : ''}

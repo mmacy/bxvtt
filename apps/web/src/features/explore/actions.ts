@@ -632,6 +632,21 @@ export function stairsEntries(ctx: ActionContext): MenuEntry[] {
   ];
 }
 
+/**
+ * The trip back to town, while the player view's `can_travel_to_town` says the party can make it and the viewer may
+ * send it. The stairs' entry comes first wherever both show.
+ */
+export function townEntries(ctx: ActionContext): MenuEntry[] {
+  if (!ctx.view.can_travel_to_town || !ctx.can('travel_to_town')) return [];
+  return [
+    {
+      label: 'Return to town',
+      icon: 'town',
+      onSelect: () => ctx.run({ command_type: 'travel_to_town' }),
+    },
+  ];
+}
+
 /** Turn the party to face another way. */
 export function turnEntries(ctx: ActionContext): MenuEntry[] {
   if (!ctx.can('turn_party')) return [];

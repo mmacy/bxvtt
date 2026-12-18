@@ -131,7 +131,7 @@ test.describe('resilience', () => {
     await expect(ruth.page.getByRole('group', { name: '2 at the table' })).toBeVisible();
     // The caller moves the party in one tab, and the other tab follows.
     await expect(second.getByText('The party is at 14, 23')).toBeAttached();
-    await moveWithKey(sam.page, 'ArrowUp');
+    await moveWithKey(sam.page);
     await expect(sam.page.getByText('The party is at 14, 22')).toBeAttached();
     await expect(second.getByText('The party is at 14, 22')).toBeAttached();
     await expect(ruth.page.getByText('The party is at 14, 22')).toBeAttached();
@@ -175,8 +175,8 @@ test.describe('resilience', () => {
     crew.allowIssues(/409|Conflict/);
     const revision = (await sam.client.getGame(tableId)).revision;
 
-    await moveWithKey(pat.page, 'ArrowUp');
-    await moveWithKey(sam.page, 'ArrowUp');
+    await moveWithKey(pat.page);
+    await moveWithKey(sam.page);
     await waitForGame(sam.client, tableId, (game) => game.revision > revision, "Sam's move");
     const afterSam = (await sam.client.getGame(tableId)).revision;
     release();
