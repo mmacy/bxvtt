@@ -70,7 +70,7 @@ export function entryMoments(
 /**
  * Reads the game entries after `tracker.processed`. An entry outside a fight queues its moments. A fight's entries
  * hold theirs until the entry that ends the encounter: a fight with a summary drops them, because the summary shows
- * them, and a fight that closes with no summary queues them.
+ * them, and a fight that closes with no summary queues them. A fight that a restored save undid drops them.
  *
  * @param tracker - Where the tracker stands.
  * @param feed - The feed, oldest first.
@@ -92,7 +92,12 @@ export function trackEntries(
     if (entry.kind !== 'game') continue;
     const moments = entryMoments(entry, ctx, selfId);
     if (isFightEntry(feed, entry.seq)) held = join(held, moments);
-    else queue = join(queue, moments);
+    else {
+      // A fight that never ended left the game with its session, as when the referee restored a save during it. The
+      // restored game never had what the fight brought, so nothing shows it.
+      held = NONE;
+      queue = join(queue, moments);
+    }
     if (entry.events.some((event) => event.event_type === 'encounter_ended')) {
       if (!fightHasSummary(feed, entry.seq)) queue = join(queue, held);
       held = NONE;

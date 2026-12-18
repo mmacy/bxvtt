@@ -48,6 +48,13 @@ describe('journalEntriesAfter', () => {
   it("leaves out the referee's own entry for that referee", () => {
     expect(journalEntriesAfter(feed, 1, RUTH).map((e) => e.text)).toEqual(['The bell tolls.']);
   });
+
+  it('leaves out an entry from a session that a restored save left behind', () => {
+    const restored = [...feed, entry(4, 'The restored game adds this.', { session_id: 'ses_two' })];
+    expect(journalEntriesAfter(restored, 1, SAM, 'ses_two').map((e) => e.text)).toEqual([
+      'The restored game adds this.',
+    ]);
+  });
 });
 
 describe('unreadJournalIndexes', () => {

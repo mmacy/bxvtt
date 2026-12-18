@@ -55,7 +55,8 @@ function useTableLevels(): Levels {
 
 /**
  * Records the level of each party member this browser hasn't seen at the table, with no badge, so a page load never
- * marks everyone. Render it once for the whole play screen.
+ * marks everyone. A member below the recorded level, as after an energy drain, a restored save, or a new game,
+ * records the lower level, so the level regained shows the badge. Render it once for the whole play screen.
  */
 export function useRecordPartyLevels(): void {
   const tableId = useTableId();
@@ -63,7 +64,10 @@ export function useRecordPartyLevels(): void {
   const levels = useTableLevels();
   useEffect(() => {
     const unseen: Levels = {};
-    for (const member of party) if (levels[member.id] === undefined) unseen[member.id] = member.level;
+    for (const member of party) {
+      const recorded = levels[member.id];
+      if (recorded === undefined || member.level < recorded) unseen[member.id] = member.level;
+    }
     if (Object.keys(unseen).length > 0) useAcknowledged.getState().record(tableId, unseen);
   }, [party, levels, tableId]);
 }

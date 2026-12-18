@@ -102,4 +102,21 @@ describe('the top of the stage', () => {
     expect(within(sheet).getByText('New level')).toBeInTheDocument();
     expect(within(party).queryByText('New level')).not.toBeInTheDocument();
   });
+
+  it('marks a level regained after a level lost', async () => {
+    const { store, user } = renderWithTable(<PlayShell />, {
+      snapshot: fixtureSnapshot('exploring', 'player'),
+    });
+    const party = screen.getByRole('list', { name: 'Marching order' });
+    raise(store, 'character-0002', 3);
+    await user.click(within(party).getByRole('button', { name: 'Wren' }));
+    await screen.findByRole('dialog', { name: 'Wren' });
+    await user.keyboard('{Escape}');
+    expect(within(party).queryByText('New level')).not.toBeInTheDocument();
+
+    raise(store, 'character-0002', 2);
+    expect(within(party).queryByText('New level')).not.toBeInTheDocument();
+    raise(store, 'character-0002', 3);
+    expect(within(party).getByText('New level')).toBeInTheDocument();
+  });
 });

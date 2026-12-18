@@ -76,6 +76,7 @@ function useReadOnLeave(journal: ReadonlyArray<{ rounds: number; text: string; s
   const tableId = useTableId();
   const feed = useFeed();
   const selfId = useTableUser()?.id ?? null;
+  const sessionId = useGame()?.session_id ?? null;
   const { lastRead } = useUnreadJournal();
   // The entries unread when the section opened stay marked while it shows, with any that arrive meanwhile.
   const [shownFrom] = useState(lastRead);
@@ -94,8 +95,8 @@ function useReadOnLeave(journal: ReadonlyArray<{ rounds: number; text: string; s
     () =>
       shownFrom === null
         ? new Set<number>()
-        : unreadJournalIndexes(journal, journalEntriesAfter(feed, shownFrom, selfId)),
-    [journal, feed, shownFrom, selfId],
+        : unreadJournalIndexes(journal, journalEntriesAfter(feed, shownFrom, selfId, sessionId)),
+    [journal, feed, shownFrom, selfId, sessionId],
   );
 }
 

@@ -14,6 +14,18 @@
 }
 
 /*
+ * The column spans the slot, wider than the cards, so only the cards take the pointer and the map beside them still
+ * takes clicks. The selector outranks the stage's rule that gives each overlay the pointer.
+ */
+.moments:not(:empty) {
+  pointer-events: none;
+}
+
+.moment {
+  pointer-events: auto;
+}
+
+/*
  * On the map, the slot starts below the map's toolbar (76 px, as in table.module.css) and the map keeps the party at
  * the middle of the stage, so the two stop half a square (20 px) and a margin above the middle.
  */

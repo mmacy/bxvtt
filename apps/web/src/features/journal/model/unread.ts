@@ -6,7 +6,7 @@
 import type { FeedEntry } from '@bxvtt/shared/protocol';
 import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
-import { scopedStorage, useFeed, useTableId, useTableUser } from '@/app';
+import { scopedStorage, useFeed, useGame, useTableId, useTableUser } from '@/app';
 
 const store = scopedStorage('journal');
 
@@ -31,15 +31,19 @@ export function isOwnJournalEntry(entry: FeedEntry, selfId: string | null): bool
  * @param feed - The feed, oldest first.
  * @param afterSeq - The last `seq` read.
  * @param selfId - The reader's user ID.
+ * @param sessionId - The current game's session. An entry from an earlier session, which a restored save or a new
+ *   game left behind, isn't in the journal, so it never counts.
  */
 export function journalEntriesAfter(
   feed: readonly FeedEntry[],
   afterSeq: number,
   selfId: string | null,
+  sessionId: string | null = null,
 ): UnreadJournalEntry[] {
   const out: UnreadJournalEntry[] = [];
   for (const entry of feed) {
     if (entry.kind !== 'game' || entry.seq <= afterSeq || isOwnJournalEntry(entry, selfId)) continue;
+    if (sessionId !== null && entry.session_id !== sessionId) continue;
     for (const event of entry.events) {
       if (event.event_type !== 'journal_entry_added' || event.visibility === 'referee') continue;
       const speaker = event.speaker?.trim() ?? '';
@@ -128,6 +132,7 @@ export function useUnreadJournal(): {
   const tableId = useTableId();
   const feed = useFeed();
   const selfId = useTableUser()?.id ?? null;
+  const sessionId = useGame()?.session_id ?? null;
   const kept = useJournalRead((s) => s.read[tableId]);
   const viewing = useJournalRead((s) => s.viewing);
   const lastRead = kept ?? storedSeq(tableId);
@@ -136,8 +141,8 @@ export function useUnreadJournal(): {
     if (lastRead === null && newest !== null) markJournalRead(tableId, newest);
   }, [lastRead, newest, tableId]);
   const unread = useMemo(
-    () => (lastRead === null ? [] : journalEntriesAfter(feed, lastRead, selfId)),
-    [feed, lastRead, selfId],
+    () => (lastRead === null ? [] : journalEntriesAfter(feed, lastRead, selfId, sessionId)),
+    [feed, lastRead, selfId, sessionId],
   );
   return { unread, viewing, lastRead };
 }

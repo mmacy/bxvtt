@@ -157,15 +157,19 @@ export function entryHasBattle(entry: Extract<FeedEntry, { kind: 'game' }>): boo
 /**
  * Whether a game entry belongs to a fight: it opens or closes an encounter, or it follows an opening with no close
  * between. These are the entries a fight's summary reads. When the feed doesn't reach back to an opening, the entry
- * belongs to none.
+ * belongs to none. A fight never reaches across sessions: a save restored during a fight, or a new game, leaves its
+ * opening behind.
  *
  * @param feed - The feed, oldest first.
  * @param seq - The entry's `seq`.
  */
 export function isFightEntry(feed: readonly FeedEntry[], seq: number): boolean {
+  let session: string | null = null;
   for (let i = feed.length - 1; i >= 0; i -= 1) {
     const entry = feed[i];
     if (entry?.kind !== 'game' || entry.seq > seq) continue;
+    session ??= entry.session_id;
+    if (entry.session_id !== session) return false;
     for (let j = entry.events.length - 1; j >= 0; j -= 1) {
       const type = entry.events[j]?.event_type;
       if (type === 'encounter_started') return true;

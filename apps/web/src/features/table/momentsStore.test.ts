@@ -114,6 +114,22 @@ describe('trackEntries', () => {
     expect(tracker.held.journals).toEqual([]);
   });
 
+  it('shows what comes after a save restored during a fight, and drops what the undone fight brought', () => {
+    const feed: FeedEntry[] = [game([])];
+    let tracker = start(feed);
+    feed.push(game([started]), game([round, journal('The undone fight adds this.')]));
+    tracker = trackEntries(tracker, feed, emptyContext(), SAM);
+    expect(tracker.held.journals).toHaveLength(1);
+    feed.push(
+      game([journal('The restored game adds this.')], { session_id: 'ses_two' }),
+      game([level], { command_type: 'award_xp', session_id: 'ses_two' }),
+    );
+    tracker = trackEntries(tracker, feed, emptyContext(), SAM);
+    expect(tracker.queue.journals.map((j) => j.text)).toEqual(['The restored game adds this.']);
+    expect(tracker.queue.levels).toHaveLength(1);
+    expect(tracker.held.journals).toEqual([]);
+  });
+
   it("leaves out the reader's own entry, but not one a trigger adds for the same reader", () => {
     const feed: FeedEntry[] = [game([])];
     const tracker = start(feed);

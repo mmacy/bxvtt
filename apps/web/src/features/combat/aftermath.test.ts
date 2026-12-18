@@ -220,7 +220,7 @@ describe("a fight's story", () => {
       entry(1, [journal('Before the fight.')], { command_type: 'move_party' }),
       entry(2, [{ event_type: 'encounter_started', code: 'encounter.started', visibility: 'player' }]),
       entry(3, [
-        journal('The beast pours itself into the dark.'),
+        journal('The lantern-eel slides back under the ice.'),
         {
           event_type: 'leveled_up',
           code: 'session.level.gained',
@@ -237,7 +237,7 @@ describe("a fight's story", () => {
       entry(4, [journal('The referee notes the time.')], { command_type: 'add_journal_entry' }),
     ];
     const story = fightStory(feed, 4, emptyContext(), RUTH);
-    expect(story.journals.map((j) => j.text)).toEqual(['The beast pours itself into the dark.']);
+    expect(story.journals.map((j) => j.text)).toEqual(['The lantern-eel slides back under the ice.']);
     expect(story.levels).toHaveLength(1);
     expect(levelGainDetail(story.levels[0] ?? fail())).toBe('Gains 1 hit point.');
   });
