@@ -126,7 +126,7 @@ export function setJournalViewing(viewing: boolean): void {
 export function useUnreadJournal(): {
   unread: UnreadJournalEntry[];
   viewing: boolean;
-  /** The last feed `seq` read, or `null` until the feed has loaded the first time. */
+  /** The last feed `seq` read, or `null` before this browser first marks the table. */
   lastRead: number | null;
 } {
   const tableId = useTableId();
@@ -137,8 +137,10 @@ export function useUnreadJournal(): {
   const viewing = useJournalRead((s) => s.viewing);
   const lastRead = kept ?? storedSeq(tableId);
   const newest = feed.at(-1)?.seq ?? null;
+  // The table has its first snapshot before the play screen mounts, so an empty feed here is an empty feed, and an
+  // entry that arrives next is unread.
   useEffect(() => {
-    if (lastRead === null && newest !== null) markJournalRead(tableId, newest);
+    if (lastRead === null) markJournalRead(tableId, newest ?? 0);
   }, [lastRead, newest, tableId]);
   const unread = useMemo(
     () => (lastRead === null ? [] : journalEntriesAfter(feed, lastRead, selfId, sessionId)),

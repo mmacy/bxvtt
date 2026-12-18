@@ -85,6 +85,22 @@ describe('the top of the stage', () => {
     expect(screen.queryByRole('region', { name: 'Journal entry' })).not.toBeInTheDocument();
   });
 
+  it('counts a journal entry as unread when it is the first entry in the feed', () => {
+    const loaded = fixtureSnapshot('exploring', 'player');
+    // A table of its own, so no read mark from another test applies.
+    const snapshot = {
+      ...loaded,
+      table: { ...loaded.table, id: 'tbl_emptyfeedemptyfeedempt' },
+      feed: { entries: [], has_more: false },
+    };
+    const { store } = renderWithTable(<PlayShell />, { snapshot });
+    expect(screen.getByRole('tab', { name: /^Journal/ })).not.toHaveAccessibleName(/new/);
+
+    arrive(store, 'move_party', [journal]);
+
+    expect(screen.getByRole('tab', { name: /^Journal.*1 new/ })).toBeInTheDocument();
+  });
+
   it("marks the player's own character with a new level until they open the sheet", async () => {
     const { store, user } = renderWithTable(<PlayShell />, {
       snapshot: fixtureSnapshot('exploring', 'player'),

@@ -151,9 +151,16 @@ test('a player receives no referee data through a whole game of The Drowned Bell
     await expect(sam.page.getByRole('banner')).toBeVisible();
     await sam.page
       .getByRole('tablist', { name: 'Table panels' })
-      .getByRole('tab', { name: 'Journal' })
+      .getByRole('tab', { name: /^Journal/ })
       .click();
-    await expect(sam.page.getByRole('tabpanel', { name: 'Journal' })).toContainText('Recover the Hand');
+    // The landing text arrived after Sam's page loaded, and Sam never opened the journal, so the tab opens on the
+    // unread entry. The quest is in the Quests section.
+    const journal = sam.page.getByRole('tabpanel', { name: 'Journal' });
+    await journal
+      .getByRole('radiogroup', { name: 'Journal section' })
+      .getByRole('radio', { name: 'Quests' })
+      .click();
+    await expect(journal).toContainText('Recover the Hand');
     await sam.page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: /^Feed/ }).click();
     await expect(sam.page.getByRole('region', { name: 'Feed entries' })).not.toContainText(ROLL_MARKER);
   });
