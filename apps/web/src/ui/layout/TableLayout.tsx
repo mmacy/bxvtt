@@ -274,7 +274,7 @@ const modeInfo: Record<
   // A table plays one combat mode, so a battle on the grid reads like any other battle.
   tactical: { label: 'Battle', icon: 'battle', tone: 'danger' },
   game_over: { label: 'Game over', icon: 'skull', tone: 'neutral' },
-  victory: { label: 'Victory', icon: 'referee', tone: 'gold' },
+  victory: { label: 'Victory', icon: 'victory', tone: 'gold' },
 };
 
 /** The session mode as a badge, with the label B/X players expect. */

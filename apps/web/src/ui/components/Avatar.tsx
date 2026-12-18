@@ -15,7 +15,7 @@ export interface AvatarProps {
   color?: string;
   size?: AvatarSize;
   presence?: Presence;
-  /** Marks the user as a referee with a small crown. */
+  /** Marks the user as a referee with a small whistle. */
   referee?: boolean;
   /** Hides the avatar from assistive technology when a visible name sits next to it. */
   decorative?: boolean;
