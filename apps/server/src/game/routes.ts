@@ -6,6 +6,7 @@ import {
   AddMemberRequest,
   CommandRequest,
   EventsQuery,
+  RemoveMemberRequest,
   SessionSpellParams,
   StartGameRequest,
   UpdateSeatRequest,
@@ -19,7 +20,7 @@ import { readSeats } from './seats';
 
 /** The path parameters of a table route. */
 const TableParams = z.object({ tableId: z.string() });
-/** The path parameters of a seat route. */
+/** The path parameters of a route about one party member. */
 const SeatParams = z.object({ tableId: z.string(), memberId: z.string() });
 
 /**
@@ -67,9 +68,17 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
   app.post('/api/tables/:tableId/game/members', async (request) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
-    tables.requireReferee(tableId, user);
+    const role = tables.requireMember(tableId, user);
     const body = parseBody(AddMemberRequest, request);
-    return game.addMember(tableId, user, body, request.id);
+    return game.addMember(tableId, user, role, body, request.id);
+  });
+
+  app.post('/api/tables/:tableId/game/members/:memberId/remove', async (request) => {
+    const { tableId, memberId } = SeatParams.parse(request.params);
+    const user = ctx.auth.user(request);
+    const role = tables.requireMember(tableId, user);
+    const body = parseBody(RemoveMemberRequest, request);
+    return game.removeMember(tableId, user, role, memberId, body, request.id);
   });
 
   app.get('/api/tables/:tableId/game/events', async (request) => {

@@ -225,6 +225,48 @@ export class TableStore {
   }
 
   /**
+   * Checks that a table's roster has room for one more character.
+   *
+   * @param tableId - The table ID.
+   * @throws ApiError `forbidden` when the roster already holds 20 characters.
+   */
+  checkRosterRoom(tableId: string): void {
+    const count = num(
+      this.db.get('SELECT count(*) AS n FROM roster WHERE table_id = ?', tableId) ?? { n: 0 },
+      'n',
+    );
+    if (count >= 20) throw new ApiError('forbidden', 'The roster is full.');
+  }
+
+  /**
+   * Puts a stored character at the end of a table's roster. The caller has checked that the owner owns it and that
+   * it isn't on the roster yet.
+   *
+   * @param tableId - The table ID.
+   * @param characterId - The stored character's ID.
+   * @param ownerUserId - The character's owner.
+   * @throws ApiError `forbidden` when the roster already holds 20 characters.
+   */
+  addRosterEntry(tableId: string, characterId: string, ownerUserId: string): void {
+    this.checkRosterRoom(tableId);
+    const position = num(
+      this.db.get('SELECT coalesce(max(position), -1) + 1 AS p FROM roster WHERE table_id = ?', tableId) ?? {
+        p: 0,
+      },
+      'p',
+    );
+    this.db.run(
+      'INSERT INTO roster (id, table_id, character_id, owner_user_id, position, added_at) VALUES (?, ?, ?, ?, ?, ?)',
+      newId('ros'),
+      tableId,
+      characterId,
+      ownerUserId,
+      position,
+      now(),
+    );
+  }
+
+  /**
    * Reads the table's current bxapi session ID and game record.
    *
    * @param tableId - The table ID.
@@ -756,29 +798,9 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       );
       if (existing !== undefined)
         throw new ApiError('duplicate_character', 'That character is already on the party roster.');
-      const count = num(
-        ctx.db.get('SELECT count(*) AS n FROM roster WHERE table_id = ?', tableId) ?? { n: 0 },
-        'n',
-      );
-      if (count >= 20) {
-        throw new ApiError('forbidden', 'The roster is full.');
-      }
+      tables.checkRosterRoom(tableId);
       if (tables.game(tableId) !== null) takeOffer(user.id);
-      const position = num(
-        ctx.db.get('SELECT coalesce(max(position), -1) + 1 AS p FROM roster WHERE table_id = ?', tableId) ?? {
-          p: 0,
-        },
-        'p',
-      );
-      ctx.db.run(
-        'INSERT INTO roster (id, table_id, character_id, owner_user_id, position, added_at) VALUES (?, ?, ?, ?, ?, ?)',
-        newId('ros'),
-        tableId,
-        body.character_id,
-        user.id,
-        position,
-        now(),
-      );
+      tables.addRosterEntry(tableId, body.character_id, user.id);
       // During a game, the character waits on the roster for a referee to add it, and the feed says it was offered.
       if (tables.game(tableId) !== null) {
         ctx.feed.system(tableId, user.id, 'character_offered', {

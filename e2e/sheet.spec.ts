@@ -231,7 +231,7 @@ test.describe('the character sheet', () => {
     expect(overflow).toBe(false);
   });
 
-  test('a player with no character offers one, and the referee adds it to the running game', async ({
+  test('a player with no character offers one in the dungeon, and the referee adds it to the running game', async ({
     crew,
   }) => {
     const ruth = await crew.person('Ruth');
@@ -246,6 +246,8 @@ test.describe('the character sheet', () => {
     });
     const tableId = table.id;
     const wren = await createCharacter(bea.client, { name: 'Wren', classId: 'elf' }, tableId);
+    // Outside town, a player offers a character and the referee adds it.
+    await enterDungeon(sam.client, tableId, 'priory');
     await openTable(ruth.page, path);
     await openTable(bea.page, path);
     const partyTab = (page: Page) =>
@@ -259,11 +261,12 @@ test.describe('the character sheet', () => {
     await expect(
       bea.page.getByText('You have no living character in this game. Offer one and the referee can add it.'),
     ).toBeVisible();
-    // Sam has a living character, so he sees neither the section nor the button.
+    // Sam has a living character, so he doesn't see the section, but he can offer another character too.
     await openTable(sam.page, path);
     await partyTab(sam.page);
     await expect(sam.page.getByRole('heading', { name: 'Marching order' })).toBeVisible();
-    await expect(sam.page.getByRole('button', { name: 'Offer a character' })).toHaveCount(0);
+    await expect(sam.page.getByRole('heading', { name: 'Waiting to join' })).toHaveCount(0);
+    await expect(sam.page.getByRole('button', { name: 'Offer a character' })).toBeVisible();
 
     await bea.page.getByRole('button', { name: 'Offer a character' }).click();
     const dialog = bea.page.getByRole('dialog', { name: 'Offer a character' });
@@ -345,18 +348,20 @@ test.describe('the character sheet', () => {
     for (const person of [ruth, sam, alice]) {
       await expect(person.page.getByRole('heading', { name: 'Left the party' })).toBeVisible();
       await expect(left(person.page).getByText('Clarence')).toBeVisible();
-      // Nobody waits. Alice has no living character, so she still sees the section's heading and its button.
+      // Nobody waits.
       await expect(person.page.getByRole('list', { name: 'Waiting to join' })).toHaveCount(0);
     }
-    await expect(alice.page.getByRole('button', { name: 'Offer a character' })).toBeVisible();
+    // In town, everyone adds a character at once, and Alice can add Clarence back herself.
+    await expect(alice.page.getByRole('button', { name: 'Add a character' })).toBeVisible();
     await expect(left(sam.page).getByRole('button')).toHaveCount(0);
     await expect(left(alice.page).getByRole('button', { name: 'Withdraw Clarence' })).toBeVisible();
+    await expect(left(alice.page).getByRole('button', { name: 'Add back for Clarence' })).toBeVisible();
     await expect(left(ruth.page).getByRole('button', { name: 'Add back for Clarence' })).toBeVisible();
     await expect(left(ruth.page).getByRole('button', { name: 'Remove Clarence' })).toBeVisible();
     await screenshot(ruth.page, 'left-the-party-referee');
 
     // The referee adds the character back with the keyboard. It joins at the back in Alice's seat, the entry
-    // leaves the list, and focus goes to the next heading because nothing is left to focus here.
+    // leaves the list, and focus goes to the new member's name in the marching order.
     await left(ruth.page).getByRole('button', { name: 'Add back for Clarence' }).press('Enter');
     const game = await waitForGame(
       alice.client,
@@ -368,7 +373,99 @@ test.describe('the character sheet', () => {
     expect(member?.name).toBe('Clarence');
     expect(game.seats.find((seat) => seat.member_id === member?.id)?.user_id).toBe(alice.id);
     await expect(ruth.page.getByRole('heading', { name: 'Left the party' })).toHaveCount(0);
-    await expect(ruth.page.getByRole('heading', { name: 'Marching order' })).toBeFocused();
+    await expect(
+      ruth.page
+        .getByRole('list', { name: 'Marching order' })
+        .getByRole('button', { name: 'Clarence', exact: true }),
+    ).toBeFocused();
+  });
+
+  test('a player retires a character in town and adds another', async ({ crew }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const { table, path } = await setupTable({
+      name: 'New blood',
+      referee: ruth,
+      players: [sam],
+      adventure: ADVENTURES.bell,
+      party: [
+        { owner: sam, name: 'Flarg', classId: 'fighter' },
+        { owner: sam, name: 'Brenna', classId: 'fighter' },
+      ],
+    });
+    const tableId = table.id;
+    await createCharacter(sam.client, { name: 'Tinks', classId: 'elf' }, tableId);
+    await openTable(sam.page, path);
+    await sam.page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+    const order = sam.page.getByRole('list', { name: 'Marching order' });
+
+    // Sam retires Flarg from his sheet, and Brenna takes Flarg's belongings.
+    await order.getByRole('button', { name: 'Flarg', exact: true }).click();
+    await sam.page.getByRole('button', { name: 'Retire' }).click();
+    const retire = sam.page.getByRole('alertdialog', { name: 'Retire Flarg?' });
+    await expect(retire.getByText('Flarg takes everything they carry.')).toBeVisible();
+    await retire.getByRole('combobox', { name: "Give Flarg's belongings to" }).click();
+    await sam.page.getByRole('option', { name: 'Brenna' }).click();
+    await expect(retire.getByText('Brenna takes everything Flarg carries.')).toBeVisible();
+    await retire.getByRole('button', { name: 'Retire Flarg' }).click();
+    await expect(retire).toBeHidden();
+    await expect(sam.page.getByRole('heading', { name: 'Marching order' })).toBeFocused();
+    await expect(order.getByRole('button', { name: 'Flarg', exact: true })).toHaveCount(0);
+    await expect(
+      sam.page
+        .getByRole('list', { name: 'Left the party' })
+        .getByRole('button', { name: 'Add back for Flarg' }),
+    ).toBeVisible();
+
+    // Sam adds Tinks at once, in his seat, with no word from the referee.
+    await sam.page.getByRole('button', { name: 'Add a character' }).click();
+    const dialog = sam.page.getByRole('dialog', { name: 'Add a character' });
+    await dialog.getByRole('radio', { name: /Tinks/ }).click();
+    await dialog.getByRole('button', { name: 'Add to party' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(order.getByRole('button', { name: 'Tinks', exact: true })).toBeFocused();
+    const game = await waitForGame(
+      sam.client,
+      tableId,
+      (state) => state.view.party.some((m) => m.name === 'Tinks'),
+      'Tinks in the party',
+    );
+    expect(game.view.party.map((m) => m.name)).toEqual(['Brenna', 'Tinks']);
+    expect(game.seats.find((seat) => seat.name === 'Tinks')?.user_id).toBe(sam.id);
+  });
+
+  test('a referee adds one of their own characters to the running game', async ({ crew }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const { table, path } = await setupTable({
+      name: 'Referee plays',
+      referee: ruth,
+      players: [sam],
+      adventure: ADVENTURES.bell,
+      party: [{ owner: sam, name: 'Flarg', classId: 'fighter' }],
+    });
+    const tableId = table.id;
+    await createCharacter(ruth.client, { name: 'Mazpar', classId: 'magic_user' }, tableId);
+    await enterDungeon(sam.client, tableId, 'priory');
+    await openTable(ruth.page, path);
+    await ruth.page
+      .getByRole('tablist', { name: 'Table panels' })
+      .getByRole('tab', { name: 'Party' })
+      .click();
+    await ruth.page.getByRole('button', { name: 'Add a character' }).click();
+    const dialog = ruth.page.getByRole('dialog', { name: 'Add a character' });
+    await dialog.getByRole('radio', { name: /Mazpar/ }).click();
+    await dialog.getByRole('button', { name: 'Add to party' }).click();
+    await expect(dialog).toBeHidden();
+    const order = ruth.page.getByRole('list', { name: 'Marching order' });
+    await expect(order.getByRole('button', { name: 'Mazpar', exact: true })).toBeFocused();
+    const game = await waitForGame(
+      ruth.client,
+      tableId,
+      (state) => state.view.party.some((m) => m.name === 'Mazpar'),
+      'Mazpar in the party',
+    );
+    expect(game.seats.find((seat) => seat.name === 'Mazpar')?.user_id).toBe(ruth.id);
   });
 
   /**

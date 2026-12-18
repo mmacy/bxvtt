@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
+  useIsReferee,
   useMembers,
   usePartyMember,
   usePlayerView,
@@ -25,6 +26,7 @@ import { effectLabel, effectRemaining } from './actions';
 import { InventoryTab } from './InventoryTab';
 import { effectsBesideConditions, sheetFromMember } from './model';
 import { RefereeNotes } from './RefereeNotes';
+import { RetireMember } from './RetireMember';
 import { RuleLinksContext } from './RuleLink';
 import {
   AbilityScores,
@@ -130,6 +132,7 @@ function SheetContent({ memberId, initialTab }: { memberId: string; initialTab: 
   const ctx = useTextContext();
   const view = usePlayerView();
   const controller = useController(memberId);
+  const referee = useIsReferee();
   const [chosenTab, setTab] = useState<string>(initialTab);
   const model = useMemo(() => (member ? sheetFromMember(member, ctx) : null), [member, ctx]);
   const hasSpells = memberHasSpells(member);
@@ -158,7 +161,12 @@ function SheetContent({ memberId, initialTab }: { memberId: string; initialTab: 
     <RuleLinksContext.Provider value={true}>
       <div className={styles.sheetScroll}>
         <Parchment variant="plain" className={styles.sheetPaper}>
-          <SheetHeader model={model} color={controller.owner?.color} controller={who} />
+          <SheetHeader
+            model={model}
+            color={controller.owner?.color}
+            controller={who}
+            actions={controller.mine || referee ? <RetireMember member={member} /> : undefined}
+          />
           <Tabs value={tab} onValueChange={setTab} variant="line">
             <TabsList aria-label="Sheet sections" className={styles.tabsBar}>
               <TabsTrigger value="sheet" icon="scroll">

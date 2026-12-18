@@ -915,17 +915,39 @@ export class BxvttClient {
   }
 
   /**
-   * Adds one of the table's characters to the game in progress. Referee only. The character must be on the table's
-   * roster and not already in the game. The new member's seat goes to the character's owner. A refusal from the
-   * game has `accepted: false`, as for a command.
+   * Adds a character to the game in progress. A referee may add a character from the table's roster or one of their
+   * own stored characters. A player may add only their own character, and only in town. A character that isn't on
+   * the roster goes on it first, with no offer in the feed. The new member's seat goes to the character's owner. A
+   * refusal from the game has `accepted: false`, as for a command.
    *
    * @param tableId - The table ID.
-   * @param characterId - The stored character's ID, from the roster.
-   * @param expectedRevision - The revision of the state the referee acted on.
+   * @param characterId - The stored character's ID.
+   * @param expectedRevision - The revision of the state the caller acted on.
    */
   addGameMember(tableId: string, characterId: string, expectedRevision?: number): Promise<CommandResult> {
     return this.request('POST', `/api/tables/${enc(tableId)}/game/members`, {
       body: { character_id: characterId, expected_revision: expectedRevision },
+    });
+  }
+
+  /**
+   * Takes a member out of the party for good. A referee may remove any member. A player may remove only a member in
+   * their own seat, in town, or while exploring when the member is dead. A refusal from the game has
+   * `accepted: false`, as for a command.
+   *
+   * @param tableId - The table ID.
+   * @param memberId - The party member who leaves.
+   * @param giveTo - The member who takes everything the leaving member carries, or `null` to let it leave the game.
+   * @param expectedRevision - The revision of the state the caller acted on.
+   */
+  removeGameMember(
+    tableId: string,
+    memberId: string,
+    giveTo: string | null,
+    expectedRevision?: number,
+  ): Promise<CommandResult> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/game/members/${enc(memberId)}/remove`, {
+      body: { give_to: giveTo, expected_revision: expectedRevision },
     });
   }
 

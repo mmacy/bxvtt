@@ -60,6 +60,15 @@ Because the server identifies member commands by inspecting required string fiel
 - **`end_tactical_turn`:** a party command whose `member_field` is `character_id`. Without a member it ends the party's turn, and the caller's rule applies. With one, it is that member's command, and the member's seat rule applies.
 - **`declare_tactical_round`:** the class `battle`, because the server opens a round from the stored declarations.
 
+Two referee commands have their own routes, where the server sends the command for a player after it checks the player's request. Each route parses its body with a zod schema from `@bxvtt/shared/protocol`, and the server sends nothing to `bxapi` for a request it refuses:
+
+| Route | Command | A referee may | A player may |
+| --- | --- | --- | --- |
+| `POST /api/tables/{t}/game/members` | `add_member`, from a stored character | Add any character on the roster, or one of their own stored characters. | Add only their own stored character, and only in `town`. |
+| `POST /api/tables/{t}/game/members/{member_id}/remove` | `remove_member` | Remove any member. | Remove only a member in their own seat, in `town`, or in `exploring` when the member is dead. |
+
+A player's request for another user's stored character gets `404 not_found`, the same answer as for a character that doesn't exist. `bxapi` still decides legality within those limits, such as a full party, a wrong mode for a referee, or a member who carries an item the adventure needs.
+
 Rules refusals from `bxapi` return HTTP 200 with `accepted: false` and structured `rejections` to the sender alone, without advancing the session revision or broadcasting to other members.
 
 ## Battle round coordination
