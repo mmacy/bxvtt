@@ -202,7 +202,7 @@ test.describe('exploration', () => {
 
     // The map's label and its description both say what the arrow keys do (D-204).
     const keys =
-      /The up arrow moves the party forward\. The left and right arrows turn it, and the down arrow turns it around\./;
+      /The up arrow key moves the party forward\. The left and right arrow keys turn it, and the down arrow key turns it around\./;
     await expect(dungeonMap(sam.page)).toHaveAccessibleName(keys);
     await expect(dungeonMap(sam.page)).toHaveAccessibleDescription(keys);
 

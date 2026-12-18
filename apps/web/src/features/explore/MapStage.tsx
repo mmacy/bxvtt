@@ -103,7 +103,7 @@ import styles from './explore.module.css';
 
 /** What the arrow keys do while the party can move or turn. */
 const MOVE_KEYS_HELP =
-  'The up arrow moves the party forward. The left and right arrows turn it, and the down arrow turns it around.';
+  'The up arrow key moves the party forward. The left and right arrow keys turn it, and the down arrow key turns it around.';
 
 /** The shortest time between two pings from this browser. The server allows 5 pings in 2 seconds. */
 const PING_INTERVAL_MS = 450;
@@ -121,8 +121,8 @@ const MINIMAP_KEY = 'minimap.open';
  * - The map shows the viewed level: the party's, or another one the switcher picks. A player sees the party's
  *   map from the player view, with the caches it emptied. A referee with the lens on sees the whole keyed level.
  * - The arrow keys work as in a first-person dungeon (`partyKeys.ts`): up steps forward, left and right turn a
- *   quarter turn, and down turns the party around. A click on a neighbouring square steps there. A click or right-click on a door, the party, or a square offers what
- *   bxapi allows there.
+ *   quarter turn, and down turns the party around. A click on a neighbouring square steps there. A click or
+ *   right-click on a door, the party, or a square offers what bxapi allows there.
  * - The tool rail's tool, the pick requests of other features, and focus requests come over the map bus.
  */
 export function MapStage() {
@@ -439,13 +439,13 @@ export function MapStage() {
       if (key === null || event.shiftKey) return;
       // While the map's keyboard cursor or a measurement owns the arrow keys, the map handles them.
       if (mapRef.current?.hasKeyboardCursor()) return;
-      if (!state.canMove && !state.canTurn) return;
       // Alt with an arrow key does nothing on the map. It turned the party once, and the browser's Back on Alt+Left
       // would take a player who still presses it away from the table.
       if (event.altKey) {
         event.preventDefault();
         return;
       }
+      if (!state.canMove && !state.canTurn) return;
       event.preventDefault();
       event.stopPropagation();
       pressKey(key, event.repeat);
@@ -875,10 +875,8 @@ export function MapStage() {
       {/* The map's focus ring, drawn above the darkness so a keyboard user sees it with no light too. */}
       <div className={styles.focusRing} aria-hidden="true" />
 
-      {/* Screen readers hear the same lines the map shows beside the party. */}
-      <div className={styles.srOnly} aria-live="polite">
-        {facingNote ?? message?.text ?? ''}
-      </div>
+      {/* Screen readers hear the same lines the map shows beside the party, and the facing a turn key left. */}
+      <StageLiveRegion className={styles.srOnly}>{facingNote ?? message?.text ?? ''}</StageLiveRegion>
       {/* And what other people do on the map: pings, pins, and drawings. */}
       <StageLiveRegion className={styles.srOnly}>{announcement}</StageLiveRegion>
 
