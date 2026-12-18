@@ -58,7 +58,7 @@ Open the **Journal** tab (`Alt+3`) to switch among three sub-tabs:
 
 When the adventure adds a journal entry, such as after the party defeats a monster or enters a place, the entry shows on parchment at the top of the stage for everyone at the table. An entry added while the note is open joins it, oldest first. The note stays until you select **Close**, and it stays open through a new encounter. An entry added during a fight waits until the fight ends: the fight's summary shows it, or the note shows it when the fight closes with no summary (see [Aftermath and end of the game](encounters-and-battle.md#aftermath-and-end-of-the-game)). An entry that a referee writes with **Add to journal** shows no note to that referee.
 
-The **Journal** tab shows how many entries you haven't read in the journal, and a screen reader reads the count as "2 new". Opening the tab while it shows a count opens the **Journal** section at the first unread entry, where each unread entry has a **New** badge. The entries count as read when you leave the section or the tab. Closing the note doesn't mark an entry read. The first time your browser opens a table, every entry already there counts as read.
+The **Journal** tab shows how many entries you haven't read in the journal, and a screen reader reads the count as "2 new". Opening the tab while it shows a count opens the **Journal** section at the first unread entry. Each unread entry has a **New** badge. The entries count as read when you leave the section or the tab. Closing the note doesn't mark an entry read. The first time your browser opens a table, every entry already there counts as read.
 
 ### Reread place descriptions
 
