@@ -1673,9 +1673,11 @@ test.describe('the end of a battle (#86)', () => {
     await shot(sam.page, 'battle-end-held');
 
     // Sam's second tab didn't wait for him: its playback ended, and it shows the summary.
-    await expect(second.getByRole('region', { name: 'The goblins are beaten' })).toBeVisible({
-      timeout: 30_000,
-    });
+    const secondSummary = second.getByRole('region', { name: 'The goblins are beaten' });
+    await expect(secondSummary).toBeVisible({ timeout: 30_000 });
+    // The summary moved focus to Replay last round, not Sam, so its tooltip stays shut and leaves the summary clear.
+    await expect(secondSummary.getByRole('button', { name: 'Replay last round' })).toBeFocused();
+    await expect(second.getByRole('tooltip')).toHaveCount(0);
     await second.close();
 
     // Ann reloads during the last round and sees the summary at rest, with the round ready to replay.

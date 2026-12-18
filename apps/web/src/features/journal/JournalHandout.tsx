@@ -1,4 +1,5 @@
-import { Icon, Parchment, Prose, cx } from '@/ui';
+import { Fragment, type ReactNode } from 'react';
+import { Icon, Mark, Parchment, Prose, cx, findQuery } from '@/ui';
 import styles from './JournalHandout.module.css';
 
 export interface JournalHandoutProps {
@@ -8,7 +9,7 @@ export interface JournalHandoutProps {
   speaker: string | null;
   /** A note after the label, such as the time the feed says the entry was written. */
   detail?: string;
-  /** Words to mark in the text, for a search. */
+  /** Words to mark in the speaker and the text, for a search. */
   highlight?: string;
   className?: string;
 }
@@ -25,10 +26,29 @@ export function JournalHandout({ text, speaker, detail, highlight, className }: 
       <p className={styles.label}>
         <Icon name="journal" size={12} />
         <span className={styles.kind}>Journal</span>
-        {who !== '' && <span className={styles.speaker}>From {who}</span>}
+        {who !== '' && (
+          <span className={styles.speaker}>
+            From <Marked text={who} query={highlight} />
+          </span>
+        )}
         {detail !== undefined && <span>{detail}</span>}
       </p>
       <Prose text={text} variant="feed" highlight={highlight} />
     </Parchment>
   );
+}
+
+/** A short text with each match of a search in the kit's `Mark`, found by the matcher `Prose` uses. */
+function Marked({ text, query }: { text: string; query: string | undefined }) {
+  const matches = query === undefined || query.trim() === '' ? [] : findQuery(text, query);
+  if (matches.length === 0) return <>{text}</>;
+  const pieces: ReactNode[] = [];
+  let at = 0;
+  matches.forEach((match, index) => {
+    if (match.start > at) pieces.push(<Fragment key={`t${index}`}>{text.slice(at, match.start)}</Fragment>);
+    pieces.push(<Mark key={`m${index}`}>{text.slice(match.start, match.end)}</Mark>);
+    at = match.end;
+  });
+  if (at < text.length) pieces.push(<Fragment key="end">{text.slice(at)}</Fragment>);
+  return <>{pieces}</>;
 }

@@ -16,6 +16,16 @@ import {
   setupTable,
   waitForGame,
 } from './support/table';
+import {
+  ROLL_SEEDS,
+  chooseAlignment,
+  chooseClass,
+  createFromReview,
+  next,
+  rollFor,
+  rollHitPointsAndGold,
+  wizard,
+} from './support/wizard';
 
 /** Ruth referees, and Sam plays Mazpar, a magic-user who knows Light, with two scrolls and three lots of torches. */
 async function setup(crew: Crew) {
@@ -432,6 +442,54 @@ test.describe('the character sheet', () => {
     );
     expect(game.view.party.map((m) => m.name)).toEqual(['Brenna', 'Tinks']);
     expect(game.seats.find((seat) => seat.name === 'Tinks')?.user_id).toBe(sam.id);
+  });
+
+  test('a player with a stored character creates a new one from the add dialog in town, and it joins', async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const { table, path } = await setupTable({
+      name: 'Fresh roll',
+      referee: ruth,
+      players: [sam],
+      adventure: ADVENTURES.bell,
+      party: [{ owner: sam, name: 'Flarg', classId: 'fighter' }],
+    });
+    const tableId = table.id;
+    await createCharacter(sam.client, { name: 'Tinks', classId: 'elf' }, tableId);
+    await sam.seedAbilityRolls([ROLL_SEEDS.fighter]);
+    await openTable(sam.page, path);
+    await sam.page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+    const order = sam.page.getByRole('list', { name: 'Marching order' });
+
+    // The dialog lists Tinks and still offers a new character.
+    await sam.page.getByRole('button', { name: 'Add a character' }).click();
+    const dialog = sam.page.getByRole('dialog', { name: 'Add a character' });
+    await expect(dialog.getByRole('radio', { name: /Tinks/ })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Create a character' }).click();
+    const created = wizard(sam.page);
+    await expect(created).toBeVisible();
+    await rollFor(created, 'fighter');
+    await next(created);
+    await chooseClass(created, 'fighter');
+    await created.getByRole('button', { name: 'Skip this step' }).click();
+    await chooseAlignment(created);
+    await next(created);
+    await rollHitPointsAndGold(created);
+    await next(created);
+    await createFromReview(sam.page, created, 'Pell');
+
+    // Pell joins at once, in Sam's seat, as a chosen character would.
+    await expect(order.getByRole('button', { name: 'Pell', exact: true })).toBeFocused();
+    const game = await waitForGame(
+      sam.client,
+      tableId,
+      (state) => state.view.party.some((m) => m.name === 'Pell'),
+      'Pell in the party',
+    );
+    expect(game.view.party.map((m) => m.name)).toEqual(['Flarg', 'Pell']);
+    expect(game.seats.find((seat) => seat.name === 'Pell')?.user_id).toBe(sam.id);
   });
 
   test('a referee adds one of their own characters to the running game', async ({ crew }) => {

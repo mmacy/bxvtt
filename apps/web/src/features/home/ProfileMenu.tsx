@@ -168,7 +168,7 @@ function ProfilePopover({
     >
       <ProfileForm onDone={() => onOpenChange(false)} />
       <div className={profileStyles.actions}>
-        <Button size="sm" variant="ghost" icon="settings" onClick={() => onShow('sound')}>
+        <Button size="sm" variant="ghost" icon="sound" onClick={() => onShow('sound')}>
           Sound and motion
         </Button>
         <Button size="sm" variant="ghost" icon="log-out" onClick={() => onShow('sign-out')}>

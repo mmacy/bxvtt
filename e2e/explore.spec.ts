@@ -200,10 +200,11 @@ test.describe('exploration', () => {
       .filter({ hasText: 'The way back to town is here.' });
     await expect(town.getByRole('button', { name: 'Return to town' })).toBeVisible();
 
-    // The map's label and its description both say what the arrow keys do (D-204).
+    // The map's description says what the arrow keys do (D-204), and its name leaves that out, so a screen reader
+    // reads it once.
     const keys =
       /The up arrow key moves the party forward\. The left and right arrow keys turn it, and the down arrow key turns it around\./;
-    await expect(dungeonMap(sam.page)).toHaveAccessibleName(keys);
+    await expect(dungeonMap(sam.page)).not.toHaveAccessibleName(/arrow key moves the party/);
     await expect(dungeonMap(sam.page)).toHaveAccessibleDescription(keys);
 
     // The up arrow moves the party forward while the map has focus, and the referee sees the move.

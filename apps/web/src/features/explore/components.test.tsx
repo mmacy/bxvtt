@@ -96,7 +96,7 @@ describe('MapStage', () => {
     const api = createFakeApi();
     api.sendCommand.mockResolvedValue(result(game, { events: [] }));
     const { store } = renderWithTable(<MapStage />, { snapshot, api });
-    const map = screen.getByRole('application', { name: /Dungeon map. The up arrow/ });
+    const map = screen.getByRole('application', { name: /^Dungeon map. Shift\+F10/ });
     fireEvent.keyDown(map, { key: 'w', code: 'KeyW' });
     expect(api.sendCommand).not.toHaveBeenCalled();
     fireEvent.keyDown(map, { key: 'ArrowUp', code: 'ArrowUp' });

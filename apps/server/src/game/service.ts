@@ -1163,10 +1163,21 @@ export class GameService {
    * @param user - The user who asked.
    * @param memberId - The party member the character became.
    * @param name - The character's name.
+   * @param nameTable - Whether the request came from outside the table, as a deletion from the home page does, so
+   *   the refusal names the table where the character is in the party.
    */
-  async inPartyRefusal(tableId: string, user: User, memberId: string, name: string): Promise<string> {
+  async inPartyRefusal(
+    tableId: string,
+    user: User,
+    memberId: string,
+    name: string,
+    nameTable = false,
+  ): Promise<string> {
     const live = await this.require(tableId);
-    const inParty = `${name} is in the party.`;
+    const tableName = nameTable ? (this.ctx.tables.row(tableId)?.name ?? null) : null;
+    const at = typeof tableName === 'string' && tableName.trim() !== '' ? tableName : null;
+    const inParty = at === null ? `${name} is in the party.` : `${name} is in the party at ${at}.`;
+    const there = at === null ? '' : ' there';
     const referee = this.ctx.tables.roleOf(tableId, user.id) === 'referee';
     if (!referee) {
       const seat = readSeats(this.ctx.db, tableId, live.sessionId).find(
@@ -1177,7 +1188,9 @@ export class GameService {
       if (unavailable !== null) return `${inParty} ${unavailable}`;
     }
     const dead = isDead(live, memberId);
-    return dead ? `${inParty} Remove ${name} from the party first.` : `${inParty} Retire ${name} first.`;
+    return dead
+      ? `${inParty} Remove ${name} from the party${there} first.`
+      : `${inParty} Retire ${name}${there} first.`;
   }
 
   /**

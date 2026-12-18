@@ -1,7 +1,7 @@
 import { formatClockReading, formatGameClock, levelLabel } from '@bxvtt/shared/text';
 import type { PlayerView } from '@bxvtt/shared/protocol';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { useFeed, useGame, usePlayerView, useTableId, useTableUser } from '@/app';
+import { useFeed, useGame, usePlayerView, useReduceMotion, useTableId, useTableUser } from '@/app';
 import { Badge, EmptyState, Parchment, Prose, SegmentedControl } from '@/ui';
 import type { ChronicleOrder } from './model/storage';
 import {
@@ -135,6 +135,20 @@ export function Chronicle({
     return result;
   }, [view?.journal, order, startHour, unreadIndexes]);
   const places = useMemo(() => (view === null ? [] : reachedPlaces(view.dungeons, view.explored)), [view]);
+  const firstUnreadKey = days.flatMap((day) => day.entries).find((entry) => entry.unread)?.key ?? null;
+  const firstUnread = useRef<HTMLLIElement | null>(null);
+  const placed = useRef(false);
+  const reduceMotion = useReduceMotion();
+  // With the oldest first, a new entry sits below the whole adventure introduction, so the section opens on the
+  // first unread entry. It moves only when the section shows, never while the reader is in it, and leaves focus.
+  useEffect(() => {
+    if (placed.current || view === null) return;
+    placed.current = true;
+    firstUnread.current?.scrollIntoView({
+      block: order === 'chronicle' ? 'start' : 'nearest',
+      behavior: reduceMotion ? 'auto' : 'smooth',
+    });
+  }, [view, order, reduceMotion, firstUnreadKey]);
 
   if (view === null) {
     return (
@@ -208,7 +222,11 @@ export function Chronicle({
               <h3 className={styles.dayLabel}>{day.label}</h3>
               <ol className={styles.entries}>
                 {day.entries.map((entry) => (
-                  <li key={entry.key} className={styles.entry}>
+                  <li
+                    key={entry.key}
+                    ref={entry.key === firstUnreadKey ? firstUnread : undefined}
+                    className={styles.entry}
+                  >
                     {(entry.time !== '' || entry.unread) && (
                       <span className={styles.entryMeta}>
                         {entry.time !== '' && <span className={styles.entryTime}>{entry.time}</span>}

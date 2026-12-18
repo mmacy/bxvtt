@@ -286,6 +286,7 @@ describe('FeedPanel', () => {
           visibility: 'player',
           rounds: 0,
           text: 'Scratched on the wall of the Café:\n\nIIII IIII\nIIII I\n\nThe last stroke is fresh.',
+          speaker: 'Sister Halda',
         } as unknown as GameEntry['events'][number],
       ],
       messages: [],
@@ -301,6 +302,14 @@ describe('FeedPanel', () => {
     const listed = screen.getByText('The last stroke is fresh.').closest('[data-surface="paper"]');
     expect(Array.from(listed?.querySelectorAll('mark') ?? []).map((mark) => mark.textContent)).toEqual([
       'Café',
+    ]);
+    // The speaker in the label row is marked too, because the search matches it.
+    const search = screen.getByRole('searchbox', { name: 'Search loaded entries' });
+    await user.clear(search);
+    await user.type(search, 'halda');
+    const spoken = screen.getByText('The last stroke is fresh.').closest('[data-surface="paper"]');
+    expect(Array.from(spoken?.querySelectorAll('mark') ?? []).map((mark) => mark.textContent)).toEqual([
+      'Halda',
     ]);
   });
 

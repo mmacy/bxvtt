@@ -54,6 +54,13 @@
   margin-inline-start: auto;
 }
 
+/* The list of stored characters, then the button that creates a new one. */
+.chooser {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 .choices {
   max-height: 50vh;
   overflow-y: auto;

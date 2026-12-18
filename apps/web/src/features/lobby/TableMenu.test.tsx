@@ -103,7 +103,8 @@ describe('the lobby table menu', () => {
     });
     await user.click(screen.getByRole('button', { name: 'Table menu' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Saves' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Continue from a save' });
+    // Only a referee continues a game from a save, so a player's dialog is titled for the list.
+    const dialog = await screen.findByRole('dialog', { name: 'Saves' });
     expect(await within(dialog).findByText('No saves yet')).toBeInTheDocument();
     // Only a referee restores a save or starts a game, so the dialog doesn't tell a player to.
     expect(dialog).toHaveAccessibleDescription('Saved snapshots for this table, newest first.');

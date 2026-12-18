@@ -690,9 +690,11 @@ export function MapStage() {
 
   if (view === null) return null;
 
+  // The map's description already says what the arrow keys do to the party and that Shift pans, so the name
+  // leaves those sentences out and a screen reader reads each once.
   const ariaLabel =
     canMove || canTurn
-      ? `Dungeon map. ${MOVE_KEYS_HELP} Shift with an arrow key pans. Shift+F10 opens actions at the party's square. With the pin, ping, ruler, or picker tools, the arrow keys move a cursor and Enter confirms.`
+      ? "Dungeon map. Shift+F10 opens actions at the party's square. With the pin, ping, ruler, or picker tools, the arrow keys move a cursor and Enter confirms."
       : 'Dungeon map. With the pin, ping, ruler, or picker tools, the arrow keys move a cursor and Enter confirms.';
 
   // The pins list opens from the toolbar's button on a wide stage and from "More map options" on a compact one.

@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import {
   scopedStorage,
+  useCombatStage,
   useIsReferee,
   useIsYours,
   useParty,
@@ -81,13 +82,18 @@ function useBadgeViewer(): (memberId: string) => boolean {
     isYours(memberId) || (referee && !seats.some((seat) => seat.member_id === memberId && seat.user_id));
 }
 
-/** Whether each member has a new level the viewer hasn't acknowledged, for the party panel's rows. */
+/**
+ * Whether each member has a new level the viewer hasn't acknowledged, for the party panel's rows. No member has one
+ * while a fight's last round plays back, so the badge never shows before the board or the summary plays the round
+ * that gained it, as the level card waits.
+ */
 export function useNewLevels(): (member: { id: string; level: number }) => boolean {
   const levels = useTableLevels();
   const viewer = useBadgeViewer();
+  const playing = useCombatStage((s) => s.playing);
   return (member) => {
     const acknowledged = levels[member.id];
-    return acknowledged !== undefined && member.level > acknowledged && viewer(member.id);
+    return !playing && acknowledged !== undefined && member.level > acknowledged && viewer(member.id);
   };
 }
 

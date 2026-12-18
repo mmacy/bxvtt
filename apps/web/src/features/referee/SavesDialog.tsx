@@ -395,7 +395,8 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
           if (!next) setRestoreProblem(null);
           onOpenChange(next);
         }}
-        title={game ? 'Saves' : 'Continue from a save'}
+        // Only a referee continues a game from a save, so a player's dialog is a list of saves.
+        title={game || !referee ? 'Saves' : 'Continue from a save'}
         description={
           // Only a referee restores or starts a game, so a player in the lobby isn't told to.
           game || !referee

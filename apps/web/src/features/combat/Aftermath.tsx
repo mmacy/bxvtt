@@ -167,7 +167,7 @@ export function Aftermath({
   const titleText = summary?.title ?? '';
   const moreText = [
     ...levels.map((gain) => gain.sentence),
-    ...(journals.length > 0 ? ['New journal entry.'] : []),
+    ...(journals.length === 1 ? ['New journal entry.'] : journals.length > 1 ? ['New journal entries.'] : []),
   ].join(' ');
   useLayoutEffect(() => {
     if (title.current) title.current.textContent = titleText;
