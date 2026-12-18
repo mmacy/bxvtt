@@ -55,7 +55,7 @@ test.describe('encounters', () => {
 
     // Sam is the caller. He walks north from the entrance with the arrow keys.
     // The client drops a key press while a move is still in flight, so wait for each step to show on the map.
-    for (let step = 1; step <= 3; step += 1) await stepParty(sam.page, 'ArrowUp', [14, 23 - step]);
+    for (let step = 1; step <= 3; step += 1) await stepParty(sam.page, 'north', [14, 23 - step]);
 
     for (const actor of [sam, ann, ruth]) {
       await expect(

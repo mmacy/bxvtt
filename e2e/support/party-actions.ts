@@ -27,16 +27,12 @@ export async function searchFor(page: Page, kind = 'secret doors', who = 'Flarg'
 }
 
 /**
- * Moves the party one cell with an arrow key on the focused dungeon map, as the caller.
+ * Moves the party one cell forward with the up arrow on the focused dungeon map, as the caller.
  *
  * @param page - The caller's page.
- * @param key - The arrow key.
  */
-export async function moveWithKey(
-  page: Page,
-  key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' = 'ArrowUp',
-): Promise<void> {
+export async function moveWithKey(page: Page): Promise<void> {
   const map = page.getByRole('application', { name: /^Dungeon map/ });
   await map.focus();
-  await map.press(key);
+  await map.press('ArrowUp');
 }

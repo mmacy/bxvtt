@@ -33,7 +33,7 @@ test('the table reconnects after the server restarts, with its state intact', as
   await sam.client.updateNotes(tableId, 'party', 'The bell tolls under the floor.', notes.version);
   await openTable(ruth.page, path);
   await openTable(sam.page, path);
-  await moveWithKey(sam.page, 'ArrowUp');
+  await moveWithKey(sam.page);
   await expect(ruth.page.getByText('The party is at 14, 22')).toBeAttached();
 
   // While the server is down, requests and the socket fail. That is the point of the test.
@@ -67,7 +67,7 @@ test('the table reconnects after the server restarts, with its state intact', as
   );
 
   // Play goes on: the caller moves again, and the referee sees it.
-  await moveWithKey(sam.page, 'ArrowUp');
+  await moveWithKey(sam.page);
   await expect(ruth.page.getByText('The party is at 14, 21')).toBeAttached();
   await expect(ruth.page.getByRole('img', { name: 'Sam, online' })).toBeVisible();
 });

@@ -91,12 +91,12 @@ function result(game: CommandResult['game'], fields: Partial<CommandResult> = {}
 }
 
 describe('MapStage', () => {
-  it('moves the party with the arrow keys while the map has focus, and leaves letters to the shortcuts', async () => {
+  it('moves the party forward with the up arrow while the map has focus, and leaves letters to the shortcuts', async () => {
     const { snapshot, game } = exploring();
     const api = createFakeApi();
     api.sendCommand.mockResolvedValue(result(game, { events: [] }));
     const { store } = renderWithTable(<MapStage />, { snapshot, api });
-    const map = screen.getByRole('application', { name: /Dungeon map. The arrow keys/ });
+    const map = screen.getByRole('application', { name: /Dungeon map. The up arrow/ });
     fireEvent.keyDown(map, { key: 'w', code: 'KeyW' });
     expect(api.sendCommand).not.toHaveBeenCalled();
     fireEvent.keyDown(map, { key: 'ArrowUp', code: 'ArrowUp' });
@@ -130,8 +130,8 @@ describe('MapStage', () => {
       return api.sendCommand.mock.calls.map(([, command]) => String(command.command_type));
     }
 
-    function press(key = 'ArrowUp') {
-      fireEvent.keyDown(screen.getByRole('application', { name: /Dungeon map/ }), { key, code: key });
+    function press(key = 'ArrowUp', repeat = false) {
+      fireEvent.keyDown(screen.getByRole('application', { name: /Dungeon map/ }), { key, code: key, repeat });
     }
 
     it('opens the door, then steps through it', async () => {
@@ -274,8 +274,8 @@ describe('MapStage', () => {
       api.sendCommand.mockResolvedValue(result(opened(game)));
       renderWithTable(<MapStage />, { snapshot, api });
       press();
-      press();
-      press();
+      press('ArrowUp', true);
+      press('ArrowUp', true);
       expect(sent(api)).toEqual(['open_door']);
       await act(async () => answer(result(opened(game))));
       await waitFor(() => expect(sent(api)).toEqual(['open_door', 'move_party']));
@@ -369,23 +369,100 @@ describe('MapStage', () => {
     });
   });
 
-  it('turns the party with Alt and an arrow key', async () => {
+  /** The game after a turn to `facing`. */
+  function facingWay(game: GameState, facing: 'north' | 'east' | 'south' | 'west'): GameState {
+    const next = structuredClone(game);
+    next.revision += 1;
+    next.view.location.facing = facing;
+    return next;
+  }
+
+  function pressOnMap(key: string, fields: { altKey?: boolean; repeat?: boolean } = {}) {
+    fireEvent.keyDown(screen.getByRole('application', { name: /Dungeon map/ }), {
+      key,
+      code: key,
+      ...fields,
+    });
+  }
+
+  it.each([
+    ['ArrowLeft', 'west'],
+    ['ArrowRight', 'east'],
+    ['ArrowDown', 'south'],
+  ] as const)('turns the party with %s from its facing, and says the new facing', async (key, facing) => {
     const { snapshot, game } = exploring();
     const api = createFakeApi();
-    api.sendCommand.mockResolvedValue(result(game, { events: [] }));
+    api.sendCommand.mockResolvedValue(result(facingWay(game, facing), { events: [] }));
     renderWithTable(<MapStage />, { snapshot, api });
-    fireEvent.keyDown(screen.getByRole('application', { name: /Dungeon map/ }), {
-      key: 'ArrowLeft',
-      code: 'ArrowLeft',
-      altKey: true,
-    });
+    pressOnMap(key);
     await waitFor(() =>
       expect(api.sendCommand).toHaveBeenCalledWith(
         expect.any(String),
-        { command_type: 'turn_party', facing: 'west' },
+        { command_type: 'turn_party', facing },
         game.revision,
       ),
     );
+    expect(api.sendCommand).toHaveBeenCalledTimes(1);
+    // The map's live region reads the new facing. The compass under the map shows it without the full stop.
+    expect(await screen.findByText(`Facing ${facing}.`)).toHaveAttribute('aria-live', 'polite');
+  });
+
+  it('gives the live region back to the next line beside the party after a turn', async () => {
+    const { snapshot, game } = exploring();
+    const api = createFakeApi();
+    const west = facingWay(game, 'west');
+    api.sendCommand.mockResolvedValueOnce(result(west, { events: [] }));
+    api.sendCommand.mockResolvedValue(
+      result(west, {
+        accepted: false,
+        rejections: [{ code: 'exploration.move.blocked', params: { direction: 'west' } }],
+      }),
+    );
+    renderWithTable(<MapStage />, { snapshot, api });
+    pressOnMap('ArrowLeft');
+    const region = await screen.findByText('Facing west.');
+    pressOnMap('ArrowUp');
+    await waitFor(() => expect(region).toHaveTextContent(/west/i));
+    expect(region).not.toHaveTextContent('Facing west.');
+    act(() => useMapFeedback.getState().clear(useMapFeedback.getState().message?.id ?? -1));
+    expect(region).not.toHaveTextContent('Facing west.');
+  });
+
+  it('steps the new way when the up arrow follows a turn before the turn has its answer', async () => {
+    const { snapshot, game } = exploring();
+    const api = createFakeApi();
+    let answer: (value: CommandResult) => void = () => {};
+    api.sendCommand.mockImplementationOnce(
+      () =>
+        new Promise<CommandResult>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const east = facingWay(game, 'east');
+    api.sendCommand.mockResolvedValue(result(east, { events: [] }));
+    renderWithTable(<MapStage />, { snapshot, api });
+    pressOnMap('ArrowRight');
+    pressOnMap('ArrowUp');
+    expect(api.sendCommand).toHaveBeenCalledTimes(1);
+    await act(async () => answer(result(east, { events: [] })));
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(2));
+    expect(api.sendCommand).toHaveBeenNthCalledWith(
+      2,
+      expect.any(String),
+      { command_type: 'move_party', direction: 'east' },
+      east.revision,
+    );
+  });
+
+  it('turns once for a held turn key, and sends nothing for Alt with an arrow key', async () => {
+    const { snapshot, game } = exploring();
+    const api = createFakeApi();
+    api.sendCommand.mockResolvedValue(result(facingWay(game, 'west'), { events: [] }));
+    renderWithTable(<MapStage />, { snapshot, api });
+    pressOnMap('ArrowLeft', { altKey: true });
+    pressOnMap('ArrowLeft', { repeat: true });
+    await act(async () => {});
+    expect(api.sendCommand).not.toHaveBeenCalled();
   });
 
   it('shows a refused move beside the party instead of a toast', async () => {
@@ -394,18 +471,18 @@ describe('MapStage', () => {
     api.sendCommand.mockResolvedValue(
       result(game, {
         accepted: false,
-        rejections: [{ code: 'exploration.move.blocked', params: { direction: 'west' } }],
+        rejections: [{ code: 'exploration.move.blocked', params: { direction: 'north' } }],
       }),
     );
     renderWithTable(<MapStage />, { snapshot, api });
     fireEvent.keyDown(screen.getByRole('application', { name: /Dungeon map/ }), {
-      key: 'ArrowLeft',
-      code: 'ArrowLeft',
+      key: 'ArrowUp',
+      code: 'ArrowUp',
     });
     // The live region repeats the line the map shows beside the party.
     await waitFor(() => expect(document.querySelector('[aria-live="polite"]:not(:empty)')).not.toBeNull());
     expect(screen.queryByRole('status', { name: /locked/i })).toBeNull();
-    expect(document.body.textContent).toMatch(/west/i);
+    expect(document.body.textContent).toMatch(/north/i);
   });
 
   it('puts the party’s note under the party while the room card is open, so the card never covers it', () => {
@@ -672,6 +749,34 @@ describe('ScenePanel', () => {
         game.revision,
       ),
     );
+  });
+
+  it('lists the way back to town after the stairs, and takes it from the row', async () => {
+    const { snapshot, game } = exploring();
+    const { level, position } = partyCell(snapshot);
+    level.transitions = [{ kind: 'stairs_up', position, side: null }];
+    game.view.can_travel_to_town = true;
+    const api = createFakeApi();
+    api.sendCommand.mockResolvedValue(result(game, { events: [] }));
+    const { user } = renderWithTable(<ScenePanel />, { snapshot, api });
+    const rows = within(screen.getByRole('list', { name: 'Things here' })).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('Stairs lead up.');
+    expect(rows[1]).toHaveTextContent('The way back to town is here.');
+    await user.click(within(rows[1] as HTMLElement).getByRole('button', { name: 'Return to town' }));
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        { command_type: 'travel_to_town' },
+        game.revision,
+      ),
+    );
+  });
+
+  it('lists no way back to town while the player view says the party can’t travel', () => {
+    const { snapshot, game } = exploring();
+    game.view.can_travel_to_town = false;
+    renderWithTable(<ScenePanel />, { snapshot });
+    expect(screen.queryByText('The way back to town is here.')).toBeNull();
   });
 
   it('keeps Take for a player who isn’t the caller, disabled with the reason', () => {
@@ -2120,7 +2225,7 @@ describe('ExploreActions', () => {
     expect(within(menu).queryByRole('menuitem', { name: /Move the party/ })).toBeNull();
   });
 
-  it('offers the way back to town only where the player view says the party can travel', () => {
+  it('offers the way back to town only where the player view says the party can travel, with Shift+R', async () => {
     const { snapshot } = exploring();
     if (snapshot.game) snapshot.game.view.can_travel_to_town = false;
     const { unmount } = renderWithTable(<Bar />, { snapshot });
@@ -2128,8 +2233,26 @@ describe('ExploreActions', () => {
     unmount();
     const atEntrance = exploring().snapshot;
     if (atEntrance.game) atEntrance.game.view.can_travel_to_town = true;
-    renderWithTable(<Bar />, { snapshot: atEntrance });
+    const api = createFakeApi();
+    const game = atEntrance.game;
+    if (game === null) throw new Error('The fixture has no game.');
+    api.sendCommand.mockResolvedValue(result(game, { events: [] }));
+    const { user } = renderWithTable(
+      <>
+        <ShortcutLayer />
+        <Bar />
+      </>,
+      { snapshot: atEntrance, api },
+    );
     expect(screen.getByRole('button', { name: 'Return to town' })).toBeInTheDocument();
+    await user.keyboard('{Shift>}R{/Shift}');
+    await waitFor(() =>
+      expect(api.sendCommand).toHaveBeenCalledWith(
+        expect.any(String),
+        { command_type: 'travel_to_town' },
+        game.revision,
+      ),
+    );
   });
 
   it('turns Listen off with a reason that stays reachable when no closed door is beside the party', () => {

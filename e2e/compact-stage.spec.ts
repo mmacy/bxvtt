@@ -212,7 +212,7 @@ test.describe('the map on a phone', () => {
     await expect.poll(async () => (await box(scene)).height).toBeGreaterThanOrEqual(map.height - 2 * GAP - 2);
 
     // Sam's own step returns the panel to its usual height, still open, and the party's square clears it.
-    await stepParty(sam.page, 'ArrowUp', [14, 22]);
+    await stepParty(sam.page, 'north', [14, 22]);
     await expect(scene.getByRole('button', { name: 'Collapse' })).toBeVisible();
     await expect(scene.getByRole('button', { name: 'Show more' })).toBeVisible();
     await expect.poll(async () => (await box(scene)).height).toBeLessThanOrEqual(map.height * 0.5 + 1);

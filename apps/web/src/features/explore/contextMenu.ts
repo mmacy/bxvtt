@@ -17,6 +17,7 @@ import {
   restEntries,
   searchEntries,
   stairsEntries,
+  townEntries,
   treasureEntries,
   featureUseEntries,
   turnEntries,
@@ -113,7 +114,7 @@ function partyCellActions(ctx: ActionContext, map: LevelMap, doors: MapMenuInput
   }
   const rest = restEntries(ctx);
   return joinGroups(
-    stairsEntries(ctx),
+    [...stairsEntries(ctx), ...townEntries(ctx)],
     treasureEntries(ctx),
     featureUseEntries(ctx),
     doorGroups,

@@ -187,19 +187,42 @@ async function mapPatch(page: Page, dx: number, dy: number): Promise<Buffer> {
 }
 
 test.describe('exploration', () => {
-  test('the caller moves with the keyboard and by click, and a wall refuses a move', async ({ crew }) => {
+  test('the caller moves and turns with the keyboard and moves by click, and a wall refuses a move', async ({
+    crew,
+  }) => {
     const { sam, ruth, table } = await dungeonTable(crew);
     await expectPartyAt(sam.page, 14, 23);
 
-    // The map's label and its description both say that the arrow keys move the party (D-204).
-    await expect(dungeonMap(sam.page)).toHaveAccessibleName(/The arrow keys move the party/);
-    await expect(dungeonMap(sam.page)).toHaveAccessibleDescription(/^Arrow keys move the party\. Shift and/);
+    // The party stands on the way out, so the scene panel offers the trip back to town.
+    await openScene(sam.page);
+    const town = scenePanel(sam.page)
+      .getByRole('listitem')
+      .filter({ hasText: 'The way back to town is here.' });
+    await expect(town.getByRole('button', { name: 'Return to town' })).toBeVisible();
 
-    // The arrow keys move the party while the map has focus, and the referee sees the move.
+    // The map's label and its description both say what the arrow keys do (D-204).
+    const keys =
+      /The up arrow moves the party forward\. The left and right arrows turn it, and the down arrow turns it around\./;
+    await expect(dungeonMap(sam.page)).toHaveAccessibleName(keys);
+    await expect(dungeonMap(sam.page)).toHaveAccessibleDescription(keys);
+
+    // The up arrow moves the party forward while the map has focus, and the referee sees the move.
     await dungeonMap(sam.page).focus();
     await sam.page.keyboard.press('ArrowUp');
     await expectPartyAt(sam.page, 14, 22);
     await expectPartyAt(ruth.page, 14, 22);
+    await expect(town).toHaveCount(0);
+
+    // The right arrow turns the party without moving it, and an up arrow pressed at once steps the new way.
+    await sam.page.keyboard.press('ArrowRight');
+    await sam.page.keyboard.press('ArrowUp');
+    await expectPartyAt(sam.page, 15, 22);
+    await expect(sam.page.getByText('The party is at 15, 22, facing east.')).toBeAttached();
+    // The down arrow turns the party around.
+    await sam.page.keyboard.press('ArrowDown');
+    await expect(sam.page.getByText('The party is at 15, 22, facing west.')).toBeAttached();
+    await sam.page.keyboard.press('ArrowUp');
+    await expectPartyAt(sam.page, 14, 22);
 
     // W, A, S, and D no longer move the party.
     await sam.page.keyboard.press('w');
@@ -214,9 +237,10 @@ test.describe('exploration', () => {
       .poll(async () => (await sam.client.getGame(table.id)).view.location)
       .toMatchObject({ position: [13, 22] });
 
-    // West of the stair is solid rock. bxapi refuses the move, and the player reads why beside the party.
+    // West of the stair is solid rock. bxapi refuses the move, and the player reads why beside the party. The click
+    // left the party facing west.
     await dungeonMap(sam.page).focus();
-    await sam.page.keyboard.press('ArrowLeft');
+    await sam.page.keyboard.press('ArrowUp');
     await expect(sam.page.getByText(/wall/i).first()).toBeVisible();
     await expectPartyAt(sam.page, 13, 22);
     await sam.page.screenshot({ path: `${SCREENS_DIR}/explore-blocked-move.png` });
@@ -298,7 +322,7 @@ test.describe('exploration', () => {
     // blocked step's does with the door menu's way through, and the party stays put.
     await place(12, 9, 'south');
     await dungeonMap(sam.page).focus();
-    await sam.page.keyboard.press('ArrowDown');
+    await sam.page.keyboard.press('ArrowUp');
     await expect(
       sam.page.getByText('The door is stuck. To go through, choose Force door.', { exact: true }).first(),
     ).toBeVisible();
@@ -307,7 +331,7 @@ test.describe('exploration', () => {
     // The cellarer's store is locked, and Tinks can pick its lock.
     await place(2, 18, 'south');
     await dungeonMap(sam.page).focus();
-    await sam.page.keyboard.press('ArrowDown');
+    await sam.page.keyboard.press('ArrowUp');
     await expect(
       sam.page
         .getByText('The door is locked. To go through, choose Pick lock or Force door.', { exact: true })
@@ -607,7 +631,7 @@ test.describe('exploration', () => {
     await expect(satchel.getByRole('button')).toHaveCount(0);
     await expect(partyActions(sam.page).getByRole('button', { name: /^Treasure/ })).toHaveCount(0);
 
-    await stepParty(sam.page, 'ArrowLeft', [1, 7]);
+    await stepParty(sam.page, 'west', [1, 7]);
     // Sam's own step inside the room folds his panel, so he opens it again.
     await expect(scene.getByRole('button', { name: 'Expand' })).toBeVisible();
     await openScene(sam.page);
@@ -649,7 +673,7 @@ test.describe('exploration', () => {
     await placer(setup)(8, 3, 'east');
     await send(sam.client, table.id, { command_type: 'open_door', direction: 'east' });
     await expect(scene.getByText('Trap sprung', { exact: true })).toHaveCount(0);
-    await stepParty(sam.page, 'ArrowRight', [9, 3]);
+    await stepParty(sam.page, 'east', [9, 3]);
     await expect(scene.getByRole('heading', { name: 'Scriptorium' })).toBeVisible();
     const badge = scene.getByText('Trap sprung', { exact: true });
     await expect(badge).toBeVisible();
@@ -715,7 +739,7 @@ test.describe('exploration', () => {
     await expect(collapse).toBeVisible();
 
     // A step with the keyboard, and then a press on the map that sends the party one square west.
-    await stepParty(sam.page, 'ArrowUp', [14, 22]);
+    await stepParty(sam.page, 'north', [14, 22]);
     await expect(collapse).toBeVisible();
     await clickSquare(sam.page, -1, 0);
     await expectPartyAt(sam.page, 13, 22);

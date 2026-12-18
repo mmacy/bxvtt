@@ -74,6 +74,7 @@ import {
   takeLabel,
   transitionAction,
   transitionDescription,
+  townEntries,
   treasureEntries,
   type ActionContext,
 } from './actions';
@@ -579,6 +580,8 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
     !arrivalHasDungeonText(arrival);
   const showSingleHeading = !(singleIsLevel && area === null);
   const stairs = stairsHere(here);
+  // The way back to town shows while the player view says the party can take it, as the action bar's button does.
+  const townExit = here !== null && view !== null && view.can_travel_to_town;
   const openCaches = here === null ? [] : cachesNotEmptied(here);
   const doors = view === null ? [] : doorsHere(view);
   const openTraps = view === null ? [] : openTrapsHere(view);
@@ -587,6 +590,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
   const somethingToActOn =
     here !== null &&
     (stairs.length > 0 ||
+      townExit ||
       openCaches.length > 0 ||
       here.pile !== null ||
       here.features.length > 0 ||
@@ -823,6 +827,7 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
   const passageCount = here?.transitions.filter((transition) => transition.kind === 'passage').length ?? 0;
   const rows =
     stairs.length +
+    (townExit ? 1 : 0) +
     passageCount +
     caches.length +
     (here?.pile ? 1 : 0) +
@@ -870,21 +875,25 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
   // An emptied treasure and the room's trap don't count: the count is the cue that something here wants attention.
   const count =
     stairs.length +
+    (townExit ? 1 : 0) +
     passages.length +
     openCaches.length +
     (here.pile ? 1 : 0) +
     doors.length +
     here.features.length;
   const quick = joinGroups(
-    stairs.length > 0 && ctx.can('use_stairs')
-      ? [
-          {
-            label: transitionAction(stairs[0] ?? { kind: 'stairs_down' }),
-            icon: 'stairs' as const,
-            onSelect: () => ctx.run({ command_type: 'use_stairs' }),
-          },
-        ]
-      : [],
+    [
+      ...(stairs.length > 0 && ctx.can('use_stairs')
+        ? [
+            {
+              label: transitionAction(stairs[0] ?? { kind: 'stairs_down' }),
+              icon: 'stairs' as const,
+              onSelect: () => ctx.run({ command_type: 'use_stairs' }),
+            },
+          ]
+        : []),
+      ...townEntries(ctx),
+    ],
     ctx.can('move_party')
       ? passages.map((passage) => ({
           label: `Go through the ${directionLabel(passage.side).toLowerCase()} passage`,
@@ -1052,6 +1061,24 @@ export function ScenePanel({ onStage = true }: { onStage?: boolean }) {
                     {transitionDescription(transition)}
                   </Row>
                 ))}
+                {townExit && (
+                  <Row
+                    icon="town"
+                    action={
+                      ctx.can('travel_to_town') ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => ctx.run({ command_type: 'travel_to_town' })}
+                        >
+                          Return to town
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    The way back to town is here.
+                  </Row>
+                )}
                 {passages.map((passage) => (
                   <Row
                     key={`passage-${passage.side}`}
