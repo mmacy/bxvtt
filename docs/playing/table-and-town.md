@@ -17,7 +17,14 @@ When the referee starts or restores a game, the play screen opens for everyone a
 - **Action bar (bottom):** Displays who the caller is alongside contextual actions for the current mode. The action bar is hidden in town and after the game ends. On narrower screens, buttons condense to icons and excess items move into **More actions**.
 - **Dock (right):** Contains the **Party** (`Alt+1`), **Feed** (`Alt+2`), and **Journal** (`Alt+3`) tabs, plus **Referee** (`Alt+4`) for referees with the referee lens enabled. During a battle on a grid, the **Battle** tab takes the place of **Party**.
 
-Open the **Table menu** in the top bar for **Save game** (`Ctrl+S`, or `Cmd+S` on macOS), **Saves**, **Table settings** (referees also see **Copy invite link**), **Rules reference** (`B`), **Keyboard shortcuts** (`?`), **Command palette** (`Ctrl+K` or `Cmd+K`), **Your tables**, and **Leave table**. Referees also see **Seats** (to assign who controls each character), **Return to lobby**, and **Delete table**. See [Leave or delete a table](../refereeing/lobby-and-setup.md#leave-or-delete-a-table) for what leaving and deleting do.
+Open the **Table menu** in the top bar for **Save game** (`Ctrl+S`, or `Cmd+S` on macOS), **Saves**, **Table settings** (referees also see **Copy invite link**), **Rules reference** (`B`), **Keyboard shortcuts** (`?`), **Command palette** (`Ctrl+K` or `Cmd+K`), **Sound and motion**, **Your tables**, and **Leave table**. Referees also see **Seats** (to assign who controls each character), **Return to lobby**, and **Delete table**. The lobby's **Table menu** has the same items in the same order, except **Save game**, **Seats**, and **Return to lobby**, which apply only while a game runs. See [Leave or delete a table](../refereeing/lobby-and-setup.md#leave-or-delete-a-table) for what leaving and deleting do.
+
+### Sound and motion
+
+Select **Sound and motion** in the **Table menu**, or in **Your profile** on the home page, the join page, or the lobby, to choose how this browser plays the table. Each change saves as you make it, and it applies only in the browser where you make it.
+
+- **Play sounds:** Plays a short sound for a dice roll, a whisper to you, and a level gain. It's off until you turn it on.
+- **Motion:** **Match system** follows your operating system's reduced motion setting. **Reduce** shows changes on the map and the battle board without animation. **Full** animates them even when your operating system asks for reduced motion.
 
 ## Who controls what
 
@@ -50,7 +57,7 @@ The town square's **Town services** card lists the places in town. Each place th
 
 ### Day and night in town
 
-The town square's picture follows the time of day. By day the sky is blue with a sun and the windows are dark, and by night the sky has stars and a moon. The picture fades from one to the other over about a second, or changes at once if your system is set to reduce motion. The clock in the top bar says the same time. Resting at the inn moves the clock, and the picture changes when the time of day does.
+The town square's picture follows the time of day. By day the sky is blue with a sun and the windows are dark, and by night the sky has stars and a moon. The picture fades from one to the other over about a second, or changes at once if you reduce motion. The clock in the top bar says the same time. Resting at the inn moves the clock, and the picture changes when the time of day does.
 
 ### Buy gear at the outfitter
 

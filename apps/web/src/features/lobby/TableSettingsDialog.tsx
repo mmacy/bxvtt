@@ -9,7 +9,7 @@ import {
   type TableSettings,
   type TableSettingsFile,
 } from '@bxvtt/shared/protocol';
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useId, useRef, useState, type ChangeEvent } from 'react';
 import {
   getApi,
   useApiAction,
@@ -82,7 +82,7 @@ const NEWER = 'It was saved by a newer version of bxvtt. Ask the server host to 
 
 /**
  * The referee's file and default controls, for the dialog's footer: saving the settings to a file, loading a file,
- * and storing the settings as the default for new tables.
+ * and saving the settings as the referee's default for tables they create later.
  */
 function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem | null) => void }) {
   const table = useTableDetail();
@@ -94,6 +94,7 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
   const loadButton = useRef<HTMLButtonElement>(null);
   const [pendingLoad, setPendingLoad] = useState<PendingLoad | null>(null);
   const [replaceDefault, setReplaceDefault] = useState(false);
+  const hintId = useId();
   if (table === null) return null;
   const isDefault = isDefaultSettings(defaults, table.settings);
 
@@ -157,12 +158,20 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
       />
       {/* The default loads once. Until then the slot stays empty, so a click never replaces a default unasked. */}
       {loaded && (
-        <span className={styles.settingsFooterEnd}>
-          {/* A status region, so a screen reader hears the badge when the settings become the default. */}
-          <span role="status">{isDefault && <Badge tone="neutral">Your default</Badge>}</span>
+        <span className={styles.settingsDefault}>
+          {/* A status region, so a screen reader hears the badge when the settings become the default. The hint
+              stays outside it, so the status reads only the badge. */}
+          <span role="status">
+            {isDefault && (
+              <span aria-describedby={hintId}>
+                <Badge tone="neutral">Your default</Badge>
+              </span>
+            )}
+          </span>
           {!isDefault && (
             <Button
               variant="secondary"
+              aria-describedby={hintId}
               loading={pending && pendingLoad === null}
               onClick={() => {
                 if (defaults !== null) setReplaceDefault(true);
@@ -172,9 +181,14 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
                   });
               }}
             >
-              Use for new tables
+              Save as my default
             </Button>
           )}
+          <span id={hintId} className={styles.settingsDefaultHint}>
+            {isDefault
+              ? 'Tables you create later start with these settings. You can clear your default on the home page.'
+              : 'Tables you create later start with these settings.'}
+          </span>
         </span>
       )}
 
@@ -228,7 +242,7 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
             if (!open) setReplaceDefault(false);
           }}
           title="Replace your default settings?"
-          description="New tables you create will start with this table's settings instead."
+          description="Tables you create later start with this table's settings instead."
           confirmLabel="Replace default"
           returnFocus={loadButton}
           onConfirm={async () => {
@@ -250,7 +264,7 @@ function isSettingsTab(value: string): value is SettingsTab {
 /**
  * The table settings dialog, which the lobby and the play screen both render and `useTableUi().setSettingsOpen`
  * opens. A referee changes the table name and the settings on three tabs, saves and loads them as a file, and
- * stores them as the default for new tables. A player reads the summary.
+ * saves them as the default for tables they create later. A player reads the summary.
  */
 export function TableSettingsDialog() {
   const open = useTableUi((s) => s.settingsOpen);
@@ -280,6 +294,7 @@ export function TableSettingsDialog() {
         if (!next) setProblem(null);
       }}
       title="Table settings"
+      description="Changes save to this table as you make them."
       size="lg"
       className={styles.settingsDialog}
       footer={open ? <SettingsFileControls onProblem={setProblem} /> : undefined}

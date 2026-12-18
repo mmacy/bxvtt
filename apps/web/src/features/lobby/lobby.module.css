@@ -744,12 +744,6 @@
   gap: var(--space-4);
 }
 
-.renameRow {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-2);
-}
-
 .fieldset {
   display: grid;
   gap: var(--space-2);
@@ -955,9 +949,23 @@
   gap: var(--space-2);
 }
 
-.settingsFooterEnd {
-  display: inline-flex;
+/* The default control at the footer's trailing edge, with its hint under it. It takes the room the file buttons
+   leave, and moves to a line of its own when that is too narrow for the hint. */
+.settingsDefault {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  min-width: min(100%, var(--dock-min));
   margin-inline-start: auto;
+  text-align: end;
+}
+
+.settingsDefaultHint {
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  color: var(--color-text-muted);
 }
 
 .loadNotes {

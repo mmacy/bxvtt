@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   formatShortcut,
   getApi,
@@ -13,7 +12,6 @@ import {
   usePlayerView,
   usePreferences,
   useTableDetail,
-  useTableUi,
 } from '@/app';
 import {
   AvatarStack,
@@ -25,9 +23,8 @@ import {
   TableTopBar,
   Tooltip,
   type GameMode,
-  type MenuEntry,
 } from '@/ui';
-import { copyInviteLink, useTableExit } from '@/features/lobby';
+import { useTableMenu } from '@/features/lobby';
 import { RETURN_TO_LOBBY_CONFIRM } from './returnToLobby';
 import { useShownClock } from './clock';
 import { TopBarSupplies } from './Supplies';
@@ -61,69 +58,20 @@ export function ShellTopBar() {
   const referee = useIsReferee();
   const lens = useLensSwitch();
   const setPreference = usePreferences((s) => s.set);
-  const ui = useTableUi();
-  const navigate = useNavigate();
   const { run } = useApiAction();
   const [confirm, setConfirm] = useState<'end' | null>(null);
-  const exit = useTableExit();
+  const tableId = table?.id ?? null;
+  const menu = useTableMenu('play', {
+    save: () => {
+      if (tableId === null) return;
+      void run(() => getApi().createSave(tableId), {
+        success: 'Game saved',
+        errorTitle: "Couldn't save the game",
+      });
+    },
+    returnToLobby: () => setConfirm('end'),
+  });
   if (table === null) return null;
-  const inviteCode = table.invite_code;
-
-  const save = () =>
-    void run(() => getApi().createSave(table.id), {
-      success: 'Game saved',
-      errorTitle: "Couldn't save the game",
-    });
-
-  const items: MenuEntry[] = [
-    { label: 'Save game', icon: 'save', shortcut: formatShortcut('mod+s'), onSelect: save },
-    { label: 'Saves', icon: 'download', onSelect: () => ui.setSavesOpen(true) },
-    { type: 'separator' },
-    { label: 'Table settings', icon: 'settings', onSelect: () => ui.setSettingsOpen(true) },
-    ...(referee ? [{ label: 'Seats', icon: 'users' as const, onSelect: () => ui.setSeatsOpen(true) }] : []),
-    // The server sends the invite code to referees only.
-    ...(referee && inviteCode !== undefined
-      ? [
-          {
-            label: 'Copy invite link',
-            icon: 'link' as const,
-            onSelect: () => void copyInviteLink(inviteCode),
-          },
-        ]
-      : []),
-    { type: 'separator' },
-    {
-      label: 'Rules reference',
-      icon: 'book',
-      shortcut: formatShortcut('b'),
-      onSelect: () => ui.openCompendium(),
-    },
-    {
-      label: 'Keyboard shortcuts',
-      icon: 'command',
-      shortcut: formatShortcut('?'),
-      onSelect: () => ui.setShortcutsOpen(true),
-    },
-    {
-      label: 'Command palette',
-      icon: 'search',
-      shortcut: formatShortcut('mod+k'),
-      onSelect: () => ui.setPaletteOpen(true),
-    },
-    { type: 'separator' },
-    { label: 'Your tables', icon: 'home', onSelect: () => navigate('/') },
-    ...(referee
-      ? [
-          {
-            label: 'Return to lobby',
-            icon: 'undo' as const,
-            danger: true,
-            onSelect: () => setConfirm('end'),
-          },
-        ]
-      : []),
-    ...exit.items,
-  ];
 
   const end = async () => {
     await run(() => getApi().endGame(table.id), {
@@ -186,10 +134,14 @@ export function ShellTopBar() {
           />
         }
         menu={
-          <DropdownMenu align="end" trigger={<IconButton icon="menu" label="Table menu" />} items={items} />
+          <DropdownMenu
+            align="end"
+            trigger={<IconButton icon="menu" label="Table menu" />}
+            items={menu.items}
+          />
         }
       />
-      {exit.dialogs}
+      {menu.dialogs}
       <ConfirmDialog
         open={confirm === 'end'}
         onOpenChange={(open) => !open && setConfirm(null)}

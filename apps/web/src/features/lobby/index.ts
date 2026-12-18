@@ -10,3 +10,5 @@ export { AdventurePicker, partyRecommendation } from './AdventurePicker';
 export { RULES_FOR_PLAY, hasStandardPlayRules, matchCreationPreset } from './rules';
 export { StartGamePanel, startChecks } from './StartGamePanel';
 export { useTableExit } from './TableExit';
+export { tableMenuItems, useTableMenu } from './TableMenu';
+export type { TableMenuActions, TableMenuPlace } from './TableMenu';

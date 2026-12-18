@@ -1,7 +1,7 @@
 import { LIMITS, type UpdateTableRequest } from '@bxvtt/shared/protocol';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { displayStringProblem, getApi, useApiAction, useTableDetail, useTableStoreApi } from '@/app';
-import { Button, Field, RadioGroup, Select, Switch, TextInput } from '@/ui';
+import { Field, RadioGroup, Select, Switch, TextInput } from '@/ui';
 import { HintedSwitch } from './HintedSwitch';
 import { autoResolveHint } from './rules';
 import styles from './lobby.module.css';
@@ -25,40 +25,69 @@ function useTableUpdate() {
   return { update, pending };
 }
 
-/** The table's name, with the button that renames the table. The referee's table settings dialog shows it. */
+/**
+ * The table's name, which saves the way every other setting does: when the field loses focus, when the referee
+ * presses Enter, and when the dialog closes with an edited name in the field. An invalid name shows the field's
+ * error and saves nothing. The referee's table settings dialog shows it.
+ */
 export function TableNameForm() {
   const table = useTableDetail();
   const { update } = useTableUpdate();
   const [name, setName] = useState(table?.name ?? '');
   const [nameError, setNameError] = useState<string | null>(null);
+  // The table's name when the field last matched it. When another referee renames the table, an unedited field
+  // shows the new name, and an edited one keeps the edit, so the field never sends back a name nobody typed.
+  const [shown, setShown] = useState(table?.name ?? '');
+  // The name on its way to the server, so a blur and the dialog closing right after it don't rename the table twice.
+  const sending = useRef<string | null>(null);
+  const current = table?.name ?? null;
+  if (current !== null && current !== shown) {
+    setShown(current);
+    if (name.trim() === shown) setName(current);
+  }
+
+  /** Saves the name in the field when it is valid and differs from the table's, and returns its problem if any. */
+  const save = (value: string): string | null => {
+    if (current === null) return null;
+    const trimmed = value.trim();
+    if (trimmed === current || trimmed === sending.current) return null;
+    const invalid = displayStringProblem(trimmed, LIMITS.tableName);
+    if (invalid !== null) return invalid;
+    sending.current = trimmed;
+    void update({ name: trimmed }, 'Table renamed').finally(() => {
+      if (sending.current === trimmed) sending.current = null;
+    });
+    return null;
+  };
+
+  // The field leaves the page when the dialog closes, by X or Esc, and no blur reaches it then, so the name saves
+  // as the form unmounts.
+  const saveOnClose = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    saveOnClose.current = () => {
+      save(name);
+    };
+  });
+  useEffect(() => () => saveOnClose.current(), []);
+
   if (table === null) return null;
 
-  const rename = (event: FormEvent) => {
+  const commit = () => setNameError(save(name));
+  const submit = (event: FormEvent) => {
     event.preventDefault();
-    const trimmed = name.trim();
-    if (trimmed === table.name) return;
-    const invalid = displayStringProblem(trimmed, LIMITS.tableName);
-    setNameError(invalid);
-    if (invalid === null) void update({ name: trimmed }, 'Table renamed');
+    commit();
   };
 
   return (
-    <form className={styles.renameRow} onSubmit={rename}>
-      <Field label="Table name" error={nameError ?? undefined} className={styles.grow}>
+    <form onSubmit={submit}>
+      <Field label="Table name" error={nameError ?? undefined}>
         <TextInput
           value={name}
           maxLength={LIMITS.tableName}
           onChange={(event) => setName(event.target.value)}
+          onBlur={commit}
         />
       </Field>
-      <Button
-        type="submit"
-        variant="secondary"
-        disabled={name.trim() === '' || name.trim() === table.name}
-        disabledReason={name.trim() === '' ? 'Enter a table name.' : 'Type a new name for the table first.'}
-      >
-        Rename
-      </Button>
     </form>
   );
 }

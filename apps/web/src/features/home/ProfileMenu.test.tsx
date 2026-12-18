@@ -83,6 +83,23 @@ describe('ProfileMenu', () => {
     useIdentity.setState({ status: 'ready', user: sam, token: 'bxt_sam', notice: null, lastName: 'Sam' });
   });
 
+  it('opens the sound and motion settings from the profile, before Sign out', async () => {
+    api.listTables.mockResolvedValue({ items: [] });
+    renderMenu(api);
+    await userEvent.click(screen.getByRole('button', { name: 'Sam, your profile' }));
+    const popover = await screen.findByRole('dialog', { name: 'Your profile' });
+    const buttons = within(popover)
+      .getAllByRole('button')
+      .map((button) => button.textContent);
+    expect(buttons.indexOf('Sound and motion')).toBe(buttons.indexOf('Sign out') - 1);
+    await userEvent.click(within(popover).getByRole('button', { name: 'Sound and motion' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Sound and motion' });
+    expect(within(dialog).getByRole('switch', { name: 'Play sounds' })).not.toBeChecked();
+    expect(screen.queryByRole('dialog', { name: 'Your profile' })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: 'Sam, your profile' })).toHaveFocus();
+  });
+
   describe('sign out', () => {
     it('says which tables Sam can come back to, then forgets him and goes home', async () => {
       const moor = summary('Moor', {});
