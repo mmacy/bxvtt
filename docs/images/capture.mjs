@@ -173,8 +173,25 @@ async function dismissToasts(page) {
   }
 }
 
-/** Dismisses toasts, moves the pointer away, waits for animation, and writes one screenshot. */
+/**
+ * Closes the cards that open at the top of the stage on their own: a journal note, such as an adventure's landing
+ * text, and a level card. They cover the map or the battle board, and no screenshot is about them.
+ */
+async function closeStageCards(page) {
+  const cards = page.getByRole('region', { name: /^(Journal entr(y|ies)|Level gained)$/ });
+  for (let tries = 0; tries < 5 && (await cards.count()) > 0; tries += 1) {
+    await cards
+      .first()
+      .getByRole('button', { name: 'Close', exact: true })
+      .click({ timeout: 2000 })
+      .catch(() => {});
+    await sleep(500);
+  }
+}
+
+/** Closes stage cards and toasts, moves the pointer away, waits for animation, and writes one screenshot. */
 async function snap(page, name, { settle = 700 } = {}) {
+  await closeStageCards(page);
   await dismissToasts(page);
   await page.mouse.move(2, 2);
   await sleep(settle);
