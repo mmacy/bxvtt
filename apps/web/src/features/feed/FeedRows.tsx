@@ -2,6 +2,7 @@ import type { ChatEntry, GameEntry, SystemEntry } from '@bxvtt/shared/protocol';
 import { formatClockReading, formatElapsedIn, formatGameClock, joinList } from '@bxvtt/shared/text';
 import { memo, useId, useMemo, useState } from 'react';
 import { ArrivalSheet, Avatar, Icon, Parchment, Prose, cx } from '@/ui';
+import { JournalHandout } from '@/features/journal';
 import { arrivalPlaces, startDescription, type SheetPlace } from './model/arrival';
 import { parseMarkup } from './model/markup';
 import { movementRunText, narrateEntry, type NarratedLine, type NarrationItem } from './model/narrate';
@@ -222,8 +223,7 @@ function LineView({
   const [searchChoice, setSearchChoice] = useState<{ query: string; open: boolean } | null>(null);
   const detailId = useId();
   const hidden = line.visibility === 'referee';
-  const journal = line.eventType === 'journal_entry_added';
-  const text = journal ? line.text.replace(/^Journal entry:\s*/, '') : line.text;
+  const journal = line.journal;
   const className = cx(
     styles.line,
     styles[`weight-${line.weight}`],
@@ -231,18 +231,17 @@ function LineView({
     styles[`tone-${line.tone}`],
     hidden && styles.hiddenLine,
   );
-  if (journal) {
+  if (journal !== undefined) {
     // A journal entry is a handout the party reads, so it sits on a scrap of paper.
     return (
       <li className={styles.line}>
-        <Parchment variant="plain" className={styles.handout}>
-          <p className={styles.handoutLabel}>
-            <Icon name="journal" size={12} />
-            <span className={styles.handoutKind}>Journal</span>
-            {line.detail !== undefined && <span>{line.detail}</span>}
-          </p>
-          <Prose text={text} variant="feed" highlight={view.query} />
-        </Parchment>
+        <JournalHandout
+          text={journal.text}
+          speaker={journal.speaker}
+          detail={line.detail}
+          highlight={view.query}
+          className={styles.handout}
+        />
       </li>
     );
   }
@@ -286,7 +285,7 @@ function LineView({
       </span>
       <span className={styles.lineText}>
         {hidden && <span className="visually-hidden">Hidden from players. </span>}
-        <Highlight text={text} query={view.query} />
+        <Highlight text={line.text} query={view.query} />
       </span>
       {hidden && (
         <span className={styles.hiddenMark} aria-hidden="true">

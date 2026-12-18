@@ -213,6 +213,7 @@ const TOWN_COMMANDS = new Set([
   'rest',
   'equip_item',
   'exchange_coins',
+  'travel_to_town',
 ]);
 
 /** The event types that headline each town command, in the order they read. Other lines wait behind "more". */
@@ -223,6 +224,8 @@ const HEADLINE: Record<string, readonly string[]> = {
   rest: ['rested', 'healing_applied'],
   equip_item: [],
   exchange_coins: ['coins_exchanged'],
+  // The return to town lists a level gained, when the award on the way back brought one.
+  travel_to_town: ['leveled_up'],
 };
 
 interface ActivityItem {

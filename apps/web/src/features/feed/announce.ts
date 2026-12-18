@@ -8,6 +8,9 @@ import { startedAdventureName, systemSentence } from './model/text';
 
 const MAX_LENGTH = 280;
 
+/** The lines the stage reads instead: the level card or the fight's summary, and the journal note or the summary. */
+const READ_ON_STAGE: ReadonlySet<string> = new Set(['leveled_up', 'journal_entry_added']);
+
 function clip(text: string): string {
   return text.length <= MAX_LENGTH ? text : `${text.slice(0, MAX_LENGTH - 1).trimEnd()}…`;
 }
@@ -18,7 +21,8 @@ function clip(text: string): string {
  *
  * While the map is on screen, the scene panel announces each arrival in a dungeon, a level, or a room, with the
  * text the players read there, so the feed leaves those lines to it. A reader whose map isn't showing hears them
- * from the feed. The town has no scene panel, so the feed always reads the party's arrival in town.
+ * from the feed. The town has no scene panel, so the feed always reads the party's arrival in town. A level gained
+ * and a journal entry are read on the stage, by the level card, the journal note, or the fight's summary.
  */
 export function announcementFor(
   entry: FeedEntry,
@@ -51,7 +55,7 @@ export function announcementFor(
       const narration = narrateEntry(entry, options.ctx, { lens: options.lens });
       const lines = narration.items
         .flatMap((item) => (item.kind === 'line' ? [item.line] : []))
-        .filter((line) => line.weight !== 'minor')
+        .filter((line) => line.weight !== 'minor' && !READ_ON_STAGE.has(line.eventType))
         .filter((line) => !(options.mapShown && line.place !== undefined && line.place.kind !== 'town'));
       if (lines.length === 0) return null;
       return clip(lines.map((line) => line.text).join(' '));

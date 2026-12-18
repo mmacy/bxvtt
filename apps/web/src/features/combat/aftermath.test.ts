@@ -1,7 +1,9 @@
+import type { GameEntry } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
-import { takeOutcome } from './Aftermath';
+import { levelGainDetail } from '@/features/sheet';
+import { fightStory, takeOutcome } from './Aftermath';
 import { summarizeFight, xpSentence } from './fight';
 import { quietRound } from './EncounterPanel';
 import type { AnyEvent } from './playback';
@@ -181,3 +183,66 @@ describe('the summary of a fight on the battle grid', () => {
     expect(abstract.tactical).toBe(false);
   });
 });
+
+describe("a fight's story", () => {
+  const RUTH = 'usr_ruthruthruthruthruthr';
+  function entry(
+    seq: number,
+    events: Array<Record<string, unknown>>,
+    extra: Partial<GameEntry> = {},
+  ): GameEntry {
+    return {
+      seq,
+      created_at: '2026-12-18T20:00:00Z',
+      user_id: RUTH,
+      visibility: 'everyone',
+      to: [],
+      kind: 'game',
+      command_type: 'resolve_battle_round',
+      revision: seq,
+      session_id: 'ses_one',
+      events: events as GameEntry['events'],
+      messages: events.map(() => ''),
+      ...extra,
+    };
+  }
+  const journal = (text: string) => ({
+    event_type: 'journal_entry_added',
+    code: 'session.journal.entry_added',
+    visibility: 'player',
+    rounds: 60,
+    text,
+    speaker: null,
+  });
+
+  it("lists the fight's journal entries and levels, and none from before it began", () => {
+    const feed = [
+      entry(1, [journal('Before the fight.')], { command_type: 'move_party' }),
+      entry(2, [{ event_type: 'encounter_started', code: 'encounter.started', visibility: 'player' }]),
+      entry(3, [
+        journal('The beast pours itself into the dark.'),
+        {
+          event_type: 'leveled_up',
+          code: 'session.level.gained',
+          visibility: 'player',
+          character_id: 'character-0001',
+          level_before: 1,
+          level_after: 2,
+          hp_gained: 1,
+          hp_roll: 1,
+          con_applied: false,
+          title: null,
+        },
+      ]),
+      entry(4, [journal('The referee notes the time.')], { command_type: 'add_journal_entry' }),
+    ];
+    const story = fightStory(feed, 4, emptyContext(), RUTH);
+    expect(story.journals.map((j) => j.text)).toEqual(['The beast pours itself into the dark.']);
+    expect(story.levels).toHaveLength(1);
+    expect(levelGainDetail(story.levels[0] ?? fail())).toBe('Gains 1 hit point.');
+  });
+});
+
+function fail(): never {
+  throw new Error('Expected a level gained.');
+}

@@ -1,0 +1,105 @@
+import type { FeedEntry, GameEntry } from '@bxvtt/shared/protocol';
+import { act, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import type { TableStore } from '@/app';
+import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { renderWithTable } from '@/app/testing/renderWithTable';
+import { PlayShell } from './PlayShell';
+
+/** Adds a game entry with some events to the feed, as the server's feed frame does. */
+function arrive(store: TableStore, commandType: string, events: Array<Record<string, unknown>>): void {
+  const state = store.getState();
+  const entry: FeedEntry = {
+    seq: (state.feed.at(-1)?.seq ?? 0) + 1,
+    created_at: '2026-12-18T20:00:00Z',
+    user_id: 'usr_TiMm-VfZAE76oq3tfbEp1w',
+    visibility: 'everyone',
+    to: [],
+    kind: 'game',
+    command_type: commandType,
+    revision: (state.game?.revision ?? 0) + 1,
+    session_id: state.game?.session_id ?? '',
+    messages: events.map(() => ''),
+    events: events as GameEntry['events'],
+  };
+  act(() => store.setState({ feed: [...state.feed, entry] }));
+}
+
+const wrenLevels = {
+  event_type: 'leveled_up',
+  code: 'session.level.gained',
+  visibility: 'player',
+  character_id: 'character-0002',
+  level_before: 1,
+  level_after: 2,
+  hp_gained: 5,
+  hp_roll: 5,
+  con_applied: false,
+  title: 'Warrior',
+};
+
+const journal = {
+  event_type: 'journal_entry_added',
+  code: 'session.journal.entry_added',
+  visibility: 'player',
+  rounds: 300,
+  text: 'The lantern gutters, and the stair below goes quiet.',
+  speaker: 'The ferryman',
+};
+
+/** Raises a party member's level in the game state, as the player view states it after the award. */
+function raise(store: TableStore, memberId: string, level: number): void {
+  const game = store.getState().game;
+  if (game === null) throw new Error('No game.');
+  const party = game.view.party.map((member) => (member.id === memberId ? { ...member, level } : member));
+  act(() => store.setState({ game: { ...game, view: { ...game.view, party } } }));
+}
+
+describe('the top of the stage', () => {
+  it('shows a level gained and a journal entry that arrive after the page loads, until the viewer closes each', async () => {
+    const { store, user } = renderWithTable(<PlayShell />, {
+      snapshot: fixtureSnapshot('exploring', 'player'),
+    });
+    expect(screen.queryByRole('region', { name: 'Level gained' })).not.toBeInTheDocument();
+
+    arrive(store, 'award_xp', [wrenLevels]);
+    arrive(store, 'move_party', [journal]);
+
+    const card = screen.getByRole('region', { name: 'Level gained' });
+    expect(within(card).getByText('Wren reaches level 2')).toBeInTheDocument();
+    expect(within(card).getByText('Gains 5 hit points and the title Warrior.')).toBeInTheDocument();
+    const note = screen.getByRole('region', { name: 'Journal entry' });
+    expect(within(note).getByText('From The ferryman')).toBeInTheDocument();
+    expect(within(note).getByText(/the stair below goes quiet/)).toBeInTheDocument();
+    // The stage reads the feed's sentence for the level once, in its polite region.
+    const read = screen
+      .getAllByText("Wren reaches level 2 and gains 5 hit points. Wren's title is now Warrior.")
+      .filter((element) => element.getAttribute('aria-live') === 'polite');
+    expect(read).toHaveLength(1);
+    expect(screen.getByRole('tab', { name: /^Journal.*1 new/ })).toBeInTheDocument();
+
+    await user.click(within(card).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('region', { name: 'Level gained' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Journal entry' })).toBeInTheDocument();
+    await user.click(within(note).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('region', { name: 'Journal entry' })).not.toBeInTheDocument();
+  });
+
+  it("marks the player's own character with a new level until they open the sheet", async () => {
+    const { store, user } = renderWithTable(<PlayShell />, {
+      snapshot: fixtureSnapshot('exploring', 'player'),
+    });
+    const party = screen.getByRole('list', { name: 'Marching order' });
+    expect(within(party).queryByText('New level')).not.toBeInTheDocument();
+
+    raise(store, 'character-0002', 2);
+    raise(store, 'character-0003', 2);
+    // Wren is Sam's, and Osric is another player's, so only Wren's row shows the badge.
+    expect(within(party).getAllByText('New level')).toHaveLength(1);
+
+    await user.click(within(party).getByRole('button', { name: 'Wren' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Wren' });
+    expect(within(sheet).getByText('New level')).toBeInTheDocument();
+    expect(within(party).queryByText('New level')).not.toBeInTheDocument();
+  });
+});

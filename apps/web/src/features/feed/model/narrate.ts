@@ -37,6 +37,8 @@ export interface NarratedLine extends EventLine {
   weight: LineWeight;
   /** Where the line's `location_entered` event took the party. Other lines have none. */
   place?: LinePlace;
+  /** The text and the speaker of the line's `journal_entry_added` event. Other lines have none. */
+  journal?: { text: string; speaker: string | null };
 }
 
 /** A line, or several lines of battle movement folded into one. */
@@ -146,6 +148,8 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
   // The text layer writes one line for each place entered among the events it describes, in their order, so the
   // places come from the same events: a referee's event a player doesn't read would shift every later place.
   const places = linePlaces(visibleEvents(reader, options.lens));
+  // The same holds for journal entries: the handout shows the event's own text and speaker.
+  const journals = lineJournals(visibleEvents(reader, options.lens));
   let headline: string | null = null;
   const lines: NarratedLine[] = [];
   described.forEach((original, index) => {
@@ -162,11 +166,13 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
     const { refereeDetail, ...rest } = line;
     const shown = options.lens && refereeDetail !== undefined ? { ...rest, refereeDetail } : rest;
     const place = line.eventType === 'location_entered' ? places.shift() : undefined;
+    const journal = line.eventType === 'journal_entry_added' ? journals.shift() : undefined;
     lines.push({
       ...shown,
       key: `${entry.seq}-${index}`,
       weight: lineWeight(line, ctx),
       ...(place === undefined ? {} : { place }),
+      ...(journal === undefined ? {} : { journal }),
     });
   });
 
@@ -222,6 +228,17 @@ function linePlaces(events: GameEntry['events']): LinePlace[] {
     places.push({ kind: raw.location_kind, room });
   }
   return places;
+}
+
+/** The text and the speaker of each `journal_entry_added` event, in order. */
+function lineJournals(events: GameEntry['events']): Array<{ text: string; speaker: string | null }> {
+  const journals: Array<{ text: string; speaker: string | null }> = [];
+  for (const raw of events) {
+    if (raw.event_type !== 'journal_entry_added') continue;
+    const speaker = raw.speaker?.trim() ?? '';
+    journals.push({ text: raw.text, speaker: speaker === '' ? null : speaker });
+  }
+  return journals;
 }
 
 /**

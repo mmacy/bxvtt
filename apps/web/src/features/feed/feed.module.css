@@ -834,25 +834,7 @@
 }
 
 .handout {
-  display: grid;
-  gap: var(--space-1);
   margin-block: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-}
-
-.handoutKind {
-  margin-right: var(--space-1);
-  font-weight: var(--weight-semibold);
-}
-
-.handoutLabel {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
-  margin: 0;
-  font-size: var(--text-xs);
-  color: var(--color-paper-ink-subtle);
 }
 
 .hiddenLine > .lineRow {

@@ -5,3 +5,4 @@ export { EncounterEndAnnouncer } from './encounterEnd';
 export { CombatActions } from './CombatActions';
 export { BattleTab, TacticalActions, TacticalStage, useCompactBattle, useTacticalUi } from './tactical';
 export { BackToBattle, useBattleMapShown, usePhoneBattleView } from './phoneView';
+export { fightHasSummary, isFightEntry } from './fight';

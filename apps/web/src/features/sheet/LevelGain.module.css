@@ -1,0 +1,31 @@
+/* The rows of a level gain, on the level card and in a fight's summary. */
+
+.rows {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.headline {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-strong);
+}
+
+.detail {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}

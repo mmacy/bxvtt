@@ -500,6 +500,26 @@ describe('sounds', () => {
     expect(soundFor([roll(SAM, '1d20', [12])], SAM)).toBe('roll');
     expect(soundFor([chat(RUTH, 'hello')], SAM)).toBeNull();
   });
+
+  it('chimes for a level gained over a whisper and a roll in the same batch', () => {
+    const level = game(RUTH, 'award_xp', [
+      {
+        event_type: 'leveled_up',
+        code: 'session.level.gained',
+        visibility: 'player',
+        character_id: 'character-0001',
+        level_before: 1,
+        level_after: 2,
+        hp_gained: 4,
+        hp_roll: 4,
+        con_applied: false,
+        title: null,
+      },
+    ]);
+    expect(
+      soundFor([chat(RUTH, 'psst', { visibility: 'users', to: [SAM] }), roll(SAM, '1d20', [12]), level], SAM),
+    ).toBe('level');
+  });
 });
 
 describe('recorded names', () => {

@@ -24,6 +24,7 @@ import { ConnectionBanner } from './ConnectionBanner';
 import { EndScreen } from './EndScreen';
 import { LoadingScreen } from './LoadingScreen';
 import { MapStagePart } from './parts';
+import { Moments, useMomentsShown } from './Moments';
 import { RejoinPrompt } from './RejoinPrompt';
 import styles from './table.module.css';
 
@@ -91,6 +92,7 @@ export function Stage() {
   // Below the phone breakpoint the battle and the summary after it fill the stage instead of floating over the map.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const mapShown = useBattleMapShown();
+  const momentsShown = useMomentsShown();
   // The board of a battle on the grid stays under its summary until the summary closes.
   const ended = useTacticalUi((s) => s.ended);
   const setEnded = useTacticalUi((s) => s.setEnded);
@@ -124,11 +126,19 @@ export function Stage() {
         )}
       </div>
       <div className={styles.overlays}>
-        {/* On a map, the prompts sit below the map's toolbar, so its level switcher stays usable during a pick. */}
-        <div className={inTown ? styles.overlayTop : `${styles.overlayTop} ${styles.overlayBelowChrome}`}>
+        {/* On a map, the prompts sit below the map's toolbar, so its level switcher stays usable during a pick. The
+            level card and the journal note follow them, in town and on the map. */}
+        <div
+          className={cx(
+            styles.overlayTop,
+            !inTown && styles.overlayBelowChrome,
+            momentsShown && styles.overlaySpan,
+          )}
+        >
           <ConnectionBanner floating />
           <RejoinPrompt />
           <PickPrompt />
+          <Moments onMap={!inTown} />
         </div>
         {/* The scene panel stays mounted for the whole game, so it follows the party through the town and each fight
             and knows an arrival from a page load. On a phone the fight's summary fills the stage, so the scene card

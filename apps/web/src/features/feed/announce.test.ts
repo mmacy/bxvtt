@@ -70,6 +70,22 @@ describe('announcing arrivals', () => {
   });
 
   it('reads the rest of the entry when it leaves the arrival to the scene panel', () => {
+    const award = {
+      event_type: 'xp_awarded',
+      code: 'session.xp.awarded',
+      visibility: 'player',
+      character_id: 'character-0001',
+      award: 100,
+      modified_award: 100,
+      level_after: 1,
+      gained: 100,
+    };
+    expect(announcementFor(moved([entered('dungeon'), award]), options)).toBe(
+      'A party member gains 100 experience points.',
+    );
+  });
+
+  it('leaves a level gained and a journal entry to the stage, which reads them as they show', () => {
     const journal = {
       event_type: 'journal_entry_added',
       code: 'session.journal.entry_added',
@@ -77,9 +93,19 @@ describe('announcing arrivals', () => {
       rounds: 0,
       text: 'A bell tolls once.',
     };
-    expect(announcementFor(moved([entered('dungeon'), journal]), options)).toBe(
-      'Journal entry: A bell tolls once.',
-    );
+    const level = {
+      event_type: 'leveled_up',
+      code: 'session.level.gained',
+      visibility: 'player',
+      character_id: 'character-0001',
+      level_before: 1,
+      level_after: 2,
+      hp_gained: 4,
+      hp_roll: 3,
+      con_applied: true,
+      title: 'Warrior',
+    };
+    expect(announcementFor(moved([entered('dungeon'), journal, level]), options)).toBeNull();
   });
 
   it('reads the party’s arrival in town, which has no scene panel', () => {

@@ -1187,6 +1187,22 @@
   justify-items: start;
 }
 
+.aftermathJournal {
+  display: grid;
+  gap: var(--space-2);
+  justify-self: stretch;
+}
+
+.aftermathLevels {
+  justify-self: stretch;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-gold-subtle);
+  box-shadow:
+    inset 3px 0 0 var(--color-gold),
+    0 0 0 var(--border-hair) var(--color-gold);
+}
+
 .aftermathSentence {
   margin: 0;
   font-size: var(--text-md);

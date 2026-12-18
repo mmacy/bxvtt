@@ -155,6 +155,42 @@ export function entryHasBattle(entry: Extract<FeedEntry, { kind: 'game' }>): boo
 }
 
 /**
+ * Whether a game entry belongs to a fight: it opens or closes an encounter, or it follows an opening with no close
+ * between. These are the entries a fight's summary reads. When the feed doesn't reach back to an opening, the entry
+ * belongs to none.
+ *
+ * @param feed - The feed, oldest first.
+ * @param seq - The entry's `seq`.
+ */
+export function isFightEntry(feed: readonly FeedEntry[], seq: number): boolean {
+  for (let i = feed.length - 1; i >= 0; i -= 1) {
+    const entry = feed[i];
+    if (entry?.kind !== 'game' || entry.seq > seq) continue;
+    for (let j = entry.events.length - 1; j >= 0; j -= 1) {
+      const type = entry.events[j]?.event_type;
+      if (type === 'encounter_started') return true;
+      if (type === 'encounter_ended') return entry.seq === seq;
+    }
+  }
+  return false;
+}
+
+/**
+ * Whether the fight that the entry at `endSeq` ended gets a summary, as `closeEncounter` decides: a battle round
+ * resolved in it, or it ended in a way that can't close quietly, such as a victory.
+ *
+ * @param feed - The feed, oldest first.
+ * @param endSeq - The `seq` of the entry that ended the encounter.
+ */
+export function fightHasSummary(feed: readonly FeedEntry[], endSeq: number): boolean {
+  const entries = fightEntries(feed, endSeq);
+  if (entries.some(entryHasBattle)) return true;
+  const end = entries.at(-1);
+  const ended = end?.seq === endSeq ? end.events.find((e) => e.event_type === 'encounter_ended') : undefined;
+  return ended?.event_type !== 'encounter_ended' || !CLOSED_QUIETLY.has(ended.outcome);
+}
+
+/**
  * The events of the fight and a text context that knows every name its entries recorded, so a summary names
  * monsters by their group after the encounter has closed or the page has reloaded.
  */
