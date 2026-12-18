@@ -5,12 +5,23 @@ import { Chronicle } from './Chronicle';
 import { PartyNotes } from './PartyNotes';
 import { Quests } from './Quests';
 import { readChoices, writeChoices, type ChronicleOrder, type JournalSection } from './model/storage';
+import { useUnreadJournal } from './model/unread';
 import styles from './journal.module.css';
 
-/** The journal tab of the dock: the active quests, the session journal, and the party's shared notes. */
+/**
+ * The journal tab of the dock: the active quests, the session journal, and the party's shared notes. The tab opens on
+ * the journal section while it has entries the reader hasn't read there.
+ */
 export function JournalPanel() {
   const tableId = useTableId();
-  const [choices, setChoices] = useState(() => readChoices(tableId));
+  const { unread } = useUnreadJournal();
+  const [choices, setChoices] = useState(() => {
+    const stored = readChoices(tableId);
+    if (unread.length === 0 || stored.section === 'journal') return stored;
+    const value = { ...stored, section: 'journal' as const };
+    writeChoices(tableId, value);
+    return value;
+  });
   const update = (next: Partial<{ section: JournalSection; order: ChronicleOrder }>) => {
     const value = { ...choices, ...next };
     setChoices(value);

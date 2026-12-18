@@ -5,25 +5,45 @@ const LAYER = '[role="dialog"], [role="alertdialog"]';
 /** How long to wait for the dialogs to close and the element to appear, in milliseconds. */
 const WAIT_MS = 3000;
 
+/** How long the element keeps focus against a dialog that returns focus late, in milliseconds. */
+const HOLD_MS = 1000;
+
 /**
- * Moves focus to an element once every dialog that held focus has closed and given it back, such as the new member's
- * name in the marching order after an add. A dialog returns focus to the control that opened it when it closes, so
- * this waits for that and then moves focus on. It gives up after a few seconds.
+ * Moves focus to an element once every dialog that held focus has closed, such as the new member's name in the
+ * marching order after an add. It gives up after a few seconds.
+ *
+ * A closing dialog returns focus to the control that opened it from a timer that runs after the dialog leaves the
+ * page, and on a slow device that can come after this has moved focus on. So for a moment after the move, focus that
+ * leaves the element for anything outside a dialog comes back to it, unless the person pressed a key or the pointer.
  *
  * @param find - Finds the element, which may not be on the page yet.
  */
 export function focusWhenSettled(find: () => HTMLElement | null): void {
   if (typeof window === 'undefined') return;
   const started = performance.now();
+  let movedAt: number | null = null;
+  let acted = false;
+  const onAct = () => {
+    acted = true;
+  };
+  document.addEventListener('keydown', onAct, true);
+  document.addEventListener('pointerdown', onAct, true);
+  const stop = () => {
+    document.removeEventListener('keydown', onAct, true);
+    document.removeEventListener('pointerdown', onAct, true);
+  };
   const step = () => {
+    if (acted) return stop();
+    const now = performance.now();
+    if (now - started >= WAIT_MS || (movedAt !== null && now - movedAt >= HOLD_MS)) return stop();
     const active = document.activeElement;
     const inLayer = active instanceof Element && active.closest(LAYER) !== null;
     const target = find();
-    if (!inLayer && target !== null) {
+    if (!inLayer && target !== null && active !== target) {
       target.focus();
-      return;
+      movedAt ??= now;
     }
-    if (performance.now() - started < WAIT_MS) window.requestAnimationFrame(step);
+    window.requestAnimationFrame(step);
   };
   window.requestAnimationFrame(step);
 }

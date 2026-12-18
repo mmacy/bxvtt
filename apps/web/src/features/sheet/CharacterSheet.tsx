@@ -24,6 +24,7 @@ import {
 } from '@/ui';
 import { effectLabel, effectRemaining } from './actions';
 import { InventoryTab } from './InventoryTab';
+import { useSheetNewLevel } from './newLevel';
 import { effectsBesideConditions, sheetFromMember } from './model';
 import { RefereeNotes } from './RefereeNotes';
 import { RetireMember } from './RetireMember';
@@ -97,6 +98,7 @@ function useMemberRowRef(memberId: string | null): RefObject<HTMLElement | null>
 export function CharacterSheet({ memberId, onClose, tab }: CharacterSheetProps) {
   const member = usePartyMember(memberId);
   const returnFocus = useMemberRowRef(memberId);
+  const newLevel = useSheetNewLevel(memberId);
   return (
     <Drawer
       open={memberId !== null}
@@ -121,13 +123,22 @@ export function CharacterSheet({ memberId, onClose, tab }: CharacterSheetProps) 
           key={`${member.id}:${tab ?? 'sheet'}`}
           memberId={member.id}
           initialTab={tab ?? 'sheet'}
+          newLevel={newLevel}
         />
       )}
     </Drawer>
   );
 }
 
-function SheetContent({ memberId, initialTab }: { memberId: string; initialTab: SheetTab }) {
+function SheetContent({
+  memberId,
+  initialTab,
+  newLevel,
+}: {
+  memberId: string;
+  initialTab: SheetTab;
+  newLevel: boolean;
+}) {
   const member = usePartyMember(memberId);
   const ctx = useTextContext();
   const view = usePlayerView();
@@ -165,6 +176,7 @@ function SheetContent({ memberId, initialTab }: { memberId: string; initialTab: 
             model={model}
             color={controller.owner?.color}
             controller={who}
+            newLevel={newLevel}
             actions={controller.mine || referee ? <RetireMember member={member} /> : undefined}
           />
           <Tabs value={tab} onValueChange={setTab} variant="line">

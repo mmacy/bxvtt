@@ -15,6 +15,7 @@ import type { ReactNode } from 'react';
 import { tokenClass, useClassCatalog } from '@/app';
 import {
   AcShield,
+  Badge,
   ConditionChip,
   HpBar,
   ProgressBar,
@@ -63,10 +64,12 @@ export interface SheetHeaderProps {
   controller?: ReactNode;
   /** Controls at the trailing edge. */
   actions?: ReactNode;
+  /** Whether to show the "New level" badge after the class line. */
+  newLevel?: boolean;
 }
 
 /** The sheet's heading: token, name, class and level, alignment, and who plays the character. */
-export function SheetHeader({ model, color, controller, actions }: SheetHeaderProps) {
+export function SheetHeader({ model, color, controller, actions, newLevel = false }: SheetHeaderProps) {
   const down = model.currentHp <= 0;
   const dead = model.conditions.includes('dead');
   return (
@@ -88,6 +91,12 @@ export function SheetHeader({ model, color, controller, actions }: SheetHeaderPr
             .filter((part): part is string => Boolean(part))
             .map((part) => `, ${part}`)
             .join('')}
+          {newLevel && (
+            <>
+              {' '}
+              <Badge tone="gold">New level</Badge>
+            </>
+          )}
         </p>
         {controller && <div className={styles.controller}>{controller}</div>}
       </div>

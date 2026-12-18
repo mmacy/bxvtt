@@ -1,0 +1,125 @@
+/* The level card and the journal note at the top of the stage. */
+
+.moments {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 0;
+}
+
+.moments:empty {
+  display: none;
+}
+
+/*
+ * The column spans the slot, wider than the cards, so only the cards take the pointer and the map beside them still
+ * takes clicks. The selector outranks the stage's rule that gives each overlay the pointer.
+ */
+.moments:not(:empty) {
+  pointer-events: none;
+}
+
+.moment {
+  pointer-events: auto;
+}
+
+/*
+ * On the map, the slot starts below the map's toolbar (76 px, as in table.module.css) and the map keeps the party at
+ * the middle of the stage, so the two stop half a square (20 px) and a margin above the middle.
+ */
+.clearParty {
+  max-height: calc(50cqh - 76px - var(--space-3) - var(--space-6) - var(--space-3));
+}
+
+.moment {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  width: min(100%, 560px);
+  /* At most 40% of the stage's height, so the party stays in view. The stage root is the size container. */
+  max-height: 40cqh;
+  min-height: 0;
+}
+
+.keep {
+  flex-shrink: 0;
+}
+
+@container tablestage (width < 800px) {
+  .moment {
+    width: 100%;
+  }
+}
+
+.card {
+  display: grid;
+  flex: 0 1 auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2);
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+  box-shadow: var(--shadow-2);
+}
+
+.gold {
+  border-color: var(--color-gold);
+  background: var(--color-gold-subtle);
+  box-shadow:
+    inset 3px 0 0 var(--color-gold),
+    var(--shadow-2);
+}
+
+.body {
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+
+.body:focus-visible {
+  outline: var(--border-thick) solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.close {
+  display: flex;
+}
+
+.entries {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.enter {
+  animation: moment-in var(--duration-base) var(--ease-out) both;
+}
+
+.leave {
+  animation: moment-out var(--duration-fast) var(--ease-out) both;
+}
+
+@keyframes moment-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-2));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes moment-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}

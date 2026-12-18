@@ -1,0 +1,26 @@
+/* A journal entry on a scrap of paper, in the feed, the journal note, and a fight's summary. */
+
+.handout {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+}
+
+.kind {
+  margin-right: var(--space-1);
+  font-weight: var(--weight-semibold);
+}
+
+.speaker {
+  margin-right: var(--space-1);
+}
+
+.label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--color-paper-ink-subtle);
+}

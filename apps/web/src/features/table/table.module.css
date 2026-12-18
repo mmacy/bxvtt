@@ -206,6 +206,8 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
+  /* The level card and the journal note measure the stage, which the dock and the adventure module narrow. */
+  container: tablestage / size;
 }
 
 .stageBase {
@@ -246,6 +248,20 @@
   right: var(--space-3);
   width: auto;
   transform: none;
+}
+
+/*
+ * On a compact stage, narrower than 800 px (breakpoints.stageCompact in tokens.ts), the level card and the journal
+ * note span the stage and sit above the scene panel until they close.
+ */
+@container tablestage (width < 800px) {
+  .overlaySpan {
+    left: var(--space-3);
+    right: var(--space-3);
+    width: auto;
+    transform: none;
+    z-index: calc(var(--z-raised) + 1);
+  }
 }
 
 /* The scene panel stacks above the fight's summary when the player expands it (E-21). */

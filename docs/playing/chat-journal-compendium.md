@@ -51,8 +51,14 @@ Use the segmented bar at the top of the feed to view **All**, **Chat**, **Rolls*
 Open the **Journal** tab (`Alt+3`) to switch among three sub-tabs:
 
 - **Quests:** Lists **Active quests** and **Completed** quests with their patron or quest-giver text and objective checklists. Hidden objectives appear automatically once discovered in play or revealed by the referee. A long quest offer shows its first three lines, with the last line fading out. Select **Show more** to read the rest, and **Show less** to fold it again.
-- **Journal:** Displays the adventure's opening narrative and dated entries added by game events and the referee, sorted **Oldest first** or **Newest first** on parchment. An entry that someone in the story speaks shows **From** and the speaker's name above its text. Entries and the opening keep the paragraphs and line breaks the author wrote. A journal entry also appears in the feed as a handout on parchment, with the same paragraphs.
+- **Journal:** Displays the adventure's opening narrative and dated entries added by game events and the referee, sorted **Oldest first** or **Newest first** on parchment. An entry that someone in the story speaks shows **From** and the speaker's name above its text. Entries and the opening keep the paragraphs and line breaks the author wrote. A journal entry also appears in the feed as a handout on parchment, with the same paragraphs and the speaker's name beside **Journal**. An entry you haven't read has a **New** badge beside its time.
 - **Notes:** Provides a shared **Party notes** scratchpad (up to 50,000 characters) editable by everyone at the table. Edits save automatically 1.2 seconds after you stop typing. If another member saves while you are typing, a conflict banner lets you choose **Keep mine**, **Take theirs**, or **See both** so neither edit is lost silently.
+
+### Read a new journal entry
+
+When the adventure adds a journal entry, such as after the party defeats a monster or enters a place, the entry shows on parchment at the top of the stage for everyone at the table. An entry added while the note is open joins it, oldest first. The note stays until you select **Close**, and it stays open through a new encounter. An entry added during a fight waits until the fight ends: the fight's summary shows it, or the note shows it when the fight closes with no summary (see [Aftermath and end of the game](encounters-and-battle.md#aftermath-and-end-of-the-game)). An entry that a referee writes with **Add to journal** shows no note to that referee.
+
+The **Journal** tab shows how many entries you haven't read in the journal, and a screen reader reads the count as "2 new". Opening the tab while it shows a count opens the **Journal** section, where each unread entry has a **New** badge. The entries count as read when you leave the section or the tab. Closing the note doesn't mark an entry read. The first time your browser opens a table, every entry already there counts as read.
 
 ### Reread place descriptions
 

@@ -46,6 +46,7 @@ import { effectsBesideConditions, uniqueConditions } from './model';
 import { effectLabel, effectRemaining } from './actions';
 import { MarchingWidth } from './MarchingWidth';
 import { AddCharacter } from './AddCharacter';
+import { useNewLevels } from './newLevel';
 import { conditionTone } from './SheetSections';
 import { WaitingToJoin } from './WaitingToJoin';
 import { useWaking, type WakePair, type Waking } from './wake';
@@ -108,6 +109,7 @@ export function PartyPanel() {
   const seats = useSeats();
   const members = useMembers();
   const isYours = useIsYours();
+  const newLevel = useNewLevels();
   const openSheet = useTableUi((s) => s.openCharacterSheet);
   const reorderLegal = useLegalCommand('reorder_party');
   const reorderPermission = useCanSend('reorder_party');
@@ -335,6 +337,7 @@ export function PartyPanel() {
                   rank={index + 1}
                   color={owner?.color}
                   controller={owner ? { name: owner.name, yours: isYours(member.id) } : null}
+                  newLevel={newLevel(member)}
                   light={showLight ? (light.lights.find((l) => l.memberId === member.id) ?? null) : null}
                   effects={(view?.effects ?? []).filter(
                     (e) => e.character_id === member.id && e.kind !== 'light',
@@ -432,6 +435,8 @@ interface MemberRowProps {
   /** The light the member carries, when one burns. */
   light: MemberLight | null;
   effects: Array<{ kind: string; remaining_rounds: number | null }>;
+  /** Whether the viewer sees the member's "New level" badge. */
+  newLevel: boolean;
   onOpen: () => void;
 }
 
@@ -442,7 +447,16 @@ function lightRowText(light: MemberLight): string {
   return left ? `${noun}, ${left} left` : noun;
 }
 
-function MemberRow({ member, rank, color, controller, light, effects: listed, onOpen }: MemberRowProps) {
+function MemberRow({
+  member,
+  rank,
+  color,
+  controller,
+  light,
+  effects: listed,
+  newLevel,
+  onOpen,
+}: MemberRowProps) {
   const ctx = useTextContext();
   const dead = member.conditions.includes('dead');
   const down = member.current_hp <= 0;
@@ -452,6 +466,7 @@ function MemberRow({ member, rank, color, controller, light, effects: listed, on
   const details = [
     controller ? (controller.yours ? 'yours' : controller.name) : 'empty seat',
     `level ${member.level} ${classInSentence(memberClassName(member))}`,
+    ...(newLevel ? ['new level'] : []),
     `${member.current_hp} of ${member.max_hp} hit points`,
     `armour class ${member.armour_class}`,
     ...(dead ? ['dead'] : []),
@@ -508,6 +523,7 @@ function MemberRow({ member, rank, color, controller, light, effects: listed, on
           </span>
           <span className={styles.meta} aria-hidden="true">
             Level {member.level} {memberClassName(member)}
+            {newLevel && <Badge tone="gold">New level</Badge>}
           </span>
           {light && (
             <span className={styles.lightLine} aria-hidden="true">

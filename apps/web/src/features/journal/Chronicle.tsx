@@ -1,14 +1,21 @@
 import { formatClockReading, formatGameClock, levelLabel } from '@bxvtt/shared/text';
 import type { PlayerView } from '@bxvtt/shared/protocol';
-import { Fragment, useMemo } from 'react';
-import { useGame, usePlayerView } from '@/app';
-import { EmptyState, Parchment, Prose, SegmentedControl } from '@/ui';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useFeed, useGame, usePlayerView, useTableId, useTableUser } from '@/app';
+import { Badge, EmptyState, Parchment, Prose, SegmentedControl } from '@/ui';
 import type { ChronicleOrder } from './model/storage';
+import {
+  journalEntriesAfter,
+  markJournalRead,
+  setJournalViewing,
+  unreadJournalIndexes,
+  useUnreadJournal,
+} from './model/unread';
 import styles from './journal.module.css';
 
 interface Day {
   label: string;
-  entries: Array<{ key: string; time: string; text: string; speaker: string | null }>;
+  entries: Array<{ key: string; time: string; text: string; speaker: string | null; unread: boolean }>;
 }
 
 interface PlaceLevel {
@@ -61,6 +68,38 @@ function splitClock(rounds: number, startHour: number | null): { day: string; ti
   return comma === -1 ? { day: text, time: '' } : { day: text.slice(0, comma), time: text.slice(comma + 2) };
 }
 
+/**
+ * The journal's entries that the reader hasn't read, by index. They stay marked while the section is on screen, and
+ * count as read when the reader leaves the section or the tab.
+ */
+function useReadOnLeave(journal: ReadonlyArray<{ rounds: number; text: string; speaker?: string | null }>) {
+  const tableId = useTableId();
+  const feed = useFeed();
+  const selfId = useTableUser()?.id ?? null;
+  const sessionId = useGame()?.session_id ?? null;
+  const { lastRead } = useUnreadJournal();
+  // The entries unread when the section opened stay marked while it shows, with any that arrive meanwhile.
+  const [shownFrom] = useState(lastRead);
+  const newest = useRef(feed.at(-1)?.seq ?? null);
+  useEffect(() => {
+    newest.current = feed.at(-1)?.seq ?? null;
+  }, [feed]);
+  useEffect(() => {
+    setJournalViewing(true);
+    return () => {
+      setJournalViewing(false);
+      if (newest.current !== null) markJournalRead(tableId, newest.current);
+    };
+  }, [tableId]);
+  return useMemo(
+    () =>
+      shownFrom === null
+        ? new Set<number>()
+        : unreadJournalIndexes(journal, journalEntriesAfter(feed, shownFrom, selfId, sessionId)),
+    [journal, feed, shownFrom, selfId, sessionId],
+  );
+}
+
 /** The session journal on parchment, opening with the adventure and its town. */
 export function Chronicle({
   order,
@@ -71,6 +110,7 @@ export function Chronicle({
 }) {
   const view = usePlayerView();
   const startHour = useGame()?.start_hour ?? null;
+  const unreadIndexes = useReadOnLeave(view?.journal ?? []);
   const days = useMemo(() => {
     const result: Day[] = [];
     const entries = (view?.journal ?? []).map((entry, index) => ({ ...entry, index }));
@@ -89,10 +129,11 @@ export function Chronicle({
         time,
         text: entry.text,
         speaker: speaker === '' ? null : speaker,
+        unread: unreadIndexes.has(entry.index),
       });
     }
     return result;
-  }, [view?.journal, order, startHour]);
+  }, [view?.journal, order, startHour, unreadIndexes]);
   const places = useMemo(() => (view === null ? [] : reachedPlaces(view.dungeons, view.explored)), [view]);
 
   if (view === null) {
@@ -168,7 +209,12 @@ export function Chronicle({
               <ol className={styles.entries}>
                 {day.entries.map((entry) => (
                   <li key={entry.key} className={styles.entry}>
-                    {entry.time !== '' && <span className={styles.entryTime}>{entry.time}</span>}
+                    {(entry.time !== '' || entry.unread) && (
+                      <span className={styles.entryMeta}>
+                        {entry.time !== '' && <span className={styles.entryTime}>{entry.time}</span>}
+                        {entry.unread && <Badge tone="gold">New</Badge>}
+                      </span>
+                    )}
                     {entry.speaker !== null && <p className={styles.speaker}>From {entry.speaker}</p>}
                     <Prose text={entry.text} variant="journal" />
                   </li>

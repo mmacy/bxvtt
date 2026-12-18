@@ -1,5 +1,12 @@
-import type { GameEntry } from '@bxvtt/shared/protocol';
-import { coinParts, describeEvents, joinList, type Coins, type TextContext } from '@bxvtt/shared/text';
+import type { FeedEntry, GameEntry } from '@bxvtt/shared/protocol';
+import {
+  coinParts,
+  describeEvents,
+  extendContextWithEntryNames,
+  joinList,
+  type Coins,
+  type TextContext,
+} from '@bxvtt/shared/text';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   cachesToTake,
@@ -19,11 +26,22 @@ import {
   useParty,
   useSendCommand,
   useTableStoreApi,
+  useTableUser,
   useTextContext,
   type TableStore,
 } from '@/app';
 import { Badge, breakpoints, Button, cx, Icon, useMediaQuery } from '@/ui';
-import { CLOSED_QUIETLY, encounterHadNoRound, fightEvents, summarizeFight, xpSentence } from './fight';
+import { useSound } from '@/features/feed';
+import { isOwnJournalEntry, JournalHandout } from '@/features/journal';
+import { LevelGainRows, levelGains, type LevelGain } from '@/features/sheet';
+import {
+  CLOSED_QUIETLY,
+  encounterHadNoRound,
+  fightEntries,
+  fightEvents,
+  summarizeFight,
+  xpSentence,
+} from './fight';
 import { claimStripFocus, PlaybackStrip } from './PlaybackStrip';
 import { RangeTrack } from './RangeTrack';
 import { useCombatPeople } from './people';
@@ -92,12 +110,32 @@ export function Aftermath({
     const fight = fightEvents(feed, end.seq, ctx);
     return summarizeFight(fight.events, fight.ctx);
   }, [feed, end, ctx]);
+  const selfId = useTableUser()?.id ?? null;
+  const story = useMemo(
+    () => (end ? fightStory(feed, end.seq, ctx, selfId) : null),
+    [feed, end, ctx, selfId],
+  );
+  const journals = story?.journals ?? NO_JOURNALS;
+  const levels = story?.levels ?? NO_LEVELS;
 
-  // A new encounter, or the party moving on a few steps, retires the summary.
+  // A new encounter, or the party moving on a few steps, retires the summary. A summary with a journal entry stays
+  // until the viewer closes it, because the entry says what happened after the fight.
+  const keep = journals.length > 0;
   useEffect(() => {
     if (mode !== 'exploring' && mode !== 'town') onClose();
-    else if (revision !== null && revision >= endRevision + 4) onClose();
-  }, [mode, revision, endRevision, onClose]);
+    else if (!keep && revision !== null && revision >= endRevision + 4) onClose();
+  }, [mode, revision, endRevision, onClose, keep]);
+
+  // The level chime plays once, when a summary with a level block reaches rest. A summary restored after a reload
+  // plays none.
+  const sound = useSound();
+  const chimed = useRef(restored);
+  const atRest = summary !== null && !playback.playing;
+  useEffect(() => {
+    if (!atRest || levels.length === 0 || chimed.current) return;
+    chimed.current = true;
+    sound('level');
+  }, [atRest, levels.length, sound]);
 
   // Esc closes the summary only on a fresh key press: not a held key's repeats, and not the press that skipped the
   // last round's playback and brought the summary up.
@@ -122,12 +160,19 @@ export function Aftermath({
     return () => cancelAnimationFrame(frame);
   }, [minHeight]);
 
-  // The title goes into its live region after the summary mounts, so a screen reader announces it once.
+  // The title goes into its live region after the summary mounts, so a screen reader announces it once. The levels
+  // gained and a new journal entry follow it, because the feed leaves them to the summary.
   const title = useRef<HTMLHeadingElement>(null);
+  const titleMore = useRef<HTMLSpanElement>(null);
   const titleText = summary?.title ?? '';
+  const moreText = [
+    ...levels.map((gain) => gain.sentence),
+    ...(journals.length > 0 ? ['New journal entry.'] : []),
+  ].join(' ');
   useLayoutEffect(() => {
     if (title.current) title.current.textContent = titleText;
-  }, [titleText]);
+    if (titleMore.current) titleMore.current.textContent = moreText;
+  }, [titleText, moreText]);
 
   if (summary === null) return null;
   const xp = xpSentence(summary, { referee: lens });
@@ -157,6 +202,7 @@ export function Aftermath({
           <Icon name={good ? 'flag' : summary.outcome === 'defeat' ? 'skull' : 'footprints'} size={18} />
           <div className={styles.aftermathTitle} aria-live="polite" aria-atomic="true">
             <h2 ref={title} className={styles.heading} />
+            <span ref={titleMore} className="visually-hidden" />
           </div>
           {summary.rounds > 0 && (
             <Badge tone="neutral">
@@ -183,6 +229,16 @@ export function Aftermath({
         <PlaybackStrip playback={playback} ctx={ctx} />
       ) : (
         <div className={styles.aftermathBody}>
+          {journals.length > 0 && (
+            <div role="group" aria-label="Journal" className={styles.aftermathJournal}>
+              {journals.map((entry) => (
+                <JournalHandout key={entry.key} text={entry.text} speaker={entry.speaker} />
+              ))}
+            </div>
+          )}
+          {levels.length > 0 && (
+            <LevelGainRows gains={levels} label="Levels gained" className={styles.aftermathLevels} />
+          )}
           {summary.sentence !== '' && <p className={styles.aftermathSentence}>{summary.sentence}</p>}
           <dl className={styles.facts}>
             {summary.defeated.length > 0 && (
@@ -412,6 +468,43 @@ export function takeOutcome(
     .map((l) => l.text)
     .filter((t) => !/takes nothing/.test(t));
   return { tone: 'success', text: lines.join(' ') };
+}
+
+const NO_JOURNALS: ReadonlyArray<{ key: string; text: string; speaker: string | null }> = [];
+const NO_LEVELS: readonly LevelGain[] = [];
+
+/**
+ * What a fight's entries say beyond the fight itself: the journal entries its triggers added, leaving out the
+ * reader's own, and the levels its awards brought.
+ *
+ * @param feed - The feed, oldest first.
+ * @param endSeq - The `seq` of the entry that ended the fight.
+ * @param ctx - The text context.
+ * @param selfId - The reader's user ID.
+ */
+export function fightStory(
+  feed: readonly FeedEntry[],
+  endSeq: number,
+  ctx: TextContext,
+  selfId: string | null,
+): { journals: Array<{ key: string; text: string; speaker: string | null }>; levels: LevelGain[] } {
+  const journals: Array<{ key: string; text: string; speaker: string | null }> = [];
+  const levels: LevelGain[] = [];
+  for (const entry of fightEntries(feed, endSeq)) {
+    const named = extendContextWithEntryNames(ctx, entry.names);
+    levels.push(...levelGains(entry.events, named, String(entry.seq)));
+    if (isOwnJournalEntry(entry, selfId)) continue;
+    entry.events.forEach((event, index) => {
+      if (event.event_type !== 'journal_entry_added' || event.visibility === 'referee') return;
+      const speaker = event.speaker?.trim() ?? '';
+      journals.push({
+        key: `${entry.seq}-${index}`,
+        text: event.text,
+        speaker: speaker === '' ? null : speaker,
+      });
+    });
+  }
+  return { journals, levels };
 }
 
 function capitalize(text: string): string {

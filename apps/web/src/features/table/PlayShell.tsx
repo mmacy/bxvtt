@@ -22,7 +22,7 @@ import {
 import { Dock, ErrorBoundary, TableLayout, toast, type DockTab } from '@/ui';
 import { BattleTab, useCompactBattle, usePhoneBattleView } from '@/features/combat';
 import { FeedPanel } from '@/features/feed';
-import { JournalPanel } from '@/features/journal';
+import { JournalPanel, useUnreadJournal } from '@/features/journal';
 import { TableSettingsDialog } from '@/features/lobby';
 import { SavesDialog } from '@/features/referee';
 import { BookSlot, PlayAdventureBook, usePlayPane } from '@/features/referee/book';
@@ -241,6 +241,9 @@ export function PlayShell() {
   const tab: DockTabId =
     storedTab === 'referee' && !lens ? 'party' : battleSheet && storedTab === 'party' ? 'feed' : storedTab;
   const unread = useUnreadFeed(tab === 'feed' && !dockCollapsed);
+  // The journal's count says what the journal has that the reader hasn't opened there.
+  const journal = useUnreadJournal();
+  const unreadJournal = journal.viewing ? 0 : journal.unread.length;
   const ended = mode === 'game_over' || mode === 'victory';
   const phoneBattle = usePhoneBattleView(mode);
   const inDungeon = location?.kind === 'dungeon';
@@ -287,7 +290,13 @@ export function PlayShell() {
       // The feed keeps its scroll position and its loaded history across a tab switch.
       keepMounted: true,
     },
-    { value: 'journal', label: 'Journal', icon: 'journal', content: panel('The journal', <JournalPanel />) },
+    {
+      value: 'journal',
+      label: 'Journal',
+      icon: 'journal',
+      count: unreadJournal > 0 ? unreadJournal : undefined,
+      content: panel('The journal', <JournalPanel />),
+    },
     ...(lens
       ? [
           {
