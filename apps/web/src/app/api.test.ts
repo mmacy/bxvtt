@@ -121,7 +121,7 @@ describe('describeProblem', () => {
   });
 
   it.each([
-    ['game_active', 409, 'Wren is in the party. Ask the referee to remove them.'],
+    ['game_active', 409, 'Wren is in the party. Retire Wren first.'],
     ['party_invalid', 422, "The party is full, so Wren can't join. A member who died stays in the party."],
     ['duplicate_character', 409, 'Wren is already in the party.'],
   ])("passes the server's sentence for %s through", (code, status, detail) => {

@@ -143,6 +143,26 @@ function partyTest(...views: Array<PlayerView | undefined>): IsMember {
   return memberTest(views.flatMap((view) => (view?.party ?? []).map((member) => member.id)));
 }
 
+/** Whether a party member has `dead` in `conditions`. */
+function isDead(live: LiveGame, memberId: string): boolean {
+  const member = live.view.party.find((candidate) => candidate.id === memberId);
+  return member?.conditions.includes('dead') ?? false;
+}
+
+/**
+ * Why a player can't take a member in their own seat out of the party in the game's mode, or `null` when they can: a
+ * living member in `town`, and a dead one in `town` or `exploring`.
+ *
+ * @param live - The game.
+ * @param memberId - The member who would leave.
+ */
+function playerRemovalUnavailable(live: LiveGame, memberId: string): string | null {
+  if (live.mode === 'town') return null;
+  if (!isDead(live, memberId)) return 'You can retire a character only in town.';
+  if (live.mode !== 'exploring') return `You can't remove a party member ${sessionModeWhen(live.mode)}.`;
+  return null;
+}
+
 /** The commands that name a treasure cache in `feature_id`, or `pile` for dropped goods. */
 const TREASURE_COMMANDS: ReadonlySet<string> = new Set([
   'take_treasure',
@@ -1130,13 +1150,34 @@ export class GameService {
       const name = seat?.name ?? memberId;
       throw new ApiError('forbidden', `Only the player in ${name}'s seat or a referee can act for ${name}.`);
     }
-    if (live.mode === 'town') return;
-    const member = live.view.party.find((candidate) => candidate.id === memberId);
-    const dead = member?.conditions.includes('dead') ?? false;
-    if (!dead) throw new ApiError('forbidden', 'You can retire a character only in town.');
-    if (live.mode !== 'exploring') {
-      throw new ApiError('forbidden', `You can't remove a party member ${sessionModeWhen(live.mode)}.`);
+    const unavailable = playerRemovalUnavailable(live, memberId);
+    if (unavailable !== null) throw new ApiError('forbidden', unavailable);
+  }
+
+  /**
+   * Words the refusal to delete a character, or take it off the roster, while it is in the party: who takes the
+   * member out of the party first, and when. A referee or the member's player retires a living member and removes a
+   * dead one. The caller holds the table's lock.
+   *
+   * @param tableId - The table ID.
+   * @param user - The user who asked.
+   * @param memberId - The party member the character became.
+   * @param name - The character's name.
+   */
+  async inPartyRefusal(tableId: string, user: User, memberId: string, name: string): Promise<string> {
+    const live = await this.require(tableId);
+    const inParty = `${name} is in the party.`;
+    const referee = this.ctx.tables.roleOf(tableId, user.id) === 'referee';
+    if (!referee) {
+      const seat = readSeats(this.ctx.db, tableId, live.sessionId).find(
+        (candidate) => candidate.member_id === memberId,
+      );
+      if (seat?.user_id !== user.id) return `${inParty} Ask the referee to remove them.`;
+      const unavailable = playerRemovalUnavailable(live, memberId);
+      if (unavailable !== null) return `${inParty} ${unavailable}`;
     }
+    const dead = isDead(live, memberId);
+    return dead ? `${inParty} Remove ${name} from the party first.` : `${inParty} Retire ${name} first.`;
   }
 
   /**

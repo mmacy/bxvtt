@@ -336,7 +336,7 @@ describe('Waiting to join, for the referee', () => {
       "The party is full, so Tinks can't join. A member who died stays in the party until you remove them.",
     ],
     ['duplicate_character', 409, 'Tinks is already in the party.'],
-    ['game_active', 409, 'Tinks is in the party. Ask the referee to remove them.'],
+    ['game_active', 409, 'Tinks is in the party. Retire Tinks first.'],
   ])(
     "shows the server's sentence for the %s refusal, and nothing of its own",
     async (code, status, sentence) => {

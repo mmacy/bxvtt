@@ -770,7 +770,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
    * reads a roster entry, calls bxapi, and then writes the seat, and a change to the roster between those steps
    * would leave the roster and the party disagreeing.
    */
-  const rosterWork = async <T>(tableId: string, work: () => T): Promise<T> =>
+  const rosterWork = async <T>(tableId: string, work: () => T | Promise<T>): Promise<T> =>
     tables.game(tableId) === null ? work() : ctx.game.locked(tableId, async () => work());
 
   /** Takes one roster offer from a user's budget, which keeps an offer and a withdrawal from filling the feed. */
@@ -818,7 +818,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     const { tableId, entryId } = RosterParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = tables.requireMember(tableId, user);
-    return rosterWork(tableId, () => {
+    return rosterWork(tableId, async () => {
       const entry = ctx.db.get('SELECT * FROM roster WHERE table_id = ? AND id = ?', tableId, entryId);
       if (entry === undefined) notFound('roster entry', entryId);
       if (role !== 'referee' && str(entry, 'owner_user_id') !== user.id) {
@@ -830,7 +830,10 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       // During a game, only a character that waits for the referee leaves the roster. One in the party stays.
       const listed = tables.roster(tableId).find((candidate) => candidate.id === entryId);
       if (listed?.member_id !== null && listed?.member_id !== undefined) {
-        throw new ApiError('game_active', `${listed.name} is in the party. Ask the referee to remove them.`);
+        throw new ApiError(
+          'game_active',
+          await ctx.game.inPartyRefusal(tableId, user, listed.member_id, listed.name),
+        );
       }
       // A character that left the game wasn't offered, so removing it is no offer to withdraw or decline.
       const writesFeed = tables.game(tableId) !== null && listed !== undefined && listed.left_game !== true;

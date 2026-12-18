@@ -96,7 +96,7 @@ describe('a player offers a character during a game', () => {
     expect(inGame?.member_id).not.toBeNull();
     await expect(s.alice.client.removeFromRoster(s.tableId, inGame?.id ?? '')).rejects.toMatchObject({
       code: 'game_active',
-      message: expect.stringContaining('Brenna is in the party. Ask the referee to remove them.') as string,
+      message: expect.stringContaining('Brenna is in the party. Retire Brenna first.') as string,
     });
 
     const waiting = await createCharacter(s.alice, 'Pip', 'fighter', 25, s.tableId);
@@ -789,7 +789,7 @@ describe('deleting a stored character during a game', () => {
     const brenna = (await s.alice.client.getTable(s.tableId)).roster.find((item) => item.name === 'Brenna');
     await expect(s.alice.client.deleteCharacter(brenna?.character_id ?? '')).rejects.toMatchObject({
       code: 'game_active',
-      message: expect.stringContaining('Brenna is in the party. Ask the referee to remove them.') as string,
+      message: expect.stringContaining('Brenna is in the party. Retire Brenna first.') as string,
     });
     // Nothing changed: the character, the roster entry, and the member are all still there.
     expect(
