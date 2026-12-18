@@ -789,7 +789,7 @@ describe('deleting a stored character during a game', () => {
     const brenna = (await s.alice.client.getTable(s.tableId)).roster.find((item) => item.name === 'Brenna');
     await expect(s.alice.client.deleteCharacter(brenna?.character_id ?? '')).rejects.toMatchObject({
       code: 'game_active',
-      message: expect.stringContaining('Brenna is in the party. Retire Brenna first.') as string,
+      message: 'game_active: Brenna is in the party at Test table. Retire Brenna there first.',
     });
     // Nothing changed: the character, the roster entry, and the member are all still there.
     expect(

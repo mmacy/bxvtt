@@ -530,7 +530,7 @@ test.describe('first run and lobby', () => {
     // Sam reaches the saves from the lobby's table menu.
     await sam.page.getByRole('button', { name: 'Table menu' }).click();
     await sam.page.getByRole('menuitem', { name: 'Saves', exact: true }).click();
-    const samSaves = sam.page.getByRole('dialog', { name: 'Continue from a save' });
+    const samSaves = sam.page.getByRole('dialog', { name: 'Saves' });
     await expect(samSaves.getByRole('list', { name: 'Saved games' })).toContainText('In the chapel');
     await sam.page.keyboard.press('Escape');
     await expect(samSaves).toHaveCount(0);

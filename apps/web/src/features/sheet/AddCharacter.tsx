@@ -137,6 +137,20 @@ function ChoiceDialog({
   const available = (items ?? []).filter((character) => !onRoster.has(character.id));
   const choice = available.find((character) => character.id === chosen) ?? null;
 
+  const createButton = (
+    <Button
+      size="sm"
+      variant="secondary"
+      icon="plus"
+      onClick={() => {
+        onClose();
+        setCreating(true);
+      }}
+    >
+      Create a character
+    </Button>
+  );
+
   const send = async () => {
     if (choice === null) return;
     setSending(true);
@@ -201,32 +215,24 @@ function ChoiceDialog({
             size="compact"
             icon="users"
             title="You have no other characters"
-            action={
-              <Button
-                size="sm"
-                variant="secondary"
-                icon="plus"
-                onClick={() => {
-                  onClose();
-                  setCreating(true);
-                }}
-              >
-                Create a character
-              </Button>
-            }
+            action={createButton}
           />
         ) : (
-          <div className={styles.choices}>
-            <RadioGroup
-              aria-label={words.list}
-              value={choice?.id ?? ''}
-              onValueChange={setChosen}
-              options={available.map((character) => ({
-                value: character.id,
-                label: character.name,
-                description: `Level ${character.level} ${classLabel(character.class_id)}`,
-              }))}
-            />
+          <div className={styles.chooser}>
+            <div className={styles.choices}>
+              <RadioGroup
+                aria-label={words.list}
+                value={choice?.id ?? ''}
+                onValueChange={setChosen}
+                options={available.map((character) => ({
+                  value: character.id,
+                  label: character.name,
+                  description: `Level ${character.level} ${classLabel(character.class_id)}`,
+                }))}
+              />
+            </div>
+            {/* A player with stored characters can still roll a new one, such as to replace a fallen member. */}
+            <div>{createButton}</div>
           </div>
         )}
       </Dialog>

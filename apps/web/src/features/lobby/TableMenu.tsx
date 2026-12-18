@@ -70,7 +70,7 @@ export function tableMenuItems(
       shortcut: formatShortcut('mod+k'),
       onSelect: actions.openPalette,
     },
-    { label: 'Sound and motion', icon: 'settings', onSelect: actions.openSoundMotion },
+    { label: 'Sound and motion', icon: 'sound', onSelect: actions.openSoundMotion },
     { type: 'separator' },
     { label: 'Your tables', icon: 'home', onSelect: actions.goHome },
     play &&

@@ -118,8 +118,11 @@ export const TooltipTriggerContext = createContext<TooltipTriggerValue | null>(n
 /** Keys that move focus from one control to the next, in the page or in a toolbar, tab list, or menu. */
 const NAVIGATION_KEYS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
 
-/** Whether the last input was a key that moves focus, rather than a pointer or a key that acts. */
-let navigating = true;
+/**
+ * When the person last pressed a key that moves focus, or never when their last input was a pointer or a key that
+ * acts.
+ */
+let navigatedAt = -Infinity;
 let trackingInput = false;
 /** When the person last pressed a key, pressed a pointer, moved a pointer, or turned a wheel. */
 let lastInputAt = 0;
@@ -138,15 +141,15 @@ function trackInput(): void {
   document.addEventListener(
     'keydown',
     (event) => {
-      navigating = NAVIGATION_KEYS.has(event.key);
       input();
+      navigatedAt = NAVIGATION_KEYS.has(event.key) ? lastInputAt : -Infinity;
     },
     true,
   );
   document.addEventListener(
     'pointerdown',
     () => {
-      navigating = false;
+      navigatedAt = -Infinity;
       input();
     },
     true,
@@ -162,6 +165,12 @@ function trackInput(): void {
     { capture: true, passive: true },
   );
 }
+
+/**
+ * How long after a key that moves focus the focus can arrive and still be the person's. Tab moves focus at once,
+ * and a toolbar or a menu moves it within a render.
+ */
+const KEYBOARD_FOCUS_MS = 500;
 
 /** How long after keyboard focus the browser's scroll that brings the control into view can arrive. */
 const FOCUS_SCROLL_MS = 1000;
@@ -184,13 +193,14 @@ function isFocusScroll(focusedAt: number | null): boolean {
 }
 
 /**
- * Opens the tooltip on focus only when the person moved focus there with the keyboard. Focus that a script moves,
- * such as into a dialog that just opened or back to the button of a menu that just closed, leaves the tooltip
- * shut. Otherwise the tooltip would open over the page for no reason, and the first Escape would close it instead
- * of the dialog.
+ * Opens the tooltip on focus only when the person moved focus there with the keyboard, just now. Focus that a
+ * script moves, such as into a dialog that just opened, back to the button of a menu that just closed, or to a
+ * button on a summary that replaced the control that had focus, leaves the tooltip shut, even when the person's
+ * last key was Tab or an arrow key. Otherwise the tooltip would open over the page for no reason, and the first
+ * Escape would close it instead of the dialog.
  */
 function openOnKeyboardFocus(event: FocusEvent<HTMLElement>) {
-  if (!navigating) event.preventDefault();
+  if (performance.now() - navigatedAt > KEYBOARD_FOCUS_MS) event.preventDefault();
 }
 
 /**

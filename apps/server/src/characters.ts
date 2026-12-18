@@ -279,7 +279,7 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
           if (inParty !== undefined) {
             throw new ApiError(
               'game_active',
-              await ctx.game.inPartyRefusal(tableId, user, inParty.member_id ?? '', inParty.name),
+              await ctx.game.inPartyRefusal(tableId, user, inParty.member_id ?? '', inParty.name, true),
             );
           }
         }

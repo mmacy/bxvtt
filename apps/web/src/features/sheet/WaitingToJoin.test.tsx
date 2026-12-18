@@ -173,6 +173,8 @@ describe('Waiting to join, for a player', () => {
     await user.click(screen.getByRole('button', { name: 'Offer a character' }));
     const dialog = await screen.findByRole('dialog', { name: 'Offer a character' });
     expect(within(dialog).getByText('Level 1 Elf')).toBeInTheDocument();
+    // A player who has stored characters can still create a new one from the dialog.
+    expect(within(dialog).getByRole('button', { name: 'Create a character' })).toBeInTheDocument();
     const offer = within(dialog).getByRole('button', { name: 'Offer' });
     expect(offer).toHaveAttribute('aria-disabled', 'true');
     await user.click(within(dialog).getByRole('radio', { name: /Tinks/ }));

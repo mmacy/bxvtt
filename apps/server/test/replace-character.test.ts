@@ -220,17 +220,19 @@ describe('replacing a character during a game', () => {
     // A character in the party stays on the roster and in its owner's list, and the refusal says who takes it out
     // of the party, and when.
     const brenna = await rosterEntry('Brenna');
-    for (const refused of [
-      () => alice.client.removeFromRoster(tableId, brenna?.id ?? ''),
-      () => alice.client.deleteCharacter(brenna?.character_id ?? ''),
-    ]) {
-      await expect(refused()).rejects.toMatchObject({
-        code: 'game_active',
-        message: expect.stringContaining(
-          'Brenna is in the party. You can retire a character only in town.',
-        ) as string,
-      });
-    }
+    await expect(alice.client.removeFromRoster(tableId, brenna?.id ?? '')).rejects.toMatchObject({
+      code: 'game_active',
+      message: expect.stringContaining(
+        'Brenna is in the party. You can retire a character only in town.',
+      ) as string,
+    });
+    // A deletion from the home page names the table, because the character's owner isn't looking at it.
+    await expect(alice.client.deleteCharacter(brenna?.character_id ?? '')).rejects.toMatchObject({
+      code: 'game_active',
+      message: expect.stringContaining(
+        'Brenna is in the party at Test table. You can retire a character only in town.',
+      ) as string,
+    });
     await expect(referee.client.removeFromRoster(tableId, brenna?.id ?? '')).rejects.toMatchObject({
       code: 'game_active',
       message: expect.stringContaining('Brenna is in the party. Retire Brenna first.') as string,
@@ -244,11 +246,14 @@ describe('replacing a character during a game', () => {
 
   it('lets a player remove their own dead character while exploring', async () => {
     await kill('Pip');
-    await expect(
-      alice.client.removeFromRoster(tableId, (await rosterEntry('Pip'))?.id ?? ''),
-    ).rejects.toMatchObject({
+    const pip = await rosterEntry('Pip');
+    await expect(alice.client.removeFromRoster(tableId, pip?.id ?? '')).rejects.toMatchObject({
       code: 'game_active',
       message: expect.stringContaining('Pip is in the party. Remove Pip from the party first.') as string,
+    });
+    await expect(alice.client.deleteCharacter(pip?.character_id ?? '')).rejects.toMatchObject({
+      code: 'game_active',
+      message: 'game_active: Pip is in the party at Test table. Remove Pip from the party there first.',
     });
     const removed = await alice.client.removeGameMember(
       tableId,
@@ -299,7 +304,7 @@ describe('replacing a character during a game', () => {
     await expect(alice.client.deleteCharacter(tess.id)).rejects.toMatchObject({
       code: 'game_active',
       message: expect.stringContaining(
-        `Tess is in the party. You can't remove a party member ${during}.`,
+        `Tess is in the party at Test table. You can't remove a party member ${during}.`,
       ) as string,
     });
     await sendsNothing(async () => {

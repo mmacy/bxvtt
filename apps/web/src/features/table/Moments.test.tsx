@@ -1,10 +1,22 @@
 import type { FeedEntry, GameEntry } from '@bxvtt/shared/protocol';
 import { act, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import type { TableStore } from '@/app';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useCombatStage, type TableStore } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
+import type * as FeedModule from '@/features/feed';
 import { PlayShell } from './PlayShell';
+
+const playSound = vi.hoisted(() => vi.fn());
+vi.mock('@/features/feed', async (importOriginal) => ({
+  ...(await importOriginal<typeof FeedModule>()),
+  useSound: () => playSound,
+}));
+
+afterEach(() => {
+  playSound.mockClear();
+  act(() => useCombatStage.getState().setPlaying(false));
+});
 
 /** Adds a game entry with some events to the feed, as the server's feed frame does. */
 function arrive(store: TableStore, commandType: string, events: Array<Record<string, unknown>>): void {
@@ -85,6 +97,22 @@ describe('the top of the stage', () => {
     expect(screen.queryByRole('region', { name: 'Journal entry' })).not.toBeInTheDocument();
   });
 
+  it('chimes once for each batch of levels, when the card opens and when a level joins it', () => {
+    const { store } = renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('exploring', 'player') });
+    arrive(store, 'award_xp', [wrenLevels]);
+    expect(screen.getByRole('region', { name: 'Level gained' })).toBeInTheDocument();
+    expect(playSound.mock.calls).toEqual([['level']]);
+
+    arrive(store, 'award_xp', [
+      { ...wrenLevels, character_id: 'character-0003', level_after: 2 },
+      { ...wrenLevels, character_id: 'character-0001', level_after: 2 },
+    ]);
+    expect(
+      within(screen.getByRole('region', { name: 'Level gained' })).getAllByRole('listitem'),
+    ).toHaveLength(3);
+    expect(playSound.mock.calls).toEqual([['level'], ['level']]);
+  });
+
   it('counts a journal entry as unread when it is the first entry in the feed', () => {
     const loaded = fixtureSnapshot('exploring', 'player');
     // A table of its own, so no read mark from another test applies.
@@ -117,6 +145,16 @@ describe('the top of the stage', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Wren' });
     expect(within(sheet).getByText('New level')).toBeInTheDocument();
     expect(within(party).queryByText('New level')).not.toBeInTheDocument();
+  });
+
+  it('waits to mark a new level until the fight has played back', () => {
+    const { store } = renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('exploring', 'player') });
+    const party = screen.getByRole('list', { name: 'Marching order' });
+    act(() => useCombatStage.getState().setPlaying(true));
+    raise(store, 'character-0002', 2);
+    expect(within(party).queryByText('New level')).not.toBeInTheDocument();
+    act(() => useCombatStage.getState().setPlaying(false));
+    expect(within(party).getByText('New level')).toBeInTheDocument();
   });
 
   it('marks a level regained after a level lost', async () => {

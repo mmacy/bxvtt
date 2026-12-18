@@ -148,12 +148,13 @@ function LevelCard({ onAnnounce }: { onAnnounce: (text: string) => void }) {
   const closeLevels = useMoments((s) => s.closeLevels);
   const sound = useSound();
   const { shown, leaving, gone } = useFading(levels);
-  // Each row reads once as it arrives, and the chime plays when the card opens.
+  // Each row reads once as it arrives, and the chime plays once for each batch of rows: when the card opens, and
+  // when a level gained later joins the open card.
   const announced = useRef(new Set<string>());
   useEffect(() => {
     const fresh = levels.filter((gain) => !announced.current.has(gain.key));
     if (fresh.length === 0) return;
-    if (announced.current.size === 0) sound('level');
+    sound('level');
     for (const gain of fresh) announced.current.add(gain.key);
     onAnnounce(fresh.map((gain: LevelGain) => gain.sentence).join(' '));
   }, [levels, sound, onAnnounce]);

@@ -78,6 +78,9 @@ test('a player sees the journal entry a trigger adds and a level gained, and the
     const journal = sam.page.getByRole('region', { name: 'Journal', exact: true });
     const entry = journal.getByRole('listitem').filter({ hasText: /The ferry grounds/ });
     await expect(entry.getByText('New', { exact: true })).toBeVisible();
+    // The section opens on the first unread entry, below the adventure's introduction, and focus stays on the tab.
+    await expect(entry).toBeInViewport();
+    await expect(sam.page.getByRole('tab', { name: /^Journal/ })).toBeFocused();
     await sam.page.getByRole('tab', { name: /^Party/ }).click();
     await expect(sam.page.getByRole('tab', { name: /^Journal/ })).not.toHaveAccessibleName(/new/);
   });
