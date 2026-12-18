@@ -281,9 +281,11 @@ export const CommandResult = z.object({
 export type CommandResult = z.infer<typeof CommandResult>;
 
 /**
- * Body of `POST /api/tables/{table_id}/game/members`: add one of the table's characters to the game in progress.
- * `character_id` names a character on the table's roster. Pass the `revision` of the state the referee acted on as
- * `expected_revision`, as for a command.
+ * Body of `POST /api/tables/{table_id}/game/members`: add a character to the game in progress. `character_id` names
+ * a character on the table's roster or one of the caller's own stored characters, which the server puts on the
+ * roster first. A referee may add any roster entry, in any mode bxapi allows. A player may add only their own
+ * character, and only in `town`. Pass the `revision` of the state the caller acted on as `expected_revision`, as for
+ * a command.
  */
 export const AddMemberRequest = z.strictObject({
   character_id: CharacterId,
@@ -291,6 +293,19 @@ export const AddMemberRequest = z.strictObject({
 });
 /** Body of `POST /api/tables/{table_id}/game/members`. */
 export type AddMemberRequest = z.infer<typeof AddMemberRequest>;
+
+/**
+ * Body of `POST /api/tables/{table_id}/game/members/{member_id}/remove`: take a member out of the party for good.
+ * `give_to` names another member, who takes everything the leaving member carries. Leave it out or pass `null` and
+ * the belongings leave the game with the member. A referee may remove any member. A player may remove only a member
+ * in their own seat, and only in `town`, or in `exploring` when the member is dead.
+ */
+export const RemoveMemberRequest = z.strictObject({
+  give_to: MemberId.nullable().optional(),
+  expected_revision: z.number().int().min(0).optional(),
+});
+/** Body of `POST /api/tables/{table_id}/game/members/{member_id}/remove`. */
+export type RemoveMemberRequest = z.infer<typeof RemoveMemberRequest>;
 
 /** Query of `GET /api/tables/{table_id}/game/events`. A player may only read `player` events. */
 export const EventsQuery = z.strictObject({

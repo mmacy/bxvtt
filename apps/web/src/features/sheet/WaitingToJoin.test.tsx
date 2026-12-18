@@ -35,11 +35,12 @@ function refereeSnapshot(stage: 'town' | 'battle' = 'town'): Snapshot {
   return snapshot;
 }
 
-/** Sam's browser, with Sam holding no seat. */
-function seatlessPlayer(): Snapshot {
+/** Sam's browser, with Sam holding no seat, in town or, with `mode`, in another mode. */
+function seatlessPlayer(mode = 'town'): Snapshot {
   const snapshot = fixtureSnapshot('town', 'player');
   const game = snapshot.game;
   if (!game || !snapshot.user) throw new Error('The fixture has no game.');
+  game.mode = mode;
   const me = snapshot.user.id;
   game.seats = game.seats.map((seat) => (seat.user_id === me ? { ...seat, user_id: null } : seat));
   return snapshot;
@@ -89,14 +90,71 @@ describe('waitingEntries and hasNoLivingCharacter', () => {
 });
 
 describe('Waiting to join, for a player', () => {
-  it('shows nothing to a player with a living character when nobody waits', () => {
+  it('shows nothing to a player with a living character when nobody waits, and the add under the marching order', () => {
     renderWithTable(<PartyPanel />, { snapshot: fixtureSnapshot('town', 'player') });
     expect(screen.queryByText('Waiting to join')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add a character' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Offer a character' })).not.toBeInTheDocument();
   });
 
-  it('offers a character to a player with no seat, and lists it with Withdraw', async () => {
+  it('offers a character outside town, to a player with a living character too', () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    if (snapshot.game) snapshot.game.mode = 'exploring';
+    renderWithTable(<PartyPanel />, { snapshot });
+    expect(screen.getByRole('button', { name: 'Offer a character' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Add a character' })).not.toBeInTheDocument();
+  });
+
+  it('adds a character at once in town, says so to a player with no seat, and focuses the new member', async () => {
     const snapshot = seatlessPlayer();
+    const api = createFakeApi();
+    api.listCharacters.mockResolvedValue({
+      items: [{ id: 'chr_Tinks', name: 'Tinks', class_id: 'elf', level: 1 }],
+    } as never);
+    const game = snapshot.game;
+    if (!game) throw new Error('The fixture has no game.');
+    const [first] = game.view.party;
+    if (!first) throw new Error('The fixture has no party.');
+    const tinks = { ...first, id: 'character-0099', name: 'Tinks', conditions: [] };
+    api.addGameMember.mockResolvedValue({
+      ...accepted(snapshot),
+      events: [{ event_type: 'member_added', character_id: 'character-0099', name: 'Tinks' }],
+      game: { ...game, view: { ...game.view, party: [...game.view.party, tinks] } },
+    } as unknown as CommandResult);
+    const { user, store } = renderWithTable(<PartyPanel />, { snapshot, api });
+    expect(screen.getByText('You have no living character in this game.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add a character' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a character' });
+    expect(dialog).toHaveAccessibleDescription('Choose a character to join the party.');
+    await user.click(await within(dialog).findByRole('radio', { name: /Tinks/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Add to party' }));
+    expect(api.addGameMember).toHaveBeenCalledWith(store.getState().tableId, 'chr_Tinks', game.revision);
+    expect(api.addToRoster).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add a character' })).toBeNull());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Tinks' })).toHaveFocus());
+  });
+
+  it("keeps the add dialog open with bxapi's refusal in a banner", async () => {
+    const snapshot = seatlessPlayer();
+    const api = createFakeApi();
+    api.listCharacters.mockResolvedValue({
+      items: [{ id: 'chr_Tinks', name: 'Tinks', class_id: 'elf', level: 1 }],
+    } as never);
+    api.addGameMember.mockResolvedValue(refused(snapshot, 'party.add.under_effects', { name: 'Tinks' }));
+    const { user } = renderWithTable(<PartyPanel />, { snapshot, api });
+    await user.click(screen.getByRole('button', { name: 'Add a character' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a character' });
+    await user.click(await within(dialog).findByRole('radio', { name: /Tinks/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Add to party' }));
+    const banner = await within(dialog).findByRole('alert');
+    expect(banner).toHaveTextContent("Couldn't add Tinks");
+    expect(banner).toHaveTextContent(
+      "Tinks is under an active spell or condition and can't join the party until it ends.",
+    );
+  });
+
+  it('offers a character to a player with no seat outside town, and lists it with Withdraw', async () => {
+    const snapshot = seatlessPlayer('exploring');
     const api = createFakeApi();
     api.listCharacters.mockResolvedValue({
       items: [{ id: 'chr_Tinks', name: 'Tinks', class_id: 'elf', level: 1 }],
@@ -129,21 +187,22 @@ describe('Waiting to join, for a player', () => {
     const api = createFakeApi();
     api.listCharacters.mockResolvedValue({ items: [] });
     const { user } = renderWithTable(<PartyPanel />, { snapshot: seatlessPlayer(), api });
-    await user.click(screen.getByRole('button', { name: 'Offer a character' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Offer a character' });
+    await user.click(screen.getByRole('button', { name: 'Add a character' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a character' });
     expect(await within(dialog).findByText('You have no other characters')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Create a character' })).toBeInTheDocument();
-    expect(within(dialog).queryByRole('button', { name: 'Offer' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Add to party' })).not.toBeInTheDocument();
   });
 
-  it('hides the whole section after the game ends when nobody waits', () => {
-    const snapshot = seatlessPlayer();
-    if (snapshot.game) snapshot.game.mode = 'game_over';
+  it('hides the whole section after the game ends when nobody waits, and disables the offer', () => {
+    const snapshot = seatlessPlayer('game_over');
     renderWithTable(<PartyPanel />, { snapshot });
-    // Nobody can add a character to a game that has ended, so the heading and the offer go with the sentence.
+    // Nobody can add a character to a game that has ended, so the heading goes with the sentence.
     expect(screen.queryByText('Waiting to join')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Offer a character' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Offer one and the referee can add it/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/You have no living character/)).not.toBeInTheDocument();
+    const offer = screen.getByRole('button', { name: 'Offer a character' });
+    expect(offer).toHaveAttribute('aria-disabled', 'true');
+    expect(offer).toHaveAccessibleDescription('The game has ended.');
   });
 
   it('keeps the section after the game ends to list a character already waiting, with the offer disabled', () => {
@@ -201,12 +260,14 @@ describe('Waiting to join, while a battle plays back', () => {
     return rendered;
   }
 
-  it('offers nothing to a player whose last member dies in the round that plays back', () => {
+  it('says nothing of a player whose last member dies until the round that kills them plays back', () => {
     killSamsMembers();
-    expect(screen.queryByRole('button', { name: 'Offer a character' })).not.toBeInTheDocument();
     expect(screen.queryByText(/You have no living character in this game/)).not.toBeInTheDocument();
     act(() => useCombatStage.getState().setPlaying(false));
-    expect(screen.getByRole('button', { name: 'Offer a character' })).toBeInTheDocument();
+    expect(
+      screen.getByText('You have no living character in this game. Offer one and the referee can add it.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Offer a character' })).toBeEnabled();
   });
 
   it('keeps Add to party disabled for the referee until the mode that the board shows allows it', async () => {
@@ -275,7 +336,7 @@ describe('Waiting to join, for the referee', () => {
       "The party is full, so Tinks can't join. A member who died stays in the party until you remove them.",
     ],
     ['duplicate_character', 409, 'Tinks is already in the party.'],
-    ['game_active', 409, 'Tinks is in the party. Ask the referee to remove them.'],
+    ['game_active', 409, 'Tinks is in the party. Retire Tinks first.'],
   ])(
     "shows the server's sentence for the %s refusal, and nothing of its own",
     async (code, status, sentence) => {
@@ -339,8 +400,11 @@ describe('Waiting to join, for the referee', () => {
     const { user, api } = renderWithTable(<PartyPanel />, { snapshot });
     const add = screen.getByRole('button', { name: 'Add to party for Tinks' });
     expect(add).toHaveAttribute('aria-disabled', 'true');
-    await user.hover(add);
-    expect(await screen.findByText("You can't add a party member during a battle.")).toBeInTheDocument();
+    expect(add).toHaveAccessibleDescription("You can't add a party member during a battle.");
+    // The add under the marching order says the same.
+    expect(screen.getByRole('button', { name: 'Add a character' })).toHaveAccessibleDescription(
+      "You can't add a party member during a battle.",
+    );
     await act(async () => {
       await user.click(add);
     });
@@ -389,12 +453,29 @@ describe('Left the party', () => {
   });
 
   it("gives the owner Withdraw, and says nothing of 'no character' when the owner has a row in this list", () => {
-    const snapshot = seatlessPlayer();
+    const snapshot = seatlessPlayer('exploring');
     snapshot.table.roster.push(leftEntry(snapshot, snapshot.user?.id ?? ''));
     renderWithTable(<PartyPanel />, { snapshot });
     expect(screen.getByRole('button', { name: 'Withdraw Clarence' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add back for Clarence' })).not.toBeInTheDocument();
     expect(screen.queryByText(/You have no living character in this game/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Offer a character' })).toBeInTheDocument();
+  });
+
+  it('gives the owner Add back beside Withdraw in town, which adds the character at once', async () => {
+    const snapshot = seatlessPlayer();
+    snapshot.table.roster.push(leftEntry(snapshot, snapshot.user?.id ?? ''));
+    const api = createFakeApi();
+    api.addGameMember.mockResolvedValue(accepted(snapshot));
+    const { user, store } = renderWithTable(<PartyPanel />, { snapshot, api });
+    const list = screen.getByRole('list', { name: 'Left the party' });
+    expect(within(list).getByRole('button', { name: 'Withdraw Clarence' })).toBeInTheDocument();
+    await user.click(within(list).getByRole('button', { name: 'Add back for Clarence' }));
+    expect(api.addGameMember).toHaveBeenCalledWith(
+      store.getState().tableId,
+      'chr_Clarence',
+      snapshot.game?.revision,
+    );
   });
 
   it('says there is no character when only strangers have rows', () => {
@@ -406,17 +487,16 @@ describe('Left the party', () => {
     expect(screen.getByText(/You have no living character in this game/)).toBeInTheDocument();
   });
 
-  it('disables Add back in a battle with the reason, and keeps the refusal banner above the list', async () => {
+  it('disables Add back in a battle with the reason', () => {
     const snapshot = refereeSnapshot('battle');
     const sam = snapshot.table.members.find((m) => m.name === 'Sam');
     if (!sam) throw new Error('The fixture needs Sam.');
     snapshot.table.roster.length = snapshot.table.roster.length - 1;
     snapshot.table.roster.push(leftEntry(snapshot, sam.user_id));
-    const { user } = renderWithTable(<PartyPanel />, { snapshot });
+    renderWithTable(<PartyPanel />, { snapshot });
     const add = screen.getByRole('button', { name: 'Add back for Clarence' });
     expect(add).toHaveAttribute('aria-disabled', 'true');
-    await user.hover(add);
-    expect(await screen.findByText("You can't add a party member during a battle.")).toBeInTheDocument();
+    expect(add).toHaveAccessibleDescription("You can't add a party member during a battle.");
   });
 
   it('shows the refusal for Add back in a banner when nothing else waits', async () => {
@@ -432,7 +512,7 @@ describe('Left the party', () => {
   });
 });
 
-describe('The offer dialog when the list does not load', () => {
+describe('The add dialog when the list does not load', () => {
   it('says so, and offers Try again', async () => {
     const api = createFakeApi();
     api.listCharacters.mockRejectedValueOnce(problem('server_unavailable', 502));
@@ -440,8 +520,8 @@ describe('The offer dialog when the list does not load', () => {
       items: [{ id: 'chr_Tinks', name: 'Tinks', class_id: 'elf', level: 1 }],
     } as never);
     const { user } = renderWithTable(<PartyPanel />, { snapshot: seatlessPlayer(), api });
-    await user.click(screen.getByRole('button', { name: 'Offer a character' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Offer a character' });
+    await user.click(screen.getByRole('button', { name: 'Add a character' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a character' });
     expect(await within(dialog).findByText("Couldn't load your characters")).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
     expect(await within(dialog).findByRole('radio', { name: /Tinks/ })).toBeInTheDocument();
@@ -469,7 +549,7 @@ describe('Focus after a row goes', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Marching order' })).toHaveFocus());
   });
 
-  it('moves to the first control of the section after Dismiss, and keeps focus on Offer a character', async () => {
+  it('moves to the first control of the section after Dismiss', async () => {
     const snapshot = refereeSnapshot();
     const api = createFakeApi();
     api.addGameMember.mockResolvedValue(refused(snapshot, 'party.add.under_effects', { name: 'Tinks' }));

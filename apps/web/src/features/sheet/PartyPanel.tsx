@@ -45,6 +45,7 @@ import { isOverloaded } from '../town/overload';
 import { effectsBesideConditions, uniqueConditions } from './model';
 import { effectLabel, effectRemaining } from './actions';
 import { MarchingWidth } from './MarchingWidth';
+import { AddCharacter } from './AddCharacter';
 import { conditionTone } from './SheetSections';
 import { WaitingToJoin } from './WaitingToJoin';
 import { useWaking, type WakePair, type Waking } from './wake';
@@ -251,7 +252,7 @@ export function PartyPanel() {
           ) : undefined
         }
       >
-        Marching order
+        <span data-marching-order-heading="">Marching order</span>
       </SectionLabel>
       <MarchingWidth />
       {editing && (
@@ -370,6 +371,7 @@ export function PartyPanel() {
           );
         })}
       </ol>
+      {shownMode !== null && <AddCharacter mode={shownMode} />}
       <div className="visually-hidden" aria-live="polite">
         {announcement}
       </div>

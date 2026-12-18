@@ -39,13 +39,21 @@ Any button you cannot use right now appears dimmed; point at it to read why.
 
 Open the **Party** tab (`Alt+1`) to view all party members in marching order with their hit points, armour class, active light remaining (while in a dungeon), a **No spells memorized** marker on a caster who could prepare spells (while in town), and the player who plays each one. Your characters carry a **Yours** badge. On a phone, where the top bar has no room, the party's light and food left are the panel's first row, under **Supplies**. Tap a badge to read what makes up its number. Select the marker to open that caster's **Spells** tab. A member who carries too much to move shows an **Overloaded** marker, and the panel shows a **Can't move** badge under **Party conditions** while any member is overloaded. Select the marker to open that member's **Inventory** tab. A member who a *sleep* spell put to sleep shows **Wake** followed by the member's name while another member can wake them, and selecting it has that member shake the sleeper awake. When more than one member can, it opens a menu of who wakes the sleeper. A sleep that only the referee can end shows no button. A member who is asleep from a spell and from a referee's ruling shows one **Asleep** chip. If you may act for the party, select **Change order** to reorder members by dragging, pressing arrow keys on a row's handle, or clicking the forward and back buttons, then select **Done**. The **Width** list above the marching order sets how many members stand side by side at most. It offers only the widths the game accepts now, and it is unavailable during an encounter or a battle, with the reason.
 
-### Join a game in progress
+### Bring in or retire a character
 
-A player with no character in the game, or with every character dead, sees **Waiting to join** at the top of the **Party** tab. Select **Offer a character**, choose one of your characters that isn't on the table's roster, and select **Offer**. Select **Create a character** in the dialog if you have no other character. Your offer waits in the list for everyone to see, and you can select **Withdraw** to take it back.
+Every member of the table has a button under the marching order to bring in one of their own characters. Its dialog lists your characters that aren't on the table's roster, and **Create a character** in the dialog makes a new one.
+
+- **In town,** the button reads **Add a character**. Choose a character and select **Add to party**, and the character joins at the back of the marching order, in your seat. You can bring in as many characters as you like.
+- **In any other mode,** the button reads **Offer a character**. Choose a character and select **Offer**. The character waits under **Waiting to join** at the top of the **Party** tab, where everyone can see it, until the referee adds it. Select **Withdraw** to take it back.
+- **After the game ends,** the button is unavailable.
+
+If the game refuses a character, a banner in the dialog says why, and the dialog stays open so you can choose another. A player whose characters are all dead, or who has none in the game, sees **Waiting to join** with a sentence that says so.
+
+To take a character out of the party, open its sheet and select **Retire** for a living character or **Remove from party** for a dead one. You can retire a character only in town, and you can remove a dead one in town or while exploring. In the dialog, choose who takes the character's belongings. With **No one**, everything the character carries leaves the party with them. When the temple could raise a dead character, the dialog says so. If the game refuses, for example because the character carries an item the adventure needs, a banner says why and you can choose someone to take the belongings and try again. You can retire or remove only the characters in your seats.
+
+A character who leaves the party stays on the table's roster under **Left the party**, which shows to everyone. In town, its owner can select **Add back** to return it to the party, or **Withdraw** to take it off the roster. A character who rejoins returns as you first created it.
 
 A referee sees each waiting character with **Add to party** and **Decline**. **Add to party** puts the character at the back of the marching order, in its owner's seat. It is unavailable during an encounter, during a battle, and after the game ends. If the game refuses the character, a banner above the list says why and the character stays in the list so you can try again. A declined or withdrawn character goes back to its owner's list of characters.
-
-When a referee removes a member from the game, the character stays on the table's roster and moves to **Left the party**, which sits under **Waiting to join** and shows to everyone. The referee can select **Add back** to return the character to the party in its owner's seat, or **Remove** to take it off the roster. Its owner can select **Withdraw**.
 
 ## Prepare in town
 

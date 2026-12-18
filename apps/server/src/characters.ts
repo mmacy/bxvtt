@@ -279,7 +279,7 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
           if (inParty !== undefined) {
             throw new ApiError(
               'game_active',
-              `${inParty.name} is in the party. Ask the referee to remove them.`,
+              await ctx.game.inPartyRefusal(tableId, user, inParty.member_id ?? '', inParty.name),
             );
           }
         }

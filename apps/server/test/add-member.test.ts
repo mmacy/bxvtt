@@ -96,7 +96,7 @@ describe('a player offers a character during a game', () => {
     expect(inGame?.member_id).not.toBeNull();
     await expect(s.alice.client.removeFromRoster(s.tableId, inGame?.id ?? '')).rejects.toMatchObject({
       code: 'game_active',
-      message: expect.stringContaining('Brenna is in the party. Ask the referee to remove them.') as string,
+      message: expect.stringContaining('Brenna is in the party. Retire Brenna first.') as string,
     });
 
     const waiting = await createCharacter(s.alice, 'Pip', 'fighter', 25, s.tableId);
@@ -132,7 +132,7 @@ describe('a player offers a character during a game', () => {
     ]);
   });
 
-  it('answers a stranger as it answers a character that does not exist, and a player with a refusal', async () => {
+  it("answers a stranger, and a player naming another player's character, as for one that does not exist", async () => {
     const eve = await createUser(s.server, 'Eve');
     const sam = await createCharacter(s.bob, 'Sam', 'fighter', 28, s.tableId);
     const offered = await s.bob.client.addToRoster(s.tableId, sam.id);
@@ -146,15 +146,18 @@ describe('a player offers a character during a game', () => {
       code: 'not_found',
       status: 404,
     });
-    // A player gets the same refusal for a character on the roster and for one that doesn't exist.
+    // Another player gets the same refusal for Bob's character on the roster, for one off it, and for one that
+    // doesn't exist.
     const unknownId = 'chr_AAAAAAAAAAAAAAAAAAAAAA';
-    for (const id of [sam.id, unknownId]) {
-      await expect(s.bob.client.addGameMember(s.tableId, id)).rejects.toMatchObject({
-        code: 'referee_required',
-        status: 403,
+    const kit = await createCharacter(s.bob, 'Kit', 'fighter', 30, s.tableId);
+    for (const id of [sam.id, kit.id, unknownId]) {
+      await expect(s.alice.client.addGameMember(s.tableId, id)).rejects.toMatchObject({
+        code: 'not_found',
+        status: 404,
       });
     }
     expect(partyNames(await s.referee.client.getGame(s.tableId))).not.toContain('Sam');
+    expect((await s.bob.client.getTable(s.tableId)).roster.some((item) => item.name === 'Kit')).toBe(false);
   });
 });
 
@@ -786,7 +789,7 @@ describe('deleting a stored character during a game', () => {
     const brenna = (await s.alice.client.getTable(s.tableId)).roster.find((item) => item.name === 'Brenna');
     await expect(s.alice.client.deleteCharacter(brenna?.character_id ?? '')).rejects.toMatchObject({
       code: 'game_active',
-      message: expect.stringContaining('Brenna is in the party. Ask the referee to remove them.') as string,
+      message: expect.stringContaining('Brenna is in the party. Retire Brenna first.') as string,
     });
     // Nothing changed: the character, the roster entry, and the member are all still there.
     expect(

@@ -319,7 +319,11 @@ Under basic encumbrance, **Carrying treasure** in **Act** lists each living memb
 
 When a player offers a character, it appears under **Waiting to join** at the top of the **Party** tab. Select **Add to party** to put it at the back of the marching order, in the owner's seat, or **Decline** to take it off the list. The game refuses the character while it is under a spell or condition or carries an item from another game, and in an encounter or a battle. A banner names the reason, and the character stays in the list.
 
-A character whose member you removed with **Add or remove a member** stays on the roster under **Left the party**, with **Add back** and **Remove**. **Add back** puts the character at the back of the marching order again, in its owner's seat.
+To bring in one of your own characters, select **Add a character** under the marching order, choose a character, and select **Add to party**. It joins in your seat. The button works in town and while exploring, with the referee lens on or off, and it is unavailable during an encounter or a battle, with the reason. Players add their own characters the same way in town, without you. In any other mode, a player's button offers the character instead, and it waits for you under **Waiting to join**.
+
+To take a member out of the party, open the member's sheet and select **Retire** for a living member or **Remove from party** for a dead one. Choose who takes the member's belongings, or **No one**. You can do this for any member, in town and while exploring. A player can retire their own living characters in town, and remove their own dead characters in town or while exploring. The game never removes the last member who is still standing, so add a replacement first.
+
+A character who left the party stays on the roster under **Left the party**, with **Add back** and **Remove**. **Add back** puts the character at the back of the marching order again, in its owner's seat. In town, the owner can add it back too.
 
 ### Teleport the party and handle skipped triggers
 

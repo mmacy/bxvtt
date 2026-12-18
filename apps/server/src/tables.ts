@@ -225,6 +225,48 @@ export class TableStore {
   }
 
   /**
+   * Checks that a table's roster has room for one more character.
+   *
+   * @param tableId - The table ID.
+   * @throws ApiError `forbidden` when the roster already holds 20 characters.
+   */
+  checkRosterRoom(tableId: string): void {
+    const count = num(
+      this.db.get('SELECT count(*) AS n FROM roster WHERE table_id = ?', tableId) ?? { n: 0 },
+      'n',
+    );
+    if (count >= 20) throw new ApiError('forbidden', 'The roster is full.');
+  }
+
+  /**
+   * Puts a stored character at the end of a table's roster. The caller has checked that the owner owns it and that
+   * it isn't on the roster yet.
+   *
+   * @param tableId - The table ID.
+   * @param characterId - The stored character's ID.
+   * @param ownerUserId - The character's owner.
+   * @throws ApiError `forbidden` when the roster already holds 20 characters.
+   */
+  addRosterEntry(tableId: string, characterId: string, ownerUserId: string): void {
+    this.checkRosterRoom(tableId);
+    const position = num(
+      this.db.get('SELECT coalesce(max(position), -1) + 1 AS p FROM roster WHERE table_id = ?', tableId) ?? {
+        p: 0,
+      },
+      'p',
+    );
+    this.db.run(
+      'INSERT INTO roster (id, table_id, character_id, owner_user_id, position, added_at) VALUES (?, ?, ?, ?, ?, ?)',
+      newId('ros'),
+      tableId,
+      characterId,
+      ownerUserId,
+      position,
+      now(),
+    );
+  }
+
+  /**
    * Reads the table's current bxapi session ID and game record.
    *
    * @param tableId - The table ID.
@@ -728,7 +770,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
    * reads a roster entry, calls bxapi, and then writes the seat, and a change to the roster between those steps
    * would leave the roster and the party disagreeing.
    */
-  const rosterWork = async <T>(tableId: string, work: () => T): Promise<T> =>
+  const rosterWork = async <T>(tableId: string, work: () => T | Promise<T>): Promise<T> =>
     tables.game(tableId) === null ? work() : ctx.game.locked(tableId, async () => work());
 
   /** Takes one roster offer from a user's budget, which keeps an offer and a withdrawal from filling the feed. */
@@ -756,29 +798,9 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       );
       if (existing !== undefined)
         throw new ApiError('duplicate_character', 'That character is already on the party roster.');
-      const count = num(
-        ctx.db.get('SELECT count(*) AS n FROM roster WHERE table_id = ?', tableId) ?? { n: 0 },
-        'n',
-      );
-      if (count >= 20) {
-        throw new ApiError('forbidden', 'The roster is full.');
-      }
+      tables.checkRosterRoom(tableId);
       if (tables.game(tableId) !== null) takeOffer(user.id);
-      const position = num(
-        ctx.db.get('SELECT coalesce(max(position), -1) + 1 AS p FROM roster WHERE table_id = ?', tableId) ?? {
-          p: 0,
-        },
-        'p',
-      );
-      ctx.db.run(
-        'INSERT INTO roster (id, table_id, character_id, owner_user_id, position, added_at) VALUES (?, ?, ?, ?, ?, ?)',
-        newId('ros'),
-        tableId,
-        body.character_id,
-        user.id,
-        position,
-        now(),
-      );
+      tables.addRosterEntry(tableId, body.character_id, user.id);
       // During a game, the character waits on the roster for a referee to add it, and the feed says it was offered.
       if (tables.game(tableId) !== null) {
         ctx.feed.system(tableId, user.id, 'character_offered', {
@@ -796,7 +818,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     const { tableId, entryId } = RosterParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = tables.requireMember(tableId, user);
-    return rosterWork(tableId, () => {
+    return rosterWork(tableId, async () => {
       const entry = ctx.db.get('SELECT * FROM roster WHERE table_id = ? AND id = ?', tableId, entryId);
       if (entry === undefined) notFound('roster entry', entryId);
       if (role !== 'referee' && str(entry, 'owner_user_id') !== user.id) {
@@ -808,7 +830,10 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       // During a game, only a character that waits for the referee leaves the roster. One in the party stays.
       const listed = tables.roster(tableId).find((candidate) => candidate.id === entryId);
       if (listed?.member_id !== null && listed?.member_id !== undefined) {
-        throw new ApiError('game_active', `${listed.name} is in the party. Ask the referee to remove them.`);
+        throw new ApiError(
+          'game_active',
+          await ctx.game.inPartyRefusal(tableId, user, listed.member_id, listed.name),
+        );
       }
       // A character that left the game wasn't offered, so removing it is no offer to withdraw or decline.
       const writesFeed = tables.game(tableId) !== null && listed !== undefined && listed.left_game !== true;

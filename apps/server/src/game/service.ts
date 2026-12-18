@@ -13,6 +13,7 @@ import type {
   PlayerView,
   RefereeState,
   Rejection,
+  RemoveMemberRequest,
   Role,
   Ruleset,
   StartGameRequest,
@@ -27,7 +28,7 @@ import {
   withPlayerIntros,
   type IsMember,
 } from '@bxvtt/shared/protocol';
-import { clockStartHour } from '@bxvtt/shared/text';
+import { clockStartHour, sessionModeWhen } from '@bxvtt/shared/text';
 import {
   BxapiProblem,
   BxapiUnreachable,
@@ -140,6 +141,26 @@ export function playerEvents(
 /** Whether an ID is a member of the party, by the player views before and after a command. */
 function partyTest(...views: Array<PlayerView | undefined>): IsMember {
   return memberTest(views.flatMap((view) => (view?.party ?? []).map((member) => member.id)));
+}
+
+/** Whether a party member has `dead` in `conditions`. */
+function isDead(live: LiveGame, memberId: string): boolean {
+  const member = live.view.party.find((candidate) => candidate.id === memberId);
+  return member?.conditions.includes('dead') ?? false;
+}
+
+/**
+ * Why a player can't take a member in their own seat out of the party in the game's mode, or `null` when they can: a
+ * living member in `town`, and a dead one in `town` or `exploring`.
+ *
+ * @param live - The game.
+ * @param memberId - The member who would leave.
+ */
+function playerRemovalUnavailable(live: LiveGame, memberId: string): string | null {
+  if (live.mode === 'town') return null;
+  if (!isDead(live, memberId)) return 'You can retire a character only in town.';
+  if (live.mode !== 'exploring') return `You can't remove a party member ${sessionModeWhen(live.mode)}.`;
+  return null;
 }
 
 /** The commands that name a treasure cache in `feature_id`, or `pile` for dropped goods. */
@@ -909,33 +930,51 @@ export class GameService {
         };
       }
       const outcome = await this.executeLocked(live, command, requestId, user.id);
-      if (outcome.accepted) {
-        await this.afterAcceptedLocked(live, outcome, {
-          userId: user.id,
-          commandType: command.command_type,
-          class: info.class,
-          actorId: memberOf(command, info.memberField ?? 'character_id') ?? null,
-        });
-      } else if (outcome.view !== undefined) {
-        live.view = outcome.view;
-      }
-      const projected =
-        role === 'referee'
-          ? { events: outcome.events, messages: outcome.messages }
-          : playerEvents(outcome.events, outcome.messages, partyTest(outcome.view, live.view));
-      return {
-        accepted: outcome.accepted,
-        // osrlib refuses a target that the player view doesn't list as it refuses an ID that doesn't exist, and
-        // a rejection names only what the command named, so a player's copy is bxapi's.
-        rejections: outcome.rejections,
-        events: projected.events,
-        messages: projected.messages,
-        mode: outcome.mode,
-        ended: outcome.ended,
-        revision: outcome.revision,
-        game: await this.project(live, role),
-      };
+      return this.settleLocked(live, role, outcome, {
+        userId: user.id,
+        commandType: command.command_type,
+        class: info.class,
+        actorId: memberOf(command, info.memberField ?? 'character_id') ?? null,
+      });
     });
+  }
+
+  /**
+   * Applies bxapi's outcome of a command and answers the sender in their role's terms. An accepted command reaches
+   * the table as {@link afterAcceptedLocked} describes. The caller holds the table's lock.
+   *
+   * @param live - The game, which this updates in place.
+   * @param role - The sender's role, which decides the copy of the events and the game they get.
+   * @param outcome - bxapi's outcome.
+   * @param meta - Who sent the command and its class.
+   */
+  private async settleLocked(
+    live: LiveGame,
+    role: Role,
+    outcome: CommandOutcome,
+    meta: CommandMeta,
+  ): Promise<CommandResult> {
+    if (outcome.accepted) {
+      await this.afterAcceptedLocked(live, outcome, meta);
+    } else if (outcome.view !== undefined) {
+      live.view = outcome.view;
+    }
+    const projected =
+      role === 'referee'
+        ? { events: outcome.events, messages: outcome.messages }
+        : playerEvents(outcome.events, outcome.messages, partyTest(outcome.view, live.view));
+    return {
+      accepted: outcome.accepted,
+      // osrlib refuses a target that the player view doesn't list as it refuses an ID that doesn't exist, and
+      // a rejection names only what the command named, so a player's copy is bxapi's.
+      rejections: outcome.rejections,
+      events: projected.events,
+      messages: projected.messages,
+      mode: outcome.mode,
+      ended: outcome.ended,
+      revision: outcome.revision,
+      game: await this.project(live, role),
+    };
   }
 
   /**
@@ -959,39 +998,54 @@ export class GameService {
   }
 
   /**
-   * Adds one of the table's characters to the game in progress, for a referee. The character must be on the table's
-   * roster and not already in the game. bxapi adds a copy of the stored character, and the new member's seat goes to
-   * the character's owner. The outcome is a command's: a refusal from bxapi comes back with `accepted: false`, and
-   * nothing changes. An accepted add reaches the table as any accepted command does, with the new member in each
-   * role's game state and a `member_added` entry in the feed.
+   * Adds a character to the game in progress. bxapi adds a copy of the stored character, and the new member's seat
+   * goes to the character's owner. The outcome is a command's: a refusal from bxapi comes back with
+   * `accepted: false`, and nothing changes. An accepted add reaches the table as any accepted command does, with the
+   * new member in each role's game state and a `member_added` entry in the feed.
+   *
+   * A referee may add a character from the table's roster, in any mode bxapi allows. Each sender may add one of
+   * their own stored characters, which goes on the roster when bxapi accepts it, with no offer in the feed. A player
+   * may add only their own character, and only in `town`. `add_member` is a referee command, so the server sends it
+   * for the player after these checks.
    *
    * @param tableId - The table ID.
-   * @param user - The referee.
+   * @param user - The sender.
+   * @param role - The sender's role.
    * @param request - The character and the expected revision.
    * @param requestId - The request ID, for bxapi's log.
-   * @throws ApiError `not_found` when the roster has no such character, `duplicate_character` when it is already
-   *   in the game, and `party_invalid` when the party is full.
+   * @throws ApiError `not_found` when the character is neither the sender's own nor, for a referee, on the roster,
+   *   `forbidden` when a player adds outside town or the roster is full, `duplicate_character` when the character is
+   *   already in the game, and `party_invalid` when the party is full.
    */
   async addMember(
     tableId: string,
     user: User,
+    role: Role,
     request: AddMemberRequest,
     requestId: string,
   ): Promise<CommandResult> {
     return this.locked(tableId, async () => {
       const live = await this.require(tableId);
       this.checkRevision(live, request.expected_revision, user.id);
-      const entry = this.ctx.tables
-        .roster(tableId)
-        .find((item) => item.character_id === request.character_id);
-      if (entry === undefined) notFound('character', request.character_id);
+      const owned = this.ctx.characters.owned(request.character_id, user.id);
+      // A player names only their own character, so another's reads as one that doesn't exist.
+      const entry =
+        role === 'referee' || owned !== null
+          ? this.ctx.tables.roster(tableId).find((item) => item.character_id === request.character_id)
+          : undefined;
+      if (entry === undefined && owned === null) notFound('character', request.character_id);
+      if (role !== 'referee' && live.mode !== 'town') {
+        throw new ApiError('forbidden', `You can't add a party member ${sessionModeWhen(live.mode)}.`);
+      }
+      const name = entry?.name ?? (owned === null ? '' : str(owned, 'name'));
+      if (entry === undefined) this.ctx.tables.checkRosterRoom(tableId);
       // A member that no stored character stands behind, such as one made with the `add_member` command, may be this
       // character, so a member with its name counts as the character.
       if (
         seatedCharacterIds(this.ctx.db, tableId, live.sessionId).has(request.character_id) ||
-        unmatchedSeatNames(this.ctx.db, tableId, live.sessionId).has(entry.name)
+        unmatchedSeatNames(this.ctx.db, tableId, live.sessionId).has(name)
       ) {
-        throw new ApiError('duplicate_character', `${entry.name} is already in the party.`);
+        throw new ApiError('duplicate_character', `${name} is already in the party.`);
       }
       let outcome: CommandOutcome;
       try {
@@ -1006,45 +1060,124 @@ export class GameService {
         if (error instanceof ApiError && error.code === 'party_invalid') {
           throw new ApiError(
             'party_invalid',
-            `The party is full, so ${entry.name} can't join. A member who died stays in the party until you remove them.`,
+            `The party is full, so ${name} can't join. A member who died stays in the party until you remove them.`,
           );
         }
         throw error;
       }
       if (outcome.accepted) {
+        const ownerId = entry?.owner_user_id ?? user.id;
+        if (entry === undefined) this.ctx.tables.addRosterEntry(tableId, request.character_id, user.id);
         const added = outcome.events.find((event) => event.event_type === 'member_added');
         if (added !== undefined) {
-          const owner =
-            this.ctx.tables.roleOf(tableId, entry.owner_user_id) === null ? null : entry.owner_user_id;
           appendSeat(this.ctx.db, tableId, live.sessionId, {
             member_id: added.character_id,
             name: added.name,
-            user_id: owner,
+            user_id: this.ctx.tables.roleOf(tableId, ownerId) === null ? null : ownerId,
             character_id: request.character_id,
           });
         }
-        await this.afterAcceptedLocked(live, outcome, {
-          userId: user.id,
-          commandType: 'add_member',
-          class: 'referee',
-          actorId: null,
-        });
-        // The roster says which entries are in the game now.
-        this.ctx.tables.broadcastTable(tableId);
-      } else if (outcome.view !== undefined) {
-        live.view = outcome.view;
       }
-      return {
-        accepted: outcome.accepted,
-        rejections: outcome.rejections,
-        events: outcome.events,
-        messages: outcome.messages,
-        mode: outcome.mode,
-        ended: outcome.ended,
-        revision: outcome.revision,
-        game: await this.project(live, 'referee'),
-      };
+      const result = await this.settleLocked(live, role, outcome, {
+        userId: user.id,
+        commandType: 'add_member',
+        class: 'referee',
+        actorId: null,
+      });
+      // The roster says which entries are in the game now.
+      if (outcome.accepted) this.ctx.tables.broadcastTable(tableId);
+      return result;
     });
+  }
+
+  /**
+   * Takes a member out of the party for good with bxapi's `remove_member`, and gives what they carry to `give_to`.
+   * The seat goes with the member, and the member's roster entry is marked as having left the game. A referee may
+   * remove any member, in any mode bxapi allows. A player may remove only a member in their own seat, in `town`, or
+   * in `exploring` when the member is dead. `remove_member` is a referee command, so the server sends it for the
+   * player after these checks. bxapi checks `give_to`, the mode, and the last member standing.
+   *
+   * @param tableId - The table ID.
+   * @param user - The sender.
+   * @param role - The sender's role.
+   * @param memberId - The member who leaves.
+   * @param request - Who takes the belongings, and the expected revision.
+   * @param requestId - The request ID, for bxapi's log.
+   * @throws ApiError `forbidden` when a player names a member who isn't in their seat, or removes one in a mode
+   *   they may not.
+   */
+  async removeMember(
+    tableId: string,
+    user: User,
+    role: Role,
+    memberId: string,
+    request: RemoveMemberRequest,
+    requestId: string,
+  ): Promise<CommandResult> {
+    return this.locked(tableId, async () => {
+      const live = await this.require(tableId);
+      this.checkRevision(live, request.expected_revision, user.id);
+      if (role !== 'referee') this.checkPlayerRemoval(live, user, memberId);
+      const command: Command = {
+        command_type: 'remove_member',
+        character_id: memberId,
+        give_to: request.give_to ?? null,
+      };
+      const outcome = await this.executeLocked(live, command, requestId, user.id);
+      return this.settleLocked(live, role, outcome, {
+        userId: user.id,
+        commandType: 'remove_member',
+        class: 'referee',
+        actorId: null,
+      });
+    });
+  }
+
+  /**
+   * Checks that a player may remove a member: the member is in the player's seat, and the party is in town, or
+   * exploring with the member dead.
+   *
+   * @param live - The game.
+   * @param user - The player.
+   * @param memberId - The member who would leave.
+   * @throws ApiError `forbidden` when the player may not.
+   */
+  private checkPlayerRemoval(live: LiveGame, user: User, memberId: string): void {
+    const seat = readSeats(this.ctx.db, live.tableId, live.sessionId).find(
+      (candidate) => candidate.member_id === memberId,
+    );
+    if (seat === undefined || seat.user_id !== user.id) {
+      const name = seat?.name ?? memberId;
+      throw new ApiError('forbidden', `Only the player in ${name}'s seat or a referee can act for ${name}.`);
+    }
+    const unavailable = playerRemovalUnavailable(live, memberId);
+    if (unavailable !== null) throw new ApiError('forbidden', unavailable);
+  }
+
+  /**
+   * Words the refusal to delete a character, or take it off the roster, while it is in the party: who takes the
+   * member out of the party first, and when. A referee or the member's player retires a living member and removes a
+   * dead one. The caller holds the table's lock.
+   *
+   * @param tableId - The table ID.
+   * @param user - The user who asked.
+   * @param memberId - The party member the character became.
+   * @param name - The character's name.
+   */
+  async inPartyRefusal(tableId: string, user: User, memberId: string, name: string): Promise<string> {
+    const live = await this.require(tableId);
+    const inParty = `${name} is in the party.`;
+    const referee = this.ctx.tables.roleOf(tableId, user.id) === 'referee';
+    if (!referee) {
+      const seat = readSeats(this.ctx.db, tableId, live.sessionId).find(
+        (candidate) => candidate.member_id === memberId,
+      );
+      if (seat?.user_id !== user.id) return `${inParty} Ask the referee to remove them.`;
+      const unavailable = playerRemovalUnavailable(live, memberId);
+      if (unavailable !== null) return `${inParty} ${unavailable}`;
+    }
+    const dead = isDead(live, memberId);
+    return dead ? `${inParty} Remove ${name} from the party first.` : `${inParty} Retire ${name} first.`;
   }
 
   /**

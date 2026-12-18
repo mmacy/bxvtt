@@ -320,7 +320,7 @@ function describeKnownProblem(problem: Problem, options: DescribeOptions): Probl
   if (code === 'forbidden') {
     return { code, title: "You can't do that here", detail: problem.detail };
   }
-  // The server names the character and says what to do: "Wren is in the party. Ask the referee to remove them."
+  // The server names the character and says what to do: "Wren is in the party. Retire Wren first."
   // The text here is the fallback for a problem that arrives with no detail.
   if (code === 'game_active' || code === 'party_invalid' || code === 'duplicate_character') {
     const fixed = FIXED[code];

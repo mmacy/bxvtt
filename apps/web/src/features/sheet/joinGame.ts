@@ -1,10 +1,11 @@
 /**
- * Adding a character to a running game: who waits, who may offer, and the requests behind the three buttons. Every
- * call to the server for this feature is in this file.
+ * Bringing a character into a running game and taking one out: who waits, who may add or offer, and the requests
+ * behind the buttons. Every call to the server for this feature is in this file.
  *
  * A player offers a character by putting it on the table's roster, which stays open during a game. A roster entry
- * whose `member_id` is `null` waits for the referee, who adds it to the game or takes it off the roster. The
- * server and bxapi decide who may join and when. This file only words what they refuse.
+ * whose `member_id` is `null` waits for the referee, who adds it to the game or takes it off the roster. A referee,
+ * and a player in town, adds one of their own characters at once. A member's player or a referee retires or removes
+ * a member. The server and bxapi decide who may do each and when. This file only words what they refuse.
  */
 import { isProblem } from '@bxvtt/shared/client';
 import type { MemberView } from '@bxvtt/shared/bxapi';
@@ -53,8 +54,26 @@ export function hasNoLivingCharacter(
 /** Why a referee can't add a character now, from the game's mode: "You can't add a party member during a battle." */
 export const addUnavailableReason = addMemberUnavailable;
 
-/** What happened to a request to add a character to the party. */
-export type AddOutcome = { status: 'added' } | { status: 'refused'; sentence: string };
+/** What happened to a request to add a character to the party. `memberId` is the new member's, when bxapi named it. */
+export type AddOutcome =
+  { status: 'added'; memberId: string | null } | { status: 'refused'; sentence: string };
+
+/** What happened to a request to take a member out of the party. */
+export type RemoveOutcome = { status: 'removed' } | { status: 'refused'; sentence: string };
+
+/** The character to add: a roster entry, or one of the viewer's stored characters. */
+export type AddTarget = Pick<RosterEntry, 'character_id' | 'name'>;
+
+/**
+ * Whether the viewer's add puts a character in the party at once, rather than offering it to the referee. A referee
+ * adds; a player adds in town and offers in any other mode.
+ *
+ * @param referee - Whether the viewer is a referee.
+ * @param mode - The game's mode.
+ */
+export function addsAtOnce(referee: boolean, mode: string): boolean {
+  return referee || mode === 'town';
+}
 
 /** What happened to a request that changes the roster. */
 export type RosterOutcome = { status: 'done' } | { status: 'failed'; title: string; detail: string };
@@ -65,8 +84,16 @@ export interface JoinGame {
   offer: (characterId: string) => Promise<RosterOutcome>;
   /** Takes an offered character off the roster. Its owner withdraws it, and a referee declines it. */
   remove: (entry: RosterEntry) => Promise<RosterOutcome>;
-  /** Adds a waiting character to the game, at the back of the marching order, in the owner's seat. A referee only. */
-  add: (entry: RosterEntry) => Promise<AddOutcome>;
+  /**
+   * Adds a character to the game, at the back of the marching order, in the owner's seat: a waiting one, for a
+   * referee, or one of the viewer's own.
+   */
+  add: (target: AddTarget) => Promise<AddOutcome>;
+  /**
+   * Takes a member out of the party, and gives what they carry to `giveTo`, or lets it leave the game with `null`.
+   * `onRemoved` runs before the new game state reaches the store, so a sheet can close before its member is gone.
+   */
+  removeMember: (memberId: string, giveTo: string | null, onRemoved?: () => void) => Promise<RemoveOutcome>;
 }
 
 /** Hooks the three requests up to the open table. */
@@ -112,41 +139,73 @@ export function useJoinGame(): JoinGame {
     [store, failed],
   );
 
+  /** Reads the game again after a revision conflict, and words the conflict. */
+  const conflict = useCallback(async (): Promise<{ status: 'refused'; sentence: string }> => {
+    try {
+      store.getState().receiveGame(await getApi().getGame(store.getState().tableId));
+    } catch {
+      // The server pushes the new state too, so a failed read here loses nothing.
+    }
+    return { status: 'refused', sentence: 'The game changed. Try again.' };
+  }, [store]);
+
   const add = useCallback(
-    async (entry: RosterEntry): Promise<AddOutcome> => {
+    async (target: AddTarget): Promise<AddOutcome> => {
       const state = store.getState();
       try {
-        const result = await getApi().addGameMember(state.tableId, entry.character_id, state.game?.revision);
+        const result = await getApi().addGameMember(state.tableId, target.character_id, state.game?.revision);
         store.getState().receiveGame(result.game);
-        if (result.accepted) return { status: 'added' };
+        if (result.accepted) {
+          const joined = result.events.find((event) => event.event_type === 'member_added');
+          return {
+            status: 'added',
+            memberId: joined !== undefined && 'character_id' in joined ? joined.character_id : null,
+          };
+        }
         return { status: 'refused', sentence: describeRejectionsText(result.rejections, ctxRef.current) };
       } catch (error) {
-        if (isProblem(error, 'revision_conflict')) {
-          try {
-            store.getState().receiveGame(await getApi().getGame(state.tableId));
-          } catch {
-            // The server pushes the new state too, so a failed read here loses nothing.
-          }
-          return { status: 'refused', sentence: 'The game changed. Try again.' };
-        }
+        if (isProblem(error, 'revision_conflict')) return conflict();
         // The owner withdrew the character while the referee pressed the button. The row is gone already.
         if (isProblem(error, 'not_found')) {
-          return { status: 'refused', sentence: `${entry.name} is no longer waiting.` };
+          return { status: 'refused', sentence: `${target.name} is no longer waiting.` };
         }
         const problem = describeProblem(error);
-        // The server words these three for the referee, so the sentence is the problem's detail alone.
+        // The server words these for the person who added, so the sentence is the problem's detail alone.
         const worded =
           isProblem(error, 'duplicate_character') ||
           isProblem(error, 'party_invalid') ||
-          isProblem(error, 'game_active');
+          isProblem(error, 'game_active') ||
+          isProblem(error, 'forbidden');
         return {
           status: 'refused',
           sentence: worded ? problem.detail : `${problem.title}. ${problem.detail}`,
         };
       }
     },
-    [store],
+    [store, conflict],
   );
 
-  return { offer, remove, add };
+  const removeMember = useCallback(
+    async (memberId: string, giveTo: string | null, onRemoved?: () => void): Promise<RemoveOutcome> => {
+      const state = store.getState();
+      try {
+        const result = await getApi().removeGameMember(state.tableId, memberId, giveTo, state.game?.revision);
+        if (result.accepted) onRemoved?.();
+        store.getState().receiveGame(result.game);
+        if (result.accepted) return { status: 'removed' };
+        return { status: 'refused', sentence: describeRejectionsText(result.rejections, ctxRef.current) };
+      } catch (error) {
+        if (isProblem(error, 'revision_conflict')) return conflict();
+        const problem = describeProblem(error);
+        // The server words a player's refusal as a sentence.
+        return {
+          status: 'refused',
+          sentence: isProblem(error, 'forbidden') ? problem.detail : `${problem.title}. ${problem.detail}`,
+        };
+      }
+    },
+    [store, conflict],
+  );
+
+  return { offer, remove, add, removeMember };
 }
