@@ -1,17 +1,20 @@
 import type { SaveEntry } from '@bxvtt/shared/protocol';
 import { formatElapsedIn, formatGameClock } from '@bxvtt/shared/text';
-import { useCallback, useEffect, useState } from 'react';
-import { getApi, useIsReferee, useTableId } from '@/app';
+import { useEffect, useState } from 'react';
+import { getApi, useIsReferee, useTableId, useTableUi } from '@/app';
 import { Button } from '@/ui';
-import { SavesDialog } from '@/features/referee';
 import styles from './lobby.module.css';
 
-/** The table's saves, loaded when the lobby opens and again after the saves dialog closes. */
-function useSaveList(): { saves: SaveEntry[] | null; reload: () => void } {
+/**
+ * The table's saves, loaded when the lobby opens and again after the saves dialog closes. The lobby renders the
+ * dialog, which this panel and the table menu both open.
+ */
+function useSaveList(): SaveEntry[] | null {
   const tableId = useTableId();
+  const dialogOpen = useTableUi((s) => s.savesOpen);
   const [saves, setSaves] = useState<SaveEntry[] | null>(null);
-  const [version, setVersion] = useState(0);
   useEffect(() => {
+    if (dialogOpen) return;
     let cancelled = false;
     getApi()
       .listSaves(tableId)
@@ -23,8 +26,8 @@ function useSaveList(): { saves: SaveEntry[] | null; reload: () => void } {
     return () => {
       cancelled = true;
     };
-  }, [tableId, version]);
-  return { saves, reload: useCallback(() => setVersion((n) => n + 1), []) };
+  }, [tableId, dialogOpen]);
+  return saves;
 }
 
 function saveCount(count: number): string {
@@ -38,8 +41,8 @@ function saveCount(count: number): string {
  */
 export function LobbySaves() {
   const referee = useIsReferee();
-  const { saves, reload } = useSaveList();
-  const [open, setOpen] = useState(false);
+  const saves = useSaveList();
+  const openSaves = useTableUi((s) => s.setSavesOpen);
   if (saves === null || saves.length === 0) return null;
   const newest = saves[0];
   if (!referee) {
@@ -65,16 +68,9 @@ export function LobbySaves() {
         . Starting a new game resets characters to their initial sheets. Continue from a save to keep your
         party's earned experience, treasure, and injuries.
       </p>
-      <Button variant="secondary" icon="undo" onClick={() => setOpen(true)}>
+      <Button variant="secondary" icon="undo" onClick={() => openSaves(true)}>
         Continue from a save
       </Button>
-      <SavesDialog
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) reload();
-        }}
-      />
     </div>
   );
 }

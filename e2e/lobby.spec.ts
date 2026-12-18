@@ -527,6 +527,13 @@ test.describe('first run and lobby', () => {
     ).toBeVisible();
     await expect(sam.page.getByText(/Ask the referee to continue from a save/)).toBeVisible();
     await expect(sam.page.getByRole('button', { name: 'Continue from a save' })).toHaveCount(0);
+    // Sam reaches the saves from the lobby's table menu.
+    await sam.page.getByRole('button', { name: 'Table menu' }).click();
+    await sam.page.getByRole('menuitem', { name: 'Saves', exact: true }).click();
+    const samSaves = sam.page.getByRole('dialog', { name: 'Continue from a save' });
+    await expect(samSaves.getByRole('list', { name: 'Saved games' })).toContainText('In the chapel');
+    await sam.page.keyboard.press('Escape');
+    await expect(samSaves).toHaveCount(0);
     await ruth.page.getByRole('button', { name: 'Continue from a save' }).click();
     const lobbySaves = ruth.page.getByRole('dialog', { name: 'Continue from a save' });
     await expect(lobbySaves.getByRole('textbox', { name: 'Save label' })).toHaveCount(0);

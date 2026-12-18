@@ -277,6 +277,8 @@ export interface SegmentedControlProps {
    */
   busy?: boolean;
   'aria-label': string;
+  /** The ID of visible text that describes the control, such as a hint under it. */
+  'aria-describedby'?: string;
   className?: string;
 }
 
@@ -288,6 +290,7 @@ export function SegmentedControl({
   size = 'md',
   busy = false,
   'aria-label': ariaLabel,
+  'aria-describedby': describedBy,
   className,
 }: SegmentedControlProps) {
   return (
@@ -298,6 +301,7 @@ export function SegmentedControl({
         if (next && !busy) onValueChange(next);
       }}
       aria-label={ariaLabel}
+      aria-describedby={describedBy}
       aria-busy={busy || undefined}
       className={cx(styles.segmented, styles[`seg-${size}`], className)}
     >

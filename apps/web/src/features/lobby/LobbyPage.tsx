@@ -26,6 +26,7 @@ import {
 } from '@/ui';
 import { lobbyBookRoom, useWindowSize } from '@/ui/layout/bookRoom';
 import { ProfileMenu, RulesReference } from '@/features/home';
+import { SavesDialog } from '@/features/referee';
 import { AdventurePicker } from './AdventurePicker';
 import { InvitePanel } from './InvitePanel';
 import { MembersPanel } from './MembersPanel';
@@ -34,7 +35,7 @@ import { LobbySaves } from './LobbySaves';
 import { StartGamePanel } from './StartGamePanel';
 import { TableSettingsDialog, useIsTableDefault } from './TableSettingsDialog';
 import { TableSettingsSummary } from './TableSettingsSummary';
-import { useTableExit } from './TableExit';
+import { useTableMenu } from './TableMenu';
 import styles from './lobby.module.css';
 
 /** Below the phone breakpoint the party comes right after the start button. */
@@ -92,7 +93,9 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
   const [adventureError, setAdventureError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const tableId = table?.id ?? null;
-  const exit = useTableExit();
+  const menu = useTableMenu('lobby');
+  const savesOpen = useTableUi((s) => s.savesOpen);
+  const setSavesOpen = useTableUi((s) => s.setSavesOpen);
   const phone = useMediaQuery(PHONE_QUERY);
   const windowOneColumn = useMediaQuery(ONE_COLUMN_QUERY);
   // `PageLayout` reports the width of the column that the container queries in `lobby.module.css` measure. Each
@@ -229,7 +232,7 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
           <DropdownMenu
             align="end"
             trigger={<IconButton icon="menu" label="Table menu" size="sm" />}
-            items={exit.items}
+            items={menu.items}
           />
           <ProfileMenu />
         </>
@@ -264,8 +267,9 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
             their state. Their order in the page is the order on screen, so the tab order follows it. */}
         <div className={styles.columns}>{order.map((block) => blocks[block])}</div>
       </div>
-      {exit.dialogs}
+      {menu.dialogs}
       <TableSettingsDialog />
+      <SavesDialog open={savesOpen} onOpenChange={setSavesOpen} />
     </PageLayout>
   );
 }

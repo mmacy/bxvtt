@@ -1,6 +1,6 @@
 /**
- * The play screen's shell: the table menu, keyboard shortcuts, the command palette, renaming yourself, leaving a
- * table, and the referee returning the table to its lobby.
+ * The play screen's shell: the table menu, keyboard shortcuts, the command palette, sound and motion, renaming
+ * yourself, leaving a table, and the referee returning the table to its lobby.
  */
 import { expect, test } from './support/fixtures';
 import { expectSiteInfo } from './support/site-info';
@@ -37,6 +37,19 @@ test.describe('play screen shell', () => {
     await expect(menu.getByRole('menuitem', { name: 'Return to lobby' })).toHaveCount(0);
     await menu.getByRole('menuitem', { name: /^Keyboard shortcuts/ }).click();
     await expect(help).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Sound and motion save in this browser, so they hold after a reload.
+    await page.getByRole('button', { name: 'Table menu' }).click();
+    await menu.getByRole('menuitem', { name: 'Sound and motion' }).click();
+    const sound = page.getByRole('dialog', { name: 'Sound and motion' });
+    await sound.getByRole('switch', { name: 'Play sounds' }).click();
+    await sound.getByRole('radio', { name: 'Reduce' }).click();
+    await page.reload();
+    await page.getByRole('button', { name: 'Table menu' }).click();
+    await menu.getByRole('menuitem', { name: 'Sound and motion' }).click();
+    await expect(sound.getByRole('switch', { name: 'Play sounds' })).toBeChecked();
+    await expect(sound.getByRole('radio', { name: 'Reduce' })).toBeChecked();
   });
 
   test('a renamed player appears under the new name for the referee', async ({ crew }) => {

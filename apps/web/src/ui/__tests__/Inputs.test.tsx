@@ -230,6 +230,27 @@ describe('controls waiting for a request', () => {
     expect(disarmed).toHaveFocus();
   });
 
+  it('takes its description from the text a segmented control names', () => {
+    render(
+      <>
+        <SegmentedControl
+          aria-label="Motion"
+          aria-describedby="motion-hint"
+          value="system"
+          onValueChange={() => undefined}
+          options={[
+            { value: 'system', label: 'Match system' },
+            { value: 'reduce', label: 'Reduce' },
+          ]}
+        />
+        <p id="motion-hint">Reduce shows changes without animation.</p>
+      </>,
+    );
+    expect(screen.getByRole('radiogroup', { name: 'Motion' })).toHaveAccessibleDescription(
+      'Reduce shows changes without animation.',
+    );
+  });
+
   it('sends a segmented choice when it is not busy', async () => {
     const user = userEvent.setup();
     const onValueChange = vi.fn();

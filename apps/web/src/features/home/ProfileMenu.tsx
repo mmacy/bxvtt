@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { describeProblem, displayStringProblem, useIdentity } from '@/app';
 import { Avatar, Button, Field, Popover, TextInput, Tooltip, toast } from '@/ui';
 import { DeleteProfileDialog, SignOutDialog } from './ProfileDialogs';
+import { SoundMotionDialog } from './SoundMotionDialog';
 import styles from './home.module.css';
 import profileStyles from './profile.module.css';
 
@@ -102,26 +103,30 @@ export function ProfileForm({ onDone }: { onDone?: () => void }) {
   );
 }
 
+/** A dialog that a button in the profile popover opens. */
+type ProfileDialog = 'sound' | 'sign-out' | 'delete';
+
 /**
- * The user's avatar in the page header, which opens the profile form and the buttons that sign out and delete the
- * profile. Each button closes the menu and opens its confirm dialog.
+ * The user's avatar in the page header, which opens the profile form and the buttons that open the sound and motion
+ * settings, sign out, and delete the profile. Each button closes the menu and opens its dialog.
  */
 export function ProfileMenu() {
   const user = useIdentity((s) => s.user);
   const [open, setOpen] = useState(false);
-  const [dialog, setDialog] = useState<'sign-out' | 'delete' | null>(null);
+  const [dialog, setDialog] = useState<ProfileDialog | null>(null);
   if (user === null) return null;
-  const show = (next: 'sign-out' | 'delete') => {
+  const show = (next: ProfileDialog) => {
     setOpen(false);
     setDialog(next);
   };
-  const dialogProps = (kind: 'sign-out' | 'delete') => ({
+  const dialogProps = (kind: ProfileDialog) => ({
     open: dialog === kind,
     onOpenChange: (next: boolean) => !next && setDialog(null),
   });
   return (
     <>
       <ProfilePopover open={open} onOpenChange={setOpen} onShow={show} />
+      <SoundMotionDialog {...dialogProps('sound')} />
       <SignOutDialog {...dialogProps('sign-out')} />
       <DeleteProfileDialog {...dialogProps('delete')} />
     </>
@@ -135,7 +140,7 @@ function ProfilePopover({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onShow: (dialog: 'sign-out' | 'delete') => void;
+  onShow: (dialog: ProfileDialog) => void;
 }) {
   const user = useIdentity((s) => s.user);
   if (user === null) return null;
@@ -163,6 +168,9 @@ function ProfilePopover({
     >
       <ProfileForm onDone={() => onOpenChange(false)} />
       <div className={profileStyles.actions}>
+        <Button size="sm" variant="ghost" icon="settings" onClick={() => onShow('sound')}>
+          Sound and motion
+        </Button>
         <Button size="sm" variant="ghost" icon="log-out" onClick={() => onShow('sign-out')}>
           Sign out
         </Button>

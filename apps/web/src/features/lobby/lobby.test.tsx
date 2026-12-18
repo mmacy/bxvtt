@@ -496,7 +496,7 @@ describe('LobbyPage', () => {
     expect(screen.getAllByRole('heading', { name: 'Table settings' })).toHaveLength(1);
     await user.click(changeSettings());
     const dialog = await screen.findByRole('dialog', { name: 'Table settings' });
-    expect(dialog).not.toHaveAccessibleDescription();
+    expect(dialog).toHaveAccessibleDescription('Changes save to this table as you make them.');
     expect(within(dialog).getByRole('tab', { name: 'Creating characters' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -824,7 +824,65 @@ describe('LobbyPage', () => {
     expect(within(dialog).queryByText("Couldn't load bell.json")).toBeNull();
   });
 
-  it("stores the table's settings as the default for new tables, and shows them as the default after", async () => {
+  describe('the table name', () => {
+    async function openName() {
+      const snapshot = fixtureSnapshot('lobby', 'referee');
+      const fake = createFakeApi();
+      fake.listRulesets.mockResolvedValue({ items: STARTING });
+      fake.listAdventures.mockResolvedValue({ items: [] });
+      fake.listCharacters.mockResolvedValue({ items: [] });
+      fake.updateTable.mockImplementation(async (_id, body) => ({
+        ...snapshot.table,
+        name: body.name ?? '',
+      }));
+      const rendered = renderWithTable(<LobbyPage />, { snapshot, api: fake });
+      const dialog = await openSettings(rendered.user, 'Running the table');
+      const field = within(dialog).getByRole('textbox', { name: 'Table name' });
+      return { ...rendered, dialog, field };
+    }
+
+    it('saves when the field loses focus and when the referee presses Enter, with no button of its own', async () => {
+      const { api, user, dialog, field } = await openName();
+      expect(within(dialog).queryByRole('button', { name: /Rename/ })).toBeNull();
+      await user.clear(field);
+      await user.type(field, 'Bell night');
+      await user.tab();
+      await waitFor(() =>
+        expect(api.updateTable).toHaveBeenCalledWith(expect.any(String), { name: 'Bell night' }),
+      );
+      expect((await screen.findAllByText('Table renamed')).length).toBeGreaterThan(0);
+      await user.clear(field);
+      await user.type(field, 'Moor night{Enter}');
+      await waitFor(() =>
+        expect(api.updateTable).toHaveBeenCalledWith(expect.any(String), { name: 'Moor night' }),
+      );
+      expect(api.updateTable).toHaveBeenCalledTimes(2);
+    });
+
+    it('saves an edited name once when the dialog closes', async () => {
+      const { api, user, field } = await openName();
+      await user.clear(field);
+      await user.type(field, 'Bell night');
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() =>
+        expect(api.updateTable).toHaveBeenCalledWith(expect.any(String), { name: 'Bell night' }),
+      );
+      expect(api.updateTable).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the problem with an empty name and saves nothing, then or on close', async () => {
+      const { api, user, dialog, field } = await openName();
+      await user.clear(field);
+      await user.tab();
+      expect(field).toHaveAccessibleDescription('Enter at least one character.');
+      await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(api.updateTable).not.toHaveBeenCalled();
+    });
+  });
+
+  it("saves the table's settings as the referee's default, and shows them as the default after", async () => {
     const snapshot = fixtureSnapshot('lobby', 'referee');
     const fake = createFakeApi();
     fake.listRulesets.mockResolvedValue({ items: STARTING });
@@ -837,18 +895,24 @@ describe('LobbyPage', () => {
     useIdentity.setState({ status: 'ready', user: snapshot.user, token: 'bxt_test' });
     const { api, user } = renderWithTable(<LobbyPage />, { snapshot, api: fake });
     const dialog = await openSettings(user, 'Running the table');
-    // Another default exists, so storing this one asks first.
-    await user.click(await within(dialog).findByRole('button', { name: 'Use for new tables' }));
+    // Another default exists, so saving this one asks first.
+    const button = await within(dialog).findByRole('button', { name: 'Save as my default' });
+    expect(button).toHaveAccessibleDescription('Tables you create later start with these settings.');
+    await user.click(button);
     const confirm = await screen.findByRole('alertdialog', { name: 'Replace your default settings?' });
     expect(confirm).toHaveAccessibleDescription(
-      "New tables you create will start with this table's settings instead.",
+      "Tables you create later start with this table's settings instead.",
     );
     await user.click(within(confirm).getByRole('button', { name: 'Replace default' }));
     expect(api.setTableDefaults).toHaveBeenCalledWith(stored);
-    expect(await within(dialog).findByText('Your default')).toBeInTheDocument();
-    expect(within(dialog).queryByRole('button', { name: 'Use for new tables' })).toBeNull();
-    // The badge is in a status region, and focus moves from the button that went to Load from file.
-    expect(within(dialog).getByRole('status')).toHaveTextContent('Your default');
+    const badge = await within(dialog).findByText('Your default');
+    expect(within(dialog).queryByRole('button', { name: 'Save as my default' })).toBeNull();
+    // The badge's hint says how to undo it, outside the status region, which reads only the badge. Focus moves from
+    // the button that went to Load from file.
+    expect(within(dialog).getByRole('status')).toHaveTextContent(/^Your default$/);
+    expect(badge.parentElement).toHaveAccessibleDescription(
+      'Tables you create later start with these settings. You can clear your default on the home page.',
+    );
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Load from file' })).toHaveFocus());
     await user.keyboard('{Escape}');
     const panel = screen.getByRole('heading', { name: 'Table settings' }).closest('section');
@@ -867,7 +931,7 @@ describe('LobbyPage', () => {
     useIdentity.setState({ status: 'ready', user: snapshot.user, token: 'bxt_test' });
     const { user } = renderWithTable(<LobbyPage />, { snapshot, api: fake });
     const dialog = await openSettings(user, 'Running the table');
-    await user.click(await within(dialog).findByRole('button', { name: 'Use for new tables' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'Save as my default' }));
     expect(await within(dialog).findByText('Your default')).toBeInTheDocument();
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Load from file' })).toHaveFocus());
   });
@@ -891,7 +955,7 @@ describe('LobbyPage', () => {
     useIdentity.setState({ status: 'ready', user: snapshot.user, token: 'bxt_test' });
     const { user } = renderWithTable(<LobbyPage />, { snapshot, api: fake });
     const dialog = await openSettings(user, 'Running the table');
-    await user.click(await within(dialog).findByRole('button', { name: 'Use for new tables' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'Save as my default' }));
     expect((await screen.findAllByText("Couldn't save your default settings")).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Your account is read-only\./).length).toBeGreaterThan(0);
     expect(within(dialog).queryByText('Your default')).toBeNull();

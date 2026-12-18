@@ -1,7 +1,8 @@
 /**
  * The table settings as a file and as a referee's default: a referee saves a table's settings to a file and loads
- * it into another table, sees why a file that isn't a settings file won't load, makes a table's settings the
- * default for new tables, creates a table that starts from it, and clears it from the home page.
+ * it into another table, sees why a file that isn't a settings file won't load, saves a table's settings as the
+ * default for tables they create later, creates a table that starts from it, and clears it from the home page. The
+ * table name saves as the other settings do.
  */
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
@@ -63,6 +64,20 @@ test.describe('table settings files and defaults', () => {
     await expect(settings.getByRole('textbox', { name: 'Table name' })).toHaveValue('Second table');
   });
 
+  test('the table name saves when the dialog closes, with no button of its own', async ({ crew }) => {
+    const ruth = await crew.person('Ruth');
+    const table = await ruth.client.createTable({ name: 'Old name' });
+    await openTable(ruth.page, `/tables/${table.id}`);
+    const settings = await openSettings(ruth.page, 'Running the table');
+    await expect(settings).toHaveAccessibleDescription('Changes save to this table as you make them.');
+    await expect(settings.getByRole('button', { name: /Rename/ })).toHaveCount(0);
+    await settings.getByRole('textbox', { name: 'Table name' }).fill('New name');
+    await ruth.page.keyboard.press('Escape');
+    await expect(settings).toHaveCount(0);
+    await expect(ruth.page.getByRole('heading', { name: 'New name', level: 1 })).toBeVisible();
+    expect((await ruth.client.getTable(table.id)).name).toBe('New name');
+  });
+
   test("a file that isn't a settings file changes nothing, and the dialog says why", async ({ crew }) => {
     const ruth = await crew.person('Ruth');
     const table = await ruth.client.createTable({ name: 'Wrong file' });
@@ -93,9 +108,12 @@ test.describe('table settings files and defaults', () => {
     });
     await openTable(ruth.page, `/tables/${table.id}`);
     const settings = await openSettings(ruth.page, 'Running the table');
-    await settings.getByRole('button', { name: 'Use for new tables' }).click();
+    await settings.getByRole('button', { name: 'Save as my default' }).click();
     await expect(settings.getByText('Your default', { exact: true })).toBeVisible();
-    await expect(settings.getByRole('button', { name: 'Use for new tables' })).toHaveCount(0);
+    await expect(settings.getByRole('button', { name: 'Save as my default' })).toHaveCount(0);
+    await expect(
+      settings.getByText('You can clear your default on the home page.', { exact: false }),
+    ).toBeVisible();
     // The button went, so focus moves to Load from file.
     await expect(settings.getByRole('button', { name: 'Load from file' })).toBeFocused();
     await ruth.page.keyboard.press('Escape');
@@ -121,7 +139,7 @@ test.describe('table settings files and defaults', () => {
     // A setting that changes ends the match.
     const newSettings = await openSettings(ruth.page, 'Running the table');
     await newSettings.getByRole('switch', { name: 'Save automatically' }).click();
-    await expect(newSettings.getByRole('button', { name: 'Use for new tables' })).toBeVisible();
+    await expect(newSettings.getByRole('button', { name: 'Save as my default' })).toBeVisible();
     await ruth.page.keyboard.press('Escape');
     await expect(created.getByText('Your default', { exact: true })).toHaveCount(0);
 

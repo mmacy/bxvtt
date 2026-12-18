@@ -8,3 +8,5 @@ export { ProfileForm, ProfileMenu } from './ProfileMenu';
 export { HealthBanner } from './HealthBanner';
 export { RulesReference } from './RulesReference';
 export type { RulesReferenceProps } from './RulesReference';
+export { SoundMotionDialog } from './SoundMotionDialog';
+export type { SoundMotionDialogProps } from './SoundMotionDialog';

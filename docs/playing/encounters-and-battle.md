@@ -246,7 +246,7 @@ Four moments play as beats of their own:
 - **A vampire destroyed by sunlight:** The group's token shows "Slain" in the color of a death and fades out instead of rising. The death that follows adds no beat of its own.
 - **Sprites cursing together:** The sprites' token and the cursed member's token light up together, and the saving throw follows as its own beat.
 
-If your operating system is set to reduce motion, rounds don't play back by themselves, and the strip shows each round's summary at once. **Replay** then starts paused on the first beat, so you can step through the round, and **Start each round paused** shows as on and can't be changed.
+If you reduce motion (see [Sound and motion](table-and-town.md#sound-and-motion)), rounds don't play back by themselves, and the strip shows each round's summary at once. **Replay** then starts paused on the first beat, so you can step through the round, and **Start each round paused** shows as on and can't be changed.
 
 ## Aftermath and end of the game
 
