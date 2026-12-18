@@ -105,6 +105,9 @@ describe('the lobby table menu', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Saves' }));
     const dialog = await screen.findByRole('dialog', { name: 'Continue from a save' });
     expect(await within(dialog).findByText('No saves yet')).toBeInTheDocument();
+    // Only a referee restores a save or starts a game, so the dialog doesn't tell a player to.
+    expect(dialog).toHaveAccessibleDescription('Saved snapshots for this table, newest first.');
+    expect(within(dialog).queryByText(/Start a game/)).toBeNull();
   });
 
   it('opens the read-only table settings for a player', async () => {
@@ -145,5 +148,7 @@ describe('the lobby table menu', () => {
       sound: true,
       motion: 'reduce',
     });
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: 'Table menu' })).toHaveFocus();
   });
 });

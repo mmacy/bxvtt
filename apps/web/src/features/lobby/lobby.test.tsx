@@ -880,6 +880,27 @@ describe('LobbyPage', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(api.updateTable).not.toHaveBeenCalled();
     });
+
+    it("shows a name another referee saved, and doesn't send the old one back", async () => {
+      const { api, user, store, snapshot, field } = await openName();
+      act(() => store.getState().receiveTable({ ...snapshot.table, name: 'Their name' }));
+      expect(field).toHaveValue('Their name');
+      await user.click(field);
+      await user.tab();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(api.updateTable).not.toHaveBeenCalled();
+    });
+
+    it("keeps the referee's edit when another referee renames the table meanwhile", async () => {
+      const { api, user, store, snapshot, field } = await openName();
+      await user.clear(field);
+      await user.type(field, 'Mine');
+      act(() => store.getState().receiveTable({ ...snapshot.table, name: 'Their name' }));
+      expect(field).toHaveValue('Mine');
+      await user.tab();
+      await waitFor(() => expect(api.updateTable).toHaveBeenCalledWith(expect.any(String), { name: 'Mine' }));
+    });
   });
 
   it("saves the table's settings as the referee's default, and shows them as the default after", async () => {

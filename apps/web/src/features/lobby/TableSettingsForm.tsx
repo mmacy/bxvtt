@@ -35,9 +35,16 @@ export function TableNameForm() {
   const { update } = useTableUpdate();
   const [name, setName] = useState(table?.name ?? '');
   const [nameError, setNameError] = useState<string | null>(null);
+  // The table's name when the field last matched it. When another referee renames the table, an unedited field
+  // shows the new name, and an edited one keeps the edit, so the field never sends back a name nobody typed.
+  const [shown, setShown] = useState(table?.name ?? '');
   // The name on its way to the server, so a blur and the dialog closing right after it don't rename the table twice.
   const sending = useRef<string | null>(null);
   const current = table?.name ?? null;
+  if (current !== null && current !== shown) {
+    setShown(current);
+    if (name.trim() === shown) setName(current);
+  }
 
   /** Saves the name in the field when it is valid and differs from the table's, and returns its problem if any. */
   const save = (value: string): string | null => {

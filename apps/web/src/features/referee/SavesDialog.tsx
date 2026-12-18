@@ -397,7 +397,8 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
         }}
         title={game ? 'Saves' : 'Continue from a save'}
         description={
-          game
+          // Only a referee restores or starts a game, so a player in the lobby isn't told to.
+          game || !referee
             ? 'Saved snapshots for this table, newest first.'
             : 'Saved snapshots for this table, newest first. Restore a save to continue from that moment.'
         }
@@ -477,7 +478,9 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
               description={
                 game
                   ? 'Create a save above, or keep playing if autosave is on.'
-                  : 'Start a game to create manual or automatic saves.'
+                  : referee
+                    ? 'Start a game to create manual or automatic saves.'
+                    : undefined
               }
             />
           ) : (

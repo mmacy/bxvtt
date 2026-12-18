@@ -96,6 +96,8 @@ describe('ProfileMenu', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Sound and motion' });
     expect(within(dialog).getByRole('switch', { name: 'Play sounds' })).not.toBeChecked();
     expect(screen.queryByRole('dialog', { name: 'Your profile' })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: 'Sam, your profile' })).toHaveFocus();
   });
 
   describe('sign out', () => {
