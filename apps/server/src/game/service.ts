@@ -1413,6 +1413,34 @@ export class GameService {
   }
 
   /**
+   * Hands the caller's role on when the caller is a player who owns no living member of the party, as the party sets
+   * out from town (mmacy/bxvtt#265). A referee who is the caller chose to run the party and keeps the role. The role
+   * goes to the player who owns the first living member in marching order, passing over a member whose owner is a
+   * referee, or to nobody when no player owns a living member. The player view states the marching order and which
+   * members are dead. The feed records the change with no actor, because nobody at the table made it, and everyone
+   * receives the table's new settings. It runs under the table's lock, and the game state that follows the command
+   * carries the new caller.
+   *
+   * @param live - The game, after the command that set out.
+   */
+  private handOffCaller(live: LiveGame): void {
+    const { tableId } = live;
+    const caller = this.ctx.tables.settings(tableId).caller_user_id;
+    if (caller === null || this.ctx.tables.roleOf(tableId, caller) === 'referee') return;
+    const owners = new Map(
+      readSeats(this.ctx.db, tableId, live.sessionId).map((seat) => [seat.member_id, seat.user_id]),
+    );
+    const living = live.view.party.filter((member) => !member.conditions.includes('dead'));
+    const ownersOfLiving = living.flatMap((member) => owners.get(member.id) ?? []);
+    if (ownersOfLiving.includes(caller)) return;
+    const next =
+      ownersOfLiving.find((userId) => this.ctx.tables.roleOf(tableId, userId) === 'player') ?? null;
+    this.ctx.db.run('UPDATE tables SET caller_user_id = ? WHERE id = ?', next, tableId);
+    this.ctx.feed.system(tableId, null, 'caller_changed', { user_id: next });
+    this.ctx.tables.broadcastTable(tableId);
+  }
+
+  /**
    * Applies an accepted command: updates the cached game, the seats, the table summary, the feed, the battle
    * declarations, and the autosaves, and sends everyone the new state. The caller holds the table's lock.
    *
@@ -1423,6 +1451,7 @@ export class GameService {
   async afterAcceptedLocked(live: LiveGame, outcome: CommandOutcome, meta: CommandMeta): Promise<void> {
     const previous = live.view;
     const previousRevision = live.revision;
+    const previousMode = live.mode;
     live.revision = outcome.revision;
     live.mode = outcome.mode;
     live.ended = outcome.ended;
@@ -1459,9 +1488,13 @@ export class GameService {
     const arrival = firstArrival(previous, live.view);
     live.arrival = nextArrival(live.arrival, arrival, live.view);
     const arrivalField = arrival === null ? {} : { arrival };
-    // The party's hit points before a command that opened a battle, so a client can play the battle's opening from
-    // them, as when the monsters' free round is in the same events. Both copies carry them, from the player view.
-    const hitPointsField = forPlayers.events.some((event) => event.event_type === 'battle_started')
+    // The party's hit points before a command that opened a battle or changed a member's hit points. A client plays
+    // the battle's opening from them, as when the monsters' free round is in the same events, and the monsters'
+    // account follows each member's reports from them to tell what the member lost. Both copies carry them, from the
+    // player view.
+    const hitPointsField = forPlayers.events.some(
+      (event) => event.event_type === 'battle_started' || event.event_type === 'hit_points_reported',
+    )
       ? {
           hit_points_before: Object.fromEntries(
             previous.party.map((member) => [
@@ -1523,6 +1556,9 @@ export class GameService {
         ...hitPointsField,
       },
     });
+    // In town the caller keeps the role, because they may be about to add a character. Once the party sets out, the
+    // feed tells the hand-off after the command that set out.
+    if (previousMode === 'town' && live.mode !== 'town' && !live.ended) this.handOffCaller(live);
     this.battle.afterAcceptedLocked(live, { view: previous, revision: previousRevision });
     await this.tactical.afterAcceptedLocked(live, previous, meta.userId);
     await this.saves.autosaveAfterLocked(live, previous);

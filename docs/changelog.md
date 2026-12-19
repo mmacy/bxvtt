@@ -12,6 +12,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **A game feed entry records the party's hit points before any change to them (`@bxvtt/server`, `@bxvtt/shared`):** `hit_points_before` used to be on an entry that opened a battle. It is now also on every entry whose players' events include `hit_points_reported`, such as a monsters' turn in a later round of a battle on a grid. Both copies of the entry carry it.
+
+### Fixed
+
+- **The monsters' account counts the hit points a member had, not the damage past 0 (`@bxvtt/web`):** A member with 6 hit points who was bitten for 2 and then for 6 read "Flarg lost 8 hit points and died." The account now follows the players' `hit_points_reported` events from `hit_points_before` and reads "Flarg lost 6 hit points and died." An entry written before the server recorded the hit points before every change still counts the damage up to the first report on each member. Closes [#227](https://github.com/mmacy/bxvtt/issues/227).
+- **A caller with no living character in the party hands the role on when the party sets out (`@bxvtt/server`):** A player who retired their last character in town, or whose characters had all died, stayed the caller and acted for a party they had no character in. When the party sets out and the caller is a player with no living character, the server gives the role to the player of the first living character in marching order, or leaves the party with no caller when no player has one. The feed says who the caller is now, and every member sees the new caller. Closes [#265](https://github.com/mmacy/bxvtt/issues/265).
+
 ## [0.21.0] - 2026-12-18
 
 This release needs `bxapi` 0.21.0 or later, which runs `osrlib` 2.31.0 or later, as release 0.20.0 did. It was built and tested against `bxapi` 0.21.0 (tag `v0.21.0`, commit `9cc2bba`), and the file `.bxapi-version` names that release. `SCHEMA_VERSION`, the database layout version, stays at 14. `@bxvtt/shared/protocol` gains `RemoveMemberRequest`, the body of the new route `POST /api/tables/{t}/game/members/{member_id}/remove`, and `@bxvtt/shared/client` gains `BxvttClient.removeGameMember`. `AddMemberRequest` keeps its fields, but `POST /api/tables/{t}/game/members` now accepts a player for their own character in town, where only a referee could call it before, and a referee may add one of their own stored characters that isn't on the roster. The roster and character `DELETE` routes still refuse a character in the party with `409 game_active`, and the sentence now names the next step. Nothing in `@bxvtt/shared` was removed, and `@bxvtt/shared/text` is unchanged. A client of the server's HTTP and WebSocket interface needs no change unless it calls the member routes.

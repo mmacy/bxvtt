@@ -3,7 +3,7 @@
  * bxarena's `recap`, with the battle screen's wording. A player's account comes from the player's copy of the
  * events, so it never says what the party didn't see.
  */
-import type { GameEvent } from '@bxvtt/shared/protocol';
+import type { GameEvent, HitPointsBefore } from '@bxvtt/shared/protocol';
 import {
   capitalizeFirst,
   conditionGained,
@@ -55,20 +55,70 @@ export function partySurprised(events: readonly GameEvent[]): boolean {
 }
 
 /**
- * The lines of the account for one command's events, in the order the spec gives, leaving out a line with nothing to
- * say. It is empty when no monster acted in the events, and says "No one in the party was hurt." when they acted
- * and nothing happened to the party. The events that open a battle with the monsters' free round, after they
- * surprised the party, start with a line that says so.
+ * The events of one feed entry in an account, with the party's hit points from before the entry when the entry
+ * recorded them (`GameEntry.hit_points_before`).
+ */
+export interface AccountPart {
+  events: readonly GameEvent[];
+  hitPointsBefore?: Readonly<Record<string, HitPointsBefore>> | undefined;
+}
+
+/**
+ * The hit points each member lost to the monsters, by member ID, leaving out a member who lost none. Each
+ * `hit_points_reported` event about a member states the hit points after a change, so a member loses what a report
+ * shows is gone since the one before, starting from the hit points before the entry. The loss counts no more than
+ * the monsters' damage since the last report: hit points stop at 0, a level drain lowers them with no damage, and
+ * damage from a party member isn't the monsters'. Without the hit points before the entry, a member's first loss in
+ * it is the damage dealt, and so is damage that no report follows, as in an entry from before the reports.
  *
- * @param events - The events of one feed entry, in the copy the person may see.
+ * @param parts - The entries of the account, in order.
+ */
+export function hitPointsLost(parts: readonly AccountPart[]): Map<string, number> {
+  const lost = new Map<string, number>();
+  const add = (id: string, amount: number) => {
+    if (amount > 0) lost.set(id, (lost.get(id) ?? 0) + amount);
+  };
+  for (const { events, hitPointsBefore } of parts) {
+    // Each member's hit points at the member's last report, or before the entry.
+    const hp = new Map(Object.entries(hitPointsBefore ?? {}).map(([id, value]) => [id, value.current_hp]));
+    // The monsters' damage to each member since the member's last report.
+    const damage = new Map<string, number>();
+    for (const event of events) {
+      if (event.event_type === 'damage_dealt') {
+        if (isMember(event.target_id) && !isMember(event.attacker_id))
+          damage.set(event.target_id, (damage.get(event.target_id) ?? 0) + event.amount);
+      } else if (event.event_type === 'hit_points_reported' && isMember(event.target_id)) {
+        const dealt = damage.get(event.target_id) ?? 0;
+        const before = hp.get(event.target_id);
+        add(
+          event.target_id,
+          before === undefined ? dealt : Math.min(dealt, Math.max(0, before - event.current_hp)),
+        );
+        hp.set(event.target_id, event.current_hp);
+        damage.delete(event.target_id);
+      }
+    }
+    for (const [id, amount] of damage) add(id, amount);
+  }
+  return lost;
+}
+
+/**
+ * The lines of the account for the events of one or more commands, in the order the spec gives, leaving out a line
+ * with nothing to say. It is empty when no monster acted in the events, and says "No one in the party was hurt." when
+ * they acted and nothing happened to the party. The events that open a battle with the monsters' free round, after
+ * they surprised the party, start with a line that says so.
+ *
+ * @param parts - The events of each feed entry, in the copy the person may see, with the hit points it recorded.
  * @param ctx - Names for the party's members, the creatures, and their groups.
  */
-export function monstersAccount(events: readonly GameEvent[], ctx: TextContext): string[] {
+export function monstersAccount(parts: readonly AccountPart[], ctx: TextContext): string[] {
+  const events = parts.flatMap((part) => part.events);
   if (!events.some(monsterActed)) return [];
   let attacks = 0;
   let hits = 0;
   const attackers: string[] = [];
-  const lost = new Map<string, number>();
+  const lost = hitPointsLost(parts);
   const died: string[] = [];
   const disrupted: string[] = [];
   const afflicted: string[] = [];
@@ -82,10 +132,6 @@ export function monstersAccount(events: readonly GameEvent[], ctx: TextContext):
           // A blow on a helpless member is `combat.attack.auto_hit`, so every code but a miss is a hit.
           if (event.code !== 'combat.attack.missed') hits += 1;
         }
-        break;
-      case 'damage_dealt':
-        if (isMember(event.target_id) && !isMember(event.attacker_id))
-          lost.set(event.target_id, (lost.get(event.target_id) ?? 0) + event.amount);
         break;
       case 'death':
         if (isMember(event.target_id) && !died.includes(event.target_id)) died.push(event.target_id);

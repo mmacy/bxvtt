@@ -259,4 +259,25 @@ describe("the party's hit points through a battle's opening", () => {
       await referee.client.endGame(tableId);
     }
   }, 300_000);
+
+  it("records the hit points before any command that changes a member's hit points (#227)", async () => {
+    await referee.client.startGame(tableId, { adventure_id: 'sample:the-drowned-bell', seed: 2 });
+    await send({ command_type: 'enter_dungeon', dungeon_id: 'priory' });
+    // A command that changes no member's hit points records none.
+    await send({ command_type: 'light_source', character_id: FLARG, item_id: 'torch', until_lit: true });
+    expect((await latest(alice)).hit_points_before).toBeUndefined();
+    const before = await alice.client.getGame(tableId);
+    await send({ command_type: 'damage_member', character_id: TINKS, amount: 1000 });
+    const after = await alice.client.getGame(tableId);
+    const entry = await latest(alice);
+    expect(entry.events.some((event) => event.event_type === 'battle_started')).toBe(false);
+    expect(entry.hit_points_before).toEqual(partyHitPoints(before));
+    expect((await latest(referee)).hit_points_before).toEqual(entry.hit_points_before);
+    // The damage goes past 0, and the reports say what Tinks lost: what he had.
+    const played = playForward(entry);
+    expect(played.hp).toEqual(partyHitPoints(after));
+    const lost = (played.steps.get(TINKS) ?? []).reduce((sum, step) => sum + step.before - step.after, 0);
+    expect(lost).toBe(before.view.party.find((member) => member.id === TINKS)?.current_hp);
+    await referee.client.endGame(tableId);
+  }, 120_000);
 });
