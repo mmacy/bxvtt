@@ -1414,11 +1414,12 @@ export class GameService {
 
   /**
    * Hands the caller's role on when the caller is a player who owns no living member of the party, as the party sets
-   * out from town (mmacy/bxvtt#265). A referee who is the caller chose to run the party and keeps the role. The role goes to the player who owns the first living member in marching order, passing over a
-   * member whose owner is a referee, or to nobody when no player owns a living member. The player view states the
-   * marching order and which members are dead. The feed records the change with no actor, because nobody at the
-   * table made it, and everyone receives the table's new settings. It runs under the table's lock, and the game state
-   * that follows the command carries the new caller.
+   * out from town (mmacy/bxvtt#265). A referee who is the caller chose to run the party and keeps the role. The role
+   * goes to the player who owns the first living member in marching order, passing over a member whose owner is a
+   * referee, or to nobody when no player owns a living member. The player view states the marching order and which
+   * members are dead. The feed records the change with no actor, because nobody at the table made it, and everyone
+   * receives the table's new settings. It runs under the table's lock, and the game state that follows the command
+   * carries the new caller.
    *
    * @param live - The game, after the command that set out.
    */

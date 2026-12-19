@@ -164,6 +164,41 @@ describe('handing the caller role on when the party sets out', () => {
     expect(callerNotices(await feedAfter(alice, tableId, seq))).toEqual([]);
   }, 120_000);
 
+  it('gives the role to the player of the first living member in marching order, not on the roster', async () => {
+    const { tableId, state, seq } = await setUp(
+      [
+        [alice, 'Brenna', 21],
+        [bob, 'Odo', 24],
+        [cara, 'Cato', 25],
+      ],
+      alice,
+    );
+    const retired = await alice.client.removeGameMember(
+      tableId,
+      memberId(state, 'Brenna'),
+      null,
+      state.revision,
+    );
+    expect(retired.accepted).toBe(true);
+    // Cato, Cara's, now leads the marching order, ahead of Odo, Bob's, who is first on the roster.
+    const order = [memberId(retired.game, 'Cato'), memberId(retired.game, 'Odo')];
+    const reordered = await referee.client.sendCommand(tableId, {
+      command_type: 'reorder_party',
+      order,
+    } as never);
+    expect(reordered.rejections).toEqual([]);
+    expect(reordered.game.view.party.map((member) => member.name)).toEqual(['Cato', 'Odo']);
+    const result = await alice.client.sendCommand(tableId, {
+      command_type: 'enter_dungeon',
+      dungeon_id: 'barrow',
+    } as never);
+    expect(result.rejections).toEqual([]);
+    expect(result.game.caller_user_id).toBe(cara.id);
+    expect(callerNotices(await feedAfter(bob, tableId, seq))).toEqual([
+      expect.objectContaining({ user_id: null, params: { user_id: cara.id } }),
+    ]);
+  }, 120_000);
+
   it('leaves a caller who owns a living member alone', async () => {
     const { tableId, seq } = await setUp(
       [

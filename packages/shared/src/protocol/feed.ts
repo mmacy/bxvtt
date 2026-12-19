@@ -263,9 +263,9 @@ export const GameEntry = FeedEntryBase.extend({
    * maximum after the command can be lower than the one here.
    *
    * Present only on an entry whose players' copy of the events has a `battle_started` or a `hit_points_reported`
-   * event, and on both copies of it. It comes from the player view, so a player's copy carries it. An entry stored
-   * before the server recorded it has none, and so does an entry without `battle_started` stored before the server
-   * recorded it for every change to a member's hit points.
+   * event, and on both copies of it. It comes from the player view, so a player's copy carries it. An entry has none
+   * when it was stored before the server recorded it for that entry's events: for `battle_started`, or for every
+   * change to a member's hit points.
    */
   hit_points_before: z.record(z.string(), HitPointsBefore).optional(),
 });
