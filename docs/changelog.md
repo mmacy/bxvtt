@@ -12,7 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-This release needs `bxapi` 0.22.0 or later, which runs `osrlib` 2.33.0 or later. The minimums were `bxapi` 0.21.0 and `osrlib` 2.31.0. It was built and tested against `bxapi` 0.22.0 (tag `v0.22.0`, commit `63e01e9`), and the file `.bxapi-version` names that release. Update and restart `bxapi` before you start this version. `SCHEMA_VERSION`, the database layout version, stays at 14. In `@bxvtt/shared/protocol`, the table's `settings.ruleset` and `GameState.ruleset` accept `readying_takes_action`. Nothing in `@bxvtt/shared` was removed. A client of the server's HTTP and WebSocket interface needs no change.
+## [0.22.0] - 2026-12-19
+
+This release needs `bxapi` 0.22.0 or later, which runs `osrlib` 2.33.0 or later. The minimums were `bxapi` 0.21.0 and `osrlib` 2.31.0. It was built and tested against `bxapi` 0.22.0 (tag `v0.22.0`, commit `63e01e9`), and the file `.bxapi-version` names that release. Update and restart `bxapi` before you start this version. `SCHEMA_VERSION`, the database layout version, stays at 14. In `@bxvtt/shared/protocol`, the table's `settings.ruleset` and `GameState.ruleset` accept `readying_takes_action`, and the comment on `hit_points_before` in `GameEntry` states that an entry has the field when its players' events include `hit_points_reported`. `@bxvtt/shared/text` reads the same events and refusals as before. Nothing in `@bxvtt/shared` was removed. A client of the server's HTTP and WebSocket interface needs no change.
 
 ### Added
 
@@ -901,7 +903,8 @@ This release needs a `bxapi` built on `osrlib` 2.8, which is `bxapi` `main` from
 - **Bundled adventures, authoring builder, and automated verifier (`adventures/`):** Every server offers two original `osrlib` modules compiled from `adventures/src/*.mjs` (*The Drowned Bell*, a 3-level, 36-area campaign dungeon, and *The Toll at Crookback Bridge*, a 1-level, 13-area single-session module) alongside `bxapi`'s built-in *The Barrow of the Forgotten King*, plus per-table custom `.json` upload validation (up to 8 MiB) and live `adventures/` directory scanning. Zero-dependency scripts in `adventures/tools/` provide an ASCII grid compiler (`LevelBuilder` in `build.mjs`) and an automated static and live `bxapi` verifier (`check.mjs`) that checks schema validity, entrance reachability, level transitions, keyed encounters, triggers, and quests. See [Included and custom adventures](adventures/included-adventures.md) and [Author and validate adventures](adventures/authoring-and-checking.md).
 - **Design system, verification suites, and documentation site:** `@bxvtt/web` builds on a token-driven UI kit (`apps/web/src/ui`, with component galleries at `/kit` and `/kit/table`) using Radix UI primitives, self-hosted Fraunces, Atkinson Hyperlegible Next, and Rokkitt variable fonts, custom B/X class, equipment, and die SVGs, full keyboard navigation, code-split client bundles, and in-memory Brotli and gzip asset serving. Automated checks cover TypeScript, ESLint, Prettier, Vitest unit and live-`bxapi` server integration suites (including scans ensuring player responses never include referee data), multi-browser Playwright end-to-end game and `axe-core` accessibility suites (`e2e/`), GitHub Actions CI against production bundles, and a Docusaurus 3.10 documentation site (`website/` and `docs/`) with light and dark torch-ember themes.
 
-[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/mmacy/bxvtt/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/mmacy/bxvtt/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/mmacy/bxvtt/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/mmacy/bxvtt/compare/v0.18.0...v0.19.0
