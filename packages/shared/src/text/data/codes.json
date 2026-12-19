@@ -1,5 +1,5 @@
 {
-  "osrlib_version": "2.31.0",
+  "osrlib_version": "2.33.0",
   "rejections": {
     "battle.declaration.ammunition_not_attack": {
       "params": ["character"],
@@ -512,7 +512,7 @@
         "crawl/_light.py:340",
         "crawl/_light.py:342",
         "crawl/_magic_items.py:1207",
-        "crawl/_readying.py:161",
+        "crawl/_readying.py:162",
         "crawl/_town.py:101"
       ]
     },
@@ -735,7 +735,7 @@
     "items.ready.not_weapon_or_shield": {
       "params": ["item"],
       "param_sets": [["item"]],
-      "sources": ["crawl/_readying.py:170"]
+      "sources": ["crawl/_readying.py:171"]
     },
     "items.remove.not_carried": {
       "params": ["character", "item"],
@@ -1084,7 +1084,7 @@
     "session.command.member_confused": {
       "params": ["character"],
       "param_sets": [["character"]],
-      "sources": ["crawl/_party_members.py:83"]
+      "sources": ["crawl/_party_members.py:83", "crawl/_readying.py:283"]
     },
     "session.command.member_incapacitated": {
       "params": ["character"],
@@ -1456,6 +1456,7 @@
       "params": [],
       "param_sets": [[]],
       "sources": [
+        "crawl/_readying.py:317",
         "crawl/_tactical_actions.py:435",
         "crawl/_tactical_preview.py:76",
         "crawl/_tactical_turns.py:779",

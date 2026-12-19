@@ -64,12 +64,15 @@ export const SERVER_VERSION = (
  * every member. So `supplies.food_days` is the party's rations shared out, and `water_short_ids` names every member
  * or none. Since osrlib 2.31, a member can ready a carried weapon or shield with `ready_item` in an encounter, a
  * battle declaration, or a tactical action, and the encounter view lists what each member can ready (`ready_items`).
+ * Since osrlib 2.33, the ruleset option `readying_takes_action` off makes the `ready_item` command legal in a battle and
+ * on a grid, where it takes no time, and the encounter view states the option (`readying_takes_action`).
  */
-export const MIN_ENGINE_VERSION = '2.31.0';
+export const MIN_ENGINE_VERSION = '2.33.0';
 
 /**
- * The oldest bxapi that bxvtt runs with. bxapi 0.21.0 requires osrlib 2.31, so the engine's version alone settles
- * it, and the bxapi version is checked as well. bxapi 0.21.0 accepts the `ready_item` command, declaration, and
+ * The oldest bxapi that bxvtt runs with. bxapi 0.22.0 requires osrlib 2.33, so the engine's version alone settles
+ * it, and the bxapi version is checked as well. bxapi 0.22.0 takes `readying_takes_action` in a session's ruleset,
+ * and its list of a session's legal commands follows the session's ruleset. Since bxapi 0.21.0, it accepts the `ready_item` command, declaration, and
  * tactical action, and states the `item_readied` event's item names. Since bxapi 0.20.0, the provisions event has
  * `from_id`, which the feed reads to name the pack a shared ration came from. Since bxapi 0.19.0, the player view lists
  * each feature's `use_label` and `use_rejections`, which the scene panel's button for a feature reads. The battle
@@ -80,7 +83,7 @@ export const MIN_ENGINE_VERSION = '2.31.0';
  * adventure has `errors` and `error_count`, and `GET /v1/adventures/{adventure_id}/parsed` returns an adventure as
  * osrlib reads it.
  */
-export const MIN_BXAPI_VERSION = '0.21.0';
+export const MIN_BXAPI_VERSION = '0.22.0';
 
 /**
  * Whether a dotted numeric version, such as `2.10.0`, is at least another. Missing parts count as zero, so `2.8`

@@ -582,7 +582,7 @@ describe('LobbyPage', () => {
     const sent = api.updateTable.mock.calls[1]?.[1].settings?.ruleset;
     expect(sent).toMatchObject({ weapon_reload: STANDARD.weapon_reload });
     // The creation rules stay as they are.
-    expect(Object.keys(sent ?? {})).toHaveLength(16);
+    expect(Object.keys(sent ?? {})).toHaveLength(17);
     expect(sent).not.toHaveProperty('ability_score_method');
   });
 

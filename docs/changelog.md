@@ -12,6 +12,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+This release needs `bxapi` 0.22.0 or later, which runs `osrlib` 2.33.0 or later. The minimums were `bxapi` 0.21.0 and `osrlib` 2.31.0. It was built and tested against `bxapi` 0.22.0 (tag `v0.22.0`, commit `63e01e9`), and the file `.bxapi-version` names that release. Update and restart `bxapi` before you start this version. `SCHEMA_VERSION`, the database layout version, stays at 14. In `@bxvtt/shared/protocol`, the table's `settings.ruleset` and `GameState.ruleset` accept `readying_takes_action`. Nothing in `@bxvtt/shared` was removed. A client of the server's HTTP and WebSocket interface needs no change.
+
+### Changed
+
+- **The server requires `bxapi` 0.22.0 and `osrlib` 2.33.0 (`@bxvtt/server`, `@bxvtt/shared`):** The ruleset option `readying_takes_action` is on by default, and readying a weapon or shield takes the member's action as before. With it off, a member readies with the `ready_item` command in a battle between rounds and on a grid during their turn, and readying takes no time. The server accepts that command in both kinds of battle with the same permission as `use_item`: the player in the member's seat or a referee. Every member receives the game's setting in the player view's `encounter.readying_takes_action`, and `encounter.ready_items` lists what each declarer, or each member acting on a grid, can ready. The list of legal commands in each game state now follows the game's ruleset, so it includes `ready_item` in a battle when readying is free.
+
+### Fixed
+
+- **A busy game service no longer leaves the wrong actions on screen (`@bxvtt/server`):** Since `bxapi` 0.22.0, the list of a game's legal commands can answer `409 session_busy` while another request holds the game. The server now reads the list again while the game service is busy. When the read still fails after a command, the server reads the list again before it sends the next game state, where it used to keep the previous mode's actions until the next command. Opening a game while the game service stays busy now fails with `409 session_busy` instead of `502 bxapi_error`.
+
 ## [0.21.0] - 2026-12-18
 
 This release needs `bxapi` 0.21.0 or later, which runs `osrlib` 2.31.0 or later, as release 0.20.0 did. It was built and tested against `bxapi` 0.21.0 (tag `v0.21.0`, commit `9cc2bba`), and the file `.bxapi-version` names that release. `SCHEMA_VERSION`, the database layout version, stays at 14. `@bxvtt/shared/protocol` gains `RemoveMemberRequest`, the body of the new route `POST /api/tables/{t}/game/members/{member_id}/remove`, and `@bxvtt/shared/client` gains `BxvttClient.removeGameMember`. `AddMemberRequest` keeps its fields, but `POST /api/tables/{t}/game/members` now accepts a player for their own character in town, where only a referee could call it before, and a referee may add one of their own stored characters that isn't on the roster. The roster and character `DELETE` routes still refuse a character in the party with `409 game_active`, and the sentence now names the next step. Nothing in `@bxvtt/shared` was removed, and `@bxvtt/shared/text` is unchanged. A client of the server's HTTP and WebSocket interface needs no change unless it calls the member routes.

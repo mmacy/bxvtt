@@ -428,6 +428,14 @@ export const RULES_FOR_PLAY: Array<BooleanPlayRule | SelectPlayRule> = [
     description:
       'Back-stabbing from hiding requires both hide in shadows and move silently to succeed, rather than just one.',
   },
+  {
+    kind: 'boolean',
+    group: 'house',
+    key: 'readying_takes_action',
+    // PLACEHOLDER (#257): the design spec replaces this label and description, and may move the rule.
+    label: 'PLACEHOLDER readying_takes_action',
+    description: 'PLACEHOLDER: text for readying_takes_action comes from the #257 design spec.',
+  },
 ];
 
 /** The one mark a referee sees on a roster card, or `null` for a character rolled here under the table's rules. */
