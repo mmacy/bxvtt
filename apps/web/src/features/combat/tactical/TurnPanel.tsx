@@ -9,10 +9,11 @@
  */
 import type { MemberView, TacticalAttackOption, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
 import { capitalizeFirst, conditionLabel, describeRejection, entityName } from '@bxvtt/shared/text';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { Avatar, Badge, Banner, Button, ConditionChip, DropdownMenu, HpBar, type MenuEntry } from '@/ui';
-import { memberClassName, useTextContext } from '@/app';
+import { memberClassName, useEncounter, useSendCommand, useTextContext } from '@/app';
 import { conditionTone } from '@/features/sheet/SheetSections';
+import { FreeReadyButton, readyingIsFree } from '../FreeReady';
 import { useCombatPeople } from '../people';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
 import {
@@ -158,6 +159,51 @@ function Choices({
   );
 }
 
+/**
+ * **Ready an item** on the member's card, at a table where readying is free. The member readies during their turn,
+ * before their action, and keeps their move and their action, so the selection stays. A refusal shows in the turn
+ * panel's banner, and the feed's sentence is announced.
+ */
+function CardReady({
+  member,
+  section,
+}: {
+  member: MemberView;
+  section: React.RefObject<HTMLElement | null>;
+}) {
+  const encounter = useEncounter();
+  // The turn's other buttons wait while a command is on its way or the choices are older than the game.
+  const { pending } = useSendCommand();
+  const { fresh } = useTacticalSlice();
+  const setRefusal = useTacticalUi((s) => s.setRefusal);
+  const announce = useTacticalUi((s) => s.announce);
+  if (encounter === null) return null;
+  return (
+    <div className={styles.cardReady}>
+      <FreeReadyButton
+        member={member}
+        encounter={encounter}
+        waiting={pending || !fresh}
+        onRefusal={setRefusal}
+        onAnnounce={(sentence) => announce(sentence)}
+        onTriggerGone={() => {
+          // Focus moves to the first enabled button below the card.
+          const card = section.current?.querySelector('[data-turn-card]');
+          const below = Array.from(section.current?.querySelectorAll<HTMLButtonElement>('button') ?? []).find(
+            (button) =>
+              !button.disabled &&
+              button.getAttribute('aria-disabled') !== 'true' &&
+              card != null &&
+              (card.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 &&
+              !card.contains(button),
+          );
+          below?.focus();
+        }}
+      />
+    </div>
+  );
+}
+
 /** The selected member's card and what they can do. */
 export function TurnPanel({ member }: { member: MemberView }) {
   const view = useTacticalView();
@@ -168,6 +214,8 @@ export function TurnPanel({ member }: { member: MemberView }) {
   const refusal = useTacticalUi((s) => s.refusal);
   const setRefusal = useTacticalUi((s) => s.setRefusal);
   const pick = usePickState((s) => s.pick);
+  const encounter = useEncounter();
+  const section = useRef<HTMLElement>(null);
   if (view === null || state === null) return null;
 
   const status = memberStatus(view, member.id);
@@ -179,6 +227,11 @@ export function TurnPanel({ member }: { member: MemberView }) {
   const dead = member.conditions.includes('dead');
   const conditions = member.conditions.filter((condition) => condition !== 'dead');
   const acting = view.acting.includes(member.id);
+
+  // The choices have loaded and no pick is open, so the member can ready before acting.
+  const choosing =
+    yours && acting && !state.unavailable && preview !== undefined && pick?.memberId !== member.id;
+  const readyHere = choosing && readyingIsFree(encounter);
 
   let body: React.ReactNode = null;
   if (status === 'entering') {
@@ -203,13 +256,13 @@ export function TurnPanel({ member }: { member: MemberView }) {
   }
 
   return (
-    <section className={styles.section} aria-label={`${member.name}'s turn`}>
+    <section ref={section} className={styles.section} aria-label={`${member.name}'s turn`}>
       {refusal && (
         <Banner key={refusal.id} tone="danger" onDismiss={() => setRefusal(null)} dismissLabel="Close">
           {refusal.text}
         </Banner>
       )}
-      <div className={styles.card}>
+      <div className={styles.card} data-turn-card="">
         <div className={styles.cardHead}>
           <h3 className={styles.name}>{member.name}</h3>
           {owner && !yours && <Avatar name={owner.name} color={owner.color} size="xs" />}
@@ -234,6 +287,7 @@ export function TurnPanel({ member }: { member: MemberView }) {
           ))}
           {!disrupted && badges.map((badge) => <Badge key={badge}>{badge}</Badge>)}
         </div>
+        {readyHere && <CardReady member={member} section={section} />}
       </div>
       {body}
     </section>

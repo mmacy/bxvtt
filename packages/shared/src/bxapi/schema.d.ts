@@ -428,8 +428,10 @@ export interface paths {
          *     osrlib defines more than 50 commands, so pass `limit=200` to fetch the entire catalog in one request. Pass any
          *     `command_type` to `GET /v1/rules/commands/{command_type}` for its request body JSON Schema.
          *
-         *     To list only the commands legal right now in a specific running session for your API key's role, call
-         *     `GET /v1/sessions/{session_id}/commands` instead.
+         *     A command's `allowed_modes` are the modes it's legal in under every ruleset. A session's ruleset can make a
+         *     command legal in more modes, such as `ready_item` in `battle` and `tactical` mode when the ruleset option
+         *     `readying_takes_action` is off. To list the commands legal right now in a running session for your API key's
+         *     role, call `GET /v1/sessions/{session_id}/commands` instead.
          */
         get: operations["list_commands"];
         put?: never;
@@ -455,6 +457,9 @@ export interface paths {
          *     the request body even though osrlib's raw Pydantic schema lists `command_type` with a default rather than inside
          *     `required`. Only a caller with the `referee` role may send commands whose `kind` is `referee` or set a non-`null`
          *     `source` field.
+         *
+         *     `allowed_modes` are the modes the command is legal in under every ruleset. A session's ruleset can add modes,
+         *     and `GET /v1/sessions/{session_id}/commands` lists the commands legal in a session now.
          */
         get: operations["get_command"];
         put?: never;
@@ -1429,9 +1434,15 @@ export interface paths {
          *     fields, then submit the command to `POST /v1/sessions/{session_id}/commands`. `player` keys receive only `play`
          *     commands, whereas `referee` keys receive both `play` and `referee` commands.
          *
-         *     Reads the `sessions` table without taking the session lock. A listed command can still return `accepted: false`
-         *     when executed if an in-world check fails (such as walking into a wall with `move_party`). Pass the returned
-         *     `revision` as `expected_revision` when sending the command to prevent acting on stale state.
+         *     The list is for the session's own ruleset, which can make a command legal in more modes than its `allowed_modes`
+         *     in `GET /v1/rules/commands` lists. With the ruleset option `readying_takes_action` off, `ready_item` is legal in
+         *     `battle` and `tactical` mode as well as `encounter` mode, and this list has it there. A command that the list
+         *     leaves out gets `session.command.wrong_mode` if you send it.
+         *
+         *     The server reads the session under the session lock, so `mode`, `revision`, and `commands` describe the same
+         *     state. A listed command can still return `accepted: false` when executed if an in-world check fails (such as
+         *     walking into a wall with `move_party`). Pass the returned `revision` as `expected_revision` when sending the
+         *     command to prevent acting on stale state.
          */
         get: operations["list_session_commands"];
         put?: never;
@@ -1567,19 +1578,27 @@ export interface paths {
          *       referee's `asleep`, gets `exploration.wake.not_enchanted`. The outcome has a `sleeper_woken` event.
          *     - **Readying a weapon or shield (`ready_item`):** Once monsters are met, `equip_item` gets
          *       `session.command.wrong_mode`, and a member readies a weapon, gear with a combat use such as a torch, or a
-         *       shield from their pack instead. In `encounter` mode, send `ready_item` with `character_id` and `item_id`. In
-         *       `battle` mode, declare `action` `"ready_item"` with `item_id`, and in `tactical` mode, send it as the `action`
-         *       of a `take_tactical_action`. Each takes the member's action for the round. Send an `item_id` from the player
-         *       view's `encounter.ready_items` in `encounter` and `battle` mode, or from a `"ready_item"` option in the tactical
-         *       turn preview's `magic`. The readying first puts back in the pack the worn shield for a two-handed weapon, or
-         *       the worn shield and every wielded two-handed weapon for a shield. The outcome has an `item_readied` event whose
-         *       `put_away_ids` lists those items. osrlib refuses an item that isn't in the member's pack with
-         *       `exploration.item.not_carried`, an item that can't be equipped with `items.equip.not_equippable`, armour, a
-         *       ring, or another item that isn't a weapon or a shield with `items.ready.not_weapon_or_shield`, an item the
-         *       member's class may not use with `items.equip.shield_forbidden`, `items.equip.weapon_not_allowed`, or
+         *       shield from their pack instead. The player view's `encounter.readying_takes_action` says how. When it's `true`,
+         *       the default, a readying takes the member's action for the round: send `ready_item` with `character_id` and
+         *       `item_id` in `encounter` mode, declare `action` `"ready_item"` with `item_id` in `battle` mode, and in
+         *       `tactical` mode send it as the `action` of a `take_tactical_action`. The session refuses the `ready_item`
+         *       command in `battle` and `tactical` mode with `session.command.wrong_mode`. When it's `false`, a readying is
+         *       free: send the `ready_item` command in `encounter`, `battle`, or `tactical` mode, and it passes no time. A
+         *       declarer sends it between battle rounds and then declares any action for the round, and on a grid a member in
+         *       `encounter.tactical.acting` sends it before their action and keeps their action and their movement. The
+         *       declaration and the tactical action stay legal and still take the member's action. A free readying on a grid
+         *       gets the turn's rejections, such as `tactical.turn.not_yours`, and a confused member's free readying in a
+         *       battle gets `session.command.member_confused`. Take the `item_id` from the player view's
+         *       `encounter.ready_items`, which judges the form to send now, or for a tactical action from a `"ready_item"`
+         *       option in the tactical turn preview's `magic`. The readying first puts back in the pack the worn shield for a
+         *       two-handed weapon, or the worn shield and every wielded two-handed weapon for a shield. The outcome has an
+         *       `item_readied` event whose `put_away_ids` lists those items. osrlib refuses an item that isn't in the member's
+         *       pack with `exploration.item.not_carried`, an item that can't be equipped with `items.equip.not_equippable`,
+         *       armour, a ring, or another item that isn't a weapon or a shield with `items.ready.not_weapon_or_shield`, an item
+         *       the member's class may not use with `items.equip.shield_forbidden`, `items.equip.weapon_not_allowed`, or
          *       `items.equip.weapon_forbidden`, and a readying that has to put away an item whose curse is revealed with
-         *       `items.curse.stuck`. A battle readying resolves in the party's magic phase. When a monster's blow earlier in
-         *       the round reveals the curse of a shield it has to put away, it fizzles with a `declaration_fizzled` event at
+         *       `items.curse.stuck`. A battle readying resolves in the party's magic phase. When a monster's blow earlier in the
+         *       round reveals the curse of a shield it has to put away, it fizzles with a `declaration_fizzled` event at
          *       `battle.ready.fizzled`, whose `reason` is `items.curse.stuck`, and nothing changes.
          *     - **Members who won't act:** Outside a battle, a confused member gets `session.command.member_confused` from a
          *       command in which they act, such as `give_items`, `light_source`, or `wake_member`. While an encounter is open,
@@ -1731,8 +1750,11 @@ export interface paths {
          *     - Handing over an item is a `give_item` with `item_id`, at member IDs in `targets`.
          *
          *     A `ready_item`, which readies a weapon or a shield from the member's pack, takes no target. Judge it in
-         *     `declarations`, or read the player view's `encounter.ready_items`, which has the round's answer for each weapon
-         *     and shield in each declarer's pack and the items each readying would put away.
+         *     `declarations`. While the player view's `encounter.readying_takes_action` is `true`, its `encounter.ready_items`
+         *     has the round's answer for each weapon and shield in each declarer's pack and the items each readying would put
+         *     away. While it's `false`, a declarer can ready for free with the `ready_item` command between rounds and then
+         *     declare any action, and `encounter.ready_items` judges that command. The declaration stays legal and still takes
+         *     the member's action.
          *
          *     Name `weapon_id` in every `attack` candidate. When you leave it out, the session picks the weapon at the member's
          *     projected distance to each group, and the answer doesn't say which weapon it judged. A `move` with
@@ -1868,8 +1890,11 @@ export interface paths {
          *     `accepted_untargeted` is `true`, one ID from its `targets`, or an `aim` that meets the rule in its `aim`. An
          *     option whose `rejection` is set is refused whatever it names. A `"ready_item"` option's `puts_away` lists the
          *     items the readying would put back in the pack first, such as the shield for a two-handed sword, so warn the
-         *     player before they choose it. A readying ends the member's turn. To show the squares and creatures an aimed area
-         *     would cover, call `POST /v1/sessions/{session_id}/tactical-area/preview`.
+         *     player before they choose it. A `"ready_item"` action ends the member's turn. While the player view's
+         *     `encounter.readying_takes_action` is `false`, the member can instead ready for free with the `ready_item` command
+         *     before their action and keep their action and their movement, and the view's `encounter.ready_items` judges that
+         *     command. To show the squares and creatures an aimed area would cover, call
+         *     `POST /v1/sessions/{session_id}/tactical-area/preview`.
          *
          *     The preview is the players': it plans moves only over squares the party has seen, and lists attacks only at
          *     monsters the party sees, which are the monsters on the field that aren't invisible. A path the preview doesn't
@@ -2119,12 +2144,15 @@ export interface paths {
          *       rejections a turning by that member would get now. `engage_rejections` gives the rejections an
          *       `engage_battle` would get now, such as `encounter.engage.nobody_able_to_act`. `ready_items` lists, for each
          *       member, each weapon, piece of gear with a combat use such as a torch, and shield in their pack as osrlib's
-         *       `ReadyItemOption`: the `item_id` to send in `ready_item` or a `ready_item` declaration, the `rejections` the
-         *       session would give the readying now, and `puts_away`, the equipped items it would put back in the pack first.
-         *       It has an entry for every member in `encounter` mode and for each declarer in `battle` mode, and it's empty in
-         *       every other mode, including `tactical`, where the turn preview's `magic` lists the readyings. A group of a
-         *       disguised creature shows the `label`, `family_id`, and `categories` of the template it appears as until the
-         *       creature dies.
+         *       `ReadyItemOption`: the `item_id` to send, the `rejections` the session would give the readying now, and
+         *       `puts_away`, the equipped items it would put back in the pack first. `readying_takes_action` says how to send a
+         *       readying. When it's `true`, the default, a readying takes the member's action: the `ready_item` command in
+         *       `encounter` mode, and a `ready_item` declaration in `battle` mode. When it's `false`, a readying is free: the
+         *       `ready_item` command in `encounter`, `battle`, or `tactical` mode. `ready_items` judges the form to send now,
+         *       with an entry for every member in `encounter` mode, for each declarer in `battle` mode, and while readying is
+         *       free for each member in `encounter.tactical.acting` in `tactical` mode. It's empty in every other case, and on
+         *       a grid the turn preview's `magic` lists the `ready_item` actions. A group of a disguised creature shows the
+         *       `label`, `family_id`, and `categories` of the template it appears as until the creature dies.
          *       A group's `intro` is the description of the creature the players are shown, or `""` when it has none.
          *       `ranks` lists every row of living members toward the nearest group, nearest row first, each row in marching
          *       order, and its first row is `front_rank`. To find catalog templates matching a group's `family_id`, search
@@ -4806,7 +4834,11 @@ export interface components {
          *       the weapon from the next round. The session checks it as it checks `ReadyItem`, and the item's own checks
          *       don't depend on where anyone stands.
          *       `EncounterView.ready_items` gives what the round would refuse
-         *       for each item in each declarer's pack, and what each readying would put away.
+         *       for each item in each declarer's pack, and what each readying would put away. With
+         *       `Ruleset.readying_takes_action` off, as
+         *       `EncounterView.readying_takes_action` shows, send a
+         *       `ReadyItem` between rounds instead to ready for free, and declare any action for the round. The declaration
+         *       stays legal then and still takes the member's action, and `ready_items` judges the command.
          *     - `turn_undead` uses nothing else. It reaches every living monster in the groups that
          *       haven't fled when it resolves. Turning resolves with the spells in the round. A hit
          *       can't disrupt it, because it's a class ability, not a spell.
@@ -4961,7 +4993,8 @@ export interface components {
              *     Name a mundane weapon by its catalog id, or a magic weapon by its per-instance id. The weapon
              *     has to be equipped already, so equip it with `EquipItem`
              *     before the fight, or ready it from the pack with a `ready_item` declaration in an earlier
-             *     round. The session refuses a weapon that's only carried with
+             *     round, or with a `ReadyItem` between rounds when readying is
+             *     free. The session refuses a weapon that's only carried with
              *     `battle.declaration.weapon_not_wielded`, and a wielded magic item with no weapon stats, like a
              *     wand, with `battle.declaration.item_unusable`. Every magic staff is a staff, so a member who
              *     wields one can attack with it. A torch burning on the member is in their hand, so `"torch"`
@@ -7833,7 +7866,9 @@ export interface components {
             kind: components["schemas"]["CommandKind"];
             /**
              * Allowed Modes
-             * @description Session modes in which the command is legal, sorted alphabetically.
+             * @description Session modes in which the command is legal under every ruleset, sorted alphabetically. A session's ruleset
+             *     can make the command legal in more modes, and `GET /v1/sessions/{session_id}/commands` lists the commands legal
+             *     in a session now.
              */
             allowed_modes: components["schemas"]["SessionMode"][];
             /**
@@ -7943,7 +7978,9 @@ export interface components {
             kind: components["schemas"]["CommandKind"];
             /**
              * Allowed Modes
-             * @description Session modes in which the command is legal, sorted alphabetically.
+             * @description Session modes in which the command is legal under every ruleset, sorted alphabetically. A session's ruleset
+             *     can make the command legal in more modes, and `GET /v1/sessions/{session_id}/commands` lists the commands legal
+             *     in a session now.
              */
             allowed_modes: components["schemas"]["SessionMode"][];
             /**
@@ -13254,19 +13291,28 @@ export interface components {
              *     is what the session would give the readying now, empty when it accepts it, and its `puts_away` names the items the
              *     readying would put back in the pack first. Every answer comes from the check the session runs, so the map and the
              *     session can't disagree. A member with nothing to ready has an empty tuple. The entries are for the way a readying
-             *     is sent in the current mode:
+             *     is sent now, which `readying_takes_action` chooses:
              *
              *     - In the `encounter` mode, a `ReadyItem` command, which is legal there
              *       whether or not a pursuit is running. Every member has an entry, the dead included.
-             *     - In a battle, a `ready_item` `BattleDeclaration`. Each member in
-             *       `declarers` has an entry, and nobody else, because a round that has a declaration from any other member is
-             *       refused with `battle.declaration.roster_mismatch`. Each value is what the round lists for that declaration, and
-             *       every rejection has the member's id as its `character` param.
+             *     - In a battle while `readying_takes_action` is `true`, a `ready_item`
+             *       `BattleDeclaration`. Each member in `declarers` has an entry, and
+             *       nobody else, because a round that has a declaration from any other member is refused with
+             *       `battle.declaration.roster_mismatch`. Each value is what the round lists for that declaration, and every
+             *       rejection has the member's id as its `character` param.
+             *     - In a battle while `readying_takes_action` is `false`, a `ReadyItem` command sent between rounds. Each member in
+             *       `declarers` has an entry, and nobody else. Each value is what the declaration would get, except for a confused
+             *       member, whose command is refused with `session.command.member_confused`.
+             *     - In a tactical battle while `readying_takes_action` is `false`, a `ReadyItem` command. Each member in
+             *       `TacticalView.acting` has an entry, and nobody else, because the
+             *       session refuses the command from any other member with a `tactical.round`, `tactical.actor`, or `tactical.turn`
+             *       code.
              *
              *     The codes you'll meet are these:
              *
              *     - `session.command.member_incapacitated`, `session.command.member_confused`, and `session.command.member_afraid`,
              *       in the `encounter` mode, for a member who can't be told to act.
+             *     - `session.command.member_confused`, in a battle while `readying_takes_action` is `false`, for a confused member.
              *     - `battle.declaration.member_afraid`, in a battle, for a member who is afraid and fleeing.
              *     - `items.equip.not_equippable` and `items.ready.not_weapon_or_shield`, never for an item listed here, which is
              *       always a weapon, gear with a combat use, or a shield.
@@ -13275,16 +13321,33 @@ export interface components {
              *       mundane item underneath, so the answer reveals nothing the view masks.
              *     - `items.curse.stuck`, for a readying that has to put away an item whose curse has been revealed.
              *
-             *     The map is empty in every other mode, such as once play has ended. In a tactical battle it's empty too, because a
-             *     readying there is a `TacticalAction`, and
+             *     The map is empty in every other mode, such as once play has ended. In a tactical battle while
+             *     `readying_takes_action` is `true` it's empty too, because a readying there is a
+             *     `TacticalAction`, and
              *     `TacticalTurnPreview.magic` lists one `"ready_item"` option
-             *     for each item, with the same `puts_away`. An `EncounterView` that osrlib 2.30.0 built, such as one in a stored
-             *     feed entry, has no `ready_items`, and it validates with the map empty.
+             *     for each item, with the same `puts_away`. That preview lists the options under either setting, because the action
+             *     stays legal. An `EncounterView` that osrlib 2.30.0 built, such as one in a stored feed entry, has no
+             *     `ready_items`, and it validates with the map empty.
              * @default {}
              */
             ready_items: {
                 [key: string]: components["schemas"]["ReadyItemOption"][];
             };
+            /**
+             * Readying Takes Action
+             * @description Whether readying a weapon or a shield takes the member's action for the round, as the session's
+             *     `Ruleset.readying_takes_action` sets it. It's a table rule,
+             *     so the players see it.
+             *
+             *     Read it to choose how to send a readying. When it's `true`, send a `ReadyItem`
+             *     in an encounter, a `ready_item` `BattleDeclaration` in an abstract
+             *     battle, and a `ready_item` `TacticalAction` in a tactical battle. When
+             *     it's `false`, readying is free: send a `ReadyItem` in an encounter, an abstract battle, or a tactical battle, and
+             *     it takes no time. `ready_items` lists the choices for the form you send. An `EncounterView` that osrlib 2.31.0
+             *     built has no `readying_takes_action`, and it validates with the field `true`, the rule that version played.
+             * @default true
+             */
+            readying_takes_action: boolean;
             /**
              * Engage Rejections
              * @description Why the session would refuse an `EngageBattle` now, from the check the
@@ -13831,7 +13894,8 @@ export interface components {
          *     attack with it in battle. Once monsters are met, a member readies a weapon or a shield from
          *     the pack instead, with `ReadyItem` in an encounter or a
          *     `ready_item` declaration or action in a battle, which takes the member's action for the
-         *     round. The session checks the member's class rules for armour and
+         *     round. Under a ruleset whose `readying_takes_action` is off, `ReadyItem` readies for free in
+         *     a battle too. The session checks the member's class rules for armour and
          *     weapons before anything changes. Name a magic item by its instance id, and a mundane
          *     item by its catalog id, because mundane items have no per-instance id. A mundane id is
          *     either a built-in one from `load_equipment` (see the
@@ -28734,28 +28798,53 @@ export interface components {
         };
         /**
          * ReadyItem
-         * @description Ready a weapon or a shield from a member's pack before a battle starts (one round).
+         * @description Ready a weapon or a shield from a member's pack in a fight (one round, or none when readying is free).
          *
-         *     The SRD has no rule for changing weapons in a fight, so this is osrlib's ruling: readying a carried weapon or
-         *     shield takes the member's action for the round. `EquipItem` and
-         *     `UnequipItem` aren't legal once monsters are met, so this is how a fighter
-         *     with a sword and shield draws the short bow from the pack while the goblins are still 60' away. In a battle,
-         *     declare a `BattleDeclaration` with `action="ready_item"` instead, and
-         *     on a grid take a `TacticalAction` with `action="ready_item"`. All three
-         *     give the same result.
+         *     The SRD has no rule for changing weapons in a fight, so osrlib rules on it, and
+         *     `Ruleset.readying_takes_action` chooses the ruling.
+         *     `EquipItem` and `UnequipItem` aren't legal
+         *     once monsters are met, so this is how a fighter with a sword and shield draws the short bow from the pack while
+         *     the goblins are still 60' away. Read
+         *     `EncounterView.readying_takes_action` to choose how to
+         *     send a readying:
          *
-         *     The member can ready a weapon, gear with a combat use such as a torch, or a shield, mundane or magic, that is in
-         *     their pack and not equipped. The result is what `EquipItem` gives while exploring, with one difference. The same
-         *     class checks run, the weapon joins the member's wielded items beside the ones already there, and a magic item's
-         *     worn effects attach. The difference is that readying puts what the item would displace or conflict with back in
-         *     the pack first, in the same action, as `UnequipItem` would, where `EquipItem` would refuse or displace it:
-         *     readying a two-handed weapon puts the shield away, and readying a shield puts away the shield already worn and
-         *     then every wielded two-handed weapon. An item that can't
-         *     come off, such as one whose curse has been revealed, makes the session refuse the readying, and nothing changes.
+         *     - With the flag on, the default, readying takes the member's action for the round. Send this command in an
+         *       encounter. In a battle, declare a `BattleDeclaration` with
+         *       `action="ready_item"` instead, and on a grid take a `TacticalAction`
+         *       with `action="ready_item"`. The session refuses this command in a battle with `session.command.wrong_mode`.
+         *     - With the flag off, readying is free. Send this command in an encounter, in an abstract battle, or in a tactical
+         *       battle, and it takes no time. The declaration and the tactical action stay legal, and each still takes the
+         *       member's action.
          *
-         *     The round passes as it does for a `UseItem` in an encounter: the monsters act on
-         *     their reaction to the party, as for a `Wait`, and while monsters pursue the party,
-         *     the round is a round of the pursuit. Readying draws no dice.
+         *     `ReadyItem.allowed_modes_under` returns the modes the
+         *     session accepts this command in under a ruleset, and its `allowed_modes` holds only `encounter`.
+         *
+         *     Every form gives the same result. The member can ready a weapon, gear with a combat use such as a torch, or a
+         *     shield, mundane or magic, that is in their pack and not equipped. The result is what `EquipItem` gives while
+         *     exploring, with one difference. The same class checks run, the weapon joins the member's wielded items beside the
+         *     ones already there, and a magic item's worn effects attach. The difference is that readying puts what the item
+         *     would displace or conflict with back in the pack first, in the same action, as `UnequipItem` would, where
+         *     `EquipItem` would refuse or displace it: readying a two-handed weapon puts the shield away, and readying a shield
+         *     puts away the shield already worn and then every wielded two-handed weapon. An item that can't come off, such as
+         *     one whose curse has been revealed, makes the session refuse the readying, and nothing changes.
+         *
+         *     In an encounter with the flag on, the round passes as it does for a `UseItem`:
+         *     the monsters act on their reaction to the party, as for a `Wait`, and while
+         *     monsters pursue the party, the round is a round of the pursuit. With the flag off, no round passes, during a
+         *     pursuit too. Readying draws no dice.
+         *
+         *     With the flag off, the command is also legal in these places:
+         *
+         *     - Between the rounds of an abstract battle, for a member in
+         *       `EncounterView.declarers`. The member then declares any action
+         *       for the round, such as an attack with the weapon just readied. The command gets the rejections a `ready_item`
+         *       declaration from the member gets, each with the member's id as `character`, except that a confused member is
+         *       refused, because a free readying can't come before the round's confusion roll.
+         *     - During a tactical battle, for a member in `TacticalView.acting`: a
+         *       round is open, the member's side is acting, the member hasn't taken their action or ended their turn, and under
+         *       `Ruleset.tactical_side_turns` `"combatants"` no other member
+         *       is partway through a turn. The member keeps their action and their movement, and readying doesn't end the
+         *       turn, change the phase, or start the turn. So a member can ready a shield before shooting, but not after.
          *
          *     `EncounterView.ready_items` lists, for each member, every weapon
          *     and shield in the pack with the rejections the session would give the readying now and the items it would put
@@ -28763,15 +28852,26 @@ export interface components {
          *
          *     Modes:
          *
-         *     `encounter`
+         *     `encounter`. With `Ruleset.readying_takes_action` off,
+         *     battle and tactical too. The class's allowed modes leave those two out, because the default ruleset refuses
+         *     the command there.
          *
          *     **Rejections:**
          *
-         *     - `session.command.wrong_mode` - no encounter is open, a battle is underway, or the session has ended.
-         *     - `session.command.unknown_member` - `character_id` matches no party member.
-         *     - `session.command.member_incapacitated` - the member can't act.
+         *     - `session.command.wrong_mode` - no encounter is open, a battle is underway and readying takes the member's
+         *       action, or the session has ended.
+         *     - `session.command.unknown_member` - `character_id` matches no party member, in an encounter or an abstract
+         *       battle.
+         *     - `session.command.member_incapacitated` - the member can't act, in an encounter or an abstract battle.
          *     - `session.command.member_confused` - the member is confused and can't be told to act.
-         *     - `session.command.member_afraid` - the member is afraid and fleeing.
+         *     - `session.command.member_afraid` - the member is afraid and fleeing, in an encounter.
+         *     - `battle.declaration.member_afraid` - the member is afraid and fleeing, in a battle.
+         *     - `tactical.round.not_open` - no round of the tactical battle is open.
+         *     - `tactical.actor.unknown`, `tactical.actor.monster`, `tactical.actor.cannot_act`,
+         *       `tactical.actor.left_field`, `tactical.actor.waiting`, `tactical.actor.not_on_field` - on a grid, the id
+         *       names nobody, a monster, a member who can't act, or a member who isn't on the battlefield.
+         *     - `tactical.turn.finished` - on a grid, the member has taken their action or ended their turn this round.
+         *     - `tactical.turn.not_yours` - on a grid, it isn't the member's turn.
          *     - `exploration.item.not_carried` - nothing by that id is in the member's pack. An item the member already
          *       has equipped isn't in the pack.
          *     - `items.equip.not_equippable` - potions, scrolls, ammunition, and gear with no combat use can't be
@@ -28792,8 +28892,9 @@ export interface components {
          *
          *     An `EffectReleasedEvent` for each worn effect of an item put away,
          *     an `EffectAttachedEvent` for each worn effect of the readied item,
-         *     then an `ItemReadiedEvent`. The encounter round's events follow.
-         *     During a pursuit, a `PursuitEvent` round follows instead.
+         *     then an `ItemReadiedEvent`. When the readying takes the encounter
+         *     round, the round's events follow, or during a pursuit a `PursuitEvent`
+         *     round.
          */
         ReadyItem: {
             /**
@@ -28827,9 +28928,12 @@ export interface components {
          *     You get these from `EncounterView.ready_items`, one for each
          *     weapon, piece of gear with a combat use, and shield in a member's pack. Read `rejections` to offer the readying or
          *     to show why it's refused, and `puts_away` to warn the player before they choose, such as "Readying the short bow
-         *     puts the shield away." To ready the item, send `item_id` as
-         *     `ReadyItem.item_id` in an encounter or as the `item_id` of a
-         *     `ready_item` `BattleDeclaration` in a battle.
+         *     puts the shield away." To ready the item, send `item_id` the way
+         *     `EncounterView.readying_takes_action` says. When it's
+         *     `true`, send it as `ReadyItem.item_id` in an encounter or as the
+         *     `item_id` of a `ready_item` `BattleDeclaration` in a battle. When it's
+         *     `false`, readying is free, and you send `item_id` as `ReadyItem.item_id` in an encounter, an abstract battle, or a
+         *     tactical battle.
          *
          *     The model is frozen.
          */
@@ -30957,6 +31061,39 @@ export interface components {
              * @enum {string}
              */
             tactical_side_turns: "phases" | "combatants";
+            /**
+             * Readying Takes Action
+             * @description Make readying a weapon or a shield in a fight take the member's action for the round. An adaptation, on by
+             *     default.
+             *
+             *     The SRD has no rule for changing weapons in a fight, so osrlib supplies one, and tables rule it both ways. With
+             *     the flag on, a member readies a carried weapon, piece of gear with a combat use, or shield as their action: a
+             *     `ReadyItem` in an encounter, which takes the round, a `ready_item`
+             *     `BattleDeclaration` in an abstract battle, and a `ready_item`
+             *     `TacticalAction` on a grid. The session refuses a `ReadyItem` in a battle
+             *     with `session.command.wrong_mode`.
+             *
+             *     Turn it off and readying is free: `ReadyItem` is also legal in a battle and takes no time anywhere. To ready for
+             *     free, send `ReadyItem` in any of the three modes:
+             *
+             *     - In an encounter, the readying passes no round, during a pursuit too.
+             *     - In an abstract battle, a member in
+             *       `EncounterView.declarers` readies between rounds, and then
+             *       declares any action for the round, such as an attack with the weapon just readied.
+             *     - In a tactical battle, a member in `TacticalView.acting` readies
+             *       during their own turn, before their action, and keeps both their action and their movement. Once they've taken
+             *       their action, or ended their turn, they can't ready again until their next turn.
+             *
+             *     The `ready_item` declaration and tactical action stay legal with the flag off, and each still takes the member's
+             *     action. A confused member can't ready for free in a battle, because the readying would come before the round's
+             *     confusion roll. Either way, a readying draws no dice. A player client reads the flag from
+             *     `EncounterView.readying_takes_action`, and
+             *     `EncounterView.ready_items` lists each member's choices for the
+             *     way a readying is sent now. See
+             *     [the adaptations register](https://mmacy.github.io/osrlib-python/adaptations/).
+             * @default true
+             */
+            readying_takes_action: boolean;
         };
         /**
          * SaveCategory
@@ -31472,8 +31609,8 @@ export interface components {
             revision: number;
             /**
              * Commands
-             * @description Commands legal in `mode` for your API key's role, in osrlib's catalog order (`player` keys
-             *     receive only `play` commands). Execution can still return `accepted: false` when an in-world
+             * @description Commands legal in `mode` under the session's ruleset for your API key's role, in osrlib's catalog order
+             *     (`player` keys receive only `play` commands). Execution can still return `accepted: false` when an in-world
              *     condition blocks the move.
              */
             commands: components["schemas"]["CommandChoice"][];
@@ -31553,10 +31690,10 @@ export interface components {
          * @description Where the party is in play, which determines the commands the session accepts.
          *
          *     Read the current mode from
-         *     `GameSession.mode`, and compare it with a
-         *     command class's `allowed_modes` to find out whether the session accepts that command now.
-         *     The session refuses a command sent in a mode outside its `allowed_modes` with
-         *     `session.command.wrong_mode`.
+         *     `GameSession.mode`, and check it against
+         *     `Command.allowed_modes_under` with the session's
+         *     ruleset to find out whether the session accepts a command now. The session refuses a command sent in a
+         *     mode outside that set with `session.command.wrong_mode`.
          *
          *     The values are lowercase strings, and saves contain them, so a value never changes
          *     within one `schema_version`. `town`, `exploring`, `encounter`, `battle`, and `tactical` are the
@@ -34390,7 +34527,12 @@ export interface components {
              *       weapon, or the shield already worn and every wielded two-handed weapon away for a shield. It ends the member's
              *       turn, as a `"use_item"` does, and runs in the `"spells"` phase.
              *       `TacticalTurnPreview.magic` lists one option for each weapon
-             *       and shield in the pack.
+             *       and shield in the pack. With
+             *       `Ruleset.readying_takes_action` off, as
+             *       `EncounterView.readying_takes_action` shows, send a
+             *       `ReadyItem` during the member's turn instead to ready for free, keeping the action and the movement. The action
+             *       stays legal then and still ends the turn, and
+             *       `EncounterView.ready_items` judges the command.
              * @enum {string}
              */
             action: "attack" | "hide" | "hold" | "open_door" | "close_door" | "cast" | "turn_undead" | "use_item" | "give_item" | "wake" | "ready_item";
@@ -42116,7 +42258,7 @@ export interface operations {
             query?: {
                 /** @description Filter by who may send the command: `play` (any caller) or `referee` (`referee` role only). Omit to return both. */
                 kind?: components["schemas"]["CommandKind"] | null;
-                /** @description Filter to commands legal in this session mode (`town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, or `victory`). Omit to return commands for all modes. */
+                /** @description Filter to commands legal in this session mode (`town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, or `victory`) under every ruleset. A session's ruleset can make a command legal in more modes, and `GET /v1/sessions/{session_id}/commands` lists the commands legal in a session now. Omit to return commands for all modes. */
                 mode?: components["schemas"]["SessionMode"] | null;
                 /** @description Maximum number of items to return, from 1 to 200. Defaults to 50. */
                 limit?: number;
@@ -47102,6 +47244,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description - `session_busy`: The request waited more than 5 seconds for another request running on the session and made no changes. `revision` reports the session's current revision. Retry the request. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description - `misdirected_request`: The server runs without API keys, and the request's `Host` header isn't `localhost`, `127.0.0.1`, or `[::1]`. Call the server by one of those names, or configure API keys on the server. A server with API keys never returns this code. */
             421: {
                 headers: {
@@ -47124,7 +47276,10 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `internal_error`: The server failed because of a bug. The response says nothing about the cause, and the server logs it. Report the request to the server's operator. */
+            /**
+             * @description - `internal_error`: The server failed because of a bug. The response says nothing about the cause, and the server logs it. Report the request to the server's operator.
+             *     - `session_unreadable`: The server's osrlib can't load the session's stored state, for example because a server running another osrlib version wrote it. Report the session's id and `request_id` to the server's operator.
+             */
             500: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];

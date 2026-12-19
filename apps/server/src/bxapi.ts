@@ -211,9 +211,9 @@ export function toProblem(response: BxapiRawResponse): BxapiProblem {
 
 /**
  * Converts a bxapi failure into the {@link ApiError} that the client receives. Problems about the user's input
- * pass through with their extra members. bxapi being down becomes `bxapi_unavailable`. Anything else becomes
- * `bxapi_error`. A `not_found` passes through only when `passNotFound` is set, because most routes check IDs
- * before they call bxapi.
+ * pass through with their extra members. bxapi being down becomes `bxapi_unavailable`, and a session that stays
+ * busy becomes `session_busy`. Anything else becomes `bxapi_error`. A `not_found` passes through only when
+ * `passNotFound` is set, because most routes check IDs before they call bxapi.
  *
  * @param error - The error from a {@link BxapiClient} call.
  * @param options - Whether to pass `not_found` through.
@@ -257,6 +257,13 @@ export function toApiError(error: unknown, options: { passNotFound?: boolean } =
             ? { max_bytes: extras.max_bytes }
             : {}),
         },
+      );
+    }
+    if (code === 'session_busy') {
+      // Another request held the session for longer than bxapi waits, and nothing changed.
+      return new ApiError(
+        'session_busy',
+        'This table is busy processing another action. Try again in a moment.',
       );
     }
     if (code === 'rate_limited' || code === 'database_busy') {

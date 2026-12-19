@@ -80,6 +80,10 @@
       "type": "string",
       "enum": ["phases", "combatants"],
       "default": "phases"
+    },
+    "readying_takes_action": {
+      "type": "boolean",
+      "default": true
     }
   }
 }

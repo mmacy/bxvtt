@@ -168,6 +168,7 @@ The tab lists the SRD's optional rules under **Optional rules**, and rules that 
 | **Hunger and thirst** | House | Off | A character without food or water takes penalties to attacks, movement, and rest, and eventually loses hit points. |
 | **Friendly fire** | House | On | An area spell cast at monsters in melee also hits the party members fighting them. On a grid, an area catches party members only while this is on. |
 | **Passage width** | House | On | The width of a passage limits how many combatants can fight side by side. |
+| **Readying takes an action** | House | On | Readying a carried weapon or shield takes the character's action for the round. When it's off, readying takes no time. In a battle without a map, a character readies from the action composer and then declares any action. On a grid, a character readies during their turn, before acting, and keeps their move and their action. |
 | **Failed trap removal** | House | On | A thief who fails to remove a treasure trap springs it. |
 | **Strict back-stab** | House | On | Back-stabbing from hiding requires both hide in shadows and move silently to succeed, rather than just one. |
 

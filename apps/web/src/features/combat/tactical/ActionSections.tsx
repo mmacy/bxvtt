@@ -8,7 +8,7 @@ import { useEffect } from 'react';
 import { capitalizeFirst, itemName, memberName } from '@bxvtt/shared/text';
 import { useTextContext } from '@/app';
 import { Button, DropdownMenu, type IconName, type MenuEntry } from '@/ui';
-import { useGame } from '@/app';
+import { useEncounter, useGame } from '@/app';
 import {
   bodyAttackLabel,
   doorLabel,
@@ -24,6 +24,7 @@ import {
   why,
   type MagicGroup,
 } from './actions';
+import { readyingIsFree } from '../FreeReady';
 import { memberGear, putAwayNote, readyTitle } from '../model';
 import { useTacticalUi } from './state';
 import { useTacticalView } from './hooks';
@@ -164,9 +165,11 @@ export function OtherActions({ member, preview }: { member: MemberView; preview:
   }));
   const wakes = wakeTargets(preview);
   // One entry for each item the preview lists, named as the Item and Give tabs name it, with what goes back in the
-  // pack. A refused one says why first.
+  // pack. A refused one says why first. Where readying is free, the member's card offers it instead, although the
+  // preview still lists the readyings that take the action.
   const gear = memberGear(member, ctx);
-  const readies: MenuEntry[] = readyItemOptions(preview).map((option) => {
+  const free = readyingIsFree(useEncounter());
+  const readies: MenuEntry[] = (free ? [] : readyItemOptions(preview)).map((option) => {
     const reason =
       !startable(option) && option.rejection ? capitalizeFirst(why(option.rejection, ctx)) : null;
     return {

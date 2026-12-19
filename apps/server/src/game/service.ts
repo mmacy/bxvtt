@@ -75,8 +75,15 @@ export interface LiveGame {
   mode: string;
   ended: boolean;
   view: PlayerView;
-  /** The legal commands for a referee, which include the play commands. */
+  /** The legal commands for a referee, which include the play commands, at `legalRevision`. */
   legal: SessionCommands['commands'];
+  /**
+   * The revision that `legal` describes. It trails `revision` when the server couldn't read the commands after a
+   * change, and the server reads them again before it sends or answers with a game state.
+   */
+  legalRevision: number;
+  /** The revision whose legal commands the server last failed to read, or `-1`. */
+  legalFailedRevision: number;
   /** The dynamic referee state at `refereeRevision`, or `null` before the server read it. */
   referee: RefereeState | null;
   refereeRevision: number;
@@ -99,6 +106,9 @@ export interface CommandMeta {
 
 /** The most attempts the server makes at one command when bxapi is busy or the connection drops. */
 const MAX_ATTEMPTS = 4;
+
+/** The bxapi codes that ask the server to read again in a moment: the session, the database, or the rate was busy. */
+const BUSY_READ_CODES: ReadonlySet<string> = new Set(['session_busy', 'database_busy', 'rate_limited']);
 
 /**
  * Strips the static and growing parts from a referee view.
@@ -284,20 +294,26 @@ export class GameService {
    * @param sessionId - The session ID.
    */
   async load(tableId: string, sessionId: string): Promise<LiveGame> {
-    const path = `/v1/sessions/${encodeURIComponent(sessionId)}`;
     let info: SessionInfo;
     let view: PlayerView;
     let commands: SessionCommands;
     let refereeView: RefereeView;
     try {
       [info, view, commands, refereeView] = await Promise.all([
-        this.ctx.bxapi.get<SessionInfo>(path),
-        this.ctx.bxapi.get<PlayerView>(`${path}/view`),
-        this.ctx.bxapi.get<SessionCommands>(`${path}/commands`),
-        this.ctx.bxapi.get<RefereeView>(`${path}/referee-view`),
+        this.readSession<SessionInfo>(sessionId, ''),
+        this.readSession<PlayerView>(sessionId, '/view'),
+        this.readSession<SessionCommands>(sessionId, '/commands'),
+        this.readSession<RefereeView>(sessionId, '/referee-view'),
       ]);
     } catch (error) {
       if (isMissingSession(error)) throw this.sessionLost(tableId, sessionId);
+      if (error instanceof BxapiProblem && error.code === 'session_unreadable') {
+        // Asking again doesn't help: bxapi's osrlib can't load what the session stored.
+        this.ctx.log.error(
+          { err: error, table: tableId, session: sessionId },
+          'bxapi cannot read the session',
+        );
+      }
       throw toApiError(error);
     }
     this.noteSessionFound(tableId, sessionId);
@@ -311,6 +327,8 @@ export class GameService {
       ended: info.ended,
       view,
       legal: commands.commands,
+      legalRevision: commands.revision,
+      legalFailedRevision: -1,
       referee: null,
       refereeRevision: -1,
       labels,
@@ -326,6 +344,58 @@ export class GameService {
     this.recordStartHour(tableId, sessionId, view);
     if (this.reconcileRoster(tableId, sessionId, view)) this.ctx.tables.broadcastTable(tableId);
     return live;
+  }
+
+  /**
+   * Reads one part of a running session from bxapi, and reads it again while bxapi answers that the session or its
+   * database is busy. Since bxapi 0.22.0, `GET /v1/sessions/{session_id}/commands` reads under the session lock, as
+   * the session's views do, so each can answer 409 `session_busy` while another request holds the session. Any other
+   * failure, such as 500 `session_unreadable`, comes back at once.
+   *
+   * @param sessionId - The session.
+   * @param part - The path under the session, such as `/commands`, or `''` for the session itself.
+   * @param attempts - The most reads to make.
+   * @throws The last failure, once `attempts` reads have failed or a failure isn't one to retry.
+   */
+  private async readSession<T>(sessionId: string, part: string, attempts = MAX_ATTEMPTS): Promise<T> {
+    const path = `/v1/sessions/${encodeURIComponent(sessionId)}${part}`;
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await this.ctx.bxapi.get<T>(path);
+      } catch (error) {
+        if (attempt >= attempts || !(error instanceof BxapiProblem) || !BUSY_READ_CODES.has(error.code)) {
+          throw error;
+        }
+        await sleep(Math.min(2000, (error.retryAfter ?? 0.25 * attempt) * 1000));
+      }
+    }
+  }
+
+  /**
+   * Reads the legal commands again when the ones the server holds describe an earlier revision. The first read of a
+   * revision asks again while bxapi is busy. Once a read of the revision has failed, each later call reads once, so
+   * a game service that stays busy doesn't hold the table's lock through more rounds of retries. A failure leaves
+   * the commands as they are.
+   *
+   * @param live - The game, which this updates in place.
+   */
+  private async refreshLegal(live: LiveGame): Promise<void> {
+    if (live.legalRevision === live.revision) return;
+    const revision = live.revision;
+    try {
+      const commands = await this.readSession<SessionCommands>(
+        live.sessionId,
+        '/commands',
+        live.legalFailedRevision === revision ? 1 : MAX_ATTEMPTS,
+      );
+      if (commands.revision === live.revision) {
+        live.legal = commands.commands;
+        live.legalRevision = commands.revision;
+      }
+    } catch (error) {
+      live.legalFailedRevision = revision;
+      this.ctx.log.warn({ err: error, table: live.tableId }, 'could not read the legal commands');
+    }
   }
 
   /**
@@ -583,6 +653,9 @@ export class GameService {
    * @param role - The reader's role. A referee's copy includes the dynamic referee state.
    */
   async project(live: LiveGame, role: Role): Promise<GameState> {
+    // When a read of this revision already failed, the caller reads again first, once, as `stateFor` and
+    // `pushStateLocked` do, so each projection doesn't read on its own.
+    if (live.legalFailedRevision !== live.revision) await this.refreshLegal(live);
     const catalog = await this.classifier.all();
     const commands: LegalCommand[] = [];
     for (const choice of live.legal) {
@@ -626,7 +699,9 @@ export class GameService {
    */
   async stateFor(tableId: string, role: Role): Promise<GameState | null> {
     const live = await this.current(tableId);
-    return live === null ? null : this.project(live, role);
+    if (live === null) return null;
+    await this.refreshLegal(live);
+    return this.project(live, role);
   }
 
   /**
@@ -641,6 +716,8 @@ export class GameService {
       this.ctx.hub.broadcast(tableId, { type: 'game', game: null });
       return;
     }
+    // The projections below read copies of the game, so the commands are read into the game itself first.
+    await this.refreshLegal(live);
     const player = await this.project({ ...live, referee: null, refereeRevision: -1 }, 'player');
     let referee: GameState | null = null;
     if (this.ctx.hub.hasReferee(tableId)) {
@@ -1459,14 +1536,9 @@ export class GameService {
     live.referee = null;
     learnLabels(live.labels, live.view);
     const forPlayers = playerEvents(outcome.events, outcome.messages, partyTest(previous, live.view));
-    try {
-      const commands = await this.ctx.bxapi.get<SessionCommands>(
-        `/v1/sessions/${encodeURIComponent(live.sessionId)}/commands`,
-      );
-      if (commands.revision === live.revision) live.legal = commands.commands;
-    } catch (error) {
-      this.ctx.log.warn({ err: error, table: live.tableId }, 'could not read the legal commands');
-    }
+    // The commands of the revision before stay until the server reads this revision's, and every game state that
+    // goes out asks again until then.
+    await this.refreshLegal(live);
     const rosterChanged = this.reconcileRoster(live.tableId, live.sessionId, live.view);
     const game = this.ctx.tables.game(live.tableId);
     if (game !== null && (game.record.mode !== live.mode || game.record.ended !== live.ended)) {
