@@ -1,7 +1,11 @@
 import type { GameEvent } from '@bxvtt/shared/protocol';
-import { emptyContext } from '@bxvtt/shared/text';
+import { emptyContext, type TextContext } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
 import { monstersAccount, times } from './account';
+
+/** The account of one entry's events, without the hit points before it. */
+const account = (events: readonly GameEvent[], context: TextContext) =>
+  monstersAccount([{ events }], context);
 
 const ctx = emptyContext();
 ctx.members['character-0001'] = { name: 'Wren' };
@@ -40,53 +44,46 @@ describe('times', () => {
 describe('monstersAccount', () => {
   it('is empty when no monster acted', () => {
     expect(
-      monstersAccount([{ event_type: 'tactical_round', code: 'tactical.round.opened' } as GameEvent], ctx),
+      account([{ event_type: 'tactical_round', code: 'tactical.round.opened' } as GameEvent], ctx),
     ).toEqual([]);
   });
 
   it('says no one in the party was hurt when the monsters acted and nothing happened to the party', () => {
-    expect(monstersAccount([turn], ctx)).toEqual(['No one in the party was hurt.']);
+    expect(account([turn], ctx)).toEqual(['No one in the party was hurt.']);
   });
 
   it('names the one attacker, and counts attacks and hits by the groups that attacked', () => {
-    expect(monstersAccount([turn, attack(true)], ctx)[0]).toBe('Goblin 1 attacked and hit.');
-    expect(monstersAccount([turn, attack(false)], ctx)[0]).toBe('Goblin 1 attacked and missed.');
-    expect(monstersAccount([turn, attack(false), attack(false)], ctx)[0]).toBe(
+    expect(account([turn, attack(true)], ctx)[0]).toBe('Goblin 1 attacked and hit.');
+    expect(account([turn, attack(false)], ctx)[0]).toBe('Goblin 1 attacked and missed.');
+    expect(account([turn, attack(false), attack(false)], ctx)[0]).toBe(
       'The goblins attacked twice and missed every time.',
     );
-    expect(monstersAccount([turn, attack(true), attack(true)], ctx)[0]).toBe(
+    expect(account([turn, attack(true), attack(true)], ctx)[0]).toBe(
       'The goblins attacked twice and hit every time.',
     );
     expect(
-      monstersAccount(
-        [turn, attack(true), attack(false), attack(false, 'character-0001', 'monster-0002')],
-        ctx,
-      )[0],
+      account([turn, attack(true), attack(false), attack(false, 'character-0001', 'monster-0002')], ctx)[0],
     ).toBe('The goblins attacked 3 times and hit once.');
   });
 
   it('names only the groups whose creatures attacked', () => {
     const corrie = attack(false, 'character-0001', 'monster-0003');
-    expect(monstersAccount([turn, corrie, corrie], ctx)[0]).toBe(
-      'Mag Corrie attacked twice and missed every time.',
-    );
-    expect(monstersAccount([turn, attack(true), corrie], ctx)[0]).toBe(
+    expect(account([turn, corrie, corrie], ctx)[0]).toBe('Mag Corrie attacked twice and missed every time.');
+    expect(account([turn, attack(true), corrie], ctx)[0]).toBe(
       'The goblins and Mag Corrie attacked twice and hit once.',
     );
   });
 
   it('counts a blow on a helpless member as a hit', () => {
     const blow = { ...attack(true), code: 'combat.attack.auto_hit' } as GameEvent;
-    expect(monstersAccount([turn, blow], ctx)[0]).toBe('Goblin 1 attacked and hit.');
-    expect(monstersAccount([turn, blow, attack(false)], ctx)[0]).toBe(
-      'The goblins attacked twice and hit once.',
-    );
+    expect(account([turn, blow], ctx)[0]).toBe('Goblin 1 attacked and hit.');
+    expect(account([turn, blow, attack(false)], ctx)[0]).toBe('The goblins attacked twice and hit once.');
   });
 
   it('counts an NPC adventurer on the monsters side as a monster', () => {
     const npcTurn = { ...turn, combatant_id: 'npc-0001' } as GameEvent;
     const npcAttack = { ...attack(true), attacker_id: 'npc-0001' } as GameEvent;
-    expect(monstersAccount([npcTurn, npcAttack, damage('character-0001', 2)], ctx)).toEqual([
+    expect(account([npcTurn, npcAttack, damage('character-0001', 2)], ctx)).toEqual([
       'Aldric attacked and hit.',
       'Wren lost 2 hit points.',
     ]);
@@ -103,7 +100,7 @@ describe('monstersAccount', () => {
       { event_type: 'death', target_id: 'character-0002' } as GameEvent,
       { event_type: 'death', target_id: 'character-0003' } as GameEvent,
     ];
-    const lines = monstersAccount(events, ctx);
+    const lines = account(events, ctx);
     expect(lines[1]).toBe('Wren lost 5 hit points. Tomas lost 4 hit points and died.');
     expect(lines[2]).toBe('Brenna died.');
   });
@@ -121,7 +118,7 @@ describe('monstersAccount', () => {
       { event_type: 'monster_fled', label: 'goblin', label_plural: 'goblins', count: 2 } as GameEvent,
       { event_type: 'monster_escaped', label: 'goblin', label_plural: 'goblins', count: 1 } as GameEvent,
     ];
-    expect(monstersAccount(events, ctx)).toEqual([
+    expect(account(events, ctx)).toEqual([
       "Wren's spell was disrupted.",
       'Wren falls asleep.',
       'The goblins ran.',
@@ -135,14 +132,84 @@ describe('monstersAccount', () => {
       { event_type: 'monster_fled', label: 'Mag Corrie', label_plural: 'Mag Corrie', count: 1 } as GameEvent,
       { event_type: 'monster_escaped', label: 'The warden', label_plural: 'wardens', count: 1 } as GameEvent,
     ];
-    expect(monstersAccount(events, ctx)).toEqual(['Mag Corrie ran.', 'The warden got away.']);
+    expect(account(events, ctx)).toEqual(['Mag Corrie ran.', 'The warden got away.']);
   });
 
   it('counts one hit point as one hit point', () => {
-    expect(monstersAccount([turn, attack(true), damage('character-0001', 1)], ctx)[1]).toBe(
-      'Wren lost 1 hit point.',
-    );
+    expect(account([turn, attack(true), damage('character-0001', 1)], ctx)[1]).toBe('Wren lost 1 hit point.');
   });
+
+  describe("with the players' reports of hit points", () => {
+    const report = (target: string, current: number, max = 8) =>
+      ({
+        event_type: 'hit_points_reported',
+        code: 'combat.state.hit_points',
+        target_id: target,
+        current_hp: current,
+        max_hp: max,
+      }) as GameEvent;
+    const death = (target: string) => ({ event_type: 'death', target_id: target }) as GameEvent;
+    const had = (current: number, max = 8) => ({ 'character-0001': { current_hp: current, max_hp: max } });
+
+    it('counts what a member had left, not the damage past 0 (#227)', () => {
+      // Wren has 6. A bite for 2 leaves 4, and a bite for 6 takes the last 4.
+      const events = [
+        turn,
+        attack(true),
+        damage('character-0001', 2),
+        report('character-0001', 4),
+        attack(true),
+        damage('character-0001', 6),
+        report('character-0001', 0),
+        death('character-0001'),
+        report('character-0001', 0),
+      ];
+      const lines = monstersAccount([{ events, hitPointsBefore: had(6) }], ctx);
+      expect(lines[1]).toBe('Wren lost 6 hit points and died.');
+      // Without the hit points before the entry, the first loss is the damage and the next one comes from the reports.
+      expect(account(events, ctx)[1]).toBe('Wren lost 6 hit points and died.');
+    });
+
+    it('counts a first blow past 0 from the hit points before the entry', () => {
+      const events = [turn, attack(true), damage('character-0001', 9), report('character-0001', 0)];
+      expect(monstersAccount([{ events, hitPointsBefore: had(3) }], ctx)[1]).toBe('Wren lost 3 hit points.');
+    });
+
+    it('starts each entry from its own hit points, so healing between entries counts', () => {
+      const first = [turn, attack(true), damage('character-0001', 3), report('character-0001', 5)];
+      const second = [turn, attack(true), damage('character-0001', 10), report('character-0001', 0)];
+      const lines = monstersAccount(
+        [
+          { events: first, hitPointsBefore: had(8) },
+          { events: second, hitPointsBefore: had(8) },
+        ],
+        ctx,
+      );
+      expect(lines).toEqual(['The goblins attacked twice and hit every time.', 'Wren lost 11 hit points.']);
+    });
+
+    it("leaves out a level drain without damage and a party member's blow", () => {
+      const drain = [turn, attack(true), report('character-0001', 1, 1)];
+      expect(monstersAccount([{ events: drain, hitPointsBefore: had(7, 7) }], ctx)).toEqual([
+        'Goblin 1 attacked and hit.',
+      ]);
+      const ally = {
+        event_type: 'damage_dealt',
+        target_id: 'character-0001',
+        attacker_id: 'character-0002',
+        amount: 2,
+      } as GameEvent;
+      const events = [
+        turn,
+        ally,
+        report('character-0001', 6),
+        damage('character-0001', 1),
+        report('character-0001', 5),
+      ];
+      expect(monstersAccount([{ events, hitPointsBefore: had(8) }], ctx)).toEqual(['Wren lost 1 hit point.']);
+    });
+  });
+
   describe('after the monsters surprise the party', () => {
     const started = (party: boolean, monsters: boolean) =>
       ({
@@ -154,23 +221,22 @@ describe('monstersAccount', () => {
     const surprise = "The party was surprised and couldn't act in the first round.";
 
     it('says first that the party was surprised, then what the monsters did', () => {
-      expect(
-        monstersAccount([started(true, false), turn, attack(true), damage('character-0001', 3)], ctx),
-      ).toEqual([surprise, 'Goblin 1 attacked and hit.', 'Wren lost 3 hit points.']);
+      expect(account([started(true, false), turn, attack(true), damage('character-0001', 3)], ctx)).toEqual([
+        surprise,
+        'Goblin 1 attacked and hit.',
+        'Wren lost 3 hit points.',
+      ]);
     });
 
     it('still says the monsters harmed nobody when they only moved', () => {
-      expect(monstersAccount([started(true, false), turn], ctx)).toEqual([
-        surprise,
-        'No one in the party was hurt.',
-      ]);
+      expect(account([started(true, false), turn], ctx)).toEqual([surprise, 'No one in the party was hurt.']);
     });
 
     it('says nothing of surprise when both sides were surprised or the party was not', () => {
-      expect(monstersAccount([started(true, true), turn, attack(false)], ctx)).toEqual([
+      expect(account([started(true, true), turn, attack(false)], ctx)).toEqual([
         'Goblin 1 attacked and missed.',
       ]);
-      expect(monstersAccount([started(false, false), turn, attack(false)], ctx)).toEqual([
+      expect(account([started(false, false), turn, attack(false)], ctx)).toEqual([
         'Goblin 1 attacked and missed.',
       ]);
     });
