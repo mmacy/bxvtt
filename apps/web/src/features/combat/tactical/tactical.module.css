@@ -133,6 +133,15 @@
   gap: var(--space-1);
 }
 
+/* Ready an item, as the card's last row, where readying is free. It goes when nothing is left to ready. */
+.cardReady {
+  display: flex;
+}
+
+.cardReady:empty {
+  display: none;
+}
+
 .actions {
   display: flex;
   flex-direction: column;

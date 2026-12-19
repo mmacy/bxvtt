@@ -35,7 +35,8 @@
         "back_stab_engaged_foe": true,
         "back_stab_needs_both_skills": true,
         "combat_mode": "abstract",
-        "tactical_side_turns": "phases"
+        "tactical_side_turns": "phases",
+        "readying_takes_action": true
       },
       "ability_score_rerolls": 0,
       "sub_par_restart": false
@@ -898,7 +899,26 @@
         "can_back_stab": [],
         "advance_feet": {},
         "formation_width": 6,
-        "party_free_round": false
+        "party_free_round": false,
+        "ready_items": {
+          "character-0001": [
+            {
+              "item_id": "torch",
+              "rejections": [],
+              "puts_away": []
+            }
+          ],
+          "character-0002": [],
+          "character-0003": [],
+          "character-0004": [
+            {
+              "item_id": "torch",
+              "rejections": [],
+              "puts_away": []
+            }
+          ]
+        },
+        "readying_takes_action": true
       }
     },
     "commands": [

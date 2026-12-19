@@ -416,6 +416,13 @@ export const RULES_FOR_PLAY: Array<BooleanPlayRule | SelectPlayRule> = [
   {
     kind: 'boolean',
     group: 'house',
+    key: 'readying_takes_action',
+    label: 'Readying takes an action',
+    description: "Readying a carried weapon or shield takes the character's action for the round.",
+  },
+  {
+    kind: 'boolean',
+    group: 'house',
     key: 'failed_trap_removal_springs',
     label: 'Failed trap removal',
     description: 'A thief who fails to remove a treasure trap springs it.',
@@ -427,14 +434,6 @@ export const RULES_FOR_PLAY: Array<BooleanPlayRule | SelectPlayRule> = [
     label: 'Strict back-stab',
     description:
       'Back-stabbing from hiding requires both hide in shadows and move silently to succeed, rather than just one.',
-  },
-  {
-    kind: 'boolean',
-    group: 'house',
-    key: 'readying_takes_action',
-    // PLACEHOLDER (#257): the design spec replaces this label and description, and may move the rule.
-    label: 'PLACEHOLDER readying_takes_action',
-    description: 'PLACEHOLDER: text for readying_takes_action comes from the #257 design spec.',
   },
 ];
 

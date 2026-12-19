@@ -53,6 +53,7 @@ import {
 } from '@/ui';
 import { useWaking, type Waking } from '../sheet/wake';
 import { closeEncounter, openEncounter } from './encounterEnd';
+import { readiedSentence, readyingIsFree } from './FreeReady';
 import { snapshotBefore } from './memory';
 import {
   memberGear,
@@ -1032,6 +1033,9 @@ function ReadyItemPopover({
   const memberId = member?.id ?? '';
   const gear = useMemo(() => (member ? memberGear(member, ctx) : { wielded: [], items: [] }), [member, ctx]);
   const [error, setError] = useState<string | null>(null);
+  // At a table where readying is free, the readying passes no round, so the popover announces what happened.
+  const free = readyingIsFree(encounter);
+  const [readied, setReadied] = useState('');
   const ready = async (itemId: string) => {
     if (pending) return;
     setError(null);
@@ -1039,59 +1043,70 @@ function ReadyItemPopover({
       { command_type: 'ready_item', character_id: memberId, item_id: itemId },
       { display: 'inline' },
     );
-    if (result.status === 'accepted') setOpen(false);
-    else if (result.status === 'refused' || result.status === 'error') setError(result.message);
+    if (result.status === 'accepted') {
+      setOpen(false);
+      if (free) setReadied(readiedSentence(result, ctx) ?? '');
+    } else if (result.status === 'refused' || result.status === 'error') setError(result.message);
   };
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setError(null);
-      }}
-      title="Ready an item"
-      width="300px"
-      side="top"
-      trigger={
-        <Button size="sm" variant="ghost" icon="weapon-dagger">
-          Ready an item
-        </Button>
-      }
-    >
-      <div className={styles.popoverForm}>
-        <MemberSelect
-          members={members}
-          value={memberId}
-          onChange={(id) => {
-            setMemberId(id);
-            setError(null);
-          }}
-          label="Who"
-        />
-        <List aria-label="Items to ready" onValueChange={(itemId) => void ready(itemId)}>
-          {readyOptions(encounter, memberId).map((option) => {
-            const [first] = option.rejections;
-            const reason = first
-              ? describeRejection({ code: first.code, params: toParamMap(first.params) }, ctx)
-              : null;
-            return (
-              <ListItem
-                key={option.item_id}
-                value={option.item_id}
-                title={readyTitle(option.item_id, gear, ctx)}
-                description={putAwayNote(option.puts_away, ctx, first?.code ?? null)}
-                disabled={reason !== null}
-                disabledReason={reason}
-              />
-            );
-          })}
-        </List>
-        <p className={styles.choiceHint}>
-          Readying takes one round, and then {audienceClause(ctx, 'act', 'acts')}.
-        </p>
-        {error && <Banner tone="danger">{error}</Banner>}
-      </div>
-    </Popover>
+    <>
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setError(null);
+        }}
+        title="Ready an item"
+        width="300px"
+        side="top"
+        trigger={
+          <Button size="sm" variant="ghost" icon="weapon-dagger">
+            Ready an item
+          </Button>
+        }
+      >
+        <div className={styles.popoverForm}>
+          <MemberSelect
+            members={members}
+            value={memberId}
+            onChange={(id) => {
+              setMemberId(id);
+              setError(null);
+            }}
+            label="Who"
+          />
+          <List aria-label="Items to ready" onValueChange={(itemId) => void ready(itemId)}>
+            {readyOptions(encounter, memberId).map((option) => {
+              const [first] = option.rejections;
+              const reason = first
+                ? describeRejection({ code: first.code, params: toParamMap(first.params) }, ctx)
+                : null;
+              return (
+                <ListItem
+                  key={option.item_id}
+                  value={option.item_id}
+                  title={readyTitle(option.item_id, gear, ctx)}
+                  description={putAwayNote(option.puts_away, ctx, first?.code ?? null)}
+                  disabled={reason !== null}
+                  disabledReason={reason}
+                />
+              );
+            })}
+          </List>
+          <p className={styles.choiceHint}>
+            {free
+              ? 'Readying takes no time.'
+              : `Readying takes one round, and then ${audienceClause(ctx, 'act', 'acts')}.`}
+          </p>
+          {error && <Banner tone="danger">{error}</Banner>}
+        </div>
+      </Popover>
+      {free && (
+        <span className="visually-hidden" aria-live="polite">
+          {readied}
+        </span>
+      )}
+    </>
   );
 }
 

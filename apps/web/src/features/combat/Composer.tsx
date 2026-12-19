@@ -86,6 +86,7 @@ import { withoutPointers } from '../sheet/spellText';
 import styles from './combat.module.css';
 import { useEncounterCreatures } from './text';
 import { useCasting } from './casting';
+import { FreeReadyButton, readyingIsFree } from './FreeReady';
 import { countBadge, groupHeading, theGroup, viewLabels } from './names';
 
 export type ComposerTab =
@@ -352,8 +353,10 @@ export function Composer({
   tabs.push('move');
   if (usable.length > 0) tabs.push('item');
   // bxapi lists what the member can ready, so a member with nothing to ready has no tab.
+  // At a table where readying is free, Ready an item sits beside Close instead, and the composer has no Ready tab.
+  const freeReady = readyingIsFree(encounter);
   const readying = readyOptions(encounter, member.id);
-  if (readying.length > 0) tabs.push('ready');
+  if (readying.length > 0 && !freeReady) tabs.push('ready');
   if (gear.items.length > 0 && others.length > 0) tabs.push('give');
   if (sleepers.length > 0) tabs.push('wake');
   if (turning !== null) tabs.push('turn');
@@ -403,6 +406,7 @@ export function Composer({
   // mirror to show and resending it would only be refused.
   const gaze: GazeChoice = chosenGaze === 'mirror' && !hasMirror ? 'none' : chosenGaze;
   const [error, setError] = useState<string | null>(null);
+  const [readied, setReadied] = useState('');
   const refusal = current && refusals.length > 0 ? refusals.join(' ') : null;
 
   // The composer comes into view when it opens, even when the board is at its height limit. Where the member list
@@ -446,16 +450,30 @@ export function Composer({
             disabled: value === 'cast' && spells.length === 0,
           }))}
         />
-        <Button
-          size="sm"
-          variant="ghost"
-          icon="close"
-          onClick={onClose}
-          aria-label={`Close ${member.name}'s actions`}
-        >
-          Close
-        </Button>
+        <div className={styles.composerHeadEnd}>
+          <FreeReadyButton
+            member={member}
+            encounter={encounter}
+            onRefusal={setError}
+            onAnnounce={setReadied}
+            onTriggerGone={() =>
+              section.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus()
+            }
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="close"
+            onClick={onClose}
+            aria-label={`Close ${member.name}'s actions`}
+          >
+            Close
+          </Button>
+        </div>
       </div>
+      <span className="visually-hidden" aria-live="polite">
+        {readied}
+      </span>
 
       {casting.reason && (
         <div className={styles.noSpells}>

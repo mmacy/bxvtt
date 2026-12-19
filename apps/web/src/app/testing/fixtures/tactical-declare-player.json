@@ -35,7 +35,8 @@
         "back_stab_engaged_foe": true,
         "back_stab_needs_both_skills": true,
         "combat_mode": "tactical",
-        "tactical_side_turns": "phases"
+        "tactical_side_turns": "phases",
+        "readying_takes_action": true
       },
       "ability_score_rerolls": 0,
       "sub_par_restart": false
@@ -1574,7 +1575,9 @@
           ],
           "effects": [],
           "bodies": []
-        }
+        },
+        "ready_items": {},
+        "readying_takes_action": true
       },
       "supplies": {
         "light_burning_rounds": 359,
