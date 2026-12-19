@@ -31,7 +31,7 @@ Select **Sound and motion** in the **Table menu**, or in **Your profile** on the
 bxvtt separates individual character actions from party-wide movement, following 1981 B/X table play:
 
 - **Your seats:** You always control the characters seated with you. You buy and equip their gear, manage their inventory, prepare and cast their spells, and declare their actions in battle.
-- **The caller:** By default, one player serves as the caller who speaks for the party. Only the caller (or a referee) moves the party on the map, opens doors, searches rooms, rests, takes treasure, sets marching order, and picks the party's reaction to encounters. The action bar states **You are the caller** or names the current caller. If your referee sets **Who moves the party** to **Anyone with a character**, every player with a seated character can perform party actions.
+- **The caller:** By default, one player serves as the caller who speaks for the party. Only the caller (or a referee) moves the party on the map, opens doors, searches rooms, rests, takes treasure, sets marching order, and picks the party's reaction to encounters. The action bar states **You are the caller** or names the current caller. If a player who is the caller has no living character in the party when it sets out, the role passes to the player of the first living character in marching order. If your referee sets **Who moves the party** to **Anyone with a character**, every player with a seated character can perform party actions.
 
 Any button you cannot use right now appears dimmed; point at it to read why.
 

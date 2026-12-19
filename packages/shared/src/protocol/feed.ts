@@ -258,12 +258,14 @@ export const GameEntry = FeedEntryBase.extend({
    * Each party member's hit points before the command, by member ID: `current_hp` and `max_hp` from the player view
    * before it. A client follows a member's hit points through the entry by starting here and setting both from each
    * of the member's `hit_points_reported` events in order, which state the hit points after each change. The battle
-   * board uses it to play back the monsters' free round from the scene before the battle opened. A level drain in
-   * the entry lowers `max_hp`, so the maximum after the command can be lower than the one here.
+   * board uses it to play back the monsters' free round from the scene before the battle opened, and the monsters'
+   * account uses it to state the hit points each member lost. A level drain in the entry lowers `max_hp`, so the
+   * maximum after the command can be lower than the one here.
    *
-   * Present only on an entry whose players' copy of the events has a `battle_started` event, and on both copies of
-   * it. It comes from the player view, so a player's copy carries it. An entry stored before the server recorded it
-   * has none.
+   * Present only on an entry whose players' copy of the events has a `battle_started` or a `hit_points_reported`
+   * event, and on both copies of it. It comes from the player view, so a player's copy carries it. An entry stored
+   * before the server recorded it has none, and so does an entry without `battle_started` stored before the server
+   * recorded it for every change to a member's hit points.
    */
   hit_points_before: z.record(z.string(), HitPointsBefore).optional(),
 });
