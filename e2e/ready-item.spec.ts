@@ -295,6 +295,17 @@ test('on a grid with readying free, Wren readies the bow from her card and keeps
   await expect
     .poll(async () => wielded(await sam.client.getGame(tableId), 'Wren'))
     .toEqual(['sword', 'short_bow']);
+  // Wren can still ready the shield, so the trigger stays, and focus comes back to it once the turn settles.
+  await expect(trigger).toBeEnabled();
+  await expect(trigger).toBeFocused();
+  // By keyboard, Wren readies the shield again, which puts the bow away, and focus comes back the same way.
+  await sam.page.keyboard.press('Enter');
+  await expect(sam.page.getByRole('menu')).toBeVisible();
+  await sam.page.keyboard.type('Shield');
+  await expect(sam.page.getByRole('menuitem', { name: /^Shield/ })).toBeFocused();
+  await sam.page.keyboard.press('Enter');
+  await expect.poll(async () => wielded(await sam.client.getGame(tableId), 'Wren')).toEqual(['sword']);
+  await expect(trigger).toBeFocused();
   await expect(turn).toBeVisible();
   await expect(
     sam.page.getByRole('region', { name: 'Party' }).getByRole('button', { name: /^Wren(,|$)/ }),

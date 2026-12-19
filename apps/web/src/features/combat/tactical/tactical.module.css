@@ -133,9 +133,13 @@
   gap: var(--space-1);
 }
 
-/* Ready an item, as the card's last row, where readying is free. It goes when nothing is left to ready. */
+/*
+ * Ready an item, as the card's last row, where readying is free. It goes when nothing is left to ready. The row
+ * starts a small button's inline padding (--space-2) early, so the ghost button's icon lines up with the name.
+ */
 .cardReady {
   display: flex;
+  margin-inline-start: calc(-1 * var(--space-2));
 }
 
 .cardReady:empty {

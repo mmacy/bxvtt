@@ -19,6 +19,7 @@ import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { LobbyPage } from './LobbyPage';
 import { moveItem } from './RosterPanel';
 import {
+  CREATION_RULE_FIELDS,
   RULES_FOR_PLAY,
   creationRuleDifferences,
   hasStandardPlayRules,
@@ -151,6 +152,18 @@ describe('the roster mark', () => {
       lines: ["Wren's ability scores were rolled at another table, with:", 'Ability score rerolls: 3'],
     });
     expect(rosterMark({ ...entry, creation_rules: null }, TABLE_RULES)?.label).toBe('Rules unknown');
+  });
+});
+
+describe('Readying takes an action', () => {
+  it('is a house rule directly after Passage width, and applies in every kind of battle', () => {
+    const labels = RULES_FOR_PLAY.map((rule) => rule.label);
+    expect(labels[labels.indexOf('Passage width') + 1]).toBe('Readying takes an action');
+    const rule = RULES_FOR_PLAY.find((candidate) => candidate.key === 'readying_takes_action');
+    expect(rule).toMatchObject({ kind: 'boolean', group: 'house' });
+    expect(
+      playRuleHint('readying_takes_action', { ...osrlibDefaultRuleset(), combat_mode: 'abstract' }),
+    ).toBeNull();
   });
 });
 
@@ -582,8 +595,7 @@ describe('LobbyPage', () => {
     const sent = api.updateTable.mock.calls[1]?.[1].settings?.ruleset;
     expect(sent).toMatchObject({ weapon_reload: STANDARD.weapon_reload });
     // The creation rules stay as they are.
-    expect(Object.keys(sent ?? {})).toHaveLength(17);
-    expect(sent).not.toHaveProperty('ability_score_method');
+    for (const field of CREATION_RULE_FIELDS) expect(sent).not.toHaveProperty(field);
   });
 
   it('puts the caller under who moves the party, and keeps it open while anyone moves the party', async () => {

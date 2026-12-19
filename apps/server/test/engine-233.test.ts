@@ -199,24 +199,32 @@ describe('osrlib 2.33.0: readying for free in a battle', () => {
   });
 
   describe('when bxapi fails to list the commands after a command', () => {
-    /** Makes bxapi's list of commands fail with a problem while `fails` says so, and returns how to undo it. */
-    function failCommands(fails: () => BxapiProblem | null): () => void {
+    /**
+     * Makes bxapi's list of commands fail with a problem while `fails` says so. Returns how many times the server has
+     * read the list, and how to undo it.
+     */
+    function failCommands(fails: () => BxapiProblem | null): { reads: () => number; restore: () => void } {
       const bxapi = server.server.ctx.bxapi;
       const originalGet = bxapi.get.bind(bxapi);
+      let reads = 0;
       bxapi.get = async <T>(path: string, query?: Parameters<typeof originalGet>[1]) => {
+        if (path.endsWith('/commands')) reads += 1;
         const problem = path.endsWith('/commands') ? fails() : null;
         if (problem !== null) throw problem;
         return originalGet<T>(path, query);
       };
-      return () => {
-        bxapi.get = originalGet;
+      return {
+        reads: () => reads,
+        restore: () => {
+          bxapi.get = originalGet;
+        },
       };
     }
 
     it("reads them again while the session is busy, so the answer has the new mode's commands", async () => {
       const { tableId } = await battle(false);
       let busy = 1;
-      const restore = failCommands(() => {
+      const { reads, restore } = failCommands(() => {
         if (busy === 0) return null;
         busy -= 1;
         return sessionBusy();
@@ -229,8 +237,32 @@ describe('osrlib 2.33.0: readying for free in a battle', () => {
         expect(result.accepted).toBe(true);
         expect(result.game.mode).toBe('exploring');
         expect(busy).toBe(0);
+        // The busy read and the one after it. Every game state after that has this revision's commands.
+        expect(reads()).toBe(2);
         expect(offers(result.game, 'move_party')).toBe(true);
         expect(offers(result.game, 'ready_item')).toBe(false);
+      } finally {
+        restore();
+      }
+    });
+
+    it('stops asking again under the table lock once a read of the revision has failed while bxapi stays busy', async () => {
+      const { tableId } = await battle(false);
+      let failing = true;
+      const { reads, restore } = failCommands(() => (failing ? sessionBusy() : null));
+      try {
+        const result = await referee.client.sendCommand(tableId, {
+          command_type: 'end_encounter',
+          outcome: 'departed',
+        });
+        expect(result.accepted).toBe(true);
+        // Four reads after the command, then one before the game state goes to the table. The answer's own game
+        // state doesn't read again.
+        expect(reads()).toBe(5);
+        failing = false;
+        const state = await alice.client.getGame(tableId);
+        expect(reads()).toBe(6);
+        expect(offers(state, 'move_party')).toBe(true);
       } finally {
         restore();
       }
@@ -239,7 +271,7 @@ describe('osrlib 2.33.0: readying for free in a battle', () => {
     it('reads them again for the next game state when bxapi could not answer', async () => {
       const { tableId } = await battle(false);
       let failing = true;
-      const restore = failCommands(() => (failing ? sessionUnreadable() : null));
+      const { reads, restore } = failCommands(() => (failing ? sessionUnreadable() : null));
       try {
         const result = await referee.client.sendCommand(tableId, {
           command_type: 'end_encounter',
@@ -247,8 +279,11 @@ describe('osrlib 2.33.0: readying for free in a battle', () => {
         });
         expect(result.accepted).toBe(true);
         expect(result.game.mode).toBe('exploring');
+        // bxapi can't read the session, so nothing asks twice: one read after the command, one before the push.
+        expect(reads()).toBe(2);
         failing = false;
         const state = await alice.client.getGame(tableId);
+        expect(reads()).toBe(3);
         expect(state.mode).toBe('exploring');
         expect(offers(state, 'move_party')).toBe(true);
         expect(offers(state, 'ready_item')).toBe(false);

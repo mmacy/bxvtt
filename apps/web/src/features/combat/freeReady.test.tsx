@@ -1,6 +1,6 @@
 import type { ReadyItemOption, TacticalMagicOption } from '@bxvtt/shared/bxapi';
 import type { CommandResult, GameState } from '@bxvtt/shared/protocol';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetCatalogCache } from '@/app/rules';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
@@ -238,13 +238,18 @@ function magic(patch: Partial<TacticalMagicOption>): TacticalMagicOption {
 }
 
 /** Brenna's turn on the grid's first round, with readying free or not, and a readying in her turn's preview. */
-function brennasTurn(free: boolean, readyItems: Record<string, ReadyItemOption[]>) {
+function brennasTurn(
+  free: boolean,
+  readyItems: Record<string, ReadyItemOption[]>,
+  patch: Record<string, unknown> = {},
+) {
   const api = createFakeApi();
   const snapshot = withReadying('tactical-round', free, readyItems);
   const turn = snapshot.tactical?.turns[BRENNA];
   if (!turn) throw new Error('The fixture has no turn for Brenna.');
   // The preview still lists the readying that takes the action.
   turn.magic = [magic({ action: 'ready_item', item_id: 'short_bow', accepted_untargeted: true })];
+  Object.assign(turn, patch);
   api.sendCommand.mockResolvedValue(readiedBow(snapshot.game as GameState, BRENNA));
   useTacticalUi.setState({ selected: BRENNA });
   const view = renderWithTable(<BattleTab />, { snapshot, api });
@@ -280,6 +285,54 @@ describe("Ready an item on the grid's turn card, where readying is free", () => 
       ),
     );
     expect(useTacticalUi.getState().selected).toBe(BRENNA);
+  });
+
+  it('puts focus back on the trigger once the next turn state arrives', async () => {
+    const { user, api, store } = brennasTurn(true, { [BRENNA]: [bow] });
+    // bxapi's answer moves the game on, and the turn state for that revision comes after it, as on a server.
+    const game = store.getState().game as GameState;
+    const tactical = store.getState().tactical;
+    if (tactical === null) throw new Error('The fixture has no tactical state.');
+    api.sendCommand.mockResolvedValue(readiedBow({ ...game, revision: game.revision + 1 }, BRENNA));
+    const trigger = screen.getByRole('button', { name: 'Ready an item' });
+    await user.click(trigger);
+    await user.click(await screen.findByRole('menuitem', { name: /^Short bow/ }));
+    await waitFor(() => expect(store.getState().game?.revision).toBe(game.revision + 1));
+    // While the turn's choices are older than the game, the trigger waits.
+    expect(screen.getByRole('button', { name: 'Ready an item' })).toBeDisabled();
+    act(() => store.getState().receiveTactical({ ...tactical, revision: game.revision + 1 }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ready an item' })).toHaveFocus());
+  });
+
+  it('moves focus to the first enabled button below the card when nothing is left to ready', async () => {
+    const { user, api, store } = brennasTurn(true, { [BRENNA]: [bow] }, { can_hide: true });
+    const game = store.getState().game as GameState;
+    const tactical = store.getState().tactical;
+    if (tactical === null) throw new Error('The fixture has no tactical state.');
+    const after = structuredClone({ ...game, revision: game.revision + 1 });
+    if (after.view.encounter) after.view.encounter.ready_items = { [BRENNA]: [] };
+    api.sendCommand.mockResolvedValue(readiedBow(after, BRENNA));
+    await user.click(screen.getByRole('button', { name: 'Ready an item' }));
+    await user.click(await screen.findByRole('menuitem', { name: /^Short bow/ }));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Ready an item' })).not.toBeInTheDocument(),
+    );
+    act(() => store.getState().receiveTactical({ ...tactical, revision: game.revision + 1 }));
+    const panel = screen.getByRole('region', { name: "Brenna's turn" });
+    const card = panel.querySelector('[data-turn-card]');
+    const first = within(panel)
+      .getAllByRole('button')
+      .find(
+        (button) =>
+          card !== null &&
+          !card.contains(button) &&
+          (card.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 &&
+          !button.hasAttribute('disabled') &&
+          button.getAttribute('aria-disabled') !== 'true',
+      );
+    if (!first) throw new Error('No enabled button below the card.');
+    expect(first).toHaveAccessibleName('Hide in shadows');
+    await waitFor(() => expect(first).toHaveFocus());
   });
 
   it('is unavailable with the reason for a confused member', () => {

@@ -6,7 +6,7 @@
  */
 import type { EncounterView, MemberView, ReadyItemOption } from '@bxvtt/shared/bxapi';
 import { describeEvents, describeRejection, type TextContext } from '@bxvtt/shared/text';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   canSendCommand,
   toParamMap,
@@ -101,7 +101,10 @@ export interface FreeReadyButtonProps {
   onRefusal: (message: string | null) => void;
   /** Announces the feed's sentence for an accepted readying, once, politely. */
   onAnnounce: (sentence: string) => void;
-  /** Moves focus somewhere useful when an accepted readying leaves nothing to ready, so the trigger goes away. */
+  /**
+   * Moves focus somewhere useful when an accepted readying leaves nothing to ready, so the trigger goes away. It runs
+   * once the surface stops waiting, so the controls it can focus are enabled.
+   */
   onTriggerGone: () => void;
 }
 
@@ -123,10 +126,22 @@ export function FreeReadyButton({
   const permissions = usePermissionContext();
   const { send } = useSendCommand();
   const [sending, setSending] = useState(false);
+  // Set by an accepted readying until focus is back, because a trigger that waits is disabled and loses focus.
+  const refocus = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const options = readyOptions(encounter, member.id);
-  if (!readyingIsFree(encounter) || options.length === 0) return null;
-  if (!canSendCommand(permissions, 'ready_item', member.id).allowed) return null;
+  const shown =
+    readyingIsFree(encounter) &&
+    options.length > 0 &&
+    canSendCommand(permissions, 'ready_item', member.id).allowed;
+  // Once the surface settles after an accepted readying, focus goes back to the trigger, or elsewhere when it's gone.
+  useEffect(() => {
+    if (!refocus.current || waiting || sending) return;
+    refocus.current = false;
+    if (shown && trigger.current !== null) trigger.current.focus();
+    else onTriggerGone();
+  }, [waiting, sending, shown, onTriggerGone]);
+  if (!shown) return null;
   const menu = freeReadyMenu(options, member, ctx);
 
   const ready = async (itemId: string) => {
@@ -137,14 +152,12 @@ export function FreeReadyButton({
       { command_type: 'ready_item', character_id: member.id, item_id: itemId },
       { display: 'inline' },
     );
+    // Set before the render that ends the wait, so the effect after it sees the readying.
+    if (result.status === 'accepted') refocus.current = true;
     setSending(false);
     if (result.status === 'accepted') {
       const sentence = readiedSentence(result, ctx);
       if (sentence !== null) onAnnounce(sentence);
-      // The new state can leave nothing to ready, and then the trigger is gone once React has rendered it.
-      setTimeout(() => {
-        if (trigger.current?.isConnected !== true) onTriggerGone();
-      }, 0);
     } else if (result.status === 'refused' || result.status === 'error') onRefusal(result.message);
   };
 

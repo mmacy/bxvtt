@@ -20,7 +20,8 @@ This release needs `bxapi` 0.22.0 or later, which runs `osrlib` 2.33.0 or later.
   - **In a battle without a map:** The action composer has no **Ready** tab. **Ready an item** sits beside **Close** and opens a menu of the items in the pack, each with what goes back in the pack, such as "Puts away the shield.", or the game's reason on an item it refuses. Choosing one puts the item in hand at once, and the character then declares any action, such as a shot with the bow just readied.
   - **On a grid:** **Ready an item** sits on the character's card during their turn, and **Other actions** has no **Ready an item** menu. The character keeps their move and their action and stays selected.
   - **In an encounter:** The **Ready an item** popover says "Readying takes no time.", and the monsters don't act after a readying.
-  - **When the game refuses every item for one reason**, such as a confused character, **Ready an item** is unavailable with that reason. A screen reader hears the feed's sentence after a readying, such as "Wren readies a short bow and puts away the shield."
+  - **When every item is refused:** When the game refuses every item for one reason, such as a confused character, **Ready an item** is unavailable with that reason.
+  - **For a screen reader:** After a readying, a screen reader hears the feed's sentence, such as "Wren readies a short bow and puts away the shield."
 
 ### Changed
 

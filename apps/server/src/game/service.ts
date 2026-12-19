@@ -79,9 +79,11 @@ export interface LiveGame {
   legal: SessionCommands['commands'];
   /**
    * The revision that `legal` describes. It trails `revision` when the server couldn't read the commands after a
-   * change, and {@link GameService.project} reads them again before it builds a game state.
+   * change, and the server reads them again before it sends or answers with a game state.
    */
   legalRevision: number;
+  /** The revision whose legal commands the server last failed to read, or `-1`. */
+  legalFailedRevision: number;
   /** The dynamic referee state at `refereeRevision`, or `null` before the server read it. */
   referee: RefereeState | null;
   refereeRevision: number;
@@ -326,6 +328,7 @@ export class GameService {
       view,
       legal: commands.commands,
       legalRevision: commands.revision,
+      legalFailedRevision: -1,
       referee: null,
       refereeRevision: -1,
       labels,
@@ -351,15 +354,16 @@ export class GameService {
    *
    * @param sessionId - The session.
    * @param part - The path under the session, such as `/commands`, or `''` for the session itself.
-   * @throws The last failure, once {@link MAX_ATTEMPTS} reads have failed or a failure isn't one to retry.
+   * @param attempts - The most reads to make.
+   * @throws The last failure, once `attempts` reads have failed or a failure isn't one to retry.
    */
-  private async readSession<T>(sessionId: string, part: string): Promise<T> {
+  private async readSession<T>(sessionId: string, part: string, attempts = MAX_ATTEMPTS): Promise<T> {
     const path = `/v1/sessions/${encodeURIComponent(sessionId)}${part}`;
     for (let attempt = 1; ; attempt += 1) {
       try {
         return await this.ctx.bxapi.get<T>(path);
       } catch (error) {
-        if (attempt >= MAX_ATTEMPTS || !(error instanceof BxapiProblem) || !BUSY_READ_CODES.has(error.code)) {
+        if (attempt >= attempts || !(error instanceof BxapiProblem) || !BUSY_READ_CODES.has(error.code)) {
           throw error;
         }
         await sleep(Math.min(2000, (error.retryAfter ?? 0.25 * attempt) * 1000));
@@ -368,20 +372,28 @@ export class GameService {
   }
 
   /**
-   * Reads the legal commands again when the ones the server holds describe an earlier revision, because the read
-   * after the last change failed. A failure leaves them as they are, and the next game state asks again.
+   * Reads the legal commands again when the ones the server holds describe an earlier revision. The first read of a
+   * revision asks again while bxapi is busy. Once a read of the revision has failed, each later call reads once, so
+   * a game service that stays busy doesn't hold the table's lock through more rounds of retries. A failure leaves
+   * the commands as they are.
    *
    * @param live - The game, which this updates in place.
    */
   private async refreshLegal(live: LiveGame): Promise<void> {
     if (live.legalRevision === live.revision) return;
+    const revision = live.revision;
     try {
-      const commands = await this.readSession<SessionCommands>(live.sessionId, '/commands');
+      const commands = await this.readSession<SessionCommands>(
+        live.sessionId,
+        '/commands',
+        live.legalFailedRevision === revision ? 1 : MAX_ATTEMPTS,
+      );
       if (commands.revision === live.revision) {
         live.legal = commands.commands;
         live.legalRevision = commands.revision;
       }
     } catch (error) {
+      live.legalFailedRevision = revision;
       this.ctx.log.warn({ err: error, table: live.tableId }, 'could not read the legal commands');
     }
   }
@@ -641,7 +653,9 @@ export class GameService {
    * @param role - The reader's role. A referee's copy includes the dynamic referee state.
    */
   async project(live: LiveGame, role: Role): Promise<GameState> {
-    await this.refreshLegal(live);
+    // When a read of this revision already failed, the caller reads again first, once, as `stateFor` and
+    // `pushStateLocked` do, so each projection doesn't read on its own.
+    if (live.legalFailedRevision !== live.revision) await this.refreshLegal(live);
     const catalog = await this.classifier.all();
     const commands: LegalCommand[] = [];
     for (const choice of live.legal) {
@@ -685,7 +699,9 @@ export class GameService {
    */
   async stateFor(tableId: string, role: Role): Promise<GameState | null> {
     const live = await this.current(tableId);
-    return live === null ? null : this.project(live, role);
+    if (live === null) return null;
+    await this.refreshLegal(live);
+    return this.project(live, role);
   }
 
   /**
@@ -700,6 +716,8 @@ export class GameService {
       this.ctx.hub.broadcast(tableId, { type: 'game', game: null });
       return;
     }
+    // The projections below read copies of the game, so the commands are read into the game itself first.
+    await this.refreshLegal(live);
     const player = await this.project({ ...live, referee: null, refereeRevision: -1 }, 'player');
     let referee: GameState | null = null;
     if (this.ctx.hub.hasReferee(tableId)) {

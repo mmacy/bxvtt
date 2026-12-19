@@ -11,7 +11,7 @@ import type { MemberView, TacticalAttackOption, TacticalTurnPreview } from '@bxv
 import { capitalizeFirst, conditionLabel, describeRejection, entityName } from '@bxvtt/shared/text';
 import { useMemo, useRef } from 'react';
 import { Avatar, Badge, Banner, Button, ConditionChip, DropdownMenu, HpBar, type MenuEntry } from '@/ui';
-import { memberClassName, useEncounter, useTextContext } from '@/app';
+import { memberClassName, useEncounter, useSendCommand, useTextContext } from '@/app';
 import { conditionTone } from '@/features/sheet/SheetSections';
 import { FreeReadyButton, readyingIsFree } from '../FreeReady';
 import { useCombatPeople } from '../people';
@@ -166,15 +166,15 @@ function Choices({
  */
 function CardReady({
   member,
-  preview,
   section,
 }: {
   member: MemberView;
-  preview: TacticalTurnPreview;
   section: React.RefObject<HTMLElement | null>;
 }) {
   const encounter = useEncounter();
-  const turn = useTurnActions(member.id, preview);
+  // The turn's other buttons wait while a command is on its way or the choices are older than the game.
+  const { pending } = useSendCommand();
+  const { fresh } = useTacticalSlice();
   const setRefusal = useTacticalUi((s) => s.setRefusal);
   const announce = useTacticalUi((s) => s.announce);
   if (encounter === null) return null;
@@ -183,7 +183,7 @@ function CardReady({
       <FreeReadyButton
         member={member}
         encounter={encounter}
-        waiting={turn.pending}
+        waiting={pending || !fresh}
         onRefusal={setRefusal}
         onAnnounce={(sentence) => announce(sentence)}
         onTriggerGone={() => {
@@ -287,7 +287,7 @@ export function TurnPanel({ member }: { member: MemberView }) {
           ))}
           {!disrupted && badges.map((badge) => <Badge key={badge}>{badge}</Badge>)}
         </div>
-        {readyHere && preview && <CardReady member={member} preview={preview} section={section} />}
+        {readyHere && <CardReady member={member} section={section} />}
       </div>
       {body}
     </section>
