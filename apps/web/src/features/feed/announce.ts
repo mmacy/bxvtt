@@ -8,7 +8,7 @@ import { startedAdventureName, systemSentence } from './model/text';
 
 const MAX_LENGTH = 280;
 
-/** The lines the stage reads instead: the level card or the fight's summary, and the journal note or the summary. */
+/** The lines the stage reads instead of the feed: the level card or the fight's summary, and the journal note or the summary. */
 const READ_ON_STAGE: ReadonlySet<string> = new Set(['leveled_up', 'journal_entry_added']);
 
 function clip(text: string): string {
@@ -22,7 +22,8 @@ function clip(text: string): string {
  * While the map is on screen, the scene panel announces each arrival in a dungeon, a level, or a room, with the
  * text the players read there, so the feed leaves those lines to it. A reader whose map isn't showing hears them
  * from the feed. The town has no scene panel, so the feed always reads the party's arrival in town. A level gained
- * and a journal entry are read on the stage, by the level card, the journal note, or the fight's summary.
+ * and a journal entry are read on the stage, by the level card, the journal note, or the fight's summary. So is a
+ * companion who joins outside a fight, by the party card.
  */
 export function announcementFor(
   entry: FeedEntry,
@@ -33,6 +34,8 @@ export function announcementFor(
     nameOf: (userId: string | null | undefined) => string;
     /** Whether the reader's map is on screen beside the feed. */
     mapShown: boolean;
+    /** Whether the entry belongs to a fight, whose changes in the party the stage's card may never show. */
+    inFight: boolean;
   },
 ): string | null {
   if (!isEntryVisible(entry, options.selfId, options.lens)) return null;
@@ -52,10 +55,21 @@ export function announcementFor(
       return /[.!?]$/.test(title) ? `${title} ${sentence}` : `${title}. ${sentence}`;
     }
     case 'game': {
+      const companions = new Set(
+        entry.events.flatMap((event) =>
+          event.event_type === 'member_added' && event.kind === 'companion' ? [event.character_id] : [],
+        ),
+      );
       const narration = narrateEntry(entry, options.ctx, { lens: options.lens });
       const lines = narration.items
         .flatMap((item) => (item.kind === 'line' ? [item.line] : []))
         .filter((line) => line.weight !== 'minor' && !READ_ON_STAGE.has(line.eventType))
+        .filter(
+          (line) =>
+            options.inFight ||
+            line.eventType !== 'member_added' ||
+            !line.actorIds.some((id) => companions.has(id)),
+        )
         .filter((line) => !(options.mapShown && line.place !== undefined && line.place.kind !== 'town'));
       if (lines.length === 0) return null;
       return clip(lines.map((line) => line.text).join(' '));

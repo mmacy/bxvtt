@@ -37,9 +37,10 @@ export function focusWhenSettled(find: () => HTMLElement | null): void {
     const now = performance.now();
     if (now - started >= WAIT_MS || (movedAt !== null && now - movedAt >= HOLD_MS)) return stop();
     const active = document.activeElement;
-    const inLayer = active instanceof Element && active.closest(LAYER) !== null;
     const target = find();
-    if (!inLayer && target !== null && active !== target) {
+    // A dialog that holds focus keeps it, unless the element is in the same dialog.
+    const layer = active instanceof Element ? active.closest(LAYER) : null;
+    if ((layer === null || layer.contains(target)) && target !== null && active !== target) {
       target.focus();
       movedAt ??= now;
     }

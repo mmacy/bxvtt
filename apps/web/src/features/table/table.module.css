@@ -273,6 +273,21 @@
   max-width: min(380px, calc(100% - 2 * var(--space-3)));
 }
 
+/*
+ * On a compact stage, the notice that only one person is left takes the top of the stage, and the scene panel starts
+ * under it.
+ */
+@container tablestage (width < 800px) {
+  .overlayNotice {
+    top: var(--space-3);
+  }
+
+  .underNotice {
+    --stage-notice: calc(var(--stage-top-height, 0px) + var(--space-2));
+    top: calc(var(--space-3) + var(--stage-notice));
+  }
+}
+
 /* The phone battle view: the whole stage, from the top bar to the action bar. */
 .overlayFull {
   position: absolute;

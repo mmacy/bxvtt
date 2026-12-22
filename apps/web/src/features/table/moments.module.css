@@ -47,10 +47,30 @@
   flex-shrink: 0;
 }
 
+/* However many cards show, the journal note keeps room for a line or two of its text. */
+.give {
+  min-height: 72px;
+}
+
 @container tablestage (width < 800px) {
   .moment {
     width: 100%;
   }
+}
+
+/* At the top of a town page, the cards are part of the page: as wide as it is, and as tall as what they say. */
+.inPage {
+  max-width: var(--page-max);
+  margin-inline: auto;
+}
+
+.inPage:not(:empty) {
+  margin-block-end: var(--space-4);
+}
+
+.inPage > .moment {
+  width: 100%;
+  max-height: none;
 }
 
 .card {

@@ -22,6 +22,7 @@ const options = {
   selfId: 'usr_samsamsamsamsamsamsam',
   nameOf: () => 'Ruth',
   mapShown: true,
+  inFight: false,
 };
 
 function entered(kind: string, extra: Record<string, unknown> = {}) {
@@ -106,6 +107,25 @@ describe('announcing arrivals', () => {
       title: 'Warrior',
     };
     expect(announcementFor(moved([entered('dungeon'), journal, level]), options)).toBeNull();
+  });
+
+  it('leaves a companion who joins to the card on the stage, except in a fight', () => {
+    const joins = {
+      event_type: 'member_added',
+      code: 'session.member.added',
+      visibility: 'player',
+      character_id: 'character-0006',
+      name: 'Mirel',
+      class_id: 'fighter',
+      shown_class_id: 'fighter',
+      level: 1,
+      kind: 'companion',
+      controller_id: null,
+    };
+    expect(announcementFor(moved([joins]), options)).toBeNull();
+    expect(announcementFor(moved([joins]), { ...options, inFight: true })).toBe(
+      'Mirel, a fighter, joins the party as a companion.',
+    );
   });
 
   it('reads the party’s arrival in town, which has no scene panel', () => {

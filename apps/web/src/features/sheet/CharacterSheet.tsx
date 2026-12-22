@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { capitalizeFirst } from '@bxvtt/shared/text';
 import {
   OrdersMark,
@@ -27,6 +27,8 @@ import {
 import { effectLabel, effectRemaining } from './actions';
 import { ChooseClassDialog, ClassBanner, useClassChoice } from './ChooseClass';
 import { CompanionSheet } from './CompanionSheet';
+import { deprivationText } from './deprivation';
+import { focusWhenSettled, marchingOrderHeading } from './focusAfter';
 import { InventoryTab } from './InventoryTab';
 import { useSheetNewLevel } from './newLevel';
 import { effectsBesideConditions, sheetFromMember } from './model';
@@ -119,6 +121,16 @@ export function CharacterSheet({ memberId, onClose, tab }: CharacterSheetProps) 
   const person = usePerson(memberId);
   const returnFocus = useMemberRowRef(memberId);
   const newLevel = useSheetNewLevel(memberId);
+  // Someone who leaves the party takes their sheet with them, whoever sent them away.
+  const present = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (person !== null) present.current = person.id;
+    else if (memberId !== null && present.current === memberId) {
+      present.current = null;
+      onClose();
+      focusWhenSettled(marchingOrderHeading);
+    }
+  }, [memberId, person, onClose]);
   return (
     <Drawer
       open={memberId !== null}
@@ -247,11 +259,8 @@ function SheetContent({
                         ))}
                       </ul>
                     )}
-                    {deprivation && (
-                      <p className={styles.note}>
-                        {(deprivation.food_days ?? 0) > 0 && `${deprivation.food_days} days without food. `}
-                        {(deprivation.water_days ?? 0) > 0 && `${deprivation.water_days} days without water.`}
-                      </p>
+                    {deprivation && deprivationText(deprivation) !== '' && (
+                      <p className={styles.note}>{deprivationText(deprivation)}.</p>
                     )}
                   </section>
                 )}

@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { usePlayerView } from '@/app';
 import { Button } from '@/ui';
 import { LastStanding } from '@/features/table/LastStanding';
+import { Moments } from '@/features/table/Moments';
 import { useDraftUpkeep, useTownServices } from './hooks';
 import { Masthead } from './Masthead';
 import { Outfitter } from './Outfitter';
@@ -111,6 +112,7 @@ export function TownStage() {
       />
       {section === 'square' ? (
         <div className={styles.content}>
+          <Moments place="page" />
           <LastStanding />
           <Square />
         </div>
@@ -137,6 +139,7 @@ export function TownStage() {
             </Button>
           </div>
           <div className={styles.content} data-town-page="">
+            <Moments place="page" />
             <LastStanding />
             {PAGES[section]}
           </div>

@@ -187,6 +187,7 @@ test('the table reads what the party can do when only a companion or a deserter 
   const { ruth, sam, id, hild, path } = table;
   await enterDungeon(sam.client, id, 'toll');
   for (const { page } of [ruth, sam]) await openTable(page, path);
+  await sam.page.setViewportSize({ width: 390, height: 844 });
   const kill = (member: string) =>
     send(ruth.client, id, { command_type: 'damage_member', character_id: member, amount: 1000 });
   await kill(hild);
@@ -194,6 +195,12 @@ test('the table reads what the party can do when only a companion or a deserter 
   const notice = (page: Page) => page.getByRole('status').filter({ hasText: 'is left' });
   await expect(notice(sam.page)).toContainText('Only Mirel is left');
   await expect(notice(sam.page).getByRole('button')).toHaveCount(0);
+  // On a phone, the room's card folds under the notice and opens below it.
+  const room = sam.page.getByRole('region', { name: 'Scene panel' });
+  await room.getByRole('button', { name: 'Expand' }).click();
+  await expect(room.getByRole('button', { name: 'Collapse' })).toBeVisible();
+  const [above, below] = [await notice(sam.page).boundingBox(), await room.boundingBox()];
+  expect(below?.y ?? 0).toBeGreaterThanOrEqual((above?.y ?? Infinity) + (above?.height ?? 0));
   await expect(notice(ruth.page)).toContainText('You control them and can act for the party.');
   for (const { page } of [ruth, sam])
     await expectNoRawText([await page.locator('body').innerText()], 'the screen');

@@ -114,14 +114,24 @@ describe('the top of the stage', () => {
   });
 
   it('puts an open journal note away while the battle board is open, and shows it once the board collapses', () => {
-    const { store } = renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('exploring', 'player') });
+    const { container, store } = renderWithTable(<PlayShell />, {
+      snapshot: fixtureSnapshot('exploring', 'player'),
+    });
+    const read = () =>
+      [...container.querySelectorAll('[aria-live="polite"]')].filter((region) =>
+        region.textContent.includes('Journal entry. The lantern gutters'),
+      );
     arrive(store, 'move_party', [journal]);
     expect(screen.getByRole('region', { name: 'Journal entry' })).toBeInTheDocument();
+    expect(read()).toHaveLength(1);
     const { game, declarations } = fixtureSnapshot('battle', 'player');
     act(() => store.setState({ game, declarations }));
     expect(screen.queryByRole('region', { name: 'Journal entry' })).not.toBeInTheDocument();
+    expect(read()).toHaveLength(0);
     act(() => screen.getByRole('button', { name: 'Collapse the battle board' }).click());
     expect(screen.getByRole('region', { name: 'Journal entry' })).toBeInTheDocument();
+    // The entry was read when it arrived, so the note comes back without reading it again.
+    expect(read()).toHaveLength(0);
   });
 
   it('counts a journal entry as unread when it is the first entry in the feed', () => {

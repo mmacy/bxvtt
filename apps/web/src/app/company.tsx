@@ -293,11 +293,20 @@ function ordersPhrase(person: CompanyEntry): string {
  *
  * @param person - The person.
  * @param options - `newLevel` adds "new level" after the class. `notes` go after the conditions, such as a light the
- *   person carries. Write each as it reads inside a sentence.
+ *   person carries. Write each as it reads inside a sentence. `secretHp` is the hit points of a companion whom the
+ *   referee controls, for a referee with the lens on.
  */
 export function rowDescription(
   person: CompanyEntry,
-  { newLevel = false, notes = [] }: { newLevel?: boolean; notes?: readonly string[] } = {},
+  {
+    newLevel = false,
+    notes = [],
+    secretHp = null,
+  }: {
+    newLevel?: boolean;
+    notes?: readonly string[];
+    secretHp?: { current: number; max: number } | null;
+  } = {},
 ): string {
   const { member } = person;
   const shown = member ?? person.companion;
@@ -309,7 +318,9 @@ export function rowDescription(
     ...(newLevel ? ['new level'] : []),
     ...(kind === null ? [] : [kind]),
     ...(member === null
-      ? []
+      ? secretHp === null
+        ? []
+        : [`${secretHp.current} of ${secretHp.max} hit points`]
       : [`${member.current_hp} of ${member.max_hp} hit points`, `armour class ${member.armour_class}`]),
     ...(person.dead ? ['dead'] : []),
     ...conditions.map((condition) => conditionLabel(condition).toLowerCase()),

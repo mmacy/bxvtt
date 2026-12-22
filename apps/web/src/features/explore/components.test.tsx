@@ -2,7 +2,7 @@ import type { EdgeView, Rejection } from '@bxvtt/shared/bxapi';
 import type { Arrival, CommandResult, GameEntry, GameState } from '@bxvtt/shared/protocol';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import {
   ShortcutLayer,
   useCombatStage,
@@ -2136,6 +2136,30 @@ describe('ScenePanel opening and folding', () => {
     } finally {
       window.innerWidth = width;
       window.innerHeight = height;
+    }
+  });
+
+  it('folds once under the notice about who is left on a compact stage, and the reader can expand it', async () => {
+    const width = window.innerWidth;
+    try {
+      window.innerWidth = 338;
+      const { snapshot } = exploring();
+      function Panel() {
+        const [left, setLeft] = useState(false);
+        return (
+          <>
+            <button onClick={() => setLeft(true)}>Leave one person</button>
+            <ScenePanel underNotice={left} />
+          </>
+        );
+      }
+      const { user } = renderWithTable(<Panel />, { snapshot });
+      expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Leave one person' }));
+      await user.click(screen.getByRole('button', { name: 'Expand' }));
+      expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+    } finally {
+      window.innerWidth = width;
     }
   });
 

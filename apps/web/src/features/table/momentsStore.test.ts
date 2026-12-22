@@ -1,7 +1,7 @@
 import type { FeedEntry, GameEntry } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
-import { trackEntries, type Tracker } from './momentsStore';
+import { trackEntries, useMoments, type Tracker } from './momentsStore';
 
 const RUTH = 'usr_ruthruthruthruthruthr';
 const SAM = 'usr_samsamsamsamsamsamsam';
@@ -65,8 +65,8 @@ const ended = (outcome: string) => ({
 function start(feed: FeedEntry[]): Tracker {
   return {
     processed: feed.at(-1)?.seq ?? 0,
-    held: { levels: [], people: [], journals: [] },
-    queue: { levels: [], people: [], journals: [] },
+    held: { levels: [], people: [], journals: [], gone: [], handedOver: [] },
+    queue: { levels: [], people: [], journals: [], gone: [], handedOver: [] },
   };
 }
 
@@ -219,6 +219,91 @@ describe('changes in the party', () => {
 
   it("never shows a referee's event", () => {
     expect(people([{ ...joined('companion'), visibility: 'referee' }])).toEqual([]);
+  });
+
+  describe('on the open cards', () => {
+    /** Reads entries one at a time into the store, as they arrive. */
+    function cards(entries: GameEntry[], reader = SAM) {
+      const feed: FeedEntry[] = [game([], { seq: 1 })];
+      useMoments.getState().reset();
+      const read = () =>
+        useMoments.getState().update({
+          tableId: 'tbl_one',
+          feed: [...feed],
+          ctx: emptyContext(),
+          selfId: reader,
+          playing: false,
+        });
+      read();
+      for (const entry of entries) {
+        feed.push(entry);
+        read();
+      }
+      const { levels, people: changes } = useMoments.getState();
+      return { levels, people: changes };
+    }
+    const handedOver = {
+      event_type: 'control_changed',
+      code: 'session.member.control_changed',
+      visibility: 'player',
+      character_id: HILD,
+      controller_id: 'character-0001',
+      previous_controller_id: null,
+      cause: null,
+    };
+
+    it('drops who controls a companion once someone else does, and keeps that they joined', () => {
+      const { people: changes } = cards([
+        game([joined('companion')], { names }),
+        game([handedOver], { names }),
+      ]);
+      expect(changes).toMatchObject([
+        { text: 'Hild, a fighter, joins the party as a companion.', detail: null },
+      ]);
+    });
+
+    it('has one line for each person, the latest', () => {
+      const { people: changes } = cards([
+        game([joined('companion')], { names }),
+        game([left('deserted')], { names }),
+      ]);
+      expect(changes.map((change) => change.text)).toEqual([
+        'Hild deserts the party. Their gear goes with them.',
+      ]);
+    });
+
+    it('drops the line and the level of someone who leaves in any other way', () => {
+      const gained = { ...level, character_id: HILD };
+      const kept = cards([game([joined('companion')], { names }), game([gained, level], { names })]);
+      expect(kept.people).toHaveLength(1);
+      expect(kept.levels).toHaveLength(2);
+      const after = cards([
+        game([joined('companion')], { names }),
+        game([gained, level], { names }),
+        game([left('removed')], { names }),
+      ]);
+      expect(after.people).toEqual([]);
+      expect(after.levels.map((gain) => gain.memberId)).toEqual(['character-0001']);
+    });
+
+    it('drops the level of someone who deserts in a fight that has a summary', () => {
+      const { levels } = cards([
+        game([{ ...level, character_id: HILD }], { names }),
+        game([started], { names }),
+        game([round, left('deserted')], { names }),
+        game([ended('victory')], { names }),
+      ]);
+      expect(levels).toEqual([]);
+    });
+
+    it('marks what the reader hears from the result of their own referee command', () => {
+      const add = { names, command_type: 'join_party', user_id: RUTH };
+      expect(cards([game([joined('companion')], add)], RUTH).people[0]?.heard).toBe(true);
+      expect(cards([game([joined('companion')], add)], SAM).people[0]?.heard).toBe(false);
+      // A step that sets off a trigger has no result of its own.
+      const step = { names, user_id: SAM };
+      expect(cards([game([joined('companion')], step)], SAM).people[0]?.heard).toBe(false);
+    });
   });
 
   it('counts a class as a level gained, for the person who chose it too', () => {
