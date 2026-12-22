@@ -610,6 +610,22 @@ describe('desertion and orders', () => {
     expect(texts([dropped({ scroll: true })])).toEqual(['Brenna stops reading a scroll and flees.']);
   });
 
+  it('says that a confused member stops the cast, and never that they flee', () => {
+    const dropped = (fields: Record<string, unknown>) =>
+      event('declaration_dropped', 'tactical.declaration.dropped', {
+        character_id: BRENNA,
+        cause: 'confused',
+        spell_id: null,
+        reversed: false,
+        scroll: false,
+        ...fields,
+      });
+    expect(texts([dropped({ spell_id: 'magic_missile' })])).toEqual([
+      'Brenna is confused and stops casting Magic Missile.',
+    ]);
+    expect(texts([dropped({ scroll: true })])).toEqual(['Brenna is confused and stops reading a scroll.']);
+  });
+
   it("names the adventure's character in a held arrival", () => {
     expect(
       texts([

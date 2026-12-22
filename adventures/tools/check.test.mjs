@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { checkDocuments, levelNameWarnings, namesItsNumber, refereeTextLine } from './check.mjs';
+import {
+  checkDocuments,
+  levelNameWarnings,
+  namesItsNumber,
+  playerIntroWarnings,
+  refereeTextLine,
+} from './check.mjs';
 import * as fixtures from './fixtures.mjs';
 import { envelope, faction, fetchEngineVersion, npc, section, setEngineVersion } from './lib.mjs';
 
@@ -164,6 +170,27 @@ describe('check.mjs on a valid adventure', () => {
     expect(failures).toBe(0);
     expect(report).toContain('either_room: complete after objective reach_hall (1 of 2)');
     expect(report).not.toContain('all 2 objectives complete');
+  });
+
+  it('plays a quest with a failure clause twice, once to complete it and once to fail it', async () => {
+    const { failures, report } = await check('quest-that-fails', fixtures.questThatFails());
+    expect(failures).toBe(0);
+    expect(report).toContain('before_the_bell: all 1 objectives complete');
+    expect(report).toContain('before_the_bell: fails when its failure clause comes true');
+  });
+
+  it('warns about a bundled monster whose only description is for the referee', () => {
+    const monster = (id, texts) => ({ id, ...texts });
+    expect(
+      playerIntroWarnings({
+        monsters: [
+          monster('masked_rat', { intro: 'The miller, in a mask.', player_intro: '' }),
+          monster('old_rat', { intro: 'The miller, in a mask.' }),
+          monster('big_rat', { intro: 'A big rat.', player_intro: 'A big rat.' }),
+          monster('plain_rat', { intro: '', player_intro: '' }),
+        ],
+      }).map((warning) => warning.split(' has ')[0]),
+    ).toEqual(['The monster masked_rat', 'The monster old_rat']);
   });
 });
 

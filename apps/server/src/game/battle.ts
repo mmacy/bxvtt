@@ -18,7 +18,6 @@ import {
   PreviewCandidatesRequest,
   ResolveRoundRequest,
   SaveDeclarationRequest,
-  withPlayerIntros,
 } from '@bxvtt/shared/protocol';
 import type {
   CandidateJudgement,
@@ -424,7 +423,7 @@ export class BattleService {
         sessionId: live.sessionId,
         end_revision: live.revision,
         revision: before.revision,
-        encounter: withPlayerIntros(before.view, this.game.intros.text).encounter ?? before.view.encounter,
+        encounter: before.view.encounter,
         party: before.view.party,
         companions: before.view.companions,
         marching_order: before.view.marching_order,

@@ -45,6 +45,9 @@ export interface paths {
          *     save documents your client stores before uploading or importing them, because documents with a
          *     higher `schema_version` fail with 409 `version_unsupported`.
          *
+         *     Keep `max_party_size` to limit how many characters a player picks for a new session, and to turn off
+         *     `offer_retainer` and other ways to add a member while a session's party is full.
+         *
          *     Inspect `storage.used_bytes` and `storage.max_bytes` to monitor your client's document quota
          *     before hitting 507 `storage_full` or to confirm space reclaimed after deleting resources.
          */
@@ -733,9 +736,8 @@ export interface paths {
          *
          *     `POST /v1/generate/adventure` lays out its map from the same streams of the seed. So with `layout` set to the
          *     settings of an adventure `size` and `levels` set to its level count, and the same `seed`, `top_level`,
-         *     `dungeon_id`, and `name`, this map has the cells, edges, transitions, and room ids of that adventure's map. The
-         *     sizes are `"small"`, 1 level of 13 rooms on a 30 by 30 grid, `"medium"`, 2 levels of 17 rooms on 32 by 32, and
-         *     `"large"`, 3 levels of 25 rooms on 40 by 40.
+         *     `dungeon_id`, and `name`, this map has the cells, edges, transitions, and room ids of that adventure's map.
+         *     `GET /v1/generate/adventure-sizes` lists the settings and the level count of each size.
          *
          *     The server limits each level as `POST /v1/generate/level` does, `levels` to 10, and `levels * layout.room_count`
          *     to 75 rooms. A request over a limit gets 422 `validation_error`. A dungeon at the limits takes up to about 0.2
@@ -791,6 +793,33 @@ export interface paths {
          *     lair from the stream first, so the two stock a level differently.
          */
         post: operations["generate_stocked_level"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/generate/adventure-sizes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the sizes of a generated adventure
+         * @description Return what each `size` of `POST /v1/generate/adventure` builds: its number of levels, and each level's layout.
+         *
+         *     Use it to label a choice of sizes, such as "Medium: 2 levels of 17 rooms". Each level has exactly
+         *     `layout.room_count` rooms on a grid of `layout.width` by `layout.height` cells, so the adventure has `level_count`
+         *     times `layout.room_count` rooms. Pass an entry's `size` as the `size` of `POST /v1/generate/adventure`.
+         *
+         *     To build the same map without an adventure, pass an entry's `layout` as `layout` and its `level_count` as `levels`
+         *     to `POST /v1/generate/dungeon`. To build a map of another size, change the layout first.
+         */
+        get: operations["list_adventure_sizes"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1627,10 +1656,13 @@ export interface paths {
          *       `applicant_id`, and the offered `wage_cp_per_day` and `treasure_share_pct`. The answer is an `offer_answered`
          *       event at `town.hiring.offer_accepted`, `town.hiring.offer_refused`, or `town.hiring.offer_ill_will`. A
          *       retainer who accepts joins at the back of the marching order. `town_seek_retainers_rejections` and
-         *       `town_offer_rejections` say ahead of time what the session would refuse.
+         *       `town_offer_rejections` say ahead of time what the session would refuse. They don't count the server's limit
+         *       on the party's size: when `marching_order` has `max_party_size` IDs or more (`GET /v1/meta`), an offer gets 422
+         *       `party_invalid`.
          *     - **Paying and losing retainers (`settle_retainers`, `dismiss_retainer`, `promote_retainer`):** After an adventure,
          *       the session refuses `enter_dungeon` with `town.retainers.unsettled` until you send `settle_retainers`, which
-         *       pays what each retainer is owed and an optional bonus from `bonuses`. A retainer's pay is in `party[i].retainer`.
+         *       pays what each retainer is owed and an optional bonus from `bonuses`. A retainer's pay is in `party[i].retainer`,
+         *       whose `loyalty_bonus_cp` is the smallest bonus that makes them more loyal, or `null` when no bonus would.
          *       `dismiss_retainer` lets one go in town. When a player's character dies, `promote_retainer` makes one of that
          *       character's retainers a player character.
          *     - **A normal human's class (`choose_class`):** A `normal_human` who has gained experience becomes a 1st-level
@@ -1651,7 +1683,9 @@ export interface paths {
          *       with both or neither gets 422 `validation_error`. The dice form's outcome starts with a `dice_rolled` event
          *       that has referee visibility. `heal_member`'s `healing_source` is `"magical"`, the default, or `"natural"`.
          *       `advance_time` takes the same choice between `n` and `n_dice`, a dice expression such as `"1d4"` for the
-         *       number of `unit`s, with the same 422, and its `dice_rolled` event comes first.
+         *       number of `unit`s, with the same 422, and its `dice_rolled` event comes first. Dice the command can't use get
+         *       a 422 `validation_error` whose entry in `errors` has the `type` `dice_invalid` or `dice_out_of_range`, and a
+         *       `loc` that ends in the field's name.
          *
          *     When osrlib refuses a command under the B/X rules, this operation still returns HTTP 200 with `accepted` set to
          *     `false` and rule `rejections`, leaving the session and `revision` unchanged. When accepted, the server persists
@@ -2210,7 +2244,8 @@ export interface paths {
          *       free for each member in `encounter.tactical.acting` in `tactical` mode. It's empty in every other case, and on
          *       a grid the turn preview's `magic` lists the `ready_item` actions. A group of a disguised creature shows the
          *       `label`, `family_id`, and `categories` of the template it appears as until the creature dies.
-         *       A group's `intro` is the description of the creature the players are shown, or `""` when it has none.
+         *       A group's `intro` is the description of the creature the players are shown, or `""` when it has none. For a
+         *       monster the adventure bundles, that's the `player_intro` its author wrote.
          *       `ranks` lists every row of living members toward the nearest group, nearest row first, each row in marching
          *       order, and its first row is `front_rank`. To find catalog templates matching a group's `family_id`, search
          *       `GET /v1/rules/monsters` with `q` and check `family_id` on `GET /v1/rules/monsters/{monster_id}`. In
@@ -2228,8 +2263,10 @@ export interface paths {
          *       encounter opens when the party walks into the area, not on a step inside it, and a return visit meets the
          *       survivors. A party that evades or escapes a keyed area's monsters goes back to the cell it entered the area
          *       from, and a `party_moved` event is the last event of that command.
-         *     - `journal` and `quests`: discovered journal entries and active or completed quests. Each journal entry and
-         *       quest has a `speaker`, the attribution the author wrote, or `null`.
+         *     - `journal` and `quests`: discovered journal entries, and active and failed quests. A quest's `status` is
+         *       `"active"`, or `"failed"` once the party can no longer complete it, so show the two apart. A completed quest
+         *       leaves the list. Each journal entry has a `speaker`, the attribution the author wrote, or `null`, and a quest's
+         *       `speaker` is `""` when the author gave none.
          *     - `supplies`: how long the party's light and food last, in rounds and days, so a client can show "light left"
          *       and "food left" without counting items. `light_reserve_usable` says whether the party has what a
          *       `light_source` for a carried torch or lantern needs. The party eats and drinks from what it carries together,
@@ -2934,15 +2971,16 @@ export interface components {
          *     This is the first of the quest commands, which change an adventure's quest state:
          *     `ActivateQuest`,
          *     `RevealObjective`,
-         *     `CompleteObjective`, and
-         *     `CompleteQuest`. Each quest has a status that
-         *     moves from `inactive` to `active` to `completed` and never back. Each of its objectives
+         *     `CompleteObjective`,
+         *     `CompleteQuest`, and
+         *     `FailQuest`. Each quest has a status that
+         *     moves from `inactive` to `active`, then to `completed` or `failed`, and never back. Each of its objectives
          *     is either hidden or revealed, and either complete or not. The session stores this state,
          *     and only the quest commands change it, so a replay of the command log rebuilds it.
          *
          *     The quest commands accept only the quest and objective ids that the adventure's
          *     `QuestSpec`s define, and refuse any other id, because
-         *     the player view gets an active quest's name, offer, and objectives from its spec.
+         *     the player view gets a quest's name, offer, and objectives from its spec.
          *     `MarkTriggerFired` is different and
          *     accepts any trigger id.
          *
@@ -2964,8 +3002,8 @@ export interface components {
          *
          *     - `session.command.unknown_quest` - `quest_id` matches no quest of the
          *       adventure.
-         *     - `session.command.quest_state` - the quest is already active or already
-         *       completed. The rejection includes the quest id and its current state.
+         *     - `session.command.quest_state` - the quest is already active, completed, or
+         *       failed. The rejection includes the quest id and its current state.
          *
          *     **Events:**
          *
@@ -3459,8 +3497,9 @@ export interface components {
              * @description How many of `unit` to advance as a dice expression, such as `"1d4"` for "1d4 turns pass", or `null` when `n`
              *     states the span. The session rolls it when the command runs, and a roll below 1 counts as 1. A malformed
              *     expression, one that can roll more than 28 days of game time in `unit`, and one that can't roll above 0, such as
-             *     `"1d4-10"`, fail validation when the command is constructed. The players see what the time passing does, and
-             *     never the expression or the roll.
+             *     `"1d4-10"`, fail validation when the command is constructed, with an error whose `loc` ends in `n_dice`. The
+             *     module page describes the errors every dice field shares. The players see what the time
+             *     passing does, and never the expression or the roll.
              */
             n_dice?: string | null;
             /**
@@ -3561,7 +3600,9 @@ export interface components {
              *     of letting one template replace the other, because the template id in a
              *     session's events has to refer to one monster. Each treasure type letter in a bundled template's
              *     `treasure` has to be a B/X treasure type, `A` to `V`, and `validate_adventure` reports one that
-             *     isn't. The guide
+             *     isn't. The players are never shown a bundled template's
+             *     `intro`, which is for the referee. They're shown its
+             *     `player_intro`. The guide
              *     [Authoring custom classes, spells, monsters, and items](https://mmacy.github.io/osrlib-python/guides/authoring-custom-content/)
              *     covers writing a monster template.
              * @default []
@@ -3820,6 +3861,37 @@ export interface components {
              *     `"2026-11-20T22:01:05Z"`), or `null` for built-in adventures and validation previews.
              */
             created_at: string | null;
+        };
+        /**
+         * AdventureSize
+         * @description The levels and layout of one `size` of `generate_adventure`.
+         *
+         *     Read one from `ADVENTURE_SIZES`, such as to label a choice of
+         *     sizes with the number of levels and rooms. You don't pass one to `generate_adventure`, which takes the
+         *     size's name. For a map of another size, build a
+         *     `LayoutSettings` and call
+         *     `generate_dungeon`.
+         *
+         *     The model is frozen.
+         */
+        AdventureSize: {
+            /**
+             * Size
+             * @description The size's name, to pass as the `size` of
+             *     `generate_adventure`.
+             * @enum {string}
+             */
+            size: "small" | "medium" | "large";
+            /**
+             * Level Count
+             * @description How many levels the dungeon has, 1 or more. They're numbered from the `top_level` you pass.
+             */
+            level_count: number;
+            /**
+             * @description The settings every level is laid out with. Each level has exactly `layout.room_count` rooms on a grid of
+             *     `layout.width` by `layout.height` cells, so the dungeon has `level_count * layout.room_count` rooms.
+             */
+            layout: components["schemas"]["LayoutSettings"];
         };
         /**
          * AdventureXpAwardEvent
@@ -8773,7 +8845,7 @@ export interface components {
              *     `monster_defeated` event's `template_id` and `xp`. For `referee`, each is the event as osrlib
              *     emitted it.
              */
-            events: (components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["MirrorImageDestroyedEvent"] | components["schemas"]["HiringReactionRolledEvent"] | components["schemas"]["LoyaltyCheckedEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["FeatureUsedEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"] | components["schemas"]["HitEffectDueEvent"] | components["schemas"]["HiddenStateSetEvent"] | components["schemas"]["AreaResolvedEvent"] | components["schemas"]["ParleyUnansweredEvent"] | components["schemas"]["MonsterDisintegratedEvent"] | components["schemas"]["GroupMoraleSetEvent"] | components["schemas"]["JointSpellEvent"] | components["schemas"]["SleeperWokenEvent"] | components["schemas"]["ItemReadiedEvent"] | components["schemas"]["MonsterRevealedEvent"] | components["schemas"]["DawnDuskEvent"] | components["schemas"]["TimeElapsedEvent"] | components["schemas"]["TacticalRoundEvent"] | components["schemas"]["TacticalTurnEvent"] | components["schemas"]["TacticalInitiativeRolledEvent"] | components["schemas"]["CombatantBlockedEvent"] | components["schemas"]["CombatantFacedEvent"] | components["schemas"]["CombatantMovedEvent"] | components["schemas"]["CombatantPlacedEvent"] | components["schemas"]["CombatantLeftEvent"] | components["schemas"]["BattlefieldSetEvent"] | components["schemas"]["ParleyAnsweredEvent"] | components["schemas"]["ControlChangedEvent"] | components["schemas"]["MemberKindChangedEvent"] | components["schemas"]["RetainerSetEvent"] | components["schemas"]["LoyaltyChangedEvent"] | components["schemas"]["ApplicantsFoundEvent"] | components["schemas"]["OfferAnsweredEvent"] | components["schemas"]["RetainerHiredEvent"] | components["schemas"]["ReputationChangedEvent"] | components["schemas"]["IllWillChangedEvent"] | components["schemas"]["CommandHeldEvent"] | components["schemas"]["WagePaidEvent"] | components["schemas"]["TreasureShareDueEvent"] | components["schemas"]["RetainerPaidEvent"] | components["schemas"]["RetainersSettledEvent"] | components["schemas"]["ClassChosenEvent"] | components["schemas"]["DeclarationDroppedEvent"])[];
+            events: (components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["MirrorImageDestroyedEvent"] | components["schemas"]["HiringReactionRolledEvent"] | components["schemas"]["LoyaltyCheckedEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["FeatureUsedEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["QuestFailedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"] | components["schemas"]["HitEffectDueEvent"] | components["schemas"]["HiddenStateSetEvent"] | components["schemas"]["AreaResolvedEvent"] | components["schemas"]["ParleyUnansweredEvent"] | components["schemas"]["MonsterDisintegratedEvent"] | components["schemas"]["GroupMoraleSetEvent"] | components["schemas"]["JointSpellEvent"] | components["schemas"]["SleeperWokenEvent"] | components["schemas"]["ItemReadiedEvent"] | components["schemas"]["MonsterRevealedEvent"] | components["schemas"]["DawnDuskEvent"] | components["schemas"]["TimeElapsedEvent"] | components["schemas"]["TacticalRoundEvent"] | components["schemas"]["TacticalTurnEvent"] | components["schemas"]["TacticalInitiativeRolledEvent"] | components["schemas"]["CombatantBlockedEvent"] | components["schemas"]["CombatantFacedEvent"] | components["schemas"]["CombatantMovedEvent"] | components["schemas"]["CombatantPlacedEvent"] | components["schemas"]["CombatantLeftEvent"] | components["schemas"]["BattlefieldSetEvent"] | components["schemas"]["ParleyAnsweredEvent"] | components["schemas"]["ControlChangedEvent"] | components["schemas"]["MemberKindChangedEvent"] | components["schemas"]["RetainerSetEvent"] | components["schemas"]["LoyaltyChangedEvent"] | components["schemas"]["ApplicantsFoundEvent"] | components["schemas"]["OfferAnsweredEvent"] | components["schemas"]["RetainerHiredEvent"] | components["schemas"]["ReputationChangedEvent"] | components["schemas"]["IllWillChangedEvent"] | components["schemas"]["CommandHeldEvent"] | components["schemas"]["WagePaidEvent"] | components["schemas"]["TreasureShareDueEvent"] | components["schemas"]["RetainerPaidEvent"] | components["schemas"]["RetainersSettledEvent"] | components["schemas"]["ClassChosenEvent"] | components["schemas"]["DeclarationDroppedEvent"])[];
             /**
              * Messages
              * @description Human-readable English summary line for each entry in `events`, in matching order, formatted
@@ -9066,9 +9138,9 @@ export interface components {
          *     can draw different results.
          *
          *     A quest's rewards are paid only by the command that completes it, so they're never paid
-         *     twice. A quest that's already completed, by the interpreter or by you, refuses this
+         *     twice. A quest that's already completed or failed, by the interpreter or by you, refuses this
          *     command with `session.command.quest_state`, `grant_rewards` or not. To pay a reward for
-         *     a quest you completed without them, send the reward's command yourself.
+         *     a quest you completed without them, or for one that failed, send the reward's command yourself.
          *
          *     When the quest's author wrote a `completion` text in its narrative, the completion adds
          *     that text to the journal, and the events include it. No
@@ -9089,8 +9161,8 @@ export interface components {
          *
          *     - `session.command.unknown_quest` - `quest_id` matches no quest of the
          *       adventure.
-         *     - `session.command.quest_state` - the quest is inactive or already
-         *       completed. The rejection includes the quest id and its current state.
+         *     - `session.command.quest_state` - the quest is inactive, already completed, or
+         *       failed. The rejection includes the quest id and its current state.
          *
          *     **Events:**
          *
@@ -9433,7 +9505,8 @@ export interface components {
             /**
              * Size
              * @description `"small"` (the default) is 1 level of 13 rooms on a 30 by 30 grid, `"medium"` is 2 levels of 17 rooms on 32
-             *     by 32, and `"large"` is 3 levels of 25 rooms on 40 by 40.
+             *     by 32, and `"large"` is 3 levels of 25 rooms on 40 by 40. `GET /v1/generate/adventure-sizes` returns these numbers
+             *     as data.
              * @default small
              * @enum {string}
              */
@@ -10081,7 +10154,7 @@ export interface components {
         };
         /**
          * DeclarationDroppedEvent
-         * @description A party member who declared a spell or a scroll read for a tactical round began to flee before their turn.
+         * @description A party member who declared a spell or a scroll read for a tactical round fled or was confused before casting it.
          *
          *     A member who is afraid flees, and so does a retainer who is deserting
          *     (`RetainerView.deserting`). A member who declared a cast in
@@ -10089,10 +10162,12 @@ export interface components {
          *     after the round opened would be stuck, unable to cast or run. The session drops the declaration instead, at the
          *     end of the command that frightened the member or set them deserting, and reports it with this event. The member
          *     then moves on their turn as a member who declared nothing and never casts the spell, so a spell they declared
-         *     from memory stays memorized. The session doesn't restore a spell that a disruption already took this round. A
+         *     from memory stays memorized. A member whom *confusion* catches after the round opened drops the declaration too,
+         *     as soon as their side is acting, unless they make the round's saving throw. The session takes that member's turn,
+         *     and the spell stays memorized. The session doesn't restore a spell that a disruption already took this round. A
          *     `gaze_defense` the member declared with the cast still holds for the round. When you receive this event, call
          *     `preview_tactical_turn` again for the member, whose moves and
-         *     exits now show, and drop them from any casting marker you drew from
+         *     exits now show if they flee, and drop them from any casting marker you drew from
          *     `TacticalView.casting`.
          *
          *     The party saw the member begin the cast, so the players see it dropped. The event includes the spell only when
@@ -10124,11 +10199,12 @@ export interface components {
             character_id: string;
             /**
              * Cause
-             * @description Why the member flees: `afraid` for a member with the `afraid` condition, or `deserting` for a retainer who is
-             *     deserting. A deserter who is also afraid has `afraid`, as the refusals of their orders do.
+             * @description Why the member gave up the cast: `afraid` for a member with the `afraid` condition, `deserting` for a retainer
+             *     who is deserting, or `confused` for a member who acts by the *confusion* spell's behaviour table this round. A
+             *     deserter who is also afraid has `afraid`, as the refusals of their orders do.
              * @enum {string}
              */
-            cause: "afraid" | "deserting";
+            cause: "afraid" | "deserting" | "confused";
             /**
              * Spell Id
              * @description Catalog ID of the spell the member declared from memory, or `null` when the declaration was a scroll read.
@@ -10389,6 +10465,13 @@ export interface components {
          *     `TakeTacticalAction`, and
          *     `EndTacticalTurn`.
          *
+         *     A confused member can declare anything, because the declaration comes before the round's saving throw. The OSE
+         *     SRD's Confusion page gives a subject of 2+1 HD or greater the save each round, "acting with free will that round
+         *     if they make the save". A member who fails it, or gets none, has their declaration voided, and the session takes
+         *     their turn by the spell's behaviour table: they stay out of
+         *     `TacticalView.acting` and attack or do nothing. When every member who can
+         *     act is in that state, the round plays through to its end inside this command.
+         *
          *     Modes:
          *
          *     `tactical`
@@ -10424,6 +10507,7 @@ export interface components {
          *     **Events:**
          *
          *     `TacticalRoundEvent` (`tactical.round.opened`),
+         *     `SavingThrowRolledEvent` per confused combatant that saves,
          *     `SpellDeclaredEvent` per memorized cast,
          *     `CombatantPlacedEvent` per combatant entering from `waiting`, and
          *     `TacticalInitiativeRolledEvent`, followed by
@@ -10846,6 +10930,28 @@ export interface components {
             initiative: number;
         };
         /**
+         * DiceRange
+         * @description The numbers behind a `dice_out_of_range` error: what the dice can roll, and what the field accepts.
+         */
+        DiceRange: {
+            /**
+             * Highest
+             * @description Highest total the expression can roll.
+             */
+            highest: number;
+            /**
+             * Limit
+             * @description Most that `highest` may be. When `highest` is more than `limit`, the dice roll too high.
+             */
+            limit: number;
+            /**
+             * Minimum
+             * @description Least that `highest` may be, which is 1, or `null` for a field that accepts dice that never roll above 0, such
+             *     as the `count_dice` of `spawn_monsters`.
+             */
+            minimum: number | null;
+        };
+        /**
          * DiceRollRequest
          * @description Dice expression, roll count, and optional seed for a stateless roll.
          */
@@ -11172,7 +11278,10 @@ export interface components {
              * @description Whether the door is stuck shut. The session refuses `OpenDoor`
              *     on a stuck door, so the party has to force it open with
              *     `ForceDoor`. Forcing is a Strength-based roll, and it makes
-             *     noise whether or not it works. The session refuses `ForceDoor` on a door that isn't stuck.
+             *     noise whether or not it works. The session refuses `ForceDoor` on a door that isn't stuck. A stuck door is stuck
+             *     again each time it shuts, until `DoorState.unstuck` is true. Play sets
+             *     that the first time the door is forced under
+             *     `Ruleset.forced_doors_stay_unstuck`.
              * @default false
              */
             stuck: boolean;
@@ -11291,6 +11400,18 @@ export interface components {
              * @default false
              */
             unlocked: boolean;
+            /**
+             * Unstuck
+             * @description Whether a door whose `DoorSpec.stuck` is true has been freed for good, so
+             *     that it opens with `OpenDoor` once it has shut. Under
+             *     `Ruleset.forced_doors_stay_unstuck`, a successful
+             *     `ForceDoor`, a *knock*, and a monster that opens the door set it. With that flag
+             *     off, play never sets it, and the door is stuck again each time it shuts. A referee's
+             *     `SetDoorState` sets or clears it under either setting. It has no effect on a
+             *     door that was never stuck. A save from osrlib 2.35.0 or earlier loads with it false.
+             * @default false
+             */
+            unstuck: boolean;
             /**
              * Opened By Party
              * @description Whether the party opened this door, with `OpenDoor` or
@@ -13270,17 +13391,17 @@ export interface components {
             monster_ids: string[];
             /**
              * Intro
-             * @description The group's description: the `intro` of the template the players
-             *     are shown for the group's first creature, like the OSE SRD's description of a goblin. It's the empty string for a
-             *     party of NPC adventurers and for a template with no intro. A creature disguised with
-             *     `appears_as` gives the intro of the template it appears as, so
-             *     the text never tells the players what it is. It's the same text as the group's
-             *     `EncounterGroupView.intro` in the player view, and as an entry of
-             *     `EncounterStartedEvent.group_intros` for the first
-             *     groups.
+             * @description The group's description for the players. It's the same text as the group's
+             *     `EncounterGroupView.intro` in the player view, which explains where
+             *     the text comes from and lists the groups whose text is the empty string. The first groups' texts are in
+             *     `EncounterStartedEvent.group_intros`. A template that an
+             *     adventure bundles gives only its `player_intro`, and a
+             *     creature disguised with `appears_as` gives the text of the
+             *     template it appears as, so the text never tells the players what it is.
              *
              *     osrlib doesn't print it. A client decides when to show it, such as on the first meeting with a kind of creature.
-             *     It's empty on an event that osrlib 2.28.0 or earlier wrote.
+             *     It's empty on an event that osrlib 2.28.0 or earlier wrote, and an event that osrlib 2.29.0 to 2.35.0 wrote can
+             *     include a bundled template's `intro`.
              * @default
              */
             intro: string;
@@ -13366,12 +13487,24 @@ export interface components {
             categories: string[];
             /**
              * Intro
-             * @description The group's description, to show the players what they meet: the
-             *     `intro` of the template the players are shown for the group's first
-             *     creature, like the OSE SRD's description of a goblin. It's the empty string for a party of NPC adventurers and for
-             *     a template with no intro.
+             * @description The group's description, to show the players what they meet, or the empty string when there's none to show.
+             *     It comes from the template the players are shown for the group's first creature: the template's
+             *     `player_intro`, or, for a built-in template without one, its
+             *     `intro`, the OSE SRD's description. The `intro` of a template that
+             *     an adventure bundles is the referee's and is never shown here.
              *
-             *     A creature disguised with `appears_as` gives the intro of the
+             *     The string is empty for:
+             *
+             *     - A party of NPC adventurers.
+             *     - A bundled template with no `player_intro`.
+             *     - A group of creatures from more than one family, such as a wandering table row that lists several kinds of creature
+             *       can make, because the text would describe only some of them.
+             *     - A group whose `label` isn't one of the names of the creature the text describes, because the text would undo the
+             *       label. That's a group your code opens with `start_encounter` under a
+             *       label of its own, such as bandits labelled `"pilgrim"`, or a group of a bundled copy of a built-in template that
+             *       has another name and the built-in text.
+             *
+             *     A creature disguised with `appears_as` gives the text of the
              *     template it appears as, so the text never tells the players what it is. Once a disguised first creature has died
              *     and reverted, the text is its own template's, as `family_id` is. It's the text that
              *     `EncounterStartedEvent.group_intros` gives the group
@@ -13761,17 +13894,17 @@ export interface components {
             group_counts: number[];
             /**
              * Group Intros
-             * @description Each group's description, in the order of `group_labels`: the
-             *     `intro` of the template the players are shown for the group's first
-             *     creature, like the OSE SRD's description of a goblin. It's the empty string for a party of NPC adventurers and for
-             *     a template with no intro. A creature disguised with
-             *     `appears_as` gives the intro of the template it appears as, so
-             *     the text never tells the players what it is. It's the same text as each group's
-             *     `EncounterGroupView.intro` in the player view.
+             * @description Each group's description for the players, in the order of `group_labels`. It's the same text as each group's
+             *     `EncounterGroupView.intro` in the player view, which explains where
+             *     the text comes from and lists the groups that have none. Such a group's entry is the empty string. A template that
+             *     an adventure bundles gives only its `player_intro`, and a
+             *     creature disguised with `appears_as` gives the text of the
+             *     template it appears as, so the text never tells the players what it is.
              *
              *     osrlib doesn't print it. A client decides when to show it, such as on the first meeting with a kind of creature.
              *     The tuple is empty, or has one entry for each group, and an event whose tuple has another length is refused when
-             *     it's built or loaded. It's empty on an event that osrlib 2.28.0 or earlier wrote.
+             *     it's built or loaded. It's empty on an event that osrlib 2.28.0 or earlier wrote, and an event that osrlib 2.29.0
+             *     to 2.35.0 wrote can include a bundled template's `intro`.
              * @default []
              */
             group_intros: string[];
@@ -14539,7 +14672,8 @@ export interface components {
              *
              *     - `session.command.member_incapacitated`, `session.command.member_confused`, `session.command.member_afraid`,
              *       and `session.command.member_deserting`, in the `encounter` mode, for a member who can't be told to act.
-             *     - `session.command.member_confused`, in a battle while `readying_takes_action` is `false`, for a confused member.
+             *     - `session.command.member_confused`, in an abstract battle while `readying_takes_action` is `false`, for a confused
+             *       member.
              *     - `battle.declaration.member_afraid`, in a battle, for a member who is afraid and fleeing.
              *     - `battle.declaration.member_deserting`, in a battle, for a retainer who is deserting and fleeing.
              *     - `items.equip.not_equippable` and `items.ready.not_weapon_or_shield`, never for an item listed here, which is
@@ -14851,6 +14985,8 @@ export interface components {
          *     - `tactical.actor.waiting` - member is waiting off-grid to enter.
          *     - `tactical.actor.not_on_field` - member is not placed, waiting, or exited.
          *     - `tactical.turn.not_yours` - member is not in `TacticalView.acting`.
+         *     - `session.command.member_confused` - member is confused and didn't make the round's saving throw, so the
+         *       session takes their turn.
          *     - `tactical.turn.finished` - member's turn is already complete this round.
          *     - `tactical.turn.already_delayed` - member already delayed once this round.
          *     - `tactical.turn.already_acting` - member has already moved or acted this turn and can no longer delay.
@@ -15642,7 +15778,7 @@ export interface components {
              *     `referee`, each is the event as logged, and an event without a local model class is the raw JSON
              *     object.
              */
-            events: ((components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["MirrorImageDestroyedEvent"] | components["schemas"]["HiringReactionRolledEvent"] | components["schemas"]["LoyaltyCheckedEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["FeatureUsedEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"] | components["schemas"]["HitEffectDueEvent"] | components["schemas"]["HiddenStateSetEvent"] | components["schemas"]["AreaResolvedEvent"] | components["schemas"]["ParleyUnansweredEvent"] | components["schemas"]["MonsterDisintegratedEvent"] | components["schemas"]["GroupMoraleSetEvent"] | components["schemas"]["JointSpellEvent"] | components["schemas"]["SleeperWokenEvent"] | components["schemas"]["ItemReadiedEvent"] | components["schemas"]["MonsterRevealedEvent"] | components["schemas"]["DawnDuskEvent"] | components["schemas"]["TimeElapsedEvent"] | components["schemas"]["TacticalRoundEvent"] | components["schemas"]["TacticalTurnEvent"] | components["schemas"]["TacticalInitiativeRolledEvent"] | components["schemas"]["CombatantBlockedEvent"] | components["schemas"]["CombatantFacedEvent"] | components["schemas"]["CombatantMovedEvent"] | components["schemas"]["CombatantPlacedEvent"] | components["schemas"]["CombatantLeftEvent"] | components["schemas"]["BattlefieldSetEvent"] | components["schemas"]["ParleyAnsweredEvent"] | components["schemas"]["ControlChangedEvent"] | components["schemas"]["MemberKindChangedEvent"] | components["schemas"]["RetainerSetEvent"] | components["schemas"]["LoyaltyChangedEvent"] | components["schemas"]["ApplicantsFoundEvent"] | components["schemas"]["OfferAnsweredEvent"] | components["schemas"]["RetainerHiredEvent"] | components["schemas"]["ReputationChangedEvent"] | components["schemas"]["IllWillChangedEvent"] | components["schemas"]["CommandHeldEvent"] | components["schemas"]["WagePaidEvent"] | components["schemas"]["TreasureShareDueEvent"] | components["schemas"]["RetainerPaidEvent"] | components["schemas"]["RetainersSettledEvent"] | components["schemas"]["ClassChosenEvent"] | components["schemas"]["DeclarationDroppedEvent"]) | components["schemas"]["JsonObject"])[];
+            events: ((components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["MirrorImageDestroyedEvent"] | components["schemas"]["HiringReactionRolledEvent"] | components["schemas"]["LoyaltyCheckedEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["FeatureUsedEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["QuestFailedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"] | components["schemas"]["HitEffectDueEvent"] | components["schemas"]["HiddenStateSetEvent"] | components["schemas"]["AreaResolvedEvent"] | components["schemas"]["ParleyUnansweredEvent"] | components["schemas"]["MonsterDisintegratedEvent"] | components["schemas"]["GroupMoraleSetEvent"] | components["schemas"]["JointSpellEvent"] | components["schemas"]["SleeperWokenEvent"] | components["schemas"]["ItemReadiedEvent"] | components["schemas"]["MonsterRevealedEvent"] | components["schemas"]["DawnDuskEvent"] | components["schemas"]["TimeElapsedEvent"] | components["schemas"]["TacticalRoundEvent"] | components["schemas"]["TacticalTurnEvent"] | components["schemas"]["TacticalInitiativeRolledEvent"] | components["schemas"]["CombatantBlockedEvent"] | components["schemas"]["CombatantFacedEvent"] | components["schemas"]["CombatantMovedEvent"] | components["schemas"]["CombatantPlacedEvent"] | components["schemas"]["CombatantLeftEvent"] | components["schemas"]["BattlefieldSetEvent"] | components["schemas"]["ParleyAnsweredEvent"] | components["schemas"]["ControlChangedEvent"] | components["schemas"]["MemberKindChangedEvent"] | components["schemas"]["RetainerSetEvent"] | components["schemas"]["LoyaltyChangedEvent"] | components["schemas"]["ApplicantsFoundEvent"] | components["schemas"]["OfferAnsweredEvent"] | components["schemas"]["RetainerHiredEvent"] | components["schemas"]["ReputationChangedEvent"] | components["schemas"]["IllWillChangedEvent"] | components["schemas"]["CommandHeldEvent"] | components["schemas"]["WagePaidEvent"] | components["schemas"]["TreasureShareDueEvent"] | components["schemas"]["RetainerPaidEvent"] | components["schemas"]["RetainersSettledEvent"] | components["schemas"]["ClassChosenEvent"] | components["schemas"]["DeclarationDroppedEvent"]) | components["schemas"]["JsonObject"])[];
             /**
              * Messages
              * @description Human-readable English line for each entry in `events` (or the event's `code` for unrecognized
@@ -16000,6 +16136,64 @@ export interface components {
          * @enum {string}
          */
         Facing: "north" | "northeast" | "east" | "southeast" | "south" | "southwest" | "west" | "northwest";
+        /**
+         * FailQuest
+         * @description Referee: fail an active quest, so it pays nothing and can't be completed.
+         *
+         *     The `Interpreter` issues this command when an event
+         *     matches the quest's `failure` clause. Issue it yourself
+         *     when you rule that the party has lost its chance in a way the clause doesn't cover, or for a
+         *     quest with no clause. An adventure document can't contain it as a consequence, because an
+         *     author writes the clause instead.
+         *
+         *     The quest must be active, and that's the only check. The quest's status becomes `failed`, which
+         *     is final: no quest command changes the quest or its objectives after that, and
+         *     `CompleteQuest` is refused, `grant_rewards` or not. The
+         *     objectives stay as they were, and the session pays none of the quest's rewards. The players
+         *     still see the quest in `PlayerView.quests`, with the
+         *     status `failed`.
+         *
+         *     When the quest's author wrote a `failure` text in its narrative, the failure adds that text to
+         *     the journal, and the event includes it. No
+         *     `JournalEntryAddedEvent` follows.
+         *
+         *     Failing a quest whose spec sets `concludes_adventure` doesn't end the session or change its
+         *     mode. The command draws no dice and spends no time. It's legal in every mode, `game_over` and
+         *     `victory` included.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.unknown_quest` - `quest_id` matches no quest of the
+         *       adventure.
+         *     - `session.command.quest_state` - the quest is inactive, completed, or already
+         *       failed. The rejection includes the quest id and its current state.
+         *
+         *     **Events:**
+         *
+         *     `QuestFailedEvent` with the quest id, the
+         *     quest's name, and the failure text.
+         */
+        FailQuest: {
+            /**
+             * @description Always `"fail_quest"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "fail_quest";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Quest Id
+             * @description Which quest to fail, by `QuestSpec.id`. It has to be active.
+             */
+            quest_id: string;
+        };
         /**
          * FallenStruckEvent
          * @description A party member struck a fallen creature with a weapon, a bare hand, or a thrown flask.
@@ -16629,9 +16823,17 @@ export interface components {
             /**
              * Type
              * @description Machine-readable validation error identifier, such as `missing`, `extra_forbidden`,
-             *     `string_control_character`, or `value_error` for a check that osrlib makes on a value.
+             *     `string_control_character`, or `value_error` for a check that osrlib makes on a value. A dice expression in a
+             *     command has `dice_invalid` when osrlib can't read it, and `dice_out_of_range` when its highest total is one the
+             *     field doesn't accept.
              */
             type: string;
+            /**
+             * Ctx
+             * @description Present on `dice_out_of_range`: the highest total the dice can roll and the range the field accepts, so you can
+             *     word the error without parsing `msg`.
+             */
+            ctx?: components["schemas"]["DiceRange"];
         };
         /**
          * FieldExit
@@ -16866,6 +17068,10 @@ export interface components {
          *     party has found it. The trap springs on the member who forced the door, or on the next member standing
          *     if an earlier spring killed them.
          *
+         *     A forced door swings shut behind the party, and it's then stuck again unless
+         *     `Ruleset.forced_doors_stay_unstuck` is on. With that flag
+         *     on, open the door with `OpenDoor` from then on.
+         *
          *     Modes:
          *
          *     `exploring`
@@ -16882,7 +17088,7 @@ export interface components {
          *       least 3 levels above its caster. A member who is breaks the hold in one round, with no roll. At a hold the
          *       party doesn't know of, the attempt is accepted and fails as at a stuck door, after the roll a stuck door
          *       gets, whose result it ignores.
-         *     - `exploration.door.not_stuck` - the door isn't stuck. Open it with
+         *     - `exploration.door.not_stuck` - the door isn't stuck, or has been freed for good. Open it with
          *       `OpenDoor`.
          *     - `exploration.door.gate_refused` - the door has an authored
          *       condition (`GateSpec`) the party doesn't
@@ -17206,7 +17412,8 @@ export interface components {
             /**
              * Size
              * @description `"small"` (the default) is 1 level of 13 rooms on a 30 by 30 grid, `"medium"` is 2 levels of 17 rooms on 32
-             *     by 32, and `"large"` is 3 levels of 25 rooms on 40 by 40.
+             *     by 32, and `"large"` is 3 levels of 25 rooms on 40 by 40. `GET /v1/generate/adventure-sizes` returns these numbers
+             *     as data.
              * @default small
              * @enum {string}
              */
@@ -23759,8 +23966,9 @@ export interface components {
          *
          *     It matches the `DeathEvent` of a party member, whatever killed them: a blow,
          *     a trap, poison, or a referee's `DamageMember`. A monster's death and an
-         *     NPC adventurer's never match. Use it to fail an escort quest when the person escorted dies, by setting a flag
-         *     that the quest's clauses test, or to bring the news of a guide's death to the town.
+         *     NPC adventurer's never match. Use it as an escort quest's
+         *     `failure` clause, so the quest fails when the person escorted dies, or
+         *     to bring the news of a guide's death to the town.
          *
          *     With `character_ref`, it matches only the death of the member that one of the adventure's
          *     `characters` became when they joined. A character who never
@@ -25014,7 +25222,7 @@ export interface components {
         };
         /**
          * Meta
-         * @description Server versions, authentication mode, caller identity, and client storage usage.
+         * @description Server versions, authentication mode, caller identity, party size limit, and client storage usage.
          */
         Meta: {
             /**
@@ -25045,6 +25253,14 @@ export interface components {
             client: string;
             /** @description Role granted to your API key (`"player"` or `"referee"`). */
             role: components["schemas"]["Role"];
+            /**
+             * Max Party Size
+             * @description Most members a session's party can start with, and the size at which the server refuses a command that
+             *     adds a member with 422 `party_invalid`. The party is full when `marching_order` in its `PlayerView` has this
+             *     many IDs or more, because `marching_order` includes the dead and the companions the referee controls. The
+             *     server sets this limit, so osrlib's rejections, such as `town_offer_rejections`, don't count it.
+             */
+            max_party_size: number;
             /** @description Current document storage usage and quota for `client`. */
             storage: components["schemas"]["Storage"];
         };
@@ -26390,16 +26606,44 @@ export interface components {
             page: string;
             /**
              * Intro
-             * @description The SRD's description of the creature, for a referee or a narrator to read out.
+             * @description The description of the creature, for the referee. On a built-in template, it's the OSE SRD's.
              *
-             *     A session gives it to the players when they meet the creature, in
-             *     `EncounterStartedEvent.group_intros`,
-             *     `EncounterGroupJoinedEvent.intro`, and
-             *     `EncounterGroupView.intro`. For a creature disguised with
-             *     `appears_as`, they get the intro of the template it appears as.
+             *     On a template you write, a session never shows it to the players, so it can say what the creature really is and
+             *     what it wants. To describe the creature to the players, set `player_intro`.
+             *
+             *     On a built-in template with no `player_intro`, the players are shown this text when they meet the creature,
+             *     because the SRD's description says what they see.
              * @default
              */
             intro: string;
+            /**
+             * Player Intro
+             * @description What the players are told they see when they meet the creature, or the empty string, the default, for a
+             *     template with no text for the players.
+             *
+             *     On a template you bundle in `Adventure.monsters`, this is the only
+             *     description the players are shown. If you leave it empty, they're shown none. Write what a character would see,
+             *     such as `"A stooped clerk with ink on both cuffs."`, and keep the creature's secrets in `intro`.
+             *
+             *     Among the built-in templates, every creature with the `"person"` category sets it, and so does each creature whose
+             *     SRD description reads as rules text, such as the shadow's "incorporeal (but not undead)". The SRD calls bandits
+             *     "NPC thieves who live by robbery", for example, and this text says what they look like. The wording is osrlib's,
+             *     not the SRD's. For every other built-in template, the players are shown `intro`.
+             *
+             *     A session gives the players the text in
+             *     `EncounterStartedEvent.group_intros`,
+             *     `EncounterGroupJoinedEvent.intro`, and
+             *     `EncounterGroupView.intro`. For a creature disguised with
+             *     `appears_as`, they get the text of the template it appears as. A group whose label isn't one of the creature's
+             *     names has no text, as `EncounterGroupView.intro` explains.
+             *
+             *     If you copy a built-in template and give the copy another `display_name`, write a `player_intro` for the copy too.
+             *     The text you copied describes the built-in creature, so the players are shown it only under that creature's name.
+             *
+             *     A template that leaves it empty serializes without the field, as osrlib 2.35.0 and earlier wrote it.
+             * @default
+             */
+            player_intro: string;
             /**
              * Ac
              * @description Armour class in the descending presentation, where lower is better.
@@ -26954,6 +27198,8 @@ export interface components {
          *     - `tactical.actor.waiting` - member is waiting off-grid to enter.
          *     - `tactical.actor.not_on_field` - member is not placed, waiting, or exited.
          *     - `tactical.turn.not_yours` - member is not in `TacticalView.acting`.
+         *     - `session.command.member_confused` - member is confused and didn't make the round's saving throw, so the
+         *       session takes their turn.
          *     - `tactical.turn.finished` - member's turn is already complete this round.
          *     - `tactical.move.cannot_move` - member is entangled in a *web*.
          *     - `tactical.move.casting` - member declared a spell or scroll read this round.
@@ -27164,7 +27410,7 @@ export interface components {
          *       `journal` when its consequences run. `fired` goes on a referee-only event, so it's the referee's line
          *       about what happened. `journal` is the players' line about the same moment.
          *     - For a quest (`QuestSpec`), osrlib reads `offer` when the quest
-         *       activates and `completion` when it completes.
+         *       activates, `completion` when it completes, and `failure` when it fails.
          *     - For an objective (`ObjectiveSpec`), osrlib reads `offer`
          *       when the objective is revealed and `progress` when it completes. If an objective completes before
          *       it's revealed, the session uses only its `progress`.
@@ -27224,6 +27470,13 @@ export interface components {
              */
             completion: string;
             /**
+             * Failure
+             * @description A quest's failure line. It goes in the event's `narrative` and into the journal. osrlib
+             *     doesn't read it on an objective, because only a whole quest fails.
+             * @default
+             */
+            failure: string;
+            /**
              * Journal
              * @description A trigger's journal line, for the players. When the trigger fires, the
              *     `Interpreter` adds it to the journal with
@@ -27254,6 +27507,7 @@ export interface components {
              *     `ObjectiveRevealedEvent`,
              *     `ObjectiveCompletedEvent`,
              *     `QuestCompletedEvent`,
+             *     `QuestFailedEvent`,
              *     `AdventureCompletedEvent`,
              *     `TriggerFiredEvent`, and
              *     `JournalEntryAddedEvent`. The journal entry the
@@ -27825,7 +28079,7 @@ export interface components {
          *
          *     The session creates one for each objective in the adventure and stores them in
          *     `QuestState.objectives`. A player view includes
-         *     the revealed objectives of active quests, and the referee view includes them all.
+         *     the revealed objectives of active and failed quests, and the referee view includes them all.
          *
          *     Both flags change only from false to true, because no quest command turns either one off.
          *     Completing an objective reveals it too, so the players see an objective they finished
@@ -28156,6 +28410,32 @@ export interface components {
              * @description The items on this page, in the list's order.
              */
             items: components["schemas"]["AdventureInfo"][];
+            /**
+             * Total
+             * @description How many items the whole list has.
+             */
+            total: number;
+            /**
+             * Limit
+             * @description The `limit` the request asked for.
+             */
+            limit: number;
+            /**
+             * Offset
+             * @description The `offset` the request asked for.
+             */
+            offset: number;
+        };
+        /**
+         * Page[AdventureSize]
+         * @description One page of a list, with the size of the whole list. To read the next page, send the same request with `offset` increased by `limit`. You have read the whole list when `offset` plus `limit` is `total` or more.
+         */
+        Page_AdventureSize_: {
+            /**
+             * Items
+             * @description The items on this page, in the list's order.
+             */
+            items: components["schemas"]["AdventureSize"][];
             /**
              * Total
              * @description How many items the whole list has.
@@ -29688,7 +29968,7 @@ export interface components {
              *     once, and that `town_settle_funds_cp` covers every bonus
              *     on top of what the retainers in service are owed. Each retainer's
              *     `MemberView.retainer` has what they're owed, whether they're
-             *     unsettled, and the share and the daily wage that a bonus is measured against.
+             *     unsettled, and the smallest bonus that makes them more loyal.
              *
              *     Outside the `"town"` mode the tuple is empty, because the session refuses every `SettleRetainers` there with
              *     `session.command.wrong_mode`. A `PlayerView` that osrlib 2.33.0 or before built validates with it empty.
@@ -30324,9 +30604,13 @@ export interface components {
             journal: components["schemas"]["JournalEntry"][];
             /**
              * Quests
-             * @description The active quests, in the order the adventure lists them. A quest the party hasn't
-             *     taken on yet is left out. A finished quest leaves the list, and the journal still contains
-             *     every entry it added.
+             * @description The active and failed quests, in the order the adventure lists them, each with its
+             *     `status`. A quest the party hasn't taken on yet is left out. A completed
+             *     quest leaves the list, and the journal still contains every entry it added. A failed quest stays in the list for
+             *     the rest of the game, so the players can see it's lost.
+             *
+             *     A client that doesn't read `status` shows a failed quest as if it were active. Check for `"active"` where you
+             *     list what the party can still do.
              */
             quests: components["schemas"]["QuestView"][];
             /**
@@ -31183,7 +31467,7 @@ export interface components {
          * @description A quest became active.
          *
          *     Emitted by `ActivateQuest`. A quest whose
-         *     `activate_when` is `null` is active from the start of the session, with no command
+         *     `activation` is `null` is active from the start of the session, with no command
          *     and no event.
          *
          *     It has player visibility, because the party knows the job it has taken on. The
@@ -31289,8 +31573,63 @@ export interface components {
             speaker?: string | null;
         };
         /**
+         * QuestFailedEvent
+         * @description A quest failed, and can no longer be completed.
+         *
+         *     Emitted by `FailQuest`, which the
+         *     `Interpreter` issues when an event matches the quest's
+         *     `failure` clause, and which a referee can issue too. A
+         *     failed quest pays no rewards, so no reward events follow. It stays in
+         *     `PlayerView.quests` with the status `failed`.
+         *
+         *     The event doesn't say what made the quest fail. The players see that from the event that
+         *     matched, such as a member's death, when it's one they can see, and from the author's text in
+         *     `narrative`.
+         */
+        QuestFailedEvent: {
+            /**
+             * Code
+             * @description The message code, always `session.quest.failed`.
+             * @default session.quest.failed
+             */
+            code: string;
+            /**
+             * @description Player visibility: the party learns the quest is lost.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `quest_failed`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "quest_failed";
+            /**
+             * Quest Id
+             * @description Which quest failed, as the id the adventure gave it.
+             */
+            quest_id: string;
+            /**
+             * Name
+             * @description The quest's display name.
+             */
+            name: string;
+            /**
+             * Narrative
+             * @description The failure text the author wrote, or `null`. The journal has the same line.
+             */
+            narrative?: string | null;
+            /**
+             * Speaker
+             * @description Who speaks the quest's text, such as `"Sister Halda"`, the same value
+             *     `QuestView.speaker` shows. The players read it beside the text. The engine
+             *     fills it from the speaker of the quest's `NarrativeBlock`, and it's `null`
+             *     when that block has no speaker, where the view shows the empty string.
+             */
+            speaker?: string | null;
+        };
+        /**
          * QuestSpec
-         * @description One authored quest: when it starts, what it asks for, and what it pays.
+         * @description One authored quest: when it starts, what it asks for, what it pays, and what makes it fail.
          *
          *     Put your quests in the `quests` tuple of an
          *     `Adventure`, and register an
@@ -31298,7 +31637,7 @@ export interface components {
          *     interpreter is the only part of osrlib that reads a quest, so without it the quest
          *     doesn't advance. The session tracks each quest in play as a
          *     `QuestState` in `session.quests`, and you get each
-         *     active quest as a `QuestView`.
+         *     active or failed quest as a `QuestView`.
          *
          *     The interpreter runs the rewards after a completion it decides, in the order you write
          *     them. A quest you complete with `CompleteQuest`
@@ -31327,6 +31666,31 @@ export interface components {
              *     the quest starts when an event matches the clause.
              */
             activation?: components["schemas"]["TriggerClause"] | null;
+            /**
+             * @description The clause that makes the quest fail, such as a
+             *     `MemberDiedPattern` for the person the party escorts.
+             *     With `null`, the interpreter never fails the quest, and only a
+             *     `FailQuest` of your own does.
+             *
+             *     The interpreter reads the clause only while the quest is active, and issues a `FailQuest` when an
+             *     event matches. A failed quest is final: it pays no rewards, its objectives stop changing, and it
+             *     can't be completed afterwards.
+             *
+             *     When one event matches both this clause and an objective, the quest fails and the objective
+             *     stays as it was. An event that matches both `activation` and this clause starts the quest and fails
+             *     it at once.
+             *
+             *     Triggers, and quests the adventure lists earlier, act on an event before the interpreter checks this
+             *     clause against it. When what they do completes this quest, the quest is completed and pays its
+             *     rewards, even though the event matches this clause.
+             *
+             *     An event that matches this clause before the quest starts does nothing, and the interpreter doesn't
+             *     look back at it when the quest starts. When the failure can come first, have a trigger record it
+             *     in a flag, and test the flag in the conditions of `activation`.
+             *
+             *     A quest with `concludes_adventure` set that fails doesn't end the session, so play goes on.
+             */
+            failure?: components["schemas"]["TriggerClause"] | null;
             /**
              * Objectives
              * @description What the quest asks for, in the order a quest log should show the objectives. At least
@@ -31372,9 +31736,10 @@ export interface components {
              */
             concludes_adventure: boolean;
             /**
-             * @description The quest's text. osrlib reads two fields of the block: `offer`, the line shown and
-             *     added to the journal when the quest starts, and `completion`, the line shown and added
-             *     to the journal when it completes. Each objective's text is in its
+             * @description The quest's text. osrlib reads three fields of the block: `offer`, the line shown and
+             *     added to the journal when the quest starts, `completion`, the line shown and added
+             *     to the journal when it completes, and `failure`, the line shown and added to the journal
+             *     when it fails. Each objective's text is in its
              *     `ObjectiveSpec.narrative`.
              */
             narrative?: components["schemas"]["NarrativeBlock"] | null;
@@ -31387,8 +31752,9 @@ export interface components {
          *     `GameSession.quests`, keyed by quest id. Only the
          *     quest commands change them: `ActivateQuest`,
          *     `RevealObjective`,
-         *     `CompleteObjective`, and
-         *     `CompleteQuest`. So a replay of the command log
+         *     `CompleteObjective`,
+         *     `CompleteQuest`, and
+         *     `FailQuest`. So a replay of the command log
          *     rebuilds them exactly.
          *
          *     A quest with no activation clause, meaning its
@@ -31399,11 +31765,11 @@ export interface components {
         QuestState: {
             /**
              * Status
-             * @description Where the quest stands. It moves from `inactive` to `active` to `completed` and never
-             *     goes back.
+             * @description Where the quest stands. It moves from `inactive` to `active`, and from there to `completed`
+             *     or `failed`. It never goes back, and `completed` and `failed` are both final.
              * @enum {string}
              */
-            status: "inactive" | "active" | "completed";
+            status: "inactive" | "active" | "completed" | "failed";
             /**
              * Objectives
              * @description The state of each objective, keyed by objective id, in the order the adventure lists them
@@ -31415,10 +31781,10 @@ export interface components {
         };
         /**
          * QuestView
-         * @description One active quest as the players know it: the task, who gave it, and where it stands.
+         * @description One active or failed quest as the players know it: the task, who gave it, and where it stands.
          *
          *     You get these from `PlayerView.quests`. The rules
-         *     that start a quest, complete it, and reward it never appear, because they're hidden from
+         *     that start a quest, complete it, fail it, and reward it never appear, because they're hidden from
          *     the players the same way a trigger's rules are. When you have the session, read the quest's
          *     definition from `QuestSpec` and its state from
          *     `QuestState`.
@@ -31449,9 +31815,20 @@ export interface components {
             speaker: string;
             /**
              * Objectives
-             * @description The revealed objectives, in the order the quest lists them.
+             * @description The revealed objectives, in the order the quest lists them. A failed quest's objectives stay as they were
+             *     when it failed.
              */
             objectives: components["schemas"]["ObjectiveView"][];
+            /**
+             * Status
+             * @description `"active"`, or `"failed"` once the quest can no longer be completed. Show a failed quest as failed, or skip
+             *     it if you list only what the party can still do. A completed quest isn't in the list, so it has no status here. A
+             *     `QuestView` that osrlib 2.35.0 or earlier built has no `status`, and it validates as `"active"`, because that
+             *     engine listed only active quests.
+             * @default active
+             * @enum {string}
+             */
+            status: "active" | "failed";
         };
         /**
          * RangeBand
@@ -31678,7 +32055,7 @@ export interface components {
          *       `EncounterView.declarers`. The member then declares any action
          *       for the round, such as an attack with the weapon just readied. The command gets the rejections a `ready_item`
          *       declaration from the member gets, each with the member's id as `character`, except that a confused member is
-         *       refused, because a free readying can't come before the round's confusion roll.
+         *       refused, because a free readying can't come before the round's saving throw against the confusion.
          *     - During a tactical battle, for a member in `TacticalView.acting`: a
          *       round is open, the member's side is acting, the member hasn't taken their action or ended their turn, and under
          *       `Ruleset.tactical_side_turns` `"combatants"` no other member
@@ -31702,7 +32079,8 @@ export interface components {
          *     - `session.command.unknown_member` - `character_id` matches no party member, in an encounter or an abstract
          *       battle.
          *     - `session.command.member_incapacitated` - the member can't act, in an encounter or an abstract battle.
-         *     - `session.command.member_confused` - the member is confused and can't be told to act.
+         *     - `session.command.member_confused` - the member is confused and can't be told to act. In a tactical battle, a
+         *       confused member who made the round's saving throw can ready.
          *     - `session.command.member_afraid` - the member is afraid and fleeing, in an encounter.
          *     - `battle.declaration.member_afraid` - the member is afraid and fleeing, in a battle.
          *     - `session.command.member_deserting` - the member is a retainer who is deserting, in an encounter.
@@ -32054,7 +32432,7 @@ export interface components {
              * Quests
              * @description The state of every quest in the adventure, as `QuestState`
              *     values keyed by quest id, in the order the adventure lists them. It includes the inactive and
-             *     completed quests as well as the active ones, and every objective, revealed or hidden. The players'
+             *     completed quests as well as the active and failed ones, and every objective, revealed or hidden. The players'
              *     version is `PlayerView.quests`.
              */
             quests: {
@@ -32467,7 +32845,8 @@ export interface components {
          *     depends on an item when its catalog id appears in a
          *     `HasItemCondition` or an
          *     `ItemAcquiredPattern` anywhere in the adventure.
-         *     That means the gate of a door, a stair, or a passage, a trigger, or any clause of a quest. A door's
+         *     That means the gate of a door, a stair, or a passage, a trigger, or any clause of a quest except its
+         *     `failure`. A door's
          *     `DoorSpec.key_item_id` counts too. The
          *     session matches ids the way a `HasItemCondition` does. Mundane items, magic items, and the
          *     adventure's own items all count, equipped or not. A gem or piece of jewellery counts the same way when its
@@ -32476,10 +32855,10 @@ export interface components {
          *     member in `give_to` to take everything, the item included.
          *
          *     Some parts of an adventure can't matter again, and they stop protecting their items. A quest
-         *     that `GameSession.quests` shows as `completed`
+         *     that `GameSession.quests` shows as `completed` or `failed`
          *     protects nothing. A trigger protects nothing once it has fired, which means its id is in
          *     `GameSession.fired_triggers`, unless it's `repeatable`. A quest that is still open protects
-         *     the items in all its clauses, even an objective that is already complete. A gate and a door's
+         *     the items in all those clauses, even an objective that is already complete. A gate and a door's
          *     key always protect their item, because the party can come back to the door. An item named only
          *     in a keyed encounter's `requires` protects
          *     nothing, because it decides only whether the room's monsters are home. A quest that needs those
@@ -33334,10 +33713,10 @@ export interface components {
          *
          *     Construct one for each retainer you reward and pass them in
          *     `SettleRetainers.bonuses`. A bonus is coin on top of what the
-         *     retainer is owed, and it leaves the party. A bonus of at least the larger of the retainer's share of the
-         *     treasure from the adventure,
-         *     `RetainerView.adventure_share_cp`, and one day's wage
-         *     raises the loyalty of a retainer the settlement checks by 1 before the check.
+         *     retainer is owed, and it leaves the party. A bonus of at least
+         *     `RetainerView.loyalty_bonus_cp` raises the retainer's
+         *     loyalty by 1 before their check, to at most 12, if the settlement also pays everything they're owed. A smaller
+         *     bonus is paid and changes nothing.
          */
         RetainerBonus: {
             /**
@@ -33905,12 +34284,31 @@ export interface components {
             /**
              * Adventure Share Cp
              * @description The retainer's share of the treasure from the last adventure, in copper pieces, which the return to town added
-             *     to `owed_cp`. A bonus in `SettleRetainers` of more than nothing and
-             *     at least the larger of this and the retainer's daily wage makes the retainer more loyal. A view that osrlib
-             *     2.33.0 or before built validates with 0.
+             *     to `owed_cp`. To offer a bonus that makes the retainer more loyal, read `loyalty_bonus_cp`, which counts this
+             *     share and the daily wage. A view that osrlib 2.33.0 or before built validates with 0.
              * @default 0
              */
             adventure_share_cp: number;
+            /**
+             * Loyalty Bonus Cp
+             * @description The smallest bonus that makes the retainer more loyal if the party settles now, in copper pieces, or `null`
+             *     when no bonus does. Pass it as the `bonus_cp` of a
+             *     `RetainerBonus` in a
+             *     `SettleRetainers`.
+             *
+             *     It's the larger of `adventure_share_cp` and `wage_cp_per_day`, and `1` when both are 0. A larger bonus does no
+             *     more than this one. A bonus works only when the settlement also pays the retainer everything in `owed_cp`. A
+             *     retainer who is still owed something loses loyalty, whatever the bonus is. The session refuses a bonus that the
+             *     party can't pay on top of what it owes, so compare the bonuses and what every retainer is owed with
+             *     `PlayerView.town_settle_funds_cp`. The score stops at 12,
+             *     and the players don't see it, so this field doesn't show that a retainer is already there.
+             *
+             *     `null` while `unsettled` is false, because only a settlement after an adventure changes a retainer's loyalty,
+             *     and for a retainer who is dead, turned to stone, or deserting, who takes no bonus. It's also `null` in the rare
+             *     case that the amount is more than the 100,000,000 a `RetainerBonus` can be. A view that osrlib 2.35.0 or before
+             *     built validates with `null`, so there `null` doesn't mean that no bonus works.
+             */
+            loyalty_bonus_cp?: number | null;
         };
         /**
          * RetainersSettledEvent
@@ -34836,6 +35234,31 @@ export interface components {
              * @default true
              */
             retainer_adventure_checks: boolean;
+            /**
+             * Forced Doors Stay Unstuck
+             * @description Keep a stuck door unstuck for good once it has been opened in play. An adaptation, off by default.
+             *
+             *     The SRD says that doors the adventurers open "are likely to swing shut after they pass", and doesn't say whether a
+             *     stuck door sticks again when it does. With the flag off, it does, so the party has to force it again each time it
+             *     comes back through, unless it wedges the door open with a spike.
+             *
+             *     Turn it on and the first opening frees the door. It still swings shut behind the party, and from then on
+             *     `OpenDoor` opens it with no roll and no noise, and
+             *     `ForceDoor` is refused with `exploration.door.not_stuck`, as at a door that was
+             *     never stuck. A `ForceDoor` that opens the door frees it, and so does a *knock*, or a monster that opens it in a
+             *     chase or a tactical battle. A referee or a trigger that opens it with
+             *     `SetDoorState` doesn't, so a portcullis written as a stuck door is stuck
+             *     again once it drops, unless something else has freed it.
+             *
+             *     The session records a freed door in `DoorState.unstuck`, and a referee
+             *     can free a door or make it stick again with
+             *     `SetDoorState.unstuck` under either setting. The flag changes only
+             *     whether a door sticks: a lock, a gate, or a *hold portal* still keeps a freed door shut, and pursuers open a stuck
+             *     door as easily as a free one. See
+             *     [the adaptations register](https://mmacy.github.io/osrlib-python/adaptations/).
+             * @default false
+             */
+            forced_doors_stay_unstuck: boolean;
         };
         /**
          * SaveCategory
@@ -35684,9 +36107,9 @@ export interface components {
          *     Use it when your game logic opens, closes, reveals, or unlocks a door, like a
          *     lever that opens a portcullis, or holds it or locks it by magic. The door in the adventure document never changes.
          *     What changes is its state in play: whether it stands open, is wedged, has been found, has
-         *     been unlocked, and is held or wizard-locked. A field you leave `null` leaves the current value unchanged. The door
-         *     doesn't have to be next to the party. This command is legal in every mode, `game_over` and
-         *     `victory` included.
+         *     been unlocked, has been freed from sticking, and is held or wizard-locked. A field you leave
+         *     `null` leaves the current value unchanged. The door doesn't have to be next to the party. This
+         *     command is legal in every mode, `game_over` and `victory` included.
          *
          *     Modes:
          *
@@ -35773,6 +36196,17 @@ export interface components {
              *     lock.
              */
             unlocked?: boolean | null;
+            /**
+             * Unstuck
+             * @description Whether a stuck door has been freed for good. `null` leaves it as it is. Setting it to `true` lets
+             *     `OpenDoor` open a door whose
+             *     `DoorSpec.stuck` is true, and `false` makes a freed door stick again once
+             *     it's shut. It works whether or not
+             *     `Ruleset.forced_doors_stay_unstuck` is on, and it can't
+             *     make a door stick that the adventure didn't write as stuck. Opening the door with `open` doesn't free it, so set
+             *     both for a door that stays free. Setting it emits no event.
+             */
+            unstuck?: boolean | null;
             /**
              * Held Turns
              * @description Hold the door shut for this many turns from now, as *hold portal* does, or `0` to end a hold. `null` leaves it
@@ -36586,8 +37020,8 @@ export interface components {
          *        `check_loyalty` on the `loyalty` stream. The OSE SRD's Retainers page
          *        has a retainer check loyalty "After an adventure", and says "If the roll fails, the retainer will not work
          *        for the PC again". Before the roll, a retainer who is still owed pay loses 1 loyalty, and one paid a bonus of
-         *        at least the larger of `adventure_share_cp` and one
-         *        day's wage gains 1, to at most 12.
+         *        at least `RetainerView.loyalty_bonus_cp`, the larger of
+         *        their share of the adventure and one day's wage, gains 1, to at most 12.
          *        `Ruleset.retainer_adventure_checks` set to `false`
          *        turns the roll off, and the loyalty changes still apply.
          *
@@ -39117,7 +39551,8 @@ export interface components {
          *     Declaring `spell_id` (memorized spell) or `item_id` (magic scroll) locks out movement and non-cast actions for the
          *     round, though the member can end their turn without casting to retain a memorized spell. A member who becomes
          *     afraid or starts deserting before their turn drops the cast, keeping the spell memorized, and moves as a member
-         *     who declared nothing (see `DeclarationDroppedEvent`). Targets
+         *     who declared nothing (see `DeclarationDroppedEvent`). A member who
+         *     is confused when their turn comes, and doesn't make the round's saving throw, drops the cast too. Targets
          *     and `aim` are supplied later on `TakeTacticalAction` after
          *     combatants move. Memorized spell declarations emit
          *     `SpellDeclaredEvent`, and taking a hit or failing a saving throw before
@@ -39482,7 +39917,7 @@ export interface components {
              * Targets
              * @description Valid single-target IDs (party members in marching order, non-invisible living monsters in encounter order, and
              *     fallen corpses on the field for thrown flasks and damaging spells such as *magic missile*; dead party members
-             *     appear only for *raise dead*).
+             *     appear only for spells that can bring one back, *raise dead* and *neutralize poison*).
              * @default []
              */
             targets: string[];
@@ -39724,6 +40159,25 @@ export interface components {
              * @default false
              */
             free: boolean;
+            /**
+             * Confusion Checked
+             * @description IDs of the confused combatants whose confusion saving throw for this round is settled, in the order they were
+             *     settled.
+             *
+             *     An ID is here whether the combatant made the save, failed it, or gets none, so nobody saves twice in a round. A
+             *     combatant that *confusion* catches after the round opens joins the list when its turn comes up.
+             * @default []
+             */
+            confusion_checked: string[];
+            /**
+             * Free Will
+             * @description IDs in `confusion_checked` that made the save, so act with free will until the round ends.
+             *
+             *     A confused combatant in `confusion_checked` and not here acts by the *confusion* spell's behaviour table: the
+             *     session takes its turn, and `TacticalView.acting` leaves a member out.
+             * @default []
+             */
+            free_will: string[];
         };
         /**
          * TacticalRoundEvent
@@ -39865,8 +40319,8 @@ export interface components {
             character_id: string;
             /**
              * @description Top-level `Rejection` when the member cannot act right now (such as
-             *     `tactical.turn.not_yours` or `tactical.round.not_open`, leaving all option tuples empty), or `null` when able to
-             *     act.
+             *     `tactical.turn.not_yours`, `tactical.round.not_open`, or `session.command.member_confused` for a member whose
+             *     turn the session takes, leaving all option tuples empty), or `null` when able to act.
              */
             rejection?: components["schemas"]["Rejection"] | null;
             /**
@@ -40062,6 +40516,9 @@ export interface components {
             /**
              * Acting
              * @description Party member IDs eligible to act right now in round order (`()` between rounds or during monster turns).
+             *
+             *     A confused member who didn't make the round's saving throw is left out, because the session takes their turn. A
+             *     command that names them gets `session.command.member_confused`.
              * @default []
              */
             acting: string[];
@@ -40396,7 +40853,7 @@ export interface components {
          *     - `tactical.action.no_target` / `tactical.action.too_many_targets` - `"attack"`, thrown flask, staff strike, or
          *       *sleep* did not pass exactly one target ID.
          *     - `tactical.target.unknown` - target ID matches no non-invisible living monster, placed party member, or (for
-         *       `"attack"`, thrown flasks, and *raise dead*) valid corpse on the battlefield.
+         *       `"attack"`, thrown flasks, *raise dead*, and *neutralize poison*) valid corpse on the battlefield.
          *     - `tactical.action.not_adjacent` - melee attack, melee corpse blow, or staff strike targets a non-adjacent
          *       square.
          *     - `tactical.action.missile_adjacent` - missile attack or thrown flask targets an adjacent square.
@@ -40706,7 +41163,8 @@ export interface components {
             mode: string;
             /**
              * Target Ids
-             * @description The entity ids of the selected creatures, in the order they were chosen.
+             * @description The entity ids of the selected creatures, in the order they were chosen. A location that a spell
+             *     reached is listed by its reference, such as `cell:crypt:1:0,0`.
              */
             target_ids: string[];
         };
@@ -42201,8 +42659,8 @@ export interface components {
          * TriggerClause
          * @description A pattern to match, and the conditions that must hold when an event matches it.
          *
-         *     A quest has clauses in three places, and they work the same way in all three: the
-         *     `activation` of a `QuestSpec`, and the `when` and
+         *     A quest has clauses in four places, and they work the same way in all four: the
+         *     `activation` and `failure` of a `QuestSpec`, and the `when` and
          *     `reveal_when` of an `ObjectiveSpec`. The
          *     `Interpreter` matches a clause the same way it
          *     matches a `TriggerSpec`, so an event that matches a
@@ -44511,6 +44969,7 @@ export type Adventure = components['schemas']['Adventure'];
 export type AdventureCompletedEvent = components['schemas']['AdventureCompletedEvent'];
 export type AdventureDocument = components['schemas']['AdventureDocument'];
 export type AdventureInfo = components['schemas']['AdventureInfo'];
+export type AdventureSize = components['schemas']['AdventureSize'];
 export type AdventureXpAwardEvent = components['schemas']['AdventureXpAwardEvent'];
 export type Alignment = components['schemas']['Alignment'];
 export type AlignmentSpec = components['schemas']['AlignmentSpec'];
@@ -44618,6 +45077,7 @@ export type DerivedValues = components['schemas']['DerivedValues'];
 export type DescriptionVariant = components['schemas']['DescriptionVariant'];
 export type DetectionRolledEvent = components['schemas']['DetectionRolledEvent'];
 export type DexterityRow = components['schemas']['DexterityRow'];
+export type DiceRange = components['schemas']['DiceRange'];
 export type DiceRollRequest = components['schemas']['DiceRollRequest'];
 export type DiceRollResponse = components['schemas']['DiceRollResponse'];
 export type DiceRolledEvent = components['schemas']['DiceRolledEvent'];
@@ -44688,6 +45148,7 @@ export type ExplorationCounters = components['schemas']['ExplorationCounters'];
 export type ExploredLevelView = components['schemas']['ExploredLevelView'];
 export type ExtinguishSource = components['schemas']['ExtinguishSource'];
 export type Facing = components['schemas']['Facing'];
+export type FailQuest = components['schemas']['FailQuest'];
 export type FallenStruckEvent = components['schemas']['FallenStruckEvent'];
 export type FatigueEvent = components['schemas']['FatigueEvent'];
 export type FeatureSpec = components['schemas']['FeatureSpec'];
@@ -44874,6 +45335,7 @@ export type OfferAnsweredEvent = components['schemas']['OfferAnsweredEvent'];
 export type OfferRetainer = components['schemas']['OfferRetainer'];
 export type OpenDoor = components['schemas']['OpenDoor'];
 export type PageAdventureInfo = components['schemas']['Page_AdventureInfo_'];
+export type PageAdventureSize = components['schemas']['Page_AdventureSize_'];
 export type PageCharacterSummary = components['schemas']['Page_CharacterSummary_'];
 export type PageClassSummary = components['schemas']['Page_ClassSummary_'];
 export type PageCommandSummary = components['schemas']['Page_CommandSummary_'];
@@ -44916,6 +45378,7 @@ export type PursuitEvent = components['schemas']['PursuitEvent'];
 export type PursuitState = components['schemas']['PursuitState'];
 export type QuestActivatedEvent = components['schemas']['QuestActivatedEvent'];
 export type QuestCompletedEvent = components['schemas']['QuestCompletedEvent'];
+export type QuestFailedEvent = components['schemas']['QuestFailedEvent'];
 export type QuestSpec = components['schemas']['QuestSpec'];
 export type QuestState = components['schemas']['QuestState'];
 export type QuestView = components['schemas']['QuestView'];
@@ -45177,7 +45640,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Server versions, authentication mode, caller client and role, and storage usage. */
+            /** @description Server versions, authentication mode, the caller, the party size limit, and storage usage. */
             200: {
                 headers: {
                     ETag: components["headers"]["ETag"];
@@ -48625,6 +49088,117 @@ export interface operations {
             };
         };
     };
+    list_adventure_sizes: {
+        parameters: {
+            query?: {
+                /** @description Maximum number of items to return, from 1 to 200. Defaults to 50. */
+                limit?: number;
+                /** @description Number of items to skip before the first returned item, from 0 to 2^53 - 1. Defaults to 0. */
+                offset?: number;
+            };
+            header?: {
+                /** @description The `ETag` of a cached response for this request, such as `W/"5f0c1b6de0a94d7f8f3f0f5b7a1c2d3e"`, or `*`. While the content is unchanged, the server answers 304 with no body. */
+                "If-None-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of osrlib's `AdventureSize` entries, smallest first. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
+                    "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AdventureSize_"];
+                };
+            };
+            /** @description The response whose `ETag` you sent in `If-None-Match` is still current. The response has no body. */
+            304: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    /** @description `private, no-cache`. Revalidate with `If-None-Match` before reusing a cached copy. */
+                    "Cache-Control"?: string;
+                    Link: components["headers"]["Link"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description - `unauthorized`: The request has no API key or has an unknown key. Send `Authorization: Bearer <key>` with a key configured on the server. Retrying the same request fails. */
+            401: {
+                headers: {
+                    /** @description `Bearer`, the authentication scheme the server accepts. */
+                    "WWW-Authenticate"?: string;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `misdirected_request`: The server runs without API keys, and the request's `Host` header isn't `localhost`, `127.0.0.1`, or `[::1]`. Call the server by one of those names, or configure API keys on the server. A server with API keys never returns this code. */
+            421: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `validation_error`: A query parameter has the wrong type or is out of range. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `rate_limited`: Your client exceeded the per-minute request budget (`BXAPI_RATE_LIMIT_PER_MINUTE`, 600 by default). Wait the seconds in the `Retry-After` header and retry. Requests without a valid API key share a separate budget and receive 429 instead of 401 `unauthorized` when that budget is exhausted. */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying, at least `1`. */
+                    "Retry-After"?: number;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `internal_error`: The server failed because of a bug. The response says nothing about the cause, and the server logs it. Report the request to the server's operator. */
+            500: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
+            503: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying: `1`. */
+                    "Retry-After"?: number;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     generate_adventure: {
         parameters: {
             query?: never;
@@ -51897,7 +52471,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"] | components["schemas"]["ExchangeCoins"] | components["schemas"]["SetCarryingTreasure"] | components["schemas"]["SetTrapState"] | components["schemas"]["TakeItems"] | components["schemas"]["SetPartyColumns"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["SetMemberCondition"] | components["schemas"]["ClearMemberCondition"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["GrantValuable"] | components["schemas"]["SetGroupMorale"] | components["schemas"]["WakeMember"] | components["schemas"]["DeclareTacticalRound"] | components["schemas"]["MoveCombatant"] | components["schemas"]["EndTacticalTurn"] | components["schemas"]["SetBattlefield"] | components["schemas"]["TakeTacticalAction"] | components["schemas"]["UseFeature"] | components["schemas"]["ReadyItem"] | components["schemas"]["GrantControl"] | components["schemas"]["RevokeControl"] | components["schemas"]["SetRetainer"] | components["schemas"]["MakePlayerCharacter"] | components["schemas"]["SeekRetainers"] | components["schemas"]["OfferRetainer"] | components["schemas"]["SetReputation"] | components["schemas"]["SetHiringIllWill"] | components["schemas"]["CheckLoyalty"] | components["schemas"]["JoinParty"] | components["schemas"]["LeaveParty"] | components["schemas"]["TakeControl"] | components["schemas"]["HoldUntilEncounterEnds"] | components["schemas"]["SettleRetainers"] | components["schemas"]["DismissRetainer"] | components["schemas"]["PromoteRetainer"] | components["schemas"]["ChooseClass"];
+                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"] | components["schemas"]["ExchangeCoins"] | components["schemas"]["SetCarryingTreasure"] | components["schemas"]["SetTrapState"] | components["schemas"]["TakeItems"] | components["schemas"]["SetPartyColumns"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["SetMemberCondition"] | components["schemas"]["ClearMemberCondition"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["GrantValuable"] | components["schemas"]["SetGroupMorale"] | components["schemas"]["WakeMember"] | components["schemas"]["DeclareTacticalRound"] | components["schemas"]["MoveCombatant"] | components["schemas"]["EndTacticalTurn"] | components["schemas"]["SetBattlefield"] | components["schemas"]["TakeTacticalAction"] | components["schemas"]["UseFeature"] | components["schemas"]["ReadyItem"] | components["schemas"]["GrantControl"] | components["schemas"]["RevokeControl"] | components["schemas"]["SetRetainer"] | components["schemas"]["MakePlayerCharacter"] | components["schemas"]["SeekRetainers"] | components["schemas"]["OfferRetainer"] | components["schemas"]["SetReputation"] | components["schemas"]["SetHiringIllWill"] | components["schemas"]["CheckLoyalty"] | components["schemas"]["JoinParty"] | components["schemas"]["LeaveParty"] | components["schemas"]["TakeControl"] | components["schemas"]["HoldUntilEncounterEnds"] | components["schemas"]["SettleRetainers"] | components["schemas"]["DismissRetainer"] | components["schemas"]["PromoteRetainer"] | components["schemas"]["ChooseClass"] | components["schemas"]["FailQuest"];
             };
         };
         responses: {
@@ -52984,7 +53558,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"] | components["schemas"]["ExchangeCoins"] | components["schemas"]["SetCarryingTreasure"] | components["schemas"]["SetTrapState"] | components["schemas"]["TakeItems"] | components["schemas"]["SetPartyColumns"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["SetMemberCondition"] | components["schemas"]["ClearMemberCondition"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["GrantValuable"] | components["schemas"]["SetGroupMorale"] | components["schemas"]["WakeMember"] | components["schemas"]["DeclareTacticalRound"] | components["schemas"]["MoveCombatant"] | components["schemas"]["EndTacticalTurn"] | components["schemas"]["SetBattlefield"] | components["schemas"]["TakeTacticalAction"] | components["schemas"]["UseFeature"] | components["schemas"]["ReadyItem"] | components["schemas"]["GrantControl"] | components["schemas"]["RevokeControl"] | components["schemas"]["SetRetainer"] | components["schemas"]["MakePlayerCharacter"] | components["schemas"]["SeekRetainers"] | components["schemas"]["OfferRetainer"] | components["schemas"]["SetReputation"] | components["schemas"]["SetHiringIllWill"] | components["schemas"]["CheckLoyalty"] | components["schemas"]["JoinParty"] | components["schemas"]["LeaveParty"] | components["schemas"]["TakeControl"] | components["schemas"]["HoldUntilEncounterEnds"] | components["schemas"]["SettleRetainers"] | components["schemas"]["DismissRetainer"] | components["schemas"]["PromoteRetainer"] | components["schemas"]["ChooseClass"];
+                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"] | components["schemas"]["ExchangeCoins"] | components["schemas"]["SetCarryingTreasure"] | components["schemas"]["SetTrapState"] | components["schemas"]["TakeItems"] | components["schemas"]["SetPartyColumns"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["SetMemberCondition"] | components["schemas"]["ClearMemberCondition"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["GrantValuable"] | components["schemas"]["SetGroupMorale"] | components["schemas"]["WakeMember"] | components["schemas"]["DeclareTacticalRound"] | components["schemas"]["MoveCombatant"] | components["schemas"]["EndTacticalTurn"] | components["schemas"]["SetBattlefield"] | components["schemas"]["TakeTacticalAction"] | components["schemas"]["UseFeature"] | components["schemas"]["ReadyItem"] | components["schemas"]["GrantControl"] | components["schemas"]["RevokeControl"] | components["schemas"]["SetRetainer"] | components["schemas"]["MakePlayerCharacter"] | components["schemas"]["SeekRetainers"] | components["schemas"]["OfferRetainer"] | components["schemas"]["SetReputation"] | components["schemas"]["SetHiringIllWill"] | components["schemas"]["CheckLoyalty"] | components["schemas"]["JoinParty"] | components["schemas"]["LeaveParty"] | components["schemas"]["TakeControl"] | components["schemas"]["HoldUntilEncounterEnds"] | components["schemas"]["SettleRetainers"] | components["schemas"]["DismissRetainer"] | components["schemas"]["PromoteRetainer"] | components["schemas"]["ChooseClass"] | components["schemas"]["FailQuest"];
             };
         };
         responses: {

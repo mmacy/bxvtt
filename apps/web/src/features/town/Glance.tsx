@@ -157,7 +157,7 @@ export function ChecklistPanel({
 export function BusinessPanel() {
   const view = usePlayerView();
   const startHour = useGame()?.start_hour ?? null;
-  const quests = view?.quests ?? [];
+  const quests = (view?.quests ?? []).filter((quest) => quest.status === 'active');
   const journal = view?.journal ?? [];
   const recent = journal.slice(-3).reverse();
   return (

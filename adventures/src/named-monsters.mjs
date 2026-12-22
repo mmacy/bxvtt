@@ -302,10 +302,21 @@ const BASE = {
 };
 
 // `changes` overrides statistics of the copy, such as a lighter armour class. `appears_as` is the id of the template
-// that the players see the monster as until it dies.
+// that the players see the monster as until it dies. `player_intro` is what the players read when they meet it. `intro`
+// is the referee's text, which no player reads, and it repeats `player_intro` unless the caller gives another.
 export function named(
   baseId,
-  { id, name, display_name, display_name_plural, family_id, appears_as, intro, changes = {} },
+  {
+    id,
+    name,
+    display_name,
+    display_name_plural,
+    family_id,
+    appears_as,
+    player_intro = '',
+    intro = player_intro,
+    changes = {},
+  },
 ) {
   const base = structuredClone(BASE[baseId]);
   return {
@@ -317,9 +328,10 @@ export function named(
     display_name_plural,
     family_id,
     ...(appears_as === undefined ? {} : { appears_as }),
-    // A template that names a person shows players nothing until its author writes an intro, because the rulebook's
-    // intro describes the kind, such as "Low level fighters, often on their way to or from war."
-    intro: intro ?? '',
+    // Neither text falls back to the built-in template's, which describes the kind, such as "Low level fighters, often
+    // on their way to or from war.", and not the person.
+    intro,
+    player_intro,
     page: '',
   };
 }

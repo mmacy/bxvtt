@@ -350,6 +350,8 @@ function selectorText(selector: unknown, ctx: TextContext): string {
 
 function doorChanges(c: Record<string, unknown>): string {
   const parts: string[] = [];
+  if (c.unstuck === true) parts.push('unstick');
+  if (c.unstuck === false) parts.push('jam');
   if (c.open === true) parts.push('open');
   if (c.open === false) parts.push('close');
   if (c.unlocked === true) parts.push('unlock');

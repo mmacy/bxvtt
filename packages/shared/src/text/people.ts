@@ -494,14 +494,17 @@ export function describePeople(event: PeopleEvent, entry: Entry, ctx: TextContex
     }
     case 'declaration_dropped': {
       const name = memberName(event.character_id, ctx);
+      const scroll = event.spell_id === null;
+      const stops =
+        event.spell_id === null
+          ? 'stops reading a scroll'
+          : `stops casting ${spellFormName(event.spell_id, event.reversed, ctx)}`;
+      const confused = event.cause === 'confused';
       return {
-        text:
-          event.spell_id === null
-            ? `${name} stops reading a scroll and flees.`
-            : `${name} stops casting ${spellFormName(event.spell_id, event.reversed, ctx)} and flees.`,
+        text: confused ? `${name} is confused and ${stops}.` : `${name} ${stops} and flees.`,
         category: 'battle',
         tone: 'bad',
-        icon: 'run',
+        icon: !confused ? 'run' : scroll ? 'scroll' : 'spell',
         ids: [event.character_id],
       };
     }

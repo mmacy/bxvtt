@@ -231,6 +231,13 @@ export const GameState = z.object({
    * sends it.
    */
   arrival: Arrival.nullable().optional(),
+  /**
+   * The most members a party can have, from bxapi's `GET /v1/meta`. The party is full when the view's
+   * `marching_order`, which lists the dead and every companion too, has this many IDs or more, and then nobody can
+   * join it. `null` when the server doesn't know it. Optional in the type so that older fixtures still compile. This
+   * server always sends it.
+   */
+  max_party_size: z.number().int().positive().nullable().optional(),
 });
 /** The state of a table's game for one user. */
 export type GameState = z.infer<typeof GameState>;

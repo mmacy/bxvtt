@@ -214,6 +214,7 @@ const KNOWN_EVENT_TYPES = new Set([
   'pursuit',
   'quest_activated',
   'quest_completed',
+  'quest_failed',
   'reaction_rolled',
   'rested',
   'saving_throw_rolled',
@@ -2936,6 +2937,13 @@ function describeKnown(
         text: spoken(`Quest complete: ${event.name}.`, event.speaker, event.narrative),
         category: 'quest',
         tone: 'good',
+        icon: 'quest',
+      };
+    case 'quest_failed':
+      return {
+        text: spoken(`Quest failed: ${event.name}.`, event.speaker, event.narrative),
+        category: 'quest',
+        tone: 'bad',
         icon: 'quest',
       };
     case 'adventure_completed': {

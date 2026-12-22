@@ -401,6 +401,12 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'complete a quest',
     'Mark an active quest complete. If it concludes the adventure, the party wins.',
   ),
+  fail_quest: referee(
+    'Fail a quest',
+    'Fail quest',
+    'fail a quest',
+    "Mark an active quest failed. It pays nothing, and the party can't complete it.",
+  ),
   end_encounter: referee(
     'End the encounter',
     'End',
@@ -1042,6 +1048,10 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     x: field('Column', "The cell's column on the level's grid."),
     y: field('Row', "The cell's row on the level's grid."),
     direction: field('Side of the cell', "Which of the cell's four sides the door is on."),
+    unstuck: field(
+      'Unstuck',
+      'Whether a stuck door opens freely from now on. Leave unchanged to keep the current state.',
+    ),
     held_turns: field(
       'Hold shut for turns',
       'Hold the door shut by magic for this many turns, or 0 to end a hold. Leave it empty to keep the current state.',
@@ -1106,6 +1116,7 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     quest_id: field('Quest', 'Which active quest to complete. You decide whether the objectives are done.'),
     grant_rewards: field('Pay the rewards', "Also give the party the quest's rewards from the adventure."),
   },
+  fail_quest: { quest_id: field('Quest', 'Which active quest to fail.') },
   end_encounter: {
     outcome: field(
       'How it ended',

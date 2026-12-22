@@ -90,21 +90,43 @@ export function marchingMembers(view: MarchingView): MarchingMember[] {
 }
 
 /**
+ * Whether the party has as many members as the game allows, so nobody else can join it.
+ *
+ * @param game - The game state. Its `max_party_size` is `null` when the server hasn't read the limit from bxapi, and then
+ *   the answer is `false`, and bxapi refuses a member too many.
+ */
+export function partyIsFull(game: {
+  view: Pick<PlayerView, 'marching_order'>;
+  max_party_size?: number | null;
+}): boolean {
+  return game.max_party_size != null && game.view.marching_order.length >= game.max_party_size;
+}
+
+/**
  * The members whose turns `end_tactical_turn` would end when it names nobody. bxapi ends the turn of each member who
  * may act now, and under side initiative by combatants, of each able member whose turn isn't over, because the whole
- * party's run passes.
+ * party's run passes. A confused member whose turn the session plays isn't one of them, because nobody ends that turn.
  *
  * @param view - The player view.
  * @param ruleset - The ruleset the game plays by.
+ * @param sessionPlays - The members whose turns the session plays this round, from `TacticalState.session_plays`. The
+ *   player view alone can't tell such a member from a confused one who made the round's saving throw.
  */
 export function turnsEndedTogether(
   view: Pick<PlayerView, 'encounter'>,
   ruleset: Pick<Ruleset, 'tactical_side_turns'> | null | undefined,
+  sessionPlays: readonly string[],
 ): string[] {
   const tactical = view.encounter?.tactical;
   if (tactical == null) return [];
   if (tactical.side_acting == null || ruleset?.tactical_side_turns !== 'combatants') return tactical.acting;
   return tactical.combatants
-    .filter((combatant) => combatant.side === 'party' && combatant.able && !combatant.turn_over)
+    .filter(
+      (combatant) =>
+        combatant.side === 'party' &&
+        combatant.able &&
+        !combatant.turn_over &&
+        !sessionPlays.includes(combatant.id),
+    )
     .map((combatant) => combatant.id);
 }

@@ -108,6 +108,7 @@ export const RULES_PATHS = [
   'commands',
   'commands/{command_type}',
   'encounter-table',
+  'adventure-sizes',
   'license',
 ] as const;
 

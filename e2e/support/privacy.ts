@@ -66,7 +66,7 @@ export const BELL_TEXT_MARKERS = [
 /**
  * Text from referee-only fields of The Drowned Bell: the text for the referee above, the referee's side of trigger
  * narratives, the contents of caches, wandering monster tables, hidden objectives, and the disguised monster's true
- * name and intro.
+ * name and the referee's description of it.
  */
 export const BELL_MARKERS = [
   ...BELL_TEXT_MARKERS,
@@ -86,10 +86,10 @@ export const BELL_MARKERS = [
   // Objectives that stay hidden until the party learns of them.
   'Learn where the brothers hid the Hand',
   'Lay the drowned prior to rest',
-  // The disguised monster's true name and intro.
+  // The disguised monster's true name, the referee's description of it, and what the roster says about it.
   'Drowned Prior',
   'He rings Mercy to call his brothers home',
-  'who drowned with his treasure rather than leave it',
+  "in a prior's rotting robe",
 ];
 
 /**

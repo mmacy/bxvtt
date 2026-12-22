@@ -105,6 +105,7 @@ describe('the quest log', () => {
           narrative: '',
           speaker: '',
           objectives: [{ id: 'o', name: 'O', state: 'complete' }],
+          status: 'active',
         },
       ],
       history: new Map(),
@@ -212,6 +213,45 @@ describe('JournalPanel', () => {
       'The reeve pays in full.',
       'The ferry runs again.',
     ]);
+  });
+
+  it('shows a failed quest apart from the active ones, with the text it ended with', () => {
+    const snapshot = exploringSnapshot();
+    const game = snapshot.game;
+    if (game === null) throw new Error('The fixture has no game.');
+    game.view.quests = [
+      {
+        id: 'ferry',
+        name: 'Clear the ferry',
+        narrative: 'A bounty.',
+        speaker: '',
+        objectives: [{ id: 'o', name: 'Drive off the eels', state: 'incomplete' }],
+        status: 'failed',
+      },
+    ];
+    snapshot.feed.entries.push({
+      seq: 900,
+      created_at: '2026-12-22T05:40:00Z',
+      user_id: snapshot.user.id,
+      visibility: 'everyone',
+      to: [],
+      kind: 'game',
+      command_type: 'fail_quest',
+      revision: 40,
+      session_id: game.session_id,
+      events: [
+        { event_type: 'quest_failed', quest_id: 'ferry', name: 'Clear the ferry', narrative: 'It sank.' },
+      ] as unknown as GameEntry['events'],
+      messages: [],
+    });
+    const api = createFakeApi();
+    api.listEvents.mockResolvedValue({ events: [], messages: [], next_after: 0, total: 0 });
+    renderWithTable(<JournalPanel />, { api, snapshot });
+    const failed = screen.getByRole('region', { name: 'Failed quests' });
+    expect(within(failed).getByRole('article', { name: 'Clear the ferry' })).toBeInTheDocument();
+    expect(within(failed).getByText('It sank.')).toBeInTheDocument();
+    const active = screen.getByRole('region', { name: 'Active quests' });
+    expect(within(active).queryByRole('article')).toBeNull();
   });
 
   it('keeps the paragraphs and line breaks of an entry', async () => {

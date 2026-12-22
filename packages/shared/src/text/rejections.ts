@@ -720,6 +720,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'session.command.out_of_bounds': 'That square is outside the level map.',
   'session.command.quest_state': [
     { when: ['objective', 'state'], text: 'That objective is already {state|raw}.' },
+    { is: { state: 'failed' }, text: 'That quest has already failed.' },
     { when: ['state'], text: 'That quest is {state|questStatus}.' },
     { text: "The quest isn't in the right state for that." },
   ],

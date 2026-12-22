@@ -16,9 +16,9 @@ node adventures/tools/build.mjs          # writes adventures/*.json
 node adventures/tools/build.mjs --maps   # writes JSON and prints ASCII level maps
 ```
 
-Each sample fills in the text fields for the referee and the players: referee notes, referee sections, a roster of NPCs and factions, and dungeon and level descriptions and names. `lib.mjs` writes them with `LevelBuilder`, `section`, `npc`, `faction`, and `prose`. `retainers` and `character` write the people for hire and the companions, and `wanderingTable` writes a table on any dice, such as the 2d6 table on the Toll's Deck.
+Each sample fills in the text fields for the referee and the players: referee notes, referee sections, a roster of NPCs and factions, and dungeon and level descriptions and names. `lib.mjs` writes them with `LevelBuilder`, `section`, `npc`, `faction`, and `prose`. `named` in `named-monsters.mjs` copies a built-in monster under a new name. Its `player_intro` is what the players read when they meet the monster, and its `intro` is for the referee. `retainers` and `character` write the people for hire and the companions, and `wanderingTable` writes a table on any dice, such as the 2d6 table on the Toll's Deck.
 
-The build reads the `osrlib` version from `GET /v1/meta` on a running `bxapi` (`BXAPI_URL` or `--url`, default port 8651) and writes it into each document's `engine_version`. Pass `--engine-version 2.35.0` to stamp a version and ask no server.
+The build reads the `osrlib` version from `GET /v1/meta` on a running `bxapi` (`BXAPI_URL` or `--url`, default port 8651) and writes it into each document's `engine_version`. Pass `--engine-version 2.36.0` to stamp a version and ask no server.
 
 ## Validate and play-test against `bxapi`
 
@@ -30,6 +30,6 @@ node adventures/tools/check.mjs adventures/the-toll-bridge.json # check one file
 node adventures/tools/check.mjs --url http://127.0.0.1:8651 --no-maps
 ```
 
-`check.mjs` validates the JSON schema, prints the location and count of each unknown field (a field osrlib ignores, such as a misspelling) and fails on any, prints a count of the text for the referee, warns about a level named with its number, checks entrance BFS reachability and transition landings, uploads the adventure, and drives a level-8 test party (600 hit points each, a magic sword for the fighter) through every transition, keyed encounter, trigger, and quest, and adds every character who can join, before deleting all temporary sessions and uploads (`0` on success, `1` on failure). It sets a flag or grants an item itself, and prints a note, when nothing in the adventure can. `--party-hp` and `--minutes` change the party's hit points and set a time limit.
+`check.mjs` validates the JSON schema, prints the location and count of each unknown field (a field osrlib ignores, such as a misspelling) and fails on any, prints a count of the text for the referee, warns about a level named with its number and about a custom monster with an `intro` and no `player_intro`, checks entrance BFS reachability and transition landings, uploads the adventure, and drives a level-8 test party (600 hit points each, a magic sword for the fighter) through every transition, keyed encounter, trigger, and quest, fails each quest that has a `failure` clause, and adds every character who can join, before deleting all temporary sessions and uploads (`0` on success, `1` on failure). It sets a flag or grants an item itself, and prints a note, when nothing in the adventure can. `--party-hp` and `--minutes` change the party's hit points and set a time limit.
 
 See [Included and custom adventures](../docs/adventures/included-adventures.md) and [Author and validate adventures](../docs/adventures/authoring-and-checking.md) for full details and `osrlib` format links.

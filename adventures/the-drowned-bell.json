@@ -1,7 +1,7 @@
 {
   "kind": "adventure",
   "schema_version": 5,
-  "engine_version": "2.35.0",
+  "engine_version": "2.36.0",
   "payload": {
     "name": "The Drowned Bell",
     "description": "On still nights, the people of Hollin Ferry hear a bell tolling under the Grey Mere, from the sunken priory on Corvane's Holm. Since it began, the drowned dead have been seen walking on the causeway. An introductory adventure for three to six characters of first level.",
@@ -1707,6 +1707,7 @@
                       "offer": "",
                       "progress": "",
                       "completion": "",
+                      "failure": "",
                       "journal": "",
                       "guidance": "",
                       "speaker": ""
@@ -4828,6 +4829,7 @@
                       "offer": "",
                       "progress": "",
                       "completion": "",
+                      "failure": "",
                       "journal": "",
                       "guidance": "",
                       "speaker": ""
@@ -7954,6 +7956,7 @@
                     "offer": "",
                     "progress": "",
                     "completion": "",
+                    "failure": "",
                     "journal": "",
                     "guidance": "",
                     "speaker": ""
@@ -10623,6 +10626,7 @@
         "family_id": "zombie",
         "page": "",
         "intro": "A drowned corpse in a prior's rotting robe, with a silver chain of office on its chest. Black water runs from its sleeves.",
+        "player_intro": "A drowned corpse in a rotting robe, with a silver chain on its chest. Black water runs from its sleeves.",
         "ac": 7,
         "ac_ascending": 12,
         "ac_alternates": [],
@@ -10845,7 +10849,8 @@
         "categories": [
           "person"
         ],
-        "overrides_applied": []
+        "overrides_applied": [],
+        "player_intro": "A big hobgoblin with a ragged stump where his left ear was."
       }
     ],
     "items": [
@@ -10901,6 +10906,7 @@
           "offer": "",
           "progress": "",
           "completion": "",
+          "failure": "",
           "journal": "The ferry grounds at the landing stage of Corvane's Holm. As you step ashore, a bell tolls once, somewhere beneath your feet.",
           "guidance": "",
           "speaker": ""
@@ -10924,6 +10930,7 @@
           "offer": "",
           "progress": "",
           "completion": "",
+          "failure": "",
           "journal": "The kobolds jabber in broken Common: Red Thumbs steal their eels. The big-bell man lives under the water. The brothers' shining hand sleeps under the old prior's room, and his key is in the goblin chief's box.",
           "guidance": "",
           "speaker": ""
@@ -10957,6 +10964,7 @@
           "offer": "",
           "progress": "",
           "completion": "",
+          "failure": "",
           "journal": "Gashnak One-Ear is dead. Without him, the Red Thumbs will not hold the undercroft for long.",
           "guidance": "",
           "speaker": ""
@@ -10986,6 +10994,7 @@
           "offer": "",
           "progress": "",
           "completion": "",
+          "failure": "",
           "journal": "You cut the ropes from Osric Penn, a pilgrim the Red Thumbs dragged off the ferry nine days ago. He asks you to see him safe to Hollin Ferry, and he flinches when the bell tolls.",
           "guidance": "",
           "speaker": ""
@@ -11014,6 +11023,7 @@
           "offer": "",
           "progress": "",
           "completion": "",
+          "failure": "",
           "journal": "",
           "guidance": "",
           "speaker": ""
@@ -11046,6 +11056,7 @@
           "offer": "",
           "progress": "",
           "completion": "",
+          "failure": "",
           "journal": "Osric Penn thanks each of you by name on the landing stage. Then he walks up the street to the temple to sleep.",
           "guidance": "",
           "speaker": ""
@@ -11068,6 +11079,7 @@
           "offer": "",
           "progress": "",
           "completion": "",
+          "failure": "",
           "journal": "In the crypts the tolling is louder, slow and regular, like a summons.",
           "guidance": "",
           "speaker": ""
@@ -11111,6 +11123,7 @@
           "offer": "",
           "progress": "",
           "completion": "",
+          "failure": "",
           "journal": "The rotten pawl snaps under your weight. The winch spins, the chains roar down through the floor, and somewhere to the east a great mass of water drains away with a long, sucking groan. The sluice gate in the east wall swings open.",
           "guidance": "",
           "speaker": ""
@@ -11147,6 +11160,7 @@
           "offer": "",
           "progress": "",
           "completion": "",
+          "failure": "",
           "journal": "As the Hand leaves its casket, the blue tiles crack, and bony arms reach out of the walls.",
           "guidance": "",
           "speaker": ""
@@ -11170,6 +11184,7 @@
           "offer": "",
           "progress": "",
           "completion": "",
+          "failure": "",
           "journal": "",
           "guidance": "",
           "speaker": ""
@@ -11198,6 +11213,7 @@
           "offer": "",
           "progress": "",
           "completion": "",
+          "failure": "",
           "journal": "The drowned prior sinks into the black water, and for the first time since you landed, the bell is silent.",
           "guidance": "",
           "speaker": ""
@@ -11229,6 +11245,7 @@
               "offer": "",
               "progress": "Gashnak One-Ear will rob no more ferries.",
               "completion": "",
+              "failure": "",
               "journal": "",
               "guidance": "",
               "speaker": ""
@@ -11258,6 +11275,7 @@
               "offer": "",
               "progress": "The reeve hears your story and sends a boy running for the ferry's strongbox.",
               "completion": "",
+              "failure": "",
               "journal": "",
               "guidance": "",
               "speaker": ""
@@ -11293,6 +11311,7 @@
           "offer": "Reeve Tamsin Hale has posted a bounty on the ferry house door: 100 gp for the death of Gashnak One-Ear, the hobgoblin whose goblins rob the ferry and the eel traps.",
           "progress": "",
           "completion": "The reeve counts out the bounty and shakes each of your hands. The ferry will run again.",
+          "failure": "",
           "journal": "",
           "guidance": "",
           "speaker": "Reeve Tamsin Hale"
@@ -11338,6 +11357,7 @@
               "offer": "The kobolds say the shining hand sleeps beneath the old prior's room.",
               "progress": "You have found the relic vault of the priory.",
               "completion": "",
+              "failure": "",
               "journal": "",
               "guidance": "",
               "speaker": ""
@@ -11362,6 +11382,7 @@
               "offer": "",
               "progress": "The Hand of Saint Corvane is yours to carry home.",
               "completion": "",
+              "failure": "",
               "journal": "",
               "guidance": "",
               "speaker": ""
@@ -11391,6 +11412,7 @@
               "offer": "",
               "progress": "The temple bell-ringer weeps when she sees what you have brought.",
               "completion": "",
+              "failure": "",
               "journal": "",
               "guidance": "",
               "speaker": ""
@@ -11433,6 +11455,7 @@
           "offer": "As the ferry grounds, the ferryman tells you about the priory's relic, the Hand of Saint Corvane, lost in the flood. The temple would pay well to have it back.",
           "progress": "",
           "completion": "The Hand of Saint Corvane goes back into the temple of the Lantern, and Mother Aldis pays you from the alms box.",
+          "failure": "",
           "journal": "",
           "guidance": "",
           "speaker": "the ferryman"
@@ -11463,6 +11486,7 @@
               "offer": "",
               "progress": "You have found the drowned church beneath the priory. The bell is close.",
               "completion": "",
+              "failure": "",
               "journal": "",
               "guidance": "",
               "speaker": ""
@@ -11495,6 +11519,7 @@
               "offer": "The prior's unsent letter names the one who rings the bell: Hadric Vole himself, who would not leave his treasure even for the flood.",
               "progress": "Prior Hadric Vole lies still at last.",
               "completion": "",
+              "failure": "",
               "journal": "",
               "guidance": "",
               "speaker": ""
@@ -11519,6 +11544,7 @@
               "offer": "",
               "progress": "The iron tongue of the bell is yours, heavy and cold.",
               "completion": "",
+              "failure": "",
               "journal": "",
               "guidance": "",
               "speaker": ""
@@ -11548,6 +11574,7 @@
               "offer": "",
               "progress": "You carry the tongue of Mercy up the street to the temple of the Lantern.",
               "completion": "",
+              "failure": "",
               "journal": "",
               "guidance": "",
               "speaker": ""
@@ -11596,6 +11623,7 @@
           "offer": "Mother Aldis asks you to cross to the priory on Corvane's Holm, find the bell that tolls under the water, and bring back its tongue so the temple can melt it down.",
           "progress": "",
           "completion": "Mother Aldis lays the iron tongue on the temple anvil and says a long prayer over it. That night the Grey Mere is silent, and the temple's own bell rings for the first time in a month.",
+          "failure": "",
           "journal": "",
           "guidance": "",
           "speaker": "Mother Aldis"

@@ -1,6 +1,4 @@
-import type { PlayerView } from '../bxapi';
 import { isKnownEventType } from '../text/events';
-import { rulebookIntro } from '../text/intro';
 import type { GameEvent } from './game';
 
 /**
@@ -391,9 +389,9 @@ export function redactEvent(
     case 'search_completed':
       return without(event, SEARCH_FIELDS);
     case 'encounter_started': {
-      // A group's intro is the template's, and an adventure's own template can say who a disguised creature is. The
-      // player view gives players the rulebook's text alone (see withPlayerIntros), and no client reads it here. An
-      // event stored before osrlib 2.29.0 has no intros.
+      // An event that osrlib 2.35 or earlier wrote has each template's `intro`, which can say who a disguised creature
+      // is, and nothing in the event says which osrlib wrote it. Clients read a group's intro from the player view, so
+      // no copy needs it here. An event from before osrlib 2.29.0 has no intros.
       const intros: readonly string[] | undefined = event.group_intros;
       return intros === undefined || intros.every((intro) => intro === '')
         ? event
@@ -437,52 +435,6 @@ export function redactEvent(
     default:
       return event;
   }
-}
-
-/**
- * The kinds (`family_id`) of the encounter groups whose intro {@link withPlayerIntros} keeps only when it matches
- * the built-in catalog's text, so a server can read that text first.
- *
- * @param view - The player view.
- */
-export function introFamilies(view: PlayerView): string[] {
-  const families = new Set<string>();
-  for (const group of view.encounter?.groups ?? []) {
-    if (group.family_id && rulebookIntro(group) !== null) families.add(group.family_id);
-  }
-  return [...families];
-}
-
-/**
- * The player view with each encounter group's `intro` left only where it is the rulebook's text for what the
- * players see ({@link rulebookIntro}) and matches the built-in catalog's intro for the group's kind word for word,
- * and emptied elsewhere. osrlib gives a group the intro of its template, and an adventure's own template can put
- * text for the referee there, such as who a disguised creature really is, under the rulebook's name. Every reader's
- * game state carries this copy, because the referee reads a template's intro in the adventure document.
- *
- * @param view - The player view, which isn't changed.
- * @param catalogIntro - The built-in catalog's intro for a kind, or `undefined` when the caller doesn't know it, which
- *   empties the group's intro.
- * @returns The view itself when no intro changes, or a copy.
- */
-export function withPlayerIntros(
-  view: PlayerView,
-  catalogIntro: (familyId: string) => string | undefined,
-): PlayerView {
-  const encounter = view.encounter;
-  if (encounter == null) return view;
-  let changed = false;
-  const groups = encounter.groups.map((group) => {
-    const rulebook = rulebookIntro(group);
-    const intro =
-      rulebook !== null && group.family_id && catalogIntro(group.family_id) === group.intro
-        ? group.intro
-        : '';
-    if (intro === group.intro) return group;
-    changed = true;
-    return { ...group, intro };
-  });
-  return changed ? { ...view, encounter: { ...encounter, groups } } : view;
 }
 
 /**

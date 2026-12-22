@@ -21,6 +21,7 @@ function QuestItem({ quest, seen }: { quest: QuestCard; seen: SeenQuests | null 
   const headingId = `quest-${quest.id}`;
   const done = quest.objectives.filter((o) => o.complete && !o.hidden).length;
   const shown = quest.objectives.filter((o) => !o.hidden).length;
+  const ending = quest.completion ?? quest.failure;
   return (
     <article
       className={cx(
@@ -99,16 +100,16 @@ function QuestItem({ quest, seen }: { quest: QuestCard; seen: SeenQuests | null 
           </ul>
         </>
       )}
-      {quest.completion !== null && quest.completion !== '' && (
+      {ending !== null && ending !== '' && (
         <div className={styles.completion}>
-          <Prose text={quest.completion} variant="journal" />
+          <Prose text={ending} variant="journal" />
         </div>
       )}
     </article>
   );
 }
 
-/** The quest log: active quests, then finished ones, and for a referee with the lens on, the ones not offered yet. */
+/** The quest log: active quests, then failed and finished ones, and for a referee with the lens on, the ones not offered yet. */
 export function Quests() {
   const view = usePlayerView();
   const game = useGame();
@@ -133,7 +134,7 @@ export function Quests() {
   );
   const latest = useRef<SeenQuests>({});
   useEffect(() => {
-    latest.current = snapshotQuests([...log.active, ...log.completed]);
+    latest.current = snapshotQuests([...log.active, ...log.failed, ...log.completed]);
     // The first visit marks nothing as changed and records what the log shows.
     if (firstVisit && sessionId !== null) writeSeenQuests(sessionId, latest.current);
   }, [log, firstVisit, sessionId]);
@@ -155,7 +156,12 @@ export function Quests() {
       />
     );
   }
-  if (log.active.length === 0 && log.completed.length === 0 && log.notOffered.length === 0) {
+  if (
+    log.active.length === 0 &&
+    log.failed.length === 0 &&
+    log.completed.length === 0 &&
+    log.notOffered.length === 0
+  ) {
     return (
       <EmptyState
         icon="flag"
@@ -177,6 +183,16 @@ export function Quests() {
           log.active.map((quest) => <QuestItem key={quest.id} quest={quest} seen={seen} />)
         )}
       </section>
+      {log.failed.length > 0 && (
+        <section aria-label="Failed quests">
+          <SectionLabel level={2} count={log.failed.length}>
+            Failed
+          </SectionLabel>
+          {log.failed.map((quest) => (
+            <QuestItem key={quest.id} quest={quest} seen={seen} />
+          ))}
+        </section>
+      )}
       {log.completed.length > 0 && (
         <section aria-label="Completed quests">
           <SectionLabel level={2} count={log.completed.length}>
