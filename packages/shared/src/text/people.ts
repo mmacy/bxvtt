@@ -19,6 +19,7 @@ import {
 } from './context';
 import {
   capitalizeFirst,
+  classAndLevel,
   classInSentence,
   count,
   formatCopper,
@@ -75,11 +76,6 @@ function eventAbout<
 /** A class inside a sentence, from its ID: `fighter`, `normal human`. */
 function classWords(classId: string): string {
   return classInSentence(classCatalogName(classId) ?? classLabel(classId));
-}
-
-/** A person's class and level: `level 1 fighter`. Someone with no level reads by the class alone. */
-function classAndLevel(level: number, className: string): string {
-  return level > 0 ? `level ${level} ${className}` : className;
 }
 
 /** Whose purses paid, and how much each, as a sentence, or `undefined` when nobody paid. */

@@ -245,6 +245,7 @@ export const classIconNames = {
   halfling: 'class-halfling',
   'magic-user': 'class-magic-user',
   thief: 'class-thief',
+  'normal-human': 'class-normal-human',
 } as const satisfies Record<string, IconName>;
 
 export type CharacterClassKey = keyof typeof classIconNames;

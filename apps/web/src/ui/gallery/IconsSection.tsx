@@ -13,6 +13,7 @@ const gameGroups: Array<{ title: string; names: IconName[] }> = [
       'class-halfling',
       'class-magic-user',
       'class-thief',
+      'class-normal-human',
     ],
   },
   {

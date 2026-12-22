@@ -137,7 +137,34 @@ export {
 } from './shortcuts';
 export type { ActionDefinition, ShortcutDefinition } from './shortcuts';
 export { useFocusRescue } from './focusRescue';
-export { memberClassName, tokenClass } from './display';
+export { levelClassLine, memberClassName, shortClassLine, tokenClass } from './display';
+export type { ClassedPerson } from './display';
+export {
+  OrdersMark,
+  PersonToken,
+  REFEREE_RING,
+  RevealClassDialog,
+  companyOf,
+  kindPhrase,
+  ringColor,
+  rowDescription,
+  useCompany,
+  useDisguise,
+  useIsDisguised,
+  usePerson,
+  useRefereePerson,
+} from './company';
+export type {
+  CompanyEntry,
+  CompanyGame,
+  CompanyMember,
+  Disguise,
+  ObservedCompanion,
+  OrdersMarkProps,
+  PersonTokenProps,
+  RefereePersonState,
+  RevealClassDialogProps,
+} from './company';
 export { STORAGE_KEYS, readStored, scopedStorage, writeStored } from './storage';
 export type { ScopedStorage, StorageArea } from './storage';
 export { toParamMap } from './params';

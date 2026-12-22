@@ -214,6 +214,38 @@ export function classInSentence(name: string): string {
   return [first.toLowerCase(), ...rest].join(' ');
 }
 
+/**
+ * A class name where it leads a label or stands alone: the first letter is a capital, and the rest reads as written.
+ * The rules' `Normal Human` is the one exception. It isn't a proper name, so it reads `Normal human`.
+ */
+export function classInLabel(name: string): string {
+  return name.trim() === 'Normal Human' ? 'Normal human' : capitalizeFirst(name);
+}
+
+/**
+ * A person's level and class inside a sentence: `level 1 fighter`. A normal human has level 0 and reads by the class
+ * alone: `normal human`. Pass 0 too for a person whose level the players don't see. Put an article before it with
+ * {@link withArticle}.
+ *
+ * @param level - The level, or 0 for none.
+ * @param className - The class name as {@link classInSentence} returns it.
+ */
+export function classAndLevel(level: number, className: string): string {
+  return level > 0 ? `level ${level} ${className}` : className;
+}
+
+/** A person's level and class as a label: `Level 3 Fighter`, or `Normal human` for someone with level 0. */
+export function classLevelLabel(level: number, className: string): string {
+  const name = classInLabel(className);
+  return level > 0 ? `Level ${level} ${name}` : name;
+}
+
+/** The short form of {@link classLevelLabel}, for a crowded row: `Fighter 3`, or `Normal human`. */
+export function classShortLabel(level: number, className: string): string {
+  const name = classInLabel(className);
+  return level > 0 ? `${name} ${level}` : name;
+}
+
 /** Turn an ID or enum value such as `magic_user` or `jade-idol` into plain words such as `magic user`. */
 export function prettifyId(value: string): string {
   return value.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -428,6 +460,30 @@ export function formatCopper(cp: number): string {
   );
 }
 
+/**
+ * An amount in copper pieces for a column of numbers or a sum. It reads as {@link formatCopper} does, but `0` is
+ * `0 gp`.
+ */
+export function formatCopperSum(cp: number): string {
+  return cp === 0 ? '0 gp' : formatCopper(cp);
+}
+
+/** A daily wage in copper pieces: `1 gp a day`, or `no wage` for 0. Capitalize it where it leads a label. */
+export function wagePhrase(cpPerDay: number): string {
+  return cpPerDay === 0 ? 'no wage' : `${formatCopper(cpPerDay)} a day`;
+}
+
+/**
+ * The short form of {@link sharePhrase}, for a label, a badge, or a crowded line: `half share`, `30% share`, or
+ * `no share`. Capitalize it where it leads a label.
+ */
+export function shareShort(percent: number): string {
+  if (percent === 0) return 'no share';
+  if (percent === 50) return 'half share';
+  if (percent === 100) return 'full share';
+  return `${percent}% share`;
+}
+
 /** A retainer's share of treasure, as a percentage of a player character's: `a half share of treasure`. */
 export function sharePhrase(percent: number): string {
   if (percent === 0) return 'no share of treasure';
@@ -438,8 +494,7 @@ export function sharePhrase(percent: number): string {
 
 /** What a retainer works for: `1 gp a day and a half share of treasure`. */
 export function termsPhrase(wageCpPerDay: number, sharePercent: number): string {
-  const wage = wageCpPerDay === 0 ? 'no wage' : `${formatCopper(wageCpPerDay)} a day`;
-  return `${wage} and ${sharePhrase(sharePercent)}`;
+  return `${wagePhrase(wageCpPerDay)} and ${sharePhrase(sharePercent)}`;
 }
 
 /** Describe a span of real time in words: `30 minutes`, `1 hour 20 minutes`, `10 seconds`. */

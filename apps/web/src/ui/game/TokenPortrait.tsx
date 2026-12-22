@@ -22,6 +22,12 @@ export interface TokenPortraitProps {
   size?: TokenSize;
   state?: TokenState;
   selected?: boolean;
+  /**
+   * Whether the person works for pay. `true` draws a coin at the bottom of the ring, and a dead token has none. Pass
+   * `false`, and then `true`, to have the coin appear when someone is hired. A token with this prop has no initials,
+   * because the coin covers their place.
+   */
+  hired?: boolean;
   /** Shows initials under the icon at 64 px and larger. Defaults to true. */
   showInitials?: boolean;
   /** Hides the portrait from assistive technology when a visible name sits next to it. */
@@ -90,6 +96,7 @@ export function TokenPortrait({
   size = 48,
   state = 'normal',
   selected = false,
+  hired,
   showInitials = true,
   decorative = false,
   className,
@@ -100,7 +107,7 @@ export function TokenPortrait({
   const clipId = `token-clip-${round ? 'c' : 'm'}`;
   const centerIcon: IconName | undefined =
     state === 'dead' ? 'skull' : (icon ?? (characterClass ? classIconNames[characterClass] : undefined));
-  const initialsBelow = showInitials && size >= 64 && centerIcon !== undefined;
+  const initialsBelow = showInitials && hired === undefined && size >= 64 && centerIcon !== undefined;
   const iconBox = initialsBelow ? 42 : 50;
   const iconX = (100 - iconBox) / 2;
   const iconY = iconX - (initialsBelow ? 8 : 0);
@@ -187,6 +194,9 @@ export function TokenPortrait({
           {shape}
         </g>
       </svg>
+      {hired !== undefined && state !== 'dead' && (
+        <span className={cx(styles.coin, !hired && styles.noCoin)} aria-hidden="true" data-hired={hired} />
+      )}
       {state === 'unconscious' && (
         <span className={styles.badge} aria-hidden="true">
           <Icon name="moon" size={Math.max(8, Math.round(size * 0.22))} strokeWidth={2} />
