@@ -4,6 +4,7 @@ import {
   completeRuleset,
   osrlibDefaultRuleset,
   RulesetPatch,
+  rulesetRange,
   SpellId,
   ClientMessage,
   CreateUserRequest,
@@ -162,12 +163,17 @@ describe('the ruleset check', () => {
       [{ encumbrance: 'heavy' }, 'encumbrance'],
       [{ ability_score_method: '5d6' }, 'ability_score_method'],
       [{ weapon_reload: 1 }, 'weapon_reload'],
+      [{ retainer_xp_pct: 101 }, 'retainer_xp_pct'],
+      [{ retainer_xp_pct: 12.5 }, 'retainer_xp_pct'],
     ] as const) {
       const result = RulesetPatch.safeParse(value);
       expect(result.success, field).toBe(false);
       expect(result.error?.issues.map((issue) => issue.path)).toEqual([[field]]);
     }
     expect(RulesetPatch.safeParse([]).success).toBe(false);
+    expect(RulesetPatch.parse({ retainer_xp_pct: 0 })).toEqual({ retainer_xp_pct: 0 });
+    expect(rulesetRange('retainer_xp_pct')).toEqual({ minimum: 0, maximum: 100 });
+    expect(rulesetRange('companion_control')).toBeNull();
   });
 
   it('fills a stored ruleset with defaults, and drops a rule or value bxapi no longer has', () => {

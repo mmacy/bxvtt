@@ -9,7 +9,9 @@
 import { classCatalogName } from './catalog';
 import { commandInfo } from './commands';
 import {
+  applicantName,
   areaName,
+  castName,
   knownAreaName,
   dungeonName,
   entityName,
@@ -28,12 +30,14 @@ import {
   possessive,
   coinName,
   count,
+  formatCopper,
   formatFeet,
   formatGold,
   joinList,
   lowerFirst,
   pluralize,
   prettifyId,
+  withArticle,
 } from './format';
 import {
   abilityLabel,
@@ -106,6 +110,10 @@ export const TEMPLATE_FORMATS = [
   'number',
   'itemplural',
   'sentence',
+  'cp',
+  'applicant',
+  'castname',
+  'a',
 ] as const;
 
 function first(value: ParamValue | null | undefined): number | string | undefined {
@@ -236,6 +244,14 @@ function formatValue(value: ParamValue | null | undefined, format: string, ctx: 
     case 'sentence':
       // An author's sentence as written, with a final period when it ends without one.
       return text === undefined || /[.!?…]["'”’)]*$/.test(text.trim()) ? (text ?? 'that') : `${text.trim()}.`;
+    case 'cp':
+      return typeof first(value) === 'number' ? formatCopper(first(value) as number) : 'some coins';
+    case 'applicant':
+      return text ? applicantName(text, ctx) : 'that person';
+    case 'castname':
+      return text ? castName(text, ctx) : 'that character';
+    case 'a':
+      return text ? withArticle(lowerFirst(prettifyId(text))) : 'one';
     case 'raw':
     default:
       return text ?? 'that';

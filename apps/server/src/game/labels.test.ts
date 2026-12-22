@@ -175,6 +175,8 @@ describe('group counts from before a command', () => {
   ): PlayerView {
     return {
       party: [],
+      companions: [],
+      town_applicants: [],
       encounter: {
         groups: groups.map((group) => ({
           id: group.id,

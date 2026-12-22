@@ -25,6 +25,10 @@
       "name": "Magic-User"
     },
     {
+      "id": "normal_human",
+      "name": "Normal Human"
+    },
+    {
       "id": "thief",
       "name": "Thief"
     }

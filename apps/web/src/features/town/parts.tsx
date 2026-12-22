@@ -1,7 +1,7 @@
 /** Small pieces that several parts of the town share: member tokens, member choosers, and place headings. */
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import type { ReactNode } from 'react';
-import { YoursBadge, memberClassName, tokenClass, useIsYours, useMembers, useSeats } from '@/app';
+import { YoursBadge, memberClassName, tokenClass, useIsYours, useMembers, useOrders } from '@/app';
 import { Icon, TokenPortrait, cx, type IconName, type TokenSize } from '@/ui';
 import { memberStatus } from './members';
 import styles from './parts.module.css';
@@ -9,7 +9,7 @@ import styles from './parts.module.css';
 /** A member's token, from their class, ringed in the color of the player who plays them. */
 export function MemberToken({ member, size = 40 }: { member: MemberView; size?: TokenSize }) {
   const status = memberStatus(member);
-  const seats = useSeats();
+  const seats = useOrders();
   const members = useMembers();
   const ownerId = seats.find((seat) => seat.member_id === member.id)?.user_id;
   const color = ownerId ? members.find((candidate) => candidate.user_id === ownerId)?.color : undefined;

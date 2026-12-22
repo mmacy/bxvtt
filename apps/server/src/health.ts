@@ -65,13 +65,16 @@ export const SERVER_VERSION = (
  * or none. Since osrlib 2.31, a member can ready a carried weapon or shield with `ready_item` in an encounter, a
  * battle declaration, or a tactical action, and the encounter view lists what each member can ready (`ready_items`).
  * Since osrlib 2.33, the ruleset option `readying_takes_action` off makes the `ready_item` command legal in a battle and
- * on a grid, where it takes no time, and the encounter view states the option (`readying_takes_action`).
+ * on a grid, where it takes no time, and the encounter view states the option (`readying_takes_action`). Since osrlib
+ * 2.35, a party can include retainers and companions: the player view lists the marching order, each member's
+ * `controller_id`, and the companions whom the referee controls.
  */
-export const MIN_ENGINE_VERSION = '2.33.0';
+export const MIN_ENGINE_VERSION = '2.35.0';
 
 /**
- * The oldest bxapi that bxvtt runs with. bxapi 0.22.0 requires osrlib 2.33, so the engine's version alone settles
- * it, and the bxapi version is checked as well. bxapi 0.22.0 takes `readying_takes_action` in a session's ruleset,
+ * The oldest bxapi that bxvtt runs with. bxapi 0.23.0 requires osrlib 2.35, so the engine's version alone settles
+ * it, and the bxapi version is checked as well. Since bxapi 0.23.0, the battle previews take `visibility`, which the
+ * server passes as `referee` to plan the turn of a companion whom the referee controls. Since bxapi 0.22.0, it takes `readying_takes_action` in a session's ruleset,
  * and its list of a session's legal commands follows the session's ruleset. Since bxapi 0.21.0, it accepts the `ready_item` command, declaration, and
  * tactical action, and states the `item_readied` event's item names. Since bxapi 0.20.0, the provisions event has
  * `from_id`, which the feed reads to name the pack a shared ration came from. Since bxapi 0.19.0, the player view lists
@@ -83,7 +86,7 @@ export const MIN_ENGINE_VERSION = '2.33.0';
  * adventure has `errors` and `error_count`, and `GET /v1/adventures/{adventure_id}/parsed` returns an adventure as
  * osrlib reads it.
  */
-export const MIN_BXAPI_VERSION = '0.22.0';
+export const MIN_BXAPI_VERSION = '0.23.0';
 
 /**
  * Whether a dotted numeric version, such as `2.10.0`, is at least another. Missing parts count as zero, so `2.8`

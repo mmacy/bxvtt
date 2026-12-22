@@ -13,6 +13,12 @@ export interface CommandInfo {
    * rule applies.
    */
   memberField: string | null;
+  /**
+   * The field where a `party` command names a member who does part of it, or `null`: the searcher, the speaker, the
+   * member who takes a treasure, or the caster who bars a door behind the party. The command stays the party's
+   * decision, and a player may not name a member whose orders only a referee gives.
+   */
+  helperField: string | null;
 }
 
 /**
@@ -20,6 +26,26 @@ export interface CommandInfo {
  * the speaker, but each is something the party does together, so the caller sends it.
  */
 const PARTY_OVERRIDES: ReadonlySet<string> = new Set(['search', 'parley']);
+
+/** The field of each party command that names a member who does part of it. See {@link CommandInfo.helperField}. */
+const HELPER_FIELDS: Readonly<Record<string, string>> = {
+  search: 'character_id',
+  parley: 'character_id',
+  take_treasure: 'recipient_id',
+  evade: 'caster_id',
+};
+
+/**
+ * Commands that name two members, with the field of the one whose orders they are about. `take_control` hands the
+ * companion in `member_id` to the player character in `character_id`, so the person who gives the companion's orders
+ * now sends it.
+ */
+const ORDERED_MEMBER_FIELDS: Readonly<Record<string, string>> = {
+  take_control: 'member_id',
+};
+
+/** The command that pays the temple. Its `character_id` is the patient, who does nothing, so it orders nobody. */
+export const PURCHASE_HEALING = 'purchase_healing';
 
 /** The command that resolves a battle round, which goes through the declarations routes. */
 export const RESOLVE_ROUND = 'resolve_battle_round';
@@ -71,8 +97,9 @@ const MEMBER_FIELDS = ['character_id', 'member_id', 'actor_id'];
  *
  * A referee command is `referee`. `resolve_battle_round` and `declare_tactical_round` are `battle`. A command whose
  * schema requires a string property that names a member, such as `character_id`, is `member`, unless
- * {@link PARTY_OVERRIDES} lists it. `take_tactical_action` is `member` with the path of its nested field, and
- * `end_tactical_turn` is `party` with the field that may name a member. Every other command is `party`.
+ * {@link PARTY_OVERRIDES} lists it. `take_tactical_action` is `member` with the path of its nested field,
+ * `take_control` is `member` with the companion's field, and `end_tactical_turn` is `party` with the field that may
+ * name a member. Every other command is `party`.
  *
  * @param detail - bxapi's command detail, with `json_schema`.
  */
@@ -81,13 +108,16 @@ export function classifyCommand(detail: CommandDetail): CommandInfo {
     required?: unknown;
     properties?: Record<string, { type?: unknown }>;
   };
-  const base = { commandType: detail.command_type, kind: detail.kind };
+  const helperField = HELPER_FIELDS[detail.command_type] ?? null;
+  const base = { commandType: detail.command_type, kind: detail.kind, helperField };
   if (detail.kind === 'referee') return { ...base, class: 'referee', memberField: null };
   if (detail.command_type === RESOLVE_ROUND || detail.command_type === OPEN_TACTICAL_ROUND) {
     return { ...base, class: 'battle', memberField: null };
   }
   const nested = NESTED_MEMBER_FIELDS[detail.command_type];
   if (nested !== undefined) return { ...base, class: 'member', memberField: nested };
+  const ordered = ORDERED_MEMBER_FIELDS[detail.command_type];
+  if (ordered !== undefined) return { ...base, class: 'member', memberField: ordered };
   const optional = OPTIONAL_MEMBER_FIELDS[detail.command_type];
   if (optional !== undefined) return { ...base, class: 'party', memberField: optional };
   if (PARTY_OVERRIDES.has(detail.command_type)) return { ...base, class: 'party', memberField: null };

@@ -29,11 +29,19 @@ type BxapiEvent = CommandOutcome['events'][number];
  * - `search_completed`: has no `found`, which lists authored IDs. `finds` stands in for it.
  * - `initiative_rolled`: the monsters' entries have no `rolls`, `modifier`, or `total`. `order` says who acts first.
  *
+ * A player's copy also leaves out what bxapi's own player copy hides about a companion whom the referee controls, in
+ * bxapi's form: a `null` in the field, and a flag that says why. In `attack_rolled`, `attacker_sheet_hidden` has
+ * `modifier`, `total`, and `required` set to `null`, and `defender_sheet_hidden` has `defender_ac` and `required`. In
+ * `saving_throw_rolled`, `target_sheet_hidden` has `modifier` and `required`. In `provisions`, `source_hidden` has
+ * `from_id`. In `combatant_moved`, `sheet_hidden` has `movement_left`, with a `cost` of 0. In `member_added`, a
+ * `shown_class_id` stands in `class_id`, with a `level` of 0. The companion's entry in an individual initiative roll
+ * has no `rolls`, `modifier`, or `total`, as a monster's has none, which bxapi's copy keeps.
+ *
  * A referee's copy has every field.
  */
 export type GameEvent = BxapiEvent extends infer Event
   ? Event extends { event_type: 'attack_rolled' | 'saving_throw_rolled' }
-    ? Omit<Event, 'modifier'> & { modifier?: number }
+    ? Omit<Event, 'modifier'> & { modifier?: number | null }
     : Event extends { event_type: 'level_drained' }
       ? Omit<Event, 'new_level' | 'hp_lost'> & { new_level?: number; hp_lost?: number }
       : Event extends { event_type: 'monster_defeated' }
@@ -68,8 +76,8 @@ export type GameEvent = BxapiEvent extends infer Event
 /**
  * How the server decides who may send a command:
  *
- * - `member`: the command names an acting party member (`member_field`). The user in that member's seat, or a
- *   referee, may send it.
+ * - `member`: the command names an acting party member (`member_field`). The user who gives that member's orders (see
+ *   `orderedBy`), or a referee, may send it.
  * - `party`: the command moves or speaks for the whole party. A referee or the caller may send it, or any
  *   member with a seat when `party_control` is `anyone`. A `party` command with a `member_field` may name a member
  *   there instead (`end_tactical_turn` with a `character_id`), and then it is a `member` command for that member.
@@ -98,7 +106,10 @@ export const LegalCommand = z.object({
 /** A command that is legal in the current mode. */
 export type LegalCommand = z.infer<typeof LegalCommand>;
 
-/** The link between a party member in the session and the user who controls it. `user_id: null` is an empty seat, which referees control. */
+/**
+ * The link between a player character in the session and the user who plays them. `user_id: null` is an empty seat, which
+ * referees control. A retainer or a companion has no seat. `orderSeat` names the seat that gives their orders.
+ */
 export const Seat = z.object({
   member_id: MemberId,
   name: z.string(),
@@ -297,8 +308,9 @@ export type AddMemberRequest = z.infer<typeof AddMemberRequest>;
 /**
  * Body of `POST /api/tables/{table_id}/game/members/{member_id}/remove`: take a member out of the party for good.
  * `give_to` names another member, who takes everything the leaving member carries. Leave it out or pass `null` and
- * the belongings leave the game with the member. A referee may remove any member. A player may remove only a member
- * in their own seat, and only in `town`, or in `exploring` when the member is dead.
+ * the belongings leave the game with the member. A referee may remove any member. A player may remove only a player
+ * character in their own seat, and only in `town`, or in `exploring` when the member is dead. A player may also remove a dead
+ * retainer or companion whose orders they gave.
  */
 export const RemoveMemberRequest = z.strictObject({
   give_to: MemberId.nullable().optional(),

@@ -26,6 +26,12 @@ export type Rejection = components['schemas']['Rejection'];
  */
 export const GRID_PARAM = 'grid';
 
+/**
+ * The param that `describeRejection` adds with the type of the command that was refused, when the caller passes it. A
+ * template variant with `is: { for_command: 'seek_retainers' }` words a code for one command.
+ */
+export const COMMAND_PARAM = 'for_command';
+
 export const REJECTION_TEMPLATES: Record<string, Template> = {
   // Battle declarations ----------------------------------------------------------------------------------------
   'battle.declaration.ammunition_not_attack': 'Only a shot uses ammunition.',
@@ -82,6 +88,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     },
   ],
   'battle.declaration.item_needs_group': '{item|itemcap} needs an enemy group as its target.',
+  'battle.declaration.member_deserting': "{character|member} is deserting and won't follow orders.",
   'battle.declaration.member_afraid': [
     { when: ['character'], text: '{character|member} is afraid.' },
     { text: 'That member is afraid.' },
@@ -288,6 +295,11 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     },
     { text: "You can't lower {ability|ability} by that amount. Lower it by an even amount." },
   ],
+  'creation.class.level_zero_class': 'Choose an adventuring class for {character|member}.',
+  'creation.class.no_experience': "{character|member} hasn't earned any experience points yet.",
+  'creation.class.not_level_zero': '{character|member} already has a class.',
+  'creation.class.race_mismatch': "{character|member} isn't {class_race|a}.",
+  'creation.class.unknown': "That class isn't available.",
   'creation.class.requirements_not_met':
     '{class|classcap} require {ability|ability} {minimum|number} or higher, but this character has {score|number}.',
   'creation.languages.duplicate_choice': 'You chose {language|raw} more than once.',
@@ -450,6 +462,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { when: ['target'], text: '{target|member} is turned to stone.' },
     { text: '{character|member} is turned to stone.' },
   ],
+  'exploration.treasure.no_carrier': 'No one the players control can pick up the treasure.',
   // Items ------------------------------------------------------------------------------------------------------
   'items.coins.nothing_named': "You haven't entered any coins.",
   'items.coins.insufficient': "{character|member} doesn't have enough {coin|coin}.",
@@ -471,7 +484,14 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   ],
   'items.equip.weapon_forbidden': "{class|classcap} can't use {item|item}.",
   'items.equip.weapon_not_allowed': "{class|classcap} can't wield {item|item}.",
-  'items.purchase.insufficient_funds': "That costs {cost_gp|gp}, but you don't have enough gold.",
+  // A search for retainers that the party can't pay for has the code and the params of a purchase.
+  'items.purchase.insufficient_funds': [
+    {
+      is: { for_command: 'seek_retainers' },
+      text: "Looking for retainers costs {cost_gp|gp}, and the party doesn't have enough.",
+    },
+    { text: "That costs {cost_gp|gp}, but you don't have enough gold." },
+  ],
   'items.purchase.not_stocked': "Merchants in town don't sell {item|item}.",
   'items.ready.not_weapon_or_shield': "{item|itemcap} can't be readied in a fight.",
   'items.remove.not_carried': "{character|member} isn't carrying {item|item}.",
@@ -627,11 +647,41 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { text: '{character|member} is dead.' },
   ],
   'party.remove.carries_quest_item':
-    '{character|member} is carrying {item|item}, which is needed for a quest. Give it to another party member first.',
+    '{character|member} is carrying {item|item}, which is needed for a quest.',
   'party.remove.last_standing':
     "{character|member} is the last party member standing and can't leave the party.",
   'party.remove.same_member': "{character|member} can't leave their belongings to themselves.",
 
+  'party.control.controller_not_player_character': "{character|member} isn't a player character.",
+  'party.control.not_employer':
+    '{character|member} takes orders only from their employer, {employer|member}.',
+  'party.control.player_character': '{character|member} is a player character.',
+  'party.control.referee_controls': 'The referee controls {character|member}.',
+  'party.control.retainer': '{character|member} takes orders only from their employer, {employer|member}.',
+  'party.control.unchanged': "That wouldn't change who controls {character|member}.",
+  'party.join.already_joined': '{character_ref|castname} has already joined the party once.',
+  'party.join.unknown_character': 'The adventure has no such character.',
+  'party.kind.unchanged': '{character|member} is already a player character.',
+  'party.leave.not_companion': [
+    { is: { kind: 'retainer' }, text: '{character|member} is a retainer now, not a companion.' },
+    { text: '{character|member} is a player character now, not a companion.' },
+  ],
+  'party.leave.not_in_party': "{character_ref|castname} isn't in the party.",
+  'party.leave.unknown_character': 'The adventure has no such character.',
+  'party.loyalty.already_deserting': '{character|member} is already deserting.',
+  'party.loyalty.not_a_retainer': "{character|member} isn't a retainer.",
+  'party.promote.deserting': '{character|member} is deserting.',
+  'party.promote.employer_living': "{character|possessive} employer, {employer|member}, isn't dead.",
+  'party.promote.not_retainer': "{character|member} isn't a retainer.",
+  'party.remove.recipient_leaves':
+    '{character|member} is leaving with {employer|member}, so choose someone else to take {employer|possessive} belongings.',
+  'party.reputation.unchanged': '{character|member} already has that reputation.',
+  'party.retainer.employer_not_player_character':
+    "{character|member} isn't a player character and can't have retainers.",
+  'party.retainer.employs_retainers': '{character|member} has retainers of their own.',
+  'party.retainer.no_employer': 'Choose an employer for {character|member}.',
+  'party.retainer.own_employer': "{character|member} can't be their own employer.",
+  'party.retainer.unchanged': 'Nothing would change for {character|member}.',
   // Session ----------------------------------------------------------------------------------------------------
   'session.area.encounter_open': "The party is facing {area|room}'s monsters now. End the encounter first.",
   'session.area.no_encounter': '{area|room} has no monsters to clear.',
@@ -640,6 +690,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'session.command.flag_not_a_count': "The flag {key|raw} holds a value that isn't a count.",
   'session.command.member_afraid': '{character|member} is afraid.',
   'session.command.member_confused': '{character|member} is confused.',
+  'session.command.member_deserting': "{character|member} is deserting and won't follow orders.",
   'session.command.member_incapacitated': [
     // A hand-over in battle names the giver as `character` and the recipient as `target`.
     {
@@ -883,6 +934,25 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     },
     { text: "{character|member} doesn't need {item|service} right now." },
   ],
+  'town.hiring.applicant_level_too_high':
+    "{applicant|applicant} is level {applicant_level|number} and won't work for {character|member}, who is level {level|number}.",
+  'town.hiring.employer_not_player_character':
+    "{character|member} isn't a player character and can't hire anyone.",
+  'town.hiring.ill_will_unchanged': 'Nothing would change in town.',
+  'town.hiring.offer_already_refused':
+    "{applicant|applicant} already turned {character|member} down and won't consider another offer from them.",
+  'town.hiring.retainer_limit_reached':
+    '{character|possessive} Charisma allows {limit|count:retainer} at most.',
+  'town.hiring.unknown_applicant': '{applicant|applicant} is no longer for hire.',
+  'town.retainers.bonus_unaffordable':
+    'What you owe and the bonuses come to {cost_cp|cp}, but the party has only {funds_cp|cp}.',
+  'town.retainers.duplicate_bonus': '{character|member} already has a bonus.',
+  'town.retainers.not_retainer': "{character|member} isn't a retainer.",
+  'town.retainers.nothing_to_settle': "The party doesn't owe its retainers anything.",
+  'town.retainers.retainer_dead': '{character|member} is dead.',
+  'town.retainers.retainer_deserting': '{character|member} is deserting.',
+  'town.retainers.retainer_petrified': '{character|member} is turned to stone.',
+  'town.retainers.unsettled': 'Settle up with {retainers|members} before the party leaves town.',
   'town.sell.no_fixed_value': 'Merchants in town buy only gems and jewellery, not {item|item}.',
 };
 
@@ -941,6 +1011,7 @@ export const OPTIONAL_PARAMS: Readonly<Record<string, readonly string[]>> = {
   'tactical.action.too_many_targets': ['character'],
   'tactical.cast.undeclared': ['character'],
   'tactical.declaration.not_a_scroll': ['character'],
+  'party.loyalty.not_a_retainer': ['character'],
 };
 
 /** The params that a declaration adds to a code, beyond those `data/codes.json` lists. */
@@ -1014,10 +1085,14 @@ const AUDIENCE_CODES: Readonly<Record<string, (ctx: TextContext) => Audience>> =
 function withContextParams(
   rejection: { code: string; params?: ParamMap | undefined },
   ctx: TextContext,
+  command: string | undefined,
 ): ParamMap {
   // A battle on the grid has its own wording for a few codes whose usual sentence describes the range track.
-  const params =
-    ctx.mode === 'tactical' ? { ...rejection.params, [GRID_PARAM]: 'yes' } : (rejection.params ?? {});
+  const params: ParamMap = {
+    ...rejection.params,
+    ...(ctx.mode === 'tactical' ? { [GRID_PARAM]: 'yes' } : {}),
+    ...(command === undefined ? {} : { [COMMAND_PARAM]: command }),
+  };
   const audience = AUDIENCE_CODES[rejection.code]?.(ctx);
   if (audience !== undefined) {
     return {
@@ -1037,32 +1112,44 @@ function withContextParams(
   return { ...params, overloaded: ids, ...(ids.length > 1 ? { overloaded_many: 'yes' } : {}) };
 }
 
+/** What a refusal was for, when its words depend on it. */
+export interface DescribeRejectionOptions {
+  /**
+   * The type of the command that was refused, such as `seek_retainers`. bxapi refuses a search for retainers and a
+   * purchase with the same code when the money runs short, and the party's purses pay for a search together.
+   */
+  command?: string | undefined;
+}
+
 /**
  * Describe a rejection in one or two sentences for the player who made the choice. A code that this module
  * doesn't know gets a sentence built from the code's words.
  *
  * @param rejection A rejection from a command outcome, with `code` and `params`.
  * @param ctx Names for the IDs in the params. Defaults to an empty context.
+ * @param options What the refusal was for.
  */
 export function describeRejection(
   rejection: { code: string; params?: ParamMap | undefined },
   ctx: TextContext = emptyContext(),
+  options: DescribeRejectionOptions = {},
 ): string {
   const key = rejectionTemplateKey(rejection);
   const template = Object.hasOwn(REJECTION_TEMPLATES, key) ? REJECTION_TEMPLATES[key] : undefined;
   if (template === undefined) return fallbackRejectionText(rejection.code);
-  return removeDashes(renderTemplate(template, withContextParams(rejection, ctx), ctx));
+  return removeDashes(renderTemplate(template, withContextParams(rejection, ctx, options.command), ctx));
 }
 
 /** Describe every rejection of an outcome, dropping repeats and joining them into a list of sentences. */
 export function describeRejections(
   rejections: ReadonlyArray<{ code: string; params?: ParamMap | undefined }>,
   ctx: TextContext = emptyContext(),
+  options: DescribeRejectionOptions = {},
 ): string[] {
   const seen = new Set<string>();
   const lines: string[] = [];
   for (const rejection of rejections) {
-    const line = describeRejection(rejection, ctx);
+    const line = describeRejection(rejection, ctx, options);
     if (!seen.has(line)) {
       seen.add(line);
       lines.push(line);
@@ -1075,6 +1162,7 @@ export function describeRejections(
 export function describeRejectionsText(
   rejections: ReadonlyArray<{ code: string; params?: ParamMap | undefined }>,
   ctx: TextContext = emptyContext(),
+  options: DescribeRejectionOptions = {},
 ): string {
-  return describeRejections(rejections, ctx).map(capitalizeFirst).join(' ');
+  return describeRejections(rejections, ctx, options).map(capitalizeFirst).join(' ');
 }

@@ -79,6 +79,8 @@ export function systemSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextCont
     case 'seat_changed': {
       const member = memberName(param(entry, 'member_id'), ctx);
       const userId = param(entry, 'user_id');
+      // A retainer or a companion who became a player character: nobody gave the seat by hand.
+      if (entry.user_id === null && userId !== null) return `${nameOf(userId)} plays ${member} now.`;
       return userId === null
         ? `${actor} cleared ${member}'s seat. The referee controls ${member} now.`
         : `${actor} gave ${member}'s seat to ${nameOf(userId)}.`;

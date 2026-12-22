@@ -51,7 +51,8 @@ const doc = strip(JSON.parse(text));
 writeFileSync(join(outDir, 'openapi.json'), JSON.stringify(doc, null, 1) + '\n');
 
 // The `Ruleset` fields, each with its JSON type, its allowed values, and its default, for the protocol's ruleset
-// check and the standard ruleset. Every field is a boolean or a string enum, inline or through a `$ref`.
+// check and the standard ruleset. Every field is a boolean, a string enum, or a whole number with a minimum and a
+// maximum, inline or through a `$ref`.
 const schemas = doc.components?.schemas ?? {};
 const resolve = (node) =>
   typeof node?.$ref === 'string' ? schemas[node.$ref.replace('#/components/schemas/', '')] : node;
@@ -62,8 +63,22 @@ for (const [name, property] of Object.entries(schemas.Ruleset?.properties ?? {})
     fields[name] = { type: 'boolean', default: property.default ?? target.default };
   } else if (target?.type === 'string' && Array.isArray(target.enum)) {
     fields[name] = { type: 'string', enum: target.enum, default: property.default ?? target.default };
+  } else if (
+    target?.type === 'integer' &&
+    Number.isInteger(target.minimum) &&
+    Number.isInteger(target.maximum)
+  ) {
+    fields[name] = {
+      type: 'integer',
+      minimum: target.minimum,
+      maximum: target.maximum,
+      default: property.default ?? target.default,
+    };
   } else {
-    throw new Error(`Ruleset.${name} is neither a boolean nor a string enum. Teach the generator its type.`);
+    throw new Error(
+      `Ruleset.${name} is neither a boolean, a string enum, nor a whole number with limits. ` +
+        'Teach the generator its type.',
+    );
   }
   if (fields[name].default === undefined) throw new Error(`Ruleset.${name} has no default.`);
 }

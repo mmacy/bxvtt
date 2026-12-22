@@ -30,6 +30,9 @@ import { json, str } from '../db';
 import { ApiError, parseBody } from '../errors';
 import { now } from '../ids';
 import { RESOLVE_ROUND } from './classify';
+import type { PreviewVisibility } from './companions';
+import { hiddenCompanions, playerRefusals, withoutHidden } from './companions';
+import { checkOrders } from './orders';
 import { readSeats } from './seats';
 import { inTactical } from './tactical';
 import { attributeRefusals, previewRefusals } from './refusals';
@@ -69,7 +72,7 @@ function refusalKey(refusal: DeclarationRefusal): string {
 
 /**
  * The IDs a player may name as a candidate's target: the groups the encounter view lists, the creatures it lists
- * in them, and the party's members.
+ * in them, and the party's members, companions included.
  */
 function shownTargets(live: LiveGame): Set<string> {
   const ids = new Set<string>();
@@ -77,7 +80,7 @@ function shownTargets(live: LiveGame): Set<string> {
     ids.add(group.id);
     for (const creature of group.members) ids.add(creature.id);
   }
-  for (const member of live.view.party) ids.add(member.id);
+  for (const member of [...live.view.party, ...live.view.companions]) ids.add(member.id);
   return ids;
 }
 
@@ -108,8 +111,14 @@ const PREVIEW_RETRY_MS = 5000;
  * referee asks. bxapi accepts or refuses a round as a whole. On a refusal the declarations stay.
  */
 export class BattleService {
-  /** The latest preview of each table's stored declarations. */
-  private readonly previews = new Map<string, Preview>();
+  /**
+   * The latest preview of each table's stored declarations, by who it's for. The players' preview is asked for only
+   * when a companion of the referee's makes it differ.
+   */
+  private readonly previews: Record<PreviewVisibility, Map<string, Preview>> = {
+    player: new Map(),
+    referee: new Map(),
+  };
   /**
    * Each table's last battle as the player view stated it just before the command that ended it, with the session
    * it belongs to. The server holds it in memory only, so a restart forgets it.
@@ -126,14 +135,40 @@ export class BattleService {
   ) {}
 
   /**
-   * Builds the declarations state of a game, or `null` outside a battle. Every member reads the same state,
-   * because the party plans together. A preview rejection names only what a declaration named, and osrlib
-   * refuses a target that the player view doesn't list as it refuses an ID that doesn't exist.
+   * Builds the declarations state of a game for one role, or `null` outside a battle. The party plans together, so
+   * every member reads the same state, apart from what a referee declares for a companion whose sheet the players
+   * don't see. A preview rejection names only what a declaration named, and osrlib refuses a target that the player
+   * view doesn't list as it refuses an ID that doesn't exist.
    *
    * @param live - The game.
+   * @param role - The reader's role.
    */
-  async state(live: LiveGame): Promise<DeclarationsState | null> {
-    return this.refereeState(live);
+  async state(live: LiveGame, role: Role): Promise<DeclarationsState | null> {
+    const state = await this.refereeState(live);
+    const hidden = hiddenCompanions(live.view);
+    if (state === null || role === 'referee' || hidden.size === 0) return state;
+    // bxapi's players' answer to the same declarations. The refusals of everyone else are the same in both answers, and
+    // the state keeps those of a round that bxapi refused.
+    const preview = state.projection === null ? null : await this.preview(live, this.plan(live), 'player');
+    const projection = preview?.projection ?? null;
+    return {
+      ...state,
+      declarations: withoutHidden(state.declarations, hidden),
+      declared_by: withoutHidden(state.declared_by, hidden),
+      previous: withoutHidden(state.previous ?? {}, hidden),
+      refusals: playerRefusals(state.refusals, hidden),
+      projection:
+        projection === null
+          ? null
+          : { ...projection, attack_kinds: withoutHidden(projection.attack_kinds ?? {}, hidden) },
+      preview_unavailable: state.preview_unavailable === true || preview?.failedAt != null,
+    };
+  }
+
+  /** The stored declarations in marching order, as the previews take them. */
+  private plan(live: LiveGame): BattleDeclaration[] {
+    const { declarations } = this.stored(live);
+    return (live.view.encounter?.declarers ?? []).flatMap((memberId) => declarations[memberId] ?? []);
   }
 
   /** The stored declarations of the round being declared, by member, with who saved each one. */
@@ -222,9 +257,13 @@ export class BattleService {
    * fails, because bxapi is unreachable or the battle ended in a race, gives no refusals and no projection, and
    * the server asks again after {@link PREVIEW_RETRY_MS}.
    */
-  private async preview(live: LiveGame, declarations: readonly BattleDeclaration[]): Promise<Preview> {
+  private async preview(
+    live: LiveGame,
+    declarations: readonly BattleDeclaration[],
+    visibility: PreviewVisibility,
+  ): Promise<Preview> {
     const key = this.previewKey(live, declarations);
-    const cached = this.previews.get(live.tableId);
+    const cached = this.previews[visibility].get(live.tableId);
     if (
       cached !== undefined &&
       cached.key === key &&
@@ -240,17 +279,14 @@ export class BattleService {
         declaration.action === 'attack' && typeof declaration.target_group_id === 'string',
     );
     try {
-      const result = await this.ctx.bxapi.post<BattleRoundPreview>(
-        `/v1/sessions/${encodeURIComponent(live.sessionId)}/battle-round/preview`,
-        {
-          declarations,
-          candidates: attacks.map((declaration) => ({
-            declaration: { ...declaration, target_group_id: null },
-            target_field: 'target_group_id',
-            target_ids: [declaration.target_group_id],
-          })),
-        },
-      );
+      const result = await this.previewRound(live, visibility, {
+        declarations,
+        candidates: attacks.map((declaration) => ({
+          declaration: { ...declaration, target_group_id: null },
+          target_field: 'target_group_id',
+          target_ids: [declaration.target_group_id],
+        })),
+      });
       const { can_hide: canHide, can_back_stab: canBackStab } = result;
       // A preview from before osrlib 2.8 parses with no lists, which would read as "nobody can hide", and the
       // client prefers the projection's lists. So such a preview counts as a failed one.
@@ -275,8 +311,21 @@ export class BattleService {
       this.ctx.log.warn({ err: error, table: live.tableId }, 'could not preview the battle round');
       preview = { key, refusals: [], projection: null, failedAt: Date.now() };
     }
-    this.previews.set(live.tableId, preview);
+    this.previews[visibility].set(live.tableId, preview);
     return preview;
+  }
+
+  /** Asks bxapi's battle round preview about some declarations and candidates, for one reader. */
+  private previewRound(
+    live: LiveGame,
+    visibility: PreviewVisibility,
+    body: { declarations: readonly unknown[]; candidates?: readonly unknown[] },
+  ): Promise<BattleRoundPreview> {
+    return this.ctx.bxapi.request<BattleRoundPreview>(
+      'POST',
+      `/v1/sessions/${encodeURIComponent(live.sessionId)}/battle-round/preview`,
+      { body, query: { visibility } },
+    );
   }
 
   /** Builds the declarations state as stored, with the preview's refusals, which a referee reads. */
@@ -287,13 +336,7 @@ export class BattleService {
     const declarers = live.view.encounter?.declarers ?? [];
     const { declarations, declaredBy } = this.stored(live);
     const declared = declarers.filter((memberId) => declarations[memberId] !== undefined);
-    const preview =
-      declared.length === 0
-        ? null
-        : await this.preview(
-            live,
-            declared.flatMap((memberId) => declarations[memberId] ?? []),
-          );
+    const preview = declared.length === 0 ? null : await this.preview(live, this.plan(live), 'referee');
     return {
       active: true,
       revision,
@@ -325,14 +368,19 @@ export class BattleService {
   }
 
   /**
-   * Sends the declarations state to everyone at the table. The caller holds the table's lock.
+   * Sends the declarations state to everyone at the table, each with their role's copy. The caller holds the table's
+   * lock.
    *
    * @param tableId - The table ID.
    */
   async pushLocked(tableId: string): Promise<void> {
     const live = await this.game.current(tableId);
-    const declarations = live === null ? null : await this.state(live);
-    this.ctx.hub.send(tableId, () => ({ type: 'declarations', declarations }));
+    const referee = live === null ? null : await this.state(live, 'referee');
+    const player = live === null ? null : await this.state(live, 'player');
+    this.ctx.hub.send(tableId, ({ role }) => ({
+      type: 'declarations',
+      declarations: role === 'referee' ? referee : player,
+    }));
   }
 
   /**
@@ -352,6 +400,8 @@ export class BattleService {
         revision: before.revision,
         encounter: withPlayerIntros(before.view, this.game.intros.text).encounter ?? before.view.encounter,
         party: before.view.party,
+        companions: before.view.companions,
+        marching_order: before.view.marching_order,
       });
     } else {
       // Any later command means the battle's end isn't the newest one any more, so nothing reads it again.
@@ -368,7 +418,12 @@ export class BattleService {
         roundOf(live),
       );
     }
-    this.previews.delete(live.tableId);
+    this.forgetPreviews(live.tableId);
+  }
+
+  private forgetPreviews(tableId: string): void {
+    this.previews.player.delete(tableId);
+    this.previews.referee.delete(tableId);
   }
 
   /**
@@ -377,7 +432,7 @@ export class BattleService {
    * @param tableId - The deleted table.
    */
   forgetTable(tableId: string): void {
-    this.previews.delete(tableId);
+    this.forgetPreviews(tableId);
     this.ends.delete(tableId);
   }
 
@@ -443,7 +498,7 @@ export class BattleService {
           this.ctx.log.warn({ err: error, table: tableId }, 'could not resolve the round automatically');
         }
       }
-      return this.stateOrInactive(await this.game.require(tableId));
+      return this.stateOrInactive(await this.game.require(tableId), role);
     });
   }
 
@@ -466,7 +521,7 @@ export class BattleService {
         memberId,
       );
       await this.pushLocked(tableId);
-      return this.stateOrInactive(live);
+      return this.stateOrInactive(live, role);
     });
   }
 
@@ -517,10 +572,7 @@ export class BattleService {
     const declarations = declarers.flatMap((memberId) => stored[memberId] ?? []);
     let result: BattleRoundPreview;
     try {
-      result = await this.ctx.bxapi.post<BattleRoundPreview>(
-        `/v1/sessions/${encodeURIComponent(live.sessionId)}/battle-round/preview`,
-        { declarations, candidates: sent },
-      );
+      result = await this.previewRound(live, role, { declarations, candidates: sent });
     } catch (error) {
       // Without bxapi's answer the server can't vouch for any target, so the client offers every one unchecked.
       this.ctx.log.warn({ err: error, table: tableId }, 'could not preview the candidate declarations');
@@ -596,10 +648,9 @@ export class BattleService {
     );
     let result: BattleRoundPreview;
     try {
-      result = await this.ctx.bxapi.post<BattleRoundPreview>(
-        `/v1/sessions/${encodeURIComponent(live.sessionId)}/battle-round/preview`,
-        { declarations },
-      );
+      // The players' preview refuses every declaration of a referee's companion, and this compares the whole plan before
+      // and after. The answer names only the member's own rejections, and the member is one the user gives orders.
+      result = await this.previewRound(live, 'referee', { declarations });
     } catch (error) {
       this.ctx.log.warn({ err: error, table: tableId }, 'could not preview a declaration in the plan');
       return answer(false, true);
@@ -609,7 +660,7 @@ export class BattleService {
     if (own.length > 0) return answer(false, false, own);
     // The plan as stored, so a refusal another member already has doesn't count. That preview is cached for each
     // revision and plan.
-    const before = saved.length === 0 ? null : await this.preview(live, saved);
+    const before = saved.length === 0 ? null : await this.preview(live, saved, 'referee');
     if (before?.failedAt != null) return answer(false, true);
     const known = new Set((before?.refusals ?? []).map(refusalKey));
     const breaks = previewRefusals(result.rejections, declarers).some(
@@ -647,7 +698,7 @@ export class BattleService {
       const after = await this.game.require(tableId);
       return {
         accepted,
-        declarations: await this.stateOrInactive(after),
+        declarations: await this.stateOrInactive(after, role),
         game: await this.game.project(after, role),
       };
     });
@@ -671,7 +722,8 @@ export class BattleService {
   /**
    * Sends `resolve_battle_round` with one declaration per declarer. The caller holds the table's lock.
    *
-   * `fillWithHold` declares `hold` only for the members who haven't declared. It never replaces a stored
+   * `fillWithHold` declares `hold` only for the members who haven't declared, or a retreat for one whose hold bxapi
+   * refuses, such as a retainer who deserts. A companion whom the referee controls holds too. It never replaces a stored
    * declaration, even one the preview refuses, because the player chose it and can still change it. So a round
    * with a refused declaration is refused until its member declares again or a referee declares for them.
    *
@@ -692,9 +744,11 @@ export class BattleService {
         missing,
       });
     }
-    const declarations = declarers.map(
-      (memberId) => stored[memberId] ?? { character_id: memberId, action: 'hold' },
+    const held = declarers.map(
+      (memberId): BattleDeclaration =>
+        stored[memberId] ?? ({ character_id: memberId, action: 'hold' } as BattleDeclaration),
     );
+    const declarations = missing.length === 0 ? held : await this.withRetreats(live, held, missing);
     const command = { command_type: RESOLVE_ROUND, declarations };
     const outcome = await this.game.executeLocked(live, command, requestId, userId);
     if (outcome.accepted) {
@@ -711,9 +765,9 @@ export class BattleService {
     // The preview of the same declarations gives the same rejections, so the state shows these until a member
     // declares again. They take the place of the stored declarations' preview.
     const declared = declarers.flatMap((memberId) => stored[memberId] ?? []);
-    const previous = this.previews.get(live.tableId);
+    const previous = this.previews.referee.get(live.tableId);
     const key = this.previewKey(live, declared);
-    this.previews.set(live.tableId, {
+    this.previews.referee.set(live.tableId, {
       key,
       refusals: attributeRefusals(outcome.rejections, declarers),
       projection: previous?.key === key ? previous.projection : null,
@@ -721,6 +775,34 @@ export class BattleService {
     });
     await this.pushLocked(live.tableId);
     return false;
+  }
+
+  /**
+   * Declares a retreat for each member the server filled in whose `hold` bxapi would refuse. A member who flees, such
+   * as a retainer who deserts, can only retreat, and holds only when they can't move, so the preview of the holds says
+   * which it is. When the preview fails, the holds stay and bxapi judges the round.
+   *
+   * @param live - The game.
+   * @param held - One declaration for each declarer, with the holds filled in.
+   * @param filled - The members the server filled in.
+   */
+  private async withRetreats(
+    live: LiveGame,
+    held: readonly BattleDeclaration[],
+    filled: readonly string[],
+  ): Promise<BattleDeclaration[]> {
+    let rejections: BattleRoundPreview['rejections'];
+    try {
+      ({ rejections } = await this.previewRound(live, 'referee', { declarations: held }));
+    } catch (error) {
+      this.ctx.log.warn({ err: error, table: live.tableId }, 'could not preview the holds of a round');
+      return [...held];
+    }
+    return held.map((declaration) => {
+      const memberId = declaration.character_id;
+      if (!filled.includes(memberId) || (rejections[memberId] ?? []).length === 0) return declaration;
+      return { character_id: memberId, action: 'move', move: 'retreat' } as BattleDeclaration;
+    });
   }
 
   private async requireBattle(tableId: string): Promise<LiveGame> {
@@ -735,19 +817,13 @@ export class BattleService {
       throw new ApiError('not_a_declarer', "That party member can't declare an action this round.");
     }
     if (role === 'referee') return;
-    const seat = readSeats(this.ctx.db, live.tableId, live.sessionId).find((s) => s.member_id === memberId);
-    if (seat?.user_id !== user.id) {
-      const name = seat?.name ?? memberId;
-      throw new ApiError(
-        'forbidden',
-        `Only the player in ${name}'s seat or a referee can declare for ${name}.`,
-      );
-    }
+    const seats = readSeats(this.ctx.db, live.tableId, live.sessionId);
+    checkOrders(live.view, seats, user.id, memberId, 'declare');
   }
 
-  private async stateOrInactive(live: LiveGame): Promise<DeclarationsState> {
+  private async stateOrInactive(live: LiveGame, role: Role): Promise<DeclarationsState> {
     return (
-      (await this.state(live)) ?? {
+      (await this.state(live, role)) ?? {
         active: false,
         revision: live.revision,
         round: null,
@@ -775,9 +851,11 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
 
   app.get('/api/tables/:tableId/game/declarations', async (request, reply) => {
     const { tableId } = TableParams.parse(request.params);
-    ctx.tables.requireMember(tableId, ctx.auth.user(request));
+    const role = ctx.tables.requireMember(tableId, ctx.auth.user(request));
     // Under the table's lock, so a command that is accepting doesn't change the game while the state loads.
-    const state = await ctx.game.locked(tableId, async () => battle.state(await ctx.game.require(tableId)));
+    const state = await ctx.game.locked(tableId, async () =>
+      battle.state(await ctx.game.require(tableId), role),
+    );
     return reply.type('application/json').send(JSON.stringify(state));
   });
 

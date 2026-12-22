@@ -1,0 +1,170 @@
+{
+  "kind": "adventure",
+  "schema_version": 5,
+  "engine_version": "2.35.0",
+  "payload": {
+    "name": "The Toll House",
+    "description": "A toll house stands empty at the end of a stone bridge.",
+    "hooks": [],
+    "party": null,
+    "referee_sections": [],
+    "roster": [],
+    "town": {
+      "name": "Bridge End",
+      "description": "An inn and a dozen houses beside a stone bridge.",
+      "description_when": [],
+      "referee_notes": "",
+      "services": [],
+      "travel_turns": {
+        "toll": 1
+      },
+      "healing_prices": {},
+      "retainers": {
+        "applicants_dice": "1d4-4",
+        "search_fee_gp": 3,
+        "candidates": [
+          {
+            "id": "hild",
+            "name": "Hild",
+            "class_id": "fighter",
+            "level": 1,
+            "item_ids": ["leather", "sword"],
+            "wage_cp_per_day": null,
+            "treasure_share_pct": null
+          },
+          {
+            "id": "bree",
+            "name": "Bree",
+            "class_id": "normal_human",
+            "level": 0,
+            "item_ids": ["dagger"],
+            "wage_cp_per_day": null,
+            "treasure_share_pct": null
+          },
+          {
+            "id": "sela",
+            "name": "Sela",
+            "class_id": "magic_user",
+            "level": 1,
+            "item_ids": ["dagger"],
+            "wage_cp_per_day": null,
+            "treasure_share_pct": null
+          },
+          {
+            "id": "garrick",
+            "name": "Garrick",
+            "class_id": "fighter",
+            "level": 1,
+            "item_ids": ["leather", "sword"],
+            "wage_cp_per_day": null,
+            "treasure_share_pct": null
+          }
+        ]
+      }
+    },
+    "dungeons": [
+      {
+        "id": "toll",
+        "name": "The Toll House",
+        "description": "A squat stone house guards the bridge.",
+        "referee_notes": "REFEREE-ONLY-TOLL-NOTES: Mirel robs travellers here.",
+        "levels": [
+          {
+            "number": 1,
+            "width": 4,
+            "height": 1,
+            "edges": {
+              "1,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,0:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
+            "areas": [],
+            "features": [],
+            "transitions": [],
+            "wandering": {
+              "chance_in_six": 0,
+              "interval_turns": 2,
+              "table": null,
+              "enabled": false
+            },
+            "entrance": [0, 0],
+            "name": "The Toll Hall",
+            "description": "A long hall runs the length of the house.",
+            "referee_notes": "REFEREE-ONLY-HALL-NOTES",
+            "guidance": "",
+            "light": "daylight"
+          }
+        ]
+      }
+    ],
+    "monsters": [],
+    "items": [],
+    "spells": [],
+    "triggers": [],
+    "quests": [],
+    "characters": [
+      {
+        "id": "false-guard",
+        "name": "Mirel",
+        "class_id": "thief",
+        "level": 3,
+        "scores": {
+          "str": 13,
+          "int": 10,
+          "wis": 9,
+          "dex": 17,
+          "con": 12,
+          "cha": 11
+        },
+        "hit_points": 12,
+        "alignment": "neutral",
+        "item_ids": ["leather", "sword"],
+        "xp_share_pct": 50,
+        "appears_as": "fighter"
+      },
+      {
+        "id": "false-sellsword",
+        "name": "Ysolt",
+        "class_id": "magic_user",
+        "level": 1,
+        "scores": {
+          "str": 11,
+          "int": 15,
+          "wis": 10,
+          "dex": 12,
+          "con": 11,
+          "cha": 9
+        },
+        "hit_points": 4,
+        "alignment": "neutral",
+        "item_ids": ["dagger"],
+        "xp_share_pct": 50,
+        "appears_as": "fighter"
+      },
+      {
+        "id": "guide",
+        "name": "Osk",
+        "class_id": "normal_human",
+        "level": 0,
+        "scores": null,
+        "hit_points": 3,
+        "alignment": null,
+        "item_ids": ["dagger"],
+        "xp_share_pct": 0,
+        "appears_as": null
+      }
+    ],
+    "start_hour": 8,
+    "dawn_hour": 6,
+    "dusk_hour": 18
+  }
+}

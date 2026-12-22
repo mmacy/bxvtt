@@ -9,7 +9,7 @@ import { standardRuleset } from './rulesets';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 14;
+export const SCHEMA_VERSION = 15;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -216,6 +216,15 @@ const TABLE_DEFAULTS = `
 ALTER TABLE users ADD COLUMN table_defaults_json TEXT;
 `;
 
+/**
+ * The column that layout version 15 added: `seats.player_character`, which is 1 for the seat of a player character. A
+ * referee can make a player character a retainer, who takes orders from their employer's seat and has no seat of
+ * their own. The row stays with 0, so the server still knows which stored character the member is and who played them.
+ */
+const PLAYER_CHARACTER_SEATS = `
+ALTER TABLE seats ADD COLUMN player_character INTEGER NOT NULL DEFAULT 1;
+`;
+
 /** The SQL that upgrades a database from the version before each key to that version. */
 const MIGRATIONS: Record<number, string> = {
   2: TARGET_HANDLES,
@@ -236,6 +245,7 @@ const MIGRATIONS: Record<number, string> = {
   12: ROLLED_DUNGEONS,
   13: TACTICAL_DECLARATIONS,
   14: TABLE_DEFAULTS,
+  15: PLAYER_CHARACTER_SEATS,
 };
 
 const SCHEMA = `
@@ -380,7 +390,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

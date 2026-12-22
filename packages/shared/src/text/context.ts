@@ -86,6 +86,18 @@ export interface MonsterInfo {
 export interface TextContext {
   /** Party members by ID (`character-0001`). */
   members: Record<string, MemberInfo>;
+  /**
+   * The names of the people for hire in town, by applicant ID (`applicant-0001`). An applicant who is hired joins the
+   * party under a new ID.
+   */
+  applicants?: Record<string, string>;
+  /**
+   * The names of the adventure's characters who can join the party, by the ID the adventure gives each. A command and
+   * an event name one by `character_ref`. `extendContextWithReferee` fills it from the adventure. Referee clients only.
+   */
+  cast?: Record<string, string>;
+  /** The members whom a feed entry records as turned to stone before its command. `describeGameEntry` sets it. */
+  petrified?: readonly string[];
   /** Monster groups by ID (`group-0001`). */
   groups: Record<string, GroupInfo>;
   /** Individual monsters and NPC adventurers by ID (`monster-0003`, `npc-0001`), where a referee knows them. */
@@ -288,6 +300,10 @@ export interface PlayerViewLike {
     movement_rate_feet?: number;
     conditions?: readonly string[];
   }>;
+  /** The companions whom the referee controls, who aren't in `party`. */
+  companions?: ReadonlyArray<{ id: string; name: string; class_id?: string; class_name?: string }>;
+  /** The people for hire in town. */
+  town_applicants?: ReadonlyArray<{ id: string; name: string }>;
   encounter?: {
     groups?: ReadonlyArray<{
       id: string;
@@ -478,6 +494,16 @@ export function contextFromPlayerView(view: PlayerViewLike, base?: TextContext):
     ctx.members[member.id] = info;
     registerInventory(ctx.items, member.inventory);
   }
+  // The players see no level of a companion whom the referee controls, and the class is the one they appear to have.
+  for (const companion of view.companions ?? []) {
+    const info: MemberInfo = { name: companion.name };
+    if (companion.class_id !== undefined) info.classId = companion.class_id;
+    if (companion.class_name) info.className = companion.class_name;
+    ctx.members[companion.id] = info;
+  }
+  for (const applicant of view.town_applicants ?? []) {
+    (ctx.applicants ??= {})[applicant.id] = applicant.name;
+  }
   registerItemNames(ctx, view.item_names ?? {}, view.item_names_plural ?? {});
   // `item_names` names a valuable by its kind, so its own name and its phrase go on top.
   const phrases = valuablePhrases(view);
@@ -614,6 +640,12 @@ export function extendContextWithReferee(ctx: TextContext, view: RefereeViewLike
 
 function readAdventure(ctx: TextContext, adventure: unknown): void {
   if (!isRecord(adventure)) return;
+  for (const character of asArray(adventure.characters)) {
+    if (!isRecord(character)) continue;
+    const id = asString(character.id);
+    const name = asString(character.name);
+    if (id && name) (ctx.cast ??= {})[id] = name;
+  }
   const town = adventure.town;
   if (isRecord(town) && asString(town.name)) ctx.townName = asString(town.name);
   for (const dungeon of asArray(adventure.dungeons)) {
@@ -885,6 +917,10 @@ export interface EntryLabelLike {
 /** Loose shape of a game feed entry's `names` from the bxvtt server. A protocol `EntryNames` fits it. */
 export interface EntryNamesLike {
   members?: Readonly<Record<string, string>>;
+  /** The members the events name who were turned to stone before the command. */
+  petrified?: readonly string[];
+  /** The names of the people for hire, by applicant ID. An entry stored before osrlib 2.35.0 has none. */
+  applicants?: Readonly<Record<string, string>>;
   groups?: Readonly<Record<string, EntryLabelLike>>;
   monsters?: Readonly<Record<string, EntryLabelLike>>;
   items?: Readonly<Record<string, string>>;
@@ -939,6 +975,9 @@ export function extendContextWithEntryNames(
   });
   for (const [id, name] of Object.entries(names.members ?? {})) {
     if (name.trim() !== '') next.members[id] = { ...next.members[id], name };
+  }
+  for (const [id, name] of Object.entries(names.applicants ?? {})) {
+    if (name.trim() !== '') (next.applicants ??= {})[id] = name;
   }
   for (const [id, entry] of Object.entries(names.groups ?? {})) {
     if (entry.label.trim() === '') continue;
@@ -1061,10 +1100,12 @@ export function extendContextWithEvents(ctx: TextContext, events: readonly Learn
         const name = asString(event.name);
         if (characterId && name) {
           const info: MemberInfo = { name };
-          const classId = asString(event.class_id);
+          // A companion whose sheet the players don't see goes by the class they seem to have, for the referee too, as in
+          // the player view. The level in a player's copy is 0.
+          const classId = asString(event.shown_class_id) ?? asString(event.class_id);
           const level = asNumber(event.level);
           if (classId) info.classId = classId;
-          if (level !== undefined) info.level = level;
+          if (level !== undefined && asString(event.shown_class_id) === undefined) info.level = level;
           edit().members[characterId] = info;
         }
         break;
@@ -1112,6 +1153,8 @@ export function cloneContext(ctx: TextContext): TextContext {
     areas: { ...ctx.areas },
     dungeons: { ...ctx.dungeons },
   };
+  if (ctx.applicants !== undefined) copy.applicants = { ...ctx.applicants };
+  if (ctx.cast !== undefined) copy.cast = { ...ctx.cast };
   if (ctx.levels !== undefined) copy.levels = { ...ctx.levels };
   if (ctx.itemsPlural !== undefined) copy.itemsPlural = { ...ctx.itemsPlural };
   if (ctx.valuablePhrases !== undefined) copy.valuablePhrases = { ...ctx.valuablePhrases };
@@ -1143,6 +1186,8 @@ export function mergeContexts(...contexts: readonly TextContext[]): TextContext 
     Object.assign(merged.spells, ctx.spells);
     Object.assign(merged.areas, ctx.areas);
     Object.assign(merged.dungeons, ctx.dungeons);
+    if (ctx.applicants !== undefined) merged.applicants = { ...merged.applicants, ...ctx.applicants };
+    if (ctx.cast !== undefined) merged.cast = { ...merged.cast, ...ctx.cast };
     if (ctx.levels !== undefined) merged.levels = { ...merged.levels, ...ctx.levels };
     if (ctx.reversedSpells !== undefined)
       merged.reversedSpells = { ...merged.reversedSpells, ...ctx.reversedSpells };
@@ -1248,6 +1293,16 @@ export function memberName(id: string | null | undefined, ctx: TextContext): str
   if (kind === 'monster' || kind === 'group') return entityName(id, ctx);
   if (isUnnamedReference(id)) return UNNAMED_TARGET;
   return isEntityId(id) ? entityName(id, ctx) : (referenceName(id) ?? prettifyId(id));
+}
+
+/** The name of a person for hire in town, by applicant ID, or `that person` when the context doesn't know them. */
+export function applicantName(id: string, ctx: TextContext): string {
+  return ctx.applicants?.[id] ?? 'that person';
+}
+
+/** The name of one of the adventure's characters, which only a referee's context knows. */
+export function castName(ref: string, ctx: TextContext): string {
+  return ctx.cast?.[ref] ?? 'that character';
 }
 
 /**

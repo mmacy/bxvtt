@@ -6,14 +6,22 @@
  *
  * The rules (`apps/server/README.md`, "Who may do what"):
  *
- * - A `member` command: the user in the acting member's seat, or a referee. A referee controls empty seats.
+ * - A `member` command: the user who gives the acting member's orders, or a referee. A player character takes orders
+ *   from the user in their seat, and a retainer or a companion from the user in the seat of the player character they
+ *   take orders from. A referee controls empty seats, and the members who take orders from nobody.
  * - A `party` command: a referee or the caller. With `party_control: "anyone"`, any member with a seat.
  * - A `referee` command: a referee, and in this client only while the referee lens is on.
  * - `resolve_battle_round` (`battle`): nobody. Battle actions go through declarations.
- * - A declaration: the user in the member's seat, or a referee.
+ * - A declaration: the user who gives the member's orders, or a referee.
  * - Resolving a round: whoever may send party commands. Resolving early is for referees.
  */
-import type { GameState, Role, TableSettings } from '@bxvtt/shared/protocol';
+import {
+  membersOrderedBy,
+  orderSeat,
+  type GameState,
+  type Role,
+  type TableSettings,
+} from '@bxvtt/shared/protocol';
 import { commandInfo, commandModesSentence, sessionModeNow, sessionModeWhen } from '@bxvtt/shared/text';
 
 /** A command's entry in bxapi's command catalog, as far as the permission checks read it. */
@@ -57,7 +65,9 @@ const NO_GAME = deny('No game is running. A referee starts one from the lobby.')
 function memberName(ctx: PermissionContext, memberId: string): string {
   return (
     ctx.game?.seats.find((seat) => seat.member_id === memberId)?.name ??
-    ctx.game?.view.party.find((member) => member.id === memberId)?.name ??
+    [...(ctx.game?.view.party ?? []), ...(ctx.game?.view.companions ?? [])].find(
+      (member) => member.id === memberId,
+    )?.name ??
     'that character'
   );
 }
@@ -77,8 +87,14 @@ export function seatedMemberIds(ctx: PermissionContext): string[] {
   return ctx.game.seats.filter((seat) => seat.user_id === ctx.userId).map((seat) => seat.member_id);
 }
 
+/** The IDs of the party members whose orders the user gives: those in the user's seats, and their followers. */
+export function orderedMemberIds(ctx: PermissionContext): string[] {
+  if (ctx.game === null || ctx.userId === null) return [];
+  return membersOrderedBy(ctx.game.view, ctx.game.seats, ctx.userId);
+}
+
 /**
- * Whether the user may act for one party member: they sit in the member's seat, or they are a referee.
+ * Whether the user may act for one party member: they give the member's orders, or they are a referee.
  *
  * @param ctx - The permission context.
  * @param memberId - The party member, such as `character-0001`.
@@ -89,9 +105,15 @@ export function canControlMember(ctx: PermissionContext, memberId: string, phras
   const game = ctx.game;
   if (game === null) return NO_GAME;
   if (isReferee(ctx)) return ALLOWED;
-  const seat = game.seats.find((candidate) => candidate.member_id === memberId);
+  const orders = orderSeat(game.view, memberId);
+  // Someone who takes orders from another character, or from the referee alone, has no seat of their own.
+  const follows = orders !== null && orders !== memberId;
+  const seat = game.seats.find((candidate) => candidate.member_id === (orders ?? memberId));
   if (seat !== undefined && seat.user_id !== null && seat.user_id === ctx.userId) return ALLOWED;
   const name = memberName(ctx, memberId);
+  if (orders === null && inParty(game, memberId)) return deny(`The referee controls ${name}.`);
+  if (follows)
+    return deny(`Only the player in ${memberName(ctx, orders)}'s seat or a referee can act for ${name}.`);
   const action = phrase === undefined ? `act for ${name}` : `have ${name} ${phrase}`;
   if (seat === undefined || seat.user_id === null) {
     return deny(`Nobody plays ${name}, so only a referee can ${action}. ${SEATS}`);
@@ -99,6 +121,10 @@ export function canControlMember(ctx: PermissionContext, memberId: string, phras
   const player = userName(ctx, seat.user_id);
   if (player === null) return deny(`Another player plays ${name}, so only they can ${action}. ${SEATS}`);
   return deny(`Only ${player}, who plays ${name}, can ${action}. ${SEATS}`);
+}
+
+function inParty(game: GameState, memberId: string): boolean {
+  return [...game.view.party, ...(game.view.companions ?? [])].some((member) => member.id === memberId);
 }
 
 /**

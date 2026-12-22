@@ -96,8 +96,18 @@ export type EntryLabel = z.infer<typeof EntryLabel>;
  * name. The server reads every name from what a player can see, never from the referee view.
  */
 export const EntryNames = z.object({
-  /** Party member names by member ID: `character-0001` to `Brenna`. */
+  /** Party member names by member ID: `character-0001` to `Brenna`. Retainers and companions have one too. */
   members: z.record(z.string(), z.string()),
+  /**
+   * The names of the people for hire in town, by applicant ID: `applicant-0001` to `Osk`. An entry written before
+   * osrlib 2.35.0 has none. Optional in the type so that older fixtures and stored entries still parse.
+   */
+  applicants: z.record(z.string(), z.string()).optional(),
+  /**
+   * The IDs of the members the events name who were turned to stone before the command, from the player view, so the
+   * line for a dismissed retainer says that the party leaves a statue behind. Missing when there are none.
+   */
+  petrified: z.array(z.string()).optional(),
   /** Group labels by group ID. */
   groups: z.record(z.string(), EntryLabel),
   /** The label of each monster's group, by monster ID (`monster-0003`) or NPC ID (`npc-0001`). */
@@ -202,7 +212,9 @@ export type HitPointsBefore = z.infer<typeof HitPointsBefore>;
 
 /**
  * The result of an accepted command. `events` and `messages` are projected for the reader: a player's copy
- * holds only player events. `command_type` is `null` in a player's copy of a referee command.
+ * holds only player events. `command_type` is `null` in a player's copy of a referee command, and of any
+ * command for a member whom only a referee orders, because the type can say what the players don't see. When such a
+ * command has no event for the players, they get no entry.
  */
 export const GameEntry = FeedEntryBase.extend({
   kind: z.literal('game'),
@@ -235,8 +247,8 @@ export const GameEntry = FeedEntryBase.extend({
   names: EntryNames.optional(),
   /**
    * The party member who acted: the member a member command names, or the speaker of a `parley` and the
-   * searcher of a `search`. `null` for a command that names no member, and in a player's copy of a referee
-   * command. `describeGameEntry` from `@bxvtt/shared/text` uses it, for example to name who talked. Optional in
+   * searcher of a `search`. `null` for a command that names no member, and in a player's copy that has no
+   * `command_type`. `describeGameEntry` from `@bxvtt/shared/text` uses it, for example to name who talked. Optional in
    * the type so that older fixtures still compile.
    */
   actor_id: z.string().nullable().optional(),

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { BattleDeclaration, EncounterView, MemberView } from '../bxapi';
+import type { BattleDeclaration, CompanionView, EncounterView, MemberView } from '../bxapi';
 import { MemberId, UserId } from './common';
 import { GameState } from './game';
 
@@ -121,6 +121,13 @@ export type RoundProjection = z.infer<typeof RoundProjection>;
 /**
  * The declarations for the current battle round. Everyone at the table sees them, because the party plans
  * together. The `declarations` WebSocket message carries the same object.
+ *
+ * One part differs by role: what a referee declares for a companion they control (one in `view.companions`) would say
+ * what is on a sheet the players don't see. A player's copy lists the companion in `declarers`, and in `declared` once
+ * the referee has declared, and has no entry for the companion in `declarations`, `declared_by`, `previous`, or the
+ * projection's `can_hide`, `can_back_stab`, and `attack_kinds`. When the session would refuse the companion's
+ * declaration, the player's `refusals` has one refusal for the companion with the code
+ * `party.control.referee_controls`.
  */
 export const DeclarationsState = z.object({
   /** Whether the party is in a battle, so declarations apply. */
@@ -185,6 +192,10 @@ export const BattleEnd = z.object({
   encounter: z.custom<EncounterView>(),
   /** The player view's party at `revision`. */
   party: z.array(z.custom<MemberView>()),
+  /** The companions whom the referee controlled at `revision`, as the players saw them. They aren't in `party`. */
+  companions: z.array(z.custom<CompanionView>()),
+  /** The ID of every party member at `revision`, companions included, in marching order. */
+  marching_order: z.array(z.string()),
 });
 /** The battle as it stood just before the command that ended it. */
 export type BattleEnd = z.infer<typeof BattleEnd>;

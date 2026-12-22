@@ -12,7 +12,7 @@ import {
   useIsYours,
   useParty,
   usePartyMember,
-  useSeats,
+  useOrders,
   useTableId,
 } from '@/app';
 
@@ -77,7 +77,7 @@ export function useRecordPartyLevels(): void {
 function useBadgeViewer(): (memberId: string) => boolean {
   const isYours = useIsYours();
   const referee = useIsReferee();
-  const seats = useSeats();
+  const seats = useOrders();
   return (memberId: string) =>
     isYours(memberId) || (referee && !seats.some((seat) => seat.member_id === memberId && seat.user_id));
 }

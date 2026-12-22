@@ -84,6 +84,25 @@
     "readying_takes_action": {
       "type": "boolean",
       "default": true
+    },
+    "retainer_xp_pct": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 50
+    },
+    "retainer_peril_checks": {
+      "type": "boolean",
+      "default": true
+    },
+    "companion_control": {
+      "type": "string",
+      "enum": ["referee", "player"],
+      "default": "referee"
+    },
+    "retainer_adventure_checks": {
+      "type": "boolean",
+      "default": true
     }
   }
 }

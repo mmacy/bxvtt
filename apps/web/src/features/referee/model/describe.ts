@@ -9,9 +9,11 @@
  * for a tooltip, an accessible name, a select option, or a search, with a string value in straight double quotes:
  * `Set priory.sluice to "open".`
  */
+import type { components } from '@bxvtt/shared/bxapi';
 import {
   areaName,
   capitalizeFirst,
+  castName,
   coinName,
   refereeAreaInSentence,
   commandInfo,
@@ -26,6 +28,7 @@ import {
   monsterTemplateLabels,
   prettifyId,
   saveVersus,
+  signed,
   stanceLabel,
   timeUnitNoun,
   withArticle,
@@ -41,6 +44,8 @@ import {
   type TriggerClause,
   type TriggerPattern,
 } from './adventure';
+
+type Schemas = components['schemas'];
 
 /** What to call a monster template, one or several: `goblin`, `goblins`. */
 export function templateLabel(templateId: string, adventure: Adventure | null, amount = 1): string {
@@ -208,6 +213,22 @@ function dungeonInSentence(id: string, ctx: TextContext): string {
   return dungeonName(id, ctx).replace(/^The\s/, 'the ');
 }
 
+/** Who joins the party, for a trigger that watches for one kind of member and names nobody. */
+const JOINERS: Record<Schemas['MemberKind'], string> = {
+  player_character: 'A player character',
+  retainer: 'A retainer',
+  companion: 'A companion',
+};
+
+/** How a member leaves the party, for a trigger that watches for one reason. */
+const LEAVES: Record<Schemas['MemberLeaveReason'], (who: string) => string> = {
+  left: (who) => `${who} leaves the party when the adventure says so`,
+  removed: (who) => `${who} is removed from the party`,
+  deserted: (who) => `${who} deserts the party`,
+  quit: (who) => `${who} quits`,
+  dismissed: (who) => `The party dismisses ${who}`,
+};
+
 /** What makes a trigger, objective, or quest activation fire, as a sentence fragment starting with a capital. */
 export function patternRich(pattern: TriggerPattern, ctx: TextContext, adventure?: Adventure | null): Rich {
   switch (pattern.pattern_type) {
@@ -237,6 +258,22 @@ export function patternRich(pattern: TriggerPattern, ctx: TextContext, adventure
         : [{ flag: pattern.key }, ' is set to any value'];
     case 'dawn_dusk':
       return [pattern.moment === 'dawn' ? 'At dawn' : 'At dusk'];
+    case 'member_joined':
+      if (pattern.character_ref != null)
+        return [`${capitalizeFirst(castName(pattern.character_ref, ctx))} joins the party`];
+      return [`${pattern.kind == null ? 'A member' : JOINERS[pattern.kind]} joins the party`];
+    case 'member_left': {
+      const who = pattern.character_ref == null ? 'a member' : castName(pattern.character_ref, ctx);
+      return [
+        capitalizeFirst(
+          pattern.reason == null ? `${who} leaves the party for any reason` : LEAVES[pattern.reason](who),
+        ),
+      ];
+    }
+    case 'member_died':
+      return [
+        `${pattern.character_ref == null ? 'A member' : capitalizeFirst(castName(pattern.character_ref, ctx))} dies`,
+      ];
     default:
       return ['Something happens in play'];
   }
@@ -306,6 +343,7 @@ function selectorText(selector: unknown, ctx: TextContext): string {
   if (selector === '@party') return 'each living member';
   if (selector === '@first') return 'the first living member';
   if (selector === '@carrier') return 'whoever carries it';
+  if (selector === '@retainers') return 'each retainer';
   if (typeof selector === 'string') return ctx.members[selector]?.name ?? 'a member';
   return 'a member';
 }
@@ -382,6 +420,15 @@ export function consequenceText(
     }
     case 'end_encounter':
       return 'End the encounter.';
+    case 'join_party':
+      return `Add ${castName(String(c.character_ref), ctx)} to the party.`;
+    case 'leave_party':
+      return `Remove ${castName(String(c.character_ref), ctx)} from the party.`;
+    case 'check_loyalty': {
+      const modifier = Number(c.modifier ?? 0);
+      const how = modifier === 0 ? '' : `, with a ${signed(modifier)} modifier`;
+      return `Check the loyalty of ${selectorText(c.member_id, ctx)}${how}.`;
+    }
     default:
       return `${commandInfo(c.command_type).label}.`;
   }

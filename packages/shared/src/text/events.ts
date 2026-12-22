@@ -40,7 +40,6 @@ import {
   itemList,
   itemName,
   knownAreaName,
-  memberClass,
   memberName,
   monsterName,
   pluralNoun,
@@ -53,7 +52,6 @@ import {
 } from './context';
 import {
   capitalizeFirst,
-  classInSentence,
   coinParts,
   coinsPhrase,
   count,
@@ -103,11 +101,38 @@ import {
   restKindLabel,
   timeUnitNoun,
 } from './labels';
+import type { Parts } from './parts';
+import {
+  describePeople,
+  giverIsRemoved,
+  saidElsewhere,
+  wageGroups,
+  wageLine,
+  type WageEvent,
+} from './people';
 import { describeRejection } from './rejections';
 import { refereeAreaInSentence, triggerTitle } from './story';
-import type { EventCategory, EventIcon, EventLine, EventTone, GameEvent, LooseEvent } from './types';
+import type { EventLine, EventTone, GameEvent, LooseEvent } from './types';
 
 const KNOWN_EVENT_TYPES = new Set([
+  'applicants_found',
+  'class_chosen',
+  'command_held',
+  'control_changed',
+  'declaration_dropped',
+  'hiring_reaction_rolled',
+  'ill_will_changed',
+  'loyalty_changed',
+  'loyalty_checked',
+  'member_kind_changed',
+  'offer_answered',
+  'reputation_changed',
+  'retainer_hired',
+  'retainer_paid',
+  'retainer_set',
+  'retainers_settled',
+  'treasure_share_due',
+  'wage_paid',
   'adventure_completed',
   'adventure_xp_award',
   'attack_rolled',
@@ -275,17 +300,6 @@ export function isKnownEventType(eventType: string): boolean {
   return KNOWN_EVENT_TYPES.has(eventType);
 }
 
-interface Parts {
-  text: string;
-  category: EventCategory;
-  tone: EventTone;
-  icon: EventIcon;
-  detail?: string | undefined;
-  refereeDetail?: string | undefined;
-  ids?: ReadonlyArray<string | null | undefined>;
-  amount?: number | undefined;
-}
-
 /** The game clock at a round, as the top bar reads it: the time of day when the context knows the start hour. */
 function clockText(rounds: number, ctx: TextContext): string {
   return formatClockReading(rounds, { startHour: ctx.startHour ?? null });
@@ -448,7 +462,7 @@ function attackWeapon(attackName: string, attackerId: string, ctx: TextContext):
 function rollDetail(event: {
   code: string;
   roll?: number | null;
-  modifier?: number;
+  modifier?: number | null;
   total?: number | null;
   required?: number | null;
   defender_ac?: number | null;
@@ -457,9 +471,12 @@ function rollDetail(event: {
   if (event.code === 'combat.attack.auto_hit' || event.roll === null) return 'No roll needed.';
   // A player's copy of a monster's attack has no roll: the server keeps only its outcome.
   if (event.roll === undefined) return undefined;
-  const modifier = event.modifier ?? 0;
-  const total = event.total ?? event.roll + modifier;
-  const parts = [`Rolled ${event.roll} ${signed(modifier)} = ${total}`];
+  // A `null` modifier is on the sheet of a companion the referee controls, which the players don't see.
+  const parts = [
+    event.modifier === null
+      ? `Rolled ${event.roll}`
+      : `Rolled ${event.roll} ${signed(event.modifier ?? 0)} = ${event.total ?? event.roll + (event.modifier ?? 0)}`,
+  ];
   if (event.required !== null && event.required !== undefined) parts.push(`needed ${event.required}`);
   let text = parts.join(', ');
   if (event.defender_ac !== null && event.defender_ac !== undefined)
@@ -715,11 +732,15 @@ export const PARTY_ESCAPES_CHASE = 'The party escapes the chase.';
 /** The outcomes of an encounter that can end with no battle, whose feed line is the outcome's sentence. */
 const OUTCOMES_TOLD: ReadonlySet<string> = new Set(['parley', 'evaded', 'departed', 'turned']);
 
-/** Describe one event as a line of the game log. Unknown event types fall back to bxapi's wording. */
+/**
+ * Describe one event as a line of the game log. Unknown event types fall back to bxapi's wording. Pass every event the
+ * reader sees of the same command in `entry`, because a retainer's line can take a fact from the events beside it, such
+ * as why they desert.
+ */
 export function describeEvent(
   event: GameEvent | LooseEvent,
   ctx: TextContext,
-  options: { message?: string } = {},
+  options: { message?: string; entry?: ReadonlyArray<GameEvent | LooseEvent> } = {},
 ): EventLine {
   const visibility: 'player' | 'referee' = event.visibility === 'referee' ? 'referee' : 'player';
   if (!KNOWN_EVENT_TYPES.has(event.event_type)) {
@@ -736,7 +757,7 @@ export function describeEvent(
       visibility,
     };
   }
-  const parts = describeKnown(event as GameEvent, withEventGroup(event, ctx));
+  const parts = describeKnown(event as GameEvent, withEventGroup(event, ctx), options.entry ?? [event]);
   const line: EventLine = {
     text: removeDashes(capitalizeFirst(parts.text)),
     category: parts.category,
@@ -749,6 +770,7 @@ export function describeEvent(
   };
   if (parts.detail) line.detail = removeDashes(parts.detail);
   if (parts.refereeDetail) line.refereeDetail = parts.refereeDetail;
+  if (parts.importance !== undefined) line.importance = parts.importance;
   if (parts.amount !== undefined) line.amount = parts.amount;
   return line;
 }
@@ -863,7 +885,11 @@ function sideActsFirst(event: SideRoll, winner: 'party' | 'monsters', ctx: TextC
   return lead !== undefined && isParty(lead, ctx) === (winner === 'party');
 }
 
-function describeKnown(event: GameEvent, ctx: TextContext): Parts {
+function describeKnown(
+  event: GameEvent,
+  ctx: TextContext,
+  entry: ReadonlyArray<GameEvent | LooseEvent>,
+): Parts {
   switch (event.event_type) {
     // Combat ----------------------------------------------------------------------------------------------------
     case 'initiative_rolled':
@@ -1018,7 +1044,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           ? 'No roll needed.'
           : event.roll === undefined
             ? undefined
-            : `Rolled ${event.roll} ${signed(event.modifier ?? 0)}${event.required !== null && event.required !== undefined ? `, needed ${event.required} or more` : ''}.`;
+            : `Rolled ${event.roll}${event.modifier === null ? '' : ` ${signed(event.modifier ?? 0)}`}${event.required !== null && event.required !== undefined ? `, needed ${event.required} or more` : ''}.`;
       if (event.code === 'combat.save.auto') {
         return {
           text: `${target} automatically saves versus ${versus}.`,
@@ -1987,15 +2013,24 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         ids: [event.character_id, event.from_id],
         amount: event.coins_gp_value > 0 ? event.coins_gp_value : undefined,
       };
-    case 'items_given':
+    case 'items_given': {
+      const goods = goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx, {
+        lit: event.lit_item_ids,
+      });
+      const giver = memberName(event.character_id, ctx);
+      const recipient = memberName(event.recipient_id, ctx);
       return {
-        text: `${memberName(event.character_id, ctx)} gives ${goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx, { lit: event.lit_item_ids })} to ${memberName(event.recipient_id, ctx)}.`,
+        // A member whom the referee takes out of the party can be dead, so the recipient takes the goods.
+        text: giverIsRemoved(event.character_id, entry)
+          ? `${recipient} takes ${goods} from ${giver}.`
+          : `${giver} gives ${goods} to ${recipient}.`,
         category: 'item',
         tone: 'neutral',
         icon: 'chest',
         ids: [event.character_id, event.recipient_id],
         amount: event.coins_gp_value > 0 ? event.coins_gp_value : undefined,
       };
+    }
     case 'light': {
       const holder = event.character_id ? memberName(event.character_id, ctx) : undefined;
       const noun = sourceNoun(event.source);
@@ -2786,6 +2821,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           ? [`Base award ${formatInteger(event.award)}, adjusted to ${formatInteger(event.modified_award)}.`]
           : []),
         ...(clamped ? [LEVEL_LIMIT] : []),
+        ...(event.xp_share_pct == null ? [] : [`${who} keeps ${event.xp_share_pct}% of each award.`]),
       ];
       return {
         text: clamped
@@ -3002,24 +3038,6 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         amount: event.coins_gp_value > 0 ? event.coins_gp_value : undefined,
       };
     }
-    case 'member_added':
-      return {
-        text: `${event.name}, a level ${event.level} ${memberClass(event.character_id, ctx) ?? classInSentence(classLabel(event.class_id))}, joins the party.`,
-        category: 'system',
-        tone: 'good',
-        icon: 'party',
-        ids: [event.character_id],
-      };
-    case 'member_removed': {
-      const taker = event.given_to ? ` ${memberName(event.given_to, ctx)} takes their belongings.` : '';
-      return {
-        text: `${event.name} leaves the party.${taker}`,
-        category: 'system',
-        tone: 'info',
-        icon: 'party',
-        ids: [event.character_id, event.given_to],
-      };
-    }
     // New in osrlib 2.19.0 to 2.21.0: a waking, a disguise ending, sunlight, a joint spell, and two referee events.
     case 'sleeper_woken':
       return {
@@ -3141,6 +3159,28 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         icon: 'clock',
       };
     }
+    // Retainers, companions, and normal humans, and anyone who joins or leaves the party ----------------------------
+    case 'member_added':
+    case 'member_removed':
+    case 'applicants_found':
+    case 'class_chosen':
+    case 'command_held':
+    case 'control_changed':
+    case 'declaration_dropped':
+    case 'hiring_reaction_rolled':
+    case 'ill_will_changed':
+    case 'loyalty_changed':
+    case 'loyalty_checked':
+    case 'member_kind_changed':
+    case 'offer_answered':
+    case 'reputation_changed':
+    case 'retainer_hired':
+    case 'retainer_paid':
+    case 'retainer_set':
+    case 'retainers_settled':
+    case 'treasure_share_due':
+    case 'wage_paid':
+      return describePeople(event, entry, ctx);
     default: {
       const unreachable: never = event;
       return { text: fallbackEventText(unreachable), category: 'system', tone: 'neutral', icon: 'info' };
@@ -3590,9 +3630,11 @@ export function describeEvents(
   const gathered = new Set<number>();
   // The last line of ordinary days, which the next ordinary day with the same subject joins while it is still last.
   let ordinaryDays: { line: EventLine; days: number; who: string; plural: boolean } | null = null;
+  // The wage events that an earlier line already read.
+  const paidOut = new Set<number>();
   for (let index = 0; index < list.length; index += 1) {
     const event = list[index];
-    if (event === undefined || isSilentEvent(event)) continue;
+    if (event === undefined || isSilentEvent(event) || saidElsewhere(event, list)) continue;
     // A feature used with no success text has no line: the entry's heading names the act (osrlib 2.29.0).
     if (
       event.event_type === 'feature_used' &&
@@ -3822,7 +3864,10 @@ export function describeEvents(
         for (const at of day) gathered.add(at);
         const described = describeDay(run, learned);
         const ordinary = described.ordinary;
-        const last = lines[lines.length - 1];
+        // A line of wages, which joins every day of its run, doesn't come between two days' rations.
+        let at = lines.length - 1;
+        while (lines[at]?.eventType === 'wage_paid') at -= 1;
+        const last = lines[at];
         if (
           ordinary !== null &&
           ordinaryDays !== null &&
@@ -3834,7 +3879,7 @@ export function describeEvents(
           const days: number = ordinaryDays.days + 1;
           const verb = ordinary.plural ? 'eat and drink' : 'eats and drinks';
           const joined: EventLine = { ...last, text: `${ordinary.who} ${verb} ${days} days' rations.` };
-          lines[lines.length - 1] = joined;
+          lines[at] = joined;
           ordinaryDays = { line: joined, days, who: ordinary.who, plural: ordinary.plural };
           continue;
         }
@@ -3843,6 +3888,24 @@ export function describeEvents(
         ordinaryDays = ordinary !== null && only !== undefined ? { line: only, days: 1, ...ordinary } : null;
         continue;
       }
+    }
+    if (dropRedundant && event.event_type === 'wage_paid') {
+      // The wages of days that follow each other read as a few lines (`wageGroups`). A week's rest pays each retainer
+      // seven times, with only the day's food and events that have no line between two days.
+      if (paidOut.has(index)) continue;
+      const run: WageEvent[] = [];
+      for (let next = index; next < list.length; next += 1) {
+        const later = list[next];
+        if (later?.event_type === 'wage_paid') {
+          paidOut.add(next);
+          run.push(later as WageEvent);
+        } else if (later !== undefined && !isDailyRoutine(later)) break;
+      }
+      for (const group of wageGroups(run)) {
+        const first = group[0];
+        if (first !== undefined) lines.push(wageLine(describeEvent(first, learned), group, learned));
+      }
+      continue;
     }
     if (
       dropRedundant &&
@@ -3965,7 +4028,7 @@ export function describeEvents(
         continue;
       }
     }
-    lines.push(describeEvent(event, learned, messageOption(index)));
+    lines.push(describeEvent(event, learned, { ...messageOption(index), entry: list }));
   }
   return lines;
 }
@@ -4086,6 +4149,7 @@ export function describeGameEntry(
   const context: TextContext = {
     ...extendContextWithEntryNames(ctx, entry.names),
     startHour: entry.start_hour ?? null,
+    ...(entry.names?.petrified === undefined ? {} : { petrified: entry.names.petrified }),
     ...(entry.clock_rounds == null ? {} : { entryRounds: entry.clock_rounds }),
     // An entry names the groups it recorded, and never those of a later encounter the context also knows.
     ...(entry.names === undefined ? {} : { audienceGroups: Object.keys(entry.names.groups ?? {}) }),
@@ -4165,6 +4229,12 @@ function waitLine(entry: GameEntryLike, ctx: TextContext): EventLine {
     eventType: 'wait',
     visibility: 'player',
   };
+}
+
+/** Whether an event between two days' wages leaves them one run: a day's food, or an event that has no line. */
+function isDailyRoutine(event: GameEvent | LooseEvent): boolean {
+  if (event.event_type === 'provisions' || isSilentEvent(event)) return true;
+  return event.event_type === 'healing_applied' && event.amount === 0 && event.source === 'natural';
 }
 
 function isQuietCheck(event: GameEvent | LooseEvent | undefined): boolean {

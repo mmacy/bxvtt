@@ -4,7 +4,7 @@
  * these rows. Every number comes from the event.
  */
 import { count, describeEvents, memberName, type TextContext } from '@bxvtt/shared/text';
-import { tokenClass, useMembers, useParty, useSeats } from '@/app';
+import { tokenClass, useMembers, useParty, useOrders } from '@/app';
 import { TokenPortrait, cx } from '@/ui';
 import styles from './LevelGain.module.css';
 
@@ -86,7 +86,7 @@ export function LevelGainRows({
   className?: string;
 }) {
   const party = useParty();
-  const seats = useSeats();
+  const seats = useOrders();
   const members = useMembers();
   const place = (memberId: string) => {
     const index = party.findIndex((member) => member.id === memberId);

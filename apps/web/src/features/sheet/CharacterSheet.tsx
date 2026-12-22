@@ -4,7 +4,7 @@ import {
   useMembers,
   usePartyMember,
   usePlayerView,
-  useSeats,
+  useOrders,
   useTableUser,
   useTextContext,
   type SheetTab,
@@ -54,7 +54,7 @@ export interface CharacterSheetProps {
 
 /** Who plays a member: the seat owner with their color, or the referee for an empty seat. */
 function useController(memberId: string | null) {
-  const seats = useSeats();
+  const seats = useOrders();
   const members = useMembers();
   const me = useTableUser();
   return useMemo(() => {

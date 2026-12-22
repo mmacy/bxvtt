@@ -115,6 +115,14 @@ export type TacticalActionBody = z.infer<typeof TacticalActionBody>;
  * previews answer with what the party may see and the party plans together. The `tactical` WebSocket message
  * carries the same object, and the server sends it after the `game` message of the same revision.
  *
+ * One part differs by role: the choices and the declaration of a companion whom the referee controls (one in
+ * `view.companions`) would say what is on a sheet the players don't see. A player's `options` leave the companion out,
+ * the companion's entry in `turns` has only the `rejection` `party.control.referee_controls`, `declarations`,
+ * `declared_by`, and `previous` have no entry for the companion, and a refusal of the companion's declaration has that
+ * same code. A referee's copy has all of it.
+ * Once the round opens, bxapi's player view shows everyone's declaration in `encounter.tactical.declarations`, the
+ * companion's included.
+ *
  * A client offers no command from a state whose `revision` is older than the revision of the game state it
  * shows. The state of a table that stores declarations changes without the game's revision changing, so a client
  * replaces the whole object each time one arrives.

@@ -588,12 +588,14 @@ function walkCopies(
  * @param server - The test server.
  * @param sessionId - The game's bxapi session ID.
  * @param members - The IDs of the party's members.
+ * @param hidden - The IDs of the companions whose sheets the players never saw.
  * @returns The number of events checked, their types, and the problems found.
  */
 export async function comparePlayerCopies(
   server: TestServer,
   sessionId: string,
   members: readonly string[],
+  hidden: readonly string[] = [],
 ): Promise<{ checked: number; types: string[]; problems: CopyProblem[] }> {
   const bxapi = server.server.ctx.bxapi;
   const page = (visibility: 'player' | 'referee') =>
@@ -613,7 +615,7 @@ export async function comparePlayerCopies(
   referee.forEach((event, index) => {
     const type = String(event.event_type);
     types.add(type);
-    const mine = redactEvent(event as unknown as GameEvent, isMember);
+    const mine = redactEvent(event as unknown as GameEvent, isMember, (id) => hidden.includes(id));
     walkCopies(type, type, event, engine[index], mine, problems);
   });
   return { checked: referee.length, types: [...types].sort(), problems };

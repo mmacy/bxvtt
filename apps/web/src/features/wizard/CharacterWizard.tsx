@@ -302,6 +302,11 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
   const [readRoll, setReadRoll] = useState<string | null>(null);
 
   const classes = useClassCatalog();
+  // A class with no levels, such as the normal human, is for people the party meets, not for a player's character.
+  const adventuring = useMemo(
+    () => classes.data?.filter((summary) => summary.max_level > 0) ?? null,
+    [classes.data],
+  );
   const abilityTable = useRuleTable('abilities');
   const tables = isAbilityTables(abilityTable.data) ? abilityTable.data : null;
   const classEntry = useClassDetail(draft.classId ? draft.classId : null);
@@ -1064,7 +1069,9 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
     }
   };
 
-  const eligible = draft.roll?.eligible_class_ids ?? [];
+  const eligible = (draft.roll?.eligible_class_ids ?? []).filter(
+    (id) => adventuring?.some((summary) => summary.id === id) ?? true,
+  );
   const block = continueBlock({
     step: draft.step,
     rolled: draft.roll !== null,
@@ -1168,13 +1175,13 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
               unavailable: everythingUnavailable,
             }}
             onRevealed={setRevealedRollId}
-            classes={classes.data}
+            classes={adventuring}
             tables={tables}
           />
         )}
         {step === 'class' && scores && (
           <ClassStep
-            classes={classes.data}
+            classes={adventuring}
             scores={scores}
             eligible={eligible}
             classId={draft.classId}

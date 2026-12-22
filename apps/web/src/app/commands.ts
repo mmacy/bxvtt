@@ -275,7 +275,9 @@ function transmit(
       const result = await getApi().sendCommand(state.tableId, command, game.revision);
       store.getState().receiveGame(result.game);
       if (!result.accepted) {
-        const sentences = describeRejections(result.rejections, ctx.current);
+        const sentences = describeRejections(result.rejections, ctx.current, {
+          command: command.command_type,
+        });
         if (display === 'toast') refusalToast(sentences);
         return {
           status: 'refused',

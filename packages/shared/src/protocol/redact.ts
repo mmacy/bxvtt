@@ -168,6 +168,30 @@ function withPlayerPath(event: Extract<GameEvent, { event_type: 'combatant_moved
   };
 }
 
+/**
+ * A copy of an event with some fields set to `null`, as osrlib's `player_copy` leaves out what the sheet of a companion
+ * the referee controls would state, or the event itself when each is `null` or missing already.
+ */
+function blanked(event: GameEvent, fields: readonly string[]): GameEvent {
+  const record = event as unknown as Record<string, unknown>;
+  const held = fields.filter((field) => record[field] !== undefined && record[field] !== null);
+  if (held.length === 0) return event;
+  return { ...record, ...Object.fromEntries(held.map((field) => [field, null])) } as unknown as GameEvent;
+}
+
+/**
+ * A player's copy of a companion joining, as osrlib's `player_copy` makes it: the class the players see
+ * (`shown_class_id`) stands in for the true one, and the level is 0. `shown_class_id` stays, and says that the level
+ * is withheld. It's `null` for every newcomer whose sheet the players see.
+ */
+function shownNewcomer(event: Extract<GameEvent, { event_type: 'member_added' }>): GameEvent {
+  // An event stored before osrlib 2.35.0 has no `shown_class_id`.
+  const shown: string | null | undefined = event.shown_class_id;
+  if (shown === null || shown === undefined) return event;
+  if (event.class_id === shown && event.level === 0) return event;
+  return { ...event, class_id: shown, level: 0 };
+}
+
 /** A copy of an event without some fields, or the event itself when it has none of them. */
 function without(event: GameEvent, fields: readonly string[]): GameEvent {
   const record = event as unknown as Record<string, unknown>;
@@ -186,15 +210,25 @@ function outcomeMessage(event: GameEvent): string {
     case 'attack_rolled': {
       const verb = event.code === 'combat.attack.missed' ? 'misses' : event.back_stab ? 'back-stabs' : 'hits';
       const own =
-        event.roll !== undefined && event.roll !== null && event.modifier !== undefined
-          ? `: rolled ${event.roll}${event.modifier >= 0 ? '+' : ''}${event.modifier} = ${event.total ?? event.roll + event.modifier}`
-          : '';
+        event.roll === undefined || event.roll === null || event.modifier === undefined
+          ? ''
+          : event.modifier === null
+            ? `: rolled ${event.roll}`
+            : `: rolled ${event.roll}${event.modifier >= 0 ? '+' : ''}${event.modifier} = ${event.total ?? event.roll + event.modifier}`;
       return `${event.attacker_id} ${verb} ${event.defender_id} with ${event.attack_name}${own}.`;
     }
     case 'saving_throw_rolled': {
       const outcome = event.code === 'combat.save.failed' ? 'fails' : 'passes';
-      return `${event.target_id} ${outcome} a save versus ${event.category}.`;
+      // The roll of a companion whose sheet is hidden stays, as bxapi's line has it. A monster's copy has no roll.
+      const rolled = event.roll === undefined || event.roll === null ? '' : `: rolled ${event.roll}`;
+      return `${event.target_id} ${outcome} a save versus ${event.category}${rolled}.`;
     }
+    case 'provisions':
+      // Only a meal from a hidden companion's pack changes, and bxapi's line for its copy leaves the giver out.
+      return `${event.character_id} consumes the day's ${event.kind}.`;
+    case 'member_added':
+      // Only a companion the referee controls has a changed copy, whose class is the one the players see.
+      return `${event.name}, a ${event.class_id}, joins the party as ${event.character_id}, a ${event.kind}.`;
     case 'damage_dealt':
       return `${event.target_id} takes ${event.amount} damage${event.attacker_id ? ` from ${event.attacker_id}` : ''}.`;
     case 'search_completed': {
@@ -297,15 +331,32 @@ function outcomeMessage(event: GameEvent): string {
  * because it states a monster's hit points. osrlib gives players only the reports about members, so this guards a
  * player's copy if an engine ever marks another one for players.
  *
+ * What bxapi's own player copy hides about a companion whom the referee controls is hidden here in the same form,
+ * from the flags bxapi puts on the event, so no reader has to know who the companions were:
+ *
+ * - `attacker_sheet_hidden` empties an attack's `modifier`, `total`, and `required`, and `defender_sheet_hidden` its
+ *   `defender_ac` and `required`. `target_sheet_hidden` empties a saving throw's `modifier` and `required`.
+ * - `sheet_hidden` empties a move's `movement_left` and makes its `cost` 0. `source_hidden` empties `from_id` in a meal.
+ * - A companion who joins has the class the players see, and a `level` of 0.
+ *
+ * bxapi keeps the companion's numbers in an individual initiative roll, whose `modifier` is on the sheet and has no
+ * flag. `isHidden` names the companions, and their entries lose the numbers a monster's entry loses.
+ *
  * An event type that bxvtt doesn't know, from an engine newer than this build, keeps only `event_type`, `code`, and
  * `visibility`, as the engine's own copy does for a type it can't read. bxvtt can't tell which of its fields name a
  * monster's number or an authored ID.
  *
  * @param event - The event, which isn't changed.
  * @param isMember - Whether an ID is a party member's.
+ * @param isHidden - Whether an ID is a companion's whose sheet the players don't see. Without it, nobody's is.
  * @returns The event itself when nothing is left out, a copy, or `null` when a player gets no copy of it.
  */
-export function redactEvent(event: GameEvent, isMember: IsMember): GameEvent | null {
+export function redactEvent(
+  event: GameEvent,
+  isMember: IsMember,
+  isHidden: IsMember = () => false,
+): GameEvent | null {
+  const rollsOpenly: IsMember = (id) => isMember(id) && !isHidden(id);
   if (!isKnownEventType(event.event_type)) {
     const { event_type, code, visibility } = event;
     return { event_type, code, visibility } as GameEvent;
@@ -316,10 +367,18 @@ export function redactEvent(event: GameEvent, isMember: IsMember): GameEvent | n
         ...(isMember(event.attacker_id) ? [] : ATTACKER_FIELDS),
         ...(isMember(event.defender_id) ? [] : DEFENDER_FIELDS),
       ];
-      return without(event, fields);
+      return blanked(without(event, fields), [
+        ...(event.attacker_sheet_hidden === true ? ['modifier', 'total', 'required'] : []),
+        ...(event.defender_sheet_hidden === true ? ['defender_ac', 'required'] : []),
+      ]);
     }
     case 'saving_throw_rolled':
-      return isMember(event.target_id) ? event : without(event, SAVE_FIELDS);
+      if (!isMember(event.target_id)) return without(event, SAVE_FIELDS);
+      return event.target_sheet_hidden === true ? blanked(event, ['modifier', 'required']) : event;
+    case 'provisions':
+      return event.source_hidden === true ? blanked(event, ['from_id']) : event;
+    case 'member_added':
+      return shownNewcomer(event);
     case 'level_drained':
       return without(event, isMember(event.target_id) ? SPAWN_FIELDS : [...DRAIN_FIELDS, ...SPAWN_FIELDS]);
     case 'damage_dealt':
@@ -353,11 +412,15 @@ export function redactEvent(event: GameEvent, isMember: IsMember): GameEvent | n
     case 'monster_defeated':
       return without(event, DEFEAT_FIELDS);
     case 'initiative_rolled':
-      return withoutMonsterInitiative(event, isMember);
+      return withoutMonsterInitiative(event, rollsOpenly);
     case 'tactical_initiative_rolled':
-      return tacticalInitiative(event, isMember);
-    case 'combatant_moved':
-      return withPlayerPath(event);
+      return tacticalInitiative(event, rollsOpenly);
+    case 'combatant_moved': {
+      const copy = withPlayerPath(event);
+      if (event.sheet_hidden !== true) return copy;
+      const spent = blanked(copy, ['movement_left']);
+      return event.cost === 0 ? spent : ({ ...spent, cost: 0 } as GameEvent);
+    }
     case 'hit_points_reported':
       return isMember(event.target_id) ? event : null;
     case 'battlefield_set':
@@ -454,16 +517,18 @@ function withPlayerEffectIds<E extends GameEvent>(event: E, fields: Readonly<Rec
  * @param events - The player-visible events.
  * @param messages - bxapi's line for each event, in the same order.
  * @param isMember - Whether an ID is a party member's.
+ * @param isHidden - Whether an ID is a companion's whose sheet the players don't see. Without it, nobody's is.
  */
 export function redactForPlayers(
   events: readonly GameEvent[],
   messages: readonly string[],
   isMember: IsMember,
+  isHidden: IsMember = () => false,
 ): { events: GameEvent[]; messages: string[] } {
   const kept: GameEvent[] = [];
   const lines: string[] = [];
   events.forEach((event, index) => {
-    const copy = redactEvent(event, isMember);
+    const copy = redactEvent(event, isMember, isHidden);
     if (copy === null) return;
     kept.push(copy);
     lines.push(copy === event ? (messages[index] ?? '') : outcomeMessage(copy));

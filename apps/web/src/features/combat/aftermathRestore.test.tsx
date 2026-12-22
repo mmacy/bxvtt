@@ -117,6 +117,8 @@ describe('the summary of a battle that ended before this browser opened the tabl
               revision: revision - 1,
               encounter: battle.encounter,
               party: battle.party,
+              companions: [],
+              marching_order: battle.party.map((member) => member.id),
             }
           : null,
       );

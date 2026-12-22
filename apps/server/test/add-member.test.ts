@@ -842,7 +842,7 @@ describe('adding a character to a party of 20', () => {
       code: 'party_invalid',
       status: 422,
       message: expect.stringContaining(
-        "The party is full, so Latecomer can't join. A member who died stays in the party until you remove them.",
+        "The party is full, so Latecomer can't join. A member who died stays in the party until someone removes them.",
       ) as string,
     });
     const after = await referee.client.getGame(tableId);

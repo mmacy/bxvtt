@@ -4,8 +4,9 @@
  * only the outcome.
  */
 
-import { capitalizeFirst, possessive } from './format';
+import { capitalizeFirst, classInSentence, possessive, withArticle } from './format';
 import {
+  applicantName,
   encounterAudience,
   entityName,
   groupName,
@@ -17,7 +18,7 @@ import {
   type TextContext,
 } from './context';
 import { describeEvent } from './events';
-import { saveVersus } from './labels';
+import { classLabel, saveVersus } from './labels';
 import type { GameEvent, LooseEvent } from './types';
 
 /** Whose roll an engine roll is, for the "Yours" filter. */
@@ -61,6 +62,13 @@ const DETECTION_SKILLS: Record<string, string> = {
   construction: 'search for construction tricks',
   open_locks: 'pick the lock',
   treasure_traps: 'check the treasure for traps',
+};
+
+/** How a person for hire takes an offer, by the `result` of the roll. */
+const HIRING_ANSWERS: Readonly<Record<string, string>> = {
+  accepted: 'Accepts',
+  refused: 'Refuses',
+  ill_will: 'Offended',
 };
 
 function str(event: GameEvent | LooseEvent, field: string): string | undefined {
@@ -161,6 +169,29 @@ export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): R
       const subject = str(event, 'subject');
       const name = subject === 'party' ? 'The party' : capitalizeFirst(groupName(subject, ctx));
       return row({ label: `${possessive(name, isPluralGroup(subject, ctx))} morale`, owner: referee });
+    }
+    case 'hiring_reaction_rolled': {
+      const badge = HIRING_ANSWERS[str(event, 'result') ?? ''];
+      return row({
+        label: `Hiring roll for ${applicantName(str(event, 'applicant_id') ?? '', ctx)}`,
+        ...(badge === undefined ? {} : { badge }),
+        owner: referee,
+      });
+    }
+    case 'loyalty_checked':
+      return row({
+        label: `${possessive(memberName(str(event, 'retainer_id'), ctx))} loyalty check`,
+        badge: event.code === 'retainer.loyalty.failed' ? 'Failed' : 'Passed',
+        owner: referee,
+      });
+    case 'class_chosen': {
+      const who = str(event, 'character_id') ?? '';
+      const className = classInSentence(classLabel(str(event, 'class_id') ?? ''));
+      return row({
+        label: `${possessive(memberName(who, ctx))} hit points as ${withArticle(className)}`,
+        // The referee's alone, for a companion whose sheet the players don't see.
+        owner: refereeOnly ? referee : { kind: 'creature', id: who },
+      });
     }
     case 'reaction_rolled':
       return row({ label: 'Reaction roll', owner: referee });

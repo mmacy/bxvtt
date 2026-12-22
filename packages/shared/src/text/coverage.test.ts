@@ -25,6 +25,7 @@ import {
 } from './events';
 import {
   ADJUSTMENT_MERGED_PARAMS,
+  COMMAND_PARAM,
   DECLARATION_CODES,
   GRID_PARAM,
   REJECTION_KEY_SUFFIXES,
@@ -56,7 +57,17 @@ function codeOfKey(key: string): string {
 const DASH = new RegExp('[\\u2013\\u2014]');
 const FORMATS = new Set<string>(TEMPLATE_FORMATS);
 const IDENTITY_FORMATS = new Set(['count', 'itemnoun']);
-const ID_PARAMS = new Set(['character', 'caster', 'attacker', 'target', 'monster', 'replacement', 'item']);
+const ID_PARAMS = new Set([
+  'employer',
+  'retainers',
+  'character',
+  'caster',
+  'attacker',
+  'target',
+  'monster',
+  'replacement',
+  'item',
+]);
 const NUMERIC_PARAMS = new Set([
   'distance_feet',
   'range_feet',
@@ -85,6 +96,11 @@ const NUMERIC_PARAMS = new Set([
   'reversed',
   'remainder_cp',
   'exact_amount',
+  'applicant_level',
+  'level',
+  'limit',
+  'cost_cp',
+  'funds_cp',
 ]);
 
 describe('rejection coverage', () => {
@@ -105,6 +121,7 @@ describe('rejection coverage', () => {
       ...(ADJUSTMENT_MERGED_PARAMS[code] ?? []),
       ...(OPTIONAL_PARAMS[code] ?? []),
       GRID_PARAM,
+      COMMAND_PARAM,
     ]);
     for (const templateKey of templateKeys(code)) {
       const template = REJECTION_TEMPLATES[templateKey];
@@ -231,7 +248,7 @@ describe('event coverage', () => {
     const silent = [...SILENT_EVENT_TYPES].flatMap(
       (type) => (codes.events as Record<string, { codes: string[] }>)[type]?.codes ?? [],
     );
-    expect(cases.length + silent.length + SILENT_EVENT_CODES.size).toBe(203);
+    expect(cases.length + silent.length + SILENT_EVENT_CODES.size).toBe(226);
   });
 
   it('lists as silent only event codes that osrlib defines, and writes no feed line for them', () => {
@@ -355,7 +372,7 @@ describe('command coverage', () => {
   const commandTypes = Object.keys(mapping);
 
   it('covers every command in the OpenAPI document', () => {
-    expect(commandTypes.length).toBe(81);
+    expect(commandTypes.length).toBe(98);
     expect(commandTypes.filter((type) => !(type in COMMAND_INFO))).toEqual([]);
     expect(Object.keys(COMMAND_INFO).filter((type) => !commandTypes.includes(type))).toEqual([]);
   });
@@ -408,6 +425,16 @@ describe('command coverage', () => {
       'grant_valuable',
       'set_group_morale',
       'set_battlefield',
+      'set_retainer',
+      'make_player_character',
+      'grant_control',
+      'revoke_control',
+      'check_loyalty',
+      'set_reputation',
+      'set_hiring_ill_will',
+      'join_party',
+      'leave_party',
+      'hold_until_encounter_ends',
     ];
     for (const type of commandTypes)
       expect(COMMAND_INFO[type]?.kind, type).toBe(refereeTypes.includes(type) ? 'referee' : 'play');

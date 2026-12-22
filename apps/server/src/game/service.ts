@@ -24,11 +24,14 @@ import {
   memberTest,
   REFEREE_VIEW_OMITTED_FIELDS,
   hooksInJournal,
+  orderedBy,
   redactForPlayers,
   withPlayerIntros,
   type IsMember,
+  orderSeat,
+  turnsEndedTogether,
 } from '@bxvtt/shared/protocol';
-import { clockStartHour, sessionModeWhen } from '@bxvtt/shared/text';
+import { clockStartHour, commandInfo, sessionModeWhen } from '@bxvtt/shared/text';
 import {
   BxapiProblem,
   BxapiUnreachable,
@@ -50,8 +53,9 @@ import { KeyedMutex, sleep } from '../util';
 import { BattleService } from './battle';
 import { TacticalService } from './tactical';
 import type { CommandInfo } from './classify';
-import { CommandClassifier, OPEN_TACTICAL_ROUND, memberOf } from './classify';
+import { CommandClassifier, OPEN_TACTICAL_ROUND, PURCHASE_HEALING, memberOf } from './classify';
 import { CatalogIntros } from './intros';
+import { checkHelper, checkOrders, onlyRefereeOrders, unseenGoods } from './orders';
 import { SaveService } from './saves';
 import {
   appendSeat,
@@ -131,11 +135,13 @@ export function refereeState(view: RefereeView): RefereeState {
  * @param events - Every event, in order.
  * @param messages - One message per event, in the same order.
  * @param isMember - Whether an ID is a party member's.
+ * @param isHidden - Whether an ID is a companion's whom the referee controls.
  */
 export function playerEvents(
   events: GameEvent[],
   messages: string[],
   isMember: IsMember,
+  isHidden: IsMember,
 ): { events: GameEvent[]; messages: string[] } {
   const keep: GameEvent[] = [];
   const lines: string[] = [];
@@ -145,17 +151,32 @@ export function playerEvents(
       lines.push(messages[index] ?? '');
     }
   });
-  return redactForPlayers(keep, lines, isMember);
+  return redactForPlayers(keep, lines, isMember, isHidden);
 }
 
-/** Whether an ID is a member of the party, by the player views before and after a command. */
-function partyTest(...views: Array<PlayerView | undefined>): IsMember {
-  return memberTest(views.flatMap((view) => (view?.party ?? []).map((member) => member.id)));
+/**
+ * Whether an ID is a member of the party, and whether it's a companion's whose sheet the players don't see, by the
+ * player views before and after a command.
+ */
+function partyTests(...views: Array<PlayerView | undefined>): [isMember: IsMember, isHidden: IsMember] {
+  const hidden = new Set(views.flatMap((view) => (view?.companions ?? []).map((companion) => companion.id)));
+  return [
+    memberTest([...views.flatMap((view) => (view?.party ?? []).map((member) => member.id)), ...hidden]),
+    (id) => hidden.has(id),
+  ];
+}
+
+/** The refusal of a newcomer because the party has as many members as bxapi lets a command add to. */
+function partyFull(name: string): ApiError {
+  return new ApiError(
+    'party_invalid',
+    `The party is full, so ${name} can't join. A member who died stays in the party until someone removes them.`,
+  );
 }
 
 /** Whether a party member has `dead` in `conditions`. */
 function isDead(live: LiveGame, memberId: string): boolean {
-  const member = live.view.party.find((candidate) => candidate.id === memberId);
+  const member = [...live.view.party, ...live.view.companions].find((candidate) => candidate.id === memberId);
   return member?.conditions.includes('dead') ?? false;
 }
 
@@ -567,16 +588,22 @@ export class GameService {
    * @param tableId - The table ID.
    * @param sessionId - The session ID.
    * @param view - The player view.
+   * @param before - The player view before the command that led to `view`, if one did.
    * @returns Whether a roster entry's `member_id` or `left_game` changed.
    */
-  private reconcileRoster(tableId: string, sessionId: string, view: PlayerView): boolean {
+  private reconcileRoster(
+    tableId: string,
+    sessionId: string,
+    view: PlayerView,
+    before?: PlayerView,
+  ): boolean {
     const rosterMarks = () =>
       JSON.stringify(
         this.ctx.tables.roster(tableId).map((entry) => [entry.id, entry.member_id, entry.left_game]),
       );
-    const before = rosterMarks();
-    reconcileSeats(this.ctx.db, tableId, sessionId, view);
-    return rosterMarks() !== before;
+    const marks = rosterMarks();
+    reconcileSeats(this.ctx.db, tableId, sessionId, view, before);
+    return rosterMarks() !== marks;
   }
 
   /**
@@ -993,7 +1020,7 @@ export class GameService {
       const live = await this.require(tableId);
       this.checkRevision(live, request.expected_revision, user.id);
       this.checkPermission(live, user, role, info, command);
-      const unseen = role === 'referee' ? null : rawFeatureId(command);
+      const unseen = role === 'referee' ? null : (rawFeatureId(command) ?? unseenGoods(command, live.view));
       if (unseen !== null) {
         return {
           accepted: false,
@@ -1031,6 +1058,8 @@ export class GameService {
     outcome: CommandOutcome,
     meta: CommandMeta,
   ): Promise<CommandResult> {
+    // Read now, because an accepted command moves the game on, and a companion may have left with it.
+    const previous = live.view;
     if (outcome.accepted) {
       await this.afterAcceptedLocked(live, outcome, meta);
     } else if (outcome.view !== undefined) {
@@ -1039,7 +1068,7 @@ export class GameService {
     const projected =
       role === 'referee'
         ? { events: outcome.events, messages: outcome.messages }
-        : playerEvents(outcome.events, outcome.messages, partyTest(outcome.view, live.view));
+        : playerEvents(outcome.events, outcome.messages, ...partyTests(previous, live.view));
     return {
       accepted: outcome.accepted,
       // osrlib refuses a target that the player view doesn't list as it refuses an ID that doesn't exist, and
@@ -1135,10 +1164,7 @@ export class GameService {
         );
       } catch (error) {
         if (error instanceof ApiError && error.code === 'party_invalid') {
-          throw new ApiError(
-            'party_invalid',
-            `The party is full, so ${name} can't join. A member who died stays in the party until you remove them.`,
-          );
+          throw partyFull(name);
         }
         throw error;
       }
@@ -1152,6 +1178,7 @@ export class GameService {
             name: added.name,
             user_id: this.ctx.tables.roleOf(tableId, ownerId) === null ? null : ownerId,
             character_id: request.character_id,
+            player_character: true,
           });
         }
       }
@@ -1170,9 +1197,11 @@ export class GameService {
   /**
    * Takes a member out of the party for good with bxapi's `remove_member`, and gives what they carry to `give_to`.
    * The seat goes with the member, and the member's roster entry is marked as having left the game. A referee may
-   * remove any member, in any mode bxapi allows. A player may remove only a member in their own seat, in `town`, or
-   * in `exploring` when the member is dead. `remove_member` is a referee command, so the server sends it for the
-   * player after these checks. bxapi checks `give_to`, the mode, and the last member standing.
+   * remove any member, in any mode bxapi allows. A player may remove only a player character in their own seat, in
+   * `town`, or in `exploring` when the member is dead, and the body of a retainer or a companion whose orders they
+   * gave. A living retainer goes with `dismiss_retainer`, which settles what they're owed. `remove_member` is a referee
+   * command, so the server sends it for the player after these checks. bxapi checks `give_to`, the mode, and the last
+   * member standing.
    *
    * @param tableId - The table ID.
    * @param user - The sender.
@@ -1180,7 +1209,7 @@ export class GameService {
    * @param memberId - The member who leaves.
    * @param request - Who takes the belongings, and the expected revision.
    * @param requestId - The request ID, for bxapi's log.
-   * @throws ApiError `forbidden` when a player names a member who isn't in their seat, or removes one in a mode
+   * @throws ApiError `forbidden` when a player names a member who isn't theirs to remove, or removes one in a mode
    *   they may not.
    */
   async removeMember(
@@ -1211,8 +1240,8 @@ export class GameService {
   }
 
   /**
-   * Checks that a player may remove a member: the member is in the player's seat, and the party is in town, or
-   * exploring with the member dead.
+   * Checks that a player may remove a member: the member is in the player's seat, or is dead and took orders from it,
+   * and the party is in town, or exploring with the member dead.
    *
    * @param live - The game.
    * @param user - The player.
@@ -1220,12 +1249,11 @@ export class GameService {
    * @throws ApiError `forbidden` when the player may not.
    */
   private checkPlayerRemoval(live: LiveGame, user: User, memberId: string): void {
-    const seat = readSeats(this.ctx.db, live.tableId, live.sessionId).find(
-      (candidate) => candidate.member_id === memberId,
-    );
-    if (seat === undefined || seat.user_id !== user.id) {
-      const name = seat?.name ?? memberId;
-      throw new ApiError('forbidden', `Only the player in ${name}'s seat or a referee can act for ${name}.`);
+    const seats = readSeats(this.ctx.db, live.tableId, live.sessionId);
+    checkOrders(live.view, seats, user.id, memberId, 'act');
+    if (!isDead(live, memberId) && !seats.some((seat) => seat.member_id === memberId)) {
+      // A player lets a living retainer go with `dismiss_retainer`.
+      throw new ApiError('forbidden', `Only a referee can ${commandInfo('remove_member').phrase}.`);
     }
     const unavailable = playerRemovalUnavailable(live, memberId);
     if (unavailable !== null) throw new ApiError('forbidden', unavailable);
@@ -1271,7 +1299,16 @@ export class GameService {
   }
 
   /**
-   * Checks that a user may send a command.
+   * Checks that a user may send a command. The server calls bxapi as a referee, so bxapi carries out whatever this
+   * lets through.
+   *
+   * - A command that a member carries out, or that is about their service, comes from the person who gives the member's
+   *   orders (see `orderSeat`).
+   * - A party command comes from whoever acts for the party. One that names a member who helps, such as the searcher,
+   *   can't name one whose orders only a referee gives.
+   * - Ending every turn at once would end the turn of a member the referee orders, so a player can't while one is due.
+   * - The temple's patient does nothing, so whoever acts for the party may pay for anyone's healing, and a player may
+   *   pay for a member whose orders they give.
    *
    * @param live - The game.
    * @param user - The sender.
@@ -1297,17 +1334,43 @@ export class GameService {
           errors: [{ path: ['command', ...info.memberField.split('.')], message: 'Required.' }],
         });
       }
-      const seat = seats.find((candidate) => candidate.member_id === memberId);
-      if (seat === undefined || seat.user_id !== user.id) {
-        const name = seat?.name ?? memberId;
-        throw new ApiError(
-          'forbidden',
-          `Only the player in ${name}'s seat or a referee can act for ${name}.`,
-        );
-      }
+      if (info.commandType === PURCHASE_HEALING && this.controlsParty(live, user)) return;
+      if (this.endsForParty(live, command, memberId) && this.controlsParty(live, user)) return;
+      checkOrders(live.view, seats, user.id, memberId, 'act');
       return;
     }
     this.checkPartyControl(live, user, role);
+    const helperId = memberOf(command, info.helperField);
+    if (helperId !== undefined) checkHelper(live.view, helperId);
+    if (info.commandType === 'end_tactical_turn') {
+      for (const endingId of turnsEndedTogether(live.view, live.ruleset)) checkHelper(live.view, endingId);
+    }
+  }
+
+  /**
+   * Whether a named `end_tactical_turn` stands in for the one that ends the whole party's turn. A player can't send that
+   * one while it would end the turn of a member whom only a referee orders, so whoever acts for the party ends the
+   * others' turns by name instead. Delaying a turn stays the choice of the person who gives the member's orders.
+   */
+  private endsForParty(live: LiveGame, command: Command, memberId: string): boolean {
+    if (command.command_type !== 'end_tactical_turn') return false;
+    // bxapi reads values such as `1` and `"true"` as true, so anything but a missing or `false` delay is a delay.
+    if (command.delay !== undefined && command.delay !== false) return false;
+    return (
+      orderSeat(live.view, memberId) !== null &&
+      turnsEndedTogether(live.view, live.ruleset).some((id) => orderSeat(live.view, id) === null)
+    );
+  }
+
+  /** Whether a player acts for the party, as {@link checkPartyControl} judges it. */
+  private controlsParty(live: LiveGame, user: User): boolean {
+    try {
+      this.checkPartyControl(live, user, 'player');
+      return true;
+    } catch (error) {
+      if (error instanceof ApiError) return false;
+      throw error;
+    }
   }
 
   /**
@@ -1354,7 +1417,36 @@ export class GameService {
     requestId: string,
     userId: string | null,
   ): Promise<CommandOutcome> {
-    return this.postLocked(live, 'commands', JSON.stringify(command), requestId, userId);
+    try {
+      return await this.postLocked(live, 'commands', JSON.stringify(command), requestId, userId);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== 'party_invalid') throw error;
+      throw partyFull(await this.newcomerName(live, command));
+    }
+  }
+
+  /**
+   * Who a refused command would have brought into the party: the person for hire whom an offer names, or the
+   * adventure's character whom a referee adds, now or when the encounter ends.
+   *
+   * @param live - The game.
+   * @param command - The command bxapi refused because the party is full.
+   */
+  private async newcomerName(live: LiveGame, command: Command): Promise<string> {
+    if (command.command_type === 'offer_retainer') {
+      const applicant = live.view.town_applicants.find((person) => person.id === command.applicant_id);
+      return applicant?.name ?? 'that person';
+    }
+    if (command.command_type === 'add_member') {
+      const character = command.character as { name?: unknown } | undefined;
+      return typeof character?.name === 'string' ? character.name : 'that character';
+    }
+    const held = command.command_type === 'hold_until_encounter_ends' ? command.command : command;
+    const ref = (held as { character_ref?: unknown }).character_ref;
+    const adventure = JSON.parse(
+      (await this.adventureDocument(live.tableId)).body,
+    ) as RefereeView['adventure'];
+    return adventure.characters.find((character) => character.id === ref)?.name ?? 'that character';
   }
 
   /**
@@ -1490,10 +1582,11 @@ export class GameService {
   }
 
   /**
-   * Hands the caller's role on when the caller is a player who owns no living member of the party, as the party sets
-   * out from town (mmacy/bxvtt#265). A referee who is the caller chose to run the party and keeps the role. The role
-   * goes to the player who owns the first living member in marching order, passing over a member whose owner is a
-   * referee, or to nobody when no player owns a living member. The player view states the marching order and which
+   * Hands the caller's role on when the caller is a player who gives no living member's orders, as the party sets out
+   * from town (mmacy/bxvtt#265). A player whose own character died keeps the role while a retainer or a companion still
+   * takes their orders. A referee who is the caller chose to run the party and keeps the role. The role goes to the
+   * player who orders the first living member in marching order, passing over a member whose player is a referee, or to
+   * nobody when no player orders a living member. The player view states the marching order and which
    * members are dead. The feed records the change with no actor, because nobody at the table made it, and everyone
    * receives the table's new settings. It runs under the table's lock, and the game state that follows the command
    * carries the new caller.
@@ -1504,17 +1597,39 @@ export class GameService {
     const { tableId } = live;
     const caller = this.ctx.tables.settings(tableId).caller_user_id;
     if (caller === null || this.ctx.tables.roleOf(tableId, caller) === 'referee') return;
-    const owners = new Map(
-      readSeats(this.ctx.db, tableId, live.sessionId).map((seat) => [seat.member_id, seat.user_id]),
-    );
+    const seats = readSeats(this.ctx.db, tableId, live.sessionId);
     const living = live.view.party.filter((member) => !member.conditions.includes('dead'));
-    const ownersOfLiving = living.flatMap((member) => owners.get(member.id) ?? []);
+    const ownersOfLiving = living.flatMap((member) => orderedBy(live.view, seats, member.id) ?? []);
     if (ownersOfLiving.includes(caller)) return;
     const next =
       ownersOfLiving.find((userId) => this.ctx.tables.roleOf(tableId, userId) === 'player') ?? null;
     this.ctx.db.run('UPDATE tables SET caller_user_id = ? WHERE id = ?', next, tableId);
     this.ctx.feed.system(tableId, null, 'caller_changed', { user_id: next });
     this.ctx.tables.broadcastTable(tableId);
+  }
+
+  /**
+   * Tells the feed who plays each retainer or companion who has just become a player character. The seat went to the
+   * person who gave their orders (see `reconcileSeats`), with no actor, because nobody gave it by hand. A character who
+   * has just joined isn't one of them, because `member_added` says that.
+   *
+   * @param live - The game, after the command.
+   * @param before - The player view before the command.
+   */
+  private tellInheritedSeats(live: LiveGame, before: PlayerView): void {
+    const known = new Map(
+      [...before.party, ...before.companions].map((member) => [
+        member.id,
+        'kind' in member && member.kind === 'player_character',
+      ]),
+    );
+    for (const seat of readSeats(this.ctx.db, live.tableId, live.sessionId)) {
+      if (seat.user_id === null || known.get(seat.member_id) !== false) continue;
+      this.ctx.feed.system(live.tableId, null, 'seat_changed', {
+        member_id: seat.member_id,
+        user_id: seat.user_id,
+      });
+    }
   }
 
   /**
@@ -1535,11 +1650,11 @@ export class GameService {
     if (outcome.view !== undefined) live.view = outcome.view;
     live.referee = null;
     learnLabels(live.labels, live.view);
-    const forPlayers = playerEvents(outcome.events, outcome.messages, partyTest(previous, live.view));
+    const forPlayers = playerEvents(outcome.events, outcome.messages, ...partyTests(previous, live.view));
     // The commands of the revision before stay until the server reads this revision's, and every game state that
     // goes out asks again until then.
     await this.refreshLegal(live);
-    const rosterChanged = this.reconcileRoster(live.tableId, live.sessionId, live.view);
+    const rosterChanged = this.reconcileRoster(live.tableId, live.sessionId, live.view, previous);
     const game = this.ctx.tables.game(live.tableId);
     if (game !== null && (game.record.mode !== live.mode || game.record.ended !== live.ended)) {
       this.ctx.tables.setGame(live.tableId, {
@@ -1548,7 +1663,16 @@ export class GameService {
       });
       this.ctx.tables.broadcastTable(live.tableId);
     }
-    const hidden = meta.class === 'referee' && forPlayers.events.length === 0;
+    // What the referee does with a member whom only the referee orders reaches the players as a referee command does:
+    // through its events alone. The command's type can say what the players don't see, as `prepare_spells` does for a
+    // companion who poses as a fighter. The temple's patient doesn't act, and the purchase is the party's.
+    const actorId = meta.actorId ?? null;
+    const refereeActs =
+      meta.class === 'referee' ||
+      (actorId !== null &&
+        meta.commandType !== PURCHASE_HEALING &&
+        (onlyRefereeOrders(previous, actorId) || onlyRefereeOrders(live.view, actorId)));
+    const hidden = refereeActs && forPlayers.events.length === 0;
     const xpGained: Record<string, number> = {};
     for (const member of live.view.party) {
       const before = previous.party.find((candidate) => candidate.id === member.id);
@@ -1581,7 +1705,7 @@ export class GameService {
       visibility: hidden ? 'referees' : 'everyone',
       body: {
         kind: 'game',
-        command_type: meta.class === 'referee' ? null : meta.commandType,
+        command_type: refereeActs ? null : meta.commandType,
         revision: live.revision,
         session_id: live.sessionId,
         events: forPlayers.events,
@@ -1593,11 +1717,11 @@ export class GameService {
             view: live.view,
             before: previous,
             dungeons: dungeonNames(live.view),
-            actorId: meta.class === 'referee' ? null : meta.actorId,
+            actorId: refereeActs ? null : actorId,
           }),
           levels: levelNames(live.view, forPlayers.events),
         },
-        actor_id: meta.class === 'referee' ? null : (meta.actorId ?? null),
+        actor_id: refereeActs ? null : actorId,
         xp_gained: xpGained,
         ...arrivalField,
         ...hitPointsField,
@@ -1616,18 +1740,19 @@ export class GameService {
             view: live.view,
             before: previous,
             dungeons: dungeonNames(live.view),
-            actorId: meta.actorId,
+            actorId,
           }),
           // The referee's copy names the levels from the player view too, so a level the party hasn't reached has
           // no name in either copy.
           levels: levelNames(live.view, outcome.events),
         },
-        actor_id: meta.actorId ?? null,
+        actor_id: actorId,
         xp_gained: xpGained,
         ...arrivalField,
         ...hitPointsField,
       },
     });
+    this.tellInheritedSeats(live, previous);
     // In town the caller keeps the role, because they may be about to add a character. Once the party sets out, the
     // feed tells the hand-off after the command that set out.
     if (previousMode === 'town' && live.mode !== 'town' && !live.ended) this.handOffCaller(live);

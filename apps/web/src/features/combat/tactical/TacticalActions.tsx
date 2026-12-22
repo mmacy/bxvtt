@@ -6,8 +6,18 @@
  * Hook points: the confirmations C1 (Start round), C2 (End the party's turn), and C5 (End turn) go in front of the
  * `run` of the matching command below.
  */
+import { orderSeat, turnsEndedTogether } from '@bxvtt/shared/protocol';
 import { describeRejection, memberName } from '@bxvtt/shared/text';
-import { formatShortcut, toParamMap, useCaller, useCanActForParty, useShortcut, useTextContext } from '@/app';
+import {
+  formatShortcut,
+  toParamMap,
+  useCaller,
+  useCanActForParty,
+  useGame,
+  useIsReferee,
+  useShortcut,
+  useTextContext,
+} from '@/app';
 import { ActionBarDivider, ActionBarItem, Button, type IconName } from '@/ui';
 import { useCombatPeople } from '../people';
 import { useCombatUi } from '../state';
@@ -89,12 +99,20 @@ export function TacticalActions() {
   const skip = useCombatUi((s) => s.skip);
   const waiting = useWaitingForOthers();
   const people = useCombatPeople();
+  const game = useGame();
+  const isReferee = useIsReferee();
   const ask = usePickState((s) => s.ask);
 
   const round = view ? roundToShow(view) : 0;
   const between = view !== null && !view.round_open;
   const acting = view?.acting ?? [];
   const myActing = acting.filter((id) => mine.includes(id));
+  // A player can't end a companion's turn for the referee, and one command for the party would. So while the referee runs
+  // a companion, a player ends each other turn by name.
+  const refereeOrders = (id: string) => game !== null && orderSeat(game.view, id) === null;
+  const byName =
+    !isReferee && game !== null && turnsEndedTogether(game.view, game.ruleset).some(refereeOrders);
+  const ending = byName ? acting.filter((id) => !refereeOrders(id)) : acting;
   const current = selected !== null && myActing.includes(selected) ? selected : null;
   const preview = current && state ? state.turns[current] : undefined;
   const ready = fresh && !monstersActing;
@@ -132,16 +150,16 @@ export function TacticalActions() {
     void commands.endTurn(current);
   };
   const endParty = () => {
-    if (myActing.length === 0 || acting.length < 2 || !ready || busy) return;
-    const busyOnes = acting.filter((id) => hasWork(workOf(id)));
+    if (myActing.length === 0 || ending.length < 2 || !ready || busy) return;
+    const busyOnes = ending.filter((id) => hasWork(workOf(id)));
     if (busyOnes.length > 0) {
       ask({
         ...confirm.endPartyTurn(busyOnes.map((id) => memberName(id, ctx))),
-        run: () => void commands.endPartyTurn(),
+        run: () => void commands.endPartyTurn(byName ? ending : null),
       });
       return;
     }
-    void commands.endPartyTurn();
+    void commands.endPartyTurn(byName ? ending : null);
   };
   const delayed = current !== null && view?.delayed.includes(current) === true;
   const canDelay = individual && current !== null;
@@ -153,7 +171,7 @@ export function TacticalActions() {
 
   const showStart = between && actForParty.allowed && !monstersActing;
   const showEnd = view?.round_open === true && current !== null && !monstersActing;
-  const showParty = view?.round_open === true && acting.length > 1 && myActing.length > 0 && !monstersActing;
+  const showParty = view?.round_open === true && ending.length > 1 && myActing.length > 0 && !monstersActing;
   const nobodyWorks = acting.every((id) => !hasWork(workOf(id)));
 
   useShortcut({

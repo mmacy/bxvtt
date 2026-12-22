@@ -344,7 +344,15 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
   member_moved: {
     base: { character_id: A, move: 'close', advance_feet: 15, group_id: 'group-0001', distance_feet: 5 },
   },
-  member_removed: { base: { character_id: 'character-0005', name: 'Corwin', given_to: A } },
+  member_removed: {
+    base: {
+      character_id: 'character-0005',
+      name: 'Corwin',
+      given_to: A,
+      removed_with: null,
+      reason: 'removed',
+    },
+  },
   member_withdrew: { base: { character_id: A, replacement_id: B } },
   monster_disintegrated: { base: { monster_id: 'monster-0001', group_id: 'group-0001', cause: 'sunlight' } },
   monster_revealed: {
@@ -486,5 +494,164 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
       gained: 105,
       clamped: false,
     },
+  },
+  // Retainers, companions, and normal humans (osrlib 2.35.0)
+  applicants_found: {
+    base: {
+      applicants: [
+        {
+          applicant_id: 'applicant-0001',
+          name: 'Brenna',
+          class_id: 'fighter',
+          level: 1,
+          wage_cp_per_day: 100,
+          treasure_share_pct: 50,
+        },
+        {
+          applicant_id: 'applicant-0002',
+          name: 'Odo',
+          class_id: 'normal_human',
+          level: 0,
+          wage_cp_per_day: 10,
+          treasure_share_pct: 0,
+        },
+      ],
+      new_applicant_ids: ['applicant-0002'],
+      fee_gp: 10,
+      payers: [A],
+      payments_gp: [10],
+    },
+  },
+  class_chosen: {
+    base: {
+      character_id: 'character-0005',
+      class_id: 'fighter',
+      previous_class_id: 'normal_human',
+      level: 1,
+      xp_before: 120,
+      xp_after: 120,
+      hp_rolled: 6,
+      hp_gained: 3,
+      unequipped_item_ids: [],
+    },
+  },
+  command_held: { base: { command_type: 'join_party', character_ref: 'mirel' } },
+  control_changed: {
+    base: { character_id: 'character-0005', controller_id: A, previous_controller_id: null, cause: null },
+    codes: {
+      'session.retainer.deserting': { controller_id: null, previous_controller_id: A, cause: 'half_fallen' },
+    },
+  },
+  declaration_dropped: {
+    base: {
+      character_id: 'character-0005',
+      cause: 'afraid',
+      spell_id: 'magic_missile',
+      reversed: false,
+      scroll: false,
+    },
+  },
+  hiring_reaction_rolled: {
+    base: {
+      character_id: A,
+      applicant_id: 'applicant-0001',
+      rolls: [9],
+      charisma_modifier: 1,
+      offer_modifier: 1,
+      reputation_modifier: 0,
+      ill_will_modifier: 0,
+      modifier: 2,
+      total: 11,
+      result: 'accepted',
+      loyalty_modifier: 0,
+    },
+  },
+  ill_will_changed: { base: { ill_will: true } },
+  loyalty_changed: { base: { character_id: 'character-0005', loyalty: 8, previous_loyalty: 7 } },
+  loyalty_checked: {
+    base: {
+      retainer_id: 'character-0005',
+      loyalty: 8,
+      roll: 9,
+      modifier: 0,
+      passed: false,
+      cause: 'employer_fell',
+    },
+    codes: { 'retainer.loyalty.passed': { roll: 5, passed: true } },
+  },
+  member_kind_changed: {
+    base: {
+      character_id: 'character-0005',
+      kind: 'player_character',
+      previous_kind: 'retainer',
+      employer_id: null,
+    },
+  },
+  offer_answered: {
+    base: {
+      character_id: A,
+      applicant_id: 'applicant-0001',
+      name: 'Brenna',
+      wage_cp_per_day: 100,
+      treasure_share_pct: 50,
+      member_id: null,
+    },
+    codes: { 'town.hiring.offer_accepted': { member_id: 'character-0005' } },
+  },
+  reputation_changed: { base: { character_id: A, reputation: -1, previous_reputation: 0 } },
+  retainer_hired: {
+    base: {
+      character_id: 'character-0005',
+      employer_id: A,
+      wage_cp_per_day: 100,
+      treasure_share_pct: 50,
+      xp_share_pct: 50,
+    },
+  },
+  retainer_paid: {
+    base: {
+      character_id: 'character-0005',
+      employer_id: A,
+      paid_cp: 250,
+      bonus_cp: 100,
+      owed_cp: 0,
+      payers: [A],
+      payments_cp: [350],
+    },
+  },
+  retainer_set: {
+    base: {
+      character_id: 'character-0005',
+      employer_id: A,
+      wage_cp_per_day: 100,
+      treasure_share_pct: 50,
+      xp_share_pct: 50,
+      owed_cp: 0,
+      deserting: false,
+    },
+  },
+  retainers_settled: { base: { character_ids: ['character-0005'] } },
+  treasure_share_due: {
+    base: {
+      character_id: 'character-0005',
+      employer_id: A,
+      gain_cp: 33300,
+      total_shares: 450,
+      treasure_share_pct: 50,
+      share_cp: 3700,
+      owed_cp: 3700,
+    },
+  },
+  wage_paid: {
+    base: {
+      character_id: 'character-0005',
+      employer_id: A,
+      wage_cp: 100,
+      paid_cp: 100,
+      owed_cp: 0,
+      payers: [A],
+      payments_cp: [100],
+    },
+    codes: { 'session.retainer.wage_owed': { paid_cp: 40, owed_cp: 60, payments_cp: [40] } },
   },
 };

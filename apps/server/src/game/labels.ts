@@ -8,17 +8,20 @@ import { creatureNames } from '@bxvtt/shared/text';
  */
 export interface LabelBook {
   members: Map<string, string>;
+  /** The people for hire, who leave the player view when they're hired or the party sets out. */
+  applicants: Map<string, string>;
   groups: Map<string, EntryLabel>;
   monsters: Map<string, EntryLabel>;
 }
 
 /** Starts a session's label book, which the server fills from the player view. */
 export function newLabelBook(): LabelBook {
-  return { members: new Map(), groups: new Map(), monsters: new Map() };
+  return { members: new Map(), applicants: new Map(), groups: new Map(), monsters: new Map() };
 }
 
 /**
- * Adds what the player view names now: the party's names, the groups' labels, and for each creature of a group
+ * Adds what the player view names now: the names of the party, of the companions whom the referee controls, and of the
+ * people for hire, the groups' labels, and for each creature of a group
  * the group's label and the creature's name in the encounter, such as `Goblin 2`. The player view shows the label
  * the players see, so a monster that the adventure disguises keeps its disguise.
  *
@@ -26,7 +29,8 @@ export function newLabelBook(): LabelBook {
  * @param view - The player view.
  */
 export function learnLabels(book: LabelBook, view: PlayerView): void {
-  for (const member of view.party) book.members.set(member.id, member.name);
+  for (const member of [...view.party, ...view.companions]) book.members.set(member.id, member.name);
+  for (const applicant of view.town_applicants) book.applicants.set(applicant.id, applicant.name);
   const groups = view.encounter?.groups ?? [];
   for (const group of groups) {
     const size = Math.max(group.count, book.groups.get(group.id)?.size ?? 0);
@@ -245,6 +249,7 @@ export function entryNames(
 ): EntryNames {
   const names: EntryNames = {
     members: {},
+    applicants: {},
     groups: {},
     monsters: {},
     items: {},
@@ -284,6 +289,8 @@ export function entryNames(
   for (const id of strings(events, new Set())) {
     const member = book.members.get(id);
     if (member !== undefined) names.members[id] = member;
+    const applicant = book.applicants.get(id);
+    if (applicant !== undefined && names.applicants !== undefined) names.applicants[id] = applicant;
     const group = book.groups.get(id);
     if (group !== undefined && names.groups[id] === undefined) names.groups[id] = group;
     const monster = book.monsters.get(id);
@@ -297,6 +304,10 @@ export function entryNames(
     const dungeon = context.dungeons?.[id];
     if (dungeon !== undefined && names.dungeons !== undefined) names.dungeons[id] = dungeon;
   }
+  const petrified = [...(context.before?.party ?? []), ...(context.before?.companions ?? [])]
+    .filter((member) => member.conditions.includes('petrified') && names.members[member.id] !== undefined)
+    .map((member) => member.id);
+  if (petrified.length > 0) names.petrified = petrified;
   // The living counts before the command, so the text can count each group down through the round.
   const before = context.before?.encounter?.groups ?? [];
   for (const group of before) {

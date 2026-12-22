@@ -13,6 +13,7 @@ export * from './feed';
 export * from './game';
 export * from './health';
 export * from './notes';
+export * from './orders';
 export * from './problems';
 export * from './redact';
 export * from './rejoin';
