@@ -305,6 +305,25 @@ describe("a retainer's sheet", () => {
     expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument();
   });
 
+  it('closes when the party dismisses the retainer, and moves focus to the marching order', async () => {
+    const snapshot = party('player', { mode: 'town' });
+    gameOf(snapshot).view.town_dismiss_rejections = { [HILD]: [] };
+    const api = createFakeApi();
+    api.sendCommand.mockResolvedValue(
+      accepted(snapshot, (game) => {
+        game.view.party = game.view.party.filter((member) => member.id !== HILD);
+        game.view.marching_order = game.view.marching_order?.filter((id) => id !== HILD) ?? [];
+      }),
+    );
+    const { user } = open(snapshot, HILD, api);
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Dismiss Hild?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Dismiss' }));
+    expect(sent(api)).toEqual([{ command_type: 'dismiss_retainer', member_id: HILD }]);
+    await waitFor(() => expect(useTableUi.getState().sheetMemberId).toBeNull());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Marching order' })).toHaveFocus());
+  });
+
   it('lets the person who gave the orders remove the dead', () => {
     open(party('player', { dead: [HILD] }), HILD);
     expect(screen.getByRole('button', { name: 'Remove from party' })).toBeEnabled();

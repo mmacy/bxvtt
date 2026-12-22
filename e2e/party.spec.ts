@@ -130,6 +130,21 @@ test('a normal human takes a class, and their player goes on as them when the em
       );
   });
 
+  await test.step('retiring the employer says that the retainer leaves too', async () => {
+    const { page } = sam;
+    const sheet = await openSheet(page, 'Wren');
+    await sheet.getByRole('button', { name: 'Retire' }).click();
+    const dialog = page.getByRole('alertdialog', { name: 'Retire Wren?' });
+    await expect(dialog).toContainText('Wren leaves the party. Wat leaves too. If Wren joins again later');
+    await dialog.getByRole('combobox', { name: "Give Wren's belongings to" }).click();
+    await expect(page.getByRole('option')).toHaveText(['Oswin', 'No one']);
+    await page.keyboard.press('Escape');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+  });
+
   await test.step("the dead employer's sheet offers the retainer", async () => {
     await send(ruth.client, id, { command_type: 'damage_member', character_id: WREN, amount: 200 });
     const { page } = sam;
@@ -149,6 +164,11 @@ test('a normal human takes a class, and their player goes on as them when the em
       'Wat is now a player character.',
     );
     await expect(page.getByRole('region', { name: 'Party changes' })).toHaveCount(0);
+    // A promoted retainer has no roster entry to come back from.
+    await (await openSheet(page, 'Wat')).getByRole('button', { name: 'Retire' }).click();
+    const retire = page.getByRole('alertdialog', { name: 'Retire Wat?' });
+    await expect(retire).toContainText("Wat leaves the party. Wat can't join again later.");
+    await retire.getByRole('button', { name: 'Cancel' }).click();
   });
   for (const { page } of [ruth, sam, theo])
     await expectNoRawText([await page.locator('body').innerText()], 'the screen');
@@ -157,7 +177,7 @@ test('a normal human takes a class, and their player goes on as them when the em
 test('a disguised companion goes from the referee to a player, to another player, and back', async ({
   crew,
 }) => {
-  const { ruth, sam, theo, id, path } = await hired(crew);
+  const { ruth, sam, theo, id, wat, path } = await hired(crew);
   const frames: string[] = [];
   sam.page.on('websocket', (socket) =>
     socket.on('framereceived', ({ payload }) => frames.push(String(payload))),
@@ -215,6 +235,10 @@ test('a disguised companion goes from the referee to a player, to another player
     await expect(page.getByRole('menu')).toBeVisible();
     await page.keyboard.type('Osw');
     await expect(page.getByRole('menuitemradio', { name: 'Oswin, Theo' })).toBeFocused();
+    // The highlight stays on Oswin when the order changes behind the menu.
+    await send(ruth.client, id, { command_type: 'reorder_party', order: [OSWIN, WREN, wat, mirel] });
+    await expect(page.getByRole('menuitemradio').first()).toHaveAccessibleName('Oswin, Theo');
+    await expect(page.getByRole('menuitemradio', { name: 'Oswin, Theo' })).toBeFocused();
     await expectAccessible(page, 'hand-over');
     await page.keyboard.press('Enter');
     await expect(sheet.getByRole('button', { name: 'Hand over' })).toHaveCount(0);
@@ -261,4 +285,25 @@ test('the seats say who a player gives orders to, and a retainer who deserts in 
   await expect(row(sam.page, 'Wat')).toContainText('Deserting');
   await expect(row(sam.page, 'Wat')).not.toContainText('Yours');
   await expectAccessible(sam.page, 'deserting');
+});
+
+test('a dismissed retainer leaves from their own sheet, and focus goes to the marching order', async ({
+  crew,
+}) => {
+  const { sam, path } = await hired(crew);
+  const { page } = sam;
+  await openTable(page, path);
+  const sheet = await openSheet(page, 'Wat');
+  await sheet.getByRole('button', { name: 'Dismiss' }).press('Enter');
+  const dialog = page.getByRole('alertdialog', { name: 'Dismiss Wat?' });
+  await expectAccessible(page, 'dismiss');
+  await dialog.getByRole('button', { name: 'Cancel' }).press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(sheet.getByRole('button', { name: 'Dismiss' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await dialog.getByRole('button', { name: 'Dismiss' }).press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(row(page, 'Wat')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Marching order' })).toBeFocused();
 });
