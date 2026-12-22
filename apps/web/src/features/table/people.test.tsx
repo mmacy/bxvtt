@@ -14,8 +14,8 @@ const MIREL = 'character-0006';
 
 afterEach(() => useTableUi.getState().reset());
 
-/** Sam's Brenna employs Hild, and the referee controls Mirel, who is dead. */
-function company(role: FixtureRole): Snapshot {
+/** Sam's Brenna employs Hild, who can be dead, and the referee controls Mirel, who is. */
+function company(role: FixtureRole, hildDead = true): Snapshot {
   const snapshot = fixtureSnapshot('exploring', role);
   const game = snapshot.game;
   const [brenna] = game?.view.party ?? [];
@@ -26,8 +26,8 @@ function company(role: FixtureRole): Snapshot {
     name: 'Hild',
     kind: 'retainer',
     controller_id: BRENNA,
-    conditions: ['dead'],
-    current_hp: 0,
+    conditions: hildDead ? ['dead'] : [],
+    current_hp: hildDead ? 0 : 4,
     retainer: {
       employer_id: BRENNA,
       wage_cp_per_day: 50,
@@ -55,13 +55,19 @@ function company(role: FixtureRole): Snapshot {
 }
 
 it("tells the referee who else a seat's player gives orders to", () => {
-  renderWithTable(<SeatsDialog />, { snapshot: company('referee') });
+  renderWithTable(<SeatsDialog />, { snapshot: company('referee', false) });
   act(() => useTableUi.getState().setSeatsOpen(true));
   const seats = screen.getByRole('list', { name: 'Seats in marching order' });
   // Nobody but a player character has a seat.
   expect(within(seats).getAllByRole('listitem')).toHaveLength(4);
   expect(within(seats).getAllByText(/^Also gives orders to/)).toHaveLength(1);
   expect(within(seats).getByText('Also gives orders to Hild')).toBeInTheDocument();
+});
+
+it('leaves the dead out of the people a seat gives orders to', () => {
+  renderWithTable(<SeatsDialog />, { snapshot: company('referee') });
+  act(() => useTableUi.getState().setSeatsOpen(true));
+  expect(screen.queryByText(/^Also gives orders to/)).not.toBeInTheDocument();
 });
 
 it("ends the game with everyone in the party, the referee's companion included", () => {

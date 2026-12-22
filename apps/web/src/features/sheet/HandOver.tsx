@@ -58,7 +58,7 @@ export function HandOver({ person }: { person: CompanyEntry }) {
   };
   const choose = (to: string) => {
     if (to === current) return;
-    // Nothing hides the true class again, so the referee says yes to that first.
+    // Handing over a disguised companion shows the players the true class, so the referee says yes to that first.
     if (to !== REFEREE && isDisguised(person.id)) setAsking(to);
     else void give(to);
   };
@@ -76,6 +76,8 @@ export function HandOver({ person }: { person: CompanyEntry }) {
           { type: 'label', label: `${person.name} takes orders from` },
           ...characters.map((character): MenuEntry => ({
             type: 'radio',
+            // The marching order can change while the menu is open.
+            id: character.id,
             label: character.name,
             checked: character.id === current,
             onSelect: () => choose(character.id),
@@ -86,6 +88,7 @@ export function HandOver({ person }: { person: CompanyEntry }) {
             ? [
                 {
                   type: 'radio',
+                  id: REFEREE,
                   label: 'The referee',
                   checked: current === REFEREE,
                   onSelect: () => choose(REFEREE),

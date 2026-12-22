@@ -55,7 +55,10 @@ export function SeatsDialog() {
         <ul className={styles.seatList} aria-label="Seats in marching order">
           {seats.map((seat) => {
             const followers = company
-              .filter((person) => person.orderSeat === seat.member_id && person.id !== seat.member_id)
+              .filter(
+                (person) =>
+                  !person.dead && person.orderSeat === seat.member_id && person.id !== seat.member_id,
+              )
               .map((person) => person.name);
             return (
               <li key={seat.member_id} className={styles.seatRow}>

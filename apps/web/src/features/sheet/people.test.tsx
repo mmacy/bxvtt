@@ -230,6 +230,32 @@ describe('the party panel', () => {
     );
   });
 
+  it('drops an accepted order once the game has it, so an order someone else restores shows', async () => {
+    const snapshot = party('player');
+    gameOf(snapshot).caller_user_id = snapshot.user.id;
+    const first = gameOf(snapshot).view.marching_order ?? [];
+    const moved = [WREN, ...first.filter((id) => id !== WREN)];
+    const reordered = (ids: string[]) => accepted(snapshot, (game) => (game.view.marching_order = ids)).game;
+    const api = createFakeApi();
+    // The table's update comes before the answer to the command, as it can over a socket.
+    let answer: (result: CommandResult) => void = () => undefined;
+    api.sendCommand.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const { user, store } = open(snapshot, null, api);
+    const names = () =>
+      within(order())
+        .getAllByRole('listitem')
+        .map((item) => item.querySelector('[data-member-id]')?.getAttribute('data-member-id'));
+    await user.click(screen.getByRole('button', { name: 'Change order' }));
+    act(() => screen.getByRole('button', { name: /^Wren, place/ }).focus());
+    await user.keyboard('{Home}');
+    await waitFor(() => expect(names()).toEqual(moved));
+    act(() => store.setState({ game: reordered(moved) }));
+    act(() => store.setState({ game: reordered(first) }));
+    expect(names()).toEqual(first);
+    await act(async () => answer(accepted(snapshot)));
+    expect(names()).toEqual(first);
+  });
+
   it('gives each person a list of places when the party has more than 8 people', async () => {
     const snapshot = party('player');
     const game = gameOf(snapshot);
@@ -282,6 +308,50 @@ describe("a retainer's sheet", () => {
   it('lets the person who gave the orders remove the dead', () => {
     open(party('player', { dead: [HILD] }), HILD);
     expect(screen.getByRole('button', { name: 'Remove from party' })).toBeEnabled();
+  });
+});
+
+describe('Retire and Remove from party', () => {
+  /** Brenna's retainers: Hild, and Wat, who is dead. */
+  function employer(dead: string[] = []): Snapshot {
+    const snapshot = party('player', { mode: 'town', dead });
+    gameOf(snapshot).view.town_healing_rejections = {};
+    const { party: members } = gameOf(snapshot).view;
+    const hild = members.find((member) => member.id === HILD);
+    if (hild === undefined) throw new Error('Hild is missing.');
+    members.unshift({ ...hild, id: 'character-0008', name: 'Wat', conditions: ['dead'] });
+    return snapshot;
+  }
+
+  it('names every retainer who leaves with their employer, and gives none of them the belongings', async () => {
+    const { user } = open(employer([BRENNA]), BRENNA);
+    await user.click(screen.getByRole('button', { name: 'Remove from party' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Remove Brenna from the party?' });
+    expect(dialog).toHaveAccessibleDescription('Brenna leaves the party for good. Wat and Hild leave too.');
+    const taker = within(dialog).getByRole('combobox', { name: "Give Brenna's belongings to" });
+    expect(taker).toHaveTextContent('Wren');
+    await user.click(taker);
+    const options = await screen.findAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual([
+      'Wren',
+      'Osric',
+      'Tamsin',
+      'Brother Aldous',
+      'No one',
+    ]);
+  });
+
+  it("says that a character who isn't on the roster can't join again", async () => {
+    const snapshot = party('player', { mode: 'town' });
+    snapshot.table.roster = snapshot.table.roster.map((entry, index) => ({
+      ...entry,
+      member_id: index === 0 ? null : (gameOf(snapshot).view.party[index]?.id ?? null),
+    }));
+    const { user } = open(snapshot, BRENNA);
+    await user.click(screen.getByRole('button', { name: 'Retire' }));
+    expect(await screen.findByRole('alertdialog', { name: 'Retire Brenna?' })).toHaveAccessibleDescription(
+      "Brenna leaves the party. Hild leaves too. Brenna can't join again later.",
+    );
   });
 });
 
@@ -362,6 +432,17 @@ describe('Hand over', () => {
 });
 
 describe('Choose a class', () => {
+  it('waits while a round plays back, in the panel and on the sheet', () => {
+    open(canTakeClass('player'), HILD);
+    const choices = () => screen.queryAllByRole('button', { name: 'Choose a class for Hild', hidden: true });
+    expect(choices().length).toBeGreaterThan(0);
+    act(() => useCombatStage.getState().setPlaying(true));
+    expect(choices()).toHaveLength(0);
+    expect(screen.queryByText(/can take a class/)).not.toBeInTheDocument();
+    act(() => useCombatStage.getState().setPlaying(false));
+    expect(choices().length).toBeGreaterThan(0);
+  });
+
   function canTakeClass(role: FixtureRole): Snapshot {
     const snapshot = party(role);
     gameOf(snapshot).view.class_choice_rejections = {
@@ -514,6 +595,42 @@ describe('Playing as a retainer', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Promote Hild' }));
     const dialog = await screen.findByRole('dialog', { name: 'Promote Hild?' });
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('waits while a round plays back, in the panel and on the sheet', () => {
+    open(employerDead('player'), HILD);
+    const buttons = () => screen.queryAllByRole('button', { name: 'Play as Hild', hidden: true });
+    expect(buttons()).toHaveLength(2);
+    act(() => useCombatStage.getState().setPlaying(true));
+    expect(buttons()).toHaveLength(0);
+    expect(screen.queryByText('Brenna is dead')).not.toBeInTheDocument();
+    act(() => useCombatStage.getState().setPlaying(false));
+    expect(buttons()).toHaveLength(2);
+  });
+
+  it('offers nobody a dead retainer, though bxapi accepts the promotion', () => {
+    const snapshot = party('player', { dead: [BRENNA, HILD] });
+    gameOf(snapshot).view.promote_rejections = { [HILD]: [] };
+    open(snapshot, BRENNA);
+    expect(screen.queryByRole('heading', { name: 'Play as a retainer' })).not.toBeInTheDocument();
+    act(() => useTableUi.getState().openCharacterSheet(HILD));
+    expect(screen.queryByText('Brenna is dead')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Play as Hild', hidden: true })).not.toBeInTheDocument();
+  });
+
+  it('closes when the retainer leaves the party, and moves focus to the heading of the marching order', async () => {
+    const snapshot = employerDead('player');
+    const { user, store } = open(snapshot);
+    await user.click(within(row('Hild')).getByRole('button', { name: 'Play as Hild' }));
+    await screen.findByRole('dialog', { name: 'Play as Hild?' });
+    const left = accepted(snapshot, (game) => {
+      game.view.party = game.view.party.filter((member) => member.id !== HILD);
+      game.view.marching_order = game.view.marching_order?.filter((id) => id !== HILD) ?? [];
+      game.view.promote_rejections = {};
+    }).game;
+    act(() => store.setState({ game: left }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Marching order' })).toHaveFocus());
   });
 
   it('shows nothing while bxapi refuses the promotion', () => {

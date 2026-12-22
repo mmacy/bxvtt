@@ -9,6 +9,7 @@ import {
   PersonToken,
   canSendCommand,
   levelClassLine,
+  useCombatStage,
   useCompany,
   usePermissionContext,
   usePlayerView,
@@ -28,14 +29,20 @@ export interface Promotion {
   forViewer: boolean;
 }
 
-/** The retainers the viewer may promote now, by member ID, in marching order. */
+/**
+ * The retainers the viewer may promote now, by member ID, in marching order. bxapi accepts a dead retainer too, but
+ * nobody is offered one to play. The map is empty while a round plays back, so it never tells how the fight ends.
+ */
 export function usePromotions(): ReadonlyMap<string, Promotion> {
   const company = useCompany();
   const rejections = usePlayerView()?.promote_rejections;
   const permissions = usePermissionContext();
+  const playing = useCombatStage((s) => s.playing);
   return useMemo(() => {
     const promotions = new Map<string, Promotion>();
+    if (playing) return promotions;
     for (const retainer of company) {
+      if (retainer.dead) continue;
       // Someone with no entry can't be promoted here and now, and an empty list means that bxapi accepts it.
       if (rejections?.[retainer.id]?.length !== 0) continue;
       const employer = company.find((person) => person.id === retainer.member?.retainer?.employer_id);
@@ -44,7 +51,7 @@ export function usePromotions(): ReadonlyMap<string, Promotion> {
       promotions.set(retainer.id, { retainer, employer, forViewer: retainer.yours });
     }
     return promotions;
-  }, [company, rejections, permissions]);
+  }, [company, rejections, permissions, playing]);
 }
 
 /** The words on a control that promotes a retainer. A referee promotes them for someone else. */

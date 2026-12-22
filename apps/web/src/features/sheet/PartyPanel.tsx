@@ -165,7 +165,9 @@ export function PartyPanel() {
     setDialog((current) => (current === null ? null : { ...current, open }));
 
   const partyKey = company.map((person) => person.id).join(' ');
-  // A pending order applies only to the party it was made from, so a new game state replaces it.
+  // A pending order applies only to the order it was made from. Once the order changes, the pending one is dropped, or
+  // it would come back when someone else restores the order it was made from.
+  if (pendingOrder !== null && pendingOrder.base !== partyKey) setOrder(null);
   const order = pendingOrder !== null && pendingOrder.base === partyKey ? pendingOrder.ids : null;
   const canReorder = reorderLegal !== null && reorderPermission.allowed;
   const editing = editingChoice && canReorder;
@@ -197,8 +199,9 @@ export function PartyPanel() {
     setOrder({ base: partyKey, ids });
     const name = company.find((m) => m.id === movedId)?.name ?? 'The character';
     setAnnouncement(`${name} moves to place ${to + 1} in the marching order.`);
-    const result = await send({ command_type: 'reorder_party', order: ids });
-    if (result.status !== 'accepted') setOrder(null);
+    await send({ command_type: 'reorder_party', order: ids });
+    // An accepted order is in the game by now, and a refused one never will be.
+    setOrder((current) => (current?.ids === ids ? null : current));
   };
 
   const move = (from: number, to: number) => {

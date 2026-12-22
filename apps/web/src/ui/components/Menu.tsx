@@ -64,6 +64,12 @@ export type MenuEntry =
        * in a menu belongs to one group, so at most one is `checked`.
        */
       type: 'radio';
+      /**
+       * What the entry stands for, such as a member ID, unique in the menu. Pass it when entries can move, come, or go
+       * while the menu is open, so the highlight stays on the same choice. Without it, an entry is its place in the
+       * list.
+       */
+      id?: string;
       label: string;
       checked: boolean;
       onSelect: () => void;
@@ -363,9 +369,9 @@ function SubMenuContent({ parts, children }: { parts: MenuParts; children: React
   );
 }
 
-/** The value of the radio entry at an index, which the menu's one radio group reads. */
-function radioValue(index: number): string {
-  return `radio-${index}`;
+/** The value of a radio entry, which the menu's one radio group reads: from its ID, or from its index in the menu. */
+function radioValue(entry: Extract<MenuEntry, { type: 'radio' }>, index: number): string {
+  return entry.id === undefined ? `radio-${index}` : `id-${entry.id}`;
 }
 
 /**
@@ -375,12 +381,14 @@ function radioValue(index: number): string {
 function renderEntries(entries: MenuEntry[], parts: MenuParts): ReactNode {
   const rendered = renderEach(entries, parts);
   if (!entries.some((entry) => entry.type === 'radio')) return rendered;
-  const checked = entries.findIndex((entry) => entry.type === 'radio' && entry.checked);
+  const checked = entries.flatMap((entry, index) =>
+    entry.type === 'radio' && entry.checked ? [radioValue(entry, index)] : [],
+  );
   const [first, ...rest] = entries;
   const name =
     first?.type === 'label' && !rest.some((entry) => entry.type === 'label') ? first.label : undefined;
   return (
-    <parts.RadioGroup value={checked >= 0 ? radioValue(checked) : ''} aria-label={name}>
+    <parts.RadioGroup value={checked[0] ?? ''} aria-label={name}>
       {rendered}
     </parts.RadioGroup>
   );
@@ -388,7 +396,10 @@ function renderEntries(entries: MenuEntry[], parts: MenuParts): ReactNode {
 
 function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
   return entries.map((entry, index) => {
-    const key = `${entry.type ?? 'item'}-${'label' in entry ? entry.label : index}-${index}`;
+    const key =
+      entry.type === 'radio' && entry.id !== undefined
+        ? radioValue(entry, index)
+        : `${entry.type ?? 'item'}-${'label' in entry ? entry.label : index}-${index}`;
     if (
       (entry.type === undefined || entry.type === 'item' || entry.type === 'submenu') &&
       entry.disabled &&
@@ -434,7 +445,7 @@ function renderEach(entries: MenuEntry[], parts: MenuParts): ReactNode {
           <parts.RadioItem
             key={key}
             className={styles.item}
-            value={radioValue(index)}
+            value={radioValue(entry, index)}
             onSelect={() => entry.onSelect()}
             // Typing jumps to an entry by its label, and not by the text in its picture.
             textValue={entry.label}

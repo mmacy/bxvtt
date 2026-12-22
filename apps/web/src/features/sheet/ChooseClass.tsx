@@ -8,6 +8,7 @@ import {
   REFEREE_RING,
   canSendCommand,
   tokenClass,
+  useCombatStage,
   useEquipmentCatalog,
   usePermissionContext,
   usePerson,
@@ -29,20 +30,23 @@ const NO_CLASSES: readonly string[] = [];
  * The classes a person can take now, for someone who may choose for them.
  *
  * @returns A function that takes a party member's ID and returns class IDs. The list is empty for someone who can't take
- *   a class now, and for a viewer who doesn't give their orders and isn't a referee.
+ *   a class now, for a viewer who doesn't give their orders and isn't a referee, and while a round plays back, so it
+ *   never tells how the fight ends.
  */
 export function useClassChoice(): (memberId: string) => readonly string[] {
   const rejections = usePlayerView()?.class_choice_rejections;
   const permissions = usePermissionContext();
+  const playing = useCombatStage((s) => s.playing);
   return useCallback(
     (memberId: string) => {
+      if (playing) return NO_CLASSES;
       const open = Object.entries(rejections?.[memberId] ?? {})
         .filter(([, reasons]) => reasons.length === 0)
         .map(([classId]) => classId);
       if (open.length === 0) return NO_CLASSES;
       return canSendCommand(permissions, 'choose_class', memberId).allowed ? open : NO_CLASSES;
     },
-    [rejections, permissions],
+    [rejections, permissions, playing],
   );
 }
 
@@ -65,10 +69,13 @@ export function ChooseClassDialog(props: ChooseClassDialogProps) {
   // An accepted choice reaches the game before the dialog closes, so the dialog keeps the classes it offered.
   const [held, setHeld] = useState(live);
   if (live.length > 0 && live.join() !== held.join()) setHeld(live);
-  const person = usePerson(props.memberId);
-  if (person === null || held.length === 0) return null;
+  // Someone who leaves the party keeps their name here until the dialog has closed and returned focus.
+  const name = usePerson(props.memberId)?.name ?? null;
+  const [heldName, setHeldName] = useState(name);
+  if (name !== null && name !== heldName) setHeldName(name);
+  if (heldName === null || held.length === 0) return null;
   // The catalogs load only for someone who can choose.
-  return <ClassForm {...props} name={person.name} offered={held} gone={live.length === 0} />;
+  return <ClassForm {...props} name={heldName} offered={held} gone={live.length === 0} />;
 }
 
 function ClassForm({
