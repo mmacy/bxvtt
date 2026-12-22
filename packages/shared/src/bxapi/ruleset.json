@@ -103,6 +103,10 @@
     "retainer_adventure_checks": {
       "type": "boolean",
       "default": true
+    },
+    "forced_doors_stay_unstuck": {
+      "type": "boolean",
+      "default": false
     }
   }
 }

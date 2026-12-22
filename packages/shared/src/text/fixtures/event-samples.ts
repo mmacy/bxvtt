@@ -432,6 +432,7 @@ export const EVENT_SAMPLES: Record<string, EventSample> = {
   pursuit: { base: { round: 2, gap_feet: 30 } },
   quest_activated: { base: { quest_id: 'the-idol', name: 'The Jade Idol', narrative: null } },
   quest_completed: { base: { quest_id: 'the-idol', name: 'The Jade Idol', narrative: null } },
+  quest_failed: { base: { quest_id: 'the-idol', name: 'The Jade Idol', narrative: null } },
   reaction_rolled: { base: { roll: 5, modifier: 1, total: 6, result: 'uncertain' } },
   rested: { base: { kind: 'night' } },
   saving_throw_rolled: {

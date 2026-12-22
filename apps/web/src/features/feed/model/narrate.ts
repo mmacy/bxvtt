@@ -72,6 +72,7 @@ const MINOR_EVENTS = new Set([
 
 const MAJOR_EVENTS = new Set([
   'quest_activated',
+  'quest_failed',
   'objective_completed',
   'objective_revealed',
   'journal_entry_added',

@@ -450,6 +450,7 @@ export function QuestPicker({
 export function questStatusLabel(status: string): string {
   if (status === 'active') return 'Active';
   if (status === 'completed') return 'Completed';
+  if (status === 'failed') return 'Failed';
   return 'Not started';
 }
 

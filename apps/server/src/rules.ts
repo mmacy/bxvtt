@@ -31,11 +31,17 @@ const FRESH_MS = 5 * 60_000;
 const MAX_ENTRIES = 2000;
 
 /**
- * The rules paths the proxy serves: a catalog, and optionally one entry of it, or the standard wandering table for a
- * dungeon level (`encounter-table?level_number=3`), which has no entries.
+ * The rules paths the proxy serves: a catalog, and optionally one entry of it, the standard wandering table for a
+ * dungeon level (`encounter-table?level_number=3`), or the sizes of a rolled dungeon (`adventure-sizes`). The last two
+ * have no entries.
  */
 const RULES_PATH =
-  /^((classes|monsters|spells|equipment|magic-items|languages|tables|commands|license)(\/[A-Za-z0-9_.-]{1,100})?|encounter-table)$/;
+  /^((classes|monsters|spells|equipment|magic-items|languages|tables|commands|license)(\/[A-Za-z0-9_.-]{1,100})?|encounter-table|adventure-sizes)$/;
+
+/** The rules paths that bxapi serves outside `/v1/rules/`, with their paths there. */
+const PATHS_OUTSIDE_RULES: Readonly<Record<string, string>> = {
+  'adventure-sizes': '/v1/generate/adventure-sizes',
+};
 
 /**
  * An in-memory cache of bxapi's rules catalogs. It serves a response for five minutes, and then revalidates it
@@ -70,7 +76,7 @@ export class RulesCache {
   async fetch(path: string): Promise<CacheEntry> {
     const cached = this.entries.get(path);
     if (cached !== undefined && Date.now() - cached.checkedAt < FRESH_MS) return cached;
-    const response = await this.bxapi.raw('GET', `/v1/rules/${path}`, {
+    const response = await this.bxapi.raw('GET', PATHS_OUTSIDE_RULES[path] ?? `/v1/rules/${path}`, {
       headers: cached === undefined ? {} : { 'If-None-Match': cached.etag },
     });
     if (response.status === 304 && cached !== undefined) {
@@ -205,9 +211,14 @@ export function registerRulesRoutes(app: FastifyInstance, ctx: Context): void {
     if (!RULES_PATH.test(path)) notFound('rules path', path);
     const incoming = new URLSearchParams(rawQuery);
     const query = new URLSearchParams();
-    // Each path passes its own parameters: the standard wandering table takes a level, and the catalogs take a page.
+    // Each path passes its own parameters: the standard wandering table takes a level, the dungeon sizes take none, and
+    // the catalogs take a page.
     const allowed: readonly string[] =
-      path === 'encounter-table' ? ENCOUNTER_TABLE_QUERY_PARAMETERS : RULES_QUERY_PARAMETERS;
+      path === 'encounter-table'
+        ? ENCOUNTER_TABLE_QUERY_PARAMETERS
+        : path in PATHS_OUTSIDE_RULES
+          ? []
+          : RULES_QUERY_PARAMETERS;
     for (const name of allowed) {
       const value = incoming.get(name);
       if (value !== null) query.set(name, value.slice(0, 200));

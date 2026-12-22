@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  memberTest,
-  redactEvent,
-  redactForPlayers,
-  introFamilies,
-  withPlayerIntros,
-  type GameEvent,
-  type PlayerView,
-} from '../protocol';
+import { memberTest, redactEvent, redactForPlayers, type GameEvent } from '../protocol';
 import { describeEvents, emptyContext, type TextContext } from './index';
 
 function context(): TextContext {
@@ -773,7 +765,7 @@ describe('a player’s copy of a feature_used event', () => {
 });
 
 describe('intros in a player copy', () => {
-  it("empties each group's intro in an opening or a joining group, which a disguise's template can give away", () => {
+  it("empties each group's intro in an opening or a joining group, which an older engine took from the referee's text", () => {
     const started = {
       event_type: 'encounter_started',
       code: 'encounter.started',
@@ -805,43 +797,5 @@ describe('intros in a player copy', () => {
       intro: 'Listless corpses.',
     } as unknown as GameEvent;
     expect(redactEvent(joined, memberTest([]))).toMatchObject({ intro: '' });
-  });
-
-  it("keeps a group's intro in the view only where it is the catalog's text for what the players see", () => {
-    const group = (label: string, intro: string) => ({
-      id: label,
-      label,
-      count: 1,
-      distance_feet: 30,
-      visible_conditions: [],
-      family_id: 'zombie',
-      categories: ['undead'],
-      intro,
-    });
-    const catalog = (family: string) => (family === 'zombie' ? 'Listless corpses.' : undefined);
-    const view = {
-      encounter: {
-        groups: [
-          group('zombie', 'Listless corpses.'),
-          group('robed corpse', 'Prior Hadric Vole.'),
-          // The adventure's own template, with the rulebook's name and the author's text.
-          group('zombie', 'Prior Hadric Vole, risen.'),
-        ],
-      },
-    } as unknown as PlayerView;
-    expect(introFamilies(view)).toEqual(['zombie']);
-    expect(withPlayerIntros(view, catalog).encounter?.groups.map((g) => g.intro)).toEqual([
-      'Listless corpses.',
-      '',
-      '',
-    ]);
-    // A kind whose catalog text the server hasn't read keeps no intro.
-    expect(withPlayerIntros(view, () => undefined).encounter?.groups.map((g) => g.intro)).toEqual([
-      '',
-      '',
-      '',
-    ]);
-    const plain = { encounter: { groups: [group('zombie', 'Listless corpses.')] } } as unknown as PlayerView;
-    expect(withPlayerIntros(plain, catalog)).toBe(plain);
   });
 });

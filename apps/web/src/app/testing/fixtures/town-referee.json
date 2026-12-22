@@ -721,7 +721,8 @@
               "name": "Report to Reeve Tamsin Hale",
               "state": "incomplete"
             }
-          ]
+          ],
+          "status": "active"
         },
         {
           "id": "silence_the_bell",
@@ -744,7 +745,8 @@
               "name": "Bring the tongue to Hollin Ferry",
               "state": "incomplete"
             }
-          ]
+          ],
+          "status": "active"
         }
       ],
       "encounter": null

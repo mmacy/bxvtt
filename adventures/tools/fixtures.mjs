@@ -202,6 +202,19 @@ export const anyObjective = () =>
     ],
   });
 
+// A quest that fails when the referee's flag says that the bell rang, and pays when the party reaches the vault first.
+export const questThatFails = () =>
+  adventure('A quest that fails', {
+    quests: [
+      {
+        ...quest('before_the_bell', [
+          objective('open_vault', { pattern_type: 'flag_set', key: 'vault', value: 'open' }),
+        ]),
+        failure: clause({ pattern_type: 'flag_set', key: 'bell', value: 'rung' }),
+      },
+    ],
+  });
+
 // A trigger that waits for the defeat of a keyed encounter that a party of one hit point each can't survive.
 export const ogreHall = () =>
   adventure('Ogre hall', {

@@ -1,6 +1,6 @@
 /**
- * The quest log: the active quests from the player view, the quests the party finished (which leave the player
- * view), and for a referee with the lens on, the hidden objectives and the quests not offered yet.
+ * The quest log: the active and failed quests from the player view, the quests the party finished (which leave the
+ * player view), and for a referee with the lens on, the hidden objectives and the quests not offered yet.
  */
 import type { PlayerView, RefereeState } from '@bxvtt/shared/protocol';
 
@@ -22,8 +22,10 @@ export interface QuestCard {
   narrative: string;
   /** The completion text, for a finished quest. */
   completion: string | null;
+  /** The failure text, for a failed quest. */
+  failure: string | null;
   objectives: ObjectiveCard[];
-  status: 'active' | 'completed' | 'inactive';
+  status: 'active' | 'failed' | 'completed' | 'inactive';
 }
 
 /** What the event log says about one quest. */
@@ -33,6 +35,8 @@ export interface QuestHistory {
   offer: string | null;
   completion: string | null;
   completed: boolean;
+  /** The failure text, once the quest has failed and its author wrote one. */
+  failure: string | null;
   objectives: Array<{ id: string; name: string; complete: boolean }>;
 }
 
@@ -51,6 +55,7 @@ const QUEST_EVENTS = new Set([
   'objective_revealed',
   'objective_completed',
   'quest_completed',
+  'quest_failed',
 ]);
 
 /** Whether an event changes the quest log. */
@@ -88,6 +93,7 @@ export function foldQuestEvents(
         offer: null,
         completion: null,
         completed: false,
+        failure: null,
         objectives: [],
       };
       history.set(id, quest);
@@ -99,6 +105,7 @@ export function foldQuestEvents(
       quest.completed = true;
       quest.completion = text(event.narrative) ?? quest.completion;
     }
+    if (event.event_type === 'quest_failed') quest.failure = text(event.narrative) ?? quest.failure;
     if (event.event_type === 'objective_revealed' || event.event_type === 'objective_completed') {
       const objectiveId = text(event.objective_id);
       if (objectiveId === null) continue;
@@ -118,7 +125,12 @@ interface QuestSpecLike {
   id: string;
   name?: string;
   objectives?: Array<{ id: string; name?: string | null }>;
-  narrative?: { offer?: string | null; completion?: string | null; speaker?: string | null } | null;
+  narrative?: {
+    offer?: string | null;
+    completion?: string | null;
+    failure?: string | null;
+    speaker?: string | null;
+  } | null;
 }
 
 /** The quests of an adventure document, wherever the document keeps them. */
@@ -135,6 +147,8 @@ export function adventureQuests(document: Record<string, unknown> | null): Quest
 
 export interface QuestLog {
   active: QuestCard[];
+  /** Quests the party can no longer complete. */
+  failed: QuestCard[];
   completed: QuestCard[];
   /** Quests the party hasn't been offered. Only a referee with the lens on sees these. */
   notOffered: QuestCard[];
@@ -158,7 +172,7 @@ export function buildQuestLog(options: {
     { status?: string; objectives?: Record<string, { revealed?: boolean; complete?: boolean }> }
   >;
 
-  const active: QuestCard[] = options.quests.map((quest) => {
+  const listed: QuestCard[] = options.quests.map((quest) => {
     const objectives: ObjectiveCard[] = quest.objectives.map((objective) => ({
       id: objective.id,
       name: objective.name,
@@ -192,15 +206,19 @@ export function buildQuestLog(options: {
       speaker: quest.speaker,
       narrative: quest.narrative,
       completion: null,
+      failure:
+        quest.status === 'failed'
+          ? (options.history.get(quest.id)?.failure ?? specs.get(quest.id)?.narrative?.failure ?? null)
+          : null,
       objectives,
-      status: 'active',
+      status: quest.status,
     };
   });
 
-  const activeIds = new Set(active.map((quest) => quest.id));
+  const listedIds = new Set(listed.map((quest) => quest.id));
   const completed: QuestCard[] = [];
   for (const quest of options.history.values()) {
-    if (!quest.completed || activeIds.has(quest.id)) continue;
+    if (!quest.completed || listedIds.has(quest.id)) continue;
     const spec = specs.get(quest.id);
     completed.push({
       id: quest.id,
@@ -208,6 +226,7 @@ export function buildQuestLog(options: {
       speaker: spec?.narrative?.speaker ?? '',
       narrative: quest.offer ?? spec?.narrative?.offer ?? '',
       completion: quest.completion ?? spec?.narrative?.completion ?? null,
+      failure: null,
       objectives: quest.objectives.map((o) => ({ ...o, hidden: false })),
       status: 'completed',
     });
@@ -216,13 +235,14 @@ export function buildQuestLog(options: {
   const notOffered: QuestCard[] = [];
   for (const [id, state] of Object.entries(refereeQuests)) {
     const spec = specs.get(id);
-    if (state.status === 'completed' && !activeIds.has(id) && !completed.some((q) => q.id === id)) {
+    if (state.status === 'completed' && !listedIds.has(id) && !completed.some((q) => q.id === id)) {
       completed.push({
         id,
         name: spec?.name ?? 'Quest',
         speaker: spec?.narrative?.speaker ?? '',
         narrative: spec?.narrative?.offer ?? '',
         completion: spec?.narrative?.completion ?? null,
+        failure: null,
         objectives: (spec?.objectives ?? []).map((o) => ({
           id: o.id,
           name: o.name || 'Objective',
@@ -239,6 +259,7 @@ export function buildQuestLog(options: {
         speaker: spec?.narrative?.speaker ?? '',
         narrative: spec?.narrative?.offer ?? '',
         completion: null,
+        failure: null,
         objectives: (spec?.objectives ?? []).map((o) => ({
           id: o.id,
           name: o.name || 'Objective',
@@ -249,7 +270,12 @@ export function buildQuestLog(options: {
       });
     }
   }
-  return { active, completed, notOffered };
+  return {
+    active: listed.filter((quest) => quest.status === 'active'),
+    failed: listed.filter((quest) => quest.status === 'failed'),
+    completed,
+    notOffered,
+  };
 }
 
 /** What changed in a quest since the reader last looked. */
@@ -283,7 +309,8 @@ export function questChange(
   seen: SeenQuests | null,
 ): { change: QuestChange; objectives: Set<string> } {
   const changed = new Set<string>();
-  if (seen === null) return { change: null, objectives: changed };
+  // A failed quest has no mark of its own, because its section says that it failed.
+  if (seen === null || card.status === 'failed') return { change: null, objectives: changed };
   const before = seen[card.id];
   if (card.status === 'completed') {
     // Only a quest the reader saw while it was active counts as just completed.

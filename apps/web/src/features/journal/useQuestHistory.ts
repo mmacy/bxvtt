@@ -34,8 +34,8 @@ async function loadHistory(tableId: string): Promise<Map<string, QuestHistory>> 
 
 /**
  * What the party has done with each quest in this session: the event log, read once per session, and the quest
- * events in the feed since. The player view drops a quest once it is finished, so this is where the quest log
- * finds the finished ones.
+ * events in the feed since. The player view drops a quest once it is completed, so this is where the quest log
+ * finds the completed ones, and the text that a failed quest ended with.
  */
 export function useQuestHistory(): ReadonlyMap<string, QuestHistory> {
   const tableId = useTableId();

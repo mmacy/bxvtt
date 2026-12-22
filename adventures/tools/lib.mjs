@@ -65,6 +65,8 @@ export function narrative(beats = {}) {
     offer: '',
     progress: '',
     completion: '',
+    // osrlib 2.36.0: what the players read when a quest fails.
+    failure: '',
     journal: '',
     guidance: '',
     speaker: '',

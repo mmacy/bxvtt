@@ -1,4 +1,5 @@
 import type { FastifyBaseLogger } from 'fastify';
+import { DiceLimits, type ValidationIssue } from '@bxvtt/shared/protocol';
 import { ApiError } from './errors';
 
 /** A problem document bxapi returned. */
@@ -209,6 +210,31 @@ export function toProblem(response: BxapiRawResponse): BxapiProblem {
   return new BxapiProblem(response.status, body, Number.isFinite(retry) && retry > 0 ? retry : null);
 }
 
+/** One entry of a bxapi `validation_error`'s `errors`. */
+interface BxapiIssue {
+  loc?: unknown[];
+  msg?: string;
+  type?: string;
+  ctx?: unknown;
+}
+
+/**
+ * Converts one of bxapi's validation errors for the client. It keeps the `type` of an error about dice, and the numbers
+ * behind it, so the form can say what's wrong with the dice. The types of other errors stay out.
+ */
+function toIssue(issue: BxapiIssue): ValidationIssue {
+  const converted: ValidationIssue = {
+    path: (Array.isArray(issue.loc) ? issue.loc : []).filter(
+      (part): part is string | number =>
+        part !== 'body' && (typeof part === 'string' || typeof part === 'number'),
+    ),
+    message: issue.msg ?? '',
+  };
+  if (issue.type === 'dice_invalid') return { ...converted, type: issue.type };
+  const limits = issue.type === 'dice_out_of_range' ? DiceLimits.safeParse(issue.ctx) : null;
+  return limits?.success ? { ...converted, type: 'dice_out_of_range', ctx: limits.data } : converted;
+}
+
 /**
  * Converts a bxapi failure into the {@link ApiError} that the client receives. Problems about the user's input
  * pass through with their extra members. bxapi being down becomes `bxapi_unavailable`, and a session that stays
@@ -239,10 +265,7 @@ export function toApiError(error: unknown, options: { passNotFound?: boolean } =
     } = error.body;
     if (PASS_THROUGH_CODES.has(code) || (options.passNotFound === true && code === 'not_found')) {
       if (code === 'validation_error' && Array.isArray(extras.errors)) {
-        extras.errors = (extras.errors as { loc?: unknown[]; msg?: string }[]).map((issue) => ({
-          path: Array.isArray(issue.loc) ? issue.loc.filter((part) => part !== 'body') : [],
-          message: issue.msg ?? '',
-        }));
+        extras.errors = (extras.errors as BxapiIssue[]).map(toIssue);
       }
       return new ApiError(code as 'validation_error', detail, extras, { status });
     }

@@ -262,7 +262,7 @@ describe('osrlib 2.29.0: features the players work, and text that follows the ga
   });
 });
 
-describe("osrlib 2.29.0: a creature's intro reaches players only as the catalog's text", () => {
+describe("osrlib 2.36.0: players read an adventure's own creature by its player_intro alone", () => {
   let server: TestServer;
   let referee: TestUser;
   let alice: TestUser;
@@ -272,15 +272,15 @@ describe("osrlib 2.29.0: a creature's intro reaches players only as the catalog'
     await server.close();
   });
 
-  it("empties the intro of the adventure's own template under the rulebook's name", async () => {
+  it("never sends a player the intro of the adventure's own template", async () => {
     server = await startServer();
     referee = await createUser(server, 'Rhea');
     alice = await createUser(server, 'Alice');
     tableId = (await createTable(referee, [alice], 'Sluice')).id;
     const character = await createCharacter(alice, 'Wren', 'fighter', 71, tableId);
     await alice.client.addToRoster(tableId, character.id);
-    // The granary holds one giant rat from the catalog and one from the adventure's own template, which keeps the
-    // catalog's name and kind and gives the referee's text as its intro.
+    // The granary holds one giant rat from the catalog and two from the adventure's own templates, whose intros are the
+    // referee's text. The first keeps the catalog's name and kind and has no text for the players. The second has some.
     const rat = await server.server.ctx.bxapi.get<Record<string, unknown>>('/v1/rules/monsters/giant_rat');
     const catalogIntro = rat.intro;
     const { overrides_applied: _overrides, ...template } = rat;
@@ -298,6 +298,15 @@ describe("osrlib 2.29.0: a creature's intro reaches players only as the catalog'
         family_id: 'giant_rat',
         intro: 'REFEREE-ONLY The miller, in a rat mask.',
       },
+      {
+        ...template,
+        id: 'king_rat',
+        name: 'King Rat',
+        display_name: 'crowned rat',
+        display_name_plural: 'crowned rats',
+        intro: "REFEREE-ONLY The miller's brother, under a curse.",
+        player_intro: 'A fat old rat in a paper crown.',
+      },
     ];
     const line = (template_id: string) => ({
       template_id,
@@ -309,7 +318,8 @@ describe("osrlib 2.29.0: a creature's intro reaches players only as the catalog'
     for (const area of document.payload.dungeons
       .flatMap((dungeon) => dungeon.levels)
       .flatMap((l) => l.areas)) {
-      if (area.encounter !== null) area.encounter.monsters = [line('giant_rat'), line('masked_rat')];
+      if (area.encounter !== null)
+        area.encounter.monsters = [line('giant_rat'), line('masked_rat'), line('king_rat')];
     }
     const adventureId = (await referee.client.uploadAdventure(tableId, document)).id;
     const ws = await connect(server, alice, tableId);
@@ -320,7 +330,14 @@ describe("osrlib 2.29.0: a creature's intro reaches players only as the catalog'
         await alice.client.sendCommand(tableId, { command_type: 'move_party', direction: 'east' });
       const game = await alice.client.getGame(tableId);
       expect(game.mode).toBe('encounter');
-      expect(game.view.encounter?.groups.map((group) => group.intro)).toEqual([catalogIntro, '']);
+      expect(game.view.encounter?.groups.map((group) => group.intro)).toEqual([
+        catalogIntro,
+        '',
+        'A fat old rat in a paper crown.',
+      ]);
+      expect(JSON.stringify(await alice.client.getFeed(tableId, { limit: 200 }))).toContain(
+        'encounter_started',
+      );
       const texts = [...alice.received, ...ws.messages.map((message) => JSON.stringify(message))];
       expect(findRefereeData(texts, ['REFEREE-ONLY'])).toEqual([]);
     } finally {

@@ -208,6 +208,7 @@ describe('rejections', () => {
       { quest: 'the-idol', objective: 'recover-idol', state: 'complete' },
       'That objective is already complete.',
     ],
+    ['session.command.quest_state', { quest: 'the-idol', state: 'failed' }, 'That quest has already failed.'],
     [
       'exploration.door.gate_refused',
       { direction: 'east', refusal: 'The door will not move.' },
@@ -696,6 +697,20 @@ describe('events', () => {
       },
       'Quest complete: The Jade Idol. The idol is home.',
       'good',
+      'quest',
+    ],
+    [
+      {
+        event_type: 'quest_failed',
+        code: 'session.quest.failed',
+        visibility: 'player',
+        quest_id: 'the-idol',
+        name: 'The Jade Idol',
+        narrative: 'The idol is dust.',
+        speaker: 'the abbot',
+      },
+      'Quest failed: The Jade Idol. From the abbot: The idol is dust.',
+      'bad',
       'quest',
     ],
     [

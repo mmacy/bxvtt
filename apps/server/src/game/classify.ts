@@ -47,6 +47,9 @@ const ORDERED_MEMBER_FIELDS: Readonly<Record<string, string>> = {
 /** The command that pays the temple. Its `character_id` is the patient, who does nothing, so it orders nobody. */
 export const PURCHASE_HEALING = 'purchase_healing';
 
+/** The command that ends one member's turn in a tactical round, or the whole party's when it names nobody. */
+export const END_TACTICAL_TURN = 'end_tactical_turn';
+
 /** The command that resolves a battle round, which goes through the declarations routes. */
 export const RESOLVE_ROUND = 'resolve_battle_round';
 

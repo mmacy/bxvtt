@@ -517,7 +517,7 @@ function QuestBody({
   );
 }
 
-const STATUS_TONE = { inactive: 'neutral', active: 'info', completed: 'success' } as const;
+const STATUS_TONE = { inactive: 'neutral', active: 'info', completed: 'success', failed: 'danger' } as const;
 
 const Quests = memo(function Quests({
   adventure,

@@ -944,8 +944,11 @@ const drownedPrior = {
   display_name_plural: 'robed corpses',
   family_id: 'zombie',
   page: '',
+  // The players meet a robed corpse, and learn whose it is from the prior's letter.
   intro:
     "A drowned corpse in a prior's rotting robe, with a silver chain of office on its chest. Black water runs from its sleeves.",
+  player_intro:
+    'A drowned corpse in a rotting robe, with a silver chain on its chest. Black water runs from its sleeves.',
   ac: 7,
   ac_ascending: 12,
   ac_alternates: [],
@@ -1327,7 +1330,7 @@ const payload = {
       display_name: 'Gashnak One-Ear',
       display_name_plural: 'Gashnak One-Ears',
       family_id: 'hobgoblin',
-      intro: 'A big hobgoblin with a ragged stump where his left ear was.',
+      player_intro: 'A big hobgoblin with a ragged stump where his left ear was.',
     }),
   ],
   items: [

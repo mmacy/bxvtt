@@ -8,7 +8,6 @@ import {
   joinList,
   memberName,
   signed,
-  rulebookIntro,
   spellName,
   stanceLabel,
   capitalizeFirst,
@@ -291,7 +290,7 @@ export function chaseTitle(groups: readonly EncounterGroupView[]): string {
 /** A monster group's card. A group that stopped chasing the party shows **Left behind**, and stays undimmed. */
 function GroupCard({ group, behind }: { group: EncounterGroupView; behind: boolean }) {
   const conditions = Object.entries(group.condition_counts);
-  const intro = rulebookIntro(group);
+  const intro = group.intro.trim();
   return (
     <li className={cx(styles.groupCard, group.fled && styles.groupFled)}>
       <TokenPortrait
@@ -317,7 +316,7 @@ function GroupCard({ group, behind }: { group: EncounterGroupView; behind: boole
               : `${formatFeet(group.distance_feet)} away`}
           {group.categories.length > 0 && ` · ${group.categories.map(capitalize).join(', ')}`}
         </span>
-        {intro !== null && <span className={styles.groupMeta}>{intro}</span>}
+        {intro !== '' && <span className={styles.groupMeta}>{intro}</span>}
         {conditions.length > 0 && (
           <span className={styles.groupConditionsRow}>
             {conditions.map(([condition, count]) => (

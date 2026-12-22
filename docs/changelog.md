@@ -12,6 +12,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+This version needs `bxapi` 0.24.0 or later, which runs `osrlib` 2.36.0 or later. The minimums were `bxapi` 0.23.0 and `osrlib` 2.35.0. The file `.bxapi-version` names the release `v0.24.0`. Update and restart `bxapi` before you start this version.
+
+### Added
+
+- **Failed quests (`@bxvtt/web`, `@bxvtt/shared`):** A quest can fail, from the adventure's own rule or by the referee's command **Fail a quest** on the **All** tab. The feed says so, and the Journal lists the quest under **Failed** with the author's text.
+- **Player descriptions in both sample adventures:** Each named monster in *The Drowned Bell* and *The Toll Bridge* has a `player_intro`, which the players read on its card.
+- **Quest failure and player descriptions in the adventure tools:** `check.mjs` fails each quest that has a `failure` clause, and warns about a custom monster with an `intro` and no `player_intro`. `narrative` has the text `failure`, and `named` takes a `player_intro`.
+- **For client authors (`@bxvtt/server`, `@bxvtt/shared`):**
+  - **Party limit:** `GameState.max_party_size` has the most members a party can have. `partyIsFull(game)` from `@bxvtt/shared/protocol` compares the party with it.
+  - **Rolled dungeons:** `GET /api/rules/adventure-sizes` and `getAdventureSizes()` give the number of levels and rooms for each size.
+  - **Errors about dice:** An entry of a `validation_error`'s `errors` has a `type` and `ctx` when it's about dice. `diceIssueText` from `@bxvtt/shared/text` words it.
+  - **Confusion on a grid:** `TacticalState.session_plays` lists the confused members whose turns the session plays.
+
+### Changed
+
+- **Descriptions of monsters in an encounter (`@bxvtt/web`, `@bxvtt/server`):** An encounter card shows the description that `bxapi` gives the players. People such as bandits have one now. For an adventure's own monster, the players read only its `player_intro`. The server no longer compares descriptions with the rules catalog, and `introFamilies`, `withPlayerIntros`, and `rulebookIntro` are gone from `@bxvtt/shared`.
+- **`turnsEndedTogether` takes a third argument (`@bxvtt/shared/protocol`):** Pass `TacticalState.session_plays`.
+
+### Fixed
+
+- **Confusion in a battle on a grid:** The session plays the turn of a confused member who doesn't make the saving throw, and the round doesn't wait for their player.
+- **Turning undead at NPC adventurers:** The attempt fails and the battle goes on. It was an error in `bxapi` 0.23.0.
+
 ## [0.23.0] - 2026-12-22
 
 This release adds retainers, companions, and normal humans. It needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later. The minimums were `bxapi` 0.22.0 and `osrlib` 2.33.0. It was built and tested against `bxapi` 0.23.0 (tag `v0.23.0`, commit `39e0308`), and the file `.bxapi-version` names that release. Update and restart `bxapi` before you start this version. `SCHEMA_VERSION`, the database layout version, goes from 14 to 15, and the server migrates the database when it starts.

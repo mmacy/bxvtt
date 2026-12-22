@@ -1340,7 +1340,8 @@
               "name": "Report to Reeve Tamsin Hale",
               "state": "incomplete"
             }
-          ]
+          ],
+          "status": "active"
         },
         {
           "id": "saints_hand",
@@ -1358,7 +1359,8 @@
               "name": "Return the Hand to the temple",
               "state": "incomplete"
             }
-          ]
+          ],
+          "status": "active"
         },
         {
           "id": "silence_the_bell",
@@ -1381,7 +1383,8 @@
               "name": "Bring the tongue to Hollin Ferry",
               "state": "incomplete"
             }
-          ]
+          ],
+          "status": "active"
         }
       ],
       "encounter": {
@@ -3449,6 +3452,7 @@
     "refusals": [],
     "previous": {},
     "turns": {},
+    "session_plays": [],
     "unavailable": false
   },
   "feed": {

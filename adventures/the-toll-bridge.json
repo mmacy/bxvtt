@@ -1,7 +1,7 @@
 {
   "kind": "adventure",
   "schema_version": 5,
-  "engine_version": "2.35.0",
+  "engine_version": "2.36.0",
   "payload": {
     "name": "The Toll at Crookback Bridge",
     "description": "Bandits have taken the toll tower on Crookback Bridge, and they charge whatever they like to cross the gorge. A short adventure for four to six characters of first or second level, written to be played in about an hour.",
@@ -2538,7 +2538,8 @@
         "categories": [
           "person"
         ],
-        "overrides_applied": []
+        "overrides_applied": [],
+        "player_intro": "A hard-faced woman in a mail shirt, with a shield on her arm."
       },
       {
         "id": "mags_bodyguard",
@@ -2655,7 +2656,8 @@
         "categories": [
           "person"
         ],
-        "overrides_applied": []
+        "overrides_applied": [],
+        "player_intro": "A huge, bare-chested man with a meat cleaver."
       },
       {
         "id": "toll_clerk",
@@ -2787,7 +2789,8 @@
         "categories": [
           "person"
         ],
-        "overrides_applied": []
+        "overrides_applied": [],
+        "player_intro": "A wizened little man in an ink-stained robe, with a pen behind his ear."
       }
     ],
     "items": [
@@ -2836,6 +2839,7 @@
           "offer": "",
           "progress": "",
           "completion": "",
+          "failure": "",
           "journal": "Hands dart into your purses as you duck under the arch. \"One gold a head,\" says the largest bandit, grinning. \"Paid in full. Now, are you crossing or are you staying?\"",
           "guidance": "",
           "speaker": ""
@@ -2879,6 +2883,7 @@
           "offer": "",
           "progress": "",
           "completion": "",
+          "failure": "",
           "journal": "Someone kicks the winch pawl loose. The great wheel spins, chains rattle up through the floor, and the east portcullis rises with a shriek of rust.",
           "guidance": "",
           "speaker": ""
@@ -2923,6 +2928,7 @@
           "offer": "",
           "progress": "",
           "completion": "",
+          "failure": "",
           "journal": "The current snatches you off your feet and rolls you over and over through the white water. Battered and half drowned, you wash up on a beach of grey stones below the west end of the gorge.",
           "guidance": "",
           "speaker": ""
@@ -2951,6 +2957,7 @@
           "offer": "",
           "progress": "",
           "completion": "",
+          "failure": "",
           "journal": "Mag Corrie is beaten, and word of it runs along the bridge faster than you can walk.",
           "guidance": "",
           "speaker": ""
@@ -2987,6 +2994,7 @@
           "offer": "",
           "progress": "",
           "completion": "",
+          "failure": "",
           "journal": "The toll collectors have heard about their captain. They throw down their cudgels, lift the pole for you, and run for the trees.",
           "guidance": "",
           "speaker": ""
@@ -3018,6 +3026,7 @@
               "offer": "",
               "progress": "The captain of the bridge has lost her bridge.",
               "completion": "",
+              "failure": "",
               "journal": "",
               "guidance": "",
               "speaker": ""
@@ -3043,6 +3052,7 @@
               "offer": "",
               "progress": "The east portcullis stands open, and the road runs through.",
               "completion": "",
+              "failure": "",
               "journal": "",
               "guidance": "",
               "speaker": ""
@@ -3078,6 +3088,7 @@
           "offer": "Reeve Odo Pell wants Crookback Bridge back. Drive off the bandits, beat their captain, and raise the east portcullis so the carts can cross.",
           "progress": "",
           "completion": "By evening the first carts are rolling over Crookback Bridge, and the drovers cheer you all the way down to Wethercote. The reeve pays out of his own purse.",
+          "failure": "",
           "journal": "",
           "guidance": "",
           "speaker": "Reeve Odo Pell"
@@ -3107,6 +3118,7 @@
               "offer": "",
               "progress": "The miller's mark is on the lid, and the box is still locked.",
               "completion": "",
+              "failure": "",
               "journal": "",
               "guidance": "",
               "speaker": ""
@@ -3142,6 +3154,7 @@
           "offer": "Miller Aske promises 50 gp to whoever brings back the strongbox the bandits took as his toll.",
           "progress": "",
           "completion": "Tucked into the strap of the strongbox is a note in the miller's hand: FOR THE FINDER. It is wrapped around fifty gold pieces.",
+          "failure": "",
           "journal": "",
           "guidance": "",
           "speaker": "Miller Aske"

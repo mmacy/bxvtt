@@ -39,6 +39,10 @@ for (const line of describeEvents(outcome.events, ctx, { messages: outcome.messa
 - **`describeRejection(rejection, ctx, { command })`** takes the type of the refused command, because `items.purchase.insufficient_funds` reads differently for `seek_retainers` than for a purchase. Always pass it for a command's refusals.
 - **Names:** `ctx.applicants` names the people for hire. They leave `town_applicants` when they're hired or offended, so a feed entry records their names in `names.applicants`. `ctx.cast` names the adventure's characters for a referee.
 
+### Refused dice
+
+`diceIssueText(issue)` words an entry of a `validation_error` problem's `errors` that's about dice, from its `type` and `ctx`: "These dice can roll 5,999,994, and the limit is 1,000,000." It returns `null` for any other error. The entry's `path` names the field to show the sentence on.
+
 ## Carry `TextContext` forward across commands
 
 `contextFromPlayerView(view)` reads the names the player view states: each member's `class_name`, `item_names` and `item_names_plural`, `spell_names` and `reversed_spell_names`, the entered `dungeons`, the entered `areas` of each `explored` level, and the monsters in each encounter group's `members`, which it names with `creatureNames`. These names win over the built-in catalog, so a custom class, a spell the adventure bundles, a dungeon, and an area read correctly without the referee view. With a view from an older bxapi that lacks these names, the catalog names them. A gem or a piece of jewellery that has a name of its own reads in a sentence by its phrase in the view's `valuable_phrases`, as written, such as "Wren takes a silver altar candlestick." or "Wren takes Ossor's Eye."; the text keeps `valuable_names` for lists and labels. A feed entry records the phrases it used in `names.valuable_phrases`. An entry stored before osrlib 2.10.0 has a name and no phrase, so the text words the name itself (a common noun with an article, and `the` for a possessive). One that has none, such as a gem rolled on the treasure tables, reads by its kind in `item_names`: "Wren takes a gem."

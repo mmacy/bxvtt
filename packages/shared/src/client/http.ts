@@ -1,4 +1,4 @@
-import type { Adventure, BattleDeclaration, EncounterTable } from '../bxapi';
+import type { Adventure, AdventureSize, BattleDeclaration, EncounterTable } from '../bxapi';
 import type {
   AbilityRoll,
   AbilityRollRequest,
@@ -699,6 +699,18 @@ export class BxvttClient {
    */
   getEncounterTable(levelNumber: number): Promise<EncounterTable> {
     return this.rules<EncounterTable>('encounter-table', { level_number: levelNumber });
+  }
+
+  /**
+   * Reads how many levels each `size` of a rolled dungeon has, and the layout of a level, such as its number of rooms.
+   *
+   * ```ts
+   * const { items } = await client.getAdventureSizes();
+   * items.map((size) => `${size.size}: ${size.level_count * size.layout.room_count} rooms`);
+   * ```
+   */
+  getAdventureSizes(): Promise<{ items: AdventureSize[] }> {
+    return this.rules<{ items: AdventureSize[] }>('adventure-sizes');
   }
 
   /**

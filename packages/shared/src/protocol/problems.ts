@@ -179,10 +179,28 @@ const PROBLEM_CODE_LIST = Object.keys(PROBLEM_CODES) as [ProblemCode, ...Problem
 /** A stable problem code, as a zod schema. */
 export const ProblemCodeSchema = z.enum(PROBLEM_CODE_LIST);
 
-/** One validation error: where in the request it is and what is wrong. */
+/** The numbers of a `dice_out_of_range` error: what the dice can roll, and what the field accepts. */
+export const DiceLimits = z.object({
+  /** The highest total the dice can roll. */
+  highest: z.number(),
+  /** The most that `highest` may be. */
+  limit: z.number(),
+  /** The least that `highest` may be, or `null` when the field has no minimum. */
+  minimum: z.number().nullable(),
+});
+/** The numbers of a `dice_out_of_range` error. */
+export type DiceLimits = z.infer<typeof DiceLimits>;
+
+/**
+ * One validation error: where in the request it is and what is wrong. An error about a command's dice has a `type`:
+ * `dice_invalid` for an expression that bxapi can't read, and `dice_out_of_range`, with `ctx`, for one that rolls more
+ * or less than the field accepts. `diceIssueText` from `@bxvtt/shared/text` words both. No other error has a `type`.
+ */
 export const ValidationIssue = z.object({
   path: z.array(z.union([z.string(), z.number()])),
   message: z.string(),
+  type: z.enum(['dice_invalid', 'dice_out_of_range']).optional(),
+  ctx: DiceLimits.optional(),
 });
 /** One validation error. */
 export type ValidationIssue = z.infer<typeof ValidationIssue>;

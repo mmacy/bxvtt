@@ -1166,6 +1166,17 @@ async function playQuest(session, quest) {
   return { done, last };
 }
 
+// Make a quest's failure clause happen while the quest is active, and check that the quest fails.
+async function playQuestFailure(session, quest) {
+  const status = async () => (await session.referee()).quests[quest.id].status;
+  await satisfy(session, { pattern_type: 'dungeon_entered', dungeon_id: session.adventure.dungeons[0].id });
+  if (quest.activation) await satisfy(session, quest.activation.pattern, quest.activation.conditions);
+  if ((await status()) !== 'active') throw new Error('the quest did not activate');
+  await satisfy(session, quest.failure.pattern, quest.failure.conditions);
+  const final = await status();
+  if (final !== 'failed') throw new Error(`the quest did not fail (${final})`);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Main.
 
@@ -1250,6 +1261,22 @@ export function levelNameWarnings(adventure) {
   return warnings;
 }
 
+/**
+ * A warning for each bundled monster that has a description for the referee and none for the players, so the players
+ * read nothing about it when they meet it.
+ *
+ * @param {object} adventure - The adventure, the `payload` of its document.
+ * @returns {string[]} One sentence for each such monster.
+ */
+export function playerIntroWarnings(adventure) {
+  return (adventure.monsters ?? [])
+    .filter((monster) => (monster.intro ?? '').trim() !== '' && (monster.player_intro ?? '').trim() === '')
+    .map(
+      (monster) =>
+        `The monster ${monster.id} has an intro and no player_intro. Only the referee reads an intro, so the players read no description of it.`,
+    );
+}
+
 async function checkFile(name, document) {
   seenNotes.clear();
   output(`\n#### ${name}`);
@@ -1265,7 +1292,8 @@ async function checkFile(name, document) {
   report.pass(`bxapi accepts "${adventure.name}"`);
   const counts = refereeTextLine(adventure);
   if (counts) output(`          ${counts}`);
-  for (const warning of levelNameWarnings(adventure)) report.warn(warning);
+  for (const warning of [...levelNameWarnings(adventure), ...playerIntroWarnings(adventure)])
+    report.warn(warning);
 
   if (config.showMaps) {
     for (const dungeon of adventure.dungeons) {
@@ -1306,6 +1334,15 @@ async function checkFile(name, document) {
       report.pass(
         `${quest.id}: ${progress}${quest.concludes_adventure ? ', and the adventure ends in victory' : ''}`,
       );
+    } catch (error) {
+      reportProblem(quest.id, error);
+    }
+    if (!quest.failure) continue;
+    try {
+      const session = await open();
+      await playQuestFailure(session, quest);
+      for (const note of session.notes) report.note(`${quest.id}: ${note}`);
+      report.pass(`${quest.id}: fails when its failure clause comes true`);
     } catch (error) {
       reportProblem(quest.id, error);
     }

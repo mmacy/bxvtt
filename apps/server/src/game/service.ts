@@ -26,7 +26,6 @@ import {
   hooksInJournal,
   orderedBy,
   redactForPlayers,
-  withPlayerIntros,
   type IsMember,
   orderSeat,
   turnsEndedTogether,
@@ -53,8 +52,13 @@ import { KeyedMutex, sleep } from '../util';
 import { BattleService } from './battle';
 import { TacticalService } from './tactical';
 import type { CommandInfo } from './classify';
-import { CommandClassifier, OPEN_TACTICAL_ROUND, PURCHASE_HEALING, memberOf } from './classify';
-import { CatalogIntros } from './intros';
+import {
+  CommandClassifier,
+  END_TACTICAL_TURN,
+  OPEN_TACTICAL_ROUND,
+  PURCHASE_HEALING,
+  memberOf,
+} from './classify';
 import { checkHelper, checkOrders, onlyRefereeOrders, unseenGoods } from './orders';
 import { SaveService } from './saves';
 import {
@@ -236,8 +240,6 @@ export class GameService {
   readonly tactical: TacticalService;
   /** The saves. */
   readonly saves: SaveService;
-  /** The built-in catalog's creature intros, which the players' copy of an encounter keeps only word for word. */
-  readonly intros: CatalogIntros;
 
   /**
    * @param ctx - The server's services.
@@ -247,7 +249,6 @@ export class GameService {
     this.battle = new BattleService(ctx, this);
     this.tactical = new TacticalService(ctx, this);
     this.saves = new SaveService(ctx, this);
-    this.intros = new CatalogIntros(ctx.rules);
   }
 
   /**
@@ -696,7 +697,6 @@ export class GameService {
       });
     }
     const game = this.ctx.tables.game(live.tableId);
-    await this.intros.load(live.view);
     return {
       table_id: live.tableId,
       session_id: live.sessionId,
@@ -705,7 +705,7 @@ export class GameService {
       mode: live.mode,
       ended: live.ended,
       revision: live.revision,
-      view: withPlayerIntros(live.view, this.intros.text),
+      view: live.view,
       commands,
       seats: readSeats(this.ctx.db, live.tableId, live.sessionId),
       caller_user_id: this.ctx.tables.settings(live.tableId).caller_user_id,
@@ -715,6 +715,7 @@ export class GameService {
       arrival: live.arrival,
       // The game's rules go to every member. Nothing else of the referee view does.
       ruleset: live.ruleset,
+      max_party_size: this.ctx.engine.maxPartySize,
     };
   }
 
@@ -1019,7 +1020,11 @@ export class GameService {
     return this.locked(tableId, async () => {
       const live = await this.require(tableId);
       this.checkRevision(live, request.expected_revision, user.id);
-      this.checkPermission(live, user, role, info, command);
+      const sessionPlays =
+        role !== 'referee' && info.commandType === END_TACTICAL_TURN
+          ? await this.tactical.sessionPlays(live)
+          : [];
+      this.checkPermission(live, user, role, info, command, sessionPlays);
       const unseen = role === 'referee' ? null : (rawFeatureId(command) ?? unseenGoods(command, live.view));
       if (unseen !== null) {
         return {
@@ -1315,9 +1320,17 @@ export class GameService {
    * @param role - The sender's role.
    * @param info - The command's class.
    * @param command - The command.
+   * @param sessionPlays - For `end_tactical_turn`, the members whose turns the session plays, which nobody ends.
    * @throws ApiError when the user may not send it.
    */
-  checkPermission(live: LiveGame, user: User, role: Role, info: CommandInfo, command: Command): void {
+  checkPermission(
+    live: LiveGame,
+    user: User,
+    role: Role,
+    info: CommandInfo,
+    command: Command,
+    sessionPlays: readonly string[],
+  ): void {
     if (role === 'referee') return;
     if (info.class === 'referee') {
       throw new ApiError('referee_command', 'Only a referee can use that action.', {
@@ -1335,15 +1348,16 @@ export class GameService {
         });
       }
       if (info.commandType === PURCHASE_HEALING && this.controlsParty(live, user)) return;
-      if (this.endsForParty(live, command, memberId) && this.controlsParty(live, user)) return;
+      if (this.endsForParty(live, command, memberId, sessionPlays) && this.controlsParty(live, user)) return;
       checkOrders(live.view, seats, user.id, memberId, 'act');
       return;
     }
     this.checkPartyControl(live, user, role);
     const helperId = memberOf(command, info.helperField);
     if (helperId !== undefined) checkHelper(live.view, helperId);
-    if (info.commandType === 'end_tactical_turn') {
-      for (const endingId of turnsEndedTogether(live.view, live.ruleset)) checkHelper(live.view, endingId);
+    if (info.commandType === END_TACTICAL_TURN) {
+      for (const endingId of turnsEndedTogether(live.view, live.ruleset, sessionPlays))
+        checkHelper(live.view, endingId);
     }
   }
 
@@ -1352,13 +1366,20 @@ export class GameService {
    * one while it would end the turn of a member whom only a referee orders, so whoever acts for the party ends the
    * others' turns by name instead. Delaying a turn stays the choice of the person who gives the member's orders.
    */
-  private endsForParty(live: LiveGame, command: Command, memberId: string): boolean {
-    if (command.command_type !== 'end_tactical_turn') return false;
+  private endsForParty(
+    live: LiveGame,
+    command: Command,
+    memberId: string,
+    sessionPlays: readonly string[],
+  ): boolean {
+    if (command.command_type !== END_TACTICAL_TURN) return false;
     // bxapi reads values such as `1` and `"true"` as true, so anything but a missing or `false` delay is a delay.
     if (command.delay !== undefined && command.delay !== false) return false;
     return (
       orderSeat(live.view, memberId) !== null &&
-      turnsEndedTogether(live.view, live.ruleset).some((id) => orderSeat(live.view, id) === null)
+      turnsEndedTogether(live.view, live.ruleset, sessionPlays).some(
+        (id) => orderSeat(live.view, id) === null,
+      )
     );
   }
 

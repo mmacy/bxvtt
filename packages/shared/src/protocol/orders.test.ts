@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { PlayerView } from '../bxapi';
-import { marchingMembers, membersOrderedBy, orderSeat, orderedBy } from './orders';
+import {
+  marchingMembers,
+  membersOrderedBy,
+  orderSeat,
+  orderedBy,
+  partyIsFull,
+  turnsEndedTogether,
+} from './orders';
 
 /** Wren and Odo are player characters, Hild works for Wren, Osk follows Odo, and the referee controls Mirel. */
 function view(patch: Record<string, object> = {}, encounter: object | null = null): PlayerView {
@@ -66,5 +73,49 @@ describe('the whole party in marching order', () => {
 
   it('lists the party and then the companions when the view has no marching order', () => {
     expect(ids({ ...view(), marching_order: [] })).toEqual(['wren', 'odo', 'hild', 'osk', 'mirel']);
+  });
+});
+
+describe('the turns that end together', () => {
+  const combatant = (id: string, side = 'party', patch: object = {}) => ({
+    id,
+    side,
+    able: true,
+    turn_over: false,
+    ...patch,
+  });
+  const grid = view(
+    {},
+    {
+      tactical: {
+        side_acting: 'party',
+        acting: ['wren'],
+        combatants: [
+          combatant('wren'),
+          combatant('mirel'),
+          combatant('odo', 'party', { turn_over: true }),
+          combatant('hild', 'party', { able: false }),
+          combatant('monster-0001', 'monsters'),
+        ],
+      },
+    },
+  );
+
+  it("leaves out a member whose turn the session plays when the whole party's run passes", () => {
+    const rules = { tactical_side_turns: 'combatants' } as const;
+    expect(turnsEndedTogether(grid, rules, [])).toEqual(['wren', 'mirel']);
+    expect(turnsEndedTogether(grid, rules, ['mirel'])).toEqual(['wren']);
+  });
+
+  it('is the members who may act under any other rule', () => {
+    expect(turnsEndedTogether(grid, { tactical_side_turns: 'phases' }, [])).toEqual(['wren']);
+  });
+});
+
+describe('a full party', () => {
+  it('counts the companions, and is never full without a limit to compare', () => {
+    expect(partyIsFull({ view: view(), max_party_size: 5 })).toBe(true);
+    expect(partyIsFull({ view: view(), max_party_size: 6 })).toBe(false);
+    expect(partyIsFull({ view: view(), max_party_size: null })).toBe(false);
   });
 });
