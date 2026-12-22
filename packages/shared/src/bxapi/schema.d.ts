@@ -71,6 +71,9 @@ export interface paths {
          *     Pass a class's `id` as `class_id` to `POST /v1/characters` or `POST /v1/generate/character`, or to
          *     `GET /v1/rules/classes/{class_id}` for the full progression table. To list only classes that a rolled set of
          *     ability scores qualifies for, read `eligible_class_ids` from `POST /v1/ability-rolls`.
+         *
+         *     The list includes `normal_human`, a person with no adventuring class, such as a porter. Its `max_level` is `0`. A
+         *     normal human who has gained experience takes an adventuring class in a session with the `choose_class` command.
          */
         get: operations["list_classes"];
         put?: never;
@@ -335,7 +338,7 @@ export interface paths {
         };
         /**
          * List the printed tables
-         * @description Return the five table set names: `abilities`, `combat`, `encounters`, `treasure`, and `dungeon-design`.
+         * @description Return the table set names: `abilities`, `combat`, `encounters`, `treasure`, `dungeon-design`, and `retainers`.
          *
          *     Pass any returned name as `name` to `GET /v1/rules/tables/{name}` to read that table set.
          */
@@ -370,6 +373,9 @@ export interface paths {
          *     - `dungeon-design`: `DungeonDesignTables` (the SRD's d6 dungeon setting table in `settings`, and its six example
          *       room traps in `room_traps`, which `POST /v1/generate/stocked-level` and `POST /v1/generate/adventure` place in
          *       trap rooms).
+         *     - `retainers`: `RetainerTables` (the SRD's 2d6 table of a possible retainer's answer to an offer, in
+         *       `hiring_reactions`). The number of retainers a character can employ and the loyalty they start with are in
+         *       `abilities`, by Charisma score.
          *
          *     In a session, osrlib consults these tables automatically. To roll treasure or room stocking outside a session,
          *     call `POST /v1/generate/treasure` or `POST /v1/generate/room`.
@@ -1608,11 +1614,38 @@ export interface paths {
          *       view's rejection maps give the same answers.
          *     - **Daily provisions:** Any command that passes time, such as `rest` or `advance_time`, feeds and waters the
          *       party at the start of each new day, with a `provisions` event for each living member who isn't petrified, food
-         *       then water, in marching order. The party eats and drinks from what it carries together. A member who carries
-         *       no ration eats one from the companion who carries the most, and the food event's `from_id` is that
-         *       companion's `party[i].id`. It's `null` when the member ate their own ration, went short, or was fed in town,
-         *       and on every water event. When the rations don't cover every member, the members with the most days without
-         *       food eat first. One waterskin that any member carries waters every member.
+         *       then water, in marching order. The events for a companion the referee controls go only to a referee. The party
+         *       eats and drinks from what it carries together. A member who carries no ration eats one from another member,
+         *       the one who carries the most, and the food event's `from_id` is that other member's `party[i].id`. It's `null`
+         *       when the member ate their own ration, went short, or was fed in town, and on every water event. When the food
+         *       came from a companion the referee controls, a player's copy has `from_id` set to `null` and `source_hidden` set
+         *       to `true`. When the rations don't cover every member, the members with the most days without food eat first. One
+         *       waterskin that any member carries waters every member.
+         *     - **Hiring retainers (`seek_retainers`, `offer_retainer`):** In town, `seek_retainers` spends a day, costs the
+         *       view's `town_retainer_search_fee_gp`, and fills `town_applicants` with the people for hire and the terms they
+         *       ask. Send `offer_retainer` with the player character who hires as `character_id`, the applicant's `id` as
+         *       `applicant_id`, and the offered `wage_cp_per_day` and `treasure_share_pct`. The answer is an `offer_answered`
+         *       event at `town.hiring.offer_accepted`, `town.hiring.offer_refused`, or `town.hiring.offer_ill_will`. A
+         *       retainer who accepts joins at the back of the marching order. `town_seek_retainers_rejections` and
+         *       `town_offer_rejections` say ahead of time what the session would refuse.
+         *     - **Paying and losing retainers (`settle_retainers`, `dismiss_retainer`, `promote_retainer`):** After an adventure,
+         *       the session refuses `enter_dungeon` with `town.retainers.unsettled` until you send `settle_retainers`, which
+         *       pays what each retainer is owed and an optional bonus from `bonuses`. A retainer's pay is in `party[i].retainer`.
+         *       `dismiss_retainer` lets one go in town. When a player's character dies, `promote_retainer` makes one of that
+         *       character's retainers a player character.
+         *     - **A normal human's class (`choose_class`):** A `normal_human` who has gained experience becomes a 1st-level
+         *       cleric, fighter, magic-user, or thief. Read `class_choice_rejections` for the classes the session accepts. Send
+         *       one first-level spell id in `spell_ids` for a magic-user, and none for the others.
+         *     - **Members the referee controls:** The referee gives the orders of each member in the view's `companions`, and of
+         *       a member in `party` whose `controller_id` is `null`. A player's command that orders one gets 403
+         *       `referee_member`. A command the party carries out together, such as `move_party`, doesn't order any one member,
+         *       and neither does naming the member as a target or a recipient. `resolve_battle_round` needs a declaration from
+         *       every member in `encounter.declarers`, so when one of them is such a companion, a `referee` key sends the round
+         *       with everyone's declarations. On a grid, send `end_tactical_turn` with the `character_id` of each member you
+         *       order, because without one it orders every member who can act. A game with no referee sets the ruleset's
+         *       `companion_control` to `"player"` when it starts, so that a player character controls each companion who joins. A
+         *       player may order a deserting retainer while an encounter is open, and the session accepts only what lets them
+         *       flee.
          *     - **Referee dice (`grant_coins`, `damage_member`, `heal_member`):** Send a fixed `coins` or `amount`, or a dice
          *       expression in `coins_dice` (with a `denomination`) or `amount_dice`, and exactly one of the two. A command
          *       with both or neither gets 422 `validation_error`. The dice form's outcome starts with a `dice_rolled` event
@@ -1674,7 +1707,7 @@ export interface paths {
          *     `rejections`, such as `session.command.wrong_mode` or `party.add.under_effects`, and the session and `revision`
          *     stay as they were. When osrlib accepts, the server stores the session and increments `revision` by 1.
          *
-         *     The server allows at most 20 members in a party. When the party already has 20, this operation returns 422
+         *     The server adds no member by command to a party that already has 20. With such a party, this operation returns 422
          *     `party_invalid` before osrlib checks the command, so a full party gets `party_invalid` even in a mode where
          *     osrlib would refuse `add_member`. Nothing changes, and `revision` stays as it was.
          *
@@ -1780,6 +1813,10 @@ export interface paths {
          *     candidate would make the session refuse. To send the action the player picks, set the target in the candidate's
          *     declaration and put it in `declarations`, replacing the member's earlier declaration.
          *
+         *     A declaration or a candidate for a companion the referee controls gets only the rejection
+         *     `party.control.referee_controls`, and `can_hide` and `can_back_stab` leave the companion out. A referee passes
+         *     `visibility=referee` to judge every declarer.
+         *
          *     A request takes at most 64 candidates and 256 target IDs counted over every candidate's `target_ids`. Split a
          *     larger menu over several previews.
          *
@@ -1829,6 +1866,9 @@ export interface paths {
          *     Each choice is one that `declare_tactical_round` accepts for that member alone. While a round is in progress,
          *     `rejection` is `tactical.round.already_open` and `members` is empty. Call
          *     `GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview` then.
+         *
+         *     `members` leaves out each companion the referee controls. A referee passes `visibility=referee` to get an entry
+         *     for every member.
          *
          *     The preview takes the session lock, rolls no dice, and changes nothing, so `revision` stays the same.
          */
@@ -1896,10 +1936,13 @@ export interface paths {
          *     command. To show the squares and creatures an aimed area would cover, call
          *     `POST /v1/sessions/{session_id}/tactical-area/preview`.
          *
-         *     The preview is the players': it plans moves only over squares the party has seen, and lists attacks only at
-         *     monsters the party sees, which are the monsters on the field that aren't invisible. A path the preview doesn't
-         *     offer can still be legal, such as one across ground the party hasn't seen. To judge a path the player draws,
-         *     send its `move_combatant` to
+         *     A turn preview of a companion the referee controls has the `rejection` `party.control.referee_controls` and empty
+         *     lists. A referee passes `visibility=referee` to plan that companion's turn.
+         *
+         *     The preview plans moves as the players know the field, with either `visibility`: it plans moves only over squares
+         *     the party has seen, and lists attacks only at monsters the party sees, which are the monsters on the field that
+         *     aren't invisible. A path the preview doesn't offer can still be legal, such as one across ground the party hasn't
+         *     seen. To judge a path the player draws, send its `move_combatant` to
          *     `POST /v1/sessions/{session_id}/commands/preview`.
          *
          *     The preview takes the session lock, rolls no dice, and changes nothing, so `revision` stays the same.
@@ -1942,10 +1985,11 @@ export interface paths {
          *       the session's `aoe_friendly_fire` ruleset option is on. For a usage that takes a count or spends a Hit Dice
          *       budget, such as *sleep*'s, it lists the candidates in the order the dice would take them.
          *
-         *     The preview is the players': a creature the party can't see is never listed, and neither is a square it hasn't
-         *     seen. An action that names its targets instead of placing an area gets no squares, and `affected` has the
-         *     creatures it names. An accepted action that isn't magic, such as an attack, and the use of an item the party
-         *     hasn't identified, get neither.
+         *     With either `visibility`, a creature the party can't see is never listed, and neither is a square it hasn't seen.
+         *     An action of a companion the referee controls gets only the rejection `party.control.referee_controls`, unless a
+         *     referee passes `visibility=referee`. An action that names its targets instead of placing an area gets no squares,
+         *     and `affected` has the creatures it names. An accepted action that isn't magic, such as an attack, and the use of
+         *     an item the party hasn't identified, get neither.
          *
          *     The preview takes the session lock, rolls no dice, and changes nothing, so `revision` stays the same.
          */
@@ -1982,7 +2026,8 @@ export interface paths {
          *     command, not on every cursor move.
          *
          *     The role checks are the ones `POST /v1/sessions/{session_id}/commands` makes: a player who previews a referee
-         *     command gets 403 `referee_command`, and a player who sets `source` gets 403 `referee_required`. The answer is
+         *     command gets 403 `referee_command`, a player who previews an order to a member whose orders only the referee gives
+         *     gets 403 `referee_member`, and a player who sets `source` gets 403 `referee_required`. The answer is
          *     for the session at the response's `revision`. Pass that as `expected_revision` when you send the command, and
          *     a 409 `revision_conflict` then means the session changed after the preview.
          *
@@ -2032,6 +2077,18 @@ export interface paths {
          *       `true` while it binds the bearer, so `unequip_item`, `drop_items`, `give_items`, and `take_items` refuse it
          *       with `items.curse.stuck`. An ammunition entry's `template.fired_by` lists the weapons that fire it, and an
          *       enchanted stack shows `base_item_id` and `fired_by` before the party identifies it.
+         *     - `party`, for a game with retainers or companions: a member's `kind` is `"player_character"`, `"retainer"`, or
+         *       `"companion"`, and `controller_id` is the player character whose player gives the member's orders, or `null` when
+         *       the referee does. `retainer` has a retainer's terms, what they're owed, and whether they're `deserting`.
+         *       `retainer_limit` and `reputation` describe a member as an employer.
+         *     - `companions` and `marching_order`: `companions` lists each companion the referee controls as osrlib's
+         *       `CompanionView`, with only what the party can observe: name, apparent class, weapons in hand, armour and shield
+         *       worn, conditions, and whether they're dead. They aren't in `party`. Draw the party in the order of
+         *       `marching_order`, and look each ID up in `party` and then in `companions`.
+         *     - `town_applicants`, `town_seek_retainers_rejections`, `town_retainer_search_fee_gp`, `town_offer_rejections`, and
+         *       `town_hiring_ill_will`: what a hiring screen in town needs. `town_settle_rejections`, `town_settle_funds_cp`,
+         *       `town_enter_dungeon_rejections`, `town_dismiss_rejections`, and `promote_rejections` answer for paying,
+         *       dismissing, and promoting retainers, and `class_choice_rejections` for a normal human's class.
          *     - `dungeons`: IDs and names of dungeons the party has entered. `can_travel_to_town` states whether
          *       `travel_to_town` is currently usable from the party's position. It's `false` for a party that can't walk,
          *       such as an overloaded one, and `exploration.move.cannot_move` refuses the step, the stairs, the trip, and
@@ -2180,7 +2237,9 @@ export interface paths {
          *       down, and `food_days_shared` is the same number. `food_short_first_ids` names the members who go short at the
          *       first feeding the rations don't cover. `waterskins` counts the living members' waterskins. `water_short_ids`
          *       names every living member who isn't petrified when none of them carries a waterskin, and it's empty when any
-         *       of them carries one.
+         *       of them carries one. `supplies` leaves out what a companion the referee controls carries, but counts the
+         *       companion among the members who eat and drink. So the party's food can last longer than `food_days` says, and a
+         *       companion's waterskin can water members whom `water_short_ids` names.
          *     - `town_healing_prices`: gold-piece prices for temple services accepted by `purchase_healing`.
          *       `town_healing_funds_gp` is the whole gold pieces the party can pay toward a fee, so a service is affordable
          *       when its price is at most that number.
@@ -2257,9 +2316,11 @@ export interface paths {
          *     `Character.definition`. `progression` has one row for each level, with the `spell_slots` a spell dialog needs,
          *     `thac0`, `saves`, and the XP the level takes.
          *
-         *     The operation serves the classes of the party's members and no others. When two members have the same
-         *     `class_id`, it returns the definition of the first in marching order. A class no member has gets 404
-         *     `not_found`. A player and a referee get the same answer.
+         *     The operation serves the classes of the members in the player view's `party` and no others. When two members have
+         *     the same `class_id`, it returns the definition of the first in marching order. Any other class gets 404
+         *     `not_found`. So does the true class of a companion the referee controls, because the view's `companions` might show
+         *     another. The class it shows there is always a built-in one, so read it from `GET /v1/rules/classes/{class_id}`. A
+         *     player and a referee get the same answer.
          */
         get: operations["get_session_class"];
         put?: never;
@@ -2414,8 +2475,9 @@ export interface paths {
          *
          *     Loads the document with osrlib's `load_game` and validates the embedded adventure. Checks that `clock.rounds` fits
          *     in a 64-bit integer, that `adventure.name` contains no control characters, and that the party has at most 20
-         *     members. Then re-serializes the document in the installed osrlib's format. The imported save has `session_id`,
-         *     `adventure_id`, and `label` set to `null` (assign a label with `PATCH /v1/saves/{save_id}`).
+         *     members plus one for each of the adventure's `characters` who has joined it, a size that every save from a bxapi
+         *     server is within. Then re-serializes the document in the installed osrlib's format. The imported save has
+         *     `session_id`, `adventure_id`, and `label` set to `null` (assign a label with `PATCH /v1/saves/{save_id}`).
          */
         post: operations["import_save"];
         delete?: never;
@@ -3185,7 +3247,9 @@ export interface components {
          *       ids.
          *
          *     The coins the new member brings earn no experience, because the party didn't find them as
-         *     treasure. Adding a member makes no draws and takes no time.
+         *     treasure, and the member's leaving with them later changes no award either, as
+         *     `treasure_baselines_cp` describes. Adding a member
+         *     makes no draws and takes no time.
          *
          *     The session refuses the command during an encounter or a battle, because the fight is
          *     already set up for the party it started with. It also refuses the command once the session
@@ -3366,7 +3430,8 @@ export interface components {
          *     `DawnDuskEvent` for each dawn and dusk, a
          *     `TimeElapsedEvent` for each mark of the adventure's
          *     `TimeElapsedPattern`s, and
-         *     `ProvisionsEvent`s. Then a
+         *     `ProvisionsEvent`s, each day's followed by a
+         *     `WagePaidEvent` for each retainer's wage. Then a
          *     `TimeAdvancedEvent` with the span and the clock's new
          *     total.
          */
@@ -3565,6 +3630,23 @@ export interface components {
              * @default []
              */
             quests: components["schemas"]["QuestSpec"][];
+            /**
+             * Characters
+             * @description The people who can join the party as companions, each with an id that is unique in this tuple. See
+             *     `CharacterSpec`.
+             *
+             *     A character does nothing until a `JoinParty` names them: one of a
+             *     trigger's consequences, a quest's reward, or a referee's command. To put a prisoner in a room, key a monster
+             *     there, and have the trigger that frees them send an
+             *     `EndEncounter` and then the `JoinParty`.
+             *
+             *     The players never see this list. The player view includes a character only once they have joined, and the
+             *     referee finds the list in the adventure document, or in the referee view's
+             *     `RefereeView.adventure`. A serialized adventure leaves the key out
+             *     when the tuple is empty, so an adventure with no characters serializes as it did before the field existed.
+             * @default []
+             */
+            characters: components["schemas"]["CharacterSpec"][];
             /**
              * Start Hour
              * @description The hour of the day play starts at, a whole number from 0 (midnight) to 23. The default, 8, starts play at eight
@@ -3784,13 +3866,16 @@ export interface components {
             /**
              * Share
              * @description What each survivor receives: the total divided by the number of survivors, rounded down.
-             *     When it rounds down to zero, no `XpAwardedEvent` follows.
+             *     When it rounds down to zero, no `XpAwardedEvent` follows. A retainer and a companion count as
+             *     survivors, as any living member does, so this number is the same for every survivor. A retainer
+             *     or a companion then keeps only the `xp_share_pct` of it that their
+             *     `XpAwardedEvent` states.
              */
             share: number;
             /**
              * Survivors
-             * @description The members who made it back, in marching order. The dead count toward the treasure that
-             *     came home but take no share.
+             * @description The members who made it back, in marching order, retainers and companions included. The dead
+             *     count toward the treasure that came home but take no share.
              */
             survivors: string[];
         };
@@ -3940,6 +4025,221 @@ export interface components {
              * @default []
              */
             overrides_applied: string[];
+        };
+        /**
+         * Applicant
+         * @description A person for hire in town: a whole character, and the terms they ask.
+         *
+         *     A `SeekRetainers` puts applicants in
+         *     `HiringState.applicants`, and an
+         *     `OfferRetainer` names one by `id`. The players see an applicant's name,
+         *     class, level, and asking terms in
+         *     `PlayerView.town_applicants`, and never the rest of the sheet:
+         *     the ability scores, hit points, and gear are the referee's until the applicant joins the party.
+         *
+         *     An applicant is either one the session rolled or one the adventure named. A rolled applicant leaves at the
+         *     party's next search. A named one, from
+         *     `TownRetainers.candidates`, stays until hired.
+         */
+        Applicant: {
+            /**
+             * Id
+             * @description The applicant's id, like `"applicant-0001"`, which
+             *     `OfferRetainer.applicant_id` names. The session's
+             *     `IdAllocator` counts the ids up and never gives one out twice, so an id from
+             *     an earlier search never comes to mean somebody else. An applicant who is hired gets a new `character-NNNN` id as
+             *     a party member.
+             */
+            id: string;
+            /**
+             * @description The applicant's sheet: class, level, ability scores, hit points, spells, and the gear they come with. The
+             *     character has no id until they join the party. Read the name, the class, and the level from here.
+             */
+            character: components["schemas"]["Character"];
+            /**
+             * Wage Cp Per Day
+             * @description The daily fee the applicant asks, in copper pieces. A rolled applicant asks 100 for each level, which is 1 gp
+             *     a day at 1st level, the SRD's example of a standard rate. A named normal human, at level 0, asks 50 unless the
+             *     adventure sets their fee.
+             */
+            wage_cp_per_day: number;
+            /**
+             * Treasure Share Pct
+             * @description The share of treasure the applicant asks, as a percentage of a player character's share. A rolled applicant
+             *     asks 50, the half share of the SRD's standard rate.
+             */
+            treasure_share_pct: number;
+            /**
+             * Candidate Id
+             * @description The `RetainerCandidate.id` of the named candidate this
+             *     applicant is, or `null` for an applicant the session rolled. The players never see it.
+             */
+            candidate_id?: string | null;
+            /**
+             * Refused
+             * @description The ids of the party members whose offer this applicant has refused, in the order they were refused. The
+             *     applicant accepts no further offer from any of them, and can still accept one from another character.
+             * @default []
+             */
+            refused: string[];
+        };
+        /**
+         * ApplicantFound
+         * @description One person for hire, as an `ApplicantsFoundEvent` lists them.
+         *
+         *     It has what the players learn about an applicant before they hire them: who they are and what they ask. The
+         *     player view lists the same people as `ApplicantView` values, which have
+         *     the same facts and the class's display name.
+         */
+        ApplicantFound: {
+            /**
+             * Applicant Id
+             * @description The applicant's id, like `"applicant-0001"`, which
+             *     `OfferRetainer.applicant_id` names.
+             */
+            applicant_id: string;
+            /**
+             * Name
+             * @description The applicant's name.
+             */
+            name: string;
+            /**
+             * Class Id
+             * @description The applicant's class, as a class id like `"fighter"`.
+             */
+            class_id: string;
+            /**
+             * Level
+             * @description The applicant's level.
+             */
+            level: number;
+            /**
+             * Wage Cp Per Day
+             * @description The daily fee the applicant asks, in copper pieces.
+             */
+            wage_cp_per_day: number;
+            /**
+             * Treasure Share Pct
+             * @description The share of treasure the applicant asks, as a percentage of a player character's share: 50 for a half
+             *     share.
+             */
+            treasure_share_pct: number;
+        };
+        /**
+         * ApplicantView
+         * @description One person for hire in town, as the players see them.
+         *
+         *     You get these from `PlayerView.town_applicants`, which a
+         *     `SeekRetainers` fills. Use one to list an applicant with what they ask,
+         *     and send its `id` in an `OfferRetainer`. The players learn an applicant's
+         *     name, class, level, and asking terms. The rest of the sheet, such as the ability scores, the hit points, and the
+         *     gear, is the referee's until the applicant joins the party and has a
+         *     `MemberView`. The referee reads the whole
+         *     `Applicant` in `RefereeView.hiring`.
+         */
+        ApplicantView: {
+            /**
+             * Id
+             * @description The applicant's id, like `"applicant-0001"`, which
+             *     `OfferRetainer.applicant_id` names. The session never
+             *     gives an id to a second applicant.
+             */
+            id: string;
+            /**
+             * Name
+             * @description The applicant's name.
+             */
+            name: string;
+            /**
+             * Class Id
+             * @description The applicant's class, as a class id like `"fighter"`.
+             */
+            class_id: string;
+            /**
+             * Class Name
+             * @description The class's display name, like `"Fighter"`.
+             */
+            class_name: string;
+            /**
+             * Level
+             * @description The applicant's level. A character can hire an applicant of their own level or lower.
+             */
+            level: number;
+            /**
+             * Wage Cp Per Day
+             * @description The daily fee the applicant asks, in copper pieces. `100` is 1 gp a day. An offer below it is less likely to
+             *     be accepted, and an offer of at least twice as much is more likely. When it's 0, an offer of 100 or more is
+             *     more likely.
+             */
+            wage_cp_per_day: number;
+            /**
+             * Treasure Share Pct
+             * @description The share of treasure the applicant asks, as a percentage of a player character's share, from 0 to 100. `50`
+             *     is a half share. An offer below it is less likely to be accepted, and an offer of a full share to an applicant
+             *     who asks less is more likely.
+             */
+            treasure_share_pct: number;
+        };
+        /**
+         * ApplicantsFoundEvent
+         * @description The party spent a day looking for retainers in town, and these are the people for hire now.
+         *
+         *     Emitted by `SeekRetainers`, after the events of the day that passed.
+         *     `applicants` is everyone the party can make an offer to after the search, which is what
+         *     `PlayerView.town_applicants` lists. A search that finds nobody
+         *     new still emits the event, with the applicants who stayed, or with none.
+         */
+        ApplicantsFoundEvent: {
+            /**
+             * Code
+             * @description The message code, always `town.hiring.applicants_found`.
+             * @default town.hiring.applicants_found
+             */
+            code: string;
+            /**
+             * @description Player visibility: the party meets the applicants.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `applicants_found`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "applicants_found";
+            /**
+             * Applicants
+             * @description Everyone for hire after the search, in the order the player view lists them: the adventure's named
+             *     candidates first, then the applicants this search rolled.
+             * @default []
+             */
+            applicants: components["schemas"]["ApplicantFound"][];
+            /**
+             * New Applicant Ids
+             * @description The ids of the applicants in `applicants` whom this search found, in the same order. The rest were for hire
+             *     before it and stayed.
+             * @default []
+             */
+            new_applicant_ids: string[];
+            /**
+             * Fee Gp
+             * @description What the search cost, in gold pieces: the town's
+             *     `search_fee_gp`, or 0 in a town that charges nothing.
+             * @default 0
+             */
+            fee_gp: number;
+            /**
+             * Payers
+             * @description The ids of the members whose purses paid the fee, in marching order, the order they were charged in. A
+             *     member whose purse paid nothing isn't listed, and it's empty when the search cost nothing.
+             * @default []
+             */
+            payers: string[];
+            /**
+             * Payments Gp
+             * @description What each purse in `payers` paid, in gold pieces and in the same order. The entries sum to `fee_gp`.
+             * @default []
+             */
+            payments_gp: number[];
         };
         /**
          * AreaEnteredPattern
@@ -4367,6 +4667,11 @@ export interface components {
          *     An automatic hit has no roll. A melee attack hits a paralysed, sleeping, or petrified defender automatically, and
          *     any attack hits a monster with no armour class, like green slime. On an automatic hit, `roll`, `total`,
          *     `required`, and `defender_ac` are `null`.
+         *
+         *     A `GameSession` marks an attack by or on a companion the referee controls,
+         *     whose sheet the players don't see, with `attacker_sheet_hidden` or `defender_sheet_hidden`. The players' copy
+         *     from `player_copy` then leaves out the numbers that state that sheet, and
+         *     keeps the roll, the outcome, and the damage that follows.
          */
         AttackRolledEvent: {
             /**
@@ -4414,27 +4719,50 @@ export interface components {
             /**
              * Modifier
              * @description The sum of everything added to the roll, like STR, range, magic, spells, and your situational modifier. It
-             *     can be negative.
+             *     can be negative. `null` only in the players' copy of an attack with `attacker_sheet_hidden`, because the
+             *     attacker's Strength and magic are on a sheet the players don't see.
              * @default 0
              */
-            modifier: number;
+            modifier: number | null;
             /**
              * Total
-             * @description The roll plus the modifier, which is the number compared with `required`. `null` on an automatic hit.
+             * @description The roll plus the modifier, which is the number compared with `required`. `null` on an automatic hit, and in
+             *     the players' copy of an attack with `attacker_sheet_hidden`, where it would state the modifier.
              */
             total?: number | null;
             /**
              * Required
              * @description The total the attacker needed to hit, from its THAC0 and the defender's armour class. `null` on an
-             *     automatic hit.
+             *     automatic hit, and in the players' copy of an attack with `attacker_sheet_hidden` or `defender_sheet_hidden`,
+             *     where it would state the companion's level or armour class.
              */
             required?: number | null;
             /**
              * Defender Ac
              * @description The defender's armour class as the roll used it, after its shield, spells, and the situation. `null` on
-             *     an automatic hit.
+             *     an automatic hit, and in the players' copy of an attack with `defender_sheet_hidden`.
              */
             defender_ac?: number | null;
+            /**
+             * Attacker Sheet Hidden
+             * @description True when the attacker is a companion the referee controls, whose sheet the players don't see.
+             *
+             *     A `GameSession` sets it as it reports the attack, and the players' copy keeps
+             *     it, so a client can tell an attack whose numbers it isn't given from an automatic hit. The copy has `null` in
+             *     `modifier`, `total`, and `required`. The serialized event has the key only when it's true, so an event of any
+             *     other attack serializes as it did before the field existed.
+             * @default false
+             */
+            attacker_sheet_hidden: boolean;
+            /**
+             * Defender Sheet Hidden
+             * @description True when the defender is a companion the referee controls, whose sheet the players don't see.
+             *
+             *     A `GameSession` sets it as it reports the attack, and the players' copy keeps
+             *     it. The copy has `null` in `defender_ac` and `required`. The serialized event has the key only when it's true.
+             * @default false
+             */
+            defender_sheet_hidden: boolean;
             /**
              * Natural
              * @description 1 or 20 when the d20 alone decided the outcome, and `null` otherwise.
@@ -4530,7 +4858,13 @@ export interface components {
          *     Use it for a quest reward or for any other XP you grant. This command is legal in
          *     every mode, `game_over` and `victory` included, so you can grant an adventure's rewards after the
          *     session has ended. The class's prime-requisite bonus or penalty applies to the award,
-         *     and the award can raise the character a level.
+         *     and the award can raise the character a level. A normal human, at level 0, gains no level: they keep the
+         *     experience and take a class with `ChooseClass`.
+         *
+         *     A retainer or a companion keeps only part of an award, as they do of the experience the session awards: the
+         *     percentage `Party.xp_share_pct` returns for them, rounded down, before
+         *     the class's adjustment. The rest is lost. To give one of them an exact amount, send a larger award, or change
+         *     the percentage of a retainer with `SetRetainer` first.
          *
          *     Modes:
          *
@@ -4542,8 +4876,8 @@ export interface components {
          *
          *     **Events:**
          *
-         *     `XpAwardedEvent` with the award, the
-         *     adjusted award, and the level after. When the award reaches the next level, a
+         *     `XpAwardedEvent` with the award, the percentage
+         *     the member kept, the adjusted award, and the level after. When the award reaches the next level, a
          *     `CharacterLeveledUpEvent`
          *     follows with the levels, the hit points gained, and the new title.
          */
@@ -4571,7 +4905,7 @@ export interface components {
             character_id: string;
             /**
              * Amount
-             * @description The award before the class's prime-requisite adjustment. B/X grants at most one level
+             * @description The award before the member's share and the class's prime-requisite adjustment. B/X grants at most one level
              *     per award. XP that would raise the character two levels stops one point short of the
              *     second level, and the rest is lost. Send another award to raise the character further.
              */
@@ -4863,6 +5197,11 @@ export interface components {
          *     `move="retreat"`, or a `hold` when they can't move, as a member caught in a *web* can't. Any other declaration
          *     gets `battle.declaration.member_afraid`. When every other declarer retreats too, the party retreats as a
          *     formation and the battle ends in flight. Otherwise the frightened member falls back alone each round.
+         *
+         *     A retainer who is deserting, as `RetainerView.deserting` shows,
+         *     flees too: the SRD says a retainer who fails a loyalty check in peril "will likely flee". The session accepts
+         *     the same two declarations from them, whoever sends the round, and refuses any other with
+         *     `battle.declaration.member_deserting`. A deserter who is also afraid gets the fear's code.
          *
          *     `gaze_defense` goes with any action. It guards the member against a petrifying gaze, like
          *     a basilisk's or a medusa's, for this round only. Its values are `avert_eyes` and `mirror`.
@@ -5291,7 +5630,9 @@ export interface components {
              *
              *     - When every member in `declarers` declares the same one, it's a formation move: the whole
              *       party moves as one body. That includes a round with only one declarer. The party moves at the
-             *       slowest living member's encounter rate, halved for a `fighting_withdrawal`. Every group's
+             *       encounter rate of its slowest member who stands, halved for a `fighting_withdrawal`, and doubled
+             *       by *haste* when every member who stands has it. A statue doesn't move, so it's left out, as a
+             *       dead member's body is. Every group's
              *       distance grows by that much, and no member's advance changes, so members who stand apart
              *       stay apart. A formation `retreat` ends the battle and is an evasion, judged as an
              *       `Evade` is. If no group can and will pursue the party and
@@ -5598,7 +5939,9 @@ export interface components {
          *     A victory ends the encounter in the same result. After a retreat, monsters able to
          *     give chase start a chase, and the session goes back to `encounter` mode. Otherwise
          *     the encounter ends. A defeat means nobody is left standing, and a
-         *     `GameOverEvent` follows in the same result.
+         *     `GameOverEvent` follows in the same result. A round that ends with no living
+         *     member able to act, while a monster that can act is still in the fight, slays the paralysed and sleeping members
+         *     as it ends, so it ends in defeat too.
          */
         BattleEndedEvent: {
             /**
@@ -5620,6 +5963,50 @@ export interface components {
              * @enum {string}
              */
             event_type: "battle_ended";
+        };
+        /**
+         * BattlePeril
+         * @description What a battle records for its retainers' loyalty checks: who began it, and which checks have been rolled.
+         *
+         *     You get this from `BattleState.peril`, which is `null` in a battle
+         *     of a party with no retainers. The session rolls a retainer's loyalty check once in a battle for each of two
+         *     causes, which `LoyaltyCheckCause` names, and this model is how it knows
+         *     what it has rolled. It's saved with the battle, so a game saved and loaded between two commands of a battle
+         *     rolls each check once. Read it to show a referee which checks are behind a retainer. The session writes every
+         *     field, so don't write to it yourself.
+         */
+        BattlePeril: {
+            /**
+             * Began
+             * @description The ids of the members who began the battle, in marching order: every member who was able to act when it
+             *     opened, so not dead, paralysed, turned to stone, or asleep. The `half_fallen` check counts how many of them are
+             *     any of those four now, so members who were down before the battle never make its opening a cause. A member who
+             *     joined later isn't here, and a member who has left the party since no longer counts. In a battle that opened
+             *     before the party had a retainer, the list is the members who could act when the first member became one.
+             * @default []
+             */
+            began: string[];
+            /**
+             * Employers Fallen
+             * @description The ids of the members with a retainer who have been killed or turned to stone during the battle, in the
+             *     order they fell. Each living retainer of one of them checks for `employer_fell`, while the employer is still
+             *     down.
+             * @default []
+             */
+            employers_fallen: string[];
+            /**
+             * Checked
+             * @description The causes each retainer has checked for in this battle, as
+             *     `LoyaltyCheckCause` values keyed by the retainer's member id. A retainer
+             *     checks once for each cause, so one who is here for a cause doesn't check for it again, whether they passed or
+             *     failed. A retainer who was deserting when a cause arose is here for it with no roll, so a referee who then keeps
+             *     them isn't overruled by that check. A retainer who couldn't act when a cause arose isn't here for it, and checks
+             *     once they can act.
+             * @default {}
+             */
+            checked: {
+                [key: string]: string[];
+            };
         };
         /**
          * BattleRoundEvent
@@ -5785,7 +6172,7 @@ export interface components {
             /**
              * Declarations
              * @description osrlib `BattleDeclaration` objects, at most one for each member ID in `encounter.declarers` of the player view,
-             *     in any order. Pass any subset of the declarers, including none (`[]`). At most 20 entries.
+             *     in any order. Pass any subset of the declarers, including none (`[]`).
              */
             declarations: components["schemas"]["BattleDeclaration"][];
             /**
@@ -6085,6 +6472,16 @@ export interface components {
              *     before tactical combat existed load with `grid=None`.
              */
             grid?: components["schemas"]["TacticalBattle"] | null;
+            /**
+             * @description What the battle records for its retainers' loyalty checks, as a
+             *     `BattlePeril`, or `null` when it records nothing.
+             *
+             *     It's set when the battle opens, or when the first member becomes a retainer during it, while the party has a
+             *     retainer and `Ruleset.retainer_peril_checks` is on. A
+             *     battle of a party with no retainers leaves it `null`, and its serialized form then has no `peril` key, so that
+             *     battle saves as it did before osrlib had retainers. A save from before the field existed loads with `null`.
+             */
+            peril?: components["schemas"]["BattlePeril"] | null;
         };
         /**
          * Battlefield
@@ -6450,7 +6847,11 @@ export interface components {
             race: string;
             /**
              * Level
-             * @description The experience level, 1 through the class's maximum.
+             * @description The experience level, 1 through the class's maximum, or 0 for a normal human.
+             *
+             *     Only a class whose one level is level 0, which is the normal human among the built-in classes, has characters at
+             *     level 0. The model refuses level 0 for any other class, and refuses a level above 0 for a normal human. See
+             *     `ClassDefinition.min_level`.
              */
             level: number;
             /**
@@ -6658,7 +7059,9 @@ export interface components {
             /**
              * Class Id
              * @description Character class `id` from `GET /v1/rules/classes`, such as `fighter`. Must meet the class's
-             *     ability score requirements (`eligible_class_ids` on `POST /v1/ability-rolls`).
+             *     ability score requirements (`eligible_class_ids` on `POST /v1/ability-rolls`). `normal_human`
+             *     makes a person with no adventuring class, at level 0. A normal human has no prime requisite, so
+             *     osrlib refuses every `adjustment` for one.
              */
             class_id: string;
             /** @description Character alignment: `lawful`, `neutral`, or `chaotic`. */
@@ -6733,7 +7136,9 @@ export interface components {
             /**
              * Class Id
              * @description Character class `id` from `GET /v1/rules/classes`, such as `fighter`. Must meet the class's
-             *     ability score requirements (`eligible_class_ids` on `POST /v1/ability-rolls`).
+             *     ability score requirements (`eligible_class_ids` on `POST /v1/ability-rolls`). `normal_human`
+             *     makes a person with no adventuring class, at level 0. A normal human has no prime requisite, so
+             *     osrlib refuses every `adjustment` for one.
              */
             class_id: string;
             /** @description Character alignment: `lawful`, `neutral`, or `chaotic`. */
@@ -6809,6 +7214,117 @@ export interface components {
             seed?: number | null;
         };
         /**
+         * CharacterSpec
+         * @description A person the adventure can put in the party as a companion: a guide, a rescued prisoner, someone to escort.
+         *
+         *     List each one in `Adventure.characters`. Nothing happens to a
+         *     character until a `JoinParty` names their `id`, as one of a trigger's
+         *     consequences, as a quest's reward, or from the referee. The session then builds them, adds them at the back of
+         *     the marching order as a companion, and reports the join. A
+         *     `LeaveParty` with the same id takes them out again, and the member
+         *     patterns in `osrlib.crawl.triggers` match their joining, leaving, and death.
+         *
+         *     You state the class and the level, and as much more as the adventure says. The session builds the rest when the
+         *     character joins, with `generate_npc_adventurer` on the `npc_party`
+         *     stream: it rolls the alignment and the ability scores you leave out, the hit dice, and a caster's memorized
+         *     spells. A character you never join costs no draw.
+         *
+         *     The players don't see this model. The player view never lists an adventure's characters, and it shows a
+         *     companion only once they have joined. While the referee controls the companion, the players see what the
+         *     party can observe, with `appears_as` in place of the class when you set it.
+         */
+        CharacterSpec: {
+            /**
+             * Id
+             * @description The character's id, like `"marsh-guide"`. It can't be empty, and it has to be unique among the adventure's
+             *     characters. `JoinParty`, `LeaveParty`,
+             *     and the member patterns name the character by it. The players never see it: they know the companion by the
+             *     `character-NNNN` id the session gives them when they join.
+             */
+            id: string;
+            /**
+             * Name
+             * @description The character's name, like `"Brenna"`, which the players read once the character has joined. It can't be
+             *     blank.
+             */
+            name: string;
+            /**
+             * Class Id
+             * @description The character's class, as the id of a built-in class, like `"fighter"`, or `"normal_human"` for a person with
+             *     no adventuring class, such as a guide or someone the party escorts.
+             *     `validate_adventure` reports any other id, because the session
+             *     builds the character with `generate_npc_adventurer`, which builds
+             *     the built-in classes.
+             */
+            class_id: string;
+            /**
+             * Level
+             * @description The character's level, from 1 to the highest level of their class, or 0 for a normal human, who has to be
+             *     written with level 0. `validate_adventure` reports a level outside that range. The character joins with the
+             *     experience points of the level's threshold, which is 0 at level 0. A normal human companion who gains experience
+             *     takes an adventuring class with `ChooseClass`, which whoever controls them
+             *     sends.
+             * @default 1
+             */
+            level: number;
+            /**
+             * Scores
+             * @description The character's six ability scores, keyed by `AbilityScore`, each a
+             *     whole number from 3 to 18, or `null`, the default, to roll them 3d6 in order when the character joins. State
+             *     all six or none. The session doesn't check them against the class's minimum scores, as it doesn't for any NPC
+             *     adventurer.
+             */
+            scores?: {
+                [key: string]: number;
+            } | null;
+            /**
+             * Hit Points
+             * @description The character's hit points when they join, both current and maximum, or `null`, the default, for the ones
+             *     their hit dice roll. The session rolls the hit dice either way, so stating hit points changes no other draw.
+             */
+            hit_points?: number | null;
+            /**
+             * @description The character's alignment, or `null`, the default, to roll it on the SRD's NPC Adventurer Alignment table
+             *     when the character joins.
+             */
+            alignment?: components["schemas"]["Alignment"] | null;
+            /**
+             * Item Ids
+             * @description The gear the character joins with, as ids of mundane equipment: the built-in equipment and the items the
+             *     adventure bundles. `null`, the default, gives them their class's standard kit, which is the weapons, armour,
+             *     rations, waterskin, and torches that `generate_npc_adventurer` gives an NPC adventurer. An empty tuple gives
+             *     them nothing.
+             *
+             *     Each id adds one lot of the item, so `"arrows"` adds a quiver of 20 and `"torch"` adds 6 torches, and an id
+             *     you list twice adds two lots. Then, in the order you list them, the character wears the first suit of armour and
+             *     the first shield their class allows, and takes in hand each weapon their class allows while their two hands
+             *     have room: a two-handed weapon takes both hands, any other weapon one, and a shield one. They carry the rest, so
+             *     a shield listed after a two-handed weapon goes in the pack, and so does a second suit of armour. A
+             *     magic item can't be listed here, and `validate_adventure` reports one, as it reports an id that names no
+             *     item. To give a companion a magic item, grant it after they join.
+             */
+            item_ids?: string[] | null;
+            /**
+             * Xp Share Pct
+             * @description The percentage of each experience award the companion keeps, from 0 to 100, which becomes the
+             *     `xp_share_pct` of their record. The default is 50, a
+             *     retainer's share by the SRD. Write 0 for a person the party escorts, who then takes no experience. The
+             *     session still divides each award evenly over the living members, the companion included, so what the
+             *     companion doesn't keep is lost.
+             * @default 50
+             */
+            xp_share_pct: number;
+            /**
+             * Appears As
+             * @description The class the players see while the referee controls the companion, as a class id from
+             *     `load_classes()`, like `"fighter"` for a thief who poses as one. `null`, the
+             *     default, shows the character's own class. The players see the true class once a player controls the
+             *     companion, because that player sees the whole sheet. `validate_adventure` reports an id that names no
+             *     class.
+             */
+            appears_as?: string | null;
+        };
+        /**
          * CharacterSummary
          * @description Summary fields returned for each character in `GET /v1/characters`.
          */
@@ -6874,14 +7390,203 @@ export interface components {
             npc_reactions: number;
             /**
              * Max Retainers
-             * @description How many retainers, hired followers, the character may have at once. osrlib's rules don't use it.
+             * @description How many living retainers the character may keep at once. A session refuses an offer from a character who
+             *     already has this many, and `Party.retainer_limit` returns it.
              */
             max_retainers: number;
             /**
              * Retainer Loyalty
-             * @description The loyalty score a retainer of this character starts with. osrlib's rules don't use it.
+             * @description The loyalty score a retainer of this character starts with, before the 1 that a hiring roll of 12 or more
+             *     adds. `starting_loyalty` reads it.
              */
             retainer_loyalty: number;
+        };
+        /**
+         * CheckLoyalty
+         * @description Referee: roll a retainer's loyalty check now, and have the retainer desert if it fails.
+         *
+         *     Use it when you rule that a retainer is in "unexpectedly great danger", the OSE SRD's words for when a
+         *     retainer checks loyalty: the party walks into a dragon's lair, a retainer is ordered across a rotten bridge, or
+         *     a spell has just dropped the fighter in front of them. The session rolls 2d6 against the retainer's loyalty
+         *     score with `check_loyalty`, on the `"loyalty"` stream, and the check
+         *     passes on a roll at or under the score plus `modifier`.
+         *
+         *     A retainer who passes carries on, and the players learn nothing. A retainer who fails deserts, exactly as one
+         *     who fails a check the session rolls itself: the session sets
+         *     `RetainerRecord.deserting` and gives the retainer's orders to
+         *     the referee. From then on the only declaration it accepts from the retainer in a battle is a retreat, and the
+         *     retainer leaves the party, with what they carry, at the end of the first command after which no encounter is
+         *     open. With no encounter open, that's this command. To keep a retainer who failed, clear `deserting` with
+         *     `SetRetainer` before the encounter ends, and give the orders back with
+         *     `GrantControl`.
+         *
+         *     The session rolls its own checks when a retainer's employer falls and when half the party has fallen in a
+         *     battle, while `Ruleset.retainer_peril_checks` is on.
+         *     This command is for every other danger, and for every check at a table that turns the flag off. It's independent
+         *     of the session's own checks: it rolls whenever you send it, and it doesn't count as one of the two checks a
+         *     battle makes. The command is for a check in peril. The SRD's other loyalty check, after an adventure, isn't
+         *     this command.
+         *
+         *     A retainer who is asleep, paralysed, or turned to stone can check, because the ruling is yours, and one who
+         *     fails leaves once they can walk. The command takes no time.
+         *
+         *     An adventure can issue the command as a trigger's consequence or a quest's reward, with
+         *     `RETAINERS_SELECTOR` as the `member_id`. Each retainer who is
+         *     alive and isn't deserting then checks, in marching order, and a party with no such retainer checks nothing.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.wrong_mode` - the session has ended.
+         *     - `session.command.unknown_member` - `member_id` matches no party member.
+         *     - `party.loyalty.not_a_retainer` - the member is a player character or a companion, who has no loyalty
+         *       score. The rejection includes the member's `kind`.
+         *     - `party.member.dead` - the retainer is dead.
+         *     - `party.loyalty.already_deserting` - the retainer is deserting already.
+         *
+         *     The session checks in this order and reports the first that fails. A refused command rolls nothing.
+         *
+         *     **Events:**
+         *
+         *     A referee-only `LoyaltyCheckedEvent` with the roll, the score,
+         *     the modifier, and the cause `ruling`. After a failed check, a
+         *     `RetainerSetEvent` with `deserting` set, and then, when a
+         *     player had the retainer's orders, a `ControlChangedEvent` with
+         *     the code `session.retainer.deserting`. With no encounter open, the events of the retainer's departure
+         *     follow, ending in a `MemberRemovedEvent` with the reason
+         *     `deserted`.
+         */
+        CheckLoyalty: {
+            /**
+             * @description Always `"check_loyalty"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "check_loyalty";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Member Id
+             * @description The retainer who checks, by `MemberView.id`. In an adventure's
+             *     consequence, write `RETAINERS_SELECTOR` instead.
+             */
+            member_id: string;
+            /**
+             * Modifier
+             * @description What to add to the loyalty score for this check, from -12 to 12. A positive number makes the check easier
+             *     to pass, and a negative number makes it harder. The SRD specifies none, so the size is your ruling. The score
+             *     itself doesn't change. The default is 0.
+             * @default 0
+             */
+            modifier: number;
+        };
+        /**
+         * ChooseClass
+         * @description Have a normal human who has gained experience take an adventuring class, at level 1.
+         *
+         *     A normal human is a member of the class `"normal_human"` at level 0: a person with no adventuring class, such
+         *     as a porter hired as a retainer. The OSE SRD's Retainers page says "When a normal human (i.e. a retainer of
+         *     level 0 with no character class) gains XP, they must choose an adventuring character class." A normal human
+         *     keeps the experience they're awarded, and from their first point the session accepts this command for them.
+         *     Send it in `town` or while exploring, when the player has picked the class.
+         *
+         *     Until then the normal human plays on at level 0, with the normal human's saving throws and attack rolls, and
+         *     their experience keeps adding up. The session blocks nothing while the choice waits, because osrlib can't
+         *     choose for the player, and waiting gains the normal human nothing: experience they have past one point short
+         *     of the class's second level is lost when they choose.
+         *
+         *     `PlayerView.class_choice_rejections` lists each
+         *     normal human in the party with the rejection the session gives each class now, so a client can build the
+         *     screen from the view. A normal human is human, so the classes open to them are the cleric, the fighter, the
+         *     magic-user, and the thief: the dwarf, the elf, and the halfling are classes of their own races.
+         *
+         *     The member keeps their name, id, ability scores, alignment, conditions, and everything they carry, and they
+         *     keep their kind, so a retainer stays a retainer with the same terms. The session calls
+         *     `choose_class`, which has osrlib's rulings on the rest:
+         *
+         *     - The member is level 1 in the class, and keeps their experience up to one point short of the class's second
+         *       level.
+         *     - The session rolls the class's first-level hit die with the CON modifier on the `advancement` stream, as it
+         *       rolls the hit die of a level gained. When the roll beats the member's maximum hit points, both their maximum
+         *       and their current hit points rise by the difference. Otherwise their hit points stay as they are.
+         *     - An item the member wears or wields that the class can't use goes into their pack. A magic item's worn
+         *       effects end as they would with `UnequipItem`.
+         *     - A magic-user starts with a spell book of one first-level spell, named in `spell_ids`.
+         *
+         *     The command takes no game time. A refused command rolls nothing and changes nothing.
+         *
+         *     The session accepts this command for any member, as it accepts every order. A referee chooses the class of a
+         *     normal human the referee runs by sending the same command. A server that seats players refuses a player's
+         *     `ChooseClass` for a member the player doesn't control, with
+         *     `GameSession.ordered_members`.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.wrong_mode` - the party is in an encounter or a battle, or the session has ended.
+         *     - `session.command.unknown_member` - `character_id` matches no party member.
+         *     - `session.command.member_incapacitated` - the member is dead, paralysed, petrified, or asleep.
+         *     - `session.command.member_confused` - the member is confused, and can't be told to do anything.
+         *     - `creation.class.unknown` - `class_id` names no built-in class. The rejection has the id as `class`.
+         *     - `creation.class.not_level_zero` - the member isn't a normal human: they have an adventuring class
+         *       already.
+         *     - `creation.class.no_experience` - the member has no experience points yet.
+         *     - `creation.class.level_zero_class` - `class_id` is `"normal_human"`, which isn't an adventuring class.
+         *     - `creation.class.race_mismatch` - the class is of another race, like the dwarf.
+         *     - `creation.class.requirements_not_met` - a score is below the class's minimum, once for each.
+         *     - `items.curse.stuck` - the member wears or wields an item the class can't use, and its curse is revealed,
+         *       so it can't come off.
+         *     - `magic.book.not_arcane`, `magic.book.unknown_spell`, `magic.book.wrong_list`, `magic.book.duplicate`,
+         *       and `magic.book.capacity_mismatch` - `spell_ids` isn't a starting spell book for the class: one
+         *       first-level spell for a magic-user, and none for every other class.
+         *
+         *     The session checks in this order and reports the first that fails, except that it reports every unmet
+         *     requirement, and every fault in the spell book, together.
+         *
+         *     **Events:**
+         *
+         *     A `ClassChosenEvent` with the class, the experience kept, the hit
+         *     points gained, and the items put away.
+         */
+        ChooseClass: {
+            /**
+             * @description Always `"choose_class"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "choose_class";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Character Id
+             * @description The normal human who takes the class, by `MemberView.id`.
+             */
+            character_id: string;
+            /**
+             * Class Id
+             * @description The class they take, as a built-in class id: `"cleric"`, `"fighter"`, `"magic_user"`, or `"thief"` for a
+             *     normal human. `PlayerView.class_choice_rejections`
+             *     lists every class with the reason the session would refuse it.
+             */
+            class_id: string;
+            /**
+             * Spell Ids
+             * @description The spells of a magic-user's starting spell book, by spell id: exactly one first-level magic-user spell,
+             *     as at character creation, such as `("sleep",)`. Leave it empty for every other class. It takes at most 100
+             *     ids.
+             * @default []
+             */
+            spell_ids: string[];
         };
         /**
          * ClassAbility
@@ -6947,6 +7652,86 @@ export interface components {
             };
         };
         /**
+         * ClassChosenEvent
+         * @description A normal human took an adventuring class, and is now level 1 in it.
+         *
+         *     Emitted by `ChooseClass`. The member's sheet in the views has the new
+         *     class, level, experience, and hit points. The event says what changed, so a client can tell the player: the
+         *     class taken, the experience kept, the hit points gained, and the items the new class can't use, which went into
+         *     the member's pack.
+         *
+         *     For a companion the referee controls, the event has referee visibility, because it states their sheet. The
+         *     players see the change in the companion's `CompanionView` instead.
+         */
+        ClassChosenEvent: {
+            /**
+             * Code
+             * @description The message code, always `session.member.class_chosen`.
+             * @default session.member.class_chosen
+             */
+            code: string;
+            /**
+             * @description Player visibility: the new class goes on the member's sheet.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `class_chosen`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "class_chosen";
+            /**
+             * Character Id
+             * @description The member who took the class.
+             */
+            character_id: string;
+            /**
+             * Class Id
+             * @description The class they took, like `"fighter"`.
+             */
+            class_id: string;
+            /**
+             * Previous Class Id
+             * @description The class they had before, `"normal_human"`.
+             */
+            previous_class_id: string;
+            /**
+             * Level
+             * @description The level they have in the new class, which is 1.
+             */
+            level: number;
+            /**
+             * Xp Before
+             * @description Their experience points before the choice.
+             */
+            xp_before: number;
+            /**
+             * Xp After
+             * @description The experience points they keep: `xp_before`, or one point short of the class's second level when
+             *     `xp_before` reaches it.
+             */
+            xp_after: number;
+            /**
+             * Hp Rolled
+             * @description The hit points the class's first-level hit die gave, with the CON modifier, and at least 1.
+             */
+            hp_rolled: number;
+            /**
+             * Hp Gained
+             * @description The hit points added to both their maximum and their current hit points: how far `hp_rolled` beats their
+             *     maximum before the choice, or 0.
+             */
+            hp_gained: number;
+            /**
+             * Unequipped Item Ids
+             * @description The items they stopped wearing or wielding because the class can't use them, which are now in their pack.
+             *     Each is a mundane item's catalog id or a magic item's instance id, the id an
+             *     `EquipItem` takes.
+             * @default []
+             */
+            unequipped_item_ids: string[];
+        };
+        /**
          * ClassDefinition
          * @description A character class, like the fighter or the elf: its rules, and its values at every level.
          *
@@ -6965,6 +7750,17 @@ export interface components {
          *     `caster_profile` always finds the list a casting class uses.
          *     Another is that a class has at most one of those two abilities, because a character casts from one
          *     spell list.
+         *
+         *     The normal human, `"normal_human"`, is a class of its own kind: its one level is level 0, which
+         *     `min_level` and `max_level` both give. It's the class of a
+         *     person with no adventuring class, such as a porter or a torchbearer hired as a retainer, and it's compiled from
+         *     the SRD's Normal Human page. A normal human gains experience and no levels, and takes an adventuring class with
+         *     `choose_class` once they have experience. To list the classes a player can
+         *     start a character in, keep the definitions whose `min_level` is 1. A class you write can have a level-0 row
+         *     only in the same way: a `max_level` of 0 and one progression row, for level 0. Such a class can't cast spells,
+         *     turn undead, or read scrolls, because the rules for those read the character's level from 1, so
+         *     `model_validate` refuses one with a `divine_magic`, `arcane_magic`, `turn_undead`, or `scroll_use` ability, a
+         *     spell slot, or thief skills.
          */
         ClassDefinition: {
             /**
@@ -6998,6 +7794,7 @@ export interface components {
             /**
              * Prime Requisites
              * @description The abilities the class depends on most. There's one for most classes, and two for the elf and the halfling.
+             *     The normal human has none, and only a class whose one level is level 0 may have none.
              *
              *     The ability-score adjustment at creation can raise only these, and can't lower them. The experience modifier in
              *     `xp_tiers` usually depends on them.
@@ -7017,7 +7814,7 @@ export interface components {
             /**
              * Max Level
              * @description The highest level a character of this class can reach. It's 14 for the human classes, 12 for the dwarf, 10 for
-             *     the elf, and 8 for the halfling.
+             *     the elf, and 8 for the halfling. It's 0 for the normal human, whose one level is level 0.
              */
             max_level: number;
             /** @description Which armour and shields the class may use. See `ArmourPolicy`. */
@@ -7057,6 +7854,7 @@ export interface components {
             /**
              * Level Titles
              * @description The title of a character at each level, starting with level 1, like `"Veteran"` for a first-level fighter.
+             *     Empty for the normal human, for whom the SRD prints no title.
              *
              *     The SRD prints titles only up to name level, so this can be shorter than `progression`. Call
              *     `level_title` to read one, which returns `null` for a level past the end.
@@ -7065,8 +7863,8 @@ export interface components {
             level_titles: string[];
             /**
              * Progression
-             * @description One progression row for each level from 1 to `max_level`, in order. Read one with
-             *     `row`, which checks the level.
+             * @description One progression row for each level from 1 to `max_level`, in order, or the one row for level 0 of a class whose
+             *     `max_level` is 0. Read one with `row`, which checks the level.
              */
             progression: components["schemas"]["ProgressionRow"][];
             /**
@@ -7101,7 +7899,8 @@ export interface components {
             race: string;
             /**
              * Prime Requisites
-             * @description Ability scores that determine the class's experience point modifier.
+             * @description Ability scores that determine the class's experience point modifier. Empty (`[]`) for
+             *     `normal_human`.
              */
             prime_requisites: components["schemas"]["AbilityScore"][];
             /**
@@ -7120,7 +7919,10 @@ export interface components {
             hit_die: number;
             /**
              * Max Level
-             * @description Highest level a character of this class can reach, such as `14` or `12`.
+             * @description Highest level a character of this class can reach, such as `14` or `12`. It's `0` only for
+             *     `normal_human`, a person with no adventuring class who stays at level 0 until they gain
+             *     experience and take one. To offer only adventuring classes, leave out a class whose `max_level`
+             *     is `0`.
              */
             max_level: number;
         };
@@ -7697,12 +8499,14 @@ export interface components {
             facing: string | null;
             /**
              * Cost
-             * @description Movement points spent (`2` per cardinal step, `3` per diagonal step, plus `2` when crossing an exit).
+             * @description Movement points spent (`2` per cardinal step, `3` per diagonal step, plus `2` when crossing an exit). `0` in
+             *     the players' copy of a move with `sheet_hidden`.
              */
             cost: number;
             /**
              * Movement Left
-             * @description Remaining movement points this round for a party member, or `null` for a monster.
+             * @description Remaining movement points this round for a party member, or `null` for a monster, and in the players' copy of
+             *     a move with `sheet_hidden`.
              */
             movement_left?: number | null;
             /**
@@ -7710,6 +8514,19 @@ export interface components {
              * @description `"fighting_withdrawal"` or `"retreat"` when moving under a declared disengagement, or `null` otherwise.
              */
             move?: string | null;
+            /**
+             * Sheet Hidden
+             * @description True when the member who moved is a companion the referee controls, whose sheet the players don't see.
+             *
+             *     The movement a member has left depends on the load they carry, so a
+             *     `GameSession` sets this as it reports the move, and
+             *     `player_copy` gives the players `null` in `movement_left` and `0` in `cost`,
+             *     as `TacticalView.movement_left` has no entry for such a
+             *     companion. The copy keeps the flag and the path. The serialized event has the key only when it's true, so every
+             *     other move serializes as it did before the field existed.
+             * @default false
+             */
+            sheet_hidden: boolean;
         };
         /**
          * CombatantPlacedEvent
@@ -7887,6 +8704,45 @@ export interface components {
             };
         };
         /**
+         * CommandHeldEvent
+         * @description The session is holding a `JoinParty` or a `LeaveParty` until the open encounter closes.
+         *
+         *     Emitted by `HoldUntilEncounterEnds`, which the
+         *     `Interpreter` sends when a trigger or a quest's reward brings a
+         *     companion in or takes one away during a fight. The held command is in
+         *     `RefereeView.held_commands` until it runs, and its own events,
+         *     such as a `MemberAddedEvent`, come in the result of the command that
+         *     closes the encounter.
+         */
+        CommandHeldEvent: {
+            /**
+             * Code
+             * @description The message code, always `session.command.held`.
+             * @default session.command.held
+             */
+            code: string;
+            /**
+             * @description Referee visibility: the players learn who joins or leaves when it happens.
+             * @default referee
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `command_held`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "command_held";
+            /**
+             * Command Type
+             * @description The held command's type: `join_party` or `leave_party`.
+             */
+            command_type: string;
+            /**
+             * Character Ref
+             * @description The id of the adventure's character the held command names.
+             */
+            character_ref: string;
+        };
+        /**
          * CommandKind
          * @description Who may send a command: `play` for any caller (`player` or `referee`), or `referee` for a `referee` key only.
          * @enum {string}
@@ -7917,7 +8773,7 @@ export interface components {
              *     `monster_defeated` event's `template_id` and `xp`. For `referee`, each is the event as osrlib
              *     emitted it.
              */
-            events: (components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["MirrorImageDestroyedEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["FeatureUsedEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"] | components["schemas"]["HitEffectDueEvent"] | components["schemas"]["HiddenStateSetEvent"] | components["schemas"]["AreaResolvedEvent"] | components["schemas"]["ParleyUnansweredEvent"] | components["schemas"]["MonsterDisintegratedEvent"] | components["schemas"]["GroupMoraleSetEvent"] | components["schemas"]["JointSpellEvent"] | components["schemas"]["SleeperWokenEvent"] | components["schemas"]["ItemReadiedEvent"] | components["schemas"]["MonsterRevealedEvent"] | components["schemas"]["DawnDuskEvent"] | components["schemas"]["TimeElapsedEvent"] | components["schemas"]["TacticalRoundEvent"] | components["schemas"]["TacticalTurnEvent"] | components["schemas"]["TacticalInitiativeRolledEvent"] | components["schemas"]["CombatantBlockedEvent"] | components["schemas"]["CombatantFacedEvent"] | components["schemas"]["CombatantMovedEvent"] | components["schemas"]["CombatantPlacedEvent"] | components["schemas"]["CombatantLeftEvent"] | components["schemas"]["BattlefieldSetEvent"] | components["schemas"]["ParleyAnsweredEvent"])[];
+            events: (components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["MirrorImageDestroyedEvent"] | components["schemas"]["HiringReactionRolledEvent"] | components["schemas"]["LoyaltyCheckedEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["FeatureUsedEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"] | components["schemas"]["HitEffectDueEvent"] | components["schemas"]["HiddenStateSetEvent"] | components["schemas"]["AreaResolvedEvent"] | components["schemas"]["ParleyUnansweredEvent"] | components["schemas"]["MonsterDisintegratedEvent"] | components["schemas"]["GroupMoraleSetEvent"] | components["schemas"]["JointSpellEvent"] | components["schemas"]["SleeperWokenEvent"] | components["schemas"]["ItemReadiedEvent"] | components["schemas"]["MonsterRevealedEvent"] | components["schemas"]["DawnDuskEvent"] | components["schemas"]["TimeElapsedEvent"] | components["schemas"]["TacticalRoundEvent"] | components["schemas"]["TacticalTurnEvent"] | components["schemas"]["TacticalInitiativeRolledEvent"] | components["schemas"]["CombatantBlockedEvent"] | components["schemas"]["CombatantFacedEvent"] | components["schemas"]["CombatantMovedEvent"] | components["schemas"]["CombatantPlacedEvent"] | components["schemas"]["CombatantLeftEvent"] | components["schemas"]["BattlefieldSetEvent"] | components["schemas"]["ParleyAnsweredEvent"] | components["schemas"]["ControlChangedEvent"] | components["schemas"]["MemberKindChangedEvent"] | components["schemas"]["RetainerSetEvent"] | components["schemas"]["LoyaltyChangedEvent"] | components["schemas"]["ApplicantsFoundEvent"] | components["schemas"]["OfferAnsweredEvent"] | components["schemas"]["RetainerHiredEvent"] | components["schemas"]["ReputationChangedEvent"] | components["schemas"]["IllWillChangedEvent"] | components["schemas"]["CommandHeldEvent"] | components["schemas"]["WagePaidEvent"] | components["schemas"]["TreasureShareDueEvent"] | components["schemas"]["RetainerPaidEvent"] | components["schemas"]["RetainersSettledEvent"] | components["schemas"]["ClassChosenEvent"] | components["schemas"]["DeclarationDroppedEvent"])[];
             /**
              * Messages
              * @description Human-readable English summary line for each entry in `events`, in matching order, formatted
@@ -7988,6 +8844,132 @@ export interface components {
              * @description One-line description from the opening paragraph of osrlib's command documentation.
              */
             summary: string;
+        };
+        /**
+         * CompanionRecord
+         * @description What makes a party member a companion: who gives their orders, and their share of experience.
+         *
+         *     A party has one of these in `Party.companions` for each companion, and
+         *     `Party.companion_record` finds a member's. The companion is an
+         *     ordinary `Character` in
+         *     `Party.members`. A companion has no employer, no pay, no share of treasure,
+         *     and no loyalty score. A companion who wants pay becomes a retainer, with the referee's
+         *     `SetRetainer`, and
+         *     `MakePlayerCharacter` makes one a player character.
+         *
+         *     A record is frozen. The session replaces a member's record to change it, so every change is checked against the
+         *     party's rules for records, which `Party.companions` lists.
+         */
+        CompanionRecord: {
+            /**
+             * Member Id
+             * @description The companion, by the id of a member of the party.
+             */
+            member_id: string;
+            /**
+             * Controller Id
+             * @description Who gives the companion's orders: the id of a player character, which means that character's player, or
+             *     `null`, the default, which means the referee. The referee's
+             *     `GrantControl` and
+             *     `RevokeControl` change it. The controller is always a player character,
+             *     never a retainer or another companion.
+             */
+            controller_id?: string | null;
+            /**
+             * Xp Share Pct
+             * @description How much of each experience award the companion keeps, as a percentage from 0 to 100. The default, 50, is
+             *     osrlib's, the same half that the SRD gives a retainer. A person the party escorts, who takes no part in its
+             *     decisions or its fights, has 0. `Party.xp_share_pct` reads it for every
+             *     award.
+             * @default 50
+             */
+            xp_share_pct: number;
+        };
+        /**
+         * CompanionView
+         * @description What the party can observe of a companion the referee controls.
+         *
+         *     You get these from `PlayerView.companions`, in marching order.
+         *     A companion is a person the story put in the party, and while the referee gives their orders the players don't
+         *     see their sheet, so nothing on it reveals a companion who means to turn on the party. This view has what
+         *     anyone walking beside them can see: who they are, what they appear to be, what they hold and wear, and the
+         *     state they are in. It has no ability scores, alignment, level, experience, spells, pack contents, or hit
+         *     points, and the session shows the players no event that states one of those for the companion.
+         *
+         *     Draw the companion with the party, in the place
+         *     `PlayerView.marching_order` gives their `id`, and offer no
+         *     orders for them, because the referee gives those. A companion a player controls isn't here: their whole sheet
+         *     is a `MemberView` in
+         *     `PlayerView.party`. A companion moves from one list to the other as soon
+         *     as a command changes who controls them.
+         */
+        CompanionView: {
+            /**
+             * Id
+             * @description The companion's member id, like `"character-0003"`: the id the events about them have, and the one in
+             *     `PlayerView.marching_order` and in an encounter's ranks.
+             */
+            id: string;
+            /**
+             * Name
+             * @description The companion's name.
+             */
+            name: string;
+            /**
+             * Class Id
+             * @description The class the companion appears to be, as a class id like `"fighter"`. It's the class the adventure's
+             *     author wrote for the players to see, in
+             *     `CharacterSpec.appears_as`, or the companion's own class
+             *     when the author wrote none. The view doesn't say which, so a thief who poses as a fighter reads as a
+             *     fighter.
+             */
+            class_id: string;
+            /**
+             * Class Name
+             * @description The name of that class, like `"Fighter"`, to show the players.
+             * @default
+             */
+            class_name: string;
+            /**
+             * Wielded
+             * @description What the companion has in hand, each as `MemberView.inventory`
+             *     shows a wielded item: a mundane weapon as it serializes, and a magic one masked until the party has identified
+             *     it. Each item has a `quantity` of 1, whatever stack it comes from, because a count would state what the pack
+             *     holds. Empty when their hands are empty.
+             * @default []
+             */
+            wielded: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Worn Armour
+             * @description The suit of armour the companion wears, in the same form, with a `quantity` of 1, or `null` for none.
+             */
+            worn_armour?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Shield
+             * @description The shield the companion carries ready, in the same form, with a `quantity` of 1, or `null` for none.
+             */
+            shield?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Conditions
+             * @description The conditions on the companion right now, as `Condition` serialized
+             *     values like `"asleep"` or `"paralysed"`, each once, in the order the companion first gained them, as
+             *     `MemberView.conditions` lists a member's.
+             * @default []
+             */
+            conditions: string[];
+            /**
+             * Dead
+             * @description Whether the companion is dead. A dead companion stays in the party as a body, as any dead member does,
+             *     until a command takes them out.
+             * @default false
+             */
+            dead: boolean;
         };
         /**
          * CompleteObjective
@@ -8181,6 +9163,12 @@ export interface components {
          *     or `EffectsLedger.attach` called it while attaching an effect that
          *     gives a condition. It reports no event for a creature immune to the condition, or for one that already has it
          *     from the same effect.
+         *
+         *     The event is per effect. A creature already under the condition gets another one for each further effect that
+         *     gives it, such as a second paralysing hit on a paralysed member, so the count of these events isn't the count of
+         *     conditions. Read whether a creature has the condition from the player view, which counts each condition once in
+         *     `MemberView.conditions` and in a group's
+         *     `condition_counts`.
          */
         ConditionGainedEvent: {
             /**
@@ -8258,6 +9246,12 @@ export interface components {
          *     `remove_condition` reports this, whether you called it yourself or an
          *     `EffectsLedger` called it when the effect that gave the condition
          *     expired or was released.
+         *
+         *     The event is per effect. It comes when each effect that gave the condition ends, so a creature that another effect
+         *     still gives the condition keeps it after this event. Read whether a creature still has the condition from the
+         *     player view, which counts each condition once in
+         *     `MemberView.conditions` and in a group's
+         *     `condition_counts`.
          */
         ConditionRemovedEvent: {
             /**
@@ -8353,6 +9347,72 @@ export interface components {
              *     them.
              */
             hit_points: number;
+        };
+        /**
+         * ControlChangedEvent
+         * @description The orders of a retainer or a companion passed to another player, or to or from the referee.
+         *
+         *     Emitted by the referee's `GrantControl` and
+         *     `RevokeControl`. A command that changes a member's kind emits it too,
+         *     after its `MemberKindChangedEvent`, when the change moves the
+         *     member's orders: `SetRetainer` gives a new retainer's orders to the
+         *     employer, and `MakePlayerCharacter` gives the member their own.
+         *     A companion returns to the referee, with this event, when the player character who controlled them leaves
+         *     with `RemoveMember` or becomes a retainer.
+         *
+         *     The session emits it with the code `session.retainer.deserting` when a retainer fails a loyalty check and
+         *     deserts: the retainer's orders pass from the employer to the referee, and `cause` says what called for the
+         *     check. The players never see the roll or the loyalty score, which are in the referee's
+         *     `LoyaltyCheckedEvent` just before. From then on the session accepts
+         *     only a retreat for the retainer in a battle, and the retainer leaves when the encounter ends, or at once when
+         *     none is open, with a `MemberRemovedEvent`. A retainer the referee
+         *     already ran when they failed has no orders to change hands, so the players learn of that desertion from the
+         *     `RetainerSetEvent` alone.
+         *
+         *     osrlib has no model of players, so a controller is a player character, and that character's player gives the
+         *     orders. A client that seats players moves the member to the seat of `controller_id`, or to the referee's when
+         *     it's `null`. The member's `MemberView.controller_id` already
+         *     has the new value.
+         */
+        ControlChangedEvent: {
+            /**
+             * Code
+             * @description The message code: `session.member.control_changed`, the default, or `session.retainer.deserting`.
+             * @default session.member.control_changed
+             */
+            code: string;
+            /**
+             * @description Player visibility: the players see who runs each member of their party.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `control_changed`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "control_changed";
+            /**
+             * Character Id
+             * @description The member whose orders changed hands.
+             */
+            character_id: string;
+            /**
+             * Controller Id
+             * @description Who gives the member's orders now: the id of a player character, whose player gives them, or `null` for
+             *     the referee. It's the member's id when the member became a player character.
+             */
+            controller_id: string | null;
+            /**
+             * Previous Controller Id
+             * @description Who gave the member's orders before, in the same form. It always differs from `controller_id`.
+             */
+            previous_controller_id: string | null;
+            /**
+             * @description For `session.retainer.deserting`, why the retainer checked loyalty, as a
+             *     `LoyaltyCheckCause`: their employer fell, half the party has fallen,
+             *     or a ruling called for the check. `null` for `session.member.control_changed`.
+             */
+            cause?: components["schemas"]["LoyaltyCheckCause"] | null;
         };
         /**
          * CreateGeneratedAdventureRequest
@@ -8478,7 +9538,9 @@ export interface components {
              * @description Optional B/X house-rule overrides as osrlib's `Ruleset`. Any omitted field uses the standard
              *     1981 B/X rule as written. `combat_mode` is `"abstract"` by default. Set it to `"tactical"` to fight each
              *     battle in a dungeon on a grid of 5-foot squares, in `tactical` mode. `tactical_side_turns` and
-             *     `back_stab_engaged_foe` change only such a battle.
+             *     `back_stab_engaged_foe` change only such a battle. `companion_control` is `"referee"` by
+             *     default. Set it to `"player"` for a game with no referee, so that a player character controls each
+             *     companion who joins from the adventure.
              */
             ruleset?: components["schemas"]["Ruleset"] | null;
             /**
@@ -8490,7 +9552,7 @@ export interface components {
         };
         /**
          * CreationRolls
-         * @description Dice rolled by osrlib while creating a first-level character.
+         * @description Dice rolled by osrlib while creating a character.
          */
         CreationRolls: {
             /**
@@ -8634,7 +9696,8 @@ export interface components {
          *     the referee sees monster hit points. The hit points left are in the
          *     `HitPointsReportedEvent` that follows it. Only the referee sees
          *     that event, except that a `GameSession` shows the players the ones about
-         *     party members, whose hit points the player's view states.
+         *     party members whose hit points the player's view states, which is every member but a companion the referee
+         *     controls.
          */
         DamageDealtEvent: {
             /**
@@ -9017,6 +10080,74 @@ export interface components {
             cause: string;
         };
         /**
+         * DeclarationDroppedEvent
+         * @description A party member who declared a spell or a scroll read for a tactical round began to flee before their turn.
+         *
+         *     A member who is afraid flees, and so does a retainer who is deserting
+         *     (`RetainerView.deserting`). A member who declared a cast in
+         *     `DeclareTacticalRound` can't move, so a member who began to flee
+         *     after the round opened would be stuck, unable to cast or run. The session drops the declaration instead, at the
+         *     end of the command that frightened the member or set them deserting, and reports it with this event. The member
+         *     then moves on their turn as a member who declared nothing and never casts the spell, so a spell they declared
+         *     from memory stays memorized. The session doesn't restore a spell that a disruption already took this round. A
+         *     `gaze_defense` the member declared with the cast still holds for the round. When you receive this event, call
+         *     `preview_tactical_turn` again for the member, whose moves and
+         *     exits now show, and drop them from any casting marker you drew from
+         *     `TacticalView.casting`.
+         *
+         *     The party saw the member begin the cast, so the players see it dropped. The event includes the spell only when
+         *     the declaration was a spell from memory, which a
+         *     `SpellDeclaredEvent` already announced to the table. For a scroll read
+         *     it includes neither the scroll nor its spell, so it reveals nothing from a pack the players don't see.
+         */
+        DeclarationDroppedEvent: {
+            /**
+             * Code
+             * @description The message code, always `tactical.declaration.dropped`.
+             * @default tactical.declaration.dropped
+             */
+            code: string;
+            /**
+             * @description Player visibility: the party watches its member stop casting and run.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `declaration_dropped`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "declaration_dropped";
+            /**
+             * Character Id
+             * @description Session ID of the party member who dropped the declaration.
+             */
+            character_id: string;
+            /**
+             * Cause
+             * @description Why the member flees: `afraid` for a member with the `afraid` condition, or `deserting` for a retainer who is
+             *     deserting. A deserter who is also afraid has `afraid`, as the refusals of their orders do.
+             * @enum {string}
+             */
+            cause: "afraid" | "deserting";
+            /**
+             * Spell Id
+             * @description Catalog ID of the spell the member declared from memory, or `null` when the declaration was a scroll read.
+             */
+            spell_id?: string | null;
+            /**
+             * Reversed
+             * @description `true` when the member declared the reversed form of `spell_id`.
+             * @default false
+             */
+            reversed: boolean;
+            /**
+             * Scroll
+             * @description `true` when the declaration was a scroll read, and `false` when it was a spell from memory.
+             * @default false
+             */
+            scroll: boolean;
+        };
+        /**
          * DeclarationFizzledEvent
          * @description A declared item use, hand-over, turning, or melee attack failed before it took effect.
          *
@@ -9273,6 +10404,11 @@ export interface components {
          *     - `magic.cast.caster_incapacitated` - spell or scroll declared for an incapacitated member (`condition` param).
          *     - `combat.attack.attacker_incapacitated` - `weapon_id` declared for an incapacitated member (`condition` param).
          *     - `tactical.actor.cannot_act` - `gaze_defense` declared for an incapacitated member.
+         *     - `battle.declaration.member_afraid` - a spell, a scroll, a weapon, or a `fighting_withdrawal` declared for
+         *       a member who is afraid, or a `retreat` for one who is afraid and can't move. A frightened member flees, so
+         *       the only `move` they declare is a `retreat`.
+         *     - `battle.declaration.member_deserting` - the same declarations for a retainer who is deserting and isn't
+         *       afraid. A deserter flees as a frightened member does.
          *     - `battle.declaration.weapon_not_wielded` - `weapon_id` is not wielded by the member (`item` param).
          *     - `battle.declaration.no_mirror` - `gaze_defense="mirror"` declared without a carried mirror.
          *     - `tactical.declaration.not_in_melee` - `move` declared when no non-invisible able enemy is adjacent.
@@ -9293,7 +10429,12 @@ export interface components {
          *     `TacticalInitiativeRolledEvent`, followed by
          *     `TacticalTurnEvent` and any leading monster turns
          *     (`CombatantMovedEvent`, attacks, and round/battle end events up to
-         *     `BattleEndedEvent`).
+         *     `BattleEndedEvent`). A round that ends with no living member able to
+         *     act, because each is paralysed, asleep, turned to stone, or dead, while a monster that can act is still on the
+         *     field, ends the battle in defeat: each paralysed or sleeping member dies, with a
+         *     `DeathEvent`, a statue stays a statue, and the `BattleEndedEvent` with the
+         *     code `battle.ended.defeat` and a `GameOverEvent` follow. When no member
+         *     can act, send the round with no declarations, and it plays through to its end inside this command.
          */
         DeclareTacticalRound: {
             /**
@@ -9543,7 +10684,7 @@ export interface components {
             /**
              * Level Title
              * @description Traditional title for the character's class and level, such as `"Veteran"`, or `null` above
-             *     title level.
+             *     title level and for a normal human.
              */
             level_title: string | null;
             /**
@@ -9842,6 +10983,74 @@ export interface components {
             enemies: string[];
         };
         /**
+         * DismissRetainer
+         * @description Let a retainer go in town: pay what they're owed and take them out of the party.
+         *
+         *     The party must be in town. The session pays the retainer what they're owed,
+         *     `RetainerView.owed_cp`, from the employer's purse first and then
+         *     from the other members' purses in marching order, the dead and the retainer included, down to the last copper
+         *     piece. The retainer then leaves with their mundane gear, and the coins, gems, jewellery, and magic items they
+         *     carry pass to their employer, as does an item the adventure depends on. The command takes no game time and
+         *     draws nothing.
+         *
+         *     The command is accepted when the party's coin can't pay all that is owed. The retainer leaves unpaid, and the
+         *     employer's reputation falls by 1, to -2 at worst, which makes their later hiring rolls harder. Compare
+         *     `owed_cp` with the party's coin before you send it.
+         *
+         *     A retainer turned to stone can be dismissed too, and the party parts with the statue: it's paid nothing, it
+         *     keeps everything it carries, and the employer's reputation doesn't change. A statue that carries an item the
+         *     adventure depends on can't be dismissed, because the item would leave the game with it.
+         *
+         *     A dismissed retainer isn't checked for loyalty, and a retainer who is unsettled can be dismissed. A deserting
+         *     retainer who can't walk away yet can't be dismissed, because they leave by the rules for deserters. To learn
+         *     before you send the command whether it would be refused, read
+         *     `PlayerView.town_dismiss_rejections`. A refused
+         *     command changes nothing.
+         *
+         *     Modes:
+         *
+         *     `town`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.wrong_mode` - the party is not in town.
+         *     - `session.command.unknown_member` - `member_id` matches no party member.
+         *     - `town.retainers.not_retainer` - the member isn't a retainer. The rejection has the member's `kind`.
+         *     - `town.retainers.retainer_dead` - the retainer is dead. A dead retainer stays a member, as any dead member
+         *       does.
+         *     - `town.retainers.retainer_deserting` - the retainer is deserting.
+         *     - `party.remove.last_standing` - nobody else in the party is neither dead nor turned to stone.
+         *     - `party.remove.carries_quest_item` - the retainer is turned to stone and carries an item the adventure
+         *       depends on. The rejection has the retainer as `character` and the item as `item`.
+         *
+         *     The session checks in this order and reports the first that fails.
+         *
+         *     **Events:**
+         *
+         *     A `RetainerPaidEvent` when the retainer was owed anything and
+         *     isn't a statue, an `ItemsGivenEvent` for what passes to the
+         *     employer, a `MemberRemovedEvent` with the reason `dismissed`, and
+         *     a `ReputationChangedEvent` when the employer's reputation
+         *     falls.
+         */
+        DismissRetainer: {
+            /**
+             * @description Always `"dismiss_retainer"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "dismiss_retainer";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Member Id
+             * @description The retainer to dismiss, by `MemberView.id`.
+             */
+            member_id: string;
+        };
+        /**
          * DoorEvent
          * @description A door changed state. The event identifies the door by a cell and the side of the cell it's on.
          *
@@ -10086,7 +11295,9 @@ export interface components {
              * Opened By Party
              * @description Whether the party opened this door, with `OpenDoor` or
              *     `ForceDoor`. Only a door the party opened swings shut behind
-             *     it, so a door that starts open, or that a referee opened, stays open.
+             *     it, so a door that starts open, or that a referee opened, stays open. A monster that opens the door, in a chase or
+             *     in a tactical battle, and a `SetDoorState` that opens a shut door clear it, so
+             *     the door stays open behind the party even when the party had opened it before.
              * @default false
              */
             opened_by_party: boolean;
@@ -10249,6 +11460,8 @@ export interface components {
          *     - `session.command.unknown_member` - `character_id` matches no party member.
          *     - `session.command.member_incapacitated` - the member can't act.
          *     - `session.command.member_confused` - the member is confused and can't be told to act.
+         *     - `session.command.member_deserting` - during an encounter, the member is a retainer who is deserting, and
+         *       a deserter keeps what they carry. A member who is afraid can still drop.
          *     - `exploration.item.nothing_named` - `item_ids` is empty and `coins` has no coins.
          *     - `items.curse.stuck` - a cursed item whose curse has been revealed can't be
          *       dropped.
@@ -12372,6 +13585,10 @@ export interface components {
              *     working for nobody. In a tactical battle, the party sees every monster on the field that isn't invisible, in the
              *     light or not, and a member is listed here while they have a line of sight to one of the group's monsters that
              *     isn't invisible. A blind member sees nothing.
+             *
+             *     A companion the referee controls is never listed, because what they see, such as a group in the dark within
+             *     infravision, would tell the players something about a sheet they don't see. What the group's conditions and
+             *     `helpless` show follows this list, so a group only such a companion sees is a group the players don't see.
              * @default []
              */
             seen_by: string[];
@@ -12935,6 +14152,10 @@ export interface components {
          *     The id tuples `declarers`, `immobile`, `reloading`, `can_hide`, `hiding`, and `can_back_stab`
          *     describe the battle round as the players see it at the table: who is able to act, who is held
          *     fast, who is still reloading a crossbow, who can hide, who is hiding, and who can back-stab.
+         *     A companion the referee controls, whom `PlayerView.companions`
+         *     lists, is a declarer like any member and stands in the ranks, but is never in `can_hide`, `hiding`, or
+         *     `can_back_stab` and has no entry in `turn_undead_rejections` or `ready_items`: the referee gives their orders,
+         *     and each of those would state the class or the pack on a sheet the players don't see.
          *     Each group's `front_rank` says who can attack
          *     that group in melee this round. Each of these matches a rejection that would refuse the whole
          *     round, so if you read them, you offer only the declarations the session accepts. A shot from a
@@ -13031,7 +14252,7 @@ export interface components {
             /**
              * Can Hide
              * @description The declarers who can declare `hide` this round, in marching order: those whose class has
-             *     thief skills, as the thief's does, who aren't afraid, and who don't stand in the party's front
+             *     thief skills, as the thief's does, who aren't afraid or deserting, and who don't stand in the party's front
              *     rank, the first row of the ranks toward any group that hasn't fled and has a living member. Empty
              *     outside a battle, and in a tactical battle, while `tactical` is set. It comes from the checks the round runs on a
              *     `hide`.
@@ -13040,7 +14261,7 @@ export interface components {
              *     `hide` where the members will stand once the round's declared moves are made, so a member in
              *     this list who would end up in the front rank because of another member's move is refused with
              *     `battle.declaration.hide_in_front_rank`. A member outside it gets
-             *     `battle.declaration.member_afraid`, `battle.declaration.hide_not_a_thief`,
+             *     `battle.declaration.member_afraid`, `battle.declaration.member_deserting`, `battle.declaration.hide_not_a_thief`,
              *     `session.command.member_weakened`, or `battle.declaration.hide_in_front_rank`. To learn who
              *     can hide beside the declarations planned so far, read
              *     `BattleRoundPreview.can_hide`.
@@ -13071,11 +14292,12 @@ export interface components {
              * @description The declarers who can declare an `attack` with
              *     `BattleDeclaration.back_stab` this round, in
              *     marching order: those whose class has the `back_stab` ability, as the thief's does, who aren't
-             *     afraid, in the party's free round (see `party_free_round`) or while they're in `hiding`. Empty
+             *     afraid or deserting, in the party's free round (see `party_free_round`) or while they're in `hiding`. Empty
              *     outside a battle, and in a tactical battle, while `tactical` is set.
              *
              *     The session refuses a back-stab by any other declarer with `battle.declaration.member_afraid`,
-             *     `battle.declaration.back_stab_no_ability`, or `battle.declaration.back_stab_target_aware`, and
+             *     `battle.declaration.member_deserting`, `battle.declaration.back_stab_no_ability`, or
+             *     `battle.declaration.back_stab_target_aware`, and
              *     never refuses one by a member here with any of those codes. A member who can't act isn't a
              *     declarer, so they aren't here, even while they're in `hiding`. Like `hiding`, the list holds
              *     every member who has hidden, whatever the secret hide in shadows roll was, so it never tells the
@@ -13211,10 +14433,10 @@ export interface components {
              *       paralysed, petrified, asleep, or confused. The OSE SRD's Confusion page says its subjects "become unable to
              *       control their actions", so a confused member can't choose to run, and the members who can act carry the confused
              *       ones as they carry the sleepers.
-             *     - `encounter.evade.cannot_move`, for every value, with the `reason` param `"entangled"`, when a living member is
-             *       caught in a *web*. The `character` param names the first such member in marching order.
-             *     - `encounter.evade.cannot_move`, with the `reason` param `"overloaded"`, when a living member would still carry
-             *       more than the maximum load after the drop. The `character` param names the first such member in marching
+             *     - `encounter.evade.cannot_move`, for every value, with the `reason` param `"entangled"`, when a member who
+             *       stands is caught in a *web*. The `character` param names the first such member in marching order.
+             *     - `encounter.evade.cannot_move`, with the `reason` param `"overloaded"`, when a member who stands would still
+             *       carry more than the maximum load after the drop. The `character` param names the first such member in marching
              *       order, so you can say whose pack to lighten. The `"treasure"` drop scatters every coin before the party runs,
              *       so an overloaded party can get the rejection for `"none"` and `"food"` and none for `"treasure"`.
              *     - `encounter.evade.nothing_to_drop`, with the `drop` param `"treasure"`, when no living member has a coin in
@@ -13222,7 +14444,12 @@ export interface components {
              *     - `encounter.evade.nothing_to_drop`, with the `drop` param `"food"`, when no living member carries a
              *       `rations_standard` or a `rations_iron`.
              *
-             *     A dead member's coins and rations don't count. A member who is alive but can't act, such as one who is asleep or
+             *     A companion the referee controls keeps their goods when the party drops its own, so neither drop counts or
+             *     scatters what they carry, and neither lightens their load.
+             *
+             *     A petrified member doesn't run, so the party brings the statue along as it brings a dead member's body: a statue
+             *     caught in a *web* or carrying too much doesn't cause either `encounter.evade.cannot_move` rejection. A dead
+             *     member's coins and rations don't count. A member who is alive but can't act, such as one who is asleep or
              *     paralysed, counts, as long as another member can act.
              *
              *     While the session is in the `encounter` mode and no pursuit is running, the `"none"` entry is empty unless the party
@@ -13310,10 +14537,11 @@ export interface components {
              *
              *     The codes you'll meet are these:
              *
-             *     - `session.command.member_incapacitated`, `session.command.member_confused`, and `session.command.member_afraid`,
-             *       in the `encounter` mode, for a member who can't be told to act.
+             *     - `session.command.member_incapacitated`, `session.command.member_confused`, `session.command.member_afraid`,
+             *       and `session.command.member_deserting`, in the `encounter` mode, for a member who can't be told to act.
              *     - `session.command.member_confused`, in a battle while `readying_takes_action` is `false`, for a confused member.
              *     - `battle.declaration.member_afraid`, in a battle, for a member who is afraid and fleeing.
+             *     - `battle.declaration.member_deserting`, in a battle, for a retainer who is deserting and fleeing.
              *     - `items.equip.not_equippable` and `items.ready.not_weapon_or_shield`, never for an item listed here, which is
              *       always a weapon, gear with a combat use, or a shield.
              *     - `items.equip.shield_forbidden`, `items.equip.weapon_not_allowed`, and `items.equip.weapon_forbidden`, for an
@@ -13761,8 +14989,16 @@ export interface components {
          *       `"no_living_member"`, it is overloaded, a living member who isn't petrified can't move, such
          *       as one who is paralysed or caught in a *web*, every living member is petrified, or every living member who
          *       isn't petrified is confused, with the `reason` param `"confused"`.
+         *     - `town.retainers.unsettled` - a retainer in service, one who is neither dead, turned to stone, nor deserting,
+         *       came back from the last adventure and the party hasn't settled with them. Send
+         *       `SettleRetainers` first. The rejection names each such retainer, in
+         *       marching order, as `retainers`.
          *     - `session.command.unknown_location` - `dungeon_id` matches no dungeon, or
          *       the dungeon has no level with an entrance.
+         *
+         *     The session checks in this order and reports the first that fails.
+         *     `PlayerView.town_enter_dungeon_rejections`
+         *     has the first two answers before you send the command.
          *
          *     **Events:**
          *
@@ -13772,7 +15008,8 @@ export interface components {
          *     `DawnDuskEvent` for each dawn and dusk, a
          *     `TimeElapsedEvent` for each mark of the adventure's
          *     `TimeElapsedPattern`s, and
-         *     `ProvisionsEvent` on a day boundary.
+         *     `ProvisionsEvent` on a day boundary, each followed by a
+         *     `WagePaidEvent` for each retainer's wage.
          *     The engine makes no wandering-monster checks during travel, and travel doesn't count toward the party's rest,
          *     so no `WanderingCheckEvent` or
          *     `FatigueEvent` appears during travel.
@@ -13902,6 +15139,10 @@ export interface components {
          *     [equipment id index](https://mmacy.github.io/osrlib-python/reference/content-ids/equipment/))
          *     or one the adventure bundles, which isn't in that index.
          *
+         *     A shield or a suit that replaces the one worn sends that one back to the pack, as
+         *     `UnequipItem` does. A worn item whose curse hasn't been revealed
+         *     goes back like any other and stays unrevealed.
+         *
          *     Modes:
          *
          *     `town`, `exploring`
@@ -13923,11 +15164,15 @@ export interface components {
          *       combat use can't be equipped.
          *     - `items.equip.not_usable` - the member's class can't use the magic item.
          *     - `items.ring.hands_full` - the member already wears two rings.
+         *     - `items.curse.stuck` - the item is a shield or a suit of armour, and the member wears one
+         *       already whose curse has been revealed, so it can't come off to make room.
          *
          *     **Events:**
          *
          *     Usually none. Equipping a magic item that works while it's worn can attach its
-         *     effects (`EffectAttachedEvent`). Putting
+         *     effects (`EffectAttachedEvent`), and the worn
+         *     item that it replaces releases its effects
+         *     (`EffectReleasedEvent`). Putting
          *     on a cursed ring identifies it and reveals its curse
          *     (`ItemIdentifiedEvent`,
          *     `CurseRevealedEvent`).
@@ -14127,10 +15372,11 @@ export interface components {
          *     bait as the party runs: coins tempt intelligent monsters, and food tempts unintelligent
          *     ones. Once battle has started, the party can't evade. The OSE SRD allows evasion only
          *     before combat. The members who can act carry a member who is asleep, paralysed, or turned
-         *     to stone at the party's usual rate. They can't carry a member out of a *web*, and a member
-         *     who carries more than the maximum load can't run. If nobody in the party can act during a
-         *     pursuit, or a member is caught in a *web*, the party stops running, and the pursuers close
-         *     the gap at their own rate.
+         *     to stone at the party's usual rate, and a statue's rate and load don't count, as a dead member's
+         *     body doesn't. They can't carry a member who stands out of a *web*, and a member who stands
+         *     and carries more than the maximum load can't run. If nobody in the party can act during a
+         *     pursuit, or a member who stands is caught in a *web*, the party stops running, and the
+         *     pursuers close the gap at their own rate.
          *
          *     Modes:
          *
@@ -14145,7 +15391,7 @@ export interface components {
          *     - `encounter.evade.nobody_able_to_act` - no living member can act, because each one
          *       is paralysed, petrified, asleep, or confused. A party with nobody able to act can't run.
          *     - `encounter.evade.cannot_move` - the party can't run. The `reason` param says why, and
-         *       the `character` param names the first living member in marching order that it applies
+         *       the `character` param names the first member who stands, in marching order, that it applies
          *       to. With `entangled`, the member is caught in a *web*. With `overloaded`, the member
          *       would still carry more than the maximum load once the drop is made. In practice only
          *       `treasure` can clear an overload, because it scatters every coin first.
@@ -14161,7 +15407,8 @@ export interface components {
          *     - With `door_spell`, after the door's own refusals, the refusals a
          *       `CastSpell` of that spell at the door gets from its caster and its
          *       spell, in its order: `session.command.unknown_member`, `session.command.member_incapacitated`,
-         *       `session.command.member_confused`, or `session.command.member_afraid` for a `caster_id` who can't act
+         *       `session.command.member_confused`, `session.command.member_afraid`, or
+         *       `session.command.member_deserting` for a `caster_id` who can't act
          *       (a member whose class casts nothing skips these and gets `magic.cast.not_memorized`),
          *       `magic.cast.unknown_spell` for a spell id the session doesn't know, `magic.cast.silenced_area` for a party
          *       in a *silence*, and the refusals of `validate_cast`, such as
@@ -14238,7 +15485,8 @@ export interface components {
              *     unintelligent monsters. `none`, the default, drops nothing. The bait is dropped even when
              *     the party gets away at once, but it has an effect only during a pursuit. When nobody has anything
              *     of that kind to drop, the session refuses the command with
-             *     `encounter.evade.nothing_to_drop`, and the party doesn't run.
+             *     `encounter.evade.nothing_to_drop`, and the party doesn't run. A companion the referee controls keeps their
+             *     coins and rations: the players can't see that pack, so the drop leaves it alone and doesn't count it.
              * @default none
              * @enum {string}
              */
@@ -14394,7 +15642,7 @@ export interface components {
              *     `referee`, each is the event as logged, and an event without a local model class is the raw JSON
              *     object.
              */
-            events: ((components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["MirrorImageDestroyedEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["FeatureUsedEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"] | components["schemas"]["HitEffectDueEvent"] | components["schemas"]["HiddenStateSetEvent"] | components["schemas"]["AreaResolvedEvent"] | components["schemas"]["ParleyUnansweredEvent"] | components["schemas"]["MonsterDisintegratedEvent"] | components["schemas"]["GroupMoraleSetEvent"] | components["schemas"]["JointSpellEvent"] | components["schemas"]["SleeperWokenEvent"] | components["schemas"]["ItemReadiedEvent"] | components["schemas"]["MonsterRevealedEvent"] | components["schemas"]["DawnDuskEvent"] | components["schemas"]["TimeElapsedEvent"] | components["schemas"]["TacticalRoundEvent"] | components["schemas"]["TacticalTurnEvent"] | components["schemas"]["TacticalInitiativeRolledEvent"] | components["schemas"]["CombatantBlockedEvent"] | components["schemas"]["CombatantFacedEvent"] | components["schemas"]["CombatantMovedEvent"] | components["schemas"]["CombatantPlacedEvent"] | components["schemas"]["CombatantLeftEvent"] | components["schemas"]["BattlefieldSetEvent"] | components["schemas"]["ParleyAnsweredEvent"]) | components["schemas"]["JsonObject"])[];
+            events: ((components["schemas"]["InitiativeRolledEvent"] | components["schemas"]["AttackRolledEvent"] | components["schemas"]["DamageDealtEvent"] | components["schemas"]["DamageAbsorbedEvent"] | components["schemas"]["SavingThrowRolledEvent"] | components["schemas"]["MoraleCheckedEvent"] | components["schemas"]["ReactionRolledEvent"] | components["schemas"]["ConditionGainedEvent"] | components["schemas"]["ConditionRemovedEvent"] | components["schemas"]["EffectAttachedEvent"] | components["schemas"]["EffectTickedEvent"] | components["schemas"]["EffectExpiredEvent"] | components["schemas"]["EffectReleasedEvent"] | components["schemas"]["HealingAppliedEvent"] | components["schemas"]["DeathEvent"] | components["schemas"]["EquipmentDestroyedEvent"] | components["schemas"]["LevelDrainedEvent"] | components["schemas"]["MonsterRevivedEvent"] | components["schemas"]["HitPointsReportedEvent"] | components["schemas"]["TargetsSelectedEvent"] | components["schemas"]["SpellsMemorizedEvent"] | components["schemas"]["SpellCastEvent"] | components["schemas"]["SpellDisruptedEvent"] | components["schemas"]["DeclarationFizzledEvent"] | components["schemas"]["SpellForgottenEvent"] | components["schemas"]["SpellBookUpdatedEvent"] | components["schemas"]["UndeadTurnedEvent"] | components["schemas"]["MagicDispelledEvent"] | components["schemas"]["MirrorImageDestroyedEvent"] | components["schemas"]["HiringReactionRolledEvent"] | components["schemas"]["LoyaltyCheckedEvent"] | components["schemas"]["PartyMovedEvent"] | components["schemas"]["PartyReorderedEvent"] | components["schemas"]["LocationEnteredEvent"] | components["schemas"]["DoorEvent"] | components["schemas"]["ListenedEvent"] | components["schemas"]["DetectionRolledEvent"] | components["schemas"]["SearchCompletedEvent"] | components["schemas"]["TrapEvent"] | components["schemas"]["FeatureUsedEvent"] | components["schemas"]["ItemAcquiredEvent"] | components["schemas"]["ItemConsumedEvent"] | components["schemas"]["ItemsDroppedEvent"] | components["schemas"]["ItemsLeftBehindEvent"] | components["schemas"]["ItemsGivenEvent"] | components["schemas"]["LightEvent"] | components["schemas"]["RestedEvent"] | components["schemas"]["FatigueEvent"] | components["schemas"]["ProvisionsEvent"] | components["schemas"]["WanderingCheckEvent"] | components["schemas"]["EncounterStartedEvent"] | components["schemas"]["EncounterGroupJoinedEvent"] | components["schemas"]["SurpriseRolledEvent"] | components["schemas"]["StanceChangedEvent"] | components["schemas"]["EvasionEvent"] | components["schemas"]["PursuitEvent"] | components["schemas"]["ExhaustionEvent"] | components["schemas"]["LootDroppedEvent"] | components["schemas"]["EncounterEndedEvent"] | components["schemas"]["BattleStartedEvent"] | components["schemas"]["BattleRoundEvent"] | components["schemas"]["SpellDeclaredEvent"] | components["schemas"]["GroupMovedEvent"] | components["schemas"]["MemberMovedEvent"] | components["schemas"]["MemberWithdrewEvent"] | components["schemas"]["PartyLineMovedEvent"] | components["schemas"]["PartyRanksChangedEvent"] | components["schemas"]["FallenStruckEvent"] | components["schemas"]["HideAttemptedEvent"] | components["schemas"]["MonsterFledEvent"] | components["schemas"]["MonsterEscapedEvent"] | components["schemas"]["MonstersLeftBehindEvent"] | components["schemas"]["MonsterDefeatedEvent"] | components["schemas"]["BattleEndedEvent"] | components["schemas"]["HoardGeneratedEvent"] | components["schemas"]["ItemUsedEvent"] | components["schemas"]["ItemIdentifiedEvent"] | components["schemas"]["CurseRevealedEvent"] | components["schemas"]["NpcPartySpawnedEvent"] | components["schemas"]["AdventureXpAwardEvent"] | components["schemas"]["TreasureSoldEvent"] | components["schemas"]["HealingPurchasedEvent"] | components["schemas"]["FlagSetEvent"] | components["schemas"]["MonstersSpawnedEvent"] | components["schemas"]["XpAwardedEvent"] | components["schemas"]["CharacterLeveledUpEvent"] | components["schemas"]["TimeAdvancedEvent"] | components["schemas"]["GameOverEvent"] | components["schemas"]["DiceRolledEvent"] | components["schemas"]["TriggerFiredEvent"] | components["schemas"]["JournalEntryAddedEvent"] | components["schemas"]["NoteRecordedEvent"] | components["schemas"]["QuestActivatedEvent"] | components["schemas"]["ObjectiveRevealedEvent"] | components["schemas"]["ObjectiveCompletedEvent"] | components["schemas"]["QuestCompletedEvent"] | components["schemas"]["AdventureCompletedEvent"] | components["schemas"]["ItemsRemovedEvent"] | components["schemas"]["MemberAddedEvent"] | components["schemas"]["MemberRemovedEvent"] | components["schemas"]["CoinsExchangedEvent"] | components["schemas"]["CarryingTreasureSetEvent"] | components["schemas"]["TrapStateSetEvent"] | components["schemas"]["ItemsTakenEvent"] | components["schemas"]["PartyColumnsSetEvent"] | components["schemas"]["HitEffectDueEvent"] | components["schemas"]["HiddenStateSetEvent"] | components["schemas"]["AreaResolvedEvent"] | components["schemas"]["ParleyUnansweredEvent"] | components["schemas"]["MonsterDisintegratedEvent"] | components["schemas"]["GroupMoraleSetEvent"] | components["schemas"]["JointSpellEvent"] | components["schemas"]["SleeperWokenEvent"] | components["schemas"]["ItemReadiedEvent"] | components["schemas"]["MonsterRevealedEvent"] | components["schemas"]["DawnDuskEvent"] | components["schemas"]["TimeElapsedEvent"] | components["schemas"]["TacticalRoundEvent"] | components["schemas"]["TacticalTurnEvent"] | components["schemas"]["TacticalInitiativeRolledEvent"] | components["schemas"]["CombatantBlockedEvent"] | components["schemas"]["CombatantFacedEvent"] | components["schemas"]["CombatantMovedEvent"] | components["schemas"]["CombatantPlacedEvent"] | components["schemas"]["CombatantLeftEvent"] | components["schemas"]["BattlefieldSetEvent"] | components["schemas"]["ParleyAnsweredEvent"] | components["schemas"]["ControlChangedEvent"] | components["schemas"]["MemberKindChangedEvent"] | components["schemas"]["RetainerSetEvent"] | components["schemas"]["LoyaltyChangedEvent"] | components["schemas"]["ApplicantsFoundEvent"] | components["schemas"]["OfferAnsweredEvent"] | components["schemas"]["RetainerHiredEvent"] | components["schemas"]["ReputationChangedEvent"] | components["schemas"]["IllWillChangedEvent"] | components["schemas"]["CommandHeldEvent"] | components["schemas"]["WagePaidEvent"] | components["schemas"]["TreasureShareDueEvent"] | components["schemas"]["RetainerPaidEvent"] | components["schemas"]["RetainersSettledEvent"] | components["schemas"]["ClassChosenEvent"] | components["schemas"]["DeclarationDroppedEvent"]) | components["schemas"]["JsonObject"])[];
             /**
              * Messages
              * @description Human-readable English line for each entry in `events` (or the event's `code` for unrecognized
@@ -15698,6 +16946,12 @@ export interface components {
          *     while the referee moved the clock, or a basilisk's gaze. It comes after that command's other
          *     events, and the session mode becomes `game_over`.
          *
+         *     A battle is lost too when a round ends with no living member able to act, because each is paralysed, asleep,
+         *     turned to stone, or dead, while a monster that can act is still in the fight. The paralysed and sleeping members
+         *     die as the round ends, each with a `DeathEvent`, so nobody is left standing, and
+         *     this event follows the `battle.ended.defeat` `BattleEndedEvent` with the
+         *     same `cause`.
+         *
          *     The session refuses play commands from then on. Referee commands still work, and
          *     `PlaceParty` takes the session out of
          *     `game_over`. Placing the fallen party in town lets the temple raise the dead with
@@ -16021,7 +17275,9 @@ export interface components {
             /**
              * Class Id
              * @description Character class `id` from `GET /v1/rules/classes`, such as `fighter`. Must meet the class's
-             *     ability score requirements (`eligible_class_ids` on `POST /v1/ability-rolls`).
+             *     ability score requirements (`eligible_class_ids` on `POST /v1/ability-rolls`). `normal_human`
+             *     makes a person with no adventuring class, at level 0. A normal human has no prime requisite, so
+             *     osrlib refuses every `adjustment` for one.
              */
             class_id: string;
             /** @description Character alignment: `lawful`, `neutral`, or `chaotic`. */
@@ -16345,6 +17601,8 @@ export interface components {
          *       act.
          *     - `session.command.member_confused` - the giver or the recipient is confused and can't be told to act.
          *     - `session.command.member_afraid` - during an encounter, the giver or the recipient is afraid and fleeing.
+         *     - `session.command.member_deserting` - during an encounter, the giver or the recipient is a retainer who is
+         *       deserting.
          *     - `exploration.give.same_member` - the giver and the recipient are the same member.
          *     - `exploration.item.nothing_named` - `item_ids` is empty and `coins` has no coins.
          *     - `items.curse.stuck` - a cursed item whose curse has been revealed can't be
@@ -16487,6 +17745,73 @@ export interface components {
              * @enum {string}
              */
             denomination: "cp" | "sp" | "ep" | "gp" | "pp";
+        };
+        /**
+         * GrantControl
+         * @description Referee: give a player the orders of a retainer or a companion.
+         *
+         *     Every retainer and companion has a controller: a player character, whose player gives the member's orders, or
+         *     nobody, which means the referee gives them. osrlib has no model of players, so you name a character, and a
+         *     client that seats players seats the member with that character's player. Use this command to hand a companion
+         *     to the player who volunteers to run them, and to give a retainer back to their employer after a
+         *     `RevokeControl` took them.
+         *
+         *     A companion can go to any player character. A retainer can go only to their employer, because a retainer
+         *     follows the character who hired them. A player character's control doesn't change, because that character's
+         *     player plays them. The controller can be dead, since the player of a dead character is still at the table.
+         *
+         *     The session doesn't enforce control, because it can't tell who sent a command, so it goes on accepting an
+         *     order for any member. It reports each member's controller in
+         *     `MemberView.controller_id`, and
+         *     `GameSession.ordered_members` names the members a command
+         *     gives orders to. A server uses the two to refuse a player's order to a member the referee runs. The command
+         *     draws nothing and takes no time.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.unknown_member` - `member_id` or `character_id` matches no party member. The rejection
+         *       has the id as `character`.
+         *     - `party.control.player_character` - `member_id` names a player character, whose control doesn't change.
+         *     - `party.control.controller_not_player_character` - `character_id` names a retainer or a companion, and
+         *       only a player character can control another member. The rejection has that member's `kind`.
+         *     - `party.control.not_employer` - `member_id` names a retainer, and `character_id` isn't their employer.
+         *       The rejection has the employer's id as `employer`.
+         *     - `party.control.unchanged` - `character_id` already controls the member.
+         *
+         *     The session checks in this order and reports the first that fails.
+         *
+         *     **Events:**
+         *
+         *     A `ControlChangedEvent` with the member, the new controller,
+         *     and the one before.
+         */
+        GrantControl: {
+            /**
+             * @description Always `"grant_control"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "grant_control";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Member Id
+             * @description The retainer or companion whose orders change hands, by
+             *     `MemberView.id`.
+             */
+            member_id: string;
+            /**
+             * Character Id
+             * @description The player character whose player gives the member's orders from now on, by
+             *     `MemberView.id`. For a retainer, it must be the retainer's employer.
+             */
+            character_id: string;
         };
         /**
          * GrantItem
@@ -17005,7 +18330,7 @@ export interface components {
              * @description Player visibility: everyone sees a wound close. The hit points the creature now has are in the
              *     `HitPointsReportedEvent` that follows. Only the referee sees
              *     that event, except that a `GameSession` shows the players the ones about
-             *     party members.
+             *     party members other than a companion the referee controls.
              * @default player
              */
             visibility: components["schemas"]["Visibility"];
@@ -17194,6 +18519,218 @@ export interface components {
             character_id: string;
         };
         /**
+         * HiringReaction
+         * @description How an applicant answers an offer to hire them, from the SRD's Retainer Hiring Reactions table.
+         *
+         *     A `HiringReactionBand` has one of these for its
+         *     range of 2d6 totals, and
+         *     `roll_hiring_reaction` returns the one it rolled.
+         *     An enum member compares equal to its string value.
+         * @enum {string}
+         */
+        HiringReaction: "ill_will" | "refused" | "roll_again" | "accepted";
+        /**
+         * HiringReactionBand
+         * @description One band of the Retainer Hiring Reactions table: a range of 2d6 totals and the answer it gives.
+         *
+         *     Read the bands to display the table. To look up a total, call
+         *     `HiringReactionTable.band`.
+         */
+        HiringReactionBand: {
+            /**
+             * Label
+             * @description The range as the SRD prints it, such as `"2 or less"`, `"3–5"`, or `"12 or more"`. The ranges use an en dash.
+             */
+            label: string;
+            /**
+             * Text
+             * @description The SRD's English text for the band, such as `"Offer accepted, +1 loyalty"`.
+             *
+             *     Show it to a referee. For text that players see, write your own wording for each `result` value.
+             */
+            text: string;
+            /**
+             * Min Total
+             * @description The lowest 2d6 total in the band, or `null` on the lowest band, which has no lower limit.
+             *
+             *     The modifiers can take a total below 2, and that total falls in the lowest band.
+             */
+            min_total?: number | null;
+            /**
+             * Max Total
+             * @description The highest 2d6 total in the band, or `null` on the highest band, which has no upper limit.
+             */
+            max_total?: number | null;
+            /** @description The answer for a total in this band. Act on this value. */
+            result: components["schemas"]["HiringReaction"];
+            /**
+             * Loyalty Modifier
+             * @description What the answer adds to the loyalty a new retainer starts with: 1 on the `"12 or more"` band, whose text
+             *     ends "+1 loyalty", and 0 on the others. Pass it to
+             *     `starting_loyalty`.
+             * @default 0
+             */
+            loyalty_modifier: number;
+        };
+        /**
+         * HiringReactionRolledEvent
+         * @description How an applicant answered a character's offer to hire them as a retainer, with every roll made.
+         *
+         *     `roll_hiring_reaction` returns one of these for each offer. The
+         *     SRD's Retainer Hiring Reactions table has a "Roll again" result, and the function rolls again at once with the
+         *     same modifiers, so one event can have several rolls. `rolls` lists them all, and `result` is the answer from the
+         *     last one.
+         */
+        HiringReactionRolledEvent: {
+            /**
+             * Code
+             * @description Fixed at `retainer.hiring.rolled`.
+             * @default retainer.hiring.rolled
+             */
+            code: string;
+            /**
+             * @description Referee visibility: the referee rolls an applicant's reaction, and the players learn only the answer.
+             * @default referee
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The fixed string that identifies this event class in a serialized event. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "hiring_reaction_rolled";
+            /**
+             * Character Id
+             * @description The entity id of the character who made the offer, as you passed it.
+             */
+            character_id: string;
+            /**
+             * Applicant Id
+             * @description The id of the applicant who answered, as you passed it.
+             */
+            applicant_id: string;
+            /**
+             * Rolls
+             * @description Every 2d6 total rolled, before the modifier, in the order rolled. The last one decided the answer. Each
+             *     earlier one, with the modifier added, came up "Roll again".
+             */
+            rolls: number[];
+            /**
+             * Charisma Modifier
+             * @description The hiring character's CHA modifier to NPC reactions, from −2 to +2.
+             * @default 0
+             */
+            charisma_modifier: number;
+            /**
+             * Offer Modifier
+             * @description The modifier for the terms of the offer, from −2 for a poor offer to +2 for a generous one.
+             * @default 0
+             */
+            offer_modifier: number;
+            /**
+             * Reputation Modifier
+             * @description The penalty for the hiring character's bad reputation: −2, −1, or 0 when they have none.
+             * @default 0
+             */
+            reputation_modifier: number;
+            /**
+             * Ill Will Modifier
+             * @description The penalty for an earlier applicant's ill will in the same settlement: −1, or 0 when there is none.
+             * @default 0
+             */
+            ill_will_modifier: number;
+            /**
+             * Modifier
+             * @description The sum of the four modifiers, which was added to every roll.
+             * @default 0
+             */
+            modifier: number;
+            /**
+             * Total
+             * @description The last roll plus `modifier`, which is the number osrlib looked up on the table. A total below 2 or above
+             *     12 is in the table's lowest or highest band.
+             */
+            total: number;
+            /**
+             * Result
+             * @description The applicant's answer, as a `HiringReaction` value: `ill_will`,
+             *     `refused`, or `accepted`. It's never `roll_again`, because the function rolls until another result comes up.
+             */
+            result: string;
+            /**
+             * Loyalty Modifier
+             * @description What the answer adds to the loyalty the new retainer starts with: 1 on a total of 12 or more, and 0
+             *     otherwise.
+             * @default 0
+             */
+            loyalty_modifier: number;
+        };
+        /**
+         * HiringReactionTable
+         * @description The Retainer Hiring Reactions table, which maps a 2d6 total to an applicant's answer.
+         *
+         *     Get it from `RetainerTables.hiring_reactions`
+         *     and look a total up with `band`.
+         *     `roll_hiring_reaction` rolls the dice and reads
+         *     the table for you.
+         */
+        HiringReactionTable: {
+            /**
+             * Bands
+             * @description The bands, from the worst answer to the best. Together they cover every total, with no gaps.
+             */
+            bands: components["schemas"]["HiringReactionBand"][];
+        };
+        /**
+         * HiringState
+         * @description What a session remembers about hiring: the applicants in town, reputations, and ill will.
+         *
+         *     Read it from `GameSession.hiring`, or from
+         *     `RefereeView.hiring`. The commands write it, so don't change it
+         *     yourself: a change you make isn't in the command log, and a replay won't have it. A save contains the state
+         *     under `hiring` once anything in it differs from an empty state, so a game that never looks for retainers saves
+         *     as it did before osrlib had them.
+         */
+        HiringState: {
+            /**
+             * Applicants
+             * @description The people the party can make an offer to now, in the order the player view lists them: the adventure's named
+             *     candidates first, then the applicants the last search rolled. Empty until the party's first
+             *     `SeekRetainers`. No two applicants share an id.
+             */
+            applicants?: components["schemas"]["Applicant"][];
+            /**
+             * Reputation
+             * @description Each character's bad reputation as an employer, keyed by member id: -1 or -2. A character with no entry has
+             *     none. The value is the penalty to the hiring roll of every offer the character makes, which the SRD allows "if
+             *     the hiring PC has a bad reputation". The session lowers it by 1, to -2 at worst, when a retainer of the
+             *     character leaves with pay still owed: one who deserts, quits after
+             *     `SettleRetainers`, or is let go with a
+             *     `DismissRetainer`. A referee's
+             *     `SetReputation` sets it. The session removes the entry when the
+             *     member leaves the party. Read one with
+             *     `reputation_of`.
+             */
+            reputation?: {
+                [key: string]: number;
+            };
+            /**
+             * Ill Will
+             * @description Whether an applicant in this town has answered an offer with ill will. While it's true, every hiring roll
+             *     in the town has a penalty of 1, which the SRD gives "further hiring reaction rolls made in the same settlement
+             *     or area". A second applicant's ill will adds nothing. An adventure has one town, so the session keeps one
+             *     value. A referee's `SetHiringIllWill` sets and clears it.
+             * @default false
+             */
+            ill_will: boolean;
+            /**
+             * Departed Candidates
+             * @description The `RetainerCandidate.id` of each named candidate who is no
+             *     longer for hire, because the party hired them or because they left with ill will. A search doesn't bring them
+             *     back.
+             */
+            departed_candidates?: string[];
+        };
+        /**
          * HitDice
          * @description A class's hit dice at one level: how many, of what size, and any flat bonus.
          *
@@ -17212,12 +18749,15 @@ export interface components {
             /**
              * Count
              * @description The number of hit dice the class has at this level. At least 1.
+             *
+             *     The normal human's level-0 row has a `count` of 1 and a `die` of 4: the SRD prints a normal human's Hit Dice as
+             *     ½, which it rolls as 1d4.
              */
             count: number;
             /**
              * Die
-             * @description The number of sides on each die, which is the class's hit die: 4 for the magic-user and thief, 6 for the cleric,
-             *     elf, and halfling, and 8 for the dwarf and fighter.
+             * @description The number of sides on each die, which is the class's hit die: 4 for the magic-user, the thief, and the normal
+             *     human, 6 for the cleric, elf, and halfling, and 8 for the dwarf and fighter.
              */
             die: number;
             /**
@@ -17359,13 +18899,14 @@ export interface components {
          *
          *     A `GameSession` makes that choice for you. In the events of an accepted
          *     command, this event has player visibility when its `target_id` is a creature whose hit points the player's view
-         *     states, and referee visibility otherwise. The player's view states the hit points of the party's members and of
-         *     no other creature: each member in `PlayerView.party` has a `current_hp`
-         *     and a `max_hp`, and no state of a member hides them, so a member who is dead, turned to stone, asleep, or
-         *     invisible counts as any other does. The event stays with the referee for every monster, a charmed one included,
-         *     and for every NPC adventurer. A session holds no other kind of creature. osrlib has no rules for retainers,
-         *     mounts, or allies, so a hireling that a game adds with `AddMember` is a party
-         *     member and counts, and an animal or an ally that a game spawns as a monster is a monster and doesn't.
+         *     states, and referee visibility otherwise. The player's view states the hit points of each member in
+         *     `PlayerView.party`, which has a `current_hp` and a `max_hp` for every
+         *     player character, every retainer, and each companion a player controls. No state of a member hides them, so a
+         *     member who is dead, turned to stone, asleep, or invisible counts as any other does. The event stays with the
+         *     referee for a companion the referee controls, whom
+         *     `PlayerView.companions` lists without hit points, for every monster,
+         *     a charmed one included, and for every NPC adventurer. A session holds no other kind of creature, so an animal or
+         *     an ally that a game spawns as a monster is a monster and doesn't count.
          *
          *     The session decides it by the party as the command left it, so a character that the command took out of the
          *     party counts as no member. An event that a `Listener` returns keeps the
@@ -17382,7 +18923,8 @@ export interface components {
             /**
              * @description Referee visibility from every rules function: in B/X, the players don't see monster hit points. In the
              *     events of a `GameSession` command, it's player visibility when `target_id`
-             *     is a party member, because the player's view states each member's hit points.
+             *     is a party member other than a companion the referee controls, because the player's view states those members'
+             *     hit points.
              * @default referee
              */
             visibility: components["schemas"]["Visibility"];
@@ -17483,6 +19025,63 @@ export interface components {
             magic_item_ids: string[];
         };
         /**
+         * HoldUntilEncounterEnds
+         * @description Referee: hold a `JoinParty` or a `LeaveParty` until the open encounter closes, then run it.
+         *
+         *     A companion joins and leaves only in town or while the party explores, because a fight is set up for the party
+         *     it started with. An adventure's trigger can still fire in the middle of one: a guide who leaves when the party
+         *     enters a room whose keyed monsters attack at once, or a count of turns whose mark falls during a battle. When a
+         *     trigger's consequence or a quest's reward is a `JoinParty` or a
+         *     `LeaveParty` and the session is in an encounter or a battle, the
+         *     `Interpreter` sends this command with the consequence in it instead, so
+         *     the consequence isn't dropped. A referee can send it too, to have someone join or leave once the fight is over.
+         *     A referee who sends `JoinParty` or `LeaveParty` itself during a fight is refused with
+         *     `session.command.wrong_mode`.
+         *
+         *     The session keeps the held commands, in the order it took them, in
+         *     `GameSession.held_commands`. A save writes them, and the
+         *     referee sees them in `RefereeView.held_commands`. The players
+         *     don't learn of a held command until it runs. When a command closes the encounter and the session is in
+         *     `exploring` or `town` again, the session runs every held command inside that command, after its other steps and
+         *     before any listener sees its events, so the companion has joined or left before the interpreter checks any
+         *     trigger against the close. Each runs as it would on its own, with the same checks: one the session refuses then,
+         *     such as a `JoinParty` for a character who has joined since, is dropped with a
+         *     `NoteRecordedEvent` for the referee, as the interpreter drops a
+         *     consequence. When the party is wiped instead, the session is in `game_over`, and it drops every held command
+         *     with a note. The command itself draws nothing, takes no time, and changes nothing but the list.
+         *
+         *     Modes:
+         *
+         *     `encounter`, `battle`, `tactical`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.wrong_mode` - no encounter is open. Send the `JoinParty` or `LeaveParty` itself.
+         *
+         *     **Events:**
+         *
+         *     A `CommandHeldEvent`, for the referee, with the held command's
+         *     type and character.
+         */
+        HoldUntilEncounterEnds: {
+            /**
+             * @description Always `"hold_until_encounter_ends"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "hold_until_encounter_ends";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Command
+             * @description The `JoinParty` or `LeaveParty` to run when the encounter closes. Its `source` is the one it runs with: the
+             *     interpreter gives it the trigger's or quest's, as on every command it sends.
+             */
+            command: components["schemas"]["JoinParty"] | components["schemas"]["LeaveParty"];
+        };
+        /**
          * IdAllocator
          * @description Hands out entity ids, each one unique within a game.
          *
@@ -17565,6 +19164,39 @@ export interface components {
              *     item has nothing to identify, and the session refuses it with `session.command.unknown_item`.
              */
             item_id: string;
+        };
+        /**
+         * IllWillChangedEvent
+         * @description The town's ill will toward the party's hiring began or ended.
+         *
+         *     Emitted by `OfferRetainer` after the town's first answer of ill will,
+         *     and by the referee's `SetHiringIllWill`. While the ill will lasts,
+         *     every hiring roll in the town is at -1, and
+         *     `PlayerView.town_hiring_ill_will` is true. A second
+         *     applicant's ill will changes nothing, so it emits no event.
+         */
+        IllWillChangedEvent: {
+            /**
+             * Code
+             * @description The message code, always `town.hiring.ill_will_changed`.
+             * @default town.hiring.ill_will_changed
+             */
+            code: string;
+            /**
+             * @description Player visibility: the party hears how the town talks about it.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `ill_will_changed`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "ill_will_changed";
+            /**
+             * Ill Will
+             * @description Whether hiring rolls in the town have the penalty of 1 now.
+             */
+            ill_will: boolean;
         };
         /**
          * IncrementFlag
@@ -19106,6 +20738,85 @@ export interface components {
             };
         };
         /**
+         * JoinParty
+         * @description Referee: bring one of the adventure's characters into the party as a companion.
+         *
+         *     A companion is a person the story puts in the party: a guide, a rescued prisoner, or someone the party
+         *     escorts. The adventure lists the people who can join in
+         *     `Adventure.characters`, and this command names one by their
+         *     `id`. An author writes it as one of a trigger's consequences or as a
+         *     quest's reward, and a referee sends it directly. To free a prisoner the adventure keys in a room as a monster,
+         *     a trigger sends an `EndEncounter` and then this command.
+         *
+         *     The session builds the character, gives them a member id, and puts them at the back of the marching order, so
+         *     the front rank doesn't change. They join as a companion, with a
+         *     `CompanionRecord` that has the character's
+         *     `xp_share_pct`.
+         *     `Ruleset.companion_control` decides who gives their orders:
+         *     the referee, by default, or the first living player character in marching order. Read the new id and the
+         *     controller from the event. A companion takes no pay and no share of treasure, and counts against no
+         *     character's limit of retainers.
+         *
+         *     The session builds the character with `generate_npc_adventurer`
+         *     from what the adventure states and rolls the rest on the `npc_party` stream, in this order: the alignment d6,
+         *     unless the adventure states the alignment; the six ability scores, 3d6 each, unless it states them; the hit
+         *     die of each level, which it rolls even when the adventure states the hit points; and, for a spell caster, one
+         *     draw for each memorization slot. They join at full hit points, with the experience points of their level's
+         *     threshold, no coins, and the gear the adventure lists or their class's standard kit. Joining takes no time.
+         *
+         *     Each character joins once in a session. The session remembers which member each character became, in
+         *     `GameSession.joined_characters`, and refuses a second
+         *     `JoinParty` for the same character, whether they're still in the party, have left it, or have died. A
+         *     companion who dies stays in the party as a body, as any dead member does.
+         *
+         *     The session refuses the command during an encounter or a battle, as it refuses
+         *     `AddMember`, because the fight is already set up for the party it started
+         *     with. A trigger or a quest's reward that brings someone in during a fight isn't lost: the session holds the
+         *     command, as `HoldUntilEncounterEnds` describes, and the
+         *     character joins as soon as the encounter closes. A refused command draws nothing, takes no time, and changes
+         *     nothing.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.wrong_mode` - an encounter or a battle is open, or the session has ended.
+         *     - `party.join.unknown_character` - `character_ref` is the id of none of the adventure's characters. The
+         *       rejection has the id as `character_ref`.
+         *     - `party.join.already_joined` - the character has joined in this session already. The rejection has the
+         *       id as `character_ref` and the member they became as `character`.
+         *
+         *     The session checks in this order and reports the first that fails.
+         *
+         *     **Events:**
+         *
+         *     A `MemberAddedEvent` with the new member's id, name, class, and
+         *     level, the kind `companion`, and the controller. When the referee controls the companion, the event also
+         *     has the class the players see, and the players' copy has that class and no level.
+         */
+        JoinParty: {
+            /**
+             * @description Always `"join_party"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "join_party";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Character Ref
+             * @description The `id` of the character who joins, one of the adventure's
+             *     `characters`. It's the id the author wrote, not a member id:
+             *     the session gives the companion a member id when they join. In an adventure document,
+             *     `validate_adventure` reports an id that names no character.
+             */
+            character_ref: string;
+        };
+        /**
          * JointSpellEvent
          * @description Several monsters of a group work a spell together at a party member, such as the sprites' curse.
          *
@@ -19771,6 +21482,86 @@ export interface components {
              *     spell that this caster may learn, so build a learn dialog from it.
              */
             spell_id: string;
+        };
+        /**
+         * LeaveParty
+         * @description Referee: take a companion who joined from the adventure's characters out of the party.
+         *
+         *     Use it when the story takes a companion away: a guide who goes no further than the bridge, or an envoy the
+         *     party has brought home. An author writes it as one of a trigger's consequences or as a quest's reward, with the
+         *     same `id` the `JoinParty` named,
+         *     and a referee sends it directly. The companion can be alive, dead, asleep, or turned to stone. They don't come
+         *     back: the session refuses a second `JoinParty` for the same character.
+         *
+         *     The companion leaves with their own gear, which is the mundane equipment they carry, worn and in hand
+         *     included. What they carry for the party stays in it: every coin, gem, piece of jewellery, and magic item, and
+         *     any item the adventure depends on, as `RemoveMember` counts them. Those
+         *     pass to the first other member in marching order who can act, or, when nobody else can act, to the first who is
+         *     neither dead nor turned to stone. They arrive unequipped in that member's pack, as they do after a
+         *     `RemoveMember` with `give_to`, so nothing the party found, and nothing it needs to finish the adventure, leaves
+         *     the game. A lantern or a torch burning in the companion's hand leaves with them.
+         *
+         *     The companion leaves through the path every departure takes. The session deletes their record, ends the
+         *     effects on them, drops what it tracks about them, and retires their id, exactly as `RemoveMember` describes.
+         *     The `MemberRemovedEvent` has the
+         *     `reason` `left`. Leaving makes no draws and takes no time.
+         *
+         *     The command applies only to a member who is still a companion. A referee who has made the companion a retainer
+         *     or a player character has taken them out of the adventure's hands, so the session refuses the command for them,
+         *     and a referee removes them with `RemoveMember`.
+         *
+         *     The session refuses the command during an encounter or a battle, as it refuses `RemoveMember`, because the fight
+         *     is set up for the party it started with. A trigger or a quest's reward that takes someone away during a fight
+         *     isn't lost: the session holds the command, as
+         *     `HoldUntilEncounterEnds` describes, and the companion leaves as
+         *     soon as the encounter closes. The session also never takes out the last member who stands, because a party with
+         *     nobody standing has lost the game.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.wrong_mode` - an encounter or a battle is open, or the session has ended.
+         *     - `party.leave.unknown_character` - `character_ref` is the id of none of the adventure's characters. The
+         *       rejection has the id as `character_ref`.
+         *     - `party.leave.not_in_party` - the character isn't in the party: they never joined, or they have left
+         *       already. The rejection has the id as `character_ref`.
+         *     - `party.leave.not_companion` - the member the character became is a retainer or a player character now.
+         *       The rejection has the member's id as `character` and their `kind`.
+         *     - `party.remove.last_standing` - no other member is standing, which means neither dead nor turned to
+         *       stone. The rejection has the member's id as `character`.
+         *
+         *     The session checks in this order and reports the first that fails.
+         *
+         *     **Events:**
+         *
+         *     An `EffectReleasedEvent` for each effect of an equipped magic
+         *     item that stays, then an `ItemsGivenEvent` with what stayed in the
+         *     party, when anything did. Then a `MemberRemovedEvent` with the
+         *     member's id and name, the reason `left`, and in `given_to` the member who took what stayed. Last, a
+         *     `LightEvent` for each light that left with the companion.
+         */
+        LeaveParty: {
+            /**
+             * @description Always `"leave_party"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "leave_party";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Character Ref
+             * @description The `id` of the character who leaves, one of the adventure's
+             *     `characters`: the id a `JoinParty` named, not the member id
+             *     the session gave them. In an adventure document,
+             *     `validate_adventure` reports an id that names no character.
+             */
+            character_ref: string;
         };
         /**
          * LeftField
@@ -20705,6 +22496,131 @@ export interface components {
             };
         };
         /**
+         * LoyaltyChangedEvent
+         * @description A retainer's loyalty score was set or changed. Only the referee sees it.
+         *
+         *     Emitted by the referee's `SetRetainer` when it makes a member a retainer,
+         *     with the score the retainer starts at, and when it changes a retainer's score. An
+         *     `OfferRetainer` that an applicant accepts emits it too, with the score
+         *     the new retainer starts at. The OSE SRD has the referee
+         *     roll each loyalty check, and osrlib hides the score from the players as well as the roll. So the event has
+         *     referee visibility: `player_copy`
+         *     returns `null` for it, and no player view contains the score. Read the current score from
+         *     `RetainerRecord.loyalty` in the referee view's party.
+         */
+        LoyaltyChangedEvent: {
+            /**
+             * Code
+             * @description The message code, always `session.retainer.loyalty_changed`.
+             * @default session.retainer.loyalty_changed
+             */
+            code: string;
+            /**
+             * @description Referee visibility: the players never learn a loyalty score.
+             * @default referee
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `loyalty_changed`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "loyalty_changed";
+            /**
+             * Character Id
+             * @description The retainer.
+             */
+            character_id: string;
+            /**
+             * Loyalty
+             * @description The loyalty score now, from 2 to 12.
+             */
+            loyalty: number;
+            /**
+             * Previous Loyalty
+             * @description The score before, or `null` when this command made the member a retainer, who had no score before.
+             */
+            previous_loyalty?: number | null;
+        };
+        /**
+         * LoyaltyCheckCause
+         * @description Why a retainer made a loyalty check that a session rolled.
+         *
+         *     The session puts the value in the check's referee-visible
+         *     `LoyaltyCheckedEvent.cause`, and, when the check fails, in the
+         *     `ControlChangedEvent.cause` that tells the players the
+         *     retainer is deserting. The first two are the situations the session counts as the OSE SRD's "unexpectedly
+         *     great danger", and it rolls a check for them only while
+         *     `Ruleset.retainer_peril_checks` is on.
+         *
+         *     The values are lowercase strings, and saves and events contain them, so a value never changes within one
+         *     `schema_version`.
+         * @enum {string}
+         */
+        LoyaltyCheckCause: "employer_fell" | "half_fallen" | "ruling" | "after_adventure";
+        /**
+         * LoyaltyCheckedEvent
+         * @description A retainer's loyalty check, and whether it passed.
+         *
+         *     `check_loyalty` returns one of these each time a retainer checks loyalty.
+         *     A retainer who fails will likely flee when the check was made in peril, and won't work for the character again
+         *     when it was made after an adventure. Making either happen is up to you.
+         */
+        LoyaltyCheckedEvent: {
+            /**
+             * Code
+             * @description What happened, like `combat.attack.hit`: two or more lowercase parts separated by dots. The first part is
+             *     the area of the rules the event comes from, like `combat` or `magic`.
+             *
+             *     Branch on it, and pass the event to `format_message` to turn it into English.
+             *     Building an event with a code in any other format raises a pydantic `ValidationError`.
+             */
+            code: string;
+            /**
+             * @description Referee visibility: the referee keeps a retainer's loyalty score and rolls the check, and the players learn
+             *     how it went from what the retainer does.
+             * @default referee
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The fixed string that identifies this event class in a serialized event. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "loyalty_checked";
+            /**
+             * Retainer Id
+             * @description The entity id of the retainer who checked, as you passed it.
+             */
+            retainer_id: string;
+            /**
+             * Loyalty
+             * @description The retainer's loyalty score, from 2 to 12, before the modifier.
+             */
+            loyalty: number;
+            /**
+             * Roll
+             * @description The 2d6 total.
+             */
+            roll: number;
+            /**
+             * Modifier
+             * @description The adjustment to the loyalty score for this check. A positive one makes the check easier to pass.
+             * @default 0
+             */
+            modifier: number;
+            /**
+             * Passed
+             * @description Whether the retainer stays loyal: the roll was at or under `loyalty` plus `modifier`.
+             */
+            passed: boolean;
+            /**
+             * Cause
+             * @description Why the check was made, as the short code the caller passed, or `null` when the caller passed none. A
+             *     session passes the value of a `LoyaltyCheckCause`: `employer_fell`,
+             *     `half_fallen`, `ruling`, or `after_adventure`. An event from a log written before the field existed has `null`.
+             */
+            cause?: string | null;
+        };
+        /**
          * MagicAllotment
          * @description One magic item clause of a treasure entry, giving how many items and which kinds.
          *
@@ -21371,6 +23287,54 @@ export interface components {
             rows: components["schemas"]["MagicItemTypeRow"][];
         };
         /**
+         * MakePlayerCharacter
+         * @description Referee: make a retainer or a companion a player character.
+         *
+         *     The session deletes the member's retainer or companion record, and from then on the member is a player
+         *     character: a player gives their orders, they take a full share of every experience award, and they
+         *     have no employer, wage, or loyalty score. Use it to give a player whose character died a retainer or a
+         *     companion to play. The member keeps their place in the marching order, their sheet, and everything they
+         *     carry.
+         *
+         *     The session deletes what a retainer was owed with the record, so pay it first when it matters. The command is a
+         *     ruling, so no rule about who may take over a retainer applies to it. It draws nothing and takes no time.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.unknown_member` - `member_id` matches no party member.
+         *     - `party.kind.unchanged` - the member is already a player character.
+         *
+         *     The session checks in this order and reports the first that fails.
+         *
+         *     **Events:**
+         *
+         *     A `MemberKindChangedEvent` with the kind the member was,
+         *     then a `ControlChangedEvent` that gives the member's orders to
+         *     the member's player.
+         */
+        MakePlayerCharacter: {
+            /**
+             * @description Always `"make_player_character"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "make_player_character";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Member Id
+             * @description The retainer or companion who becomes a player character, by
+             *     `MemberView.id`.
+             */
+            member_id: string;
+        };
+        /**
          * ManualTarget
          * @description What a manual spell usage is aimed at, as the spell's page states it, so a cast dialog knows what to ask for.
          *
@@ -21698,11 +23662,27 @@ export interface components {
          * MemberAddedEvent
          * @description A new member joined the party during play.
          *
-         *     Emitted by `AddMember`. The member is already in the
-         *     party, at the back of the marching order, so add them to the party on screen. Their full
-         *     sheet is in the views, under `character_id`. The event doesn't say why they joined. The
-         *     command does: read the `source` of the `AddMember`, either the one you executed or its
-         *     entry in `GameSession.command_log`.
+         *     Emitted by `AddMember`, by an
+         *     `OfferRetainer` that an applicant accepts, and by
+         *     `JoinParty`. The member is already in the party, at the back
+         *     of the marching order, so add them to the party on screen. Their full sheet is in the views,
+         *     under `character_id`. The event doesn't say why they joined. The command does: read the `source`
+         *     of the `AddMember` or the `JoinParty`, either the one you executed or its entry in
+         *     `GameSession.command_log`. For a hire, the
+         *     `RetainerHiredEvent` that follows this event has the
+         *     terms.
+         *
+         *     `kind` and `controller_id` say what the newcomer is and who gives their orders, so a client
+         *     that seats players can seat the member with the right one. A member that `AddMember` adds is
+         *     a player character whose own player plays them. A member that `OfferRetainer` adds is a
+         *     retainer, and their controller is the character who hired them. A member that `JoinParty` adds
+         *     is a companion, and `Ruleset.companion_control`
+         *     decides who controls them.
+         *
+         *     The players don't see the sheet of a companion the referee controls, so the event of one who joins that way
+         *     has `shown_class_id`, and `player_copy` gives the players that class and
+         *     no level. Their reduced entry is in
+         *     `PlayerView.companions`, under `character_id`.
          */
         MemberAddedEvent: {
             /**
@@ -21739,9 +23719,70 @@ export interface components {
             class_id: string;
             /**
              * Level
-             * @description The new member's experience level when they joined.
+             * @description The new member's experience level when they joined. When `shown_class_id` is set, read it only in the
+             *     referee's event: the players' copy has `0` here, which means nothing, because the level is withheld from them.
              */
             level: number;
+            /**
+             * @description What the new member is, as a `MemberKind`: `player_character` for a
+             *     member that `AddMember` adds, and on an event from a log written before
+             *     the field existed.
+             * @default player_character
+             */
+            kind: components["schemas"]["MemberKind"];
+            /**
+             * Controller Id
+             * @description Who gives the new member's orders: the id of a player character, whose player gives them, or
+             *     `null` for the referee. A player character's is their id, the same as `character_id`, and an
+             *     event with the kind `player_character` and no `controller_id` validates with that id. So does
+             *     an event from a log written before either field existed, because every member was a player
+             *     character then. A retainer's or a companion's event with no `controller_id` validates as
+             *     `null`: neither gives their own orders, and the referee has them until a player character is
+             *     given them.
+             */
+            controller_id?: string | null;
+            /**
+             * Shown Class Id
+             * @description The class the players see, set only on the event of a companion who joins under the referee's control: the
+             *     class the adventure's author wrote for the players to see, or the companion's own when the author wrote none.
+             *     `null` on every other event, whose `class_id` and `level` the players see as they are.
+             *
+             *     The players' copy keeps it, as the mark that the class in `class_id` is the one shown to the players and that
+             *     `level` is withheld: the copy has this class in `class_id` too, and `0` in `level`, which a client doesn't
+             *     show. Test this field, not the level, because a level of 0 can be a real level.
+             */
+            shown_class_id?: string | null;
+        };
+        /**
+         * MemberDiedPattern
+         * @description A pattern that matches a party member dying, optionally one character.
+         *
+         *     It matches the `DeathEvent` of a party member, whatever killed them: a blow,
+         *     a trap, poison, or a referee's `DamageMember`. A monster's death and an
+         *     NPC adventurer's never match. Use it to fail an escort quest when the person escorted dies, by setting a flag
+         *     that the quest's clauses test, or to bring the news of a guide's death to the town.
+         *
+         *     With `character_ref`, it matches only the death of the member that one of the adventure's
+         *     `characters` became when they joined. A character who never
+         *     joined is no member, so the pattern can't match them: a prisoner keyed as a monster dies as a monster, which
+         *     a `MonsterDefeatedPattern` matches. A member turned to stone
+         *     isn't dead and doesn't match. A member who is raised and dies again matches again, so the trigger needs
+         *     `repeatable` to fire a second time.
+         */
+        MemberDiedPattern: {
+            /**
+             * @description The discriminator value, `member_died`. It appears in the document, and you
+             *     never set it yourself. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            pattern_type: "member_died";
+            /**
+             * Character Ref
+             * @description The `id` of one of the adventure's characters, to match that
+             *     character alone, or `null`, the default, for any member of the party.
+             *     `validate_adventure` reports an id that names no character.
+             */
+            character_ref?: string | null;
         };
         /**
          * MemberEffectView
@@ -21794,6 +23835,151 @@ export interface components {
              * @default false
              */
             in_hand: boolean;
+        };
+        /**
+         * MemberJoinedPattern
+         * @description A pattern that matches a member joining the party, optionally one character or one kind of member.
+         *
+         *     It matches a `MemberAddedEvent`: a companion a
+         *     `JoinParty` added, or a member a referee's
+         *     `AddMember` added. Use it to start what depends on someone being with the
+         *     party, such as a quest objective that completes when the prisoner is freed, or a journal line when the guide
+         *     agrees to come.
+         *
+         *     With `character_ref`, it matches only the joining of that one of the adventure's
+         *     `characters`. The session records which member each character
+         *     became when they joined, and the pattern compares the event's member with that record, so it never matches a
+         *     member who came another way.
+         */
+        MemberJoinedPattern: {
+            /**
+             * @description The discriminator value, `member_joined`. It appears in the document, and you
+             *     never set it yourself. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            pattern_type: "member_joined";
+            /**
+             * Character Ref
+             * @description The `id` of one of the adventure's characters, to match that
+             *     character alone, or `null`, the default, for any member.
+             *     `validate_adventure` reports an id that names no character.
+             */
+            character_ref?: string | null;
+            /**
+             * @description The kind of member to match, as the `MemberAddedEvent.kind`
+             *     values, or `null`, the default, for any kind. A character who joins with `JoinParty` is a `companion`.
+             */
+            kind?: components["schemas"]["MemberKind"] | null;
+        };
+        /**
+         * MemberKind
+         * @description What a party member is to the party: a player's character, a hired retainer, or a companion.
+         *
+         *     Read a member's kind from `Party.kind_of`, from
+         *     `MemberView.kind` in the player view, or from the events that report a
+         *     member joining or changing kind. The kind decides who gives the member's orders by default, whether the member
+         *     is paid, and how much of an experience share the member keeps. Every other rule treats the three kinds alike.
+         *
+         *     The values are lowercase strings, and saves and events contain them, so a value never changes within one
+         *     `schema_version`.
+         * @enum {string}
+         */
+        MemberKind: "player_character" | "retainer" | "companion";
+        /**
+         * MemberKindChangedEvent
+         * @description A party member became a player character, a retainer, or a companion, having been another of the three.
+         *
+         *     Emitted by the referee's `SetRetainer` when it takes a player character
+         *     or a companion into a character's service, and by
+         *     `MakePlayerCharacter` when it makes a retainer or a companion a
+         *     player character. The member stays in the party, in the same place in the marching order, with the same
+         *     sheet. What changes is who gives their orders, whether they're paid, and how much of an experience award they
+         *     keep. A `SetRetainer` follows this event with a
+         *     `RetainerSetEvent` that states the terms, and either command follows
+         *     it with a `ControlChangedEvent` when the member's orders changed
+         *     hands. The member's `MemberView.kind` already has the new value.
+         */
+        MemberKindChangedEvent: {
+            /**
+             * Code
+             * @description The message code, always `session.member.kind_changed`.
+             * @default session.member.kind_changed
+             */
+            code: string;
+            /**
+             * @description Player visibility: the players see what each member of their party is.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `member_kind_changed`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "member_kind_changed";
+            /**
+             * Character Id
+             * @description The member whose kind changed.
+             */
+            character_id: string;
+            /** @description What the member is now, as a `MemberKind`. */
+            kind: components["schemas"]["MemberKind"];
+            /** @description What the member was before. It always differs from `kind`. */
+            previous_kind: components["schemas"]["MemberKind"];
+            /**
+             * Employer Id
+             * @description The player character the member now works for, when `kind` is `retainer`. `null` otherwise.
+             */
+            employer_id?: string | null;
+        };
+        /**
+         * MemberLeaveReason
+         * @description Why a member left the party, as a `MemberRemovedEvent` states it.
+         *
+         *     Read it from `MemberRemovedEvent.reason` to tell the players
+         *     why someone is gone. Every departure reports the same event, whatever caused it, and this value says which
+         *     cause it was. Whatever the reason, the member is gone from the party and the views, and the session
+         *     never gives their id to another member.
+         *
+         *     The values are lowercase strings, and saves and events contain them, so a value never changes within one
+         *     `schema_version`.
+         * @enum {string}
+         */
+        MemberLeaveReason: "removed" | "deserted" | "quit" | "dismissed" | "left";
+        /**
+         * MemberLeftPattern
+         * @description A pattern that matches a member leaving the party, optionally one character or one way of leaving.
+         *
+         *     It matches a `MemberRemovedEvent`, whatever took the member out: a
+         *     `LeaveParty`, a referee's
+         *     `RemoveMember`, or a rule of the session's. Use it for what follows a
+         *     parting, such as the reward a guide's employer pays once the guide is home. A member who dies stays in the
+         *     party as a body and doesn't match. For a death, use a
+         *     `MemberDiedPattern`.
+         *
+         *     With `character_ref`, it matches only the leaving of the member that one of the adventure's
+         *     `characters` became when they joined. The session keeps that
+         *     record after the member has gone, so the pattern matches however they left.
+         */
+        MemberLeftPattern: {
+            /**
+             * @description The discriminator value, `member_left`. It appears in the document, and you
+             *     never set it yourself. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            pattern_type: "member_left";
+            /**
+             * Character Ref
+             * @description The `id` of one of the adventure's characters, to match that
+             *     character alone, or `null`, the default, for any member.
+             *     `validate_adventure` reports an id that names no character.
+             */
+            character_ref?: string | null;
+            /**
+             * @description How the member left, as the `MemberRemovedEvent.reason`
+             *     values, or `null`, the default, for any way. A companion a `LeaveParty` takes out has `left`, and a member a
+             *     referee's `RemoveMember` takes out has `removed`.
+             */
+            reason?: components["schemas"]["MemberLeaveReason"] | null;
         };
         /**
          * MemberMovedEvent
@@ -21947,12 +24133,27 @@ export interface components {
          * MemberRemovedEvent
          * @description A member left the party during play.
          *
-         *     Emitted by `RemoveMember`. The member is already gone
-         *     from the party and from the views, so take them off the party on screen. When `given_to` is
-         *     set, the `ItemsGivenEvent` just before this event
-         *     lists what that member took. The event doesn't say why the member left. The command does:
-         *     read the `source` of the `RemoveMember`, either the one you executed or its entry in
-         *     `GameSession.command_log`.
+         *     Emitted by `RemoveMember`, by
+         *     `LeaveParty`, by `DismissRetainer`, by
+         *     `SettleRetainers` for a retainer who quits, and by the session when a
+         *     retainer who is deserting leaves. The member is already gone from the party and from the views, so take them
+         *     off the party on screen. `reason` says why the member left. When `given_to` is set, the
+         *     `ItemsGivenEvent` just before this event lists what that member took.
+         *     For a `RemoveMember` or a `LeaveParty`, the command says more: read its `source`, on the one you executed or on
+         *     its entry in `GameSession.command_log`.
+         *
+         *     A retainer who quits or is dismissed leaves with their mundane gear. The coins, gems, jewellery, and magic items
+         *     they carried, and an item the adventure depends on, pass to their employer. When the employer is turned to
+         *     stone, they pass to the first member in marching order who isn't. `given_to` identifies who received them.
+         *
+         *     A `RemoveMember` that names an employer takes the employer's retainers out too. The event for
+         *     the member the command named comes first, and one follows for each retainer, in marching
+         *     order, with the employer's id in `removed_with`.
+         *
+         *     A deserter leaves at the end of the command after which no encounter is open, so this event can follow the
+         *     events of any command, such as the round that won a battle. The deserter takes everything they carry. An
+         *     item the adventure depends on passes to the first member still standing first, with an `ItemsGivenEvent`
+         *     just before this event, and `given_to` stays `null`, because the rest left with the deserter.
          */
         MemberRemovedEvent: {
             /**
@@ -21984,17 +24185,41 @@ export interface components {
             name: string;
             /**
              * Given To
-             * @description The id of the member who took everything the leaving member carried, or `null` when it
-             *     all left the game with them.
+             * @description The id of the member who took what the leaving member handed over, or `null` when it all left the game with
+             *     them. After a `RemoveMember` with `give_to`, whose `reason` is `removed`, that member took everything. A member
+             *     who leaves in good order, with the reason `left`, `quit`, or `dismissed`, keeps their own gear, and this member
+             *     took their coins, gems, jewellery, and magic items, and anything the adventure depends on. The
+             *     `ItemsGivenEvent` just before this event lists them, and there's none
+             *     when the leaving member carried none of those. A dismissed statue keeps its whole pack, so this is `null`. A
+             *     deserter takes everything except what the adventure depends on, and this stays `null` even when that passed to
+             *     another member.
              */
             given_to?: string | null;
+            /**
+             * Removed With
+             * @description The id of the member whose removal took this one out of the party too: the employer of a
+             *     retainer who left because the employer did. `null` for the member the command named, and on
+             *     an event from a log written before the field existed.
+             */
+            removed_with?: string | null;
+            /**
+             * @description Why the member left, as a `MemberLeaveReason`: `removed` for a
+             *     `RemoveMember`, the retainers it takes out included, `deserted` for a retainer who fled after a failed loyalty
+             *     check, `quit` for a retainer who failed the loyalty check after an adventure, `dismissed` for a retainer their
+             *     employer let go, and `left` for a companion a `LeaveParty` took out. An event from a log written before the
+             *     field existed has `removed`.
+             * @default removed
+             */
+            reason: components["schemas"]["MemberLeaveReason"];
         };
         /**
          * MemberView
          * @description One party member's character sheet, as the players see it.
          *
          *     You get these from `PlayerView.party`, in marching
-         *     order, and every party member has one, living or dead. The players know everything about
+         *     order, and every party member has one, living or dead, except a companion the referee controls, whom
+         *     `PlayerView.companions` lists as a
+         *     `CompanionView`. The players know everything about
          *     their characters, so the view has every number on a B/X character sheet, and a client can draw
          *     the sheet from it alone. What the view keeps back is what the party hasn't learned about a magic
          *     item yet: an unidentified item's name, its bonus, and its curse.
@@ -22070,7 +24295,9 @@ export interface components {
              * Conditions
              * @description The conditions on the member right now, as
              *     `Condition` serialized values like `"dead"` or
-             *     `"asleep"`, in the order the member gained them.
+             *     `"asleep"`, in the order the member first gained them. Each appears once, however many effects give it: a member
+             *     whom a carcass crawler's tentacles paralyse three times over shows `"paralysed"` once, and stays paralysed
+             *     until the last of the three paralyses ends.
              */
             conditions: string[];
             /**
@@ -22604,6 +24831,62 @@ export interface components {
             thief_skills: {
                 [key: string]: number;
             };
+            /**
+             * @description Which of the three kinds of member this is: a player character, a retainer a player character employs, or a
+             *     companion who travels with the party. It's `Party.kind_of` for the member.
+             *     A `MemberView` that osrlib 2.33.0 or before built has no `kind`, and it validates as a player character, the
+             *     only kind those versions had.
+             * @default player_character
+             */
+            kind: components["schemas"]["MemberKind"];
+            /**
+             * Controller Id
+             * @description Who gives the member's orders: a player character's `id`, or `null` for
+             *     the referee. A player character's controller is that character's id. A retainer's is their employer, and a
+             *     companion's is the player character the referee gave them to, until the referee takes the orders back. It's
+             *     `Party.controller_of` for the member.
+             *
+             *     The session doesn't enforce it, because it can't tell who sent a command. A server compares it with the members
+             *     `GameSession.ordered_members` returns for a command, and
+             *     refuses a player's order to a member whose controller is `null`. A `MemberView` that osrlib 2.33.0 or before
+             *     built has no `controller_id`, and it validates with the member's id, because every member then was a player
+             *     character. So does any view of a player character that leaves the field out. A view of a retainer or a companion
+             *     that leaves it out validates as `null`, because neither gives their own orders.
+             */
+            controller_id?: string | null;
+            /**
+             * @description The terms the member works on when `kind` is `retainer`, and `null` for a player character and a companion.
+             *     It has no loyalty score, which the players never see.
+             */
+            retainer?: components["schemas"]["RetainerView"] | null;
+            /**
+             * Retainer Limit
+             * @description How many living retainers the member can employ at once, from 1 to 7. The OSE SRD's Retainers page says "A
+             *     character’s Charisma score defines the maximum number of retainers that will work for them at any one time",
+             *     and the number is `Party.retainer_limit` for the member: 1 at a
+             *     Charisma of 3, 4 at 9 to 12, and 7 at 18.
+             *
+             *     Compare it with the number of members in `PlayerView.party` whose
+             *     `retainer` names this member as `employer_id` and who aren't dead:
+             *     the session refuses an `OfferRetainer` from a member who already has
+             *     that many. Every member has the number, though only a player character hires. A `MemberView` that osrlib
+             *     2.33.0 or before built has no `retainer_limit`, and it validates with 0, which means the view doesn't state
+             *     the limit.
+             * @default 0
+             */
+            retainer_limit: number;
+            /**
+             * Reputation
+             * @description The member's reputation as an employer: 0 for none, or -1 or -2 for a bad one. It's the modifier to the
+             *     hiring roll of each `OfferRetainer` the member makes. It drops by 1, to
+             *     -2 at worst, each time a retainer of the member leaves with pay still owed: one who deserts, quits after
+             *     `SettleRetainers`, or is let go with a
+             *     `DismissRetainer`. A referee sets it with
+             *     `SetReputation`. A `MemberView` that osrlib 2.33.0 or before built
+             *     validates with 0.
+             * @default 0
+             */
+            reputation: number;
         };
         /**
          * MemberWithdrewEvent
@@ -24584,7 +26867,8 @@ export interface components {
             roll?: number | null;
             /**
              * Modifier
-             * @description The adjustment applied, after it was limited to the range −2 to +2.
+             * @description The bonus to morale applied, or a penalty when it's negative, after it was limited to the range −2 to +2. It's
+             *     added to `score`, not to `roll`: the side holds on a roll at or under the score plus the modifier.
              * @default 0
              */
             modifier: number;
@@ -24805,7 +27089,8 @@ export interface components {
          *     `EffectExpiredEvent` with a
          *     `LightEvent` for a light burning out,
          *     `FatigueEvent` when the fatigue penalty starts or ends,
-         *     `ProvisionsEvent` on a day boundary,
+         *     `ProvisionsEvent` and
+         *     `WagePaidEvent` on a day boundary,
          *     and `WanderingCheckEvent` when a
          *     wandering-monster check is due.
          */
@@ -25591,6 +27876,197 @@ export interface components {
             state: string;
         };
         /**
+         * OfferAnsweredEvent
+         * @description An applicant answered a character's offer to hire them as a retainer.
+         *
+         *     Emitted by `OfferRetainer`. The message code is the answer:
+         *
+         *     - `town.hiring.offer_accepted`: the applicant took the offer and joined the party. `member_id` is their id as a
+         *       member, and a `MemberAddedEvent` and a
+         *       `RetainerHiredEvent` follow.
+         *     - `town.hiring.offer_refused`: the applicant turned the offer down. They stay for hire, and accept no further
+         *       offer from this character.
+         *     - `town.hiring.offer_ill_will`: the applicant took offence and left. Later hiring rolls in the town are at -1.
+         *
+         *     The event has the answer and the terms that were offered, and nothing of the roll behind the answer. The roll
+         *     and its modifiers are in the `HiringReactionRolledEvent` before
+         *     it, which only the referee sees. An acceptance looks the same to the players whether or not the roll was high
+         *     enough to raise the new retainer's loyalty.
+         */
+        OfferAnsweredEvent: {
+            /**
+             * Code
+             * @description The message code, which is the answer: `town.hiring.offer_accepted`, `town.hiring.offer_refused`, or
+             *     `town.hiring.offer_ill_will`.
+             */
+            code: string;
+            /**
+             * @description Player visibility: the applicant answers the character to their face.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `offer_answered`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "offer_answered";
+            /**
+             * Character Id
+             * @description The player character who made the offer.
+             */
+            character_id: string;
+            /**
+             * Applicant Id
+             * @description The applicant who answered, by the id the list of applicants gave them.
+             */
+            applicant_id: string;
+            /**
+             * Name
+             * @description The applicant's name.
+             */
+            name: string;
+            /**
+             * Wage Cp Per Day
+             * @description The daily fee the character offered, in copper pieces.
+             */
+            wage_cp_per_day: number;
+            /**
+             * Treasure Share Pct
+             * @description The share of treasure the character offered, as a percentage of a player character's share.
+             */
+            treasure_share_pct: number;
+            /**
+             * Member Id
+             * @description The id the applicant has as a party member after an acceptance, like `"character-0005"`. `null` for the
+             *     other two answers.
+             */
+            member_id?: string | null;
+        };
+        /**
+         * OfferRetainer
+         * @description Have a character offer an applicant a place as their retainer, and roll the applicant's answer.
+         *
+         *     The party must be in town. Name the character who makes the offer in `character_id`, the applicant in
+         *     `applicant_id`, and the terms: a daily fee and a share of treasure. The applicants and what each one asks are
+         *     in `PlayerView.town_applicants`, which a
+         *     `SeekRetainers` fills. The offer takes no game time.
+         *
+         *     The session rolls the answer on the SRD's Retainer Hiring Reactions table, with
+         *     `roll_hiring_reaction` on the `hiring` stream. It adds four
+         *     modifiers to the 2d6:
+         *
+         *     - The character's Charisma modifier to NPC reactions,
+         *       `MemberView.npc_reaction_modifier`.
+         *     - The offer. The SRD gives "+1 or +2 for generous offers, -1 or -2 for poor offers" and leaves the judging to
+         *       the referee, so osrlib scores each of the two terms and adds the scores. The fee scores -1 below what the
+         *       applicant asks, 0 from there up, and +1 at twice what they ask or more. For an applicant who asks no fee,
+         *       the fee scores +1 at 100 or more, which is 1 gp a day, the SRD's example of a standard rate. The share of
+         *       treasure scores -1 below what the applicant asks, 0 from there up, and +1 at a full share, 100. A term has
+         *       to be above what the applicant asks to score +1, so a full share offered to an applicant who asked a full
+         *       share scores 0.
+         *     - The character's reputation as an employer,
+         *       `MemberView.reputation`: 0, or the -1 or -2 of a bad one.
+         *     - -1 when an applicant in this town has answered an offer with ill will,
+         *       `PlayerView.town_hiring_ill_will`.
+         *
+         *     The answer is one of three:
+         *
+         *     - **Accepted.** The applicant joins the party at the back of the marching order, with a new member id and the
+         *       gear they came with, as the character's retainer. Their
+         *       `RetainerRecord` has the terms of the offer, the ruleset's
+         *       `retainer_xp_pct` as their share of experience, and the
+         *       loyalty score for the character's Charisma from
+         *       `starting_loyalty`, one higher when the roll came to 12 or more.
+         *       The character's player gives the retainer's orders.
+         *     - **Refused.** The applicant stays among the applicants and accepts no further offer from this character.
+         *       Another character can still make them one.
+         *     - **Ill will.** The applicant leaves for good, and every later hiring roll in the town is at -1. A second
+         *       applicant's ill will adds nothing more.
+         *
+         *     The players learn the answer and never the roll: the roll, its modifiers, and the retainer's loyalty score go
+         *     to the referee alone.
+         *
+         *     Only a player character hires, and only up to the number of living retainers their Charisma allows, which is
+         *     `MemberView.retainer_limit`. The SRD says retainers "must be
+         *     of equal or lower level to the hiring PC", so the session refuses an applicant of a higher level than the
+         *     character. Any fee and any share that the command's fields allow is an offer the applicant answers, however
+         *     poor. To learn before you send the command whether an offer would be refused, read
+         *     `PlayerView.town_offer_rejections`. A refused command
+         *     rolls nothing and changes nothing.
+         *
+         *     Modes:
+         *
+         *     `town`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.wrong_mode` - the party is not in town.
+         *     - `session.command.unknown_member` - `character_id` matches no party member.
+         *     - `session.command.member_incapacitated` - the character is dead, paralysed, petrified, or asleep.
+         *     - `session.command.member_confused` - the character is confused, and can't be told to do anything.
+         *     - `town.hiring.employer_not_player_character` - the character is a retainer or a companion. The rejection
+         *       has the member's `kind`.
+         *     - `town.hiring.unknown_applicant` - `applicant_id` matches nobody for hire, such as an applicant who was
+         *       hired or who left at the last search.
+         *     - `town.hiring.offer_already_refused` - the applicant has refused an offer from this character.
+         *     - `town.hiring.retainer_limit_reached` - the character has as many living retainers as their Charisma
+         *       allows. The rejection has that number as `limit`.
+         *     - `town.hiring.applicant_level_too_high` - the applicant's level is above the character's. The rejection
+         *       has the two levels as `applicant_level` and `level`.
+         *
+         *     The session checks in this order and reports the first that fails.
+         *
+         *     **Events:**
+         *
+         *     A referee-visible `HiringReactionRolledEvent` with the
+         *     roll, then an `OfferAnsweredEvent` with the answer. After an
+         *     acceptance, a `MemberAddedEvent` whose kind is `retainer` and
+         *     whose controller is the character, a `RetainerHiredEvent` with
+         *     the terms, and a referee-visible `LoyaltyChangedEvent` with the
+         *     loyalty score. After the town's first answer of ill will, an
+         *     `IllWillChangedEvent`.
+         */
+        OfferRetainer: {
+            /**
+             * @description Always `"offer_retainer"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "offer_retainer";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Character Id
+             * @description The player character who makes the offer and becomes the employer, by
+             *     `MemberView.id`.
+             */
+            character_id: string;
+            /**
+             * Applicant Id
+             * @description The applicant the offer is made to, by
+             *     `ApplicantView.id`, such as `"applicant-0001"`.
+             */
+            applicant_id: string;
+            /**
+             * Wage Cp Per Day
+             * @description The daily fee offered, in copper pieces, from 0 to 100,000,000. 100 is 1 gp a day. Compare it with the
+             *     applicant's `wage_cp_per_day`: an offer below it takes 1
+             *     from the hiring roll, and an offer of at least twice as much adds 1. When the applicant asks 0, an offer of 100
+             *     or more adds 1.
+             */
+            wage_cp_per_day: number;
+            /**
+             * Treasure Share Pct
+             * @description The share of treasure offered, as a percentage of a player character's share, from 0 to 100. 50 is a half
+             *     share. Compare it with the applicant's
+             *     `treasure_share_pct`: an offer below it takes 1 from
+             *     the hiring roll, and an offer of 100 to an applicant who asked less adds 1.
+             */
+            treasure_share_pct: number;
+        };
+        /**
          * OpenDoor
          * @description Open an unstuck, unlocked door on one side of the party's cell (takes no game time).
          *
@@ -26012,6 +28488,7 @@ export interface components {
          *     - `session.command.member_incapacitated` - the speaker can't act.
          *     - `session.command.member_confused` - the speaker is confused and can't be told to act.
          *     - `session.command.member_afraid` - during an encounter, the speaker is afraid and fleeing.
+         *     - `session.command.member_deserting` - during an encounter, the speaker is a retainer who is deserting.
          *
          *     **Events:**
          *
@@ -26247,6 +28724,48 @@ export interface components {
              *     stands.
              */
             columns?: number | null;
+            /**
+             * Retainers
+             * @description One `RetainerRecord` for each member who is a retainer, in the order the
+             *     members became retainers. Empty for a party with no retainers.
+             *
+             *     Don't change this list directly. The referee's `SetRetainer` makes a member
+             *     a retainer or changes a record, and `MakePlayerCharacter` deletes
+             *     one. `RemoveMember` deletes the record of the member it removes, and
+             *     removes an employer's retainers with the employer.
+             *
+             *     The party checks the records in this list and in `companions` together, when it's built, when a save loads, and
+             *     each time either list or `members` is assigned:
+             *
+             *     - Each record's `member_id` names a member, and a member has at most one record, so no member is both a
+             *       retainer and a companion.
+             *     - A retainer's `employer_id` names another member who is a player character, so a retainer or a companion
+             *       employs nobody.
+             *     - A retainer's `controller_id` is the employer's id or `null`.
+             *     - A companion's `controller_id` is the id of a player character or `null`.
+             *
+             *     A party that breaks one of these fails validation, and an assignment that would break one raises and leaves the
+             *     party as it was. The members of a party with records need ids, so build such a party from members a session
+             *     has already given ids, or let the commands write the records.
+             *
+             *     The party's serialized form has no `retainers` key while the list is empty, so a party with no retainers and
+             *     no companions serializes as it did before osrlib had either, and a save written before then loads with both
+             *     lists empty.
+             */
+            retainers?: components["schemas"]["RetainerRecord"][];
+            /**
+             * Companions
+             * @description One `CompanionRecord` for each member who is a companion, in the order
+             *     the members became companions. Empty for a party with no companions.
+             *
+             *     Don't change this list directly. `SetRetainer` takes a companion into a
+             *     character's service, which deletes the record here and writes one in `retainers`,
+             *     `MakePlayerCharacter` deletes a record, and
+             *     `RemoveMember` deletes the record of the member it removes.
+             *     `retainers` lists the rules both lists keep. The party's serialized form
+             *     has no `companions` key while the list is empty.
+             */
+            companions?: components["schemas"]["CompanionRecord"][];
         };
         /**
          * PartyColumnsSetEvent
@@ -27038,7 +29557,8 @@ export interface components {
              *     every coin type, and any value below a gold piece stays in the purse, so this is the sum over the party, dead
              *     members included, of each purse's value rounded down to a gold piece. For example, two members who each have 12
              *     gp and 5 sp give 24, not 25. Whoever is treated, the total is the same, because the patient's purse only pays
-             *     first.
+             *     first. The purse of a companion the referee controls isn't counted and never pays, because the players don't
+             *     see it.
              *
              *     The session fills it in every mode, like `town_healing_prices`. A `PlayerView` that osrlib 2.10.0 built has no
              *     `town_healing_funds_gp`, and it validates with `null`, which means the view doesn't state the funds, not that
@@ -27046,10 +29566,240 @@ export interface components {
              */
             town_healing_funds_gp?: number | null;
             /**
+             * Town Applicants
+             * @description The people the party can make an offer to in town, as `ApplicantView`
+             *     values: the adventure's named candidates first, then the applicants the last search rolled.
+             *
+             *     A `SeekRetainers` fills the list. An applicant leaves it when a
+             *     character hires them or when they answer an offer with ill will, and the applicants the session rolled leave
+             *     at the next search. Send an applicant's `id` in an `OfferRetainer`.
+             *
+             *     The list is empty until the party's first search. The session fills it in every mode, so a client can show who
+             *     is waiting in town while the party is in a dungeon, though the session accepts an offer only in town. A
+             *     `PlayerView` that osrlib 2.33.0 or before built validates with it empty.
+             * @default []
+             */
+            town_applicants: components["schemas"]["ApplicantView"][];
+            /**
+             * Town Offer Rejections
+             * @description Why the session would refuse an offer from each party member to each applicant now, keyed by
+             *     `MemberView.id` and then by
+             *     `ApplicantView.id`.
+             *
+             *     Read it to disable the offer a member can't make, and to show the reason. Each value is a tuple of
+             *     `Rejection` models with the `code` and `params` that an
+             *     `OfferRetainer` from that member to that applicant gets, whatever terms
+             *     it offers. An empty tuple means the session accepts the command and rolls the applicant's answer. It doesn't
+             *     mean the applicant accepts the offer. The codes you'll meet:
+             *
+             *     - `session.command.member_incapacitated` and `session.command.member_confused`: the member can't act.
+             *     - `town.hiring.employer_not_player_character`: the member is a retainer or a companion, and employs nobody.
+             *     - `town.hiring.offer_already_refused`: the applicant has refused an offer from this member.
+             *     - `town.hiring.retainer_limit_reached`: the member has as many living retainers as their
+             *       `retainer_limit`.
+             *     - `town.hiring.applicant_level_too_high`: the applicant's level is above the member's.
+             *
+             *     The map has an entry for every member in `party`, the dead included, and
+             *     none for a companion the referee controls, and under each an entry for every applicant in
+             *     `town_applicants`, while the session is in the `"town"` mode.
+             *     In any other mode the map is empty, because the session refuses every `OfferRetainer` there with
+             *     `session.command.wrong_mode`. A `PlayerView` that osrlib 2.33.0 or before built validates with it empty.
+             * @default {}
+             */
+            town_offer_rejections: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["Rejection"][];
+                };
+            };
+            /**
+             * Town Seek Retainers Rejections
+             * @description Why the session would refuse a `SeekRetainers` now, as the
+             *     `Rejection` models the command gets. An empty tuple in the `"town"` mode
+             *     means the session accepts the search. The one code you'll meet is `items.purchase.insufficient_funds`, for a
+             *     party whose purses can't pay
+             *     `town_retainer_search_fee_gp`.
+             *
+             *     Outside the `"town"` mode the tuple is empty, because the session refuses every `SeekRetainers` there with
+             *     `session.command.wrong_mode`. A `PlayerView` that osrlib 2.33.0 or before built validates with it empty.
+             * @default []
+             */
+            town_seek_retainers_rejections: components["schemas"]["Rejection"][];
+            /**
+             * Town Retainer Search Fee Gp
+             * @description What a `SeekRetainers` costs in this town, in gold pieces: the
+             *     town's `search_fee_gp`, or 0 in a town that sets none.
+             *     The party pays it from the same purses as a temple fee, so compare it with
+             *     `town_healing_funds_gp` to learn whether the party can
+             *     pay. The session fills it in every mode.
+             * @default 0
+             */
+            town_retainer_search_fee_gp: number;
+            /**
+             * Class Choice Rejections
+             * @description Why the session would refuse each normal human in the party each adventuring class now, keyed by
+             *     `MemberView.id` and then by class id, like `"fighter"`.
+             *
+             *     A normal human is a member of the class `"normal_human"` at level 0, and takes an adventuring class with
+             *     `ChooseClass` once they have gained experience. Read this map to build the
+             *     screen for the choice: each member it lists is a normal human, and each value is a tuple of
+             *     `Rejection` models with the `code` and `params` that a `ChooseClass` for that
+             *     member and that class gets, whatever spells it names. An empty tuple means the session accepts the class. For a
+             *     magic-user, the command also has to name a starting spell book of one first-level spell. The codes you'll meet:
+             *
+             *     - `session.command.member_incapacitated` and `session.command.member_confused`: the member can't act.
+             *     - `creation.class.no_experience`: the member hasn't gained any experience yet, so every class has it.
+             *     - `creation.class.race_mismatch`: the class is of another race. A normal human is human, so the dwarf, the elf,
+             *       and the halfling always have it.
+             *     - `creation.class.requirements_not_met`: a score is below the class's minimum.
+             *     - `items.curse.stuck`: the member wears or wields an item the class can't use, and can't take it off because
+             *       its curse is revealed.
+             *
+             *     The map has an entry for every party member in `party` whose class is the normal human, the dead included, and
+             *     under each an entry for every built-in class whose lowest level is 1, in the order of
+             *     `load_classes`. A member with an adventuring class has no entry, so the map is
+             *     empty in a game with no normal human. A companion the referee controls has no entry either, because the players
+             *     don't see their sheet, and the referee chooses their class. It's empty too outside the `"town"` and
+             *     `"exploring"` modes, because the session refuses every `ChooseClass` there with `session.command.wrong_mode`.
+             *     A `PlayerView` that osrlib 2.33.0 or before built validates with it empty.
+             * @default {}
+             */
+            class_choice_rejections: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["Rejection"][];
+                };
+            };
+            /**
+             * Town Hiring Ill Will
+             * @description Whether an applicant in this town has answered an offer with ill will. While it's true, every hiring roll
+             *     in the town is at -1. A referee clears it with
+             *     `SetHiringIllWill`. The session fills it in every mode.
+             * @default false
+             */
+            town_hiring_ill_will: boolean;
+            /**
+             * Town Settle Rejections
+             * @description Why the session would refuse a `SettleRetainers` with no bonuses
+             *     now, as the `Rejection` models the command gets. An empty tuple in the
+             *     `"town"` mode means the session accepts it. The one code you'll meet is `town.retainers.nothing_to_settle`, for a
+             *     party with no unsettled retainer and no retainer in service owed anything. A retainer in service is one who is
+             *     neither dead, turned to stone, nor deserting.
+             *
+             *     A settlement with bonuses can also be refused for the bonuses: check that each names a retainer in service,
+             *     once, and that `town_settle_funds_cp` covers every bonus
+             *     on top of what the retainers in service are owed. Each retainer's
+             *     `MemberView.retainer` has what they're owed, whether they're
+             *     unsettled, and the share and the daily wage that a bonus is measured against.
+             *
+             *     Outside the `"town"` mode the tuple is empty, because the session refuses every `SettleRetainers` there with
+             *     `session.command.wrong_mode`. A `PlayerView` that osrlib 2.33.0 or before built validates with it empty.
+             * @default []
+             */
+            town_settle_rejections: components["schemas"]["Rejection"][];
+            /**
+             * Town Settle Funds Cp
+             * @description The coin in the party's purses, the dead and the retainers included, in copper pieces: what a
+             *     `SettleRetainers` or a
+             *     `DismissRetainer` can pay with. A settlement's bonuses are refused
+             *     when this is less than the bonuses plus what the retainers in service are owed. Gems and jewellery don't count, so
+             *     sell them first, and neither does the purse of a companion the referee controls, which never pays. The session
+             *     fills it in every mode.
+             * @default 0
+             */
+            town_settle_funds_cp: number;
+            /**
+             * Town Dismiss Rejections
+             * @description Why the session would refuse a `DismissRetainer` of each party
+             *     member now, keyed by `MemberView.id`. An empty tuple means the session
+             *     accepts it. A companion the referee controls has no entry. The codes you'll meet:
+             *
+             *     - `town.retainers.not_retainer`: the member is a player character or a companion.
+             *     - `town.retainers.retainer_dead`: the retainer is dead.
+             *     - `town.retainers.retainer_deserting`: the retainer is deserting, and leaves by the rules for deserters.
+             *     - `party.remove.last_standing`: nobody else in the party stands.
+             *     - `party.remove.carries_quest_item`: the retainer is turned to stone and carries an item the adventure depends
+             *       on.
+             *
+             *     The map has an entry for every party member, the dead included, while the session is in the `"town"` mode. In
+             *     any other mode it's empty, because the session refuses every `DismissRetainer` there with
+             *     `session.command.wrong_mode`. A `PlayerView` that osrlib 2.33.0 or before built validates with it empty.
+             * @default {}
+             */
+            town_dismiss_rejections: {
+                [key: string]: components["schemas"]["Rejection"][];
+            };
+            /**
+             * Promote Rejections
+             * @description Why the session would refuse a `PromoteRetainer` of each party
+             *     member now, keyed by `MemberView.id`. An empty tuple means the session
+             *     accepts it, and the member's player can take the retainer over. A companion the referee controls has no entry.
+             *     The codes you'll meet:
+             *
+             *     - `party.promote.not_retainer`: the member is a player character or a companion.
+             *     - `party.promote.employer_living`: the retainer's employer isn't dead.
+             *     - `party.promote.deserting`: the retainer is deserting.
+             *
+             *     The map has an entry for every party member, the dead included, while the session is in the `"town"` or the
+             *     `"exploring"` mode. In any other mode it's empty, because the session refuses every `PromoteRetainer` there with
+             *     `session.command.wrong_mode`. A `PlayerView` that osrlib 2.33.0 or before built validates with it empty.
+             * @default {}
+             */
+            promote_rejections: {
+                [key: string]: components["schemas"]["Rejection"][];
+            };
+            /**
+             * Town Enter Dungeon Rejections
+             * @description Why the session would refuse an `EnterDungeon` to any of the
+             *     adventure's dungeons now, as the `Rejection` models the command gets. An
+             *     empty tuple in the `"town"` mode means the session accepts one that names a dungeon with an entrance. The codes
+             *     you'll meet:
+             *
+             *     - `exploration.move.cannot_move`: the party can't walk.
+             *     - `town.retainers.unsettled`: a retainer who is neither dead, turned to stone, nor deserting came back from the
+             *       last adventure and the party hasn't settled with them. The rejection names each one as `retainers`. Send a
+             *       `SettleRetainers` first.
+             *
+             *     Outside the `"town"` mode the tuple is empty, because the session refuses every `EnterDungeon` there with
+             *     `session.command.wrong_mode`. A `PlayerView` that osrlib 2.33.0 or before built validates with it empty.
+             * @default []
+             */
+            town_enter_dungeon_rejections: components["schemas"]["Rejection"][];
+            /**
              * Party
-             * @description The party's character sheets, in marching order, the dead included.
+             * @description The character sheets of the members whose sheets the players see, in marching order, the dead included:
+             *     every player character, every retainer, and each companion a player controls. Each sheet says which kind of
+             *     member it is in `kind`, who gives the member's orders in
+             *     `controller_id`, and a retainer's terms in
+             *     `retainer`. A companion the referee controls isn't here. They are in
+             *     `companions`, so read the whole party's order from `marching_order`.
              */
             party: components["schemas"]["MemberView"][];
+            /**
+             * Companions
+             * @description The companions the referee controls, in marching order, the dead included, each as a
+             *     `CompanionView`: what the party can observe of them, with no ability
+             *     scores, alignment, level, experience, spells, pack contents, or hit points.
+             *
+             *     A companion is in exactly one of `party` and `companions`, by who controls them now. A referee's
+             *     `GrantControl` moves one to `party`, with their whole sheet, and a
+             *     `RevokeControl` moves one here, in the view built after the command.
+             *     The view's maps of what each member could do, such as `search_rejections` and an encounter's `ready_items`,
+             *     have no entry for a companion listed here, because the players don't give their orders, and the map of what
+             *     the temple would do for each member has none either. Empty in a game with no such companion. A `PlayerView`
+             *     that osrlib 2.33.0 or before built has no `companions`, and it validates with an empty tuple.
+             * @default []
+             */
+            companions: components["schemas"]["CompanionView"][];
+            /**
+             * Marching Order
+             * @description Every party member's id, in marching order, the dead included. It's the order of
+             *     `Party.members`, and the ids a
+             *     `ReorderParty` takes. Read the order from here and not from `party`,
+             *     because a companion the referee controls is in `companions` and not in `party`. A `PlayerView` that
+             *     osrlib 2.33.0 or before built has no `marching_order`, and it validates with an
+             *     empty tuple, which means the view doesn't state the order: read it from `party`.
+             * @default []
+             */
+            marching_order: string[];
             /**
              * Party Columns
              * @description How many members the party chose to stand side by side at most, or `null` when it stands as many abreast as
@@ -27246,7 +29996,9 @@ export interface components {
             emptied_caches: string[];
             /**
              * Effects
-             * @description The active effects on party members, in ledger order.
+             * @description The active effects on party members, in ledger order. For a companion the referee controls, who is in
+             *     `companions`, the tuple has only a `light` effect, because the party sees by the light they carry. Their other
+             *     effects stay with the referee, as a monster's do.
              */
             effects: components["schemas"]["MemberEffectView"][];
             /**
@@ -27554,7 +30306,9 @@ export interface components {
              * Deprivation
              * @description Food and water deprivation, keyed by character id, each value containing
              *     `food_days` and `water_days`. A member with no deprivation on either track is left
-             *     out, so an empty dict means the party has been eating and drinking.
+             *     out, so an empty dict means the party has been eating and drinking. A companion the
+             *     referee controls is left out too, because their days without food state what their pack
+             *     holds, as their own provisions events do.
              */
             deprivation: {
                 [key: string]: {
@@ -27794,6 +30548,7 @@ export interface components {
          *     - `not_found` adds `resource` and `id`.
          *     - `revision_conflict` and `session_busy` add `revision`.
          *     - `referee_command` adds `command_type`.
+         *     - `referee_member` adds `member_id`.
          *     - `character_invalid` adds `rejections` when osrlib reports them. Otherwise it adds `field`
          *       and `id`, plus `index` when `field` is a list.
          *     - `storage_full` adds `used_bytes` and `max_bytes`.
@@ -27867,6 +30622,12 @@ export interface components {
              */
             command_type?: string;
             /**
+             * Member Id
+             * @description Present on `referee_member`: the in-session id of the first member the player's command orders whose orders
+             *     only the referee gives, such as `"character-0003"`.
+             */
+            member_id?: string;
+            /**
              * Field
              * @description Present on `character_invalid` when osrlib reports no `rejections`: the offending request
              *     field, such as `"class_id"`, `"purchases"`, or `"equip_item_ids"`.
@@ -27909,12 +30670,14 @@ export interface components {
         ProgressionRow: {
             /**
              * Level
-             * @description The level this row describes, from 1.
+             * @description The level this row describes, from 1, or 0 for the one row of a class whose characters are level 0, like the
+             *     normal human.
              */
             level: number;
             /**
              * Xp
-             * @description The total experience points a character needs to reach this level. It's 0 at level 1, and rises each level.
+             * @description The total experience points a character needs to reach this level. It's 0 at a class's lowest level, and rises
+             *     each level.
              */
             xp: number;
             /** @description The class's hit dice at this level. See `HitDice`. */
@@ -27943,6 +30706,66 @@ export interface components {
              * @default []
              */
             spell_slots: number[];
+        };
+        /**
+         * PromoteRetainer
+         * @description Make the retainer of a dead employer a player character, so a player can take them over.
+         *
+         *     Use it when a player's character has died and the player wants to play one of that character's retainers. The
+         *     session deletes the retainer's record, and from then on the member is a player character: their player gives
+         *     their orders, and they take a full share of treasure and of every experience award. They keep their place in
+         *     the marching order, their sheet, and everything they carry.
+         *
+         *     What the retainer was owed goes with the record, and the session pays nothing and changes no reputation for it:
+         *     everything a player character carries is the party's, so there's nobody left to pay. A promoted retainer who was
+         *     unsettled after an adventure makes no loyalty check.
+         *
+         *     A dead retainer, or one turned to stone, can be promoted too, and becomes a dead or petrified player character,
+         *     whom a spell such as *raise dead* or *stone to flesh* can bring back. The party takes a full share of
+         *     experience for them only when they're alive.
+         *
+         *     The employer must be dead. A referee who wants a player to take over any retainer or companion uses
+         *     `MakePlayerCharacter` instead. The command is legal in town and
+         *     while exploring, between fights. It draws nothing and takes no time. To learn before you send it whether it
+         *     would be refused, read `PlayerView.promote_rejections`.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.wrong_mode` - the party isn't in town or exploring.
+         *     - `session.command.unknown_member` - `member_id` matches no party member.
+         *     - `party.promote.not_retainer` - the member isn't a retainer. The rejection has the member's `kind`.
+         *     - `party.promote.employer_living` - the retainer's employer isn't dead. The rejection has the employer's id
+         *       as `employer`.
+         *     - `party.promote.deserting` - the retainer is deserting, and has left the players' control.
+         *
+         *     The session checks in this order and reports the first that fails.
+         *
+         *     **Events:**
+         *
+         *     A `MemberKindChangedEvent` from `retainer` to
+         *     `player_character`, then a `ControlChangedEvent` that gives the
+         *     member's orders to the member's player.
+         */
+        PromoteRetainer: {
+            /**
+             * @description Always `"promote_retainer"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "promote_retainer";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Member Id
+             * @description The retainer who becomes a player character, by `MemberView.id`.
+             */
+            member_id: string;
         };
         /**
          * ProvisionsEvent
@@ -27974,7 +30797,9 @@ export interface components {
              */
             code: string;
             /**
-             * @description Player visibility: the party knows whether it ate and drank.
+             * @description Player visibility: the party knows whether it ate and drank. A companion the referee controls is the exception:
+             *     the session gives their own events referee visibility, because whether they ate from their pack or went short
+             *     states what it holds.
              * @default player
              */
             visibility: components["schemas"]["Visibility"];
@@ -27999,9 +30824,21 @@ export interface components {
              * @description The companion whose pack the member's ration came from, on an `exploration.provisions.consumed` food event
              *     when the member carried no ration of their own and ate one of theirs. It's `null` when the member ate from their
              *     own pack, was fed in town, or went short, on every water event, and on an event that osrlib 2.29.0 or earlier
-             *     wrote.
+             *     wrote. It's `null` in the players' copy of an event with `source_hidden`.
              */
             from_id?: string | null;
+            /**
+             * Source Hidden
+             * @description True when `from_id` names a companion the referee controls, whose pack the players don't see.
+             *
+             *     The party sees its member fed and doesn't see whose ration it was, so a
+             *     `GameSession` sets this as it reports the feeding, and
+             *     `player_copy` gives the players `null` in `from_id`. The event keeps `from_id`
+             *     for the referee. The serialized event has the key only when it's true, so every other provisions event serializes
+             *     as it did before the field existed.
+             * @default false
+             */
+            source_hidden: boolean;
         };
         /**
          * Purchase
@@ -28114,7 +30951,9 @@ export interface components {
          *     gp, and the session refuses a 25 gp service.
          *
          *     Because the party pays, a dead member can be raised even when that member's purse is
-         *     empty, and the party doesn't have to move coins between purses first.
+         *     empty, and the party doesn't have to move coins between purses first. A companion the referee controls is
+         *     the exception: the players don't see that companion's purse, so the temple takes nothing from it, even for
+         *     the companion's own treatment.
          *
          *     To learn before you send the command which services the temple can perform for each
          *     member, read
@@ -28507,7 +31346,7 @@ export interface components {
              *     the interpreter sets `source` itself.
              * @default []
              */
-            rewards: (components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["SetTrapState"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["GrantValuable"])[];
+            rewards: (components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["SetTrapState"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["GrantValuable"] | components["schemas"]["CheckLoyalty"] | components["schemas"]["JoinParty"] | components["schemas"]["LeaveParty"])[];
             /**
              * Completion
              * @description The rule for completing the quest. With `"all"`, the quest completes when every
@@ -28866,6 +31705,8 @@ export interface components {
          *     - `session.command.member_confused` - the member is confused and can't be told to act.
          *     - `session.command.member_afraid` - the member is afraid and fleeing, in an encounter.
          *     - `battle.declaration.member_afraid` - the member is afraid and fleeing, in a battle.
+         *     - `session.command.member_deserting` - the member is a retainer who is deserting, in an encounter.
+         *     - `battle.declaration.member_deserting` - the member is a retainer who is deserting, in a battle.
          *     - `tactical.round.not_open` - no round of the tactical battle is open.
          *     - `tactical.actor.unknown`, `tactical.actor.monster`, `tactical.actor.cannot_act`,
          *       `tactical.actor.left_field`, `tactical.actor.waiting`, `tactical.actor.not_on_field` - on a grid, the id
@@ -29092,7 +31933,9 @@ export interface components {
              *     `Character` sheets in marching order, the dead included. Every
              *     number is here, the spell book and the true names of magic items among them, so render a player's
              *     sheet from `PlayerView.party` instead, which masks what
-             *     the party has not identified.
+             *     the party has not identified. The party's `retainers` and
+             *     `companions` records are here whole, each retainer's loyalty score
+             *     included, which no player view contains.
              */
             party: components["schemas"]["Party"];
             /**
@@ -29181,6 +32024,33 @@ export interface components {
              */
             journal: components["schemas"]["JournalEntry"][];
             /**
+             * Joined Characters
+             * @description The member each of the adventure's `characters` became when
+             *     they joined, keyed by the character's id, as
+             *     `GameSession.joined_characters` records it. An entry
+             *     stays after the member leaves or dies. Read it to find the companion an authored id refers to. No player view
+             *     contains it, because the ids are the author's. Empty in a game no character has joined, and then the view's JSON
+             *     dump leaves the key out, as the save does. A view built by osrlib 2.33.0 or earlier, which lacks the field,
+             *     parses with it empty.
+             * @default {}
+             */
+            joined_characters: {
+                [key: string]: string;
+            };
+            /**
+             * Held Commands
+             * @description The `JoinParty` and `LeaveParty` commands the session holds until the open encounter closes, in the order it
+             *     took them, as `GameSession.held_commands` has them. A trigger
+             *     or a quest's reward that brings a companion in or takes one away during a fight puts its command here, and the
+             *     command that closes the encounter runs them (see
+             *     `HoldUntilEncounterEnds`). Read it to tell the referee who will
+             *     join or leave when the fight is over. No player view contains it. Empty while nothing is held, and then the
+             *     view's JSON dump leaves the key out, as the save does. A view built by osrlib 2.33.0 or earlier parses with it
+             *     empty.
+             * @default []
+             */
+            held_commands: (components["schemas"]["JoinParty"] | components["schemas"]["LeaveParty"])[];
+            /**
              * Quests
              * @description The state of every quest in the adventure, as `QuestState`
              *     values keyed by quest id, in the order the adventure lists them. It includes the inactive and
@@ -29229,11 +32099,41 @@ export interface components {
                 [key: string]: components["schemas"]["DeprivationState"];
             };
             /**
+             * @description What the session remembers about hiring retainers, as a `HiringState`:
+             *     the applicants in town with their whole sheets, each member's reputation as an employer, the town's ill will,
+             *     and the named candidates who are no longer for hire. The players' reading of the applicants is
+             *     `PlayerView.town_applicants`. A save leaves the group out
+             *     while it's empty, and so does `model_dump` of the view.
+             */
+            hiring?: components["schemas"]["HiringState"];
+            /**
              * Treasure Snapshot Cp
              * @description What the party's treasure was worth in copper pieces when it left town, or `null` when no delve
-             *     is under way. The adventure award pays for the difference between this and what comes back.
+             *     is under way. The adventure award pays for the difference between this and what comes back, plus
+             *     `adventure_wages_cp`.
              */
             treasure_snapshot_cp: number | null;
+            /**
+             * Adventure Wages Cp
+             * @description The retainers' wages the party has paid since it left town, in copper pieces, which the return award and
+             *     the retainers' shares add back to the treasure gain. The view's dump leaves it out while it's 0, as a save
+             *     does.
+             * @default 0
+             */
+            adventure_wages_cp: number;
+            /**
+             * Treasure Baselines Cp
+             * @description What each member brought on the delve under way, in copper pieces, by member id, as
+             *     `GameSession.treasure_baselines_cp` describes. A
+             *     member who leaves takes no more than this off `treasure_snapshot_cp`. It's empty in town, and the view's dump
+             *     leaves it out while it's empty. The view has every member's entry, and a save writes only the entries a load
+             *     can't work out from what the members carry, as `load_game` describes, so this
+             *     field is the one the view's dump doesn't share with the save.
+             * @default {}
+             */
+            treasure_baselines_cp: {
+                [key: string]: number;
+            };
             /**
              * @description The exploration counters, as `ExplorationCounters`:
              *     distance walked, turns since a rest, turns since a wandering check, noise, sleep, and food.
@@ -29543,8 +32443,13 @@ export interface components {
          * RemoveMember
          * @description Referee: take a member out of the party for good.
          *
-         *     Use it when a character leaves play: one who died too long ago for *raise dead*, a hireling
-         *     who quits, or a character the player retires. To bring in a replacement, send
+         *     Use it when a character leaves play: one who died too long ago for *raise dead*, or a
+         *     character the player retires. A retainer who quits or is dismissed, and a companion the
+         *     story takes away, leave by their own commands: `SettleRetainers`,
+         *     `DismissRetainer`, and
+         *     `LeaveParty`. A deserting retainer leaves by themselves once no
+         *     encounter is open, after a failed `CheckLoyalty` or a check the
+         *     session rolls in great danger. To bring in a replacement, send
          *     `AddMember` as well. The member can be in any state:
          *     alive, dead, turned to stone, or asleep. The other members keep their marching order.
          *
@@ -29601,10 +32506,22 @@ export interface components {
          *     gets a new id. The session refuses the old id in later commands with
          *     `session.command.unknown_member`.
          *
-         *     In a dungeon, the coins and valuables that leave with the member come off
-         *     `treasure_snapshot_cp`, so the
-         *     departure doesn't change the experience the party earns for treasure when it comes back to
-         *     town. With `give_to`, nothing leaves the party, and the snapshot stays as it was.
+         *     The party earns experience for the treasure it brings back, so in a dungeon the removal takes off
+         *     `treasure_snapshot_cp` only what the member brought on
+         *     the delve: the smaller of what they carry as they leave and their entry in
+         *     `treasure_baselines_cp`. Coin the member brought
+         *     from town changes nobody's award, and treasure found in the dungeon that leaves the game with them earns no
+         *     experience. With `give_to`, nothing leaves the party, so the snapshot stays as it was and everything handed over
+         *     counts as it did before.
+         *
+         *     A retainer works for one employer, so removing a member removes their retainers too, living and dead. Each
+         *     retainer leaves as the named member does, after them and in marching order: `give_to` takes what the retainer
+         *     carries, or it leaves the game, and the session drops what it tracks about them and retires their id. To keep a
+         *     retainer in the party, give them another employer with `SetRetainer`, or
+         *     make them a player character with `MakePlayerCharacter`, before
+         *     you remove the employer. A companion the leaving member controlled stays in the party, and the referee gives
+         *     their orders from then on. The record of a retainer or a companion who leaves is deleted with them. A retainer
+         *     or a companion who dies stays a member, with their record, until you remove them.
          *
          *     Removing a member makes no draws and takes no time. The command is legal only in `town` and
          *     `exploring`, like `AddMember`. The session never removes the last member who stands, which
@@ -29623,14 +32540,17 @@ export interface components {
          *     - `session.command.unknown_member` - `character_id` or `give_to` matches no party
          *       member.
          *     - `party.remove.same_member` - `give_to` names the member who leaves.
+         *     - `party.remove.recipient_leaves` - `give_to` names a retainer of the member who leaves, who leaves with
+         *       them. The rejection includes the retainer's id as `character` and the leaving member's as `employer`.
          *     - `session.command.member_incapacitated` - the `give_to` member can't act, because
          *       they're dead, asleep, paralysed, or turned to stone.
-         *     - `party.remove.last_standing` - no member would be left standing. That includes
-         *       removing the only member.
-         *     - `party.remove.carries_quest_item` - `give_to` is `null`, and the member carries an
-         *       item the adventure depends on, or a gem or piece of jewellery whose authored id the adventure names. The
-         *       rejection includes the member's id as `character` and the item's catalog id, or the piece's authored id, as
-         *       `item`. When the member carries more than one such thing, it names the first item in the order that
+         *     - `party.remove.last_standing` - no member would be left standing once the member and their retainers
+         *       have gone. That includes removing the only member.
+         *     - `party.remove.carries_quest_item` - `give_to` is `null`, and the member or one of their retainers carries
+         *       an item the adventure depends on, or a gem or piece of jewellery whose authored id the adventure names. The
+         *       rejection includes the carrier's id as `character` and the item's catalog id, or the piece's authored id,
+         *       as `item`. The session checks the named member first and then their retainers in marching order. When a
+         *       carrier has more than one such thing, it names the first item in the order that
          *       `Inventory.all_instances` lists them, and then the first such
          *       piece in `valuables`.
          *
@@ -29642,7 +32562,12 @@ export interface components {
          *     for each effect of an equipped magic item, then an
          *     `ItemsGivenEvent` with what moved, when
          *     anything did. Then a `MemberRemovedEvent`
-         *     with the member's id and name.
+         *     with the member's id and name, and a `LightEvent` for each light that
+         *     left with them. The same events follow for each retainer who leaves with the member, in marching order,
+         *     with the employer's id in
+         *     `MemberRemovedEvent.removed_with`. Last, a
+         *     `ControlChangedEvent` for each companion the member controlled,
+         *     whose controller is now `null`.
          */
         RemoveMember: {
             /**
@@ -29830,6 +32755,51 @@ export interface components {
             order: string[];
         };
         /**
+         * ReputationChangedEvent
+         * @description A party member's reputation as an employer changed.
+         *
+         *     Emitted by the referee's `SetReputation`, and by the session when a
+         *     retainer leaves the member with pay still owed, which lowers the reputation by 1, to -2 at worst: a retainer
+         *     who deserts, quits after `SettleRetainers`, or is let go with a
+         *     `DismissRetainer`. That event follows the retainer's
+         *     `MemberRemovedEvent`. The reputation is the modifier
+         *     to the hiring roll of each `OfferRetainer` the member makes, and it's
+         *     `MemberView.reputation` in the player view.
+         */
+        ReputationChangedEvent: {
+            /**
+             * Code
+             * @description The message code, always `session.member.reputation_changed`.
+             * @default session.member.reputation_changed
+             */
+            code: string;
+            /**
+             * @description Player visibility: a character knows what is said about them in town.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `reputation_changed`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "reputation_changed";
+            /**
+             * Character Id
+             * @description The member whose reputation changed.
+             */
+            character_id: string;
+            /**
+             * Reputation
+             * @description The reputation now: 0 for none, or -1 or -2 for a bad one.
+             */
+            reputation: number;
+            /**
+             * Previous Reputation
+             * @description The reputation before.
+             */
+            previous_reputation: number;
+        };
+        /**
          * ResolveArea
          * @description Referee: clear a keyed area of its monsters, whether or not the party has met them.
          *
@@ -29920,6 +32890,16 @@ export interface components {
          *     send them all in one command. Repeat until the session leaves `battle`. It moves to
          *     `exploring` when the battle and its encounter end, to `encounter` when a retreat turns
          *     into a pursuit, and to `game_over` when every party member is dead or turned to stone.
+         *     When no member can act, `declarers` is empty: send the round with no declarations, and the
+         *     monsters take their turns.
+         *
+         *     A retainer who is deserting
+         *     (`RetainerView.deserting`) is still a declarer, so the round must
+         *     carry a declaration for them: a `move` with `move="retreat"`, or a `hold` with no move when they can't move.
+         *     Their controller is the referee, and
+         *     `GameSession.ordered_members` names them among the members
+         *     the round gives orders to. A server that refuses a player's order to a member the referee runs must let the
+         *     deserter's retreat through or add it to the round itself, or a game with no referee can't resolve the round.
          *
          *     The session accepts or refuses a round as a whole. It checks every declaration before
          *     it resolves any of them, against where the members will stand once the moves the round
@@ -29955,6 +32935,9 @@ export interface components {
          *     - Any declaration by a member who is afraid, except a `move` with `move="retreat"`, or a `hold` with no
          *       move when the member can't move: `battle.declaration.member_afraid`, before every other check of the
          *       declaration. A frightened member flees, as the OSE SRD's *cause fear* and wand of fear say.
+         *     - Any declaration by a retainer who is deserting, with the same two exceptions:
+         *       `battle.declaration.member_deserting`, at the same point. A deserter who is also afraid gets
+         *       `battle.declaration.member_afraid`.
          *     - Move declarations: `battle.declaration.missing_move`,
          *       `battle.declaration.unknown_group`, and `battle.declaration.cannot_move`.
          *     - A `move` set on an action that can't take it: `battle.declaration.cast_cannot_move`
@@ -30173,6 +33156,13 @@ export interface components {
          *     `CharacterLeveledUpEvent`). When every
          *     party member is dead or turned to stone, a
          *     `GameOverEvent` follows instead.
+         *
+         *     A round that ends with no living member able to act, because each is paralysed, asleep,
+         *     turned to stone, or dead, while a monster that can act is still in the fight, ends the
+         *     battle in defeat. Each paralysed or sleeping member dies, with the `dead` condition's
+         *     `ConditionGainedEvent` and a
+         *     `DeathEvent`, a statue stays a statue, and the
+         *     `BattleEndedEvent` with the code `battle.ended.defeat` and the `GameOverEvent` follow.
          */
         ResolveBattleRound: {
             /**
@@ -30236,7 +33226,7 @@ export interface components {
          *     The events of the time that passes come first: light burning down, a
          *     `DawnDuskEvent` for each dawn and dusk, a
          *     `TimeElapsedEvent` for each mark of the adventure's
-         *     `TimeElapsedPattern`s, provisions, and
+         *     `TimeElapsedPattern`s, provisions, retainers' wages, and
          *     wandering-monster checks. Then comes a `RestedEvent`
          *     with code `exploration.rest.rested`. An interrupted rest ends with the encounter's
          *     opening events and a `RestedEvent` with code `exploration.rest.interrupted`
@@ -30337,6 +33327,625 @@ export interface components {
              *     Defaults to `adventure_name` from the save when omitted or `null`.
              */
             name?: string | null;
+        };
+        /**
+         * RetainerBonus
+         * @description A bonus the party pays one retainer in a `SettleRetainers`.
+         *
+         *     Construct one for each retainer you reward and pass them in
+         *     `SettleRetainers.bonuses`. A bonus is coin on top of what the
+         *     retainer is owed, and it leaves the party. A bonus of at least the larger of the retainer's share of the
+         *     treasure from the adventure,
+         *     `RetainerView.adventure_share_cp`, and one day's wage
+         *     raises the loyalty of a retainer the settlement checks by 1 before the check.
+         */
+        RetainerBonus: {
+            /**
+             * Member Id
+             * @description The retainer who gets the bonus, by `MemberView.id`.
+             */
+            member_id: string;
+            /**
+             * Bonus Cp
+             * @description The bonus, in copper pieces, from 1 to 100,000,000. 100 is 1 gp.
+             */
+            bonus_cp: number;
+        };
+        /**
+         * RetainerCandidate
+         * @description A named person for hire in the town, whom the adventure describes.
+         *
+         *     Put candidates in `TownRetainers.candidates` for the people
+         *     the adventure wants the party to be able to hire: a guide who knows the marsh, or the smith's restless daughter.
+         *     Every candidate the party hasn't hired answers the party's first
+         *     `SeekRetainers` and stays among the applicants through later searches,
+         *     while the applicants the session rolled come and go. The party hires one with
+         *     `OfferRetainer`, as it hires anyone.
+         *
+         *     You state the candidate's class and level. The session builds the rest when the candidate first answers a
+         *     search, with `generate_npc_adventurer` on the `hiring` stream: it
+         *     rolls their alignment, ability scores, hit points, and a caster's spells.
+         *
+         *     A candidate can be a normal human, a person with no adventuring class such as a porter or a torchbearer: give
+         *     them the class `"normal_human"` and level 0. A normal human asks 50 cp a day by default, and any character can
+         *     hire one, since nobody's level is below 0.
+         */
+        RetainerCandidate: {
+            /**
+             * Id
+             * @description The candidate's id, like `"marsh-guide"`. It can't be empty, and it has to be unique among the town's
+             *     candidates. The session records it to know which candidates are no longer for hire, and the players never see
+             *     it: they know an applicant by the `applicant-NNNN` id the session gives each one.
+             */
+            id: string;
+            /**
+             * Name
+             * @description The candidate's name, like `"Brenna"`, which the players read among the applicants and which becomes the
+             *     retainer's name. It can't be blank.
+             */
+            name: string;
+            /**
+             * Class Id
+             * @description The candidate's class, as the id of a built-in class, like `"fighter"`, or `"normal_human"` for a person
+             *     with no adventuring class. `validate_adventure` reports any other
+             *     id, a class the adventure's own content adds included, because the session builds a candidate with
+             *     `generate_npc_adventurer`, which builds the built-in classes.
+             */
+            class_id: string;
+            /**
+             * Level
+             * @description The candidate's level, from 1 to the highest level of their class, or 0 for a normal human, whose one level is
+             *     0. `validate_adventure` reports a level outside the class's levels, so a normal human needs `level=0` written
+             *     out. A character can hire only an applicant of their own level or lower, so a candidate above every player
+             *     character's level waits among the applicants until one of them catches up.
+             * @default 1
+             */
+            level: number;
+            /**
+             * Item Ids
+             * @description The gear the candidate comes with, as at most 100 ids of mundane equipment: the built-in equipment and the
+             *     items the adventure bundles. `null`, the default, gives them their class's standard kit, which is the weapons,
+             *     armour, rations, waterskin, and torches that `generate_npc_adventurer` gives an NPC adventurer. An empty tuple
+             *     gives them nothing.
+             *
+             *     Each id adds one lot of the item, so `"arrows"` adds a quiver of 20 and `"torch"` adds 6 torches, and an id you
+             *     list twice adds two lots. A lot of `"sling_stones"` or of `"silver_tipped_arrow"` is a single one, so list the
+             *     id once for each stone or arrow the candidate has.
+             *
+             *     The candidate then equips the armour, the shield, and the weapons that their class and their hands allow, in
+             *     the order you list the ids, and carries the rest. You can't list a magic item here: `validate_adventure`
+             *     reports one, as it reports an id that names no item.
+             */
+            item_ids?: string[] | null;
+            /**
+             * Wage Cp Per Day
+             * @description The daily fee the candidate asks, in copper pieces, from 0 to 100,000,000. `null`, the default, asks the
+             *     standard rate of 1 gp a day for each level, which is `100 * level`, or 50 for a normal human at level 0, whom
+             *     the SRD's "those employed for unskilled tasks will have lower demands" puts below a 1st-level retainer's 1 gp.
+             *     An offer below what the candidate asks is less likely to be accepted, and an offer of at least twice as much is
+             *     more likely. Twice nothing is nothing, so for a candidate who asks 0, the offer that is more likely to be
+             *     accepted is 100 or more, the SRD's example of a standard rate.
+             */
+            wage_cp_per_day?: number | null;
+            /**
+             * Treasure Share Pct
+             * @description The share of treasure the candidate asks, as a percentage of a player character's share, from 0 to 100.
+             *     `null`, the default, asks 50, the half share of the SRD's standard rate. An offer below what the candidate asks
+             *     is less likely to be accepted, and an offer of a full share to a candidate who asked less is more likely.
+             */
+            treasure_share_pct?: number | null;
+        };
+        /**
+         * RetainerHiredEvent
+         * @description A player character hired a retainer, on these terms.
+         *
+         *     Emitted by `OfferRetainer` when the applicant accepts, after the
+         *     `MemberAddedEvent` for the new member. The terms are the ones the
+         *     character offered, and they're the terms in
+         *     `MemberView.retainer` from then on. A new retainer is owed nothing
+         *     and isn't deserting. The retainer's loyalty score isn't here, because it's the referee's alone: it follows in
+         *     a referee-visible `LoyaltyChangedEvent`.
+         *
+         *     A member the referee makes a retainer with `SetRetainer` gets a
+         *     `RetainerSetEvent` instead, as does every later change to a retainer's
+         *     terms.
+         */
+        RetainerHiredEvent: {
+            /**
+             * Code
+             * @description The message code, always `town.hiring.hired`.
+             * @default town.hiring.hired
+             */
+            code: string;
+            /**
+             * @description Player visibility: the players made the hire, and know its terms.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `retainer_hired`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "retainer_hired";
+            /**
+             * Character Id
+             * @description The retainer, by their new member id.
+             */
+            character_id: string;
+            /**
+             * Employer Id
+             * @description The player character the retainer works for, who also gives their orders.
+             */
+            employer_id: string;
+            /**
+             * Wage Cp Per Day
+             * @description The retainer's daily fee, in copper pieces.
+             */
+            wage_cp_per_day: number;
+            /**
+             * Treasure Share Pct
+             * @description The retainer's share of treasure, as a percentage of a player character's share: 50 for a half share.
+             */
+            treasure_share_pct: number;
+            /**
+             * Xp Share Pct
+             * @description How much of each experience award the retainer keeps, as a percentage.
+             */
+            xp_share_pct: number;
+        };
+        /**
+         * RetainerPaidEvent
+         * @description The party paid a retainer what they're owed, and any bonus, as far as its coin went.
+         *
+         *     Emitted by `SettleRetainers` for each retainer in service, neither dead,
+         *     turned to stone, nor deserting, who was owed anything or got a bonus, and by
+         *     `DismissRetainer` for a retainer who was owed anything. The coin comes from
+         *     the employer's purse first, then from the other members' purses in marching order, the dead and the retainers
+         *     included, but never a companion the referee controls. When `owed_cp` isn't 0, the party's coin ran out and the
+         *     retainer is still owed that much.
+         */
+        RetainerPaidEvent: {
+            /**
+             * Code
+             * @description The message code, always `town.retainers.paid`.
+             * @default town.retainers.paid
+             */
+            code: string;
+            /**
+             * @description Player visibility: the party pays its retainers out of its own purses.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `retainer_paid`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "retainer_paid";
+            /**
+             * Character Id
+             * @description The retainer, by member id.
+             */
+            character_id: string;
+            /**
+             * Employer Id
+             * @description The retainer's employer, whose purse paid first.
+             */
+            employer_id: string;
+            /**
+             * Paid Cp
+             * @description What the party paid toward what the retainer was owed, in copper pieces.
+             */
+            paid_cp: number;
+            /**
+             * Bonus Cp
+             * @description The bonus the party paid on top, in copper pieces. 0 for no bonus.
+             * @default 0
+             */
+            bonus_cp: number;
+            /**
+             * Owed Cp
+             * @description What the retainer is still owed after the payment, in copper pieces. 0 when the retainer is paid up.
+             */
+            owed_cp: number;
+            /**
+             * Payers
+             * @description The ids of the members whose purses paid, in the order they were charged. A purse that paid nothing isn't
+             *     listed.
+             * @default []
+             */
+            payers: string[];
+            /**
+             * Payments Cp
+             * @description What each purse in `payers` paid, in copper pieces and in the same order. The entries sum to `paid_cp` plus
+             *     `bonus_cp`.
+             * @default []
+             */
+            payments_cp: number[];
+        };
+        /**
+         * RetainerRecord
+         * @description What makes a party member a retainer: who hired them, who gives their orders, and the terms of the hire.
+         *
+         *     A party has one of these in `Party.retainers` for each retainer, and
+         *     `Party.retainer_record` finds a member's. The retainer is an
+         *     ordinary `Character` in
+         *     `Party.members`, and the record adds only what the retainer rules need. An
+         *     accepted `OfferRetainer` writes the record of the applicant it hires, the
+         *     referee's `SetRetainer` writes or changes any record, and
+         *     `MakePlayerCharacter` deletes one. Don't write to the party's list
+         *     yourself, because the command log wouldn't record the change.
+         *
+         *     A record is frozen. The session replaces a member's record to change it, so every change is checked against the
+         *     party's rules for records, which `Party.retainers` lists.
+         *
+         *     The session acts on these fields:
+         *
+         *     - It gives the retainer `xp_share_pct` of every experience award, and it reports `controller_id` in the views.
+         *     - At each day boundary it takes the retainer's `wage_cp_per_day` from the party's purses, and adds what the
+         *       purses can't pay to `owed_cp`.
+         *     - When the party travels back to town, it works out the retainer's `treasure_share_pct` share of the treasure
+         *       the adventure brought home, adds it to `owed_cp`, records it in `adventure_share_cp`, and sets `unsettled`.
+         *     - `SettleRetainers` pays `owed_cp`, clears `unsettled`, and rolls the
+         *       loyalty check after the adventure against `loyalty`, which it may raise or lower by 1 first. A retainer who
+         *       fails it quits. `DismissRetainer` pays `owed_cp` and lets the
+         *       retainer go.
+         *     - It rolls loyalty checks in great danger, while
+         *       `Ruleset.retainer_peril_checks` is on, and one for each
+         *       `CheckLoyalty`. A retainer who fails one deserts: the session sets
+         *       `deserting` and clears `controller_id`. While `deserting` is set, the session accepts only a retreat for the
+         *       retainer in a battle, and the retainer leaves the party once no encounter is open, as the field describes.
+         *     - During an adventure, `treasure_baseline_cp` contains a copy of what the retainer brought on it, for the referee.
+         *
+         *     A retainer who leaves with `owed_cp` above 0, by deserting, quitting, or being dismissed, costs their employer
+         *     1 reputation. A referee's `SetRetainer` changes the terms, the loyalty score, what is owed, and `deserting`.
+         *
+         *     The referee sees the whole record, in `RefereeView.party`. The players
+         *     see `MemberView.retainer`, which has everything here except `loyalty`
+         *     and `treasure_baseline_cp`.
+         */
+        RetainerRecord: {
+            /**
+             * Member Id
+             * @description The retainer, by the id of a member of the party.
+             */
+            member_id: string;
+            /**
+             * Employer Id
+             * @description The player character who hired the retainer, by member id. The employer is another member, and a player
+             *     character: a retainer or a companion can't employ anyone, because the SRD sets the limit on retainers "per
+             *     PC". The employer can be dead, and the record stays until a command changes it.
+             */
+            employer_id: string;
+            /**
+             * Controller Id
+             * @description Who gives the retainer's orders: the employer's id, which means the employer's player, or `null`, which means
+             *     the referee. A retainer's controller is their employer until the referee takes control with
+             *     `RevokeControl`, or the retainer fails a loyalty check and deserts, which
+             *     clears it. `GrantControl` gives it back. No other member can control a
+             *     retainer.
+             */
+            controller_id: string | null;
+            /**
+             * Loyalty
+             * @description The retainer's loyalty score, from 2 to 12. The SRD says "Loyalty is determined by the hiring character’s
+             *     CHA", and has a loyalty check roll 2d6 against the score. The session rolls each check with
+             *     `check_loyalty`, which passes on a roll at or under the score plus the
+             *     check's modifier. The session changes the score only at
+             *     `SettleRetainers`, by 1 either way. It's for the referee alone: no
+             *     player view and no player-visible event contains it.
+             */
+            loyalty: number;
+            /**
+             * Wage Cp Per Day
+             * @description The retainer's daily fee, in copper pieces, 0 or more. The SRD's example of a standard rate is "a fee of 1gp
+             *     per day", which is 100.
+             */
+            wage_cp_per_day: number;
+            /**
+             * Treasure Share Pct
+             * @description The retainer's share of the treasure an adventure brings home, as a percentage of a player character's share,
+             *     from 0 to 100. 50 is the half share of the SRD's standard rate, 100 is a full share, and 0 is none.
+             */
+            treasure_share_pct: number;
+            /**
+             * Xp Share Pct
+             * @description How much of each experience award the retainer keeps, as a percentage from 0 to 100. The SRD says the XP a
+             *     retainer receives "is penalised by –50%", which is 50, and a new record gets
+             *     `Ruleset.retainer_xp_pct` unless the command that writes it says
+             *     otherwise. `Party.xp_share_pct` reads it for every award.
+             */
+            xp_share_pct: number;
+            /**
+             * Owed Cp
+             * @description Pay that has come due and hasn't been paid, in copper pieces. 0 when the retainer is paid up.
+             *
+             *     Two things add to it: the part of a day's wage the party's purses couldn't pay at a day boundary, and the
+             *     retainer's share of the treasure when the party travels back to town.
+             *     `SettleRetainers` and
+             *     `DismissRetainer` pay it from the party's purses, as far as the coin
+             *     goes. A retainer still owed pay when the loyalty check after an adventure comes loses 1 loyalty first, and an
+             *     employer whose retainer leaves still owed pay gets a worse reputation. The referee sets it with
+             *     `SetRetainer`.
+             * @default 0
+             */
+            owed_cp: number;
+            /**
+             * Deserting
+             * @description Whether the retainer is deserting, as the SRD says a retainer who fails a loyalty check in peril "will likely
+             *     flee". The session sets it when the retainer fails a loyalty check, and a referee sets and clears it with
+             *     `SetRetainer`. The players see it in
+             *     `RetainerView.deserting`.
+             *
+             *     While it's set, the session treats the retainer as fleeing, whoever gives their orders:
+             *
+             *     - In a battle, the only declaration it accepts from the retainer is a retreat, or a hold when the retainer
+             *       can't move, and it refuses anything else with `battle.declaration.member_deserting`. On the grid of a
+             *       tactical battle the retainer may move and takes no action, and a spell or a scroll read they declared before
+             *       they began to desert is dropped, with a
+             *       `DeclarationDroppedEvent`, so they can run.
+             *     - In an encounter outside a battle, it refuses every command the retainer would carry out with
+             *       `session.command.member_deserting`.
+             *     - At the end of the first command that leaves the session in `town` or `exploring`, where no encounter is
+             *       open, the retainer leaves the party with everything they carry, and a
+             *       `MemberRemovedEvent` with the reason `deserted` reports it. A
+             *       retainer who can't move, because they're paralysed, asleep, turned to stone, or caught in a *web*, stays
+             *       until they can, and one who is the only member still standing stays until another stands. A dead retainer
+             *       never leaves this way. A deserter who leaves with `owed_cp` above 0 costs their employer 1 reputation, as
+             *       `MemberView.reputation` describes.
+             *
+             *     To keep a deserter, clear the field before the encounter ends, and give the orders back to the employer with
+             *     `GrantControl`.
+             * @default false
+             */
+            deserting: boolean;
+            /**
+             * Treasure Baseline Cp
+             * @description What the retainer brought on the adventure under way, in copper pieces, or `null` when no adventure is under
+             *     way.
+             *
+             *     It's a copy of the retainer's entry in
+             *     `GameSession.treasure_baselines_cp`, which is where
+             *     the session keeps what every member brought and which it reads when a member leaves. The session writes it, and
+             *     no command sets it. It's set when the party enters a dungeon, at the moment
+             *     `treasure_snapshot_cp` is, and for a member who becomes
+             *     a retainer during the adventure, at the end of the command that makes them one. A member who becomes a retainer
+             *     then keeps what they brought, so treasure they found before doesn't count. It's cleared when the snapshot is.
+             *     It's valued as the return award values treasure: coins and valuables at their exact value, and gear at zero.
+             *
+             *     A wage paid from the retainer's own purse lowers it by the same amount, to 0 at the least, because the coin they
+             *     brought has left with the wage. A wage doesn't change the snapshot: the session counts wages separately, in
+             *     `GameSession.adventure_wages_cp`, and the award adds
+             *     them back to the gain.
+             *
+             *     When the retainer leaves, for any reason, the snapshot drops by this amount, or by what they carry then if
+             *     that's less, so the coins a retainer brought on the adventure don't count against the party's award, and the
+             *     treasure they found and took earns nothing. Coins aren't marked, so when the retainer hands coins or valuables
+             *     to another member, the value moves from this baseline to the recipient's first, up to this baseline. A save
+             *     written before the field existed loads with the session's entry, as `load_game`
+             *     describes for a save with no entries, and a save whose record and entry differ loads with the entry.
+             */
+            treasure_baseline_cp?: number | null;
+            /**
+             * Unsettled
+             * @description Whether the retainer came back from an adventure and the party hasn't settled with them yet.
+             *
+             *     The session sets it for each retainer who is neither dead, turned to stone, nor deserting when the party travels
+             *     back to town with
+             *     `TravelToTown`, and
+             *     `SettleRetainers` clears it once it has paid what it can and rolled
+             *     the retainer's loyalty check for the adventure. For a retainer who has since died, been turned to stone, or
+             *     begun to desert, the settlement clears it with no payment and no check. While a retainer who is neither dead,
+             *     turned to stone, nor deserting has it set, the session refuses
+             *     `EnterDungeon` with `town.retainers.unsettled`. A record from a save
+             *     written before osrlib had the field loads with it `false`.
+             * @default false
+             */
+            unsettled: boolean;
+            /**
+             * Adventure Share Cp
+             * @description The retainer's share of the treasure from the last adventure, in copper pieces: what the session added to
+             *     `owed_cp` when the party last travelled back to town with the retainer. 0 after an adventure that brought home
+             *     no treasure, and for a retainer who hasn't been on one.
+             *
+             *     A bonus in `SettleRetainers` of more than nothing and at least the
+             *     larger of this and `wage_cp_per_day` raises the retainer's loyalty by 1 before the check, as the OSE SRD's
+             *     "granting generous treasure rewards may increase loyalty" allows. The day's wage is the floor so that a tip
+             *     after an adventure that brought nothing home doesn't buy loyalty.
+             * @default 0
+             */
+            adventure_share_cp: number;
+        };
+        /**
+         * RetainerSetEvent
+         * @description A retainer's record was written: the employer, the terms of the hire, and what the retainer is owed.
+         *
+         *     Emitted by the referee's `SetRetainer` when it makes a member a retainer,
+         *     after the `MemberKindChangedEvent`, and when it changes any of
+         *     the fields here on a member who already is one. The session emits it too, with `deserting` set, when a
+         *     retainer fails a loyalty check and deserts. The fields are the record as it stands after the command, the
+         *     ones that didn't change included, and they're the fields of
+         *     `MemberView.retainer`. The retainer's loyalty score isn't among
+         *     them, because it's the referee's alone: a change to it gets a referee-visible
+         *     `LoyaltyChangedEvent`.
+         */
+        RetainerSetEvent: {
+            /**
+             * Code
+             * @description The message code, always `session.retainer.set`.
+             * @default session.retainer.set
+             */
+            code: string;
+            /**
+             * @description Player visibility: the players see who works for whom, and on what terms.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `retainer_set`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "retainer_set";
+            /**
+             * Character Id
+             * @description The retainer.
+             */
+            character_id: string;
+            /**
+             * Employer Id
+             * @description The player character the retainer works for.
+             */
+            employer_id: string;
+            /**
+             * Wage Cp Per Day
+             * @description The retainer's daily fee, in copper pieces.
+             */
+            wage_cp_per_day: number;
+            /**
+             * Treasure Share Pct
+             * @description The retainer's share of treasure, as a percentage of a player character's share: 50 for a half share.
+             */
+            treasure_share_pct: number;
+            /**
+             * Xp Share Pct
+             * @description How much of each experience award the retainer keeps, as a percentage.
+             */
+            xp_share_pct: number;
+            /**
+             * Owed Cp
+             * @description Pay that has come due and hasn't been paid, in copper pieces.
+             */
+            owed_cp: number;
+            /**
+             * Deserting
+             * @description Whether the retainer is abandoning the party.
+             */
+            deserting: boolean;
+        };
+        /**
+         * RetainerTables
+         * @description The tables the retainer rules read, compiled from the SRD's Retainers page.
+         *
+         *     Get it from `load_retainer_tables`. Read
+         *     `hiring_reactions` to display the table. The two CHA columns for retainers, the most a
+         *     character can keep and the loyalty they start with, are in
+         *     `AbilityTables` with the rest of the CHA table.
+         *
+         *     The model is frozen, and the loader returns the same instance on every call.
+         */
+        RetainerTables: {
+            /** @description The Retainer Hiring Reactions table, which maps a 2d6 total to an applicant's answer. */
+            hiring_reactions: components["schemas"]["HiringReactionTable"];
+        };
+        /**
+         * RetainerView
+         * @description The terms a retainer works on, as the players see them.
+         *
+         *     You get one from `MemberView.retainer` for each party member who is a
+         *     retainer. Use it to show who employs the retainer, what they're paid, and what they're owed. It's the
+         *     `RetainerRecord` the party keeps, without two of its fields. The loyalty
+         *     score isn't here. The OSE SRD has the referee roll each loyalty check, and osrlib hides the score from the
+         *     players as well as the roll, so no player view and no event the players see contains it. The controller is in
+         *     `MemberView.controller_id`, where every member has one. The
+         *     referee reads the whole record in `RefereeView.party`.
+         */
+        RetainerView: {
+            /**
+             * Employer Id
+             * @description The player character the retainer works for, by `MemberView.id`.
+             */
+            employer_id: string;
+            /**
+             * Wage Cp Per Day
+             * @description The retainer's daily fee, in copper pieces. `100` is 1 gp a day.
+             */
+            wage_cp_per_day: number;
+            /**
+             * Treasure Share Pct
+             * @description The share of treasure the retainer was promised, as a percentage of a full share, from 0 to 100. `50` is the
+             *     half share of the SRD's example of a standard rate.
+             */
+            treasure_share_pct: number;
+            /**
+             * Xp Share Pct
+             * @description The percentage of each experience award the retainer keeps, from 0 to 100. It's the `xp_share_pct` of the
+             *     retainer's `XpAwardedEvent`.
+             */
+            xp_share_pct: number;
+            /**
+             * Owed Cp
+             * @description What the employer owes the retainer in unpaid fees and shares, in copper pieces. `0` when the retainer is
+             *     paid up. Each day's wage that the party's purses can't pay adds to it, and so does the retainer's share of the
+             *     treasure when the party travels back to town. `SettleRetainers` and
+             *     `DismissRetainer` pay it.
+             */
+            owed_cp: number;
+            /**
+             * Deserting
+             * @description Whether the retainer is deserting: they failed a loyalty check in great danger, or a referee ruled that
+             *     they mean to leave. Show it, because a deserter doesn't do what the players say. In a battle, the only
+             *     declaration the session accepts from them is a retreat, and it refuses any other with
+             *     `battle.declaration.member_deserting`. In an encounter outside a battle, it refuses every command they
+             *     would carry out with `session.command.member_deserting`. When the encounter ends they leave the party, with
+             *     what they carry, and a `MemberRemovedEvent` with the reason
+             *     `deserted` reports it. So outside an encounter the flag is set only on a retainer who can't leave yet: one
+             *     who is dead, asleep, paralysed, or turned to stone, or the only member still standing. A referee clears it
+             *     with `SetRetainer`.
+             */
+            deserting: boolean;
+            /**
+             * Unsettled
+             * @description Whether the retainer came back from an adventure and the party hasn't settled with them yet. While a retainer
+             *     who is neither dead, turned to stone, nor deserting is unsettled, the session refuses
+             *     `EnterDungeon`: send a
+             *     `SettleRetainers`, which pays what is owed and rolls the retainer's
+             *     loyalty check for the adventure. A view that osrlib 2.33.0 or before built validates with `false`.
+             * @default false
+             */
+            unsettled: boolean;
+            /**
+             * Adventure Share Cp
+             * @description The retainer's share of the treasure from the last adventure, in copper pieces, which the return to town added
+             *     to `owed_cp`. A bonus in `SettleRetainers` of more than nothing and
+             *     at least the larger of this and the retainer's daily wage makes the retainer more loyal. A view that osrlib
+             *     2.33.0 or before built validates with 0.
+             * @default 0
+             */
+            adventure_share_cp: number;
+        };
+        /**
+         * RetainersSettledEvent
+         * @description The party settled with its retainers after an adventure.
+         *
+         *     Emitted by `SettleRetainers`, after the payments and the loyalty checks.
+         *     `character_ids` names the retainers who were unsettled and stay in the party's service. A retainer who died, was
+         *     turned to stone, or began to desert since the return is settled without a check and isn't among them, and neither is
+         *     a retainer who failed the check: a `MemberRemovedEvent` with the reason
+         *     `quit` came before. The players never learn the roll or the loyalty score behind either outcome.
+         */
+        RetainersSettledEvent: {
+            /**
+             * Code
+             * @description The message code, always `town.retainers.settled`.
+             * @default town.retainers.settled
+             */
+            code: string;
+            /**
+             * @description Player visibility: the party knows who stays in its service.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `retainers_settled`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "retainers_settled";
+            /**
+             * Character Ids
+             * @description The retainers in service who were unsettled and stay, in marching order. Empty when nobody in service was
+             *     unsettled or every one of them quit.
+             * @default []
+             */
+            character_ids: string[];
         };
         /**
          * RevealObjective
@@ -30480,6 +34089,55 @@ export interface components {
              *     Set both `range` and `range_spec`, or neither of them.
              */
             range_spec?: components["schemas"]["RangeSpec"] | null;
+        };
+        /**
+         * RevokeControl
+         * @description Referee: take the orders of a retainer or a companion back from a player.
+         *
+         *     The member's controller becomes nobody, which means the referee gives the member's orders. Use it when a
+         *     companion stops doing what the players say, such as a guide who won't go past the bridge, and to run a
+         *     retainer yourself for a while. `GrantControl` gives the orders back. A
+         *     player character's control doesn't change.
+         *
+         *     The session doesn't play the member itself, and it goes on accepting an order for any member, as
+         *     `GrantControl` describes. So after this command the member still needs a declaration in each battle round, and
+         *     a server that can tell a player from the referee takes that declaration from the referee. The command draws
+         *     nothing and takes no time.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.unknown_member` - `member_id` matches no party member.
+         *     - `party.control.player_character` - `member_id` names a player character, whose control doesn't change.
+         *     - `party.control.unchanged` - the referee already gives the member's orders.
+         *
+         *     The session checks in this order and reports the first that fails.
+         *
+         *     **Events:**
+         *
+         *     A `ControlChangedEvent` with the member, `null` as the new
+         *     controller, and the controller before.
+         */
+        RevokeControl: {
+            /**
+             * @description Always `"revoke_control"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "revoke_control";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Member Id
+             * @description The retainer or companion whose orders the referee takes, by
+             *     `MemberView.id`.
+             */
+            member_id: string;
         };
         /**
          * Role
@@ -31094,6 +34752,90 @@ export interface components {
              * @default true
              */
             readying_takes_action: boolean;
+            /**
+             * Retainer Xp Pct
+             * @description Set how much of each experience award a newly hired retainer keeps, as a percentage from 0 to 100. An
+             *     adaptation, 50 by default.
+             *
+             *     The default is the SRD's rule. Its Retainers page says "Because retainers are generally not directly involved in
+             *     decision making, instead following instructions from PCs, XP they receive is penalised by –50%". A table that
+             *     gives retainers a full share of experience sets 100.
+             *
+             *     The number is the `xp_share_pct` a new
+             *     `RetainerRecord` gets when the command that writes it names no other, as a
+             *     referee's `SetRetainer` with `xp_share_pct` unset does. Each retainer's
+             *     record then has its own number, so the flag doesn't change a retainer already in the party. The session
+             *     divides an award evenly over the living members and gives a retainer this percentage of their share, rounded
+             *     down, before the class's experience modifier applies. It draws nothing, so the flag changes no draw. A
+             *     companion's share is on the companion's record, which doesn't read this flag. See
+             *     [the adaptations register](https://mmacy.github.io/osrlib-python/adaptations/).
+             * @default 50
+             */
+            retainer_xp_pct: number;
+            /**
+             * Retainer Peril Checks
+             * @description Have the session roll a retainer's loyalty check itself when the retainer is in great danger. An adaptation,
+             *     on by default.
+             *
+             *     The SRD's Retainers page has a loyalty check made "In situations of unexpectedly great danger", and leaves the
+             *     situations to the referee. With the flag on, the session counts two: a retainer's employer is killed or turned
+             *     to stone, in a battle or out of one, and half of the members who began a battle are dead, paralysed, turned to
+             *     stone, or asleep. It rolls each check with `check_loyalty`, on the
+             *     `"loyalty"` stream, once for each retainer in a battle for each of the two, and a retainer who fails deserts.
+             *
+             *     Set `false` at a table whose referee calls every loyalty check. The session then rolls none of its own, and a
+             *     referee's `CheckLoyalty` or an adventure's trigger rolls each one. The
+             *     flag changes nothing else: a retainer who fails a check that a command called for deserts under either setting.
+             *     A game with no retainers makes no loyalty draw under either setting. See
+             *     [the adaptations register](https://mmacy.github.io/osrlib-python/adaptations/).
+             * @default true
+             */
+            retainer_peril_checks: boolean;
+            /**
+             * Companion Control
+             * @description Select who gives a companion's orders when the companion joins the party. An adaptation, `"referee"` by
+             *     default.
+             *
+             *     A companion is a person the story puts in the party, such as a guide or a rescued prisoner, who joins with
+             *     `JoinParty`. The SRD has no rule for one, so osrlib supplies the choice:
+             *
+             *     - `"referee"` (default): the companion joins with no controller, which means the referee gives their orders.
+             *       The players see only what the party can observe of them, in
+             *       `PlayerView.companions`.
+             *     - `"player"`: the companion joins under the first living player character in marching order, and that
+             *       character's player gives their orders and sees their whole sheet. When no player character is alive, the
+             *       companion joins under the first player character in marching order, because the player of a dead character
+             *       is still at the table. When the party has no player character at all, the companion joins under the referee.
+             *
+             *     The session doesn't play a companion itself, so a game with no referee sets `"player"`. With the default, such
+             *     a game has nobody to give a companion's orders in a battle. The flag is read only when a companion joins, so it
+             *     doesn't change a companion already in the party, and it changes no draw. Afterwards a player's
+             *     `TakeControl` moves a companion the players control to another player
+             *     character, and a referee's `GrantControl` and
+             *     `RevokeControl` move any companion. See
+             *     [the adaptations register](https://mmacy.github.io/osrlib-python/adaptations/).
+             * @default referee
+             * @enum {string}
+             */
+            companion_control: "referee" | "player";
+            /**
+             * Retainer Adventure Checks
+             * @description Have `SettleRetainers` roll each retainer's loyalty check after an
+             *     adventure. An adaptation, on by default.
+             *
+             *     The SRD's Retainers page has a retainer check loyalty "After an adventure", and says "If the roll fails, the
+             *     retainer will not work for the PC again". With the flag on, the settlement rolls the check with
+             *     `check_loyalty`, on the `"loyalty"` stream, for each retainer who came
+             *     back from the adventure, and a retainer who fails quits. At a loyalty of 7, the score an average Charisma gives,
+             *     the check fails 15 times in 36.
+             *
+             *     Set `false` at a table that doesn't use the check. The settlement then pays what is owed and any bonuses, raises
+             *     or lowers each retainer's loyalty by 1 for a bonus or for pay still owed, and rolls nothing, so no retainer
+             *     quits. A game with no retainers makes no loyalty draw under either setting. See
+             *     [the adaptations register](https://mmacy.github.io/osrlib-python/adaptations/).
+             * @default true
+             */
+            retainer_adventure_checks: boolean;
         };
         /**
          * SaveCategory
@@ -31200,6 +34942,11 @@ export interface components {
          *
          *     A monster whose defenses give it an automatic save against a magical effect's element, as a red dragon has
          *     against magical fire, rolls nothing. Then `roll` and `required` are `null`.
+         *
+         *     A `GameSession` marks the save of a companion the referee controls with
+         *     `target_sheet_hidden`, and the players' copy from `player_copy` then leaves
+         *     out `modifier` and `required`, which state the companion's class, level, and Wisdom. It keeps the roll and the
+         *     outcome.
          */
         SavingThrowRolledEvent: {
             /**
@@ -31239,15 +34986,27 @@ export interface components {
             roll?: number | null;
             /**
              * Modifier
-             * @description The sum of everything added to the roll, like a spell, a ring, and your adjustment.
+             * @description The sum of everything added to the roll, like a spell, a ring, and your adjustment. `null` only in the
+             *     players' copy of a save with `target_sheet_hidden`.
              * @default 0
              */
-            modifier: number;
+            modifier: number | null;
             /**
              * Required
-             * @description The number the roll plus the modifier had to reach. `null` on an automatic save.
+             * @description The number the roll plus the modifier had to reach. `null` on an automatic save, and in the players' copy of
+             *     a save with `target_sheet_hidden`.
              */
             required?: number | null;
+            /**
+             * Target Sheet Hidden
+             * @description True when the creature that saved is a companion the referee controls, whose sheet the players don't see.
+             *
+             *     A `GameSession` sets it as it reports the save, and the players' copy keeps
+             *     it, so a client can tell a save whose numbers it isn't given from an automatic one. The serialized event has the
+             *     key only when it's true, so every other save serializes as it did before the field existed.
+             * @default false
+             */
+            target_sheet_hidden: boolean;
         };
         /**
          * SavingThrows
@@ -31545,6 +35304,82 @@ export interface components {
              *     by osrlib 2.17.0 or earlier has it `null`.
              */
             transition_kind?: string | null;
+        };
+        /**
+         * SeekRetainers
+         * @description Spend a day in town looking for people to hire as retainers.
+         *
+         *     The party must be in town. The OSE SRD's Retainers page says "Potential retainers may be located by frequenting
+         *     drinking establishments or by paying to post notices of help wanted", and this command is that search. It
+         *     takes a day, costs the town's search fee, and fills the list of applicants that
+         *     `PlayerView.town_applicants` shows. A character then makes an
+         *     applicant an offer with `OfferRetainer`.
+         *
+         *     A search finds two sorts of applicant:
+         *
+         *     - The named candidates of the town's
+         *       `TownSpec.retainers`, whom the adventure describes. Each one
+         *       answers the party's first search and stays through later searches until the party hires them or they leave
+         *       with ill will.
+         *     - Applicants the session rolls. It rolls the town's
+         *       `applicants_dice` for how many, which is 1d4-1
+         *       unless the adventure says otherwise, so a search can find nobody. Each one's class and level come from the
+         *       SRD's NPC Adventurer Class and Level table, by its d8 for the class and the Basic column's 1d3 for the level.
+         *       The level is at most the highest level among the party's living player characters, so that somebody can hire
+         *       each one. It's at least 1, because a search never rolls a normal human, so a party of normal humans can hire
+         *       only a normal human the adventure names. The applicant is then a whole character, with the ability scores,
+         *       hit points, spells, and gear that `generate_npc_adventurer` gives
+         *       an NPC adventurer. They ask
+         *       1 gp a day for each level and a half share of treasure. The rolled applicants the party didn't hire leave
+         *       at the next search, and new ones take their place.
+         *
+         *     The day is 144 turns, the length of a `Rest` of a day. When the clock is
+         *     partway through a turn, the turn in progress is the first of the 144, as it is for a rest, so the search ends
+         *     at the end of a turn and takes less than 8,640 rounds. Food, water, and every effect with a duration run as
+         *     they do for any day in town. A day of searching isn't a day of rest: nobody heals, and the party hasn't slept,
+         *     so a caster prepares no spells from it. A `Rest` does those.
+         *
+         *     The town's `search_fee_gp` is nothing unless the
+         *     adventure sets one. The party pays it as it pays a temple fee: from the members' purses in marching order,
+         *     the dead included, in whole gold pieces, but never from a companion the referee controls. The session refuses
+         *     the search when the purses can't pay, and
+         *     `PlayerView.town_seek_retainers_rejections` has
+         *     that answer before you send the command. A refused search takes no time and no money.
+         *
+         *     Every die comes from the `hiring` stream. The number of applicants, who they are, and what a search costs are
+         *     osrlib's rulings, which [the adaptations register](https://mmacy.github.io/osrlib-python/adaptations/)
+         *     records, because the SRD gives no numbers.
+         *
+         *     Modes:
+         *
+         *     `town`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.wrong_mode` - the party is not in town.
+         *     - `items.purchase.insufficient_funds` - the whole gold pieces in the party's purses add up to less than the
+         *       town's search fee. The rejection has the fee as `cost_gp`.
+         *
+         *     **Events:**
+         *
+         *     The events of the day that passes, such as a `DawnDuskEvent` for
+         *     dusk and for dawn, a `ProvisionsEvent` for each member's food and
+         *     water, a `WagePaidEvent` for each retainer's wage, and the end of
+         *     each effect that runs out, then an
+         *     `ApplicantsFoundEvent` that lists everyone for hire now, says
+         *     which of them are new, and says which purses paid the fee.
+         */
+        SeekRetainers: {
+            /**
+             * @description Always `"seek_retainers"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "seek_retainers";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
         };
         /**
          * SellTreasure
@@ -32181,6 +36016,49 @@ export interface components {
             found: boolean;
         };
         /**
+         * SetHiringIllWill
+         * @description Referee: set or clear the ill will that makes hiring in the town harder.
+         *
+         *     When an applicant answers an `OfferRetainer` with ill will, the OSE
+         *     SRD's Retainers page gives "a –1 penalty to further hiring reaction rolls made in the same settlement or
+         *     area", and the session applies it to every later offer in the town. The SRD doesn't say when the ill will
+         *     ends, so the session never ends it. Use this command to end it when you rule that the town has forgotten, or
+         *     to set it when the party has given the town another reason to think badly of it.
+         *
+         *     The players see the state as
+         *     `PlayerView.town_hiring_ill_will`. The command draws
+         *     nothing and takes no time.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
+         *
+         *     **Rejections:**
+         *
+         *     - `town.hiring.ill_will_unchanged` - the town's ill will is already as `ill_will` states.
+         *
+         *     **Events:**
+         *
+         *     An `IllWillChangedEvent`.
+         */
+        SetHiringIllWill: {
+            /**
+             * @description Always `"set_hiring_ill_will"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "set_hiring_ill_will";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Ill Will
+             * @description Whether hiring rolls in the town have the penalty of 1: `true` to set it, `false` to clear it.
+             */
+            ill_will: boolean;
+        };
+        /**
          * SetMemberCondition
          * @description Referee: put a condition on a party member, for a ruling such as "paralysed until I say otherwise".
          *
@@ -32194,7 +36072,8 @@ export interface components {
          *     These are the conditions a referee can set, and what each one does to a member:
          *
          *     - `paralysed` and `asleep`: the member can't attack, cast, or move, and a melee attack on them hits
-         *       automatically. A bladed hit kills a sleeper.
+         *       automatically. A bladed hit kills a sleeper. A battle round that ends with no living member able to act, while
+         *       a monster that can act is still in the fight, ends in defeat, and the paralysed and sleeping members die.
          *     - `petrified`: the member is a statue, can't act, and their other effects stop running. A party with nobody
          *       standing but statues has fallen, and the session ends in `game_over`.
          *     - `blind`: the member can't attack, and a gaze doesn't affect them.
@@ -32350,6 +36229,200 @@ export interface components {
             columns?: number | null;
         };
         /**
+         * SetReputation
+         * @description Referee: set a party member's reputation as an employer.
+         *
+         *     A character's reputation is the modifier it gives the hiring roll of every
+         *     `OfferRetainer` the character makes: 0, -1, or -2. The OSE SRD's
+         *     Retainers page says "A penalty of -1 or -2 may be applied, if the hiring PC has a bad reputation", and leaves
+         *     what earns one to the referee. osrlib's rule is 1 for each retainer who leaves the character with pay still
+         *     owed, to -2 at worst. The session applies that rule itself when a retainer leaves with
+         *     `RetainerRecord.owed_cp` above 0: one who deserts, quits after
+         *     `SettleRetainers`, or is let go with a
+         *     `DismissRetainer`. Use this command for every other ruling: to give a
+         *     bad name to a character who left a retainer to die, or to clear one that the character has made amends for.
+         *
+         *     The players see the reputation as
+         *     `MemberView.reputation`. The command draws nothing and takes no
+         *     time. Any member can be named, and the reputation of a retainer or a companion does nothing until they become a
+         *     player character, because only a player character hires.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.unknown_member` - `character_id` matches no party member.
+         *     - `party.reputation.unchanged` - the member's reputation is already `reputation`.
+         *
+         *     **Events:**
+         *
+         *     A `ReputationChangedEvent` with the reputation now and before.
+         */
+        SetReputation: {
+            /**
+             * @description Always `"set_reputation"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "set_reputation";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Character Id
+             * @description The member whose reputation is set, by `MemberView.id`.
+             */
+            character_id: string;
+            /**
+             * Reputation
+             * @description The reputation to set: 0 for none, or -1 or -2 for a bad one. The value is the modifier to the member's
+             *     hiring rolls, and the SRD allows no penalty beyond -2.
+             */
+            reputation: number;
+        };
+        /**
+         * SetRetainer
+         * @description Referee: make a party member a retainer, or change a retainer's record.
+         *
+         *     A retainer is a member with a `RetainerRecord`: an employer, a loyalty
+         *     score, a wage, and shares of treasure and experience. Use this command to take any member into a character's
+         *     service, which is how a companion who wants pay becomes a retainer, and to rule on a retainer already in the
+         *     party: raise their loyalty after the party saved them, change their wage, clear what they're owed, or set
+         *     and clear `deserting` when you rule that a retainer flees or stays after all. Every field except
+         *     `member_id` is optional, and a field you leave `null` keeps its value.
+         *
+         *     To make a retainer of a member who isn't one, name the employer. The fields you leave `null` then start at
+         *     these values:
+         *
+         *     - `loyalty`: the score the Charisma table gives the employer, from
+         *       `starting_loyalty`. The OSE SRD says
+         *       "Loyalty is determined by the hiring character’s CHA".
+         *     - `wage_cp_per_day` and `treasure_share_pct`: 100 and 50, the SRD's example of a standard rate, "a fee of 1gp
+         *       per day plus a half share of treasure".
+         *     - `xp_share_pct`: the ruleset's `retainer_xp_pct`, 50 by
+         *       default.
+         *     - `owed_cp`: 0, and `deserting`: false.
+         *
+         *     The new retainer's controller is the employer, so the employer's player gives their orders. A companion who
+         *     becomes a retainer loses the companion record, and its experience share with it. A player character who
+         *     becomes a retainer gives up every companion they controlled, and each goes back to the referee.
+         *
+         *     The employer has to be a player character, because the SRD sets its limit on retainers "per PC", so a retainer
+         *     or a companion employs nobody, and a member who employs retainers can't become one. Nothing else is checked:
+         *     this is a ruling, so it isn't bound by the employer's
+         *     `retainer_limit` or to the rule that a retainer is of the
+         *     employer's level or lower, and the employer can be dead.
+         *
+         *     Naming a new employer for a member who already is a retainer moves them to that character's service. Their
+         *     controller follows when it was the old employer, and stays the referee when the referee had it. The command
+         *     draws nothing and takes no time. A command that would change nothing in a retainer's record is refused, as
+         *     `GrantControl` and
+         *     `MakePlayerCharacter` refuse theirs.
+         *
+         *     The session acts on `deserting`, as
+         *     `RetainerRecord.deserting` describes. Setting it has the
+         *     retainer flee: in a battle they declare only a retreat, and they leave the party, with what they carry, at the
+         *     end of the first command after which no encounter is open. With no encounter open, that's this command, so
+         *     send `deserting=True` in town or while exploring only to have the retainer walk out now. Clearing it during an
+         *     encounter keeps a retainer who failed a loyalty check. The command leaves the controller as it is, so give a
+         *     kept retainer's orders back to the employer with `GrantControl`.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.unknown_member` - `member_id` or `employer_id` matches no party member. The rejection
+         *       has the id as `character`.
+         *     - `party.retainer.own_employer` - `employer_id` names the member themself.
+         *     - `party.retainer.employer_not_player_character` - `employer_id` names a retainer or a companion. The
+         *       rejection has that member's `kind`.
+         *     - `party.retainer.unchanged` - the member is a retainer already, and every field the command sets has the
+         *       value in their record, or the command sets none.
+         *     - `party.retainer.no_employer` - the member isn't a retainer yet, and `employer_id` is `null`.
+         *     - `party.retainer.employs_retainers` - the member isn't a retainer yet and employs retainers.
+         *       Make those retainers player characters, or move them to another employer, first.
+         *
+         *     The session checks in this order and reports the first that fails.
+         *
+         *     **Events:**
+         *
+         *     A `MemberKindChangedEvent` when the member wasn't a
+         *     retainer. A `RetainerSetEvent` with the record's
+         *     player-visible fields when the member wasn't a retainer or any of those fields changed. A
+         *     `ControlChangedEvent` when the member's controller changed. A
+         *     referee-visible `LoyaltyChangedEvent` when the member wasn't a
+         *     retainer or the loyalty score changed. Then a `ControlChangedEvent` for each companion the member
+         *     controlled, in the order of the party's companion records. When the command leaves a deserter who can
+         *     leave at once, the events of the departure follow, ending in a
+         *     `MemberRemovedEvent` with the reason `deserted`.
+         */
+        SetRetainer: {
+            /**
+             * @description Always `"set_retainer"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "set_retainer";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Member Id
+             * @description The member who becomes a retainer, or the retainer whose record changes, by
+             *     `MemberView.id`.
+             */
+            member_id: string;
+            /**
+             * Employer Id
+             * @description The player character the retainer works for, by `MemberView.id`. It's
+             *     required for a member who isn't a retainer yet. `null`, the default, keeps a retainer's employer.
+             */
+            employer_id?: string | null;
+            /**
+             * Loyalty
+             * @description The retainer's loyalty score, from 2 to 12. `null`, the default, keeps a retainer's score, and gives a new
+             *     retainer the score for the employer's Charisma.
+             */
+            loyalty?: number | null;
+            /**
+             * Wage Cp Per Day
+             * @description The retainer's daily fee, in copper pieces, from 0 to 100,000,000. `null`, the default, keeps a retainer's
+             *     wage, and gives a new retainer 100, which is 1 gp a day.
+             */
+            wage_cp_per_day?: number | null;
+            /**
+             * Treasure Share Pct
+             * @description The retainer's share of treasure, as a percentage of a player character's share, from 0 to 100. `null`, the
+             *     default, keeps a retainer's share, and gives a new retainer 50, a half share.
+             */
+            treasure_share_pct?: number | null;
+            /**
+             * Xp Share Pct
+             * @description How much of each experience award the retainer keeps, as a percentage from 0 to 100. `null`, the default,
+             *     keeps a retainer's percentage, and gives a new retainer the ruleset's
+             *     `retainer_xp_pct`.
+             */
+            xp_share_pct?: number | null;
+            /**
+             * Owed Cp
+             * @description Pay that has come due and hasn't been paid, in copper pieces, from 0 to 100,000,000. `null`, the default,
+             *     keeps what a retainer is owed, and a new retainer is owed 0.
+             */
+            owed_cp?: number | null;
+            /**
+             * Deserting
+             * @description Whether the retainer is deserting. Send `true` to rule that they flee and leave, and `false` to rule that
+             *     they stay. `null`, the default, keeps a retainer's state, and a new retainer isn't deserting.
+             */
+            deserting?: boolean | null;
+        };
+        /**
          * SetTrapState
          * @description Referee: arm, disarm, or spring a room trap or a treasure trap on any level of any dungeon.
          *
@@ -32486,6 +36559,103 @@ export interface components {
              * @default true
              */
             witnessed: boolean;
+        };
+        /**
+         * SettleRetainers
+         * @description Settle with the party's retainers in town: pay what they're owed, pay any bonuses, and roll their loyalty.
+         *
+         *     The party must be in town. When the party travels back to town from an adventure, each retainer in service, one
+         *     who is neither dead, turned to stone, nor deserting, is owed their share of the treasure the adventure brought
+         *     home, and is unsettled until this command settles with them. The session refuses
+         *     `EnterDungeon` while a retainer in service is unsettled,
+         *     so send this command between adventures. Sell gems and jewellery with
+         *     `SellTreasure` first, because the settlement pays in coin. The command
+         *     takes no game time.
+         *
+         *     The command does three things, in this order:
+         *
+         *     1. It pays each retainer in service what they're owed,
+         *        `RetainerView.owed_cp`, in marching order: unpaid wages and the
+         *        share of treasure. Each payment comes from the employer's purse first, then from the other members' purses
+         *        in marching order, the dead and the retainers included, down to the last copper piece. A companion the
+         *        referee controls pays nothing. When the party's coin runs out, the rest stays owed, and the command is still
+         *        accepted.
+         *     2. It pays each bonus in `bonuses`, in the same way. A bonus needs coin enough for every payment, so a bonus the
+         *        party can't pay with what's left once it has paid what it owes is refused.
+         *     3. It rolls the loyalty check after the adventure for each retainer who is unsettled, in marching order, with
+         *        `check_loyalty` on the `loyalty` stream. The OSE SRD's Retainers page
+         *        has a retainer check loyalty "After an adventure", and says "If the roll fails, the retainer will not work
+         *        for the PC again". Before the roll, a retainer who is still owed pay loses 1 loyalty, and one paid a bonus of
+         *        at least the larger of `adventure_share_cp` and one
+         *        day's wage gains 1, to at most 12.
+         *        `Ruleset.retainer_adventure_checks` set to `false`
+         *        turns the roll off, and the loyalty changes still apply.
+         *
+         *     A retainer who fails the check quits. They leave the party in town with their mundane gear, and the coins,
+         *     gems, jewellery, and magic items they carry pass to their employer, as does an item the adventure depends on.
+         *     The employer gets a worse reputation when the retainer leaves still owed pay. Every unsettled retainer is
+         *     settled afterwards, whether or not the check ran.
+         *
+         *     A retainer in service is one who is neither dead, turned to stone, nor deserting. The others take no pay and
+         *     make no check, and the settlement clears their unsettled flag: a statue keeps its pack and can't quit, and a
+         *     deserter who can't walk away yet leaves only by the rules for deserters.
+         *
+         *     The players see the payments and who quit, and never the roll, the loyalty score, or a change to it. To learn
+         *     before you send the command whether it would be refused, read
+         *     `PlayerView.town_settle_rejections`. A refused
+         *     command rolls nothing and changes nothing.
+         *
+         *     Modes:
+         *
+         *     `town`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.wrong_mode` - the party is not in town.
+         *     - `town.retainers.nothing_to_settle` - no retainer is unsettled, no retainer in service is owed anything,
+         *       and `bonuses` is empty.
+         *     - `session.command.unknown_member` - a bonus names an id that matches no party member.
+         *     - `town.retainers.not_retainer` - a bonus names a member who isn't a retainer. The rejection has the
+         *       member's `kind`.
+         *     - `town.retainers.retainer_dead` - a bonus names a dead retainer, who takes no pay.
+         *     - `town.retainers.retainer_deserting` - a bonus names a deserting retainer, who has left the service.
+         *     - `town.retainers.retainer_petrified` - a bonus names a retainer turned to stone.
+         *     - `town.retainers.duplicate_bonus` - two bonuses name the same retainer.
+         *     - `town.retainers.bonus_unaffordable` - the party's coin can't pay every bonus once it has paid what the
+         *       retainers in service are owed. The rejection has the total to pay as `cost_cp` and the coin as `funds_cp`.
+         *
+         *     The session checks in this order and reports the first that fails, taking the bonuses in the order given.
+         *
+         *     **Events:**
+         *
+         *     A `RetainerPaidEvent` for each retainer in service who was owed
+         *     anything or got a bonus, in marching order. Then, for each unsettled retainer in service, the
+         *     referee-visible `LoyaltyChangedEvent` of a change to their
+         *     loyalty and the referee-visible `LoyaltyCheckedEvent` of the
+         *     check. For a retainer who fails, an `ItemsGivenEvent` for what
+         *     passes to the employer, a `MemberRemovedEvent` with the reason
+         *     `quit`, and a `ReputationChangedEvent` when the employer's
+         *     reputation falls. Last, a `RetainersSettledEvent` that names the
+         *     retainers who were settled and stay.
+         */
+        SettleRetainers: {
+            /**
+             * @description Always `"settle_retainers"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "settle_retainers";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Bonuses
+             * @description The bonuses to pay, at most one for each retainer, as `RetainerBonus`
+             *     values. Empty by default, which pays what is owed and nothing more.
+             * @default []
+             */
+            bonuses: components["schemas"]["RetainerBonus"][];
         };
         /**
          * SleeperWokenEvent
@@ -34210,6 +38380,15 @@ export interface components {
          *     reports the same numbers as in a dungeon, and you decide from
          *     `PlayerView.location` whether to show them. When every member is dead,
          *     every count is 0, every flag is false, and `food_short_first_ids` and `water_short_ids` are empty.
+         *
+         *     The counts cover only what the players can see. A companion the referee controls, listed in
+         *     `PlayerView.companions`, carries a pack the players don't see, so
+         *     nothing in it counts toward any field here: no torch, flask, lantern, ration, or waterskin of theirs, and their
+         *     pack makes `light_reserve_usable` true for nobody. The session still feeds the party from one store, the
+         *     companion's rations and water included, and the companion eats and drinks from it. So such a companion counts as
+         *     a member who eats in `food_days` and can be named in `food_short_first_ids` and `water_short_ids`, and the party
+         *     can last longer than these numbers say. A light burning in their hand is in sight, and it counts in
+         *     `light_burning_rounds` and `light_permanent`.
          */
         SuppliesView: {
             /**
@@ -34486,10 +38665,10 @@ export interface components {
          * @description One set of printed tables, as osrlib's model for the table name.
          *
          *     `abilities` is osrlib's `AbilityTables`, `combat` is `CombatTables`, `encounters` is
-         *     `EncounterTables`, `treasure` is `TreasureTables`, and `dungeon-design` is
-         *     `DungeonDesignTables`. The JSON is osrlib's model, unchanged.
+         *     `EncounterTables`, `treasure` is `TreasureTables`, `dungeon-design` is
+         *     `DungeonDesignTables`, and `retainers` is `RetainerTables`. The JSON is osrlib's model, unchanged.
          */
-        TableSet: components["schemas"]["AbilityTables"] | components["schemas"]["CombatTables"] | components["schemas"]["EncounterTables"] | components["schemas"]["TreasureTables"] | components["schemas"]["DungeonDesignTables"];
+        TableSet: components["schemas"]["AbilityTables"] | components["schemas"]["CombatTables"] | components["schemas"]["EncounterTables"] | components["schemas"]["TreasureTables"] | components["schemas"]["DungeonDesignTables"] | components["schemas"]["RetainerTables"];
         /**
          * TacticalAction
          * @description Action payload wrapped by `TakeTacticalAction`.
@@ -34539,7 +38718,7 @@ export interface components {
             /**
              * Targets
              * @description Target combatant IDs (`1` ID for `"attack"`, thrown flasks, charged staff strikes, *sleep*, `"give_item"`,
-             *     `"wake"`, and administered potions; `"attack"` and thrown flasks also accept corpses from
+             *     `"wake"`, and administered potions; `"attack"`, thrown flasks, and damaging spells also accept corpses from
              *     `TacticalView.bodies`; ignored by `"hide"`, `"hold"`, `"ready_item"`, and
              *     door actions).
              * @default []
@@ -34671,7 +38850,9 @@ export interface components {
              * Affected
              * @description Non-invisible combatants in resolution order that the action would target or cover under
              *     `Ruleset.aoe_friendly_fire` (candidate pool in Hit Dice or distance order for count- or budget-capped spells such as
-             *     *sleep* and *confusion*).
+             *     *sleep* and *confusion*), and a corpse from `TacticalView.bodies` that the
+             *     action names in `targets`. A corpse that an area covers is not listed, even when the area's damage reaches it, such
+             *     as a fallen troll under a *fire ball*, so the preview doesn't tell the players which corpses regenerate.
              * @default []
              */
             affected: string[];
@@ -34850,8 +39031,8 @@ export interface components {
          *
          *     Lists every fallen monster or NPC adventurer of the encounter on the battlefield (whether lit or unlit), at the
          *     square where it fell. Corpses never block movement or sight, and party members can target them via
-         *     `TakeTacticalAction` (such as burning a fallen troll with a torch or
-         *     thrown oil flask). Frozen.
+         *     `TakeTacticalAction` (such as burning a fallen troll with a torch, a
+         *     thrown oil flask, or a *fire ball*), or name them with a damaging spell such as *magic missile*. Frozen.
          */
         TacticalBodyView: {
             /**
@@ -34934,12 +39115,14 @@ export interface components {
          *     non-invisible able enemy, where moving requires a declared disengagement `move`). Frozen (`extra="ignore"`).
          *
          *     Declaring `spell_id` (memorized spell) or `item_id` (magic scroll) locks out movement and non-cast actions for the
-         *     round, though the member can end their turn without casting to retain a memorized spell. Targets and `aim` are
-         *     supplied later on `TakeTacticalAction` after combatants move. Memorized
-         *     spell declarations emit `SpellDeclaredEvent`, and taking a hit or failing
-         *     a saving throw before casting disrupts the spell, as the OSE SRD's Combat page states: "If a spell caster loses
-         *     initiative and is successfully attacked or fails a saving throw before their turn, the spell being cast is
-         *     disrupted and fails."
+         *     round, though the member can end their turn without casting to retain a memorized spell. A member who becomes
+         *     afraid or starts deserting before their turn drops the cast, keeping the spell memorized, and moves as a member
+         *     who declared nothing (see `DeclarationDroppedEvent`). Targets
+         *     and `aim` are supplied later on `TakeTacticalAction` after
+         *     combatants move. Memorized spell declarations emit
+         *     `SpellDeclaredEvent`, and taking a hit or failing a saving throw before
+         *     casting disrupts the spell, as the OSE SRD's Combat page states: "If a spell caster loses initiative and is
+         *     successfully attacked or fails a saving throw before their turn, the spell being cast is disrupted and fails."
          */
         TacticalDeclaration: {
             /**
@@ -35006,6 +39189,11 @@ export interface components {
          *     `TacticalDeclaration` for
          *     `DeclareTacticalRound` from these fields (members declaring nothing
          *     need no entry). Frozen.
+         *
+         *     A member who is afraid, and a retainer who is deserting
+         *     (`RetainerView.deserting`), flees, so their option lists no weapon,
+         *     spell, or scroll, and `moves` is `("retreat",)` at most, or `()` when they can't move. They can still declare a
+         *     `gaze_defense`.
          */
         TacticalDeclarationOption: {
             /**
@@ -35293,7 +39481,8 @@ export interface components {
             /**
              * Targets
              * @description Valid single-target IDs (party members in marching order, non-invisible living monsters in encounter order, and
-             *     fallen corpses on the field for thrown flasks; dead party members appear only for *raise dead*).
+             *     fallen corpses on the field for thrown flasks and damaging spells such as *magic missile*; dead party members
+             *     appear only for *raise dead*).
              * @default []
              */
             targets: string[];
@@ -35657,6 +39846,16 @@ export interface components {
          *     Returned by `preview_tactical_turn`. Every listed option is accepted
          *     by `GameSession.execute` right now, filtered to player-visible squares
          *     (`TacticalView.seen`) and non-invisible monsters (`TacticalView.combatants`). Frozen.
+         *
+         *     A member who flees takes no action: a member who is afraid, and a retainer who is deserting
+         *     (`RetainerView.deserting`). The session refuses an action from
+         *     either with `battle.declaration.member_afraid` or `battle.declaration.member_deserting`. For such a member
+         *     every action list is empty and `can_hide` is `false`, while `moves` and `exits` list where they can run. A
+         *     member who declared a spell or a scroll read for the round and then began to flee, such as a retainer who
+         *     deserts after the round opened, has dropped the declaration, with a
+         *     `DeclarationDroppedEvent`, so their preview is that of a member
+         *     who declared nothing: `moves` and `exits` list where they can run, unless they're in melee, where leaving still
+         *     takes a declared retreat.
          */
         TacticalTurnPreview: {
             /**
@@ -35869,7 +40068,8 @@ export interface components {
             /**
              * Movement Left
              * @description Remaining movement points this round keyed by party member ID (or full round budget between rounds; cardinal
-             *     steps cost `2`, diagonal steps cost `3`).
+             *     steps cost `2`, diagonal steps cost `3`). A companion the referee controls has no entry, because the players
+             *     don't move them.
              * @default {}
              */
             movement_left: {
@@ -35959,6 +40159,79 @@ export interface components {
             bodies: components["schemas"]["TacticalBodyView"][];
         };
         /**
+         * TakeControl
+         * @description Give the orders of a companion that a player controls to another player's character.
+         *
+         *     Use it to let the players settle among themselves who runs a companion. A companion always joins with a
+         *     controller, because a command resolves at once and the session can't wait for the players to answer "who
+         *     takes them?". Under `Ruleset.companion_control` `"player"`
+         *     that controller is the first living player character in marching order. A client with several players asks
+         *     them, and sends this command for the one who volunteers. It needs no consent from the player who has the
+         *     companion now, since the players are deciding it together at the table.
+         *
+         *     The session accepts the command only for a companion a player already controls. A companion the referee
+         *     controls stays the referee's: a referee hands one over with
+         *     `GrantControl` and takes one back with
+         *     `RevokeControl`. It doesn't apply to a retainer, whose controller is
+         *     their employer, or to a player character, who gives their own orders. The new controller is a player
+         *     character, who can be dead, since the player of a dead character is still at the table.
+         *
+         *     The companion's sheet stays in `PlayerView.party`, with the new
+         *     controller in `MemberView.controller_id`. The session doesn't
+         *     enforce control, as `GrantControl` describes: a server reads the controller from the view and
+         *     `GameSession.ordered_members` to refuse an order from
+         *     the wrong player. For this command `ordered_members` returns `character_id`, the character who takes the
+         *     companion, so a server accepts it only from that character's player. It draws nothing and takes no time.
+         *
+         *     Modes:
+         *
+         *     `town`, `exploring`, `encounter`, `battle`, `tactical`
+         *
+         *     **Rejections:**
+         *
+         *     - `session.command.wrong_mode` - the session has ended.
+         *     - `session.command.unknown_member` - `member_id` or `character_id` matches no party member. The rejection
+         *       has the id as `character`.
+         *     - `party.control.player_character` - `member_id` names a player character, whose control doesn't change.
+         *     - `party.control.retainer` - `member_id` names a retainer, whose controller is their employer. The
+         *       rejection has the employer's id as `employer`.
+         *     - `party.control.referee_controls` - `member_id` names a companion the referee controls.
+         *     - `party.control.controller_not_player_character` - `character_id` names a retainer or a companion, and
+         *       only a player character can control another member. The rejection has that member's `kind`.
+         *     - `party.control.unchanged` - `character_id` already controls the companion.
+         *
+         *     The session checks in this order and reports the first that fails.
+         *
+         *     **Events:**
+         *
+         *     A `ControlChangedEvent` with the companion, the new
+         *     controller, and the one before.
+         */
+        TakeControl: {
+            /**
+             * @description Always `"take_control"`. Pass it in every request body to select this command. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            command_type: "take_control";
+            /**
+             * Source
+             * @description Referee only. Who or what issued the command, such as a trigger id, a quest id, or the name of a subsystem in your application (at least 1 character), or `null` when unset. The session records `source` in `command_log` without changing how the command executes. A player who sets `source` gets 403 `referee_required`.
+             */
+            source?: string | null;
+            /**
+             * Character Id
+             * @description The player character whose player gives the companion's orders from now on, by
+             *     `MemberView.id`.
+             */
+            character_id: string;
+            /**
+             * Member Id
+             * @description The companion whose orders change hands, by `MemberView.id`. A player
+             *     has to control them already.
+             */
+            member_id: string;
+        };
+        /**
          * TakeItems
          * @description Take items and coins from a party member who can't act: one who is dead, paralysed, or asleep.
          *
@@ -36004,6 +40277,7 @@ export interface components {
          *     - `session.command.member_incapacitated` - the taker can't act.
          *     - `session.command.member_confused` - the taker is confused and can't be told to act.
          *     - `session.command.member_afraid` - during an encounter, the taker is afraid and fleeing.
+         *     - `session.command.member_deserting` - during an encounter, the taker is a retainer who is deserting.
          *     - `exploration.take.source_petrified` - the member in `from_id` has been turned to stone.
          *     - `exploration.take.source_able` - the member in `from_id` can act, or is the taker.
          *     - `exploration.item.nothing_named` - `item_ids` is empty and `coins` has no coins.
@@ -36110,6 +40384,8 @@ export interface components {
          *       has already advanced past this action's phase.
          *     - `tactical.action.retreating` - member declared `"retreat"` and cannot attack or operate doors.
          *     - `battle.declaration.member_afraid` - frightened member attempted a door action instead of retreating.
+         *     - `battle.declaration.member_deserting` - deserting retainer attempted an action. A deserter takes no
+         *       action on the grid: they move, or they end their turn.
          *     - `tactical.door.supplied_field` - door action attempted on a custom `SetBattlefield` map.
          *     - `tactical.door.no_side` - door action omitted `door_side`.
          *     - `exploration.door.no_door` - no known door sits on `door_side` (returned for walls and undiscovered secret
@@ -36170,7 +40446,8 @@ export interface components {
          *     dropped on the party's cell.
          *
          *     By default the goods spread across the members who stand, which leaves out a dead member and a
-         *     petrified one, because the party carries a statue as it carries a body:
+         *     petrified one, because the party carries a statue as it carries a body. It also leaves out a companion the
+         *     referee controls, whose pack the players don't see, so no treasure goes where the players can't follow it:
          *
          *     - Each item goes to a member whose class can use it, so the fighter takes the plate mail
          *       and the magic-user takes the arcane scroll.
@@ -36184,14 +40461,15 @@ export interface components {
          *     one member slows everyone.
          *
          *     Name `recipient_id` to have one member take all the goods instead, up to their maximum
-         *     load. Whatever the carriers can't carry stays in the pile on the cell. The party can
+         *     load. That member can be a companion the referee controls, and naming them is the only way such a companion
+         *     takes any. Whatever the carriers can't carry stays in the pile on the cell. The party can
          *     lighten its load and come back for it. To change who carries what afterwards, use
          *     `GiveItems`.
          *
          *     Under the immediate XP timing, the treasure's XP divides evenly among the living
          *     members, however the goods end up split, as the OSE SRD's rule for treasure XP says.
          *
-         *     The named recipient, or the first member in marching order who stands when nobody is named,
+         *     The named recipient, or the first of the members the goods would spread across when nobody is named,
          *     reaches into the cache. A cache whose trap hasn't been removed gets its chance to spring
          *     on that member first.
          *
@@ -36207,6 +40485,8 @@ export interface components {
          *     - `session.command.unknown_member` - `recipient_id` matches no party member.
          *     - `session.command.member_incapacitated` - the recipient can't act.
          *     - `session.command.member_confused` - the recipient is confused and can't be told to act.
+         *     - `exploration.treasure.no_carrier` - the command names no recipient, and the only members who stand are
+         *       companions the referee controls. Name one of them in `recipient_id`.
          *     - `exploration.feature.unknown` - `feature_id` is malformed, stale, or
          *       ambiguous, no available cache by that id is on this cell, or there's no
          *       pile on it.
@@ -36748,6 +41028,47 @@ export interface components {
             description: string;
         };
         /**
+         * TownRetainers
+         * @description Who the party can hire in the town: how many applicants a search finds, what it costs, and who is named.
+         *
+         *     Set it as `TownSpec.retainers` to change what
+         *     `SeekRetainers` does in this town. A town without it has the defaults
+         *     here: a day's search finds 1d4-1 applicants, costs nothing, and meets nobody the adventure named.
+         *
+         *     The OSE SRD's Retainers page says "Potential retainers may be located by frequenting drinking establishments or
+         *     by paying to post notices of help wanted", and states no numbers, so the number of applicants and the fee are
+         *     yours to set.
+         */
+        TownRetainers: {
+            /**
+             * Applicants Dice
+             * @description The dice each `SeekRetainers` rolls for how many applicants answer,
+             *     besides the named candidates. The default, `"1d4-1"`, finds from none to three, and is osrlib's number. A roll
+             *     below 0 counts as 0. The expression can roll at most 20, and the model raises `ValueError` for one that can
+             *     roll more or doesn't parse. For a town where only the named candidates answer, write dice that can't roll above
+             *     0, such as `"1d4-4"`.
+             * @default 1d4-1
+             */
+            applicants_dice: string;
+            /**
+             * Search Fee Gp
+             * @description What a search costs, in gold pieces, from 0 to 1,000,000: the notices and the rounds of drinks. The default
+             *     is 0. The session takes it from the party's purses in marching order, as it takes a temple fee, and refuses the
+             *     search when the purses can't pay it.
+             * @default 0
+             */
+            search_fee_gp: number;
+            /**
+             * Candidates
+             * @description The named people for hire, in the order they're listed among the applicants. Each one answers the party's
+             *     first search and stays until hired. Two candidates can't share an id. A town names at most 100, the limit a
+             *     keyed encounter has on its monsters, because every candidate answers the first search and each one is a whole
+             *     character in every save and in every view from then on.
+             * @default []
+             */
+            candidates: components["schemas"]["RetainerCandidate"][];
+        };
+        /**
          * TownSpec
          * @description The base town: where the party is safe, buys gear, and comes back to.
          *
@@ -36838,6 +41159,16 @@ export interface components {
             healing_prices: {
                 [key: string]: number;
             };
+            /**
+             * @description Who the party can hire in the town, as a `TownRetainers`: the dice
+             *     for how many applicants a `SeekRetainers` finds, the fee for the search,
+             *     and the named candidates. `null`, the default, is a town with the defaults of `TownRetainers`: 1d4-1
+             *     applicants, no fee, and nobody named. The party can look for retainers in any town.
+             *
+             *     `validate_adventure` checks each candidate's class, level, and
+             *     gear. An adventure document written before osrlib had the field loads with `null`.
+             */
+            retainers?: components["schemas"]["TownRetainers"] | null;
         };
         /**
          * TransitionSpec
@@ -37394,6 +41725,12 @@ export interface components {
          *     doors the party opened on the level swing shut behind it. Under the on-return XP
          *     timing, the session awards the party's XP for the trip when it arrives in town.
          *
+         *     The return ends an adventure for the party's retainers. After the experience award, each retainer in service,
+         *     neither dead, turned to stone, nor deserting, is owed their share of the treasure the party brought home, and is
+         *     unsettled: the session refuses the next `EnterDungeon` until a
+         *     `SettleRetainers` has paid them and rolled their loyalty. The share is
+         *     worked out once, under either XP timing, from the gain the return award counts.
+         *
          *     Modes:
          *
          *     `exploring`
@@ -37420,7 +41757,9 @@ export interface components {
          *     `AdventureXpAwardEvent` and an
          *     `XpAwardedEvent` for each living member follow,
          *     with a `CharacterLeveledUpEvent` for
-         *     each member who gains a level.
+         *     each member who gains a level. Last, a
+         *     `TreasureShareDueEvent` for each retainer in service whose
+         *     share of the treasure is more than nothing.
          */
         TravelToTown: {
             /**
@@ -37632,6 +41971,79 @@ export interface components {
          */
         TreasureSection: "hoard" | "individual" | "group";
         /**
+         * TreasureShareDueEvent
+         * @description A retainer's share of the treasure the party brought home came due.
+         *
+         *     Emitted by `TravelToTown`, after the experience award, for each living
+         *     retainer whose share is more than nothing, in marching order. The share is added to what the retainer is owed,
+         *     and `SettleRetainers` pays it.
+         *
+         *     The OSE SRD's Retainers page says "Fractional shares of treasure are calculated by dividing the treasure by the
+         *     total number of shares". The treasure is `gain_cp`, what the party's coins, gems, and jewellery gained in value
+         *     since it left town, with the wages paid during the adventure added back, which is the gain the experience award
+         *     counts. Each living player character holds 100 shares, each retainer in service holds their `treasure_share_pct`,
+         *     and a companion, a retainer turned to stone or deserting, and the dead hold none. The retainer's share is
+         *     `gain_cp * treasure_share_pct // total_shares`, rounded down to the copper piece. For example, 5 player
+         *     characters and a retainer on a half share hold 550 shares between them, so of 2,750 gp the retainer's share is
+         *     250 gp, and a player character's would be 500 gp.
+         */
+        TreasureShareDueEvent: {
+            /**
+             * Code
+             * @description The message code, always `town.retainers.share_due`.
+             * @default town.retainers.share_due
+             */
+            code: string;
+            /**
+             * @description Player visibility: the party divides its own treasure.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `treasure_share_due`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "treasure_share_due";
+            /**
+             * Character Id
+             * @description The retainer, by member id.
+             */
+            character_id: string;
+            /**
+             * Employer Id
+             * @description The retainer's employer.
+             */
+            employer_id: string;
+            /**
+             * Gain Cp
+             * @description The treasure the adventure brought home, in copper pieces: the gain in value of the party's coins, gems, and
+             *     jewellery since it left town, plus the retainers' wages paid during the adventure.
+             */
+            gain_cp: number;
+            /**
+             * Total Shares
+             * @description The shares the treasure divides into: 100 for each living player character, plus the
+             *     `treasure_share_pct` of each retainer who is neither dead, turned to stone, nor deserting.
+             */
+            total_shares: number;
+            /**
+             * Treasure Share Pct
+             * @description The retainer's shares: their share of treasure as a percentage of a player character's.
+             */
+            treasure_share_pct: number;
+            /**
+             * Share Cp
+             * @description The retainer's share, in copper pieces. It's
+             *     `RetainerView.adventure_share_cp` after the event.
+             */
+            share_cp: number;
+            /**
+             * Owed Cp
+             * @description What the retainer is owed now, in copper pieces, the share included.
+             */
+            owed_cp: number;
+        };
+        /**
          * TreasureSoldEvent
          * @description Valuables were sold in town, and the coins are in the purse.
          *
@@ -37804,7 +42216,7 @@ export interface components {
              *     `TriggerPattern`. The field is named `pattern`,
              *     not `when`, so an objective's completion pattern is `objective.when.pattern`.
              */
-            pattern: components["schemas"]["AreaEnteredPattern"] | components["schemas"]["LevelEnteredPattern"] | components["schemas"]["DungeonEnteredPattern"] | components["schemas"]["TownEnteredPattern"] | components["schemas"]["FeatureUsedPattern"] | components["schemas"]["ItemAcquiredPattern"] | components["schemas"]["MonsterDefeatedPattern"] | components["schemas"]["FlagSetPattern"] | components["schemas"]["DawnDuskPattern"] | components["schemas"]["TimeElapsedPattern"] | components["schemas"]["EncounterStartedPattern"] | components["schemas"]["ParleyAnsweredPattern"] | components["schemas"]["StanceChangedPattern"] | components["schemas"]["EncounterEndedPattern"];
+            pattern: components["schemas"]["AreaEnteredPattern"] | components["schemas"]["LevelEnteredPattern"] | components["schemas"]["DungeonEnteredPattern"] | components["schemas"]["TownEnteredPattern"] | components["schemas"]["FeatureUsedPattern"] | components["schemas"]["ItemAcquiredPattern"] | components["schemas"]["MonsterDefeatedPattern"] | components["schemas"]["FlagSetPattern"] | components["schemas"]["DawnDuskPattern"] | components["schemas"]["TimeElapsedPattern"] | components["schemas"]["EncounterStartedPattern"] | components["schemas"]["ParleyAnsweredPattern"] | components["schemas"]["StanceChangedPattern"] | components["schemas"]["EncounterEndedPattern"] | components["schemas"]["MemberJoinedPattern"] | components["schemas"]["MemberLeftPattern"] | components["schemas"]["MemberDiedPattern"];
             /**
              * Conditions
              * @description Extra tests, every one of which has to hold when an event matches `pattern`. There's
@@ -37922,7 +42334,7 @@ export interface components {
              * @description The pattern of the event that fires the trigger, as one member of
              *     `TriggerPattern`.
              */
-            when: components["schemas"]["AreaEnteredPattern"] | components["schemas"]["LevelEnteredPattern"] | components["schemas"]["DungeonEnteredPattern"] | components["schemas"]["TownEnteredPattern"] | components["schemas"]["FeatureUsedPattern"] | components["schemas"]["ItemAcquiredPattern"] | components["schemas"]["MonsterDefeatedPattern"] | components["schemas"]["FlagSetPattern"] | components["schemas"]["DawnDuskPattern"] | components["schemas"]["TimeElapsedPattern"] | components["schemas"]["EncounterStartedPattern"] | components["schemas"]["ParleyAnsweredPattern"] | components["schemas"]["StanceChangedPattern"] | components["schemas"]["EncounterEndedPattern"];
+            when: components["schemas"]["AreaEnteredPattern"] | components["schemas"]["LevelEnteredPattern"] | components["schemas"]["DungeonEnteredPattern"] | components["schemas"]["TownEnteredPattern"] | components["schemas"]["FeatureUsedPattern"] | components["schemas"]["ItemAcquiredPattern"] | components["schemas"]["MonsterDefeatedPattern"] | components["schemas"]["FlagSetPattern"] | components["schemas"]["DawnDuskPattern"] | components["schemas"]["TimeElapsedPattern"] | components["schemas"]["EncounterStartedPattern"] | components["schemas"]["ParleyAnsweredPattern"] | components["schemas"]["StanceChangedPattern"] | components["schemas"]["EncounterEndedPattern"] | components["schemas"]["MemberJoinedPattern"] | components["schemas"]["MemberLeftPattern"] | components["schemas"]["MemberDiedPattern"];
             /**
              * Conditions
              * @description Extra tests, every one of which has to hold when an event matches `when`. There's no
@@ -37969,7 +42381,7 @@ export interface components {
              *     `source` itself.
              * @default []
              */
-            consequences: (components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["SetTrapState"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["GrantValuable"])[];
+            consequences: (components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["SetTrapState"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["GrantValuable"] | components["schemas"]["CheckLoyalty"] | components["schemas"]["JoinParty"] | components["schemas"]["LeaveParty"])[];
             /**
              * @description The trigger's authored text. osrlib reads two fields of the block. `fired` goes on the
              *     `TriggerFiredEvent`, which only the referee
@@ -38058,6 +42470,7 @@ export interface components {
          *     - `session.command.member_incapacitated` - the member can't act.
          *     - `session.command.member_confused` - the member is confused and can't be told to act.
          *     - `session.command.member_afraid` - during an encounter, the member is afraid and fleeing.
+         *     - `session.command.member_deserting` - during an encounter, the member is a retainer who is deserting.
          *     - `magic.turning.caster_incapacitated` - a condition on the member prevents
          *       the attempt.
          *
@@ -38667,6 +43080,7 @@ export interface components {
          *     - `session.command.member_incapacitated` - the member can't act.
          *     - `session.command.member_confused` - the member is confused and can't be told to act.
          *     - `session.command.member_afraid` - during an encounter, the member is afraid and fleeing.
+         *     - `session.command.member_deserting` - during an encounter, the member is a retainer who is deserting.
          *     - `exploration.item.not_carried` - the member carries no magic item with
          *       that instance id.
          *     - `items.use.not_usable` - the item is identified and has no use, or the member's class
@@ -39160,6 +43574,85 @@ export interface components {
          */
         Visibility: "player" | "referee";
         /**
+         * WagePaidEvent
+         * @description A day's wage came due for a retainer, and the party's purses paid what they could.
+         *
+         *     The session emits one at each day boundary for each retainer in service with a wage, wherever the party is: in town,
+         *     in a dungeon, on the road, or in a fight. A day boundary is where the session uses up a day's food and water, so
+         *     the event comes after that day's `ProvisionsEvent`s, and every command
+         *     that passes time can emit it: `Rest`, a day of
+         *     `SeekRetainers`, travel, a referee's
+         *     `AdvanceTime`, and any command whose turns run past midnight. A retainer
+         *     who is dead, turned to stone, or deserting, or whose wage is 0, gets no event.
+         *
+         *     The wage comes from the employer's purse first, then from the other members' purses in marching order, the dead
+         *     and the retainers included, as copper pieces: each purse pays with its smallest coins first and takes its
+         *     change as the fewest coins, down to its last copper piece. A companion the referee controls pays nothing,
+         *     because the players don't see their purse. The message code says whether the purses paid it all:
+         *
+         *     - `session.retainer.wage_paid`: `paid_cp` is the whole wage.
+         *     - `session.retainer.wage_owed`: the purses ran out, and the rest of the wage is added to `owed_cp`.
+         *
+         *     A wage paid while the party is away from town doesn't count against the treasure the experience award pays for.
+         */
+        WagePaidEvent: {
+            /**
+             * Code
+             * @description The message code: `session.retainer.wage_paid` or `session.retainer.wage_owed`.
+             * @default session.retainer.wage_paid
+             */
+            code: string;
+            /**
+             * @description Player visibility: the party pays its retainers out of its own purses.
+             * @default player
+             */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description The event type, `wage_paid`, which identifies this class in serialized form. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event_type: "wage_paid";
+            /**
+             * Character Id
+             * @description The retainer, by member id.
+             */
+            character_id: string;
+            /**
+             * Employer Id
+             * @description The retainer's employer, whose purse paid first.
+             */
+            employer_id: string;
+            /**
+             * Wage Cp
+             * @description The day's wage, in copper pieces: the retainer's `wage_cp_per_day`.
+             */
+            wage_cp: number;
+            /**
+             * Paid Cp
+             * @description What the purses paid, in copper pieces, from 0 to `wage_cp`.
+             */
+            paid_cp: number;
+            /**
+             * Owed Cp
+             * @description What the retainer is owed now, in copper pieces, the unpaid part of this wage included. It's
+             *     `RetainerView.owed_cp` after the event.
+             */
+            owed_cp: number;
+            /**
+             * Payers
+             * @description The ids of the members whose purses paid, in the order they were charged. A purse that paid nothing isn't
+             *     listed.
+             * @default []
+             */
+            payers: string[];
+            /**
+             * Payments Cp
+             * @description What each purse in `payers` paid, in copper pieces and in the same order. The entries sum to `paid_cp`.
+             * @default []
+             */
+            payments_cp: number[];
+        };
+        /**
          * Wait
          * @description Hold for one encounter round, and let the monsters act on their stance.
          *
@@ -39258,6 +43751,8 @@ export interface components {
          *     - `session.command.member_incapacitated` - the member who acts can't act.
          *     - `session.command.member_confused` - the member who acts is confused and can't be told to act.
          *     - `session.command.member_afraid` - during an encounter, the member who acts is afraid and fleeing.
+         *     - `session.command.member_deserting` - during an encounter, the member who acts is a retainer who is
+         *       deserting.
          *     - `party.member.dead` - the member in `target_id` is dead.
          *     - `exploration.wake.target_petrified` - the member in `target_id` has been turned to stone.
          *     - `exploration.wake.not_asleep` - the member in `target_id` isn't asleep, or is the member who acts.
@@ -39859,6 +44354,10 @@ export interface components {
          *     coins, gems, or jewellery. When the award crosses a threshold, a
          *     `CharacterLeveledUpEvent` for the same
          *     member follows it at once.
+         *
+         *     A retainer or a companion keeps only part of an award, and `xp_share_pct` says how much. The
+         *     session takes that percentage of `award`, rounded down, and then applies the class's
+         *     adjustment, so `modified_award` is what's left after both.
          */
         XpAwardedEvent: {
             /**
@@ -39884,12 +44383,15 @@ export interface components {
             character_id: string;
             /**
              * Award
-             * @description The award as the session handed it over, before the character's adjustment.
+             * @description The award as the session handed it over, before the member's share and the character's
+             *     adjustment. For an award the party divides, it's the member's even share, the same for a
+             *     retainer as for a player character.
              */
             award: number;
             /**
              * Modified Award
-             * @description The award after the class's prime-requisite adjustment, rounded down. The character gains
+             * @description The award after the member's `xp_share_pct` and then the class's prime-requisite adjustment,
+             *     each rounded down. The character gains
              *     this much, except when it would raise them two levels: one award raises a character at most one
              *     level, so their total stops one point short of the level after next and the rest is lost. Then
              *     `clamped` is true and `gained` says how much the character got.
@@ -39913,6 +44415,18 @@ export interface components {
              * @default false
              */
             clamped: boolean;
+            /**
+             * Xp Share Pct
+             * @description How much of `award` the member kept before the class's adjustment, as a percentage: 100 for a
+             *     player character, and the `xp_share_pct` of their record for a retainer or a companion, such as
+             *     the 50 the SRD gives a retainer. The rest of the award is lost, and no other member gets it.
+             *
+             *     The serialized event has the key only when the percentage is below 100, so an award to a player
+             *     character serializes as it did before osrlib had retainers, and an event without the key reads
+             *     back as 100.
+             * @default 100
+             */
+            xp_share_pct: number;
         };
         /**
          * XpNote
@@ -40001,6 +44515,10 @@ export type AdventureXpAwardEvent = components['schemas']['AdventureXpAwardEvent
 export type Alignment = components['schemas']['Alignment'];
 export type AlignmentSpec = components['schemas']['AlignmentSpec'];
 export type AmmunitionTemplate = components['schemas']['AmmunitionTemplate'];
+export type Applicant = components['schemas']['Applicant'];
+export type ApplicantFound = components['schemas']['ApplicantFound'];
+export type ApplicantView = components['schemas']['ApplicantView'];
+export type ApplicantsFoundEvent = components['schemas']['ApplicantsFoundEvent'];
 export type AreaEnteredPattern = components['schemas']['AreaEnteredPattern'];
 export type AreaResolvedEvent = components['schemas']['AreaResolvedEvent'];
 export type AreaSpec = components['schemas']['AreaSpec'];
@@ -40018,6 +44536,7 @@ export type BattleCandidate = components['schemas']['BattleCandidate'];
 export type BattleCandidateJudgement = components['schemas']['BattleCandidateJudgement'];
 export type BattleDeclaration = components['schemas']['BattleDeclaration'];
 export type BattleEndedEvent = components['schemas']['BattleEndedEvent'];
+export type BattlePeril = components['schemas']['BattlePeril'];
 export type BattleRoundEvent = components['schemas']['BattleRoundEvent'];
 export type BattleRoundPreview = components['schemas']['BattleRoundPreview'];
 export type BattleRoundPreviewRequest = components['schemas']['BattleRoundPreviewRequest'];
@@ -40032,9 +44551,13 @@ export type CharacterLeveledUpEvent = components['schemas']['CharacterLeveledUpE
 export type CharacterPreview = components['schemas']['CharacterPreview'];
 export type CharacterPreviewRequest = components['schemas']['CharacterPreviewRequest'];
 export type CharacterRequest = components['schemas']['CharacterRequest'];
+export type CharacterSpec = components['schemas']['CharacterSpec'];
 export type CharacterSummary = components['schemas']['CharacterSummary'];
 export type CharismaRow = components['schemas']['CharismaRow'];
+export type CheckLoyalty = components['schemas']['CheckLoyalty'];
+export type ChooseClass = components['schemas']['ChooseClass'];
 export type ClassAbility = components['schemas']['ClassAbility'];
+export type ClassChosenEvent = components['schemas']['ClassChosenEvent'];
 export type ClassDefinition = components['schemas']['ClassDefinition'];
 export type ClassSummary = components['schemas']['ClassSummary'];
 export type ClearMemberCondition = components['schemas']['ClearMemberCondition'];
@@ -40056,16 +44579,20 @@ export type CombatantSquare = components['schemas']['CombatantSquare'];
 export type Command = components['schemas']['Command'];
 export type CommandChoice = components['schemas']['CommandChoice'];
 export type CommandDetail = components['schemas']['CommandDetail'];
+export type CommandHeldEvent = components['schemas']['CommandHeldEvent'];
 export type CommandKind = components['schemas']['CommandKind'];
 export type CommandOutcome = components['schemas']['CommandOutcome'];
 export type CommandPreview = components['schemas']['CommandPreview'];
 export type CommandSummary = components['schemas']['CommandSummary'];
+export type CompanionRecord = components['schemas']['CompanionRecord'];
+export type CompanionView = components['schemas']['CompanionView'];
 export type CompleteObjective = components['schemas']['CompleteObjective'];
 export type CompleteQuest = components['schemas']['CompleteQuest'];
 export type Condition = components['schemas']['Condition'];
 export type ConditionGainedEvent = components['schemas']['ConditionGainedEvent'];
 export type ConditionRemovedEvent = components['schemas']['ConditionRemovedEvent'];
 export type ConstitutionRow = components['schemas']['ConstitutionRow'];
+export type ControlChangedEvent = components['schemas']['ControlChangedEvent'];
 export type CreateGeneratedAdventureRequest = components['schemas']['CreateGeneratedAdventureRequest'];
 export type CreateSaveRequest = components['schemas']['CreateSaveRequest'];
 export type CreateSessionRequest = components['schemas']['CreateSessionRequest'];
@@ -40080,6 +44607,7 @@ export type DawnDuskEvent = components['schemas']['DawnDuskEvent'];
 export type DawnDuskPattern = components['schemas']['DawnDuskPattern'];
 export type DeathEvent = components['schemas']['DeathEvent'];
 export type DeathRecord = components['schemas']['DeathRecord'];
+export type DeclarationDroppedEvent = components['schemas']['DeclarationDroppedEvent'];
 export type DeclarationFizzledEvent = components['schemas']['DeclarationFizzledEvent'];
 export type DeclareTacticalRound = components['schemas']['DeclareTacticalRound'];
 export type DefeatedMonsterRecord = components['schemas']['DefeatedMonsterRecord'];
@@ -40095,6 +44623,7 @@ export type DiceRollResponse = components['schemas']['DiceRollResponse'];
 export type DiceRolledEvent = components['schemas']['DiceRolledEvent'];
 export type Direction = components['schemas']['Direction'];
 export type Disengagement = components['schemas']['Disengagement'];
+export type DismissRetainer = components['schemas']['DismissRetainer'];
 export type DoorEvent = components['schemas']['DoorEvent'];
 export type DoorSpec = components['schemas']['DoorSpec'];
 export type DoorState = components['schemas']['DoorState'];
@@ -40189,6 +44718,7 @@ export type GeneratedLevel = components['schemas']['GeneratedLevel'];
 export type GeneratedTreasure = components['schemas']['GeneratedTreasure'];
 export type GiveItems = components['schemas']['GiveItems'];
 export type GrantCoins = components['schemas']['GrantCoins'];
+export type GrantControl = components['schemas']['GrantControl'];
 export type GrantItem = components['schemas']['GrantItem'];
 export type GrantValuable = components['schemas']['GrantValuable'];
 export type GroupMoraleSetEvent = components['schemas']['GroupMoraleSetEvent'];
@@ -40200,13 +44730,20 @@ export type HealingPurchasedEvent = components['schemas']['HealingPurchasedEvent
 export type Health = components['schemas']['Health'];
 export type HiddenStateSetEvent = components['schemas']['HiddenStateSetEvent'];
 export type HideAttemptedEvent = components['schemas']['HideAttemptedEvent'];
+export type HiringReaction = components['schemas']['HiringReaction'];
+export type HiringReactionBand = components['schemas']['HiringReactionBand'];
+export type HiringReactionRolledEvent = components['schemas']['HiringReactionRolledEvent'];
+export type HiringReactionTable = components['schemas']['HiringReactionTable'];
+export type HiringState = components['schemas']['HiringState'];
 export type HitDice = components['schemas']['HitDice'];
 export type HitEffectDueEvent = components['schemas']['HitEffectDueEvent'];
 export type HitPointRoll = components['schemas']['HitPointRoll'];
 export type HitPointsReportedEvent = components['schemas']['HitPointsReportedEvent'];
 export type HoardGeneratedEvent = components['schemas']['HoardGeneratedEvent'];
+export type HoldUntilEncounterEnds = components['schemas']['HoldUntilEncounterEnds'];
 export type IdAllocator = components['schemas']['IdAllocator'];
 export type IdentifyItem = components['schemas']['IdentifyItem'];
+export type IllWillChangedEvent = components['schemas']['IllWillChangedEvent'];
 export type IncrementFlag = components['schemas']['IncrementFlag'];
 export type InitiativeRoll = components['schemas']['InitiativeRoll'];
 export type InitiativeRolledEvent = components['schemas']['InitiativeRolledEvent'];
@@ -40226,6 +44763,7 @@ export type ItemsGivenEvent = components['schemas']['ItemsGivenEvent'];
 export type ItemsLeftBehindEvent = components['schemas']['ItemsLeftBehindEvent'];
 export type ItemsRemovedEvent = components['schemas']['ItemsRemovedEvent'];
 export type ItemsTakenEvent = components['schemas']['ItemsTakenEvent'];
+export type JoinParty = components['schemas']['JoinParty'];
 export type JointSpellEvent = components['schemas']['JointSpellEvent'];
 export type JournalEntry = components['schemas']['JournalEntry'];
 export type JournalEntryAddedEvent = components['schemas']['JournalEntryAddedEvent'];
@@ -40236,6 +44774,7 @@ export type KeyedMonster = components['schemas']['KeyedMonster'];
 export type Language = components['schemas']['Language'];
 export type LayoutSettings = components['schemas']['LayoutSettings'];
 export type LearnSpell = components['schemas']['LearnSpell'];
+export type LeaveParty = components['schemas']['LeaveParty'];
 export type LeftField = components['schemas']['LeftField'];
 export type LevelDrainedEvent = components['schemas']['LevelDrainedEvent'];
 export type LevelEnteredPattern = components['schemas']['LevelEnteredPattern'];
@@ -40250,6 +44789,9 @@ export type ListenedEvent = components['schemas']['ListenedEvent'];
 export type Literacy = components['schemas']['Literacy'];
 export type LocationEnteredEvent = components['schemas']['LocationEnteredEvent'];
 export type LootDroppedEvent = components['schemas']['LootDroppedEvent'];
+export type LoyaltyChangedEvent = components['schemas']['LoyaltyChangedEvent'];
+export type LoyaltyCheckCause = components['schemas']['LoyaltyCheckCause'];
+export type LoyaltyCheckedEvent = components['schemas']['LoyaltyCheckedEvent'];
 export type MagicAllotment = components['schemas']['MagicAllotment'];
 export type MagicDispelledEvent = components['schemas']['MagicDispelledEvent'];
 export type MagicItemCategory = components['schemas']['MagicItemCategory'];
@@ -40261,12 +44803,19 @@ export type MagicItemTemplate = components['schemas']['MagicItemTemplate'];
 export type MagicItemType = components['schemas']['MagicItemType'];
 export type MagicItemTypeRow = components['schemas']['MagicItemTypeRow'];
 export type MagicItemTypeTable = components['schemas']['MagicItemTypeTable'];
+export type MakePlayerCharacter = components['schemas']['MakePlayerCharacter'];
 export type ManualTarget = components['schemas']['ManualTarget'];
 export type MapFeatureView = components['schemas']['MapFeatureView'];
 export type MarkTriggerFired = components['schemas']['MarkTriggerFired'];
 export type Material = components['schemas']['Material'];
 export type MemberAddedEvent = components['schemas']['MemberAddedEvent'];
+export type MemberDiedPattern = components['schemas']['MemberDiedPattern'];
 export type MemberEffectView = components['schemas']['MemberEffectView'];
+export type MemberJoinedPattern = components['schemas']['MemberJoinedPattern'];
+export type MemberKind = components['schemas']['MemberKind'];
+export type MemberKindChangedEvent = components['schemas']['MemberKindChangedEvent'];
+export type MemberLeaveReason = components['schemas']['MemberLeaveReason'];
+export type MemberLeftPattern = components['schemas']['MemberLeftPattern'];
 export type MemberMovedEvent = components['schemas']['MemberMovedEvent'];
 export type MemberRemovedEvent = components['schemas']['MemberRemovedEvent'];
 export type MemberView = components['schemas']['MemberView'];
@@ -40321,6 +44870,8 @@ export type ObjectiveRevealedEvent = components['schemas']['ObjectiveRevealedEve
 export type ObjectiveSpec = components['schemas']['ObjectiveSpec'];
 export type ObjectiveState = components['schemas']['ObjectiveState'];
 export type ObjectiveView = components['schemas']['ObjectiveView'];
+export type OfferAnsweredEvent = components['schemas']['OfferAnsweredEvent'];
+export type OfferRetainer = components['schemas']['OfferRetainer'];
 export type OpenDoor = components['schemas']['OpenDoor'];
 export type PageAdventureInfo = components['schemas']['Page_AdventureInfo_'];
 export type PageCharacterSummary = components['schemas']['Page_CharacterSummary_'];
@@ -40356,6 +44907,7 @@ export type PreparedSpell = components['schemas']['PreparedSpell'];
 export type PrimeRequisiteRow = components['schemas']['PrimeRequisiteRow'];
 export type Problem = components['schemas']['Problem'];
 export type ProgressionRow = components['schemas']['ProgressionRow'];
+export type PromoteRetainer = components['schemas']['PromoteRetainer'];
 export type ProvisionsEvent = components['schemas']['ProvisionsEvent'];
 export type Purchase = components['schemas']['Purchase'];
 export type PurchaseEquipment = components['schemas']['PurchaseEquipment'];
@@ -40386,13 +44938,24 @@ export type RemoveMember = components['schemas']['RemoveMember'];
 export type RemoveTreasureTrap = components['schemas']['RemoveTreasureTrap'];
 export type RenameSessionRequest = components['schemas']['RenameSessionRequest'];
 export type ReorderParty = components['schemas']['ReorderParty'];
+export type ReputationChangedEvent = components['schemas']['ReputationChangedEvent'];
 export type ResolveArea = components['schemas']['ResolveArea'];
 export type ResolveBattleRound = components['schemas']['ResolveBattleRound'];
 export type Rest = components['schemas']['Rest'];
 export type RestedEvent = components['schemas']['RestedEvent'];
 export type RestoreSaveRequest = components['schemas']['RestoreSaveRequest'];
+export type RetainerBonus = components['schemas']['RetainerBonus'];
+export type RetainerCandidate = components['schemas']['RetainerCandidate'];
+export type RetainerHiredEvent = components['schemas']['RetainerHiredEvent'];
+export type RetainerPaidEvent = components['schemas']['RetainerPaidEvent'];
+export type RetainerRecord = components['schemas']['RetainerRecord'];
+export type RetainerSetEvent = components['schemas']['RetainerSetEvent'];
+export type RetainerTables = components['schemas']['RetainerTables'];
+export type RetainerView = components['schemas']['RetainerView'];
+export type RetainersSettledEvent = components['schemas']['RetainersSettledEvent'];
 export type RevealObjective = components['schemas']['RevealObjective'];
 export type ReversedForm = components['schemas']['ReversedForm'];
+export type RevokeControl = components['schemas']['RevokeControl'];
 export type Role = components['schemas']['Role'];
 export type RollDice = components['schemas']['RollDice'];
 export type RollResult = components['schemas']['RollResult'];
@@ -40411,6 +44974,7 @@ export type ScrollCurse = components['schemas']['ScrollCurse'];
 export type Search = components['schemas']['Search'];
 export type SearchCompletedEvent = components['schemas']['SearchCompletedEvent'];
 export type SearchFind = components['schemas']['SearchFind'];
+export type SeekRetainers = components['schemas']['SeekRetainers'];
 export type SellTreasure = components['schemas']['SellTreasure'];
 export type SessionCommands = components['schemas']['SessionCommands'];
 export type SessionInfo = components['schemas']['SessionInfo'];
@@ -40421,9 +44985,13 @@ export type SetDoorState = components['schemas']['SetDoorState'];
 export type SetFlag = components['schemas']['SetFlag'];
 export type SetGroupMorale = components['schemas']['SetGroupMorale'];
 export type SetHiddenState = components['schemas']['SetHiddenState'];
+export type SetHiringIllWill = components['schemas']['SetHiringIllWill'];
 export type SetMemberCondition = components['schemas']['SetMemberCondition'];
 export type SetPartyColumns = components['schemas']['SetPartyColumns'];
+export type SetReputation = components['schemas']['SetReputation'];
+export type SetRetainer = components['schemas']['SetRetainer'];
 export type SetTrapState = components['schemas']['SetTrapState'];
+export type SettleRetainers = components['schemas']['SettleRetainers'];
 export type SleeperWokenEvent = components['schemas']['SleeperWokenEvent'];
 export type SlideLanding = components['schemas']['SlideLanding'];
 export type SpawnMonsters = components['schemas']['SpawnMonsters'];
@@ -40482,6 +45050,7 @@ export type TacticalSpellChoice = components['schemas']['TacticalSpellChoice'];
 export type TacticalTurnEvent = components['schemas']['TacticalTurnEvent'];
 export type TacticalTurnPreview = components['schemas']['TacticalTurnPreview'];
 export type TacticalView = components['schemas']['TacticalView'];
+export type TakeControl = components['schemas']['TakeControl'];
 export type TakeItems = components['schemas']['TakeItems'];
 export type TakeTacticalAction = components['schemas']['TakeTacticalAction'];
 export type TakeTreasure = components['schemas']['TakeTreasure'];
@@ -40496,6 +45065,7 @@ export type TimeOfDayCondition = components['schemas']['TimeOfDayCondition'];
 export type TimeUnit = components['schemas']['TimeUnit'];
 export type TownEnteredPattern = components['schemas']['TownEnteredPattern'];
 export type TownInfo = components['schemas']['TownInfo'];
+export type TownRetainers = components['schemas']['TownRetainers'];
 export type TownSpec = components['schemas']['TownSpec'];
 export type TransitionSpec = components['schemas']['TransitionSpec'];
 export type TransitionView = components['schemas']['TransitionView'];
@@ -40510,6 +45080,7 @@ export type TreasureRef = components['schemas']['TreasureRef'];
 export type TreasureRequest = components['schemas']['TreasureRequest'];
 export type TreasureResponse = components['schemas']['TreasureResponse'];
 export type TreasureSection = components['schemas']['TreasureSection'];
+export type TreasureShareDueEvent = components['schemas']['TreasureShareDueEvent'];
 export type TreasureSoldEvent = components['schemas']['TreasureSoldEvent'];
 export type TreasureTables = components['schemas']['TreasureTables'];
 export type TreasureTypeTable = components['schemas']['TreasureTypeTable'];
@@ -40536,6 +45107,7 @@ export type ValuableInstance = components['schemas']['ValuableInstance'];
 export type ValuableSpec = components['schemas']['ValuableSpec'];
 export type VersusBonus = components['schemas']['VersusBonus'];
 export type Visibility = components['schemas']['Visibility'];
+export type WagePaidEvent = components['schemas']['WagePaidEvent'];
 export type Wait = components['schemas']['Wait'];
 export type WakeMember = components['schemas']['WakeMember'];
 export type WanderingCheckEvent = components['schemas']['WanderingCheckEvent'];
@@ -42043,7 +46615,7 @@ export interface operations {
                 "If-None-Match"?: string;
             };
             path: {
-                /** @description Table set name from `GET /v1/rules/tables`: `abilities`, `combat`, `encounters`, `treasure`, or `dungeon-design`. */
+                /** @description Table set name from `GET /v1/rules/tables`: `abilities`, `combat`, `encounters`, `treasure`, `dungeon-design`, or `retainers`. */
                 name: string;
             };
             cookie?: never;
@@ -42088,7 +46660,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `not_found`: No set of tables has this name. Send `abilities`, `combat`, `encounters`, `treasure`, or `dungeon-design`. */
+            /** @description - `not_found`: No set of tables has this name. Send `abilities`, `combat`, `encounters`, `treasure`, `dungeon-design`, or `retainers`. */
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
@@ -47325,7 +51897,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"] | components["schemas"]["ExchangeCoins"] | components["schemas"]["SetCarryingTreasure"] | components["schemas"]["SetTrapState"] | components["schemas"]["TakeItems"] | components["schemas"]["SetPartyColumns"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["SetMemberCondition"] | components["schemas"]["ClearMemberCondition"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["GrantValuable"] | components["schemas"]["SetGroupMorale"] | components["schemas"]["WakeMember"] | components["schemas"]["DeclareTacticalRound"] | components["schemas"]["MoveCombatant"] | components["schemas"]["EndTacticalTurn"] | components["schemas"]["SetBattlefield"] | components["schemas"]["TakeTacticalAction"] | components["schemas"]["UseFeature"] | components["schemas"]["ReadyItem"];
+                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"] | components["schemas"]["ExchangeCoins"] | components["schemas"]["SetCarryingTreasure"] | components["schemas"]["SetTrapState"] | components["schemas"]["TakeItems"] | components["schemas"]["SetPartyColumns"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["SetMemberCondition"] | components["schemas"]["ClearMemberCondition"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["GrantValuable"] | components["schemas"]["SetGroupMorale"] | components["schemas"]["WakeMember"] | components["schemas"]["DeclareTacticalRound"] | components["schemas"]["MoveCombatant"] | components["schemas"]["EndTacticalTurn"] | components["schemas"]["SetBattlefield"] | components["schemas"]["TakeTacticalAction"] | components["schemas"]["UseFeature"] | components["schemas"]["ReadyItem"] | components["schemas"]["GrantControl"] | components["schemas"]["RevokeControl"] | components["schemas"]["SetRetainer"] | components["schemas"]["MakePlayerCharacter"] | components["schemas"]["SeekRetainers"] | components["schemas"]["OfferRetainer"] | components["schemas"]["SetReputation"] | components["schemas"]["SetHiringIllWill"] | components["schemas"]["CheckLoyalty"] | components["schemas"]["JoinParty"] | components["schemas"]["LeaveParty"] | components["schemas"]["TakeControl"] | components["schemas"]["HoldUntilEncounterEnds"] | components["schemas"]["SettleRetainers"] | components["schemas"]["DismissRetainer"] | components["schemas"]["PromoteRetainer"] | components["schemas"]["ChooseClass"];
             };
         };
         responses: {
@@ -47365,6 +51937,7 @@ export interface operations {
             };
             /**
              * @description - `referee_command`: A player sent a referee command (`command_type` identifies it). Check `GET /v1/sessions/{session_id}/commands` for commands your role may send. Schema validation runs first, so a malformed referee command returns 422 `validation_error` instead.
+             *     - `referee_member`: A player's command orders a member whose orders only the referee gives, such as a companion listed in the player view's `companions`. `member_id` has the first such member the command orders. Nothing ran. Send the command with a `referee` key, or wait until the referee gives the member's orders to a player character.
              *     - `referee_required`: A player passed `visibility=referee` or set a non-`null` `source` on the command. Omit both.
              */
             403: {
@@ -47445,7 +52018,7 @@ export interface operations {
             };
             /**
              * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again. Missing or unknown `command_type` values return this code too.
-             *     - `party_invalid`: The command is `add_member` and the party already has 20 members, the most the server allows. The server checks the party's size before osrlib checks the command, so a full party gets this code in any mode. Nothing ran, and `revision` stays as it was. Send `remove_member` first to make room.
+             *     - `party_invalid`: The command adds a member (`add_member`, `offer_retainer`, `join_party`, or a `hold_until_encounter_ends` with a `join_party`) and the party already has 20 members or more. The server checks the party's size before osrlib checks the command, so a full party gets this code in any mode. Nothing ran, and `revision` stays as it was. Dismiss a retainer with `dismiss_retainer`, or have the referee send `remove_member`, to make room.
              *     - `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.
              */
             422: {
@@ -47648,7 +52221,7 @@ export interface operations {
             };
             /**
              * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again.
-             *     - `party_invalid`: The command is `add_member` and the party already has 20 members, the most the server allows. The server checks the party's size before osrlib checks the command, so a full party gets this code in any mode. Nothing ran, and `revision` stays as it was. Send `remove_member` first to make room.
+             *     - `party_invalid`: The command adds a member (`add_member`, `offer_retainer`, `join_party`, or a `hold_until_encounter_ends` with a `join_party`) and the party already has 20 members or more. The server checks the party's size before osrlib checks the command, so a full party gets this code in any mode. Nothing ran, and `revision` stays as it was. Dismiss a retainer with `dismiss_retainer`, or have the referee send `remove_member`, to make room.
              *     - `content_invalid`: The server's osrlib refuses the stored character, which an older osrlib version accepted, such as a character whose custom class casts from two spell lists. `detail` has osrlib's reason. Import a fixed character via `POST /v1/characters/import` and send its new id.
              *     - `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.
              */
@@ -47712,7 +52285,10 @@ export interface operations {
     };
     preview_battle_round: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Who the preview is for (`player` or `referee`, defaults to `player`). `player` offers no choices for a companion the referee controls, whose sheet the players don't see, and answers a choice you send for one with the rejection `party.control.referee_controls`. `referee` judges every member (`referee` role required). The two are the same in a party with no such companion. */
+                visibility?: components["schemas"]["Visibility"];
+            };
             header?: {
                 /** @description Client-chosen key (1 to 255 printable ASCII characters with no spaces, such as a UUID) that deduplicates retries of this `POST` for 24 hours. Resending the identical request with the same key returns the stored 2xx response with `Idempotent-Replayed: true` instead of running the operation again. */
                 "Idempotency-Key"?: string;
@@ -47755,6 +52331,16 @@ export interface operations {
                 headers: {
                     /** @description `Bearer`, the authentication scheme the server accepts. */
                     "WWW-Authenticate"?: string;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `referee_required`: A player passed `visibility=referee`. Omit `visibility`, or pass `visibility=player`, for the players' preview. */
+            403: {
+                headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -47830,7 +52416,7 @@ export interface operations {
                 };
             };
             /**
-             * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again. More than 20 `declarations`, more than 64 `candidates`, or more than 256 target IDs counted over every candidate's `target_ids` returns this code too. Split the candidates over several previews.
+             * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again. More than 64 `candidates`, or more than 256 target IDs counted over every candidate's `target_ids` returns this code too. Split the candidates over several previews.
              *     - `declaration_invalid`: osrlib can't judge a declaration or a candidate, and `detail` ends with osrlib's reason. A declaration names a member who isn't in `encounter.declarers`, or two declarations name the same member. Or a candidate names a member who isn't in `encounter.declarers`, its declaration already sets the field that `target_field` names, its `target_ids` repeats an ID, or its declaration is a `move` with `fighting_withdrawal` or `retreat`. osrlib's reason for a candidate starts with `candidate`, the candidate's zero-based position in `candidates`, and the member's ID, such as `candidate 0 for 'character-0001' already sets target_group_id`. Fix that declaration or candidate before you send the request again.
              *     - `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.
              */
@@ -47894,7 +52480,10 @@ export interface operations {
     };
     preview_tactical_round: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Who the preview is for (`player` or `referee`, defaults to `player`). `player` offers no choices for a companion the referee controls, whose sheet the players don't see, and answers a choice you send for one with the rejection `party.control.referee_controls`. `referee` judges every member (`referee` role required). The two are the same in a party with no such companion. */
+                visibility?: components["schemas"]["Visibility"];
+            };
             header?: {
                 /** @description The `ETag` of a cached response for this request, such as `W/"5f0c1b6de0a94d7f8f3f0f5b7a1c2d3e"`, or `*`. While the content is unchanged, the server answers 304 with no body. */
                 "If-None-Match"?: string;
@@ -47943,6 +52532,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description - `referee_required`: A player passed `visibility=referee`. Omit `visibility`, or pass `visibility=player`, for the players' preview. */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description - `not_found`: Your client has no session with this id. `GET /v1/sessions` lists your sessions. */
             404: {
                 headers: {
@@ -47968,6 +52567,16 @@ export interface operations {
             };
             /** @description - `misdirected_request`: The server runs without API keys, and the request's `Host` header isn't `localhost`, `127.0.0.1`, or `[::1]`. Call the server by one of those names, or configure API keys on the server. A server with API keys never returns this code. */
             421: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `validation_error`: A query parameter has the wrong type or is out of range. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again. */
+            422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
@@ -48017,7 +52626,10 @@ export interface operations {
     };
     preview_tactical_turn: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Who the preview is for (`player` or `referee`, defaults to `player`). `player` offers no choices for a companion the referee controls, whose sheet the players don't see, and answers a choice you send for one with the rejection `party.control.referee_controls`. `referee` judges every member (`referee` role required). The two are the same in a party with no such companion. */
+                visibility?: components["schemas"]["Visibility"];
+            };
             header?: {
                 /** @description The `ETag` of a cached response for this request, such as `W/"5f0c1b6de0a94d7f8f3f0f5b7a1c2d3e"`, or `*`. While the content is unchanged, the server answers 304 with no body. */
                 "If-None-Match"?: string;
@@ -48068,6 +52680,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description - `referee_required`: A player passed `visibility=referee`. Omit `visibility`, or pass `visibility=player`, for the players' preview. */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /**
              * @description - `not_found`: Your client has no session with this id. `GET /v1/sessions` lists your sessions.
              *     - `not_found`: The session's party has no member with this `character_id` (`resource` is `member`). Read the ids from `party[i].id` on `GET /v1/sessions/{session_id}/view`.
@@ -48096,6 +52718,16 @@ export interface operations {
             };
             /** @description - `misdirected_request`: The server runs without API keys, and the request's `Host` header isn't `localhost`, `127.0.0.1`, or `[::1]`. Call the server by one of those names, or configure API keys on the server. A server with API keys never returns this code. */
             421: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `validation_error`: A query parameter has the wrong type or is out of range. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again. */
+            422: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
@@ -48145,7 +52777,10 @@ export interface operations {
     };
     preview_tactical_area: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Who the preview is for (`player` or `referee`, defaults to `player`). `player` offers no choices for a companion the referee controls, whose sheet the players don't see, and answers a choice you send for one with the rejection `party.control.referee_controls`. `referee` judges every member (`referee` role required). The two are the same in a party with no such companion. */
+                visibility?: components["schemas"]["Visibility"];
+            };
             header?: {
                 /** @description Client-chosen key (1 to 255 printable ASCII characters with no spaces, such as a UUID) that deduplicates retries of this `POST` for 24 hours. Resending the identical request with the same key returns the stored 2xx response with `Idempotent-Replayed: true` instead of running the operation again. */
                 "Idempotency-Key"?: string;
@@ -48188,6 +52823,16 @@ export interface operations {
                 headers: {
                     /** @description `Bearer`, the authentication scheme the server accepts. */
                     "WWW-Authenticate"?: string;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `referee_required`: A player passed `visibility=referee`. Omit `visibility`, or pass `visibility=player`, for the players' preview. */
+            403: {
+                headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
                     [name: string]: unknown;
                 };
@@ -48339,7 +52984,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"] | components["schemas"]["ExchangeCoins"] | components["schemas"]["SetCarryingTreasure"] | components["schemas"]["SetTrapState"] | components["schemas"]["TakeItems"] | components["schemas"]["SetPartyColumns"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["SetMemberCondition"] | components["schemas"]["ClearMemberCondition"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["GrantValuable"] | components["schemas"]["SetGroupMorale"] | components["schemas"]["WakeMember"] | components["schemas"]["DeclareTacticalRound"] | components["schemas"]["MoveCombatant"] | components["schemas"]["EndTacticalTurn"] | components["schemas"]["SetBattlefield"] | components["schemas"]["TakeTacticalAction"] | components["schemas"]["UseFeature"] | components["schemas"]["ReadyItem"];
+                "application/json": components["schemas"]["MoveParty"] | components["schemas"]["TurnParty"] | components["schemas"]["ReorderParty"] | components["schemas"]["OpenDoor"] | components["schemas"]["CloseDoor"] | components["schemas"]["ForceDoor"] | components["schemas"]["WedgeDoor"] | components["schemas"]["ListenAtDoor"] | components["schemas"]["PickLock"] | components["schemas"]["Search"] | components["schemas"]["InspectTreasure"] | components["schemas"]["RemoveTreasureTrap"] | components["schemas"]["TakeTreasure"] | components["schemas"]["DropItems"] | components["schemas"]["GiveItems"] | components["schemas"]["LightSource"] | components["schemas"]["ExtinguishSource"] | components["schemas"]["EquipItem"] | components["schemas"]["UnequipItem"] | components["schemas"]["Rest"] | components["schemas"]["PrepareSpells"] | components["schemas"]["LearnSpell"] | components["schemas"]["CastSpell"] | components["schemas"]["UseItem"] | components["schemas"]["UseStairs"] | components["schemas"]["EnterDungeon"] | components["schemas"]["TravelToTown"] | components["schemas"]["PurchaseEquipment"] | components["schemas"]["SellTreasure"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["Parley"] | components["schemas"]["Evade"] | components["schemas"]["EngageBattle"] | components["schemas"]["Wait"] | components["schemas"]["TurnUndead"] | components["schemas"]["ResolveBattleRound"] | components["schemas"]["GrantItem"] | components["schemas"]["GrantCoins"] | components["schemas"]["AwardXP"] | components["schemas"]["SetFlag"] | components["schemas"]["SpawnMonsters"] | components["schemas"]["SpawnNpcParty"] | components["schemas"]["SetDoorState"] | components["schemas"]["PlaceParty"] | components["schemas"]["AdvanceTime"] | components["schemas"]["IdentifyItem"] | components["schemas"]["RollDice"] | components["schemas"]["MarkTriggerFired"] | components["schemas"]["AddJournalEntry"] | components["schemas"]["RecordNote"] | components["schemas"]["ActivateQuest"] | components["schemas"]["RevealObjective"] | components["schemas"]["CompleteObjective"] | components["schemas"]["CompleteQuest"] | components["schemas"]["EndEncounter"] | components["schemas"]["RemoveItem"] | components["schemas"]["RemoveCoins"] | components["schemas"]["AddMember"] | components["schemas"]["RemoveMember"] | components["schemas"]["ExchangeCoins"] | components["schemas"]["SetCarryingTreasure"] | components["schemas"]["SetTrapState"] | components["schemas"]["TakeItems"] | components["schemas"]["SetPartyColumns"] | components["schemas"]["DamageMember"] | components["schemas"]["HealMember"] | components["schemas"]["SetMemberCondition"] | components["schemas"]["ClearMemberCondition"] | components["schemas"]["SetHiddenState"] | components["schemas"]["IncrementFlag"] | components["schemas"]["ResolveArea"] | components["schemas"]["GrantValuable"] | components["schemas"]["SetGroupMorale"] | components["schemas"]["WakeMember"] | components["schemas"]["DeclareTacticalRound"] | components["schemas"]["MoveCombatant"] | components["schemas"]["EndTacticalTurn"] | components["schemas"]["SetBattlefield"] | components["schemas"]["TakeTacticalAction"] | components["schemas"]["UseFeature"] | components["schemas"]["ReadyItem"] | components["schemas"]["GrantControl"] | components["schemas"]["RevokeControl"] | components["schemas"]["SetRetainer"] | components["schemas"]["MakePlayerCharacter"] | components["schemas"]["SeekRetainers"] | components["schemas"]["OfferRetainer"] | components["schemas"]["SetReputation"] | components["schemas"]["SetHiringIllWill"] | components["schemas"]["CheckLoyalty"] | components["schemas"]["JoinParty"] | components["schemas"]["LeaveParty"] | components["schemas"]["TakeControl"] | components["schemas"]["HoldUntilEncounterEnds"] | components["schemas"]["SettleRetainers"] | components["schemas"]["DismissRetainer"] | components["schemas"]["PromoteRetainer"] | components["schemas"]["ChooseClass"];
             };
         };
         responses: {
@@ -48378,6 +53023,7 @@ export interface operations {
             };
             /**
              * @description - `referee_command`: A player sent a referee command (`command_type` identifies it). Check `GET /v1/sessions/{session_id}/commands` for commands your role may send. Schema validation runs first, so a malformed referee command returns 422 `validation_error` instead.
+             *     - `referee_member`: A player's command orders a member whose orders only the referee gives, such as a companion listed in the player view's `companions`. `member_id` has the first such member the command orders. Nothing ran. Send the command with a `referee` key, or wait until the referee gives the member's orders to a player character.
              *     - `referee_required`: A player set a non-`null` `source` on the command. Omit it.
              */
             403: {
@@ -48457,7 +53103,7 @@ export interface operations {
             };
             /**
              * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again. Missing or unknown `command_type` values return this code too.
-             *     - `party_invalid`: The command is `add_member` and the party already has 20 members, the most the server allows. `POST /v1/sessions/{session_id}/commands` returns the same problem for the command.
+             *     - `party_invalid`: The command adds a member and the party already has 20 members or more. `POST /v1/sessions/{session_id}/commands` returns the same problem for the command.
              *     - `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.
              */
             422: {
@@ -49579,7 +54225,7 @@ export interface operations {
             };
             /**
              * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again.
-             *     - `content_invalid`: osrlib can't load the save document, the embedded adventure fails osrlib's checks (such as unknown monster, item, area, or quest references or a treasure type letter outside `A` to `V`), the saved state is one that play can't use (such as an effect param that play can't read, an unknown magic item id, a malformed map key, a party member without an id, or a `provisions_day` that isn't the day of `clock_rounds`), the adventure's `name` contains a control character, `clock.rounds` exceeds 2^63 - 1, or the party has more than 20 members, the most the server allows. Check `detail` and fix the document.
+             *     - `content_invalid`: osrlib can't load the save document, the embedded adventure fails osrlib's checks (such as unknown monster, item, area, or quest references or a treasure type letter outside `A` to `V`), the saved state is one that play can't use (such as an effect param that play can't read, an unknown magic item id, a malformed map key, a party member without an id, or a `provisions_day` that isn't the day of `clock_rounds`), the adventure's `name` contains a control character, `clock.rounds` exceeds 2^63 - 1, or the party has more members than the server allows, which is 20 plus the number of the adventure's `characters` who have joined the party in the game. Check `detail` and fix the document.
              *     - `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.
              */
             422: {

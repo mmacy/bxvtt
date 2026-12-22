@@ -29,11 +29,19 @@ type BxapiEvent = CommandOutcome['events'][number];
  * - `search_completed`: has no `found`, which lists authored IDs. `finds` stands in for it.
  * - `initiative_rolled`: the monsters' entries have no `rolls`, `modifier`, or `total`. `order` says who acts first.
  *
+ * A player's copy also leaves out what bxapi's own player copy hides about a companion whom the referee controls, in
+ * bxapi's form: a `null` in the field, and a flag that says why. In `attack_rolled`, `attacker_sheet_hidden` has
+ * `modifier`, `total`, and `required` set to `null`, and `defender_sheet_hidden` has `defender_ac` and `required`. In
+ * `saving_throw_rolled`, `target_sheet_hidden` has `modifier` and `required`. In `provisions`, `source_hidden` has
+ * `from_id`. In `combatant_moved`, `sheet_hidden` has `movement_left`, with a `cost` of 0. In `member_added`, a
+ * `shown_class_id` stands in `class_id`, with a `level` of 0. The companion's entry in an individual initiative roll
+ * has no `rolls`, `modifier`, or `total`, as a monster's has none, which bxapi's copy keeps.
+ *
  * A referee's copy has every field.
  */
 export type GameEvent = BxapiEvent extends infer Event
   ? Event extends { event_type: 'attack_rolled' | 'saving_throw_rolled' }
-    ? Omit<Event, 'modifier'> & { modifier?: number }
+    ? Omit<Event, 'modifier'> & { modifier?: number | null }
     : Event extends { event_type: 'level_drained' }
       ? Omit<Event, 'new_level' | 'hp_lost'> & { new_level?: number; hp_lost?: number }
       : Event extends { event_type: 'monster_defeated' }

@@ -108,6 +108,24 @@ import { refereeAreaInSentence, triggerTitle } from './story';
 import type { EventCategory, EventIcon, EventLine, EventTone, GameEvent, LooseEvent } from './types';
 
 const KNOWN_EVENT_TYPES = new Set([
+  'applicants_found',
+  'class_chosen',
+  'command_held',
+  'control_changed',
+  'declaration_dropped',
+  'hiring_reaction_rolled',
+  'ill_will_changed',
+  'loyalty_changed',
+  'loyalty_checked',
+  'member_kind_changed',
+  'offer_answered',
+  'reputation_changed',
+  'retainer_hired',
+  'retainer_paid',
+  'retainer_set',
+  'retainers_settled',
+  'treasure_share_due',
+  'wage_paid',
   'adventure_completed',
   'adventure_xp_award',
   'attack_rolled',
@@ -448,7 +466,7 @@ function attackWeapon(attackName: string, attackerId: string, ctx: TextContext):
 function rollDetail(event: {
   code: string;
   roll?: number | null;
-  modifier?: number;
+  modifier?: number | null;
   total?: number | null;
   required?: number | null;
   defender_ac?: number | null;
@@ -457,9 +475,12 @@ function rollDetail(event: {
   if (event.code === 'combat.attack.auto_hit' || event.roll === null) return 'No roll needed.';
   // A player's copy of a monster's attack has no roll: the server keeps only its outcome.
   if (event.roll === undefined) return undefined;
-  const modifier = event.modifier ?? 0;
-  const total = event.total ?? event.roll + modifier;
-  const parts = [`Rolled ${event.roll} ${signed(modifier)} = ${total}`];
+  // A `null` modifier is on the sheet of a companion the referee controls, which the players don't see.
+  const parts = [
+    event.modifier === null
+      ? `Rolled ${event.roll}`
+      : `Rolled ${event.roll} ${signed(event.modifier ?? 0)} = ${event.total ?? event.roll + (event.modifier ?? 0)}`,
+  ];
   if (event.required !== null && event.required !== undefined) parts.push(`needed ${event.required}`);
   let text = parts.join(', ');
   if (event.defender_ac !== null && event.defender_ac !== undefined)
@@ -1018,7 +1039,7 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
           ? 'No roll needed.'
           : event.roll === undefined
             ? undefined
-            : `Rolled ${event.roll} ${signed(event.modifier ?? 0)}${event.required !== null && event.required !== undefined ? `, needed ${event.required} or more` : ''}.`;
+            : `Rolled ${event.roll}${event.modifier === null ? '' : ` ${signed(event.modifier ?? 0)}`}${event.required !== null && event.required !== undefined ? `, needed ${event.required} or more` : ''}.`;
       if (event.code === 'combat.save.auto') {
         return {
           text: `${target} automatically saves versus ${versus}.`,
@@ -3141,6 +3162,31 @@ function describeKnown(event: GameEvent, ctx: TextContext): Parts {
         icon: 'clock',
       };
     }
+    // STRINGS-PENDING (strings-shared.md): the events of retainers and companions.
+    case 'applicants_found':
+    case 'class_chosen':
+    case 'command_held':
+    case 'control_changed':
+    case 'declaration_dropped':
+    case 'hiring_reaction_rolled':
+    case 'ill_will_changed':
+    case 'loyalty_changed':
+    case 'loyalty_checked':
+    case 'member_kind_changed':
+    case 'offer_answered':
+    case 'reputation_changed':
+    case 'retainer_hired':
+    case 'retainer_paid':
+    case 'retainer_set':
+    case 'retainers_settled':
+    case 'treasure_share_due':
+    case 'wage_paid':
+      return {
+        text: `STRINGS-PENDING ${event.event_type} ${event.code}.`,
+        category: 'system',
+        tone: 'info',
+        icon: 'party',
+      };
     default: {
       const unreachable: never = event;
       return { text: fallbackEventText(unreachable), category: 'system', tone: 'neutral', icon: 'info' };

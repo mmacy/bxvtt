@@ -11,6 +11,9 @@ export type RulesetField = keyof Ruleset;
 interface RulesetFieldSpec {
   type: string;
   enum?: string[];
+  /** The lowest and the highest number that an `integer` field takes. */
+  minimum?: number;
+  maximum?: number;
   default: unknown;
 }
 
@@ -25,13 +28,27 @@ const FIELDS: Record<string, RulesetFieldSpec> = rulesetSchema.fields;
 export const RULESET_FIELDS = Object.keys(FIELDS) as RulesetField[];
 
 /**
- * The values a named `Ruleset` field allows, in bxapi's order, from `bxapi/ruleset.json`. A boolean field has none.
+ * The values a named `Ruleset` field allows, in bxapi's order, from `bxapi/ruleset.json`. A boolean field and a
+ * number have none ({@link rulesetRange} gives a number's limits).
  *
  * @param name - The field name.
  */
 export function rulesetValues<K extends RulesetField>(name: K): Array<Ruleset[K]> {
   // The schema's enum for a field is the type that `Ruleset[K]` generates from, so each value fits.
   return (FIELDS[name]?.enum ?? []) as Array<Ruleset[K]>;
+}
+
+/**
+ * The lowest and the highest number that a numeric `Ruleset` field takes, such as `retainer_xp_pct`, from
+ * `bxapi/ruleset.json`, or `null` for a field that isn't a number.
+ *
+ * @param name - The field name.
+ */
+export function rulesetRange(name: RulesetField): { minimum: number; maximum: number } | null {
+  const field = FIELDS[name];
+  return field?.type === 'integer' && field.minimum !== undefined && field.maximum !== undefined
+    ? { minimum: field.minimum, maximum: field.maximum }
+    : null;
 }
 
 /**
@@ -45,6 +62,12 @@ function fieldProblem(name: string, value: unknown): string | null {
   const field = FIELDS[name];
   if (field === undefined) return 'is not a rule bxapi knows';
   if (field.type === 'boolean') return typeof value === 'boolean' ? null : 'must be true or false';
+  if (field.type === 'integer') {
+    const { minimum = 0, maximum = 0 } = field;
+    return Number.isInteger(value) && Number(value) >= minimum && Number(value) <= maximum
+      ? null
+      : `must be a whole number from ${minimum} to ${maximum}`;
+  }
   const values = field.enum ?? [];
   return typeof value === 'string' && values.includes(value)
     ? null
