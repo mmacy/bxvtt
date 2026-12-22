@@ -10,6 +10,7 @@ import {
   tokenClass,
   underTitle,
   useControllableMembers,
+  useIsReferee,
   useParty,
   usePerson,
   usePlayerView,
@@ -17,7 +18,7 @@ import {
   useTableUi,
 } from '@/app';
 import { Badge, Banner, Button, Dialog, NumberInput, RadioGroup, TokenPortrait, toast } from '@/ui';
-import { useFirstReason } from './hooks';
+import { useOfferRefusal } from './hooks';
 import { MemberChooser, OutsiderToken } from './parts';
 import { eventsOf, goldAndSilver, limitSpoken, livingRetainers, offerers } from './hiring';
 import styles from './Retainers.module.css';
@@ -77,6 +78,7 @@ function Employer({
   disabledReason: (member: MemberView) => string | null;
 }) {
   const party = useParty();
+  const referee = useIsReferee();
   const meta = (member: MemberView) =>
     `${livingRetainers(party, member.id)} of ${member.retainer_limit ?? 0} retainers, Charisma ${signed(member.npc_reaction_modifier)}`;
   const spoken = (member: MemberView) =>
@@ -104,6 +106,8 @@ function Employer({
       meta={(member) => <span className={styles.employerMeta}>{meta(member)}</span>}
       description={spoken}
       disabledReason={disabledReason}
+      // A player can hire only for their own characters.
+      markYours={referee}
     />
   );
 }
@@ -324,12 +328,12 @@ export interface OfferDialogProps {
 export function OfferDialog({ applicant, onClose, returnFocus }: OfferDialogProps) {
   const view = usePlayerView();
   const controllable = useControllableMembers();
-  const firstReason = useFirstReason();
+  const refusalReason = useOfferRefusal();
   const openSheet = useTableUi((s) => s.openCharacterSheet);
   const { send } = useSendCommand();
   const members = offerers(view?.party ?? [], controllable);
   const refusalOf = (member: MemberView) =>
-    firstReason(view?.town_offer_rejections?.[member.id]?.[applicant.id], 'offer_retainer');
+    refusalReason(member, view?.town_offer_rejections?.[member.id]?.[applicant.id]);
   const able = members.filter((member) => refusalOf(member) === null);
 
   const [chosen, setChosen] = useState<string | null>(able[0]?.id ?? null);

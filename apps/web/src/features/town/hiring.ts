@@ -43,17 +43,19 @@ export function totalOwed(retainers: readonly Retainer[]): number {
   return retainers.reduce((sum, member) => sum + member.retainer.owed_cp, 0);
 }
 
-/** The banner on the square: who waits, and what the party owes them. With more than three, a count replaces the names. */
+/** The names of up to three people, or a count of more. */
+function namesOrCount(people: readonly Retainer[], counted: string): string {
+  return people.length <= 3 ? joinList(people.map((member) => member.name)) : counted;
+}
+
+/** The banner on the square: whom the party owes, and how much, or that settling up costs nothing. */
 export function settleSummary(waiting: readonly Retainer[]): string {
-  const owed = totalOwed(waiting);
-  const names = joinList(waiting.map((member) => member.name));
-  const few = waiting.length <= 3;
-  if (owed === 0)
-    return few
-      ? `The party owes ${names} nothing.`
-      : `The party owes its ${waiting.length} retainers nothing.`;
-  if (waiting.length === 1) return `${names} is owed ${formatCopper(owed)}.`;
-  return `${few ? names : `${waiting.length} retainers`} are owed ${formatCopper(owed)} in all.`;
+  const creditors = waiting.filter((member) => member.retainer.owed_cp > 0);
+  if (creditors.length === 0)
+    return `The party owes ${namesOrCount(waiting, `its ${waiting.length} retainers`)} nothing, so settling up is free.`;
+  const who = namesOrCount(creditors, `${creditors.length} retainers`);
+  const owed = formatCopper(totalOwed(creditors));
+  return creditors.length === 1 ? `${who} is owed ${owed}.` : `${who} are owed ${owed} in all.`;
 }
 
 /** What an amount owed is for: `share of treasure`, `back pay`, or both amounts. `null` when nothing is owed. */
@@ -211,6 +213,8 @@ export interface ReceiptRow {
   classId: string | null;
   /** Everything the retainer got, the bonus included, in copper pieces. */
   paid: number;
+  /** The part of `paid` that is a bonus. */
+  bonus: number;
   /** Whose purses paid, or why nobody's did. `null` when nothing was paid and nothing is owed. */
   from: string | null;
   owed: number;
@@ -229,8 +233,8 @@ function paidFrom(
   if (first === undefined) return null;
   if (payers.length === 1) return `From ${possessive(nameOf(first))} purse`;
   return payers
-    .map((id, index) => `${formatCopperSum(payments[index] ?? 0)} from ${possessive(nameOf(id))} purse`)
-    .join(', ');
+    .map((id, index) => `${possessive(nameOf(id))} purse: ${formatCopperSum(payments[index] ?? 0)}.`)
+    .join(' ');
 }
 
 /**
@@ -262,6 +266,7 @@ export function receiptOf(events: readonly GameEvent[], party: readonly MemberVi
       name: member.name,
       classId: member.class_id,
       paid: payment === undefined ? 0 : payment.paid_cp + (payment.bonus_cp ?? 0),
+      bonus: payment?.bonus_cp ?? 0,
       from:
         payment === undefined
           ? null

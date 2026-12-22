@@ -161,6 +161,7 @@ export function SchemaForm({
   const [values, setValues] = useState(() => startValues(fields, initial, startSet));
   const [showErrors, setShowErrors] = useState(false);
   const [extraErrors, setExtraErrors] = useState<FormErrors>({});
+  const [blocked, setBlocked] = useState<string | null>(null);
   const own = useRefereeCommand();
   const { run, busy, outcome, clear } = command ?? own;
 
@@ -192,7 +193,7 @@ export function SchemaForm({
   }, [hide, fixed, showSource]);
 
   const env: FormEnv = useMemo(
-    () => ({ commandType, data, errors, showErrors, setExtraError, fixed: fixed ?? {} }),
+    () => ({ commandType, data, errors, showErrors, setExtraError, setBlocked, fixed: fixed ?? {} }),
     [commandType, data, errors, showErrors, setExtraError, fixed],
   );
 
@@ -201,6 +202,7 @@ export function SchemaForm({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (blocked !== null) return;
     if (errorCount > 0) {
       setShowErrors(true);
       clear();
@@ -245,8 +247,8 @@ export function SchemaForm({
             variant="primary"
             size="sm"
             loading={busy}
-            disabled={!available}
-            disabledReason={reason}
+            disabled={!available || blocked !== null}
+            disabledReason={reason ?? blocked}
           >
             {submitLabel ?? info.button}
           </Button>

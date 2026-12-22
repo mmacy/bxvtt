@@ -41,6 +41,15 @@ describe('People for hire', () => {
     const gone = renderWithTable(<RefereePanel />, { snapshot, api: peopleApi() });
     expect(await section()).toHaveTextContent('Gone');
     gone.unmount();
+    // Someone hired counts as departed too.
+    const { snapshot: hired, referee: after } = refereeState();
+    const [someone] = hired.game?.view.party ?? [];
+    if (someone === undefined) throw new Error('No party.');
+    someone.name = 'Ysolde Fenn';
+    after.hiring = referee.hiring;
+    const inParty = renderWithTable(<RefereePanel />, { snapshot: hired, api: peopleApi() });
+    expect(await section()).toHaveTextContent('Ysolde FennIn the party');
+    inParty.unmount();
     referee.hiring = {
       applicants: [applicant({ refused: [BRENNA, WREN] })],
       reputation: { [WREN]: -1 },
@@ -84,6 +93,9 @@ describe('Companions on the Now tab', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual(['Odo Pell joins the party.', 'Mirel leaves the party.']);
+    expect(
+      screen.queryByText('Odo Pell will join the party when the encounter ends.'),
+    ).not.toBeInTheDocument();
   });
 
   it('leaves out a change that the referee has overtaken', async () => {
