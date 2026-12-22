@@ -426,18 +426,24 @@ export function Composer({
   const [readied, setReadied] = useState('');
   const refusal = current && refusals.length > 0 ? refusals.join(' ') : null;
 
-  // The composer comes into view when it opens, even when the board is at its height limit. Where the member list
-  // scrolls inside the board, at 640 px and wider, the list scrolls so the member's row, with its name, stays in
-  // view and the composer follows it (D-8). Elsewhere the page brings the composer into view.
+  // The composer comes into view when it opens. The board scrolls so that the member's row, with its name, stays in
+  // view between the header and the footer, and the composer follows it (D-8).
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
     const node = section.current;
     const row = node?.closest('li');
-    const list = row?.parentElement;
-    if (node && row && list && list.scrollHeight > list.clientHeight) {
-      const view = list.getBoundingClientRect();
+    const board = row?.closest<HTMLElement>('[data-battle-board]');
+    if (row && board && board.scrollHeight > board.clientHeight) {
+      const view = board.getBoundingClientRect();
       const box = row.getBoundingClientRect();
-      list.scrollTop += revealDelta(box.top, box.bottom, view.top, view.bottom);
+      const head = board.querySelector(':scope > header')?.getBoundingClientRect().bottom ?? view.top;
+      const foot = board.querySelector(':scope > footer')?.getBoundingClientRect().top ?? view.bottom;
+      board.scrollTop += revealDelta(
+        box.top,
+        box.bottom,
+        Math.max(view.top, head),
+        Math.min(view.bottom, foot),
+      );
       return;
     }
     node?.scrollIntoView?.({ block: 'nearest' });
@@ -811,14 +817,14 @@ function Tile({
 }
 
 /**
- * How far to scroll a list so a row comes into view, in pixels, positive to scroll down: as far as its bottom needs,
- * but never so far that its top leaves the list, so the row's first line stays in view when the row is taller than
- * the list (D-8).
+ * How far to scroll the board so a row comes into view, in pixels, positive to scroll down: as far as its bottom needs,
+ * but never so far that its top leaves the board, so the row's first line stays in view when the row is taller than
+ * the board (D-8).
  *
  * @param top - The row's top.
  * @param bottom - The row's bottom.
- * @param viewTop - The list's visible top.
- * @param viewBottom - The list's visible bottom.
+ * @param viewTop - The board's visible top.
+ * @param viewBottom - The board's visible bottom.
  */
 export function revealDelta(top: number, bottom: number, viewTop: number, viewBottom: number): number {
   if (top < viewTop) return top - viewTop;

@@ -6,8 +6,8 @@
 import type { TrackMember, TrackState } from './playback';
 
 /**
- * How far behind the rearmost member who isn't deserting a deserter still stands on the scale, in feet. It keeps the
- * drawing readable, and no rule of the game has it.
+ * How far behind the rearmost member who isn't deserting a deserter still stands on the scale of a wide track with an
+ * empty tray, in feet. It keeps the drawing readable, and no rule of the game has it.
  */
 export const LEAVER_SPAN_FT = 30;
 
@@ -24,11 +24,24 @@ export interface TrackSides {
 /**
  * Splits the standing members into those on the scale and the deserters in the tray. With only deserters standing, the
  * party line takes the place of the rearmost member.
+ *
+ * A deserter stays on the scale up to {@link LEAVER_SPAN_FT} behind the rearmost member. On a `tight` track, and once
+ * another deserter is in the tray, a deserter goes there as soon as they are behind the rearmost member, so one slow
+ * deserter doesn't shrink the fight. With nobody else standing, there is no fight to shrink.
+ *
+ * @param standing - The members who stand.
+ * @param options.tight - Whether the track is narrow, or its tray already has someone in it.
  */
-export function splitLeavers(standing: readonly TrackMember[]): TrackSides {
+export function splitLeavers(
+  standing: readonly TrackMember[],
+  { tight = false }: { tight?: boolean } = {},
+): TrackSides {
+  const deserters = standing.filter((member) => member.deserting === true);
   const staying = standing.filter((member) => member.deserting !== true);
   const rear = staying.length > 0 ? Math.min(...staying.map((member) => member.advance ?? 0)) : 0;
-  const limit = rear - LEAVER_SPAN_FT;
+  const far = rear - LEAVER_SPAN_FT;
+  const used = tight || deserters.some((member) => (member.advance ?? 0) < far);
+  const limit = used && staying.length > 0 ? rear : far;
   const left = (member: TrackMember) => member.deserting === true && (member.advance ?? 0) < limit;
   return {
     onScale: standing.filter((member) => !left(member)),

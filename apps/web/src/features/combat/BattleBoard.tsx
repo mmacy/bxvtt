@@ -540,12 +540,12 @@ export function BattleBoard() {
     if (wasMapShown.current && !mapShown) mapButton.current?.focus();
     wasMapShown.current = mapShown;
   }, [mapShown]);
-  // On a phone the battle fills the screen, and each round that starts playing scrolls the view to its top, so the
-  // track and the strip show together.
+  // The board scrolls as one, so each round that starts playing scrolls it to its top, where the track and the strip
+  // show together.
   const playingSeq = playback.current?.seq ?? null;
   useEffect(() => {
-    if (phone && playingSeq !== null) board.current?.scrollTo?.({ top: 0 });
-  }, [phone, playingSeq]);
+    if (playingSeq !== null) board.current?.scrollTo?.({ top: 0 });
+  }, [playingSeq]);
   // A row's controls go while a round plays back for the first time. When the control a keyboard user was on goes with them, focus
   // moves to the playback strip's first control that works, Play or Pause, rather than to the page.
   const focusInList = useRef(false);
@@ -572,31 +572,6 @@ export function BattleBoard() {
   const people = useCombatPeople(heldParty);
   const fighters = useBattlePeople(heldParty);
   const { short, rows } = useRowOrder(fighters, people.isOwn, battleStart);
-  // At 640 px and wider the list keeps room for three member rows, or every row of a smaller party, as they stand
-  // in the battle's first frame. When the lane, the strip, those rows, and the footer need more than the board's
-  // height, the board scrolls as one, as it does on a phone, and keeps its size: the stage clips anything taller
-  // (N-3). A new battle or a new window width measures again. In a large party the board always scrolls as one, and
-  // its list shows every row.
-  const list = useRef<HTMLUListElement>(null);
-  const listRoom = useRef<{ key: string; px: number } | null>(null);
-  useLayoutEffect(() => {
-    const node = list.current;
-    if (!node) return;
-    if (phone || short) {
-      node.style.minHeight = '';
-      return;
-    }
-    const key = `${battleStart}|${viewportWidth}`;
-    if (listRoom.current?.key !== key) {
-      const rows = [...node.children].slice(0, 3);
-      if (rows.length === 0) return;
-      const gap = Number.parseFloat(getComputedStyle(node).rowGap) || 0;
-      const px =
-        rows.reduce((sum, row) => sum + row.getBoundingClientRect().height, 0) + gap * (rows.length - 1);
-      listRoom.current = { key, px: Math.ceil(px) };
-    }
-    node.style.minHeight = `${listRoom.current.px}px`;
-  });
   const playedScene = useMemo(() => {
     if (roundStart === null) return null;
     const startCtx = contextFromPlayerView(
@@ -644,15 +619,9 @@ export function BattleBoard() {
   return (
     <div
       ref={board}
-      // At 640 px and wider the expanded board takes its full height for the whole battle, and its list of members
-      // scrolls inside it, so opening a composer or a footer line never changes its size (spec 217, K-16, #118).
-      className={cx(
-        styles.board,
-        phone && styles.boardPhone,
-        phone && styles.boardFull,
-        !phone && !collapsed && styles.boardFixed,
-        !phone && !collapsed && short && styles.boardLarge,
-      )}
+      // At 640 px and wider the expanded board takes its full height for the whole battle and scrolls as one, so
+      // opening a composer or a footer line never changes its size (spec 217, K-16, #118).
+      className={cx(styles.board, phone && styles.boardFull, !phone && !collapsed && styles.boardFixed)}
       aria-label={`Battle, round ${round}`}
       role="region"
       data-battle-board=""
@@ -752,7 +721,6 @@ export function BattleBoard() {
           {/* While a round plays back, the rows and the footer show that round, with no controls for the next
               one, and dim so the eye goes to the playback (D-9). */}
           <ul
-            ref={list}
             id={listId}
             className={styles.memberList}
             aria-label="Actions this round"
@@ -1455,8 +1423,8 @@ function RoundFooter({
 
   if (playingRound !== null)
     return (
-      <footer className={cx(styles.boardFoot, styles.dimmedForPlayback)}>
-        <div className={styles.footRow}>
+      <footer className={styles.boardFoot}>
+        <div className={cx(styles.footRow, styles.dimmedForPlayback)}>
           <div className={styles.progressBlock}>
             <div className={styles.progressLive} aria-live="polite">
               <div className={styles.progressLine}>
@@ -1469,90 +1437,93 @@ function RoundFooter({
     );
 
   return (
-    <footer className={cx(styles.boardFoot, playing && styles.dimmedForPlayback)}>
-      {general.length > 0 && (
-        <Banner tone="danger" title="The round can't resolve" className={styles.footBanner}>
-          {general.join(' ')} Change an action and try again.
-        </Banner>
-      )}
-      {failed !== null && <ResolveFailedBanner failure={failed} />}
-      <div className={styles.footRow}>
-        <div className={styles.progressBlock}>
-          {/* A status, not an alert: nothing is wrong yet, and the round can still resolve. It stays mounted
-              while the flag holds, so it is announced once. */}
-          {unchecked && !phone && (
-            <p role="status" className={cx(styles.progressNote, styles.uncheckedNote)}>
-              <Icon name="info" size={14} />
-              <span>
-                Actions can't be checked right now. If one won't work, you'll find out when the round
-                resolves.
-              </span>
-            </p>
-          )}
-          {/* The count and the note share one polite live region, so a new count or a blocked round is
-              announced once, without interrupting anyone. */}
-          <div className={styles.progressLive} aria-live="polite">
-            <div className={styles.progressLine}>
-              <span className={styles.progress}>
-                <span className={styles.progressCount}>
-                  {declared.length} of {declarers.length}
-                </span>{' '}
-                declared for round {round}
-              </span>
-              {!phone && waiting}
+    <footer className={styles.boardFoot}>
+      {/* The content dims, and the footer's background stays opaque over the rows that scroll under it. */}
+      <div className={cx(styles.footContent, playing && styles.dimmedForPlayback)}>
+        {general.length > 0 && (
+          <Banner tone="danger" title="The round can't resolve" className={styles.footBanner}>
+            {general.join(' ')} Change an action and try again.
+          </Banner>
+        )}
+        {failed !== null && <ResolveFailedBanner failure={failed} />}
+        <div className={styles.footRow}>
+          <div className={styles.progressBlock}>
+            {/* A status, not an alert: nothing is wrong yet, and the round can still resolve. It stays mounted
+                while the flag holds, so it is announced once. */}
+            {unchecked && !phone && (
+              <p role="status" className={cx(styles.progressNote, styles.uncheckedNote)}>
+                <Icon name="info" size={14} />
+                <span>
+                  Actions can't be checked right now. If one won't work, you'll find out when the round
+                  resolves.
+                </span>
+              </p>
+            )}
+            {/* The count and the note share one polite live region, so a new count or a blocked round is
+                announced once, without interrupting anyone. */}
+            <div className={styles.progressLive} aria-live="polite">
+              <div className={styles.progressLine}>
+                <span className={styles.progress}>
+                  <span className={styles.progressCount}>
+                    {declared.length} of {declarers.length}
+                  </span>{' '}
+                  declared for round {round}
+                </span>
+                {!phone && waiting}
+              </div>
+              {!phone && note !== null && <span className={styles.progressNote}>{note}</span>}
             </div>
-            {!phone && note !== null && <span className={styles.progressNote}>{note}</span>}
           </div>
-        </div>
-        <div className={styles.footActions}>
-          {/* Like the rows' offers, it waits for the playback to end, so the board doesn't grow between beats when
-              the game's checks of the next round's offers come back. */}
-          {offers.length > 1 && !playing && (
-            <Button
-              size={phone ? 'md' : 'sm'}
-              variant="secondary"
-              icon="check"
-              loading={all.busy || quicks.pending}
-              tooltip={declareAllTooltip(offers, ctx)}
-              onClick={() => {
-                if (!quicks.pending) void all.declareAll(offers);
-              }}
-            >
-              Declare all {offers.length}
-            </Button>
-          )}
-          {/* On a phone the referee keeps Resolve now here, because the action bar doesn't offer it. */}
-          {early && (
-            <Button
-              size={phone ? 'md' : 'sm'}
-              variant="ghost"
-              icon="flag"
-              tooltip={`Resolve the round at once, and anyone who hasn't declared ${undeclaredDo(deserter)}`}
-              disabled={blocked !== null}
-              disabledReason={blocked}
-              onClick={() => setConfirming(true)}
-            >
-              Resolve now
-            </Button>
-          )}
-          {/* On a phone the action bar offers Resolve round when the table resolves by hand, so the footer shows it
-              only when the bar doesn't. */}
-          {everyone &&
-            (canResolve.allowed || canResolveEarly.allowed) &&
-            (!auto || general.length > 0 || blocked !== null) &&
-            !(phone && canResolve.allowed && !auto && general.length === 0 && blocked === null) && (
+          <div className={styles.footActions}>
+            {/* Like the rows' offers, it waits for the playback to end, so the board doesn't grow between beats when
+                the game's checks of the next round's offers come back. */}
+            {offers.length > 1 && !playing && (
               <Button
                 size={phone ? 'md' : 'sm'}
-                variant="primary"
-                icon="play"
-                loading={pending}
-                disabled={resolveBlocked !== null}
-                disabledReason={resolveBlocked}
-                onClick={() => void resolve()}
+                variant="secondary"
+                icon="check"
+                loading={all.busy || quicks.pending}
+                tooltip={declareAllTooltip(offers, ctx)}
+                onClick={() => {
+                  if (!quicks.pending) void all.declareAll(offers);
+                }}
               >
-                {failed === null ? 'Resolve round' : 'Resolve now'}
+                Declare all {offers.length}
               </Button>
             )}
+            {/* On a phone the referee keeps Resolve now here, because the action bar doesn't offer it. */}
+            {early && (
+              <Button
+                size={phone ? 'md' : 'sm'}
+                variant="ghost"
+                icon="flag"
+                tooltip={`Resolve the round at once, and anyone who hasn't declared ${undeclaredDo(deserter)}`}
+                disabled={blocked !== null}
+                disabledReason={blocked}
+                onClick={() => setConfirming(true)}
+              >
+                Resolve now
+              </Button>
+            )}
+            {/* On a phone the action bar offers Resolve round when the table resolves by hand, so the footer shows it
+                only when the bar doesn't. */}
+            {everyone &&
+              (canResolve.allowed || canResolveEarly.allowed) &&
+              (!auto || general.length > 0 || blocked !== null) &&
+              !(phone && canResolve.allowed && !auto && general.length === 0 && blocked === null) && (
+                <Button
+                  size={phone ? 'md' : 'sm'}
+                  variant="primary"
+                  icon="play"
+                  loading={pending}
+                  disabled={resolveBlocked !== null}
+                  disabledReason={resolveBlocked}
+                  onClick={() => void resolve()}
+                >
+                  {failed === null ? 'Resolve round' : 'Resolve now'}
+                </Button>
+              )}
+          </div>
         </div>
       </div>
       <ConfirmDialog

@@ -94,7 +94,6 @@ export function BattleBody() {
   const fighter = fighters.find((entry) => entry.person.id === selected);
   const member = fighter?.person;
   const spectator = mine.length === 0;
-  const waitingToEnter = member !== undefined && memberStatus(view, member.id) === 'entering';
   return (
     <>
       <MonstersAccount />
@@ -103,9 +102,9 @@ export function BattleBody() {
         !spectator && fighter && <TurnPanel fighter={fighter} />
       ) : (
         <>
-          {waitingToEnter && (
+          {member !== undefined && memberStatus(view, member.id) === 'entering' && (
             <p className={styles.hint}>
-              {describeRejection({ code: 'tactical.actor.waiting', params: {} }, ctx)}
+              {describeRejection({ code: 'tactical.actor.waiting', params: { character: member.id } }, ctx)}
             </p>
           )}
           <DeclareStep fighters={fighters} />

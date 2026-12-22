@@ -4,7 +4,7 @@
  * the person does on the board (hover, click, tap, Enter) into the commands that the previews offer.
  */
 import { entityName, memberName } from '@bxvtt/shared/text';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import {
   useGame,
   useMonsterCatalog,
@@ -13,7 +13,7 @@ import {
   useTableStoreApi,
   useTextContext,
 } from '@/app';
-import { IconButton, StageLiveRegion } from '@/ui';
+import { breakpoints, IconButton, StageLiveRegion, useMediaQuery } from '@/ui';
 import { closeEncounter, openEncounter } from '../encounterEnd';
 import { useCombatUi } from '../state';
 import { TacticalBoard, type Board } from './board';
@@ -95,6 +95,14 @@ function BoardView({
   const compact = useCompactBattle();
   // The order of play ends with the battle: the board stays under the summary, and the strip doesn't.
   const shownMode = useShownMode();
+  // On a phone the view controls would cover the end of a rank, so the battlefield fits beside them.
+  const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
+  const controls = useRef<HTMLDivElement>(null);
+  const [covered, setCovered] = useState(0);
+  useLayoutEffect(() => {
+    const node = controls.current;
+    setCovered(phone && node?.parentElement ? node.parentElement.clientWidth - node.offsetLeft : 0);
+  }, [phone]);
 
   const turn = useMemo(() => {
     if (!interactive || !fresh || !state || selected === null) return undefined;
@@ -163,6 +171,7 @@ function BoardView({
             effects={effects}
             highlights={input.highlights}
             speed={speed}
+            covered={covered}
             ariaLabel={undefined}
             describeCursor={input.describeCursor}
             onHover={input.onHover}
@@ -174,7 +183,7 @@ function BoardView({
           />
           {interactive && <PointerTip pointer={input.pointer} input={tipInput} />}
           <SquareMenu menu={input.menu} />
-          <ViewControls selectedName={selectedName} />
+          <ViewControls ref={controls} selectedName={selectedName} />
         </div>
       </div>
       <BattleSheet />
@@ -183,12 +192,12 @@ function BoardView({
 }
 
 /** Zoom, fit, centre, and follow, at the board's bottom right. */
-function ViewControls({ selectedName }: { selectedName: string | null }) {
+function ViewControls({ selectedName, ref }: { selectedName: string | null; ref: Ref<HTMLDivElement> }) {
   const board = useTacticalUi((s) => s.board);
   const follow = useTacticalUi((s) => s.follow);
   const centre = selectedName === null ? 'Centre on the party' : `Centre on ${selectedName}`;
   return (
-    <div className={styles.controls} role="group" aria-label="Board view">
+    <div ref={ref} className={styles.controls} role="group" aria-label="Board view">
       <IconButton
         icon="zoom-in"
         label="Zoom in"

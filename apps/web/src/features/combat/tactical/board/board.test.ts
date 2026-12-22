@@ -299,6 +299,18 @@ describe('the pointer', () => {
     expect(handlers.onHover).toHaveBeenCalledWith(expect.objectContaining({ tokenId: 'wren', cell: [2, 2] }));
   });
 
+  it('fits the battlefield again when something covers the edge, and leaves a view the user moved alone', () => {
+    const { board, canvas } = setup();
+    const east = () => board.pointOf([hall().width - 1, 0])?.[0] ?? Infinity;
+    expect(east()).toBeGreaterThan(canvas.clientWidth / 2);
+    board.setCovered(canvas.clientWidth / 2);
+    expect(east()).toBeLessThan(canvas.clientWidth / 2);
+    board.zoom(1.2);
+    const moved = east();
+    board.setCovered(0);
+    expect(east()).toBe(moved);
+  });
+
   it('frees the camera from following the fight when the user zooms or pans', () => {
     const { board, handlers } = setup();
     board.frameOn([[2, 2]]);
