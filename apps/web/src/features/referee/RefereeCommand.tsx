@@ -221,7 +221,10 @@ export function CommandOutcome({
 }) {
   if (outcome === null) return null;
   if (outcome.status === 'accepted') {
-    const shown = outcome.lines.slice(0, MAX_LINES);
+    // Nothing brings a failed quest back, so its line always shows.
+    const shown = outcome.lines.filter(
+      (line, index) => index < MAX_LINES || line.eventType === 'quest_failed',
+    );
     const more = outcome.lines.length - shown.length;
     const confirmation = (
       <div className={styles.confirm} role="status" key={outcome.id}>

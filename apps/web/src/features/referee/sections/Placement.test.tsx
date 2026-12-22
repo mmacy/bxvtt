@@ -1,0 +1,164 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import bell from '../../../../../../adventures/the-drowned-bell.json';
+import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
+import { renderWithTable } from '@/app/testing/renderWithTable';
+import { RefereePanel } from '../RefereePanel';
+import { commandResult, refereeApi } from '../testing/helpers';
+
+type Cell = [number, number];
+
+const KITCHEN: Cell = [3, 16];
+const KITCHEN_DOORWAY: Cell = [2, 14];
+
+/**
+ * The Drowned Bell with a kitchen that has a repeatable trigger, a quest that fails when the party enters it, and an
+ * area on the second level with the kitchen's ID.
+ */
+function adventure() {
+  const document = structuredClone(bell.payload) as unknown as {
+    triggers: Array<Record<string, unknown> & { id: string }>;
+    quests: Array<Record<string, unknown> & { id: string }>;
+    dungeons: Array<{ levels: Array<{ areas: Array<{ id: string; name: string; cells: Cell[] }> }> }>;
+  };
+  const entered = { pattern_type: 'area_entered', dungeon_id: 'priory', level_number: 1, area_id: 'kitchen' };
+  const landing = document.triggers.find((t) => t.id === 'landing');
+  const quest = document.quests.find((q) => q.id === 'red_thumbs');
+  const below = document.dungeons[0]?.levels[1]?.areas[0];
+  if (!landing || !quest || !below) throw new Error('The Drowned Bell changed.');
+  below.id = 'kitchen';
+  below.name = 'Lower scullery';
+  document.triggers.push({
+    ...landing,
+    id: 'ovens',
+    name: 'Ovens',
+    when: entered,
+    repeatable: true,
+    consequences: [{ command_type: 'set_flag', key: 'ovens', value: true }],
+    narrative: null,
+  });
+  quest.failure = { pattern: entered, conditions: [] };
+  return document;
+}
+
+/** The snapshot with the party on a cell of the first level, before it has met anything in the area. */
+function standingAt([x, y]: Cell, change?: (snapshot: Snapshot) => void): Snapshot {
+  const snapshot = fixtureSnapshot('exploring', 'referee');
+  const referee = snapshot.game?.referee;
+  if (!referee) throw new Error('no referee state');
+  const { location } = referee.dungeon_state;
+  referee.dungeon_state.location = { ...location, level_number: 1, position: [x, y] };
+  const quest = referee.quests.red_thumbs;
+  if (quest) quest.status = 'active';
+  change?.(snapshot);
+  return snapshot;
+}
+
+/** Opens the referee panel with the party on `from`. A placement lands it on `to`, with the change a test needs. */
+function renderPanel(from: Cell, to: Cell, change?: (snapshot: Snapshot) => void) {
+  const api = refereeApi();
+  api.getAdventureDocument.mockResolvedValue(adventure() as unknown as Record<string, unknown>);
+  api.sendCommand.mockResolvedValue(commandResult(standingAt(to, change)));
+  return { ...renderWithTable(<RefereePanel />, { snapshot: standingAt(from), api }), api };
+}
+
+async function placeInKitchen(user: UserEvent) {
+  await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+  await user.click(screen.getByRole('button', { name: /Place the party/ }));
+  await user.click(await screen.findByRole('combobox', { name: 'Area' }));
+  await user.click(await screen.findByRole('option', { name: /^Kitchen/ }));
+  await user.click(screen.getByRole('button', { name: 'Place party' }));
+}
+
+const arrival = () => screen.findByRole('group', { name: 'Arrival actions' });
+
+describe('placing the party in an area', () => {
+  it('offers only the monsters when the party came from elsewhere, so no trigger fires twice', async () => {
+    const { user } = renderPanel([14, 22], KITCHEN);
+    await placeInKitchen(user);
+    const panel = await arrival();
+    expect(panel).toHaveTextContent('The party is in the kitchen. Its monsters appear when the party moves');
+    expect(
+      within(panel)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Spawn 2 fire beetles']);
+  }, 15_000);
+
+  it('offers every follow-up when the party was already in the area, because nothing ran', async () => {
+    const { user } = renderPanel(KITCHEN_DOORWAY, KITCHEN);
+    await placeInKitchen(user);
+    const panel = await arrival();
+    expect(panel).toHaveTextContent('The party was already in the kitchen, so nothing happened on arrival.');
+    for (const name of ['Spawn 2 fire beetles', 'Fire trigger', /^Fail/])
+      expect(within(panel).getByRole('button', { name })).toBeVisible();
+  }, 15_000);
+
+  it.each([
+    ['once the party has met the monsters', 'priory:1:kitchen', KITCHEN],
+    ['when a trigger moved the party on', null, [14, 22] as Cell],
+  ])(
+    'shows no panel %s',
+    async (_, met, to) => {
+      const { user, api } = renderPanel([14, 22], to, (snapshot) => {
+        if (snapshot.game?.referee) snapshot.game.referee.dungeon_state.entry_checked_area = met;
+      });
+      await placeInKitchen(user);
+      await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
+      expect(await screen.findByRole('button', { name: 'Dismiss the result' })).toBeVisible();
+      expect(screen.queryByRole('group', { name: 'Arrival actions' })).toBeNull();
+    },
+    15_000,
+  );
+
+  it('places the party on the level you choose when two levels have an area with the same ID', async () => {
+    const { user, api } = renderPanel([14, 22], KITCHEN);
+    await user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    await user.click(screen.getByRole('button', { name: /Place the party/ }));
+    await user.click(await screen.findByRole('combobox', { name: 'Area' }));
+    await user.keyboard('scullery');
+    await user.click(await screen.findByRole('option', { name: /^Lower scullery/ }));
+    await user.click(screen.getByRole('button', { name: 'Place party' }));
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ location: { level_number: 2 } });
+  }, 15_000);
+
+  it('shows the line for a failed quest however long the result is', async () => {
+    const { user, api } = renderPanel([14, 22], KITCHEN);
+    const flags = [1, 2, 3, 4, 5, 6].map((n) => ({
+      event_type: 'flag_set',
+      code: 'session.flag.set',
+      visibility: 'referee' as const,
+      key: `flag_${n}`,
+      value: true,
+    }));
+    const failed = {
+      event_type: 'quest_failed',
+      code: 'session.quest.failed',
+      visibility: 'player' as const,
+      quest_id: 'red_thumbs',
+      name: 'The Red Thumbs',
+      narrative: null,
+      speaker: null,
+    };
+    api.sendCommand.mockResolvedValue(
+      commandResult(standingAt(KITCHEN), { events: [...flags, failed] as never }),
+    );
+    await placeInKitchen(user);
+    expect(await screen.findByText('Quest failed: The Red Thumbs.')).toBeVisible();
+    expect(screen.getByText('And 2 more events.')).toBeVisible();
+  }, 15_000);
+});
+
+describe('Place party here in the key', () => {
+  it('offers only the monsters after the party arrives from elsewhere', async () => {
+    const { user } = renderPanel([14, 22], KITCHEN);
+    await user.click(screen.getByRole('tab', { name: 'Adventure key' }));
+    await user.click(await screen.findByRole('button', { name: /^6\s*Kitchen/ }));
+    await user.click(await screen.findByRole('button', { name: 'Place party here' }));
+    const panel = await arrival();
+    expect(within(panel).queryByRole('button', { name: 'Fire trigger' })).toBeNull();
+    expect(within(panel).getByRole('button', { name: 'Spawn 2 fire beetles' })).toBeVisible();
+  }, 15_000);
+});

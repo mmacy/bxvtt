@@ -395,12 +395,38 @@ test.describe('referee tools', () => {
     await expect(modeBadge(ruth.page, 'Exploring')).toBeVisible();
   });
 
+  test('placing the party in another area fires its trigger once, and offers it only inside the area', async ({
+    crew,
+  }) => {
+    const { ruth, tableId } = await bellTable(crew);
+    const firings = async () => {
+      const { entries } = await ruth.client.getFeed(tableId, { limit: 50 });
+      return entries
+        .flatMap((entry) => (entry.kind === 'game' ? entry.events : []))
+        .filter((event) => event.event_type === 'trigger_fired' && event.trigger_id === 'choir_toll').length;
+    };
+    const place = await openQuickAction(ruth.page, 'Place the party');
+    await search(ruth.page, place.getByRole('combobox', { name: 'Area' }), 'choir', /choir/i);
+    await place.getByRole('button', { name: 'Place party' }).click();
+    // The choir has no monsters, so the result is all there is to say.
+    await expect(place.getByText(/^Trigger fired: /)).toBeVisible();
+    await expect(place.getByRole('button', { name: 'Fire trigger' })).toHaveCount(0);
+    expect(await firings()).toBe(1);
+
+    // The party stands in the choir, so placing it there again runs nothing.
+    await place.getByRole('button', { name: 'Place party' }).click();
+    const arrival = place.getByRole('group', { name: 'Arrival actions' });
+    await expect(arrival).toContainText('so nothing happened on arrival');
+    await expect(arrival.getByRole('button', { name: 'Fire trigger' })).toBeVisible();
+    expect(await firings()).toBe(1);
+  });
+
   test('the referee places the party by picking a cell, and changes a door', async ({ crew }) => {
     const { ruth, sam, tableId } = await bellTable(crew);
     const place = await openQuickAction(ruth.page, 'Place the party');
-    // Placing the party in an area says what it skips (R-527).
+    // Placing the party in an area says what it runs and what waits (R-527).
     await place.getByRole('radio', { name: 'Area' }).click();
-    await expect(place).toContainText('Placing the party skips keyed monsters and room triggers.');
+    await expect(place).toContainText('its triggers fire and its quests start, finish, or fail');
     await place.getByRole('radio', { name: 'Cell' }).click();
     // A keyboard user presses the button, and the pick focuses the map with its cursor on the party's cell. Two
     // cells north is still the gatehouse stair.

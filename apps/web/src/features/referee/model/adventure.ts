@@ -353,6 +353,15 @@ export function partyPlace(state: RefereeState): PartyPlace {
   };
 }
 
+/** The reference of the keyed area the party stands in, or `null` in town and in an unkeyed square. */
+export function partyAreaRef(adventure: Adventure | null, state: RefereeState | null): string | null {
+  const place = state && partyPlace(state);
+  if (!adventure || place?.kind !== 'dungeon') return null;
+  const level = findLevel(adventure, place.dungeonId, place.levelNumber);
+  const area = level && areaAt(level, place.x, place.y);
+  return area ? areaRef(place.dungeonId, place.levelNumber, area.id) : null;
+}
+
 /**
  * What the referee calls a monster the adventure bundles: its true name, in lower case, such as `drowned prior`.
  * `disguise` is what the players see instead, when the author gave it a different display name.

@@ -350,9 +350,9 @@ export function DoorRow({
   const { run, busy, outcome, clear } = useRefereeCommand();
   const buttons = useButtons(busy);
   /** Runs one button's change. The name tells the buttons apart, so the one you press keeps keyboard focus. */
-  const set = (button: string, change: Record<string, boolean | number>) =>
-    void buttons.press(button, () =>
-      run({
+  const set = (button: string, change: Record<string, boolean | number>, { quiet = false } = {}) =>
+    void buttons.press(button, async () => {
+      const done = await run({
         command_type: 'set_door_state',
         dungeon_id: dungeonId,
         level_number: levelNumber,
@@ -360,8 +360,9 @@ export function DoorRow({
         y: door.y,
         direction: door.direction,
         ...change,
-      }),
-    );
+      });
+      if (done && quiet) clear();
+    });
   const tags: Array<{ label: string; tone: BadgeTone }> = [];
   tags.push(now.open ? { label: 'Open', tone: 'success' } : { label: 'Closed', tone: 'neutral' });
   if (now.secret)
@@ -423,7 +424,8 @@ export function DoorRow({
               size="sm"
               variant="ghost"
               {...buttons.state('stuck')}
-              onClick={() => set('stuck', { unstuck: now.stuck })}
+              // The badge and the button's own words show the change, so a success adds no message.
+              onClick={() => set('stuck', { unstuck: now.stuck }, { quiet: true })}
             >
               {now.stuck ? 'Unstick' : 'Make it stick'}
             </Button>
@@ -606,7 +608,8 @@ export function AreaDetails({
     (t) =>
       t.when.pattern_type === 'area_entered' &&
       t.when.area_id === area.id &&
-      t.when.level_number === level.number,
+      t.when.level_number === level.number &&
+      t.when.dungeon_id === dungeonId,
   );
   return (
     <div className={styles.areaDetails}>
