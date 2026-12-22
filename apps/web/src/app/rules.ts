@@ -8,6 +8,7 @@
  * ```
  */
 import type {
+  AdventureSize,
   ClassSummary,
   CommandSummary,
   EncounterTable,
@@ -220,6 +221,9 @@ export const useFullEquipmentCatalog = () => useCatalog<FullCatalog<'equipment'>
 /** Every spell in full, with the usages of each form, or nothing while `load` is `false`. */
 export const useFullSpellCatalog = (load: boolean) =>
   useCatalog<FullCatalog<'spells'>>(load ? FULL_SPELLS : null);
+/** How many levels a rolled dungeon of each size has, and how many rooms a level has, or nothing while `load` is `false`. */
+export const useAdventureSizes = (load: boolean) =>
+  useRulesEntry<{ items: AdventureSize[] }>(load ? 'adventure-sizes' : null);
 /** The license of the rules content. */
 export const useRulesLicense = () => useRulesEntry<RulesLicense>('license');
 

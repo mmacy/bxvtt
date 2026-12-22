@@ -1,7 +1,8 @@
 /**
  * Small parts the referee's purpose-built forms share: a segmented switch between two forms of one action, and a
- * segmented choice with a visible label beside it.
+ * segmented choice with a visible label beside it, and the busy states of a row of buttons.
  */
+import { useState } from 'react';
 import { breakpoints, SegmentedControl, useMediaQuery } from '@/ui';
 import styles from '../referee.module.css';
 
@@ -56,4 +57,25 @@ export function LabelledChoice({
       />
     </div>
   );
+}
+
+/**
+ * Marks which of a part's buttons runs a command. A button that runs shows as busy and keeps keyboard focus, where a
+ * `disabled` button would drop it. The part's other buttons wait with `disabled`.
+ *
+ * @param busy - Whether the part's commands are running, from `useRefereeCommand`.
+ * @returns `press`, which runs a named button's work, and `state`, the button's `loading` and `disabled` props.
+ */
+export function useButtons(busy: boolean) {
+  const [pressed, setPressed] = useState<string | null>(null);
+  const press = async (name: string, work: () => Promise<unknown>) => {
+    setPressed(name);
+    try {
+      await work();
+    } finally {
+      setPressed(null);
+    }
+  };
+  const state = (name: string) => ({ loading: busy && pressed === name, disabled: busy && pressed !== name });
+  return { press, state };
 }

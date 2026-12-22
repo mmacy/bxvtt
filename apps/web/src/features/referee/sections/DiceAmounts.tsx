@@ -1,12 +1,12 @@
 /**
  * Amounts a ruling can roll: the fixed or roll switch and the dice field that the damage, healing, coin, and time
  * forms share, and the two forms (coins and time) whose roll is a form of its own. bxapi parses the expression, so
- * the field sends what the referee typed and bxapi's refusal shows under the form.
+ * the field sends what the referee typed and shows what bxapi says is wrong with it.
  */
 import { commandFieldOptionLabel, commandFieldText, commandInfo } from '@bxvtt/shared/text';
 import { useState } from 'react';
 import { Button, Field, Select, TextInput } from '@/ui';
-import { CommandOutcome, useRefereeCommand, type CommandOutcomeState } from '../RefereeCommand';
+import { CommandOutcome, diceErrorOf, useRefereeCommand } from '../RefereeCommand';
 import { unseenPackHint, useRefereeMembers } from '../members';
 import { MemberPicker } from '../pickers';
 import { defaultText, enumValues, type FieldSpecs } from '../schema/useFieldSpecs';
@@ -22,19 +22,6 @@ export const DICE_PLACEHOLDERS = { hitPoints: '2d6', coins: '1d6x100', time: '1d
 
 /** What an empty dice field says. It is the sentence that every empty text field in these forms already shows. */
 export const EMPTY_DICE = 'Enter a value.';
-
-/** What the dice field says when bxapi refuses the expression in it. */
-export const DICE_REFUSED =
-  "The game can't read these dice, or they roll too high. Write them as 2d6, 1d6+1, or 1d6x100.";
-
-/**
- * Whether a form's last outcome is bxapi refusing the dice expression it sent as `field`, such as `amount_dice`.
- * bxapi decides what a valid expression is, and its problem names the field, so the form shows
- * [`DICE_REFUSED`][DICE_REFUSED] on the dice field in place of the outcome.
- */
-export function diceRefused(outcome: CommandOutcomeState | null, field: string): boolean {
-  return outcome?.status === 'error' && (outcome.fields ?? []).includes(field);
-}
 
 /** The switch between a fixed amount and a roll, placed before the amount. */
 export function AmountModeSwitch({
@@ -63,17 +50,18 @@ export function DiceField({
   onChange,
   placeholder,
   error,
-  announce = false,
+  refusal,
 }: {
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
-  error?: string;
-  /** Announces the error when it appears, for bxapi's refusal, which arrives while focus is on the button. */
-  announce?: boolean;
+  /** What the form finds wrong before it sends the dice. */
+  error?: string | null;
+  /** What bxapi says is wrong with the dice. It arrives while focus is on the button, so it's announced. */
+  refusal: string | null;
 }) {
   return (
-    <Field label="Dice" error={error} announceError={announce}>
+    <Field label="Dice" error={error ?? refusal} announceError={(error ?? null) === null && refusal !== null}>
       <TextInput
         value={value}
         placeholder={placeholder}
@@ -105,7 +93,7 @@ export function GrantCoinsRollForm({
   const [error, setError] = useState<string | null>(null);
   const [diceError, setDiceError] = useState<string | null>(null);
   const { run, busy, outcome, clear } = useRefereeCommand();
-  const refused = diceRefused(outcome, 'coins_dice');
+  const refusal = diceErrorOf(outcome, 'coins_dice');
   const { available, reason } = useCommandReason('grant_coins');
   const unseen = unseenPackHint(useRefereeMembers(), member);
   const submit = () => {
@@ -139,10 +127,13 @@ export function GrantCoinsRollForm({
       </Field>
       <DiceField
         value={dice}
-        onChange={setDice}
+        onChange={(next) => {
+          setDice(next);
+          if (refusal !== null) clear();
+        }}
         placeholder={DICE_PLACEHOLDERS.coins}
-        error={diceError ?? (refused ? DICE_REFUSED : undefined)}
-        announce={diceError === null && refused}
+        error={diceError}
+        refusal={refusal}
       />
       <Field label={commandFieldText('grant_coins', 'denomination').label}>
         <Select
@@ -151,7 +142,11 @@ export function GrantCoinsRollForm({
             label: commandFieldOptionLabel('grant_coins', 'denomination', value),
           }))}
           value={coin}
-          onValueChange={setCoin}
+          onValueChange={(next) => {
+            // The most that the dice can roll depends on the coin.
+            setCoin(next);
+            if (refusal !== null) clear();
+          }}
         />
       </Field>
       <div className={styles.rowActions}>
@@ -166,7 +161,7 @@ export function GrantCoinsRollForm({
           {commandInfo('grant_coins').button}
         </Button>
       </div>
-      <CommandOutcome outcome={refused ? null : outcome} onDismiss={clear} />
+      <CommandOutcome outcome={refusal === null ? outcome : null} onDismiss={clear} />
     </div>
   );
 }
@@ -179,7 +174,7 @@ export function AdvanceTimeRollForm({ specs }: { specs: Readonly<Record<string, 
   const [error, setError] = useState<string | null>(null);
   const [diceError, setDiceError] = useState<string | null>(null);
   const { run, busy, outcome, clear } = useRefereeCommand();
-  const refused = diceRefused(outcome, 'n_dice');
+  const refusal = diceErrorOf(outcome, 'n_dice');
   const { available, reason } = useCommandReason('advance_time');
   const submit = () => {
     setError(unit === null ? 'Choose one.' : null);
@@ -193,10 +188,13 @@ export function AdvanceTimeRollForm({ specs }: { specs: Readonly<Record<string, 
     <div className={styles.form}>
       <DiceField
         value={dice}
-        onChange={setDice}
+        onChange={(next) => {
+          setDice(next);
+          if (refusal !== null) clear();
+        }}
         placeholder={DICE_PLACEHOLDERS.time}
-        error={diceError ?? (refused ? DICE_REFUSED : undefined)}
-        announce={diceError === null && refused}
+        error={diceError}
+        refusal={refusal}
       />
       <Field label={commandFieldText('advance_time', 'unit').label} error={error ?? undefined}>
         <Select
@@ -207,8 +205,10 @@ export function AdvanceTimeRollForm({ specs }: { specs: Readonly<Record<string, 
           value={unit ?? undefined}
           placeholder="Choose one"
           onValueChange={(next) => {
+            // The most that the dice can roll depends on the unit.
             setUnit(next);
             setError(null);
+            if (refusal !== null) clear();
           }}
         />
       </Field>
@@ -224,7 +224,7 @@ export function AdvanceTimeRollForm({ specs }: { specs: Readonly<Record<string, 
           {commandInfo('advance_time').button}
         </Button>
       </div>
-      <CommandOutcome outcome={refused ? null : outcome} onDismiss={clear} />
+      <CommandOutcome outcome={refusal === null ? outcome : null} onDismiss={clear} />
     </div>
   );
 }

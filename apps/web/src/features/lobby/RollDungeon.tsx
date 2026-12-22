@@ -2,7 +2,7 @@
  * Rolling a dungeon in the lobby: the form, the stocking step that shows what the dice put in each room, and the
  * same stocking read-only from an adventure's card.
  */
-import type { DungeonDesignTables } from '@bxvtt/shared/bxapi';
+import type { AdventureSize, DungeonDesignTables } from '@bxvtt/shared/bxapi';
 import type {
   AdventureListing,
   DungeonSize,
@@ -10,7 +10,7 @@ import type {
   StockingLevel,
   StockingRoom,
 } from '@bxvtt/shared/protocol';
-import { wanderingCheckLine } from '@bxvtt/shared/text';
+import { count, wanderingCheckLine } from '@bxvtt/shared/text';
 import {
   useEffect,
   useId,
@@ -20,12 +20,12 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
-  type ReactNode,
 } from 'react';
 import {
   checksOff,
   describeProblem,
   getApi,
+  useAdventureSizes,
   usePreferences,
   useReduceMotion,
   useRulesEntry,
@@ -81,11 +81,10 @@ const SIZES: Array<{ value: DungeonSize; label: string }> = [
   { value: 'large', label: 'Large' },
 ];
 
-/**
- * What each size holds, under its segment. Empty until bxapi states the counts as data (mmacy/bxapi#88), so filling
- * them in needs no change of layout.
- */
-const SIZE_DESCRIPTIONS: Record<DungeonSize, string> = { small: '', medium: '', large: '' };
+/** What a size holds: `1 level, 13 rooms`, or `2 levels, 17 rooms each`. */
+function sizeText({ level_count: levels, layout: { room_count: rooms } }: AdventureSize): string {
+  return `${count(levels, 'level', 'levels')}, ${count(rooms, 'room', 'rooms')}${levels > 1 ? ' each' : ''}`;
+}
 
 /** The form's values, which stay while the dialog is open. */
 interface RollValues {
@@ -544,6 +543,8 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
   // The button whose request bxapi refused, which takes focus back once the request settles.
   const refocus = useRef<HTMLElement | null>(null);
   const design = useRulesEntry<DungeonDesignTables>(open ? 'tables/dungeon-design' : null);
+  const sizes = useAdventureSizes(open);
+  const sizeLineId = useId();
 
   // The stocking step takes focus on its title, and each new roll starts at the top.
   useEffect(() => {
@@ -588,6 +589,7 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
     setValues(latest.current);
   };
   const townMissing = values.town.trim() === '';
+  const size = sizes.data?.items.find((candidate) => candidate.size === values.size);
   const body = () => {
     const current = latest.current;
     return {
@@ -761,13 +763,17 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
             <SegmentedControl
               aria-label="Size"
               value={values.size}
+              aria-describedby={size === undefined ? undefined : sizeLineId}
               onValueChange={(value) => {
-                const size = SIZES.find((candidate) => candidate.value === value);
-                if (size) set('size', size.value);
+                const chosen = SIZES.find((candidate) => candidate.value === value);
+                if (chosen) set('size', chosen.value);
               }}
               options={SIZES.map(({ value, label }) => ({ value, label }))}
             />
-            <SizeDescription text={SIZE_DESCRIPTIONS[values.size]} />
+            {/* The region is there before its text, so a screen reader reads the line after each choice. */}
+            <p id={sizeLineId} className={styles.sizeLine} aria-live="polite">
+              {size === undefined ? null : sizeText(size)}
+            </p>
           </fieldset>
           <Field label="Dungeon level" hint="The level the party enters first.">
             {/* Enter in the field rolls, as Enter in Town does. The field commits the typed level first. */}
@@ -832,11 +838,6 @@ export function RollDungeonDialog({ tableId, open, onOpenChange, onAdded }: Roll
       )}
     </Dialog>
   );
-}
-
-/** The hint under the size control, which stays empty until bxapi states what each size holds. */
-function SizeDescription({ text }: { text: string }): ReactNode {
-  return text === '' ? null : <p className={styles.note}>{text}</p>;
 }
 
 export interface StockingDialogProps {

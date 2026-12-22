@@ -26,7 +26,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from '@/ui';
 import { describeProblem, getApi, hasOwnScreen, underTitle, type ProblemMessage } from './api';
 import { toParamMap } from './params';
-import { canSendCommand } from './permissions';
+import { canSendCommand, partyFullReason, type Permission, type PermissionContext } from './permissions';
 import { useTableStore, useTableStoreApi } from './table/context';
 import { usePermissionContext } from './table/hooks';
 import { announceNotice } from './table/session';
@@ -471,6 +471,17 @@ export function useSendCommand(): {
   };
 }
 
+/** Whether the user may send this command, the one inside a `hold_until_encounter_ends` included. */
+function canSendNow(ctx: PermissionContext, command: GameCommand): Permission {
+  const permission = canSendCommand(ctx, command.command_type);
+  const held = command.command_type === 'hold_until_encounter_ends' ? command.command : null;
+  // bxapi refuses someone who would join a full party later too.
+  const joins =
+    typeof held === 'object' && held !== null && 'command_type' in held && held.command_type === 'join_party';
+  const full = permission.allowed && joins && ctx.game !== null ? partyFullReason(ctx.game) : null;
+  return full === null ? permission : { allowed: false, reason: full };
+}
+
 /**
  * Sends referee commands. It is `useSendCommand` with a check first: the user is a referee, the lens is on,
  * and the command is a legal referee command now.
@@ -486,7 +497,7 @@ export function useSendRefereeCommand(): ReturnType<typeof useSendCommand> {
   const innerSend = inner.send;
   const send = useCallback(
     async (command: GameCommand, options: SendOptions = {}): Promise<SendResult> => {
-      const permission = canSendCommand(permissionRef.current, command.command_type);
+      const permission = canSendNow(permissionRef.current, command);
       if (!permission.allowed) {
         if ((options.display ?? 'toast') === 'toast') toast.warning(permission.reason);
         return { status: 'skipped', reason: 'not_allowed', message: permission.reason };

@@ -4,6 +4,7 @@ import { capitalizeFirst, count, formatInteger, joinList, shareShort, wagePhrase
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   levelClassLine,
+  partyFullReason,
   underTitle,
   useCanSend,
   useControllableMembers,
@@ -86,12 +87,15 @@ function RefusedBadge({ names }: { names: readonly string[] }) {
 /** Why the viewer can't make a person an offer, or `null` when one of their characters can. */
 function useOfferReason(): (applicant: ApplicantView) => string | null {
   const view = usePlayerView();
+  const game = useGame();
   const controllable = useControllableMembers();
   const referee = useIsReferee();
   const refusalReason = useOfferRefusal();
+  const full = game === null ? null : partyFullReason(game);
   return (applicant) => {
     const mine = offerers(view?.party ?? [], controllable);
     if (mine.length === 0) return 'You need a character in the party to make an offer.';
+    if (full !== null) return full;
     const refusals = mine.map((member) => view?.town_offer_rejections?.[member.id]?.[applicant.id] ?? []);
     if (refusals.some((list) => list.length === 0)) return null;
     const [first] = mine;

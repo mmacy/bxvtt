@@ -224,7 +224,7 @@ The players read these rulings as ordinary damage, healing, and condition lines,
 
 Three forms can roll an amount instead of taking a number: **Damage or heal a member**, **Give or take coins** (while giving), and **Advance time** (under **Custom amount**). Each has an **Amount** switch with **Fixed** and **Roll**. **Roll** replaces the number field with **Dice**, which shows an example expression: `2d6` for damage and healing, `1d6x100` for coins, and `1d4` for time. Coins add a **Coin** list for the kind of coin, and time adds a **Unit** list for rounds, turns, or days.
 
-The field sends your expression as you type it, and the game decides whether it can roll it. When the game can't read the expression, the **Dice** field says so and shows how to write one, such as `2d6`, `1d6+1`, or `1d6x100`. The time form shows the game's refusal under the form instead. When the roll works, the outcome under the form says "The referee rolls" followed by the dice and the total, and then the line for what the roll did, such as "Flarg takes 4 damage." The switch stays where you set it for the next ruling, and the field clears after each one. The players read the damage, healing, or coin line and never the roll.
+The field sends your expression as you type it, and the game decides whether it can roll it. When the game can't roll the expression, the **Dice** field says so and shows how to write one, such as `2d6`, `1d6+1`, or `1d6x100`. When the dice can roll too high or never reach the least amount, the field gives both numbers, such as "These dice can roll 9,900, and the limit is 100." **Roll dice**, **Spawn monsters**, and **Spawn an NPC party** say the same on their own dice fields. When the roll works, the outcome under the form says "The referee rolls" followed by the dice and the total, and then the line for what the roll did, such as "Flarg takes 4 damage." The switch stays where you set it for the next ruling, and the field clears after each one. The players read the damage, healing, or coin line and never the roll.
 
 ### Give a gem or jewellery
 
@@ -275,6 +275,7 @@ Each of these sits where you read the thing in **Key**, or in **Now** for the ro
 
 - **Clear room:** An unresolved room with keyed monsters has **Clear room** beside **Spawn**. It asks first, because the monsters leave for good and no command brings them back. After you confirm, the room's badge reads **Resolved**, and a line marked **Referee only.** says so. The game refuses to clear a room while an encounter from that room is open. Clearing also ends the monsters' guard over the room's treasure.
 - **Reveal and Hide:** A treasure or a way out that the author hid has a **Hidden** badge, which reads **Hidden, found** once the party has found it. **Reveal** marks it found, and the players' map and scene show it at once. **Hide** marks it not found, and the party can search for it again. The players get no feed line for either ruling.
+- **Stuck:** A door shows **Stuck** until something frees it, and **Unstuck** after that. **Unstick** frees it, and **Make it stick** undoes that. On the map, right-click the door and use **Stuck** under **Set door state**. Whether a door that the party forces stays free depends on the house rule **Doors stay unstuck** (see [Rules of play](lobby-and-setup.md#rules-of-play)).
 - **Held and Wizard locked:** A door shows **Held** while a *hold portal* keeps it shut, with the time the hold ends on the line below, and **Wizard locked** while a *wizard lock* is on it. A badge reads in the magic color when the party knows of the spell, and in the referee color when only you know. **End hold** and **Lift wizard lock** end them. To place a hold or a lock, use **Change a door** in **Act**.
 
 ## Run the story
@@ -357,6 +358,8 @@ Completing a quest in `bxapi` never transfers items, coins, or XP automatically.
 2. Mark objectives or select **Complete quest** if an automatic trigger has not already done so.
 3. Choose the recipient beside each listed reward and select **Give**.
 
+When the party can no longer do what a quest asks, expand the quest and select **Fail quest**. The dialog asks first, because nothing brings a failed quest back. The players read the adventure's text about the failure, and the quest moves to **Failed** in their Journal. A quest can also fail by the adventure's own rule, which **Fails when** states under the objectives. When the rule is that the party enters an area and you place the party there, the arrival actions on **Now** offer the button.
+
 For ad-hoc awards at any time, open **Act** (**Quick actions**) and use **Give or take coins**, **Give or take an item**, or **Award experience** (which can award XP to **Every living member** or one character). To reward a gem or a piece of jewellery, use **Give a gem or jewellery** (see [Give a gem or jewellery](#give-a-gem-or-jewellery)). **Give or take coins** can roll the coins (see [Roll an amount](#roll-an-amount)). When a grant of coins could leave the member carrying too much to move, a line under the form names the member. The warning never blocks the grant.
 
 Under basic encumbrance, **Carrying treasure** in **Act** lists each living member with a switch. Turn a switch on for a member you judge to carry a significant amount of treasure, and their movement rate drops at once. The action is absent under detailed encumbrance and when encumbrance is off, because the game ignores the judgment there.
@@ -370,6 +373,8 @@ To bring in one of your own characters, select **Add a character** under the mar
 To take a member out of the party, open the member's sheet and select **Retire** for a living member or **Remove from party** for a dead one. Choose who takes the member's belongings, or **No one**. The member's retainers leave with them, and the dialog names each one. You can do this for any member, in town and while exploring. A player can retire their own living characters in town, and remove their own dead characters in town or while exploring. The game never removes the last member who is still standing, so add a replacement first.
 
 A character who left the party stays on the roster under **Left the party**, with **Add back** and **Remove**. **Add back** puts the character at the back of the marching order again, in its owner's seat. In town, the owner can add it back too.
+
+While the party has as many members as the game allows, every button that adds one is unavailable and says "The party is full." That includes **Add companion** and a quest reward that brings a companion. A dead member counts until someone removes them.
 
 ### Control retainers and companions
 

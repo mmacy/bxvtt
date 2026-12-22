@@ -310,4 +310,4 @@ On a narrow screen, the room's card folds up under the notice. The notice closes
 
 ### End of the game
 
-If the party completes an adventure's concluding quest, the **Victory** screen displays the closing narrative, total game time, completed quests, and final party roster. If every party member dies, **The party has fallen** (`Game over`) appears instead. On either end screen, the referee can restore a recent save to continue playing or select **Return to lobby** to start fresh.
+If the party completes an adventure's concluding quest, the **Victory** screen displays the closing narrative, total game time, completed quests, failed quests if there are any, and final party roster. If every party member dies, **The party has fallen** (`Game over`) appears instead. On either end screen, the referee can restore a recent save to continue playing or select **Return to lobby** to start fresh.

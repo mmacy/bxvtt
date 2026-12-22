@@ -250,6 +250,7 @@ export interface RetainerFixture {
   share?: number;
   owed?: number;
   adventureShare?: number;
+  loyaltyBonus?: number;
   unsettled?: boolean;
   deserting?: boolean;
   conditions?: string[];
@@ -289,6 +290,7 @@ export function addRetainer(
       deserting: fixture.deserting ?? false,
       unsettled: fixture.unsettled ?? false,
       adventure_share_cp: fixture.adventureShare ?? 0,
+      loyalty_bonus_cp: fixture.loyaltyBonus ?? null,
     },
   };
   (retainer.inventory as Record<string, unknown>).valuables = [];

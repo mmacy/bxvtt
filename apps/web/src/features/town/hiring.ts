@@ -169,6 +169,22 @@ export function goldAndSilver(cp: number): { gold: number; silver: number } {
 
 // Settling ---------------------------------------------------------------------------------------------------
 
+/** The smallest bonus that makes a retainer more loyal, in copper pieces, or `null` when bxapi says that none does. */
+export function bonusFor({ retainer }: Retainer): number | null {
+  return retainer.loyalty_bonus_cp ?? null;
+}
+
+/** The bonuses that a settlement pays, from the retainers who are ticked. A tick with no bonus to pay counts for nothing. */
+export function tickedBonuses(
+  retainers: readonly Retainer[],
+  ticked: readonly string[],
+): { member_id: string; bonus_cp: number }[] {
+  return retainers.flatMap((member) => {
+    const amount = bonusFor(member);
+    return amount !== null && ticked.includes(member.id) ? [{ member_id: member.id, bonus_cp: amount }] : [];
+  });
+}
+
 /** The sums at the foot of the settle panel, in copper pieces. */
 export interface SettleSums {
   funds: number;
@@ -186,22 +202,22 @@ export interface SettleSums {
 }
 
 /**
- * Adds up a settlement. Only a retainer who waits to settle up can get a bonus.
+ * Adds up a settlement. A party that can't pay everything it owes pays no bonus, because none would work.
  *
  * @param retainers - The retainers in service.
  * @param fundsCp - `PlayerView.town_settle_funds_cp`.
- * @param draft - The bonuses in gold pieces, by retainer.
+ * @param ticked - The IDs of the retainers whose bonus is ticked.
  */
 export function settleSums(
   retainers: readonly Retainer[],
   fundsCp: number,
-  draft: Readonly<Record<string, number>>,
+  ticked: readonly string[],
 ): SettleSums {
   const owed = totalOwed(retainers);
   const short = fundsCp < owed;
   const bonuses = short
     ? 0
-    : waitingToSettle(retainers).reduce((sum, member) => sum + (draft[member.id] ?? 0) * 100, 0);
+    : tickedBonuses(retainers, ticked).reduce((sum, bonus) => sum + bonus.bonus_cp, 0);
   const rest = fundsCp - owed - bonuses;
   return { funds: fundsCp, owed, bonuses, rest: Math.abs(rest), short, over: !short && rest < 0 };
 }

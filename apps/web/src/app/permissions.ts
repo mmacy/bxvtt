@@ -18,6 +18,7 @@
 import {
   membersOrderedBy,
   orderSeat,
+  partyIsFull,
   type GameState,
   type Role,
   type TableSettings,
@@ -166,6 +167,26 @@ export function addMemberUnavailable(mode: string): string {
   return `You can't add a party member ${sessionModeWhen(mode)}.`;
 }
 
+/**
+ * Why nobody else can join the party, or `null` while there is room. bxapi refuses every command that adds a member to a
+ * full party, and no rejection in the player view says so ahead of time. Give a reason from the game's mode first.
+ *
+ * @param game - The game state.
+ */
+export function partyFullReason(game: GameState): string | null {
+  if (!partyIsFull(game)) return null;
+  const { party, companions = [] } = game.view;
+  const someoneDead =
+    party.some((member) => member.conditions.includes('dead')) ||
+    companions.some((companion) => companion.dead || companion.conditions.includes('dead'));
+  return someoneDead
+    ? 'The party is full. A dead member still counts until someone removes them.'
+    : 'The party is full.';
+}
+
+/** The referee commands that add a member at once. */
+const ADDS_MEMBER: readonly string[] = ['add_member', 'join_party'];
+
 /** Why a command that isn't in `game.commands` can't be sent, from the command catalog when it has loaded. */
 function notLegal(ctx: PermissionContext, game: GameState, commandType: string): Permission {
   if (game.ended)
@@ -211,6 +232,10 @@ export function canSendCommand(
     case 'referee':
       if (!isReferee(ctx)) return deny(`Only a referee can ${phrase}.`);
       if (!ctx.lens) return deny(`Turn on the referee lens to ${phrase}.`);
+      if (ADDS_MEMBER.includes(commandType)) {
+        const full = partyFullReason(game);
+        if (full !== null) return deny(full);
+      }
       return ALLOWED;
     case 'member':
       if (memberId === undefined)

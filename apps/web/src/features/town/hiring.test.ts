@@ -14,6 +14,7 @@ import {
   searchResult,
   settleSummary,
   settleSums,
+  tickedBonuses,
   waitingToSettle,
 } from './hiring';
 import { addRetainer, gameEntry, type RetainerFixture } from './testKit';
@@ -76,36 +77,39 @@ describe('what an amount owed is for', () => {
 
 describe('the sums of a settlement', () => {
   const retainers = retainersInService(
-    party({ id: 'a', owed: 500, unsettled: true }, { id: 'b', owed: 250, unsettled: true }),
+    party(
+      { id: 'a', owed: 500, unsettled: true, loyaltyBonus: 505 },
+      { id: 'b', owed: 250, unsettled: true },
+    ),
   );
 
   it('adds the bonuses to what the party owes', () => {
-    expect(settleSums(retainers, 2000, { a: 5, gone: 9 })).toEqual({
+    expect(settleSums(retainers, 2000, ['a', 'gone'])).toEqual({
       funds: 2000,
       owed: 750,
-      bonuses: 500,
-      rest: 750,
+      bonuses: 505,
+      rest: 745,
       short: false,
       over: false,
     });
   });
 
-  it('counts no bonus for someone who has settled up', () => {
-    const settled = retainersInService(party({ id: 'a', owed: 500, unsettled: false }));
-    expect(settleSums(settled, 2000, { a: 5 })).toMatchObject({ bonuses: 0, rest: 1500 });
+  it('counts nothing for a tick when no bonus would make the retainer more loyal', () => {
+    expect(settleSums(retainers, 2000, ['b'])).toMatchObject({ bonuses: 0, rest: 1250 });
+    expect(tickedBonuses(retainers, ['a', 'b'])).toEqual([{ member_id: 'a', bonus_cp: 505 }]);
   });
 
   it('gives what the bonuses lack when the party can pay only what it owes', () => {
-    expect(settleSums(retainers, 1000, { a: 5 })).toMatchObject({
-      bonuses: 500,
-      rest: 250,
+    expect(settleSums(retainers, 1000, ['a'])).toMatchObject({
+      bonuses: 505,
+      rest: 255,
       short: false,
       over: true,
     });
   });
 
   it('drops the bonuses and gives the shortfall when the party lacks coin', () => {
-    expect(settleSums(retainers, 600, { a: 5 })).toMatchObject({ bonuses: 0, rest: 150, short: true });
+    expect(settleSums(retainers, 600, ['a'])).toMatchObject({ bonuses: 0, rest: 150, short: true });
   });
 });
 

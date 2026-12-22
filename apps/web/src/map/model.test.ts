@@ -219,6 +219,17 @@ describe('fromRefereeView', () => {
     });
   });
 
+  it('shows a stuck door that was forced and stays unstuck as freed', () => {
+    const level = fixtureLevel(explored, 'vault', 1);
+    const state = structuredClone(explored.referee.dungeon_state);
+    const door = state.doors['vault:1:14,4:west'];
+    if (door === undefined) throw new Error('No state for the door at 14,4:west.');
+    door.unstuck = true;
+    const map = fromRefereeView(level, state, { dungeonId: 'vault' });
+    expect(edge(map, '14,4:west')?.door).toMatchObject({ stuck: false, unstuck: true });
+    expect(edge(map, '26,8:north')?.door).toMatchObject({ stuck: true, unstuck: false });
+  });
+
   it('shows a wizard lock the adventure writes on a door that play hasn’t touched, as the referee panel does', () => {
     const level = structuredClone(fixtureLevel(explored, 'vault', 1));
     const spec = level.edges['10,4:west']?.door;

@@ -31,6 +31,7 @@ export {
   canSendCommand,
   isReferee,
   orderedMemberIds,
+  partyFullReason,
   seatedMemberIds,
 } from './permissions';
 export type { Permission, PermissionContext } from './permissions';

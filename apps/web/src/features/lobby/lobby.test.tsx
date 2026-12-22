@@ -1147,3 +1147,10 @@ describe('LobbyPage', () => {
     });
   });
 });
+
+describe('Forced doors stay unstuck', () => {
+  it('is the last of the house rules, and is a switch', () => {
+    const house = RULES_FOR_PLAY.filter((rule) => rule.group === 'house');
+    expect(house.at(-1)).toMatchObject({ key: 'forced_doors_stay_unstuck', kind: 'boolean' });
+  });
+});

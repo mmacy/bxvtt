@@ -239,6 +239,14 @@ export function mapMenuEntries(input: MapMenuInput): MenuEntry[] {
           onCheckedChange: (checked) => referee.send({ ...base, wedged: checked }),
         },
       ];
+      if (door.stuck === true || door.unstuck === true) {
+        toggles.push({
+          type: 'checkbox',
+          label: 'Stuck',
+          checked: door.stuck === true,
+          onCheckedChange: (checked) => referee.send({ ...base, unstuck: !checked }),
+        });
+      }
       if (door.locked === true || door.unlocked === true) {
         toggles.push({
           type: 'checkbox',

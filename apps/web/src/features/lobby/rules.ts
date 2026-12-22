@@ -508,6 +508,13 @@ export const RULES_FOR_PLAY: PlayRule[] = [
     description:
       'Back-stabbing from hiding requires both hide in shadows and move silently to succeed, rather than just one.',
   },
+  {
+    kind: 'boolean',
+    group: 'house',
+    key: 'forced_doors_stay_unstuck',
+    label: 'Doors stay unstuck',
+    description: "A stuck door that is forced open, or opened by a spell or a monster, doesn't stick again.",
+  },
 ];
 
 /** The one mark a referee sees on a roster card, or `null` for a character rolled here under the table's rules. */

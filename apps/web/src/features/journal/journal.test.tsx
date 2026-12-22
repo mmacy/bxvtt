@@ -250,6 +250,9 @@ describe('JournalPanel', () => {
     const failed = screen.getByRole('region', { name: 'Failed quests' });
     expect(within(failed).getByRole('article', { name: 'Clear the ferry' })).toBeInTheDocument();
     expect(within(failed).getByText('It sank.')).toBeInTheDocument();
+    // Nothing is left to do in a quest that's over.
+    expect(within(failed).getByText('Not done:')).toBeInTheDocument();
+    expect(within(failed).queryByText('To do:')).toBeNull();
     const active = screen.getByRole('region', { name: 'Active quests' });
     expect(within(active).queryByRole('article')).toBeNull();
   });

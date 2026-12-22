@@ -28,10 +28,10 @@ export interface TownUiState {
   sellToSettle: () => void;
   /** Goes back from the treasure page to the settle panel. */
   returnToSettle: () => void;
-  /** The bonuses filled in on the settle panel, in gold pieces by retainer. Only this viewer has them. */
-  settleDraft: Record<string, number>;
-  /** Sets one retainer's bonus. Zero removes it. */
-  setBonus: (memberId: string, gold: number) => void;
+  /** The retainers whose bonus is ticked on the settle panel. The view has the amounts. Only this viewer has them. */
+  settleDraft: readonly string[];
+  /** Ticks or clears one retainer's bonus. */
+  setBonus: (memberId: string, ticked: boolean) => void;
   clearBonuses: () => void;
   /** Whether the "set out" dialog is open. */
   leaveOpen: boolean;
@@ -74,7 +74,7 @@ const INITIAL = {
   placeName: null,
   originCard: null,
   sellingToSettle: false,
-  settleDraft: {},
+  settleDraft: [],
   leaveOpen: false,
   leaveDungeonId: null,
   buyerId: null,
@@ -94,12 +94,12 @@ export const useTownUi = create<TownUiState>()((set) => ({
     set({ section, placeName, originCard, sellingToSettle: false }),
   sellToSettle: () => set({ section: 'treasure', sellingToSettle: true }),
   returnToSettle: () => set({ section: 'retainers', sellingToSettle: false }),
-  setBonus: (memberId, gold) =>
+  setBonus: (memberId, ticked) =>
     set((state) => {
-      const { [memberId]: _removed, ...rest } = state.settleDraft;
-      return { settleDraft: gold > 0 ? { ...rest, [memberId]: gold } : rest };
+      const rest = state.settleDraft.filter((id) => id !== memberId);
+      return { settleDraft: ticked ? [...rest, memberId] : rest };
     }),
-  clearBonuses: () => set({ settleDraft: {} }),
+  clearBonuses: () => set({ settleDraft: [] }),
   setLeaveOpen: (leaveOpen) => set({ leaveOpen }),
   setLeaveDungeonId: (leaveDungeonId) => set({ leaveDungeonId }),
   setBuyerId: (buyerId) => set({ buyerId }),

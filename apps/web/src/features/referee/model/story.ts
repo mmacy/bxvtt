@@ -185,6 +185,8 @@ function questUses(
   }
   watches(quest.activation, { before: 'Starts ', label: name, after: '.', target });
   checks(quest.activation?.conditions, { before: 'Checked to start ', label: name, target });
+  watches(quest.failure, { before: 'Fails ', label: name, after: '.', target });
+  checks(quest.failure?.conditions, { before: 'Checked to fail ', label: name, target });
   for (const objective of quest.objectives) {
     const label = objective.name;
     const after = ` in ${name}.`;
