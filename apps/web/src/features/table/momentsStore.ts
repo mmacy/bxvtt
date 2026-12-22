@@ -1,11 +1,13 @@
 /**
  * What the top of the stage shows as it happens: the levels gained, the changes in who is in the party that nobody
- * chose or that everyone will remember, and the journal entries added, all after the page loaded. A result that comes out of a fight waits for the fight to end: the fight's summary shows it when the fight
- * has one, and the stage shows it when the fight closes with no summary. Everything waits while a round plays back,
- * so nothing shows before the round that caused it.
+ * chose or that everyone will remember, and the journal entries added, all after the page loaded. A result that comes
+ * out of a fight waits for the fight to end: the fight's summary shows it when the fight has one, and the stage shows it
+ * when the fight closes with no summary. Everything waits while a round plays back, so nothing shows before the round
+ * that caused it. A card that is open drops what later events make false, such as who controls a companion.
  */
 import type { FeedEntry } from '@bxvtt/shared/protocol';
 import {
+  commandInfo,
   describeEvents,
   extendContextWithEntryNames,
   memberName,
@@ -33,6 +35,8 @@ export interface PersonMoment {
   text: string;
   /** The feed's detail for the event, or `null` when it has none. */
   detail: string | null;
+  /** Whether the reader sent the referee command behind the event, whose own result a screen reader already heard. */
+  heard: boolean;
 }
 
 /** Levels gained, changes in the party, and journal entries, oldest first. */
@@ -44,17 +48,49 @@ export interface Moments {
 
 const NONE: Moments = { levels: [], people: [], journals: [] };
 
-function join(a: Moments, b: Moments): Moments {
-  if (isEmpty(b)) return a;
+/** What a run of entries brought, with what it makes false on the cards that are already open. */
+export interface News extends Moments {
+  /** The IDs of the people who left the party. */
+  gone: string[];
+  /** The IDs of the people whose orders went to someone else, or who are no longer what they joined as. */
+  handedOver: string[];
+}
+
+const NO_NEWS: News = { ...NONE, gone: [], handedOver: [] };
+
+/**
+ * The cards after some news. Someone who left has no level row, and the party card has one line for each person, the
+ * latest. The line of someone who changed hands keeps its sentence and drops its detail, which said who controls them.
+ */
+function withNews(cards: Moments, news: News): Moments {
+  const replaced = new Set([...news.gone, ...news.people.map((change) => change.memberId)]);
   return {
-    levels: [...a.levels, ...b.levels],
-    people: [...a.people, ...b.people],
-    journals: [...a.journals, ...b.journals],
+    levels: [...cards.levels.filter((gain) => !news.gone.includes(gain.memberId)), ...news.levels],
+    people: [
+      ...cards.people
+        .filter((change) => !replaced.has(change.memberId))
+        .map((change) =>
+          change.detail !== null && news.handedOver.includes(change.memberId)
+            ? { ...change, detail: null }
+            : change,
+        ),
+      ...news.people,
+    ],
+    journals: [...cards.journals, ...news.journals],
   };
 }
 
-function isEmpty(moments: Moments): boolean {
-  return moments.levels.length === 0 && moments.people.length === 0 && moments.journals.length === 0;
+function join(a: News, b: News): News {
+  if (isEmpty(b)) return a;
+  return {
+    ...withNews(a, b),
+    gone: [...a.gone, ...b.gone],
+    handedOver: [...a.handedOver, ...b.handedOver],
+  };
+}
+
+function isEmpty(news: News): boolean {
+  return Object.values(news).every((list: readonly unknown[]) => list.length === 0);
 }
 
 /** Where the tracker stands in the feed. */
@@ -62,9 +98,9 @@ export interface Tracker {
   /** The newest feed `seq` read. */
   processed: number;
   /** What the open fight's entries brought, until the fight ends. */
-  held: Moments;
+  held: News;
   /** What waits to show until no round plays back. */
-  queue: Moments;
+  queue: News;
 }
 
 /** Commands whose own dialog or page tells the person who sent them who left or changed. */
@@ -90,6 +126,13 @@ function changedPerson(event: GameEvents[number]): string | null {
   }
 }
 
+/** The latest change of each person, in order. */
+function latest(changes: readonly PersonMoment[]): PersonMoment[] {
+  return changes.filter(
+    (change, index) => !changes.slice(index + 1).some((later) => later.memberId === change.memberId),
+  );
+}
+
 /** The changes in the party that an entry brought, in the feed's words for a player. */
 function personMoments(
   entry: Extract<FeedEntry, { kind: 'game' }>,
@@ -102,25 +145,26 @@ function personMoments(
     return memberId === null ? [] : [{ memberId, type: event.event_type, key: `${entry.seq}-${index}` }];
   });
   if (changes.length === 0) return [];
+  const heard = entry.user_id === selfId && commandInfo(entry.command_type ?? '').kind === 'referee';
   // The whole entry is described, because the reason someone deserts is in the events beside the one that says it.
   const lines = describeEvents(entry.events, ctx, { only: 'player' });
   return changes.flatMap(({ memberId, type, key }) => {
     const line = lines.find((other) => other.eventType === type && other.actorIds[0] === memberId);
     if (line === undefined) return [];
     const name = memberName(memberId, ctx);
-    return [{ key, memberId, name, text: line.text, detail: line.detail ?? null }];
+    return [{ key, memberId, name, text: line.text, detail: line.detail ?? null, heard }];
   });
 }
 
 /**
  * The moments of one game entry: its levels gained, its changes in the party, and its journal entries, but not the
- * reader's own entries.
+ * reader's own entries. It also names the people whose earlier moments the entry makes false.
  */
 export function entryMoments(
   entry: Extract<FeedEntry, { kind: 'game' }>,
   ctx: TextContext,
   selfId: string | null,
-): Moments {
+): News {
   const named = extendContextWithEntryNames(ctx, entry.names);
   const journals: JournalMoment[] = [];
   if (!isOwnJournalEntry(entry, selfId)) {
@@ -134,10 +178,20 @@ export function entryMoments(
       });
     });
   }
+  const seen = entry.events.filter((event) => event.visibility !== 'referee');
+  const gone = seen.flatMap((event) => (event.event_type === 'member_removed' ? [event.character_id] : []));
   return {
-    levels: levelGains(entry.events, named, String(entry.seq)),
-    people: personMoments(entry, named, selfId),
+    levels: levelGains(entry.events, named, String(entry.seq)).filter(
+      (gain) => !gone.includes(gain.memberId),
+    ),
+    people: latest(personMoments(entry, named, selfId)),
     journals,
+    gone,
+    handedOver: seen.flatMap((event) =>
+      event.event_type === 'control_changed' || event.event_type === 'member_kind_changed'
+        ? [event.character_id]
+        : [],
+    ),
   };
 }
 
@@ -169,12 +223,14 @@ export function trackEntries(
     else {
       // A fight that never ended left the game with its session, as when the referee restored a save during it. The
       // restored game never had what the fight brought, so nothing shows it.
-      held = NONE;
+      held = NO_NEWS;
       queue = join(queue, moments);
     }
     if (entry.events.some((event) => event.event_type === 'encounter_ended')) {
-      if (!fightHasSummary(feed, entry.seq)) queue = join(queue, held);
-      held = NONE;
+      // A summary shows what the fight brought, and the open cards still drop what it made false.
+      const { gone, handedOver } = held;
+      queue = join(queue, fightHasSummary(feed, entry.seq) ? { ...NO_NEWS, gone, handedOver } : held);
+      held = NO_NEWS;
     }
   }
   return { processed, held, queue };
@@ -224,14 +280,14 @@ export const useMoments = create<MomentsState>()((set, get) => ({
         return;
       }
       const newest = feed.at(-1)?.seq ?? 0;
-      set({ ...NONE, tableId, tracker: { processed: newest, held: NONE, queue: NONE } });
+      set({ ...NONE, tableId, tracker: { processed: newest, held: NO_NEWS, queue: NO_NEWS } });
       return;
     }
     let tracker = trackEntries(state.tracker, feed, ctx, selfId);
     let shown: Moments = { levels: state.levels, people: state.people, journals: state.journals };
     if (!playing && !isEmpty(tracker.queue)) {
-      shown = join(shown, tracker.queue);
-      tracker = { ...tracker, queue: NONE };
+      shown = withNews(shown, tracker.queue);
+      tracker = { ...tracker, queue: NO_NEWS };
     }
     if (tracker === state.tracker) return;
     set({ tracker, ...shown });

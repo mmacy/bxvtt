@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShortcutLayer, useTableUi } from '@/app';
 import { fixtureSnapshot, type FixtureRole, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
+import { CharacterSheet } from '../sheet';
 import { resetDungeonCache } from './hooks';
 import {
   accepted,
@@ -65,6 +66,13 @@ function refuse(snapshot: Snapshot, memberId: string, applicantId: string, code:
   rejections[applicantId] = [{ code, params: { character: memberId, applicant: applicantId, limit: 4 } }];
 }
 
+/** The sheet the table shell shows over the town. */
+function SheetFromUi() {
+  const memberId = useTableUi((s) => s.sheetMemberId);
+  const close = useTableUi((s) => s.closeCharacterSheet);
+  return <CharacterSheet memberId={memberId} onClose={close} />;
+}
+
 function setup(snapshot: Snapshot, section: 'square' | 'retainers' = 'retainers') {
   const api = createFakeApi();
   stubCatalog(api, { items: [] });
@@ -73,6 +81,7 @@ function setup(snapshot: Snapshot, section: 'square' | 'retainers' = 'retainers'
     <>
       <ShortcutLayer />
       <TownStage />
+      <SheetFromUi />
     </>,
     { snapshot, api },
   );
@@ -746,12 +755,26 @@ describe('the employers', () => {
       class: 'member',
       member_field: 'member_id',
     } as (typeof game.commands)[number]);
-    const { user } = setup(snapshot);
+    const { api, user } = setup(snapshot);
     const employers = panel('Employers');
     expect(employers).toHaveTextContent('Brenna, dead');
     expect(employers).not.toHaveTextContent('Wren');
     await user.click(within(employers).getByRole('button', { name: 'Play as Ysolde Fenn' }));
-    expect(screen.getByRole('dialog', { name: 'Play as Ysolde Fenn?' })).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Play as Ysolde Fenn?' });
+    // The player goes on as Ysolde, so their sheet opens over the town page.
+    api.sendCommand.mockResolvedValue(
+      accepted(game, [], {
+        promote_rejections: {},
+        party: game.view.party.map((member) =>
+          member.id === 'character-0005'
+            ? { ...member, kind: 'player_character', controller_id: null, retainer: null }
+            : member,
+        ),
+      }),
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Play as Ysolde Fenn' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Ysolde Fenn' });
+    await waitFor(() => expect(within(sheet).getByText('Ysolde Fenn', { selector: 'p' })).toHaveFocus());
   });
 
   it('offers nobody dead to play, and marks someone who deserts', () => {

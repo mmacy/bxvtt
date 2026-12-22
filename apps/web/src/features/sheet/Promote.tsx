@@ -14,10 +14,12 @@ import {
   usePermissionContext,
   usePlayerView,
   useSendCommand,
+  useTableUi,
   type CompanyEntry,
 } from '@/app';
 import { Banner, Button, Dialog, Icon } from '@/ui';
-import { useCloseWhenGone, useReturnToPerson } from './sheetFocus';
+import { focusWhenSettled } from './focusAfter';
+import { sheetName, useCloseWhenGone, useReturnToPerson } from './sheetFocus';
 import styles from './people.module.css';
 
 /** A retainer whom the viewer may promote now. */
@@ -84,6 +86,7 @@ export function PromoteDialog({ memberId, open, onOpenChange }: PromoteDialogPro
   const { send, pending } = useSendCommand();
   const [refusal, setRefusal] = useState<string | null>(null);
   const returnFocus = useReturnToPerson(memberId);
+  const openSheet = useTableUi((s) => s.openCharacterSheet);
   const close = () => {
     setRefusal(null);
     onOpenChange(false);
@@ -99,8 +102,15 @@ export function PromoteDialog({ memberId, open, onOpenChange }: PromoteDialogPro
       { command_type: 'promote_retainer', member_id: memberId },
       { display: 'inline' },
     );
-    if (result.status === 'accepted') close();
-    else if ('message' in result) setRefusal(result.message);
+    if (result.status === 'accepted') {
+      close();
+      // The player goes on as this person, so their sheet takes the place of the dead character's. A referee who
+      // promotes someone for a player stays where they were.
+      if (forViewer) {
+        openSheet(memberId);
+        focusWhenSettled(() => (useTableUi.getState().sheetMemberId === memberId ? sheetName() : null));
+      }
+    } else if ('message' in result) setRefusal(result.message);
   };
 
   return (

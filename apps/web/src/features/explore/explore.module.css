@@ -605,7 +605,11 @@
   /* The panel measures the stage and sets its size in px: --scene-stage-width, --scene-stage-height, and
      --scene-max-height, which sceneMaxHeight in sceneSize.ts works out (70% of the stage, 50% on a compact one). */
   width: min(var(--scene-width), calc(var(--scene-stage-width, 100vw) - 2 * var(--space-3)));
-  max-height: var(--scene-max-height, 50vh);
+  /* Under the notice that only one person is left, the panel has the room below it: --stage-notice, from the stage. */
+  max-height: min(
+    var(--scene-max-height, 50vh),
+    calc(var(--scene-stage-height, 100vh) - 2 * var(--space-3) - var(--stage-notice, 0px))
+  );
   display: flex;
   flex-direction: column;
   border: var(--border-hair) solid var(--color-border-strong);
@@ -629,7 +633,7 @@
  * on a wide stage and on a compact one alike.
  */
 .scene[data-tall='true'] {
-  max-height: calc(var(--scene-stage-height, 100vh) - 2 * var(--space-3));
+  max-height: calc(var(--scene-stage-height, 100vh) - 2 * var(--space-3) - var(--stage-notice, 0px));
 }
 
 .sceneFresh {

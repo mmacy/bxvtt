@@ -28,6 +28,7 @@ import {
   useMediaQuery,
   type SegmentedOption,
 } from '@/ui';
+import { isFightEntry } from '../combat/fight';
 import {
   buildRows,
   estimateRowHeight,
@@ -271,7 +272,16 @@ export function FeedPanel() {
     if (!shown) return;
     const lines = fresh
       .filter((entry) => entry.user_id !== selfId)
-      .map((entry) => announcementFor(entry, { ctx, lens, selfId, nameOf, mapShown }))
+      .map((entry) =>
+        announcementFor(entry, {
+          ctx,
+          lens,
+          selfId,
+          nameOf,
+          mapShown,
+          inFight: isFightEntry(feed, entry.seq),
+        }),
+      )
       .filter((line): line is string => line !== null);
     if (lines.length > 0) setAnnouncement(lines.slice(-3).join(' '));
   }, [feed, lastSeq, selfId, ctx, lens, nameOf, shown, mapShown]);
