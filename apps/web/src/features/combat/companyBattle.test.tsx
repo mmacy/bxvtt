@@ -264,6 +264,36 @@ describe('Declare all', () => {
   }
   const declaredFor = (api: ReturnType<typeof createFakeApi>) => api.declare.mock.calls.map(([, id]) => id);
 
+  it('skips a character who closed in and can attack now, and offers only their actions', async () => {
+    const snapshot = withCompany('battle', 'player');
+    const declarations = snapshot.declarations as DeclarationsState;
+    declarations.declared = [];
+    declarations.declarations = {};
+    declarations.refusals = [];
+    const close = { action: 'move' as const, move: 'close' as const, target_group_id: 'group-0001' };
+    declarations.previous = { [BRENNA]: close, [WREN]: HOLD, [HILD]: HOLD };
+    const api = createFakeApi();
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) => acceptAll(candidates));
+    api.checkDeclaration.mockResolvedValue({ revision: 0, accepted: true, unavailable: false });
+    api.rules.mockImplementation(async () => ({ abilities: [], thief_skills: [], progression: [] }) as never);
+    const { user } = renderWithTable(
+      <>
+        <BattleBoard />
+        <ActionBar aria-label="Party actions">
+          <CombatActions />
+        </ActionBar>
+      </>,
+      { snapshot, api },
+    );
+    const footer = within(screen.getByRole('contentinfo'));
+    const all = await footer.findByRole('button', { name: 'Declare all 2' });
+    expect(within(row('Brenna')).queryByRole('button', { name: /^Close in/ })).not.toBeInTheDocument();
+    expect(within(row('Brenna')).getByRole('button', { name: /^Actions/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Actions for Brenna/ })).toBeInTheDocument();
+    await user.click(all);
+    await waitFor(() => expect(declaredFor(api)).toEqual([WREN, HILD]));
+  });
+
   it('stops when the round resolves halfway, and declares nothing for the next one', async () => {
     const { api, user, store, declarations, all } = await offers();
     api.declare.mockImplementation(async () => {

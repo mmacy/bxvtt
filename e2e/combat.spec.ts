@@ -1252,6 +1252,40 @@ test.describe('choosing an action (R-7, R-8, R-9)', () => {
     await expect(declarationRow(sam.page, 'Mazpar')).toContainText('Declared: Hold');
   });
 
+  test('with suggestions off, a character who closed in to melee is offered only Actions, not the close again', async ({
+    crew,
+  }) => {
+    const table = await combatTable(crew, { suggestActions: false, seed: 5 });
+    const { sam, ann, tableId, memberId } = table;
+    const game = await meetGoblinsUpTheCorridor(table);
+    await send(sam.client, tableId, { command_type: 'engage_battle' });
+    await openTable(sam.page, table.path);
+
+    // Flarg closes in and doesn't attack, and the goblins come the rest of the way.
+    const goblins = game.view.encounter?.groups[0]?.id ?? '';
+    const before = (await sam.client.getGame(tableId)).revision;
+    await sam.client.declare(tableId, memberId('Flarg'), {
+      action: 'move',
+      move: 'close',
+      target_group_id: goblins,
+    });
+    await sam.client.declare(tableId, memberId('Tinks'), { action: 'hold' });
+    for (const name of ['Clarence', 'Mazpar'])
+      await ann.client.declare(tableId, memberId(name), { action: 'hold' });
+    await waitForGame(sam.client, tableId, (next) => next.revision > before, 'round 1 to resolve');
+    await expect(battleBoard(sam.page).getByRole('heading', { name: 'Round 2' })).toBeVisible({
+      timeout: 30_000,
+    });
+
+    // Tinks's repeated hold shows that the offers have arrived, and Flarg's row has none.
+    await expect(
+      declarationRow(sam.page, 'Tinks').getByRole('button', { name: 'Hold', exact: true }),
+    ).toBeVisible();
+    await expect(declarationRow(sam.page, 'Flarg').getByRole('button')).toHaveText(['Actions']);
+    const bar = sam.page.getByRole('toolbar', { name: 'Party actions' });
+    await expect(bar.getByRole('button', { name: /^Actions for Flarg/ })).toBeVisible();
+  });
+
   test('with suggestions on, one vocabulary says who closes in and attacks and who only closes in', async ({
     crew,
   }) => {

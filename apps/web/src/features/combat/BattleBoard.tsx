@@ -99,7 +99,9 @@ import { PlaybackStrip, stripHasContent } from './PlaybackStrip';
 import { trackFromView, type TrackMember } from './playback';
 import {
   deserterCandidates,
+  isPlainClose,
   quickCandidates,
+  standingAttacks,
   useQuickActions,
   type OfferInput,
   type QuickAction,
@@ -177,14 +179,17 @@ export function useBattleQuickActions(enabled: boolean): QuickAnswer {
       const previous = last === null ? null : repeatableDeclaration(last, encounter, gear);
       if (previous === null && !suggest) continue;
       gearOf[member.id] = gear;
+      const candidates = () =>
+        quickCandidates(member, encounter, gear, {
+          casts: memberCasts(member),
+          canBackStab: backStab.includes(member.id),
+        });
       result[member.id] = {
         previous,
-        suggestions: suggest
-          ? quickCandidates(member, encounter, gear, {
-              casts: memberCasts(member),
-              canBackStab: backStab.includes(member.id),
-            })
-          : null,
+        suggestions: suggest ? candidates() : null,
+        ...(!suggest && previous !== null && isPlainClose(previous)
+          ? { standing: standingAttacks(candidates()) }
+          : {}),
       };
     }
     return { lists: result, gear: gearOf };
