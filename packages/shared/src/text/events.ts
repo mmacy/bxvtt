@@ -2714,12 +2714,14 @@ function describeKnown(
 
     // Town, experience, time, and the session ------------------------------------------------------------------
     case 'adventure_xp_award': {
-      const recipients =
+      // The share is the same for every survivor, but a retainer keeps only part of it, so it reads as the base award.
+      const share = `${formatInteger(event.share)} XP`;
+      const award =
         event.survivors.length === 1
-          ? `giving the sole survivor ${formatInteger(event.share)} XP`
-          : `giving each of the ${count(event.survivors.length, 'survivor')} ${formatInteger(event.share)} XP`;
+          ? `The base award for the only survivor is ${share}.`
+          : `Divided among ${count(event.survivors.length, 'survivor')}, the base award is ${share}.`;
       return {
-        text: `The party earns ${formatInteger(event.monster_xp)} XP from monsters and ${formatInteger(event.treasure_xp)} XP from treasure, ${recipients}.`,
+        text: `The party earns ${formatInteger(event.monster_xp)} XP from monsters and ${formatInteger(event.treasure_xp)} XP from treasure. ${award}`,
         category: 'xp',
         tone: 'good',
         icon: 'star',
@@ -3624,6 +3626,9 @@ export function describeEvents(
   const list = kept.flatMap((index) => (events[index] === undefined ? [] : [events[index]]));
   const messages = kept.map((index) => options.messages?.[index]);
   const entry = options.entry ?? list;
+  const severalDawns =
+    entry.filter((event) => event.event_type === 'dawn_dusk' && event.code === 'session.time.dawn').length >
+    1;
   const messageOption = (index: number): { message?: string } => {
     const message = messages[index];
     return message === undefined ? {} : { message };
@@ -3679,6 +3684,8 @@ export function describeEvents(
         continue;
     }
     if (dropRedundant && event.event_type === 'dawn_dusk') {
+      // Over several days, the referee reads the same merged lines as the players, and the clock shows the day.
+      if (severalDawns) continue;
       // The referee's dawn or dusk reads only when the players' light line for it isn't there (spec F-33, F-34).
       const lightCode =
         event.code === 'session.time.dawn' ? 'exploration.light.dawn' : 'exploration.light.dusk';
@@ -3871,9 +3878,10 @@ export function describeEvents(
         for (const at of day) gathered.add(at);
         const described = describeDay(run, learned);
         const ordinary = described.ordinary;
-        // A line of wages, which joins every day of its run, doesn't come between two days' rations.
+        // A line of wages, which joins every day of its run, doesn't come between two days' rations, and neither does
+        // the referee's line for a dusk or a dawn.
         let at = lines.length - 1;
-        while (lines[at]?.eventType === 'wage_paid') at -= 1;
+        while (['wage_paid', 'dawn_dusk'].includes(lines[at]?.eventType ?? '')) at -= 1;
         const last = lines[at];
         if (
           ordinary !== null &&
@@ -4238,9 +4246,13 @@ function waitLine(entry: GameEntryLike, ctx: TextContext): EventLine {
   };
 }
 
-/** Whether an event between two days' wages leaves them one run: a day's food, or an event that has no line. */
+/**
+ * Whether an event between two days' wages leaves them one run: a day's food, the referee's dusk or dawn, or an event
+ * that has no line.
+ */
 function isDailyRoutine(event: GameEvent | LooseEvent): boolean {
-  if (event.event_type === 'provisions' || isSilentEvent(event)) return true;
+  if (event.event_type === 'provisions' || event.event_type === 'dawn_dusk' || isSilentEvent(event))
+    return true;
   return event.event_type === 'healing_applied' && event.amount === 0 && event.source === 'natural';
 }
 

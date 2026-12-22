@@ -393,7 +393,7 @@ export const RULES_FOR_PLAY: PlayRule[] = [
     key: 'retainer_peril_checks',
     label: 'Loyalty in danger',
     description:
-      'A retainer checks loyalty when their employer is killed or turned to stone, and when at least half the party is out of a battle. One who fails deserts.',
+      'A retainer checks loyalty when their employer is killed or turned to stone, and when at least half the party is out of the fight. One who fails deserts.',
   },
   {
     kind: 'boolean',

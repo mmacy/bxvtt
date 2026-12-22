@@ -138,7 +138,7 @@ While the party is in town, the status strip shows the town's name and **In town
 1. The town's text for the players, on parchment, clamped to eight lines with **Show more**. A text you open stays open while the party stays in town.
 2. The town's **Referee notes**, clamped to eight lines with **Show more**.
 3. **Hooks**: the adventure's reasons for the party to go, which players don't see until you give them one. See [Add a hook to the journal](#add-a-hook-to-the-journal).
-4. **People for hire**: everyone the adventure offers for hire and everyone else a search found. A badge says **Found**, **Not found**, or **Gone**, which means that the party hired them or that they left offended. Open someone the party found to read their ability scores, hit points, and gear, and whose offers they refused. Under the list are the reputations and the ill will that make hiring harder.
+4. **People for hire**: everyone the adventure offers for hire and everyone else a search found. A badge says **Found**, **Not found**, **In the party**, or **Gone**. Someone is gone when they left the party or took offence at an offer. Open someone the party found to read their ability scores, hit points, and gear, and whose offers they refused. Under the list are the reputations and the ill will that make hiring harder.
 5. **Companions**: the adventure's characters who can join the party, each with **Add companion** or a badge that says they joined or left.
 6. **Services**: the town's services as the adventure lists them.
 
@@ -257,13 +257,13 @@ Open **Add a companion** and select **Add companion** beside the character, or u
 
 A companion's item shows their true class and, when the adventure disguises them, the class the players see.
 
-- **Takes orders from:** Hands the companion to a player character, or back to **The referee**. The player who gives the orders sees the companion's whole sheet.
-- **Open sheet:** Opens the companion's sheet, which only you can read while you run them.
+- **Takes orders from:** Hands the companion to a player character, or back to **The referee**. The player who gives the orders sees the companion's whole sheet. **Hand over** on the companion's sheet does the same.
+- **Open sheet:** Opens the companion's sheet, which only you can read while you run them. With the lens on, it shows their true class, scores, and gear, and the class the players see when that's a different one.
 - **Make a retainer:** Has the companion work for a player character on the terms you set.
 - **Make player character:** Turns the companion into a player character.
 - **Remove companion:** Takes the companion out of the party for good. During an encounter it reads **Leave after encounter**.
 
-When a companion is disguised, bxvtt asks you to confirm before any of the first, third, or fourth actions, because the players then see the companion's true class. The same question comes before those commands on the **All** tab. When the table's rules have players control companions, it also comes before you add a disguised companion to the party. If you take the companion back, the players' party list shows the disguise again, but they already know.
+When a companion is disguised, bxvtt asks you to confirm before you hand them to a player character, make them a retainer, or make them a player character, because the players then see the companion's true class. The same question comes before those commands on the **All** tab. When the table's rules have players control companions, it also comes before you add a disguised companion to the party. If you take the companion back, the players' party list shows the disguise again, but they already know.
 
 ### Change how hiring goes
 
@@ -371,11 +371,10 @@ A character who left the party stays on the roster under **Left the party**, wit
 
 ### Control retainers and companions
 
-You can act for anyone in the party. With the lens on, you also see what the players can't:
+You can act for anyone in the party. [Run retainers and companions](#run-retainers-and-companions) says how to change whose orders someone follows. You can also do these for a player:
 
-- **A companion you control:** The **Party** tab shows their hit points, and their sheet shows their true class and level, scores, and gear. For a companion in disguise, the sheet also states the class the players see.
-- **Hand over:** On a companion's sheet, select **Hand over** and choose a player character to have that character's player control the companion. Choose **The referee** to take control back. The player gets the companion's full sheet, so handing over a disguised companion shows everyone their true class. The game asks you to confirm that first.
-- **Choose a class and Promote:** You can choose a class for a normal human who has gained experience. You can also select **Promote** to make a dead character's retainer the new character of the player who controlled them.
+- **Choose a class:** Select **Choose a class** on the sheet of a normal human who has gained experience.
+- **Promote:** When a player character dies, open the sheet of one of their living retainers and select **Promote**. The retainer becomes the new character of the player who gave them orders.
 
 **Seats** in the **Table menu** lists only player characters. Under each one, "Also gives orders to" names the retainers and companions whose control goes with the seat, so assigning the seat to another player moves them too.
 

@@ -280,7 +280,7 @@ describe('wages', () => {
     expect(paid.map((line) => line.text)).toEqual([
       "The party pays 7 days' wages: 7 gp to Brenna and 3 gp and 5 sp to Odo.",
     ]);
-    expect(paid[0]?.detail).toBe("9 gp and 1 sp from Hild's purse and 1 gp and 4 sp from Odo's purse.");
+    expect(paid[0]?.detail).toBe("Hild's purse: 9 gp and 1 sp. Odo's purse: 1 gp and 4 sp.");
   });
 
   it("keeps the days' rations on one line around the wages", () => {
@@ -291,6 +291,43 @@ describe('wages', () => {
       "Hild and Bree eat and drink 3 days' rations.",
       'The party pays Brenna 3 gp for 3 days.',
     ]);
+  });
+
+  describe("the referee's dusks and dawns", () => {
+    const drinks = (id: string) => ({ ...eats(id), kind: 'water' });
+    const moment = (name: 'dawn' | 'dusk') =>
+      event('dawn_dusk', `session.time.${name}`, { visibility: 'referee', moment: name, rounds_total: 0 });
+    const meals = [eats(HILD), drinks(HILD), eats(BREE), drinks(BREE)];
+    const day = [moment('dusk'), ...meals, wage(BRENNA, 100), wage(ODO, 10), moment('dawn')];
+
+    it('reads a rest of several days as the players do', () => {
+      const rest = [...day, ...day, ...day];
+      const merged = [
+        "Hild and Bree eat and drink 3 days' rations.",
+        "The party pays 3 days' wages: 3 gp to Brenna and 3 sp to Odo.",
+      ];
+      expect(texts(rest)).toEqual(merged);
+      expect(describeEvents(rest, ctx, { only: 'player' }).map((line) => line.text)).toEqual(merged);
+    });
+
+    it('keeps the dusk and the dawn of an entry with one dawn', () => {
+      expect(texts(day)).toEqual([
+        'Dusk falls.',
+        "Hild and Bree eat and drink the day's rations.",
+        "The party pays the day's wages: 1 gp to Brenna and 1 sp to Odo.",
+        'Dawn breaks.',
+      ]);
+    });
+
+    it('joins two days around one dawn', () => {
+      const night = [...meals, wage(BRENNA, 100)];
+      expect(texts([...night, moment('dawn'), moment('dusk'), ...night])).toEqual([
+        "Hild and Bree eat and drink 2 days' rations.",
+        'The party pays Brenna 2 gp for 2 days.',
+        'Dawn breaks.',
+        'Dusk falls.',
+      ]);
+    });
   });
 
   it('ends a run on a day when the party comes up short, with a line for each retainer', () => {
@@ -339,12 +376,18 @@ describe('settling up', () => {
 
   it.each([
     [{ paid_cp: 250 }, 'The party pays Brenna 2 gp and 5 sp.'],
-    [{ paid_cp: 250, bonus_cp: 100 }, 'The party pays Brenna 2 gp and 5 sp and a bonus of 1 gp.'],
+    [{ paid_cp: 250, bonus_cp: 100 }, 'The party pays Brenna 2 gp and 5 sp, plus a bonus of 1 gp.'],
     [{ bonus_cp: 100 }, 'The party pays Brenna a bonus of 1 gp.'],
     [{ paid_cp: 250, owed_cp: 50 }, 'The party pays Brenna 2 gp and 5 sp and still owes them 5 sp.'],
     [{ owed_cp: 50 }, "The party can't pay Brenna and still owes them 5 sp."],
   ])('words a payment of %o', (fields, text) => {
     expect(texts([paid(fields)])).toEqual([text]);
+  });
+
+  it("states a retainer's terms without saying that they changed", () => {
+    expect(texts([terms(BRENNA, { owed_cp: 50 })])).toEqual([
+      'Brenna works for Hild for 1 gp a day and a half share of treasure.',
+    ]);
   });
 
   it('says a share, and the whole debt only when it is more', () => {
@@ -403,7 +446,7 @@ describe('settling up', () => {
     expect(line).toMatchObject({
       text: "Hild's reputation as an employer gets worse.",
       detail: "People for hire are now less likely to accept Hild's offers.",
-      refereeDetail: "Hild's hiring rolls now get -1.",
+      refereeDetail: "Hild's hiring rolls now get −1.",
     });
   });
 });
@@ -577,6 +620,22 @@ describe('a class for a normal human', () => {
     expect(line?.text).toBe('Odo becomes a magic-user.');
     expect(line?.detail).toBe('The new hit die gave 1, no more than Odo already had.');
     expect(describeRoll(chosen({}), ctx)).toMatchObject({ label: "Odo's hit points as a magic-user" });
+  });
+
+  it('gives the base award for a trip, because a retainer keeps only part of it', () => {
+    const trip = (survivors: string[], share: number) =>
+      event('adventure_xp_award', 'session.xp.adventure_award', {
+        monster_xp: 0,
+        treasure_xp: 1433,
+        share,
+        survivors,
+      });
+    expect(texts([trip([HILD, BRENNA], 716)])).toEqual([
+      'The party earns 0 XP from monsters and 1,433 XP from treasure. Divided among 2 survivors, the base award is 716 XP.',
+    ]);
+    expect(texts([trip([HILD], 1433)])).toEqual([
+      'The party earns 0 XP from monsters and 1,433 XP from treasure. The base award for the only survivor is 1,433 XP.',
+    ]);
   });
 
   it('says the share of an award a retainer keeps, and nothing for one who keeps none', () => {

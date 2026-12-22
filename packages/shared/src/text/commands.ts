@@ -498,9 +498,9 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Spend a day in town looking for people to hire.',
   ),
   offer_retainer: play(
-    'Hire a retainer',
+    'Make an offer',
     'Make offer',
-    'hire a retainer',
+    'make an offer',
     'Offer a person for hire a daily wage and a share of treasure.',
   ),
   settle_retainers: play(

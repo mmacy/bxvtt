@@ -1121,7 +1121,7 @@ const payload = {
     npc(
       'nell-tarrow',
       'Nell Tarrow',
-      "For hire as a torchbearer. An eel-catcher's daughter, quick on her feet and slow to complain. Goblins have emptied her family's traps since spring, and they need the coin. Her father is one of the two eel-men who saw the robed figures, so she keeps well back from the water.",
+      "For hire as a torchbearer. An eel-catcher's daughter, quick on her feet and slow to complain. Goblins have emptied her family's traps since spring, and the family needs the coin. Her father is one of the two eel-men who saw the robed figures, so she keeps well back from the water.",
     ),
     npc(
       'bram-stott',

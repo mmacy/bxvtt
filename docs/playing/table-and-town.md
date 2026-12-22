@@ -45,14 +45,14 @@ When a character gains a level outside a fight, such as on the return to town or
 
 ### Retainers and companions
 
-Two kinds of people can travel with the player characters. A *retainer* is someone a player character hires in town. A *companion* is someone the adventure or the referee adds to the party. Both have rows in the **Party** tab, in marching order. A retainer's row names their employer and a companion's row says **companion**. The row's **Yours** badge or player name shows whose orders they follow. A retainer's token has a coin on its edge.
+Two kinds of people can travel with the player characters. A *retainer* is someone a player character hires in town. A *companion* is someone the adventure or the referee adds to the party. Both have rows in the **Party** tab, in marching order. A retainer's row names their employer and a companion's row says **Companion**. The row's **Yours** badge or player name shows whose orders they follow. A retainer's token has a coin on its edge.
 
 Select a name to open the sheet:
 
 - **A retainer's sheet** adds their wage, their share of treasure, what they're owed, and the share of experience they earn. In town, select **Dismiss** to let a retainer you control go.
 - **A companion the referee controls** shows only what the party can see: the class they appear to be, the gear in their hands and on their body, and their conditions. You don't see their hit points.
 
-A retainer who fails a loyalty check in a fight shows a **Deserting** badge, and they leave when they can get away.
+A retainer who fails a loyalty check in a fight shows a **Deserting** badge, and leaves the party when the fight ends.
 
 #### Choose a class for a normal human
 
@@ -169,7 +169,7 @@ A retainer is someone a player character pays to join the party. The player of t
 
 A **Refused** badge under **For hire** names the characters whom that person has turned down.
 
-The **Employers** card lists each player character with the retainers who work for them and the terms of each one. A **Bad reputation** or **Very bad reputation** badge marks a character whom people are less willing to work for. Select the badge to read why. When an employer dies, the card can offer **Play as** followed by the retainer's name, which opens the retainer's sheet.
+The **Employers** card lists each player character with the retainers who work for them and the terms of each one. A **Bad reputation** or **Very bad reputation** badge marks a character whom people are less willing to work for. Select the badge to read why. When an employer dies, the card can offer **Play as** followed by the retainer's name, which asks you to confirm.
 
 ### Settle up with retainers
 
@@ -182,7 +182,9 @@ A retainer earns their share of the treasure when the party returns to town, and
 
 The coins come from the whole party's purses. The **Settled up** card then shows what each retainer received and from whose purse. A retainer who quits has a **Quit** badge there and leaves the party.
 
-When the party has less coin than it owes, **Short by** takes the place of **Left over**, bonuses are unavailable, and the button reads **Pay what you can**. If the party can pay what it owes but not the bonuses, such as after someone spends coins while you enter them, **Pay** is unavailable until you lower a bonus. The party still owes the rest. Unpaid retainers become less loyal, and if one leaves while still owed, their employer's reputation gets worse.
+When the party has less coin than it owes, **Short by** takes the place of **Left over**, bonuses are unavailable, and the button reads **Pay what you can**. The party still owes the rest. Unpaid retainers who came back from the adventure become less loyal. If a retainer leaves while still owed, their employer's reputation gets worse.
+
+If the party can pay what it owes but not the bonuses, such as after someone spends coins while you enter them, **Pay** is unavailable until you lower a bonus.
 
 Only the caller or a referee can settle up, unless anyone with a character can act for the party. Other players see the same card with the amounts and who can pay.
 

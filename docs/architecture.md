@@ -52,7 +52,7 @@ Before forwarding a command to `bxapi`, the server classifies it from `bxapi`'s 
 | --- | --- | --- |
 | Member command | `equip_item`, `cast_spell`, `give_items`, `use_item`, `ready_item`, `purchase_equipment`, `force_door`, `pick_lock`, `move_combatant`, `take_tactical_action` | The user who gives the acting member's orders, or a referee. |
 | Party command | `move_party`, `turn_party`, `open_door`, `search`, `rest`, `enter_dungeon`, `engage_battle`, `evade`, `parley`, `wait`, `take_treasure`, `use_feature`, `reorder_party`, `end_tactical_turn` without a `character_id` | A referee, the caller, or any seated player when `party_control` is `anyone`. |
-| Referee command | All 14 commands with `kind: "referee"` | A referee. |
+| Referee command | All 45 commands with `kind: "referee"` | A referee. |
 | Battle resolution | `resolve_battle_round`, `declare_tactical_round` | Never accepted directly (`409 use_declarations`); assembled by the server from saved declarations. |
 
 Because the server identifies member commands by inspecting required string fields (`character_id`, `member_id`, or `actor_id`) in `bxapi`'s command schema (with `search` and `parley` overridden as party commands), newly added `bxapi` commands classify automatically without server code changes. Four commands are the exceptions, and `LegalCommand` states each one as the server enforces it:
