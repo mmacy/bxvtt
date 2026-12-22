@@ -1,12 +1,12 @@
 import type { MemberView, PlayerView, SuppliesView } from '@bxvtt/shared/bxapi';
 import { contextFromPlayerView } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
+import { shortClassLine } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { cartCount, cartLines, cartTotal, purchaseItemIds } from './cartLines';
 import { gaps, readinessChecklist } from './checklist';
 import { describeItem, lotSentence, type ShopItem } from './equipment';
 import { serviceReason } from './hooks';
-import { classLine } from './parts';
 import { describeChanges } from './RestAndPrepare';
 import { summarizeEntry } from './Glance';
 import { spellAdvice, spellAdviceStatus, spellAdviceText } from './SpellAdvice';
@@ -290,10 +290,10 @@ describe('members', () => {
   it('names a member’s class as the view states it, and from the catalog for an older view', () => {
     const brenna = structuredClone(fixtureSnapshot('town', 'player').game?.view.party[0]);
     if (!brenna) throw new Error('No Brenna.');
-    expect(classLine({ ...brenna, class_id: 'fighter', class_name: '', level: 3 })).toBe('Fighter 3');
-    expect(classLine({ ...brenna, class_id: 'hollow_knight', class_name: 'Hollow knight', level: 3 })).toBe(
-      'Hollow knight 3',
-    );
+    expect(shortClassLine({ ...brenna, class_id: 'fighter', class_name: '', level: 3 })).toBe('Fighter 3');
+    expect(
+      shortClassLine({ ...brenna, class_id: 'hollow_knight', class_name: 'Hollow knight', level: 3 }),
+    ).toBe('Hollow knight 3');
   });
 
   it('reads the purse, the worn gear, and the pack', () => {

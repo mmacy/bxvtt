@@ -5,7 +5,7 @@
 import { create } from 'zustand';
 
 /** The square and the service pages it leads to. */
-export type TownSection = 'square' | 'outfitter' | 'temple' | 'treasure' | 'rest';
+export type TownSection = 'square' | 'outfitter' | 'temple' | 'treasure' | 'rest' | 'retainers';
 
 export interface TownUiState {
   section: TownSection;
@@ -18,6 +18,17 @@ export interface TownUiState {
    * passes `null` for both.
    */
   setSection: (section: TownSection, placeName: string | null, originCard: number | null) => void;
+  /** Whether the treasure page was opened to pay the retainers, so its return button leads back to them. */
+  sellingToSettle: boolean;
+  /** Opens the treasure page from the settle panel. The card that opened the retainers' page is kept for the way back. */
+  sellToSettle: () => void;
+  /** Goes back from the treasure page to the settle panel. */
+  returnToSettle: () => void;
+  /** The bonuses filled in on the settle panel, in gold pieces by retainer. Only this viewer has them. */
+  settleDraft: Record<string, number>;
+  /** Sets one retainer's bonus. Zero removes it. */
+  setBonus: (memberId: string, gold: number) => void;
+  clearBonuses: () => void;
   /** Whether the "set out" dialog is open. */
   leaveOpen: boolean;
   setLeaveOpen: (open: boolean) => void;
@@ -57,6 +68,8 @@ const INITIAL = {
   section: 'square',
   placeName: null,
   originCard: null,
+  sellingToSettle: false,
+  settleDraft: {},
   leaveOpen: false,
   leaveDungeonId: null,
   buyerId: null,
@@ -67,7 +80,16 @@ const INITIAL = {
 
 export const useTownUi = create<TownUiState>()((set) => ({
   ...INITIAL,
-  setSection: (section, placeName, originCard) => set({ section, placeName, originCard }),
+  setSection: (section, placeName, originCard) =>
+    set({ section, placeName, originCard, sellingToSettle: false }),
+  sellToSettle: () => set({ section: 'treasure', sellingToSettle: true }),
+  returnToSettle: () => set({ section: 'retainers', sellingToSettle: false }),
+  setBonus: (memberId, gold) =>
+    set((state) => {
+      const { [memberId]: _removed, ...rest } = state.settleDraft;
+      return { settleDraft: gold > 0 ? { ...rest, [memberId]: gold } : rest };
+    }),
+  clearBonuses: () => set({ settleDraft: {} }),
   setLeaveOpen: (leaveOpen) => set({ leaveOpen }),
   setLeaveDungeonId: (leaveDungeonId) => set({ leaveDungeonId }),
   setBuyerId: (buyerId) => set({ buyerId }),

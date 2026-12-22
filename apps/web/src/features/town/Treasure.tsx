@@ -1,13 +1,13 @@
 /** The treasure buyers: every gem and piece of jewellery in the party, with its value, to sell in one go. */
 import { describeEvents, formatCoins, formatGold, joinList } from '@bxvtt/shared/text';
 import { useMemo, useState } from 'react';
-import { useFocusRescue, useParty, useSendCommand, useTextContext } from '@/app';
+import { PersonToken, shortClassLine, useFocusRescue, useParty, useSendCommand, useTextContext } from '@/app';
 import { Badge, Banner, Button, Checkbox, CoinPurse, EmptyState, Icon, Panel } from '@/ui';
 import { usePartyAccess, usePlaceTitle } from './hooks';
 import { readInventory, totalValue, type Valuable } from './inventory';
 import { OverloadNotice } from './OverloadNotice';
 import { membersOverloadedBySale } from './overload';
-import { MemberToken, PlaceHeader, classLine } from './parts';
+import { PlaceHeader } from './parts';
 import styles from './Treasure.module.css';
 
 interface Holder {
@@ -44,7 +44,7 @@ export function Treasure() {
         .map((member) => ({
           id: member.id,
           name: member.name,
-          detail: classLine(member),
+          detail: shortClassLine(member),
           valuables: readInventory(member).valuables,
         }))
         .filter((holder) => holder.valuables.length > 0),
@@ -122,7 +122,6 @@ export function Treasure() {
         <div className={styles.layout}>
           <div className={styles.holders}>
             {holders.map((holder) => {
-              const member = party.find((candidate) => candidate.id === holder.id);
               const ids = holder.valuables.map((valuable) => valuable.instanceId);
               const count = ids.filter((id) => picked.has(id)).length;
               return (
@@ -130,7 +129,7 @@ export function Treasure() {
                   key={holder.id}
                   title={
                     <span className={styles.holderTitle}>
-                      {member && <MemberToken member={member} size={24} />}
+                      <PersonToken id={holder.id} size={24} />
                       {holder.name}
                     </span>
                   }
