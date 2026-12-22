@@ -105,7 +105,11 @@ export function CastList({ data, characters }: CastListProps) {
   const later = hold.available;
   const add = (characterRef: string) => {
     const command = { command_type: 'join_party', character_ref: characterRef };
-    void run(later ? { command_type: 'hold_until_encounter_ends', command } : command);
+    if (!later) return void run(command);
+    // The character's own line says that they wait, so the result would say it twice.
+    void run({ command_type: 'hold_until_encounter_ends', command }).then((ok) => {
+      if (ok) clear();
+    });
   };
   return (
     <div className={styles.form} ref={rescue}>
@@ -167,7 +171,15 @@ export function Companions({ data, waitingOnly = false }: { data: RefereeData; w
 }
 
 /** What waits for the encounter to end, each arrival or departure once. */
-export function HeldChanges({ state, ctx }: { state: RefereeState; ctx: TextContext }) {
+export function HeldChanges({
+  state,
+  adventure,
+  ctx,
+}: {
+  state: RefereeState;
+  adventure: RefereeData['adventure'];
+  ctx: TextContext;
+}) {
   const held = new Map(
     (state.held_commands ?? []).map((command) => [
       `${command.command_type}:${command.character_ref}`,
@@ -179,12 +191,18 @@ export function HeldChanges({ state, ctx }: { state: RefereeState; ctx: TextCont
     <section aria-label="When the encounter ends" className={styles.group}>
       <SectionLabel level={4}>When the encounter ends</SectionLabel>
       <ul className={people.held}>
-        {[...held].map(([key, command]) => (
-          <li key={key}>
-            {castName(command.character_ref, ctx)}{' '}
-            {command.command_type === 'join_party' ? 'joins the party.' : 'leaves the party.'}
-          </li>
-        ))}
+        {[...held].map(([key, command]) => {
+          const name = castName(command.character_ref, ctx);
+          const character = adventure?.characters?.find((entry) => entry.id === command.character_ref);
+          return (
+            <li key={key}>
+              {character !== undefined && <StrangerToken name={name} classId={character.class_id} />}
+              <span>
+                {name} {command.command_type === 'join_party' ? 'joins the party.' : 'leaves the party.'}
+              </span>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

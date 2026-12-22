@@ -146,12 +146,18 @@ test('a referee adds a disguised companion, and asks before the disguise ends', 
   const orders = group.getByRole('combobox', { name: 'Takes orders from' });
 
   await test.step('cancelling keeps the disguise', async () => {
-    await choose(ruth.page, orders, /^Wren/);
+    // With the keyboard, the Enter that chooses Brenna must not press a button of the dialog it opens.
+    await orders.press('Enter');
+    await expect(ruth.page.getByRole('option', { name: 'The referee' })).toBeFocused();
+    await ruth.page.keyboard.press('ArrowDown');
+    await expect(ruth.page.getByRole('option', { name: /^Brenna/ })).toBeFocused();
+    await ruth.page.keyboard.press('Enter');
     const dialog = ruth.page.getByRole('alertdialog', { name: "Show Ambrose Tew's true class?" });
     await expect(dialog).toContainText('magic-user');
     await ruth.page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await expect(orders).toHaveText(/The referee/);
+    await expect(orders).toBeFocused();
     expect(leaked(sam)).toEqual([]);
   });
 

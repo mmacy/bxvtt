@@ -99,9 +99,21 @@ li:last-child .person {
   color: var(--color-text-muted);
 }
 
+.held li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A person's token in an item's title, which is as tall as the items beside it. */
+.titleToken {
+  display: inline-flex;
+  margin-block: calc(-1 * var(--space-0-5));
+}
+
 .held {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   color: var(--color-text);

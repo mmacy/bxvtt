@@ -230,7 +230,7 @@ export function EncounterNow({
       })}
       <SectionLabel level={4}>End encounter</SectionLabel>
       <EndEncounterForm />
-      <HeldChanges state={state} ctx={ctx} />
+      <HeldChanges state={state} adventure={adventure} ctx={ctx} />
     </div>
   );
 }

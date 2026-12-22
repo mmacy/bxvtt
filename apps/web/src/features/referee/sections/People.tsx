@@ -105,7 +105,9 @@ function useFocusRequestedPerson(): void {
 function PersonTitle({ person }: { person: CompanyEntry }) {
   return (
     <span className={styles.actionTitle} data-person={person.id}>
-      <PersonToken id={person.id} person={person} size={24} />
+      <span className={people.titleToken}>
+        <PersonToken id={person.id} person={person} size={24} />
+      </span>
       <span>
         {person.name}
         <NameComma />
@@ -195,7 +197,8 @@ function CompanionFacts({
  * person has left.
  */
 interface Sender {
-  send: (memberId: string, place: Place, command: GameCommand) => Promise<boolean>;
+  /** `quiet` shows only a refusal, for a command whose result the item itself then says. */
+  send: (memberId: string, place: Place, command: GameCommand, quiet?: boolean) => Promise<boolean>;
   busy: (memberId: string, place: Place) => boolean;
   /** What the last command did, when it came from one of these places in the person's item. */
   outcome: (memberId: string, places: readonly Place[]) => ReactNode;
@@ -430,6 +433,15 @@ function RetainerBody({
 
 const REFEREE = 'referee';
 
+/**
+ * Runs once a `Select` has closed and has focus again. The Enter that chose the option would otherwise go on to press
+ * the button that a dialog focuses, and the dialog would give focus back to an option that has gone. The list gives
+ * focus back in a timeout that starts after this one, so this waits for two.
+ */
+function afterChoice(run: () => void): void {
+  setTimeout(() => setTimeout(run));
+}
+
 /** The player characters who can give a companion their orders, the living first, each with their player. */
 function useOrderOptions(): SelectOption[] {
   const company = useCompany();
@@ -516,7 +528,10 @@ function CompanionBody({
             if (next === (controller ?? REFEREE)) return;
             if (next === REFEREE)
               void sendNow('orders', { command_type: 'revoke_control', member_id: person.id });
-            else ask('orders', { command_type: 'grant_control', member_id: person.id, character_id: next });
+            else
+              afterChoice(() =>
+                ask('orders', { command_type: 'grant_control', member_id: person.id, character_id: next }),
+              );
           }}
         />
       </Field>
@@ -574,6 +589,8 @@ function RemoveCompanion({ person, sender, group, data }: PersonProps & { data: 
               person.id,
               'person',
               later ? { command_type: 'hold_until_encounter_ends', command } : command,
+              // The line that takes the button's place says that they will leave.
+              later,
             );
           }}
         />
@@ -676,11 +693,13 @@ export function PeopleGroup({ data, open, onOpenChange }: PeopleGroupProps) {
   if (state === null) return null;
 
   const sender: Sender = {
-    send: (memberId, place, command) => {
-      if (busy) return Promise.resolve(false);
+    send: async (memberId, place, command, quiet = false) => {
+      if (busy) return false;
       setSent({ memberId, place });
       clear();
-      return run(command);
+      const ok = await run(command);
+      if (ok && quiet) clear();
+      return ok;
     },
     busy: (memberId, place) => busy && sent?.memberId === memberId && sent.place === place,
     outcome: (memberId, places) =>
