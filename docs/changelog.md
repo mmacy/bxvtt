@@ -18,6 +18,7 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
 
 - **Retainers (`@bxvtt/web`, `@bxvtt/server`, `@bxvtt/shared`):** A player character can hire people in town. The employer's player gives a retainer's orders, in town, in the dungeon, and in battle:
   - **Hire:** Open the **Retainers** card in town, or press `H`. **Look for retainers** takes a day and costs the town's fee. With **Make an offer**, you choose the employer, the wage, and the share of treasure, and then you see whether the person joins, refuses, or takes offence.
+  - **Give coins:** When a retainer can't pay in the shop, select **Give coins** in the warning to give them the employer's coins without leaving the page.
   - **Settle up:** After an adventure, the page lists what the party owes each retainer. You can sell treasure first and add bonuses. A party without enough coin pays what it can. The party can't leave town again until it settles up.
   - **Dismiss:** The dialog says what the party pays the retainer first, and what they leave behind.
   - **Play as a retainer:** When your character dies, you can go on as one of their living retainers. A referee can promote the retainer for you.
@@ -86,6 +87,7 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
 - **Choices in a screen reader (`@bxvtt/web`):** A screen reader now reads the text under a radio button, such as what a rule in the table settings does.
 - **Closed cards in a screen reader (`@bxvtt/web`):** After you closed the card for a new level or a journal entry, a screen reader still found its text on the page.
 - **Outfitter carts at another table (`@bxvtt/web`):** Items you added to a cart at one table no longer show in a character's cart at the next table or game you open.
+- **Counts in panel headers (`@bxvtt/web`):** The count at the end of a panel's header now lines up with the rows below it.
 - **Names in "Recently in town" (`@bxvtt/web`):** A long player name no longer runs into the text beside it.
 - **Table menu on a phone (`@bxvtt/web`):** For a referee, with three or more people in the top bar, the **Table menu** button sat under the button that opens the table panels. The bar now shows as many people as it has room for and counts the rest.
 
