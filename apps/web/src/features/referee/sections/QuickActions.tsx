@@ -21,7 +21,7 @@ import {
   Select,
   TextInput,
 } from '@/ui';
-import { areaAt, areaCenter, findArea, findLevel, type AreaSpec } from '../model/adventure';
+import { areaAt, areaCenter, areaRef, findLevel, partyAreaRef, type AreaSpec } from '../model/adventure';
 import { levelAndRoom } from '../model/levelNames';
 import {
   dungeonNumberAppearing,
@@ -489,22 +489,28 @@ function PlacePartyForm({ data }: { data: RefereeData }) {
   const areas = useAreaOptions(data.adventure, data.names);
   const { run, busy, outcome, clear } = useRefereeCommand();
   const { available, reason } = useCommandReason('place_party');
-  const [placed, setPlaced] = useState<{ dungeonId: string; levelNumber: number; area: AreaSpec } | null>(
-    null,
-  );
+  const [placed, setPlaced] = useState<{
+    dungeonId: string;
+    levelNumber: number;
+    area: AreaSpec;
+    wasInside: boolean;
+  } | null>(null);
   const submit = async () => {
     setPlaced(null);
     if (where === 'town') return void run({ command_type: 'place_party', location: { kind: 'town' } });
     let target = cell;
     if (where === 'area') {
-      const [, , areaId] = (area ?? '').split(':');
-      const found = areaId && data.adventure ? findArea(data.adventure, areaId) : null;
+      // Two levels can each have an area with the same ID, so the whole choice finds the area.
+      const [dungeonId = '', levelNumber, areaId] = (area ?? '').split(':');
+      const on = data.adventure && findLevel(data.adventure, dungeonId, Number(levelNumber));
+      const found = on?.areas.find((a) => a.id === areaId);
       if (!found) return setError('Choose an area.');
-      const [x, y] = areaCenter(found.area);
-      target = { dungeon_id: found.dungeon.id, level_number: found.level.number, x, y };
+      const [x, y] = areaCenter(found);
+      target = { dungeon_id: dungeonId, level_number: Number(levelNumber), x, y };
     }
     if (!target) return setError('Pick a cell on the map.');
     setError(null);
+    const before = partyAreaRef(data.adventure, data.state);
     const ok = await run({
       command_type: 'place_party',
       location: {
@@ -518,7 +524,12 @@ function PlacePartyForm({ data }: { data: RefereeData }) {
     const level = data.adventure ? findLevel(data.adventure, target.dungeon_id, target.level_number) : null;
     const landed = level ? areaAt(level, target.x, target.y) : null;
     if (ok && landed)
-      setPlaced({ dungeonId: target.dungeon_id, levelNumber: target.level_number, area: landed });
+      setPlaced({
+        dungeonId: target.dungeon_id,
+        levelNumber: target.level_number,
+        area: landed,
+        wasInside: before === areaRef(target.dungeon_id, target.level_number, landed.id),
+      });
   };
   return (
     <div className={styles.form}>
@@ -584,8 +595,8 @@ function PlacePartyForm({ data }: { data: RefereeData }) {
       </div>
       {where !== 'town' && (
         <p className={styles.secondaryLine}>
-          Placing the party skips keyed monsters and room triggers. After placing them, you can trigger those
-          effects below.
+          The room's monsters and trap wait until the party moves inside the room, but its triggers fire and
+          its quests start, finish, or fail as if the party walked in.
         </p>
       )}
       <CommandOutcome outcome={outcome} onDismiss={clear} />
@@ -595,6 +606,7 @@ function PlacePartyForm({ data }: { data: RefereeData }) {
           dungeonId={placed.dungeonId}
           levelNumber={placed.levelNumber}
           area={placed.area}
+          wasInside={placed.wasInside}
         />
       )}
     </div>

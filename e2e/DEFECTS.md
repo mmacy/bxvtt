@@ -178,7 +178,7 @@ These defects were fixed and confirmed by a passing test or, where the entry had
 - R-524: A long aftermath title pushes the Close button onto a separate line, and a room label sits outside its room.
 - R-525: The bridge deck is called "A corridor". Fixed in part; the rest is F-203.
 - R-526: The action bar keeps offering "Attack" while the composer has Cast selected.
-- R-527: Placing the party in a keyed area skips its encounter and triggers without saying so.
+- R-527: Placing the party in a keyed area doesn't say that the room's monsters wait. Its triggers and quests run on arrival.
 - R-528: The victory screen lists a quest from the table's previous adventure. Fixed in part; the rest is F-104.
 - R-529: After a total party kill, the referee can still complete the quest that ends the adventure.
 - R-530: Returning to the lobby quietly resets every character to how it was created.

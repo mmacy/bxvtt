@@ -54,6 +54,22 @@
   gap: var(--space-0-5);
 }
 
+.owner {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.ownerName {
+  overflow: hidden;
+  max-width: 7rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* On a narrow dock the buttons drop under the name and class. */
 .actions {
   display: flex;

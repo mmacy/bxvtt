@@ -34,11 +34,11 @@ This version needs `bxapi` 0.24.0 or later, which runs `osrlib` 2.36.0 or later.
 
 ### Changed
 
-- **Bonuses for retainers (`@bxvtt/web`):** The **Settle up** card has a checkbox with the bonus that would make a retainer more loyal, in place of the field for gold pieces.
+- **Bonuses for retainers (`@bxvtt/web`):** The **Settle up** card has a checkbox with a bonus that can make a retainer more loyal, in place of the field for gold pieces.
 - **A full party (`@bxvtt/web`):** Each button that adds a member is unavailable while the party is full and says why. Before, you found out only after the click.
 - **Errors about dice (`@bxvtt/web`):** A dice field in the referee's forms says what's wrong with the dice, with the most they can roll and the limit. **Roll dice**, **Spawn monsters**, and **Spawn an NPC party** said only "Check what you entered" before.
 - **Descriptions of monsters in an encounter (`@bxvtt/web`, `@bxvtt/server`):** An encounter card shows the description that `bxapi` gives the players. People such as bandits have one now. For an adventure's own monster, the players read only its `player_intro`. The server no longer compares descriptions with the rules catalog, and `introFamilies`, `withPlayerIntros`, and `rulebookIntro` are gone from `@bxvtt/shared`.
-- **A battle or encounter that the referee breaks off (`@bxvtt/web`, `@bxvtt/shared`):** The feed says "The party and the goblins part ways.", and the summary of a battle has the same words as its title. The title was **Departed**, which didn't say who left.
+- **A battle or encounter that the referee breaks off (`@bxvtt/web`, `@bxvtt/shared`):** The feed says "The party and the goblins part ways.", and the summary of a battle has the same words as its title. The title was **Departed**.
 - **`turnsEndedTogether` takes a third argument (`@bxvtt/shared/protocol`):** Pass `TacticalState.session_plays`.
 
 ### Fixed
@@ -47,6 +47,12 @@ This version needs `bxapi` 0.24.0 or later, which runs `osrlib` 2.36.0 or later.
 - **The action bar on a phone (`@bxvtt/web`):** The button for a character's actions reads **Actions** when its full label doesn't fit. It was an arrow with no words beside **Declare all**.
 - **Slow weapons after a round that nobody could play:** When the whole party was confused for a round on a grid, a member's slow weapon stays declared for the next round.
 - **Turning undead at NPC adventurers:** The attempt fails and the battle goes on. It was an error in `bxapi` 0.23.0.
+- **Placing the party (`@bxvtt/web`):**
+  - **What a placement runs:** **Place the party** and **Place party here** said that a placement skips the room's triggers, and then offered to run the ones that had just run. The form now says that triggers fire, that quests start, finish, or fail, and that the room's monsters and trap wait until the party moves inside the room. The panel offers triggers and quest steps only when the party was already in the room.
+  - **After you spawn a room's monsters:** The line under **Spawn** says that the room keeps its own monsters until you clear it.
+  - **Rooms with the same ID on two levels:** **Place the party** puts the party in the room you choose. It chose the first room with that ID before.
+- **Failed quests in the referee's results (`@bxvtt/web`):** The result of a command always shows the line for a failed quest. A long result counted it among the "more events".
+- **The owner's name in the party panel (`@bxvtt/web`):** The name in **Waiting to join** and **Left the party** no longer touches the avatar.
 - **Keyboard focus on a door's buttons (`@bxvtt/web`):** The button you press in **Now** or **Key** keeps focus while the door changes.
 - **Objectives of a finished quest (`@bxvtt/web`):** A screen reader hears "Not done" for an objective the party skipped. It heard "To do" before.
 

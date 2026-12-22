@@ -548,6 +548,23 @@ describe('a stuck door in the area key', () => {
       ),
     );
     expect(button).toHaveFocus();
+    // The badge says what changed.
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-busy', 'true'));
+    expect(screen.queryByRole('button', { name: 'Dismiss the result' })).toBeNull();
+  });
+
+  it('says why a stuck door didn’t change', async () => {
+    const { user, api } = renderDoor(false);
+    api.sendCommand.mockResolvedValue(
+      commandResult(fixtureSnapshot('exploring', 'referee'), {
+        accepted: false,
+        rejections: [
+          { code: 'session.command.wrong_mode', params: { command: 'set_door_state', mode: 'battle' } },
+        ],
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Unstick' }));
+    expect(await screen.findByText('Action not allowed')).toBeVisible();
   });
 
   it('makes a door that was freed stick again', async () => {
