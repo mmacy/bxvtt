@@ -84,6 +84,7 @@ import {
   type CatalogAmmunition,
   type MemberGear,
 } from './model';
+import { CONFUSED, mightNotHappen } from './confusion';
 import { candidate, candidateKey, positionBadge, useJudgements, type JudgementLookup } from './judge';
 import { withoutPointers } from '../sheet/spellText';
 import styles from './combat.module.css';
@@ -497,6 +498,10 @@ export function Composer({
       <span className="visually-hidden" aria-live="polite">
         {readied}
       </span>
+
+      {declarer.conditions.includes(CONFUSED) && (
+        <p className={styles.choiceHint}>{mightNotHappen(member.name)}</p>
+      )}
 
       {casting.reason && (
         <div className={styles.noSpells}>

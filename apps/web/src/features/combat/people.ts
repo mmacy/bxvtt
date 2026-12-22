@@ -18,6 +18,7 @@ import {
   useTableUser,
   type CompanyEntry,
 } from '@/app';
+import { CONFUSED } from './confusion';
 import type { CombatSnapshot } from './memory';
 import { sheetOfCompanion, type ActingMember } from './model';
 
@@ -72,6 +73,11 @@ export function useBattlePeople(held: HeldParty | null = null): readonly BattleP
   );
 }
 
+/** Whether a living person is confused. */
+export function isConfused(person: CompanyEntry): boolean {
+  return !person.dead && (person.member ?? person.companion).conditions.includes(CONFUSED);
+}
+
 export interface CombatPeople {
   /** The person at the table who gives the party member's orders, or `null` when only a referee does. */
   ownerOf: (memberId: string) => Member | null;
@@ -91,6 +97,8 @@ export interface CombatPeople {
   isHidden: (memberId: string) => boolean;
   /** Whether the member is a retainer who deserts, so they only flee. */
   isDeserting: (memberId: string) => boolean;
+  /** Whether the member is confused, whoever gives their orders. A dead member isn't. */
+  isConfused: (memberId: string) => boolean;
   userId: string | null;
 }
 
@@ -118,6 +126,10 @@ export function useCombatPeople(held: HeldParty | null = null): CombatPeople {
       isOwn,
       isHidden,
       isDeserting: (memberId: string) => byId.get(memberId)?.deserting ?? false,
+      isConfused: (memberId: string) => {
+        const person = byId.get(memberId);
+        return person !== undefined && isConfused(person);
+      },
       userId: user?.id ?? null,
     };
   }, [company, user, referee, lens]);

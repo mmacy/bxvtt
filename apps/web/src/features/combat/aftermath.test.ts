@@ -110,6 +110,18 @@ describe('how a fight ended', () => {
     expect(quiet.sentence).toBe('');
   });
 
+  it('names who parted ways in the title, and says it once', () => {
+    const parted = summarizeFight(
+      [
+        ...ended('battle.ended.fled'),
+        { event_type: 'encounter_ended', code: 'encounter.ended', outcome: 'departed' },
+      ],
+      emptyContext(),
+    );
+    expect(parted.title).toMatch(/^The party and .+ part ways$/);
+    expect(parted.sentence).toBe('');
+  });
+
   it('says the monsters are driven off when every one ran away or was turned', () => {
     const defeated = (id: string, outcome: string): AnyEvent => ({
       event_type: 'monster_defeated',

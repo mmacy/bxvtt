@@ -4,6 +4,7 @@
  * for each event of a feed entry in order. Everything the event doesn't say stays as the settled state has it.
  */
 import type { GameEvent } from '@bxvtt/shared/protocol';
+import type { ConfusedTurn } from '@bxvtt/shared/text';
 import type { Board, BoardToken, Square } from './board';
 import { asFacing } from './tokens';
 
@@ -221,20 +222,47 @@ export async function stageEvent(
   }
 }
 
+/** Shows that the turn that starts is the confusion's: the word floats up from the member, as a spell's name does. */
+async function stageConfusedTurn(board: Board, id: string): Promise<void> {
+  board.flare(id, MAGIC);
+  board.floater(id, 'Confused', MAGIC);
+  await board.pause(BEAT.cast);
+}
+
+/** What playback hears while the events of an entry show. */
+export interface StageListeners {
+  /** Hears each event as it starts, so the screen knows whose turn is playing. */
+  onEvent?: (event: GameEvent) => void;
+  /** Hears each turn of a confused member as it starts, after `onEvent` hears the event that the turn starts at. */
+  onConfusedTurn?: (turn: ConfusedTurn) => void;
+}
+
 /**
  * Shows the events of one feed entry in order. What a spell or a turning does to many creatures at once shows all
- * at once. `onEvent` hears each event as it starts, so the screen knows whose turn is playing.
+ * at once.
+ *
+ * @param board - The board.
+ * @param events - The events, in the copy the person may see.
+ * @param helpers - What playback needs from the screen.
+ * @param listeners - What hears the playback.
+ * @param confused - The turns in `events` that the session played for confused members.
  */
 export async function stageEvents(
   board: Board,
   events: readonly GameEvent[],
   helpers: StageHelpers,
-  onEvent?: (event: GameEvent) => void,
+  { onEvent, onConfusedTurn }: StageListeners = {},
+  confused: readonly ConfusedTurn[] = [],
 ): Promise<void> {
   for (let index = 0; index < events.length; index++) {
     const event = events[index];
     if (!event) continue;
     onEvent?.(event);
+    for (const turn of confused) {
+      if (turn.at !== index) continue;
+      onConfusedTurn?.(turn);
+      await stageConfusedTurn(board, turn.id);
+    }
     const after =
       event.event_type === 'damage_dealt' ? reportAfter(events, index, event.target_id) : undefined;
     await stageEvent(board, event, helpers, after);

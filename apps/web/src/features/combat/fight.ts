@@ -393,6 +393,11 @@ export function summarizeFight(events: readonly AnyEvent[], ctx: TextContext): F
       title = 'The party escaped';
       sentence = '';
       break;
+    case 'departed':
+      // The sentence is the title, without its period, so nothing repeats it.
+      title = encounterOutcomeSentence(outcome, encounterAudience(learned)).replace(/\.$/, '');
+      sentence = '';
+      break;
     case null:
       title = 'Encounter ended';
       sentence = '';

@@ -112,6 +112,7 @@ import {
 } from './people';
 import { describeRejection } from './rejections';
 import { refereeAreaInSentence, triggerTitle } from './story';
+import { confusedTurns, type ConfusedTurn } from './confusion';
 import type { EventLine, EventTone, GameEvent, LooseEvent } from './types';
 
 const KNOWN_EVENT_TYPES = new Set([
@@ -277,6 +278,8 @@ export const SILENT_EVENT_TYPES: ReadonlySet<string> = new Set([
   'party_ranks_changed',
   'party_line_moved',
   // A tactical battle's board shows where each combatant stands, which way it faces, how it moved, and whose turn it is.
+  // A turn that the session plays for a confused member still has a line, which `describeEvents` adds from
+  // `DescribeEventsOptions.confusedTurns`.
   'battlefield_set',
   'combatant_placed',
   'combatant_moved',
@@ -3519,6 +3522,27 @@ export interface DescribeEventsOptions {
    * another one of the command repeats has no line. Defaults to the list itself.
    */
   entry?: ReadonlyArray<GameEvent | LooseEvent>;
+  /**
+   * The members whose turns the session played in this command, from the feed entry's `confused_turns`. Each of those
+   * turns has a line where it begins: "Wren acts in confusion." or "Wren is confused and does nothing." Without it,
+   * no turn has a line.
+   */
+  confusedTurns?: readonly string[];
+}
+
+/** The line for a turn that the session played for a confused member, before the lines of what they did in it. */
+export function confusedTurnLine(turn: ConfusedTurn, ctx: TextContext): EventLine {
+  const who = capitalizeFirst(entityName(turn.id, ctx));
+  return {
+    text: turn.acts ? `${who} acts in confusion.` : `${who} is confused and does nothing.`,
+    category: 'battle',
+    tone: 'bad',
+    icon: 'spell',
+    actorIds: [turn.id],
+    code: 'bxvtt.confused.turn',
+    eventType: 'tactical_turn',
+    visibility: 'player',
+  };
 }
 
 /** True when an event is visible to players. */
@@ -3651,6 +3675,7 @@ export function describeEvents(
   const base = extendContextWithEvents(ctx, list as readonly LearnableEvent[]);
   const contextAt = groupCountContexts(base, list, options.groupCounts);
   const lines: EventLine[] = [];
+  const confused = confusedTurns(list as readonly LooseEvent[], options.confusedTurns);
   // The last hit point report for each creature, so a report that repeats it can be dropped.
   const lastReport = new Map<string, string>();
   // The provisions events that an earlier day's lines already read.
@@ -3661,6 +3686,7 @@ export function describeEvents(
   const paidOut = new Set<number>();
   for (let index = 0; index < list.length; index += 1) {
     const event = list[index];
+    for (const turn of confused) if (turn.at === index) lines.push(confusedTurnLine(turn, contextAt(index)));
     if (event === undefined || isSilentEvent(event) || saidElsewhere(event, entry)) continue;
     // A feature used with no success text has no line: the entry's heading names the act (osrlib 2.29.0).
     if (
@@ -4158,6 +4184,8 @@ export interface GameEntryLike {
    * the elapsed time.
    */
   start_hour?: number | null;
+  /** The confused members whose turns the session played in the command. */
+  confused_turns?: readonly string[];
 }
 
 /**
@@ -4193,6 +4221,7 @@ export function describeGameEntry(
     ...options,
     ...(counts === undefined ? {} : { groupCounts: counts }),
     ...(entry.messages === undefined ? {} : { messages: entry.messages }),
+    ...(entry.confused_turns === undefined ? {} : { confusedTurns: entry.confused_turns }),
   });
   const lines = cappedAwards(described, entry, context);
   if (lines.length === 0 && entry.command_type === 'wait') return [waitLine(entry, context)];

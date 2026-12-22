@@ -538,7 +538,7 @@ describe('the end of an encounter', () => {
       true,
     );
     expect(useCombatStage.getState().aftermath).toBeNull();
-    expect(region()?.textContent).toMatch(/lets? the party go\.$/);
+    expect(region()?.textContent).toMatch(/^The party and .+ part ways\.$/);
     await waitFor(() => expect(document.activeElement?.tagName).toBe('MAIN'));
   });
 
@@ -555,7 +555,7 @@ describe('the end of an encounter', () => {
       [{ event_type: 'encounter_ended', outcome: 'departed' }],
     );
     expect(useCombatStage.getState().aftermath).toBeNull();
-    expect(region()?.textContent).toMatch(/lets? the party go\.$/);
+    expect(region()?.textContent).toMatch(/^The party and .+ part ways\.$/);
   });
 
   it('announces a turning with no battle, and leaves focus alone when it was outside the panel', () => {

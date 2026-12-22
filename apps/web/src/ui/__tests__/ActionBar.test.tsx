@@ -152,3 +152,41 @@ describe('an action that keeps its label', () => {
     expect(show(120)).toEqual({ density: 'icons', overflowed: [] });
   });
 });
+
+describe('an action with a short label', () => {
+  function show(available: number) {
+    fakeLayout(available);
+    const { container } = render(
+      <ActionBar aria-label="Party actions">
+        <ActionBarItem shortLabel="Actions">
+          <Button icon="chevron-down">Actions for Flarg</Button>
+        </ActionBarItem>
+        <ActionBarItem>
+          <Button icon="rest">Rest</Button>
+        </ActionBarItem>
+        <ActionBarItem keepLabel>
+          <Button icon="check">Declare all</Button>
+        </ActionBarItem>
+      </ActionBar>,
+    );
+    return container;
+  }
+
+  it('goes as late as one that keeps its label, and is named by the long label', () => {
+    // 100 for each of the two that stay, and 32 for More.
+    show(235);
+    const button = screen.getByRole('button', { name: 'Actions for Flarg' });
+    expect(button).not.toHaveAttribute('data-overflowed');
+    expect(button).toHaveTextContent('Actions');
+    expect(screen.getByText('Rest').closest('button')).toHaveAttribute('data-overflowed');
+  });
+
+  it('is listed by the long label in the overflow menu', async () => {
+    // Even the icons don't all fit, so the last actions move into the menu.
+    show(40);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    const names = screen.getAllByRole('menuitem').map((item) => item.textContent);
+    expect(names).toContain('Actions for Flarg');
+  });
+});

@@ -278,8 +278,32 @@ describe('stageEvents', () => {
         event({ event_type: 'combatant_faced', combatant_id: 'monster-0001', facing: 'north' }),
       ],
       helpers,
-      (heard_) => heard.push(heard_.event_type),
+      { onEvent: (heard_) => heard.push(heard_.event_type) },
     );
     expect(heard).toEqual(['tactical_turn', 'combatant_faced']);
+  });
+});
+
+describe("a confused member's turn", () => {
+  it('starts with the word over the member, before what they do, and tells the screen', async () => {
+    const { board, calls } = recordingBoard({ 'character-0001': [0, 0], 'character-0002': [2, 0] });
+    const heard: string[] = [];
+    await stageEvents(
+      board,
+      [
+        event({ event_type: 'tactical_turn', combatant_id: 'character-0001' }),
+        event({
+          event_type: 'attack_rolled',
+          code: 'combat.attack.hit',
+          attacker_id: 'character-0001',
+          defender_id: 'character-0002',
+        }),
+      ],
+      helpers,
+      { onConfusedTurn: (turn) => heard.push(turn.id) },
+      [{ id: 'character-0001', at: 0, acts: true }],
+    );
+    expect(calls).toEqual(['float character-0001 Confused', 'strike character-0001 character-0002']);
+    expect(heard).toEqual(['character-0001']);
   });
 });

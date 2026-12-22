@@ -6,6 +6,7 @@ import { useCombatStage, useGame } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import type { Board } from './board';
+import { useFrame } from './frame';
 import { useTacticalView } from './hooks';
 import { resetTacticalUi, useTacticalUi } from './state';
 import { HOLD_GRACE_MS, useTacticalPlayback, type Scene, type TacticalPlayback } from './usePlayback';
@@ -351,6 +352,38 @@ describe('tactical playback', () => {
     await waitFor(() => expect(seen.current?.playback.playing).toBe(false));
     expect(acting()).toBe(false);
     expect(useCombatStage.getState().beat).toBeNull();
+  });
+
+  it("announces a confused member's turn and marks it on the screen until it ends", async () => {
+    const { board, finish, current } = gatedBoard();
+    const { game, send } = mount(board);
+    const turn = (code: string) => ({
+      visibility: 'player',
+      code: `tactical.turn.${code}`,
+      event_type: 'tactical_turn',
+      combatant_id: 'character-0002',
+    });
+    const events = [
+      turn('started'),
+      moved('character-0002', [
+        [16, 24],
+        [16, 23],
+      ]),
+      turn('ended'),
+      moved('monster-0001', [
+        [16, 18],
+        [16, 19],
+      ]),
+    ];
+    send({ ...entryAt(advance(game), events), confused_turns: ['character-0002'] } as never);
+    await waitFor(() => expect(current()).toBe('walk'));
+    expect(useTacticalUi.getState().announcement?.text).toBe('Wren acts in confusion.');
+    expect(useFrame.getState().confusedTurn?.id).toBe('character-0002');
+    finish();
+    await waitFor(() => expect(useTacticalUi.getState().monstersActing).toBe(true));
+    expect(useFrame.getState().confusedTurn).toBeNull();
+    finish();
+    await waitFor(() => expect(seen.current?.playback.playing).toBe(false));
   });
 
   describe('a battle that opens with the monsters already acting', () => {

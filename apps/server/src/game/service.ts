@@ -50,7 +50,7 @@ import { now } from '../ids';
 import type { GameRecord } from '../tables';
 import { KeyedMutex, sleep } from '../util';
 import { BattleService } from './battle';
-import { TacticalService } from './tactical';
+import { confusedTurnsPlayed, TacticalService } from './tactical';
 import type { CommandInfo } from './classify';
 import {
   CommandClassifier,
@@ -1665,6 +1665,7 @@ export class GameService {
     const previous = live.view;
     const previousRevision = live.revision;
     const previousMode = live.mode;
+    const previousReferee = live.refereeRevision === live.revision ? live.referee : null;
     live.revision = outcome.revision;
     live.mode = outcome.mode;
     live.ended = outcome.ended;
@@ -1721,6 +1722,12 @@ export class GameService {
           ),
         }
       : {};
+    const confusedTurns = confusedTurnsPlayed(
+      { events: outcome.events, actorId },
+      { view: previous, referee: previousReferee },
+      live.view,
+    );
+    const confusedTurnsField = confusedTurns.length === 0 ? {} : { confused_turns: confusedTurns };
     this.ctx.feed.append(live.tableId, {
       userId: meta.userId,
       visibility: hidden ? 'referees' : 'everyone',
@@ -1746,6 +1753,7 @@ export class GameService {
         xp_gained: xpGained,
         ...arrivalField,
         ...hitPointsField,
+        ...confusedTurnsField,
       },
       referee: {
         kind: 'game',
@@ -1771,6 +1779,7 @@ export class GameService {
         xp_gained: xpGained,
         ...arrivalField,
         ...hitPointsField,
+        ...confusedTurnsField,
       },
     });
     this.tellInheritedSeats(live, previous);

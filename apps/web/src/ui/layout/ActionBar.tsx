@@ -1,5 +1,15 @@
 import { DropdownMenu as DropdownPrimitive, Toolbar } from 'radix-ui';
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  cloneElement,
+  createContext,
+  isValidElement,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Button, IconButton, type ButtonVariant } from '../components/Button';
 import {
   DropdownMenu,
@@ -128,7 +138,10 @@ function sameElements(a: readonly HTMLElement[], b: readonly HTMLElement[]): boo
 function nameOf(element: HTMLElement): string {
   const label = element.getAttribute('aria-label');
   if (label) return label;
-  const text = element.querySelector('[data-button-label]')?.textContent ?? element.textContent ?? '';
+  // A button with a short label holds both, and its long one is its name.
+  const text =
+    (element.querySelector('[data-long-label]') ?? element.querySelector('[data-button-label]') ?? element)
+      .textContent ?? '';
   return text.replace(/\s+/g, ' ').trim();
 }
 
@@ -177,7 +190,8 @@ export interface ActionBarProps {
 /**
  * Contextual actions under the stage. Arrow keys move between actions. When the actions don't fit, the bar hides
  * the labels of buttons that have an icon (each keeps its accessible name), and then moves actions from the end
- * into a "More actions" menu. An `ActionBarItem` with `keepLabel` keeps its label the longest.
+ * into a "More actions" menu. An `ActionBarItem` with `keepLabel` keeps its label the longest, and one with
+ * `shortLabel` shows the short label first.
  */
 export function ActionBar({
   status,
@@ -291,15 +305,34 @@ export interface ActionBarItemProps {
    * it does. The bar hides the other labels and moves the other actions into the overflow menu first.
    */
   keepLabel?: boolean;
+  /**
+   * What the button shows in place of its label when the bar runs out of room, such as "Actions" for "Actions for
+   * Flarg". The label stays the button's accessible name, and its name in the overflow menu. The button then goes as
+   * late as one with `keepLabel`.
+   */
+  shortLabel?: string;
   /** The Button. */
   children: ReactNode;
 }
 
 /** Wraps a Button so it joins the ActionBar's arrow-key navigation. */
-export function ActionBarItem({ keepLabel = false, children }: ActionBarItemProps) {
+export function ActionBarItem({ keepLabel = false, shortLabel, children }: ActionBarItemProps) {
+  const button =
+    shortLabel !== undefined && isValidElement<{ children?: ReactNode }>(children)
+      ? cloneElement(
+          children,
+          undefined,
+          <>
+            <span data-long-label="">{children.props.children}</span>
+            <span data-short-label="" aria-hidden="true">
+              {shortLabel}
+            </span>
+          </>,
+        )
+      : children;
   return (
-    <Toolbar.Button asChild {...(keepLabel && { [KEEP_LABEL]: '' })}>
-      {children}
+    <Toolbar.Button asChild {...((keepLabel || shortLabel !== undefined) && { [KEEP_LABEL]: '' })}>
+      {button}
     </Toolbar.Button>
   );
 }

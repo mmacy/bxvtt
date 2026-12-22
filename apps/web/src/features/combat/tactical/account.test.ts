@@ -242,3 +242,54 @@ describe('monstersAccount', () => {
     });
   });
 });
+
+describe('what a confused member did to a fellow member', () => {
+  const blow = (target: string) =>
+    ({
+      event_type: 'damage_dealt',
+      target_id: target,
+      attacker_id: 'character-0001',
+      amount: 4,
+    }) as GameEvent;
+  const death = (target: string) => ({ event_type: 'death', target_id: target }) as GameEvent;
+
+  it("isn't in the account of the monsters, death and disrupted spell included", () => {
+    const disrupted = {
+      event_type: 'spell_disrupted',
+      caster_id: 'character-0003',
+      spell_id: 'sleep',
+    } as GameEvent;
+    expect(
+      account(
+        [
+          blow('character-0002'),
+          death('character-0002'),
+          blow('character-0003'),
+          disrupted,
+          turn,
+          attack(false, 'character-0003'),
+        ],
+        ctx,
+      ),
+    ).toEqual(['Goblin 1 attacked and missed.']);
+  });
+
+  it("doesn't let the account say that no one was hurt", () => {
+    expect(account([blow('character-0002'), turn], ctx)).toEqual([]);
+  });
+
+  it('leaves a death to the monsters when their blow came last', () => {
+    expect(
+      account(
+        [
+          blow('character-0002'),
+          turn,
+          attack(true, 'character-0002'),
+          damage('character-0002', 2),
+          death('character-0002'),
+        ],
+        ctx,
+      ),
+    ).toEqual(['Goblin 1 attacked and hit.', 'Tomas lost 2 hit points and died.']);
+  });
+});

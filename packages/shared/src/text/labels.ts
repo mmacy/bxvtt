@@ -765,8 +765,7 @@ const ENCOUNTER_OUTCOMES: Record<
   parley: { label: 'Parley', sentence: (subject) => `The party and ${subject.text} come to terms.` },
   departed: {
     label: 'Departed',
-    sentence: (subject) =>
-      `${capitalizeFirst(subject.text)} ${subject.plural ? 'let' : 'lets'} the party go.`,
+    sentence: (subject) => `The party and ${subject.text} part ways.`,
   },
 };
 

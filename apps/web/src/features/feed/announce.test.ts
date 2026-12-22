@@ -159,6 +159,16 @@ describe('announcing arrivals', () => {
   });
 });
 
+describe("announcing a confused member's turn", () => {
+  it('leaves the line that opens the turn to the board, which reads it as the turn plays', () => {
+    const entry = moved([
+      { event_type: 'tactical_turn', code: 'tactical.turn.started', visibility: 'player', combatant_id: 'x' },
+      { event_type: 'tactical_turn', code: 'tactical.turn.ended', visibility: 'player', combatant_id: 'x' },
+    ]);
+    expect(announcementFor({ ...entry, confused_turns: ['x'] }, { ...options, inFight: true })).toBeNull();
+  });
+});
+
 describe('announcing the start divider', () => {
   it('reads the title, then the line, as a reader sees them (F-01, F-02)', () => {
     expect(announcementFor(started({ adventure_name: 'The Drowned Bell' }), options)).toBe(

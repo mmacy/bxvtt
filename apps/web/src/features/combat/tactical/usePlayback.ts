@@ -18,8 +18,15 @@ import type {
   PlayerView,
   TacticalView,
 } from '@bxvtt/shared/bxapi';
-import type { GameEntry, RefereeState } from '@bxvtt/shared/protocol';
-import { conditionLabel, entityName, spellFormName } from '@bxvtt/shared/text';
+import type { GameEntry, GameEvent, RefereeState } from '@bxvtt/shared/protocol';
+import {
+  conditionLabel,
+  confusedTurnLine,
+  confusedTurns,
+  entityName,
+  spellFormName,
+  type ConfusedTurn,
+} from '@bxvtt/shared/text';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import {
   useCombatStage,
@@ -35,7 +42,7 @@ import { sheetOfCompanion, type ActingMember } from '../model';
 import { useCombatUi } from '../state';
 import type { Board } from './board';
 import { stageEvents, type StageHelpers } from './stage';
-import { trackTurn } from './frame';
+import { trackTurn, useFrame } from './frame';
 import { useTacticalUi } from './state';
 import { monsterBadges, monsterLook, type TokenInput } from './tokens';
 import {
@@ -145,6 +152,7 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
   const reduce = useReduceMotion();
   const speedSetting = usePreferences((s) => s.playbackSpeed);
   const setMonstersActing = useTacticalUi((s) => s.setMonstersActing);
+  const announceTurn = useTacticalUi((s) => s.announceTurn);
   const setStagePlaying = useCombatStage((s) => s.setPlaying);
   const setProgress = useCombatStage((s) => s.setProgress);
   const setUiPlayback = useCombatUi((s) => s.setPlayback);
@@ -230,16 +238,28 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
     async (entry: GameEntry, board: Board): Promise<void> => {
       const { lens: seeAll, partyIds: ids } = live.current;
       const events = viewerEvents(entry, seeAll, ids.all, ids.hidden);
-      await stageEvents(board, events, helpers(), (event) => {
+      const onEvent = (event: GameEvent) => {
         // The monsters keep acting through their hits and deaths, until a party member's turn begins.
         if (monsterActs(event)) setMonstersActing(true);
         else if (event.event_type === 'tactical_turn') setMonstersActing(false);
         // Each event is a beat, so the shell's hold lasts as long as the playback keeps moving.
         setProgress(`${entry.revision}-${++beats.current}`, false);
         trackTurn(event);
-      });
+      };
+      const onConfusedTurn = (turn: ConfusedTurn) => {
+        setMonstersActing(false);
+        useFrame.getState().startConfusedTurn(turn);
+        announceTurn(confusedTurnLine(turn, live.current.ctx).text);
+      };
+      await stageEvents(
+        board,
+        events,
+        helpers(),
+        { onEvent, onConfusedTurn },
+        confusedTurns(events, entry.confused_turns),
+      );
     },
-    [helpers, setMonstersActing, setProgress],
+    [helpers, setMonstersActing, setProgress, announceTurn],
   );
 
   const pump = useCallback(async (): Promise<void> => {

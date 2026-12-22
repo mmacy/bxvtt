@@ -6,13 +6,14 @@
  * The monsters' account sits between the heading and the declare step or the turn panel. On a screen narrower than
  * the dock, the battle sheet shows the heading and this body.
  */
-import { audienceClause, capitalizeFirst, describeRejection } from '@bxvtt/shared/text';
+import { audienceClause, capitalizeFirst, confusedTurnLine, describeRejection } from '@bxvtt/shared/text';
 import { Badge, SectionLabel, Spinner } from '@/ui';
 import { useRefereeLens, useTextContext } from '@/app';
 import { MonstersAccount } from './AccountPanel';
 import { useBattlePeople, type BattlePerson } from '../people';
 import { DeclareStep } from './DeclareStep';
-import { usePartyInPhases } from './frameHooks';
+import { useFrame } from './frame';
+import { usePartyInPhases, useUndirectedTurn } from './frameHooks';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
 import { MemberBadge, MemberLine } from './MemberLine';
 import { listedStatus, memberStatus, roundToShow } from './model';
@@ -26,6 +27,7 @@ import styles from './tactical.module.css';
  */
 function MembersList({ fighters }: { fighters: readonly BattlePerson[] }) {
   const view = useTacticalView();
+  const { state } = useTacticalSlice();
   const inPhases = usePartyInPhases();
   if (view === null) return null;
   return (
@@ -33,7 +35,7 @@ function MembersList({ fighters }: { fighters: readonly BattlePerson[] }) {
       <SectionLabel>Party</SectionLabel>
       <ul className={styles.members}>
         {fighters.map((fighter) => {
-          const status = listedStatus(memberStatus(view, fighter.person.id), inPhases);
+          const status = listedStatus(memberStatus(view, fighter.person.id, state?.session_plays), inPhases);
           return (
             <li key={fighter.person.id}>
               <MemberLine fighter={fighter} status={status}>
@@ -48,11 +50,11 @@ function MembersList({ fighters }: { fighters: readonly BattlePerson[] }) {
 }
 
 /**
- * The heading row: the round, or the monsters acting, with the spinner and the lens badge. Where the order strip
+ * The heading row: the round, or the turn that nobody directs, with the spinner and the lens badge. Where the order strip
  * already names the round and nothing else on the screen does, the sheet leaves the round out, and the row shows only
  * what the strip doesn't.
  *
- * @param props.withRound - Whether the row names the round. The monsters acting always show.
+ * @param props.withRound - Whether the row names the round. A turn that nobody directs always shows.
  */
 export function BattleHeading({ withRound = true }: { withRound?: boolean }) {
   const view = useTacticalView();
@@ -60,15 +62,18 @@ export function BattleHeading({ withRound = true }: { withRound?: boolean }) {
   const lens = useRefereeLens();
   const ctx = useTextContext();
   const monstersActing = useTacticalUi((s) => s.monstersActing);
+  const confusedTurn = useFrame((s) => s.confusedTurn);
   if (view === null || state === null) return null;
   const round = roundToShow(view);
   const heading = monstersActing
     ? capitalizeFirst(audienceClause(ctx, 'are acting', 'is acting'))
-    : !withRound
-      ? null
-      : view.round_open
-        ? `Round ${round}`
-        : `Declare round ${round}`;
+    : confusedTurn !== null
+      ? confusedTurnLine(confusedTurn, ctx).text.replace(/\.$/, '')
+      : !withRound
+        ? null
+        : view.round_open
+          ? `Round ${round}`
+          : `Declare round ${round}`;
   if (heading === null && fresh && !lens) return null;
   return (
     <h2 className={styles.heading}>
@@ -85,11 +90,11 @@ export function BattleBody() {
   const { state } = useTacticalSlice();
   const fighters = useBattlePeople();
   const mine = useMyCombatants();
-  const monstersActing = useTacticalUi((s) => s.monstersActing);
+  const undirected = useUndirectedTurn();
   const selected = useTacticalUi((s) => s.selected);
   const ctx = useTextContext();
   if (view === null || state === null) return null;
-  if (monstersActing) return null;
+  if (undirected) return null;
 
   const fighter = fighters.find((entry) => entry.person.id === selected);
   const member = fighter?.person;

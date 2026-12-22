@@ -39,8 +39,30 @@ interface TacticalUiState {
   previewSquare: Square | null;
   setPreviewSquare: (square: Square | null) => void;
   /** What a screen reader hears that the board itself doesn't say: the selection, a turn, or a refusal. */
-  announcement: { text: string; assertive: boolean; id: number } | null;
+  announcement: Announcement | null;
   announce: (text: string, assertive?: boolean) => void;
+  /**
+   * Announces a turn that the game plays for a confused member. With reduced motion or after a skip, the next
+   * announcement can follow in the same moment, and a screen reader would never hear this one. That announcement
+   * then begins with this text.
+   */
+  announceTurn: (text: string) => void;
+}
+
+interface Announcement {
+  text: string;
+  assertive: boolean;
+  id: number;
+  /** When a confused member's turn was announced, in `performance.now()` milliseconds, or `null` for anything else. */
+  turnAt: number | null;
+}
+
+/** An announcement this many milliseconds after a confused member's turn is announced with it. */
+const SAME_MOMENT_MS = 250;
+
+/** Whether an announcement follows a confused member's turn in the same moment, so it has to include that turn. */
+function followsTurn(before: Announcement | null): before is Announcement {
+  return before !== null && before.turnAt !== null && performance.now() - before.turnAt < SAME_MOMENT_MS;
 }
 
 let counter = 0;
@@ -69,7 +91,21 @@ export const useTacticalUi = create<TacticalUiState>()((set) => ({
   previewSquare: null,
   setPreviewSquare: (previewSquare) => set({ previewSquare }),
   announcement: null,
-  announce: (text, assertive = false) => set({ announcement: { text, assertive, id: ++counter } }),
+  announce: (text, assertive = false) =>
+    set(({ announcement: before }) => ({
+      announcement: followsTurn(before)
+        ? { text: `${before.text} ${text}`, assertive, id: ++counter, turnAt: before.turnAt }
+        : { text, assertive, id: ++counter, turnAt: null },
+    })),
+  announceTurn: (text) =>
+    set(({ announcement: before }) => ({
+      announcement: {
+        text: followsTurn(before) ? `${before.text} ${text}` : text,
+        assertive: false,
+        id: ++counter,
+        turnAt: performance.now(),
+      },
+    })),
 }));
 
 /** Resets the shared state, when the battle ends and in tests. */

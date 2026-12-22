@@ -32,6 +32,7 @@ import {
 import { useCompactBattle } from './BattleSheet';
 import * as confirm from './confirm';
 import { useFrame } from './frame';
+import { useUndirectedTurn } from './frameHooks';
 import { declarationState, hasSomethingToDeclare, roundToShow } from './model';
 import { usePickState } from './pick';
 import { useTacticalUi } from './state';
@@ -100,7 +101,7 @@ export function TacticalActions() {
   const individual = useIndividualInitiative();
   const selected = useTacticalUi((s) => s.selected);
   const playing = useCombatUi((s) => s.playing);
-  const monstersActing = useTacticalUi((s) => s.monstersActing);
+  const undirected = useUndirectedTurn();
   const skip = useCombatUi((s) => s.skip);
   const waiting = useWaitingForOthers();
   const sheetLine = useStatusSentence();
@@ -126,7 +127,7 @@ export function TacticalActions() {
   const ending = byName ? acting.filter((id) => !refereeOrders(id)) : acting;
   const current = selected !== null && myActing.includes(selected) ? selected : null;
   const preview = current && state ? state.turns[current] : undefined;
-  const ready = fresh && !monstersActing;
+  const ready = fresh && !undirected;
   const busy = commands.pending || declare.pending;
 
   const startReason = state && state.refusals.length > 0 ? DECLARATION_REFUSED : null;
@@ -136,6 +137,8 @@ export function TacticalActions() {
     const byOwner = new Map<string, string[]>();
     for (const member of state?.options?.members ?? []) {
       if (people.isMine(member.character_id) || !hasSomethingToDeclare(member)) continue;
+      // What a confused member declares might not happen, so the round doesn't wait for it.
+      if (people.isConfused(member.character_id)) continue;
       if (declarationState(state?.declarations[member.character_id]) !== 'undecided') continue;
       const owner = people.ownerOf(member.character_id)?.name ?? (isReferee ? 'You' : 'The referee');
       byOwner.set(owner, [...(byOwner.get(owner) ?? []), memberName(member.character_id, ctx)]);
@@ -180,9 +183,9 @@ export function TacticalActions() {
   };
   const doSkip = () => skip?.();
 
-  const showStart = between && actForParty.allowed && !monstersActing;
-  const showEnd = view?.round_open === true && current !== null && !monstersActing;
-  const showParty = view?.round_open === true && ending.length > 1 && myActing.length > 0 && !monstersActing;
+  const showStart = between && actForParty.allowed && !undirected;
+  const showEnd = view?.round_open === true && current !== null && !undirected;
+  const showParty = view?.round_open === true && ending.length > 1 && myActing.length > 0 && !undirected;
   const nobodyWorks = acting.every((id) => !hasWork(workOf(id)));
 
   useBattleShortcut({
@@ -238,7 +241,7 @@ export function TacticalActions() {
   let sentence: string | null = null;
   if (between && !actForParty.allowed) {
     sentence = waitingToStart(caller.member?.name ?? null, round);
-  } else if (!between && !monstersActing) {
+  } else if (!between && !undirected) {
     sentence = waiting;
   }
   // The battle sheet at rest sits directly above the bar and shows the same line.

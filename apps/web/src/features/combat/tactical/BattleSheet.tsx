@@ -8,9 +8,10 @@ import { useEffect } from 'react';
 import { Badge, IconButton, useMediaQuery, breakpoints } from '@/ui';
 import { conditionLabel } from '@bxvtt/shared/text';
 import { BattleBody, BattleHeading } from './BattleTab';
-import { useBattlePeople } from '../people';
+import { CONFUSED } from '../confusion';
+import { isConfused, useBattlePeople, useCombatPeople } from '../people';
 import { useFrame } from './frame';
-import { usePartyInPhases } from './frameHooks';
+import { usePartyInPhases, useUndirectedTurn } from './frameHooks';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
 import { hasSomethingToDeclare, listedStatus, memberStatus, STATUS_LABELS } from './model';
 import { useStatusSentence } from './statusSentence';
@@ -27,20 +28,26 @@ function Peek() {
   const view = useTacticalView();
   const fighters = useBattlePeople();
   const selected = useTacticalUi((s) => s.selected);
-  const monstersActing = useTacticalUi((s) => s.monstersActing);
+  const undirected = useUndirectedTurn();
   const line = useStatusSentence();
   const inPhases = usePartyInPhases();
-  if (view === null || monstersActing) return null;
+  const { state } = useTacticalSlice();
+  if (view === null || undirected) return null;
   const person = fighters.find((entry) => entry.person.id === selected)?.person;
   const member = person?.member ?? person?.companion;
-  const status = member ? listedStatus(memberStatus(view, member.id), inPhases) : null;
-  const condition = member?.conditions.find((entry) => entry !== 'dead');
+  const status = member ? listedStatus(memberStatus(view, member.id, state?.session_plays), inPhases) : null;
+  const condition = member?.conditions.find((entry) => entry !== 'dead' && entry !== CONFUSED);
+  // Between rounds every confused member shows it. During a round, only one whose turn the game plays does, because
+  // any other may still act as usual.
+  const confused = status === 'confused' || (person !== undefined && !view.round_open && isConfused(person));
   return (
     <div className={styles.peek}>
       {member && (
         <p className={styles.peekMember}>
           <strong>{member.name}</strong>
-          {person?.deserting ? (
+          {confused && !(person?.deserting && !view.round_open) ? (
+            <Badge tone="warning">{STATUS_LABELS.confused}</Badge>
+          ) : person?.deserting ? (
             <Badge tone="danger">Deserting</Badge>
           ) : condition ? (
             <Badge>{conditionLabel(condition)}</Badge>
@@ -61,14 +68,18 @@ function useSheetState(): void {
   const view = useTacticalView();
   const { state } = useTacticalSlice();
   const mine = useMyCombatants();
+  const people = useCombatPeople();
   const setExpanded = useFrame((s) => s.setSheetExpanded);
   const myTurn = view !== null && view.round_open && view.acting.some((id) => mine.includes(id));
   const toDeclare =
     view !== null &&
     !view.round_open &&
     state !== null &&
-    mine.some((id) =>
-      hasSomethingToDeclare(state.options?.members.find((entry) => entry.character_id === id)),
+    // What someone declares for a confused member might not happen, so it doesn't open the sheet.
+    mine.some(
+      (id) =>
+        !people.isConfused(id) &&
+        hasSomethingToDeclare(state.options?.members.find((entry) => entry.character_id === id)),
     );
   const round = view?.round ?? null;
   const open = view?.round_open ?? false;
