@@ -2,7 +2,11 @@
  * Town: outfitting the party, a purchase that reaches the other players, the temple, selling treasure, resting,
  * and setting out. Ruth referees, Sam plays Flarg and Tinks and is the caller, and Alice plays Clarence.
  */
+import type { AdventureDocument } from '@bxvtt/shared/protocol';
 import type { Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { REPO_ROOT } from './support/env';
 import { expect, readFeedLines, test } from './support/fixtures';
 import { choose, screenshot } from './support/referee';
 import { stagedTable } from './support/states';
@@ -23,6 +27,9 @@ const PLACE = {
   inn: 'The Smoked Eel',
 } as const;
 
+/** An adventure whose town has named people for hire: Hild, Bree, Sela, and Garrick. */
+const TOLL_HOUSE = resolve(REPO_ROOT, 'apps/server/test/fixtures/toll-house.adventure.json');
+
 /** Table settings that turn on the hunger rule, which Standard B/X leaves off. */
 const HUNGER_ON = { ruleset: { deprivation_penalties: true } };
 
@@ -30,6 +37,12 @@ const HUNGER_ON = { ruleset: { deprivation_penalties: true } };
 async function visit(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name: `Visit ${name}` }).click();
   await expect(page.getByRole('heading', { name, level: 2 })).toBeFocused();
+}
+
+/** Opens the Retainers page from the town square. */
+async function visitRetainers(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Visit people for hire' }).click();
+  await expect(page.getByRole('heading', { name: 'Retainers', level: 2 })).toBeFocused();
 }
 
 /** The stage, which holds the town square or the page of a place in town. */
@@ -328,16 +341,10 @@ test.describe('town', () => {
     await expect(alice.page.getByRole('button', { name: /^Lighten / })).toHaveCount(0);
     await screenshot(sam.page, 'town-overload-notice');
 
-    // The Leave dialog warns too, and still lets the party set out.
-    await square(sam.page).getByRole('button', { name: 'Set out' }).click();
-    const leave = sam.page.getByRole('dialog', { name: /^Set out for/ });
-    await expect(
-      leave.getByText(
-        "Flarg and Tinks carry too much to move. The party can't move in the dungeon until they lighten their loads.",
-      ),
-    ).toBeVisible();
-    await expect(leave.getByRole('button', { name: 'Set out' })).toBeEnabled();
-    await leave.getByRole('button', { name: 'Stay in town' }).click();
+    // The party can't set out until everyone can move, and the button says why.
+    const setOut = leaveCard(sam.page).getByRole('button', { name: /^Set out/ });
+    await expect(setOut).toBeDisabled();
+    await expect(setOut).toHaveAccessibleDescription(/too much to move/);
 
     // While both rows offer Lighten purse, the hint says "also".
     await expect(
@@ -406,6 +413,7 @@ test.describe('town', () => {
       await expect(leaveCard(actor.page).getByText("The party can't move")).toHaveCount(0);
       await expect(partyPanel(actor.page).getByText("Can't move", { exact: true })).toHaveCount(0);
     }
+    await expect(setOut).toBeEnabled();
   });
 
   // The notice's button goes when Tinks can move again, and the party panel's row for Tinks isn't showing: at
@@ -702,5 +710,137 @@ test.describe('town', () => {
     await send(sam.client, tableId, { command_type: 'travel_to_town' });
     await expect(stage(sam.page).getByRole('heading', { name: 'Town services' })).toBeVisible();
     await expect(sam.page.getByRole('button', { name: 'Back to the town square' })).toHaveCount(0);
+  });
+
+  test('the party hires someone, owes them a share of the treasure, settles up, and dismisses them', async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const alice = await crew.person('Alice');
+    const table = await townTable(ruth, sam, alice);
+    const id = table.table.id;
+    for (const actor of [sam, alice]) await openTable(actor.page, table.path);
+
+    // Alice isn't the caller, so she can't spend the party's day on a search.
+    await visitRetainers(sam.page);
+    await visitRetainers(alice.page);
+    await expect(alice.page.getByRole('button', { name: 'Look for retainers' })).toBeDisabled();
+    await sam.page.getByRole('button', { name: 'Look for retainers' }).click();
+    const people = sam.page.getByRole('list', { name: 'For hire' }).getByRole('listitem');
+    await expect(people.first()).toBeVisible();
+    await expect(sam.page.getByRole('button', { name: 'Look for retainers' })).toBeFocused();
+
+    // A generous offer from Flarg, from the keyboard.
+    const applicant = (await sam.client.getGame(id)).view.town_applicants[0];
+    if (applicant === undefined) throw new Error('Nobody is for hire.');
+    const { name } = applicant;
+    await people
+      .first()
+      .getByRole('button', { name: `Make an offer to ${name}` })
+      .press('Enter');
+    const offer = sam.page.getByRole('dialog', { name: 'Make an offer' });
+    await expect(offer.getByRole('button', { name: /^Flarg/ })).toBeFocused();
+    await offer.getByRole('radio', { name: '2 gp a day' }).check();
+    await offer.getByRole('radio', { name: 'Full share' }).check();
+    await offer.getByRole('button', { name: 'Make offer' }).press('Enter');
+    const hired = sam.page.getByRole('dialog', { name: 'Hired' });
+    await expect(hired.getByRole('heading', { name: `${name} joins the party` })).toBeFocused();
+    await hired.getByRole('button', { name: 'Done' }).click();
+    // Everyone sees who works for whom, and only Flarg's player can dismiss them.
+    await expect(alice.page.getByText(`${applicant.class_name} 1, 2 gp a day, full share`)).toBeVisible();
+    await expect(alice.page.getByRole('button', { name: `Dismiss ${name}` })).toHaveCount(0);
+
+    // The party comes back with the chapel's candlesticks, and owes the retainer a share of what they're worth.
+    await returnToTown(table);
+    await expect(sam.page.getByText('Settle up before you leave town')).toBeVisible();
+    const setOut = sam.page
+      .getByRole('region', { name: 'Leave town' })
+      .getByRole('button', { name: /^Set out/ });
+    await expect(setOut).toHaveAccessibleDescription(`Settle up with ${name} before the party leaves town.`);
+    await sam.page.getByRole('button', { name: 'Settle up' }).click();
+    const bonus = () => sam.page.getByRole('spinbutton', { name: `Bonus for ${name}, in gold pieces` });
+    await bonus().fill('10');
+    await sam.page.getByRole('button', { name: 'Sell treasure first' }).click();
+    await sam.page.getByRole('button', { name: 'Sell everything' }).click();
+    await expect(sam.page.getByRole('checkbox')).toHaveCount(0);
+    await sam.page.getByRole('button', { name: 'Back to retainers' }).click();
+    await expect(sam.page.getByRole('heading', { name: 'Settle up' })).toBeFocused();
+    await expect(bonus()).toHaveValue('10');
+
+    // Alice sees what the party owes and who can pay it.
+    await alice.page.getByRole('button', { name: 'View retainers' }).click();
+    await expect(
+      alice.page.getByText('Only the caller can settle up with retainers. Sam is the caller.'),
+    ).toBeVisible();
+    await expect(alice.page.getByRole('button', { name: /^Pay / })).toHaveCount(0);
+
+    await sam.page.getByRole('button', { name: /^Pay \d+ gp/ }).click();
+    await expect(sam.page.getByRole('heading', { name: 'Settled up' })).toBeFocused();
+    await expect(alice.page.getByRole('heading', { name: 'Settle up' })).toHaveCount(0);
+    await sam.page.getByRole('button', { name: 'Close the receipt' }).click();
+
+    await sam.page.getByRole('button', { name: `Dismiss ${name}` }).click();
+    const dismiss = sam.page.getByRole('alertdialog', { name: `Dismiss ${name}?` });
+    await expect(dismiss.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await dismiss.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(marchingRow(alice.page, name)).toHaveCount(0);
+    await sam.page.getByRole('button', { name: 'Back to the town square' }).click();
+    await expect(setOut).toBeEnabled();
+  });
+
+  test('a poor offer can offend someone, and a character who is turned down can leave it to another', async ({
+    crew,
+  }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const table = await setupTable({
+      name: 'Bridge End',
+      referee: ruth,
+      players: [sam],
+      party: [
+        { owner: sam, name: 'Flarg', classId: 'fighter' },
+        { owner: sam, name: 'Tinks', classId: 'thief' },
+      ],
+      start: false,
+    });
+    const id = table.table.id;
+    const document = JSON.parse(readFileSync(TOLL_HOUSE, 'utf8')) as AdventureDocument;
+    const { id: adventure } = await ruth.client.uploadAdventure(id, document);
+    await ruth.client.startGame(id, { adventure_id: adventure, seed: 1981 });
+    await send(sam.client, id, { command_type: 'seek_retainers' });
+    await openTable(sam.page, table.path);
+    await visitRetainers(sam.page);
+
+    const poorOffer = async (name: string) => {
+      await sam.page.getByRole('button', { name: `Make an offer to ${name}` }).click();
+      const offer = sam.page.getByRole('dialog', { name: 'Make an offer' });
+      await offer.getByRole('radio', { name: 'Another share' }).check();
+      await offer.getByRole('spinbutton', { name: 'Percentage of a full share' }).fill('10');
+      await offer.getByRole('button', { name: 'Make offer' }).click();
+    };
+    const people = sam.page.getByRole('list', { name: 'For hire' }).getByRole('listitem');
+
+    // Under this seed, Garrick takes offence and leaves, and Hild turns Flarg down.
+    await poorOffer('Garrick');
+    const offended = sam.page.getByRole('dialog', { name: 'Offended' });
+    await expect(offended).toContainText('People in Bridge End are now less willing to work for the party.');
+    await offended.getByRole('button', { name: 'Done' }).click();
+    await expect(people.filter({ hasText: 'Garrick' })).toHaveCount(0);
+    await expect(
+      sam.page.getByText('People in Bridge End are less willing to work for the party.'),
+    ).toBeVisible();
+
+    await poorOffer('Hild');
+    const refused = sam.page.getByRole('dialog', { name: 'Refused' });
+    await expect(refused.getByText("They won't consider another offer from Flarg.")).toBeVisible();
+    await refused.getByRole('button', { name: 'Offer as Tinks' }).click();
+    const again = sam.page.getByRole('dialog', { name: 'Make an offer' });
+    await expect(again.getByRole('button', { name: /^Tinks/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(again.getByRole('button', { name: /^Flarg/ })).toHaveAccessibleDescription(
+      "Hild already turned Flarg down and won't consider another offer from them.",
+    );
+    await sam.page.keyboard.press('Escape');
+    await expect(people.filter({ hasText: 'Hild' })).toContainText('Refused Flarg');
   });
 });

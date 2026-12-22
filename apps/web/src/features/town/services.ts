@@ -10,6 +10,7 @@ import type { TownSection } from './townUi';
 export type ServiceSection = Exclude<TownSection, 'square'>;
 
 const KEYWORDS: Record<ServiceSection, RegExp> = {
+  retainers: /hireling|retainer|mercenar|henchm|hiring|for hire|help wanted/i,
   temple: /temple|shrine|healing|healer|cure|clinic|chapel|church|priest|cleric|apothecary/i,
   treasure: /buys|moneychanger|gems|jewel|pawn|appraiser|broker|buyer/i,
   outfitter: /weapon|armour|armor|gear|store|smith|shop|market|arms|outfitter|merchant|trader|supplies/i,
@@ -17,7 +18,7 @@ const KEYWORDS: Record<ServiceSection, RegExp> = {
 };
 
 /** The order to test sections in, most specific first, so "Temple of the Lantern: cure ... gear" is a temple. */
-const ORDER: readonly ServiceSection[] = ['temple', 'treasure', 'outfitter', 'rest'];
+const ORDER: readonly ServiceSection[] = ['retainers', 'temple', 'treasure', 'outfitter', 'rest'];
 
 /**
  * Splits a service line at its first colon.
@@ -53,7 +54,8 @@ export function placeName(section: ServiceSection, lines: readonly string[]): st
 
 /**
  * Whether the town's own list supports a service. A town that lists nothing, or lists only lines this module
- * can't read, supports every service its commands allow, so unusual wording never hides a real shop.
+ * can't read, supports every service its commands allow, so unusual wording never hides a real shop. A line about
+ * people for hire doesn't count as a list of services: the party can look for retainers in any town.
  *
  * @param section - The section to check.
  * @param lines - `PlayerView.town_services`.
@@ -80,10 +82,11 @@ export const GENERIC_PLACE: Record<ServiceSection, { name: string; offer: string
     visit: 'Visit the treasure buyers',
   },
   rest: { name: 'Inn', offer: 'A place to rest and prepare spells', visit: 'Visit the inn' },
+  retainers: { name: 'Retainers', offer: 'People to hire for the party', visit: 'Visit people for hire' },
 };
 
 /** The order of the cards for places that the town's text doesn't name. */
-const GENERIC_ORDER: readonly ServiceSection[] = ['outfitter', 'temple', 'treasure', 'rest'];
+const GENERIC_ORDER: readonly ServiceSection[] = ['outfitter', 'temple', 'treasure', 'rest', 'retainers'];
 
 /** One card on the town square. */
 export interface TownCard {
@@ -106,6 +109,7 @@ export interface CardServices {
   temple: boolean;
   treasure: boolean;
   rest: boolean;
+  retainers: boolean;
   reasons: Record<ServiceSection, string | null>;
 }
 

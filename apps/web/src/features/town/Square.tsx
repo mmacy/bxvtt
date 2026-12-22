@@ -1,5 +1,6 @@
 import { ActivityPanel, BusinessPanel, ChecklistPanel, ServicesPanel } from './Glance';
 import { RoadPanel } from './Road';
+import { SettleBanner } from './SettleBanner';
 import { SpellBanner, hasSpellAdvice, useSpellAdvice } from './SpellAdvice';
 import styles from './TownStage.module.css';
 
@@ -12,6 +13,7 @@ export function Square() {
   const spellBanner = hasSpellAdvice(useSpellAdvice());
   return (
     <div className={styles.squareWrap}>
+      <SettleBanner />
       <SpellBanner />
       <div className={styles.square}>
         <div className={styles.column}>

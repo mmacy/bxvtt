@@ -1,10 +1,11 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { usePlayerView } from '@/app';
 import { Button } from '@/ui';
-import { useTownServices } from './hooks';
+import { useDraftUpkeep, useTownServices } from './hooks';
 import { Masthead } from './Masthead';
 import { Outfitter } from './Outfitter';
 import { RestAndPrepare } from './RestAndPrepare';
+import { Retainers } from './Retainers';
 import { LeaveDialog } from './Road';
 import { Square } from './Square';
 import { Temple } from './Temple';
@@ -18,16 +19,20 @@ const PAGES: Record<Exclude<TownSection, 'square'>, ReactNode> = {
   temple: <Temple />,
   treasure: <Treasure />,
   rest: <RestAndPrepare />,
+  retainers: <Retainers />,
 };
 
 /**
  * Moves focus after the stage changes between the square and a page. Opening a page focuses its heading.
  * Returning to the square focuses the **Visit** button that opened the page, or the **Town services** heading when
- * no card did.
+ * no card did. Coming back from selling treasure focuses the settle panel's heading.
  */
-function moveFocus(stage: HTMLElement, section: TownSection, card: number | null) {
+function moveFocus(stage: HTMLElement, section: TownSection, card: number | null, settling: boolean) {
   if (section !== 'square') {
+    const settleHeading = settling ? stage.querySelector<HTMLElement>('[data-town-settle] h2') : null;
+    if (settleHeading !== null) settleHeading.tabIndex = -1;
     const heading =
+      settleHeading ??
       stage.querySelector<HTMLElement>('[data-town-page] h2[tabindex]') ??
       stage.querySelector<HTMLElement>('[data-town-return]');
     heading?.focus();
@@ -52,12 +57,16 @@ function moveFocus(stage: HTMLElement, section: TownSection, card: number | null
 export function TownStage() {
   const view = usePlayerView();
   const services = useTownServices();
+  useDraftUpkeep();
   const stored = useTownUi((s) => s.section);
   const originCard = useTownUi((s) => s.originCard);
   const setSection = useTownUi((s) => s.setSection);
+  const selling = useTownUi((s) => s.sellingToSettle);
+  const returnToSettle = useTownUi((s) => s.returnToSettle);
   const stageRef = useRef<HTMLDivElement>(null);
   // The card that opened the page being left, kept from the click on **Town square** until focus returns to it.
   const returnCard = useRef<number | null>(null);
+  const backToSettle = useRef(false);
 
   const allowed: Record<TownSection, boolean> = {
     square: true,
@@ -65,6 +74,7 @@ export function TownStage() {
     temple: services.temple,
     treasure: services.treasure,
     rest: services.rest,
+    retainers: services.retainers,
   };
   const section = allowed[stored] ? stored : 'square';
 
@@ -80,8 +90,10 @@ export function TownStage() {
     // when the focus was on the page and went with it, so it never takes focus from the chat or the dock.
     const active = document.activeElement;
     const lost = active === null || active === document.body || (stage?.contains(active) ?? false);
-    if (stage !== null && (requested || lost)) moveFocus(stage, section, returnCard.current);
+    if (stage !== null && (requested || lost))
+      moveFocus(stage, section, returnCard.current, backToSettle.current);
     returnCard.current = null;
+    backToSettle.current = false;
   }, [section, stored]);
 
   if (view === null) return null;
@@ -107,14 +119,19 @@ export function TownStage() {
               variant="ghost"
               size="sm"
               icon="arrow-left"
-              aria-label="Back to the town square"
+              aria-label={selling ? 'Back to retainers' : 'Back to the town square'}
               data-town-return=""
               onClick={() => {
+                if (selling) {
+                  backToSettle.current = true;
+                  returnToSettle();
+                  return;
+                }
                 returnCard.current = originCard;
                 setSection('square', null, null);
               }}
             >
-              Town square
+              {selling ? 'Retainers' : 'Town square'}
             </Button>
           </div>
           <div className={styles.content} data-town-page="">
