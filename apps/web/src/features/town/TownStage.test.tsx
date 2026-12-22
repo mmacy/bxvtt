@@ -750,7 +750,7 @@ describe('rest and preparation', () => {
     // spells.
     expect(await screen.findAllByText(/, none memorized$/)).toHaveLength(1);
     expect(screen.queryByText(/in spell book/)).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: "Open Osric's spells" }));
+    await user.click(screen.getByRole('button', { name: 'Open spells for Osric' }));
     const { useTableUi } = await import('@/app');
     expect(useTableUi.getState().sheetTab).toBe('spells');
   });
@@ -758,7 +758,7 @@ describe('rest and preparation', () => {
   it('opens the character sheet from the party list', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('button', { name: VISIT.rest }));
-    await user.click(screen.getByRole('button', { name: "Open Wren's sheet" }));
+    await user.click(screen.getByRole('button', { name: 'Open sheet for Wren' }));
     const { useTableUi } = await import('@/app');
     expect(useTableUi.getState().sheetMemberId).toBe('character-0002');
   });
