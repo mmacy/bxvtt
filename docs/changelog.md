@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-22
+
 This release adds retainers, companions, and normal humans. It needs `bxapi` 0.23.0 or later, which runs `osrlib` 2.35.0 or later. The minimums were `bxapi` 0.22.0 and `osrlib` 2.33.0. It was built and tested against `bxapi` 0.23.0 (tag `v0.23.0`, commit `39e0308`), and the file `.bxapi-version` names that release. Update and restart `bxapi` before you start this version. `SCHEMA_VERSION`, the database layout version, goes from 14 to 15, and the server migrates the database when it starts.
 
 ### Added
@@ -21,7 +23,8 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
   - **Give coins:** When a retainer can't pay in the shop, **Give coins** in the warning opens the give dialog with the employer, the retainer, and the amount filled in.
   - **Settle up:** After an adventure, the page lists what the party owes each retainer. You can sell treasure first and add bonuses. A party without enough coin pays what it can. The party can't leave town again until it settles up.
   - **Dismiss:** The dialog says what the party pays the retainer first, and what they leave behind.
-  - **Play as a retainer:** When your character dies, you can go on as one of their living retainers, whose sheet then opens. A referee can promote the retainer for you.
+  - **Play as a retainer:** When your character dies, you can go on as one of their living retainers, whose sheet then opens. When all your characters are dead, **Play as** is at the top of the party panel. A referee can promote the retainer for you.
+  - **The caller:** A caller whose character died stays the caller while they give a living retainer's orders.
 - **Companions (`@bxvtt/web`, `@bxvtt/server`, `@bxvtt/shared`):** The adventure or the referee can add a companion to the party. The referee controls the companion or hands them to a player character's player, who can hand them on to another character. Players see only what the party can see of a companion whom the referee controls. They never receive that companion's sheet, or their true class when they're disguised.
 - **Normal humans (`@bxvtt/web`):** A retainer or a companion can be a normal human, whose token shows a walking stick with a tied bundle. One who gains experience can take a class from their row or their sheet, with a first spell for a magic-user.
 - **The whole party in one list (`@bxvtt/web`):** The **Party** tab, the **Seats** dialog, and the end screen include retainers and companions:
@@ -54,17 +57,14 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
 
 - **Declare all replaces Declare same as last round (`@bxvtt/web`):** The button in the battle board's footer and `Shift+A` declare every action that your rows offer, including suggestions. The button's tooltip lists them.
 - **Set out says why the party can't leave town (`@bxvtt/web`):** The button and its shortcut are unavailable with the game's reason, such as a member who carries too much to move.
-- **The caller keeps the role through a retainer (`@bxvtt/server`):** A caller whose character died stays the caller while they give a living retainer's orders.
 - **The experience line in the feed (`@bxvtt/shared`):** On the return to town, the line gives the base award in place of what each survivor gets, because a retainer keeps only part of it.
 - **Declaring on a grid (`@bxvtt/web`):** Between rounds, the **Battle** tab lists everyone once, your characters first, with their hit points and a button for each sheet. It showed two lists of the same people.
 - **One scroll on the battle board (`@bxvtt/web`):** On a wide screen, the whole board scrolls when the party doesn't fit, where the list of characters used to scroll inside it. The header and the footer stay in view, and each round that starts playing scrolls the board back to the range track.
-- **The strip on the battle board (`@bxvtt/web`):** Before the first round, the board has no empty space where the playback strip goes. On a phone, the strip between rounds is only as tall as its result, with **Replay** beside it.
 - **Labels in the action bar on a phone (`@bxvtt/web`):** When the buttons don't all fit, **Declare all** and **End the party's turn** are the last to lose their labels.
 - **Who a round waits for (`@bxvtt/web`):** While the battle board is open, its footer says who the round waits for, and the action bar no longer repeats it. When the board is collapsed, the action bar groups the names by player.
 - **Cards in town (`@bxvtt/web`):** The cards for a new level and a new journal entry are part of the town page. They covered its heading and the way back to the town square.
 - **Hunger and thirst in the party panel (`@bxvtt/web`):** People who have gone without food or water for the same number of days share one badge, such as "Yorick and Pim: 2 days without food".
 - **Markers in the party panel (`@bxvtt/web`):** A marker such as **No spells memorized** is closer to the row it belongs to.
-- **A player whose last character dies (`@bxvtt/web`):** When you can go on as a retainer, **Play as** is at the top of the party panel, in place of the line that tells you to offer a new character.
 - **Colors of new users (`@bxvtt/server`):** People who sign up one after another get colors that are easy to tell apart. They used to get neighbors on the color wheel. Existing users keep their colors.
 - **An empty "Recently in town" (`@bxvtt/web`):** The list now says that what the party does in town appears there.
 - **The sample adventures use adventure schema version 5:** A program whose `osrlib` reads only version 4 can't open them.
@@ -73,7 +73,7 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
 
 - **A round that fails to resolve by itself (`@bxvtt/server`, `@bxvtt/web`):** When `bxapi` failed after everyone had declared, the battle board went on saying that the round resolves now. It now says what went wrong, and the caller and the referee have **Resolve now** to try again.
 - **Battle keys behind a dialog (`@bxvtt/web`):** The keys that declare, attack, and end a turn worked while a dialog was open, such as a character's sheet. They now do nothing until you close it.
-- **Close in, round after round (`@bxvtt/web`):** After a character closed in, their row went on offering **Close in on** while they stood in melee, so a player who pressed **Declare all** every round never attacked. The row now stops offering it once the character can attack from where they stand. It offers only **Actions** then, or the attack with **Suggest actions** on.
+- **Close in, round after round (`@bxvtt/web`):** After a character closed in, their row went on offering **Close in on** while they stood in melee, so a player who repeated last round's actions every time never attacked. The row now stops offering it once the character can attack from where they stand. It offers only **Actions** then, or the attack with **Suggest actions** on.
 - **A journal entry over a battle (`@bxvtt/web`):** A journal card stayed on top of the range track, the grid, or the battle's summary until you closed it. It now waits until you close the summary or collapse the battle board.
 - **The day's rations after someone leaves (`@bxvtt/shared`):** After someone left the party, the feed named everyone who ate and drank, as if someone had gone without. It now says "The party eats and drinks the day's rations." It names people only when someone in the party went without.
 - **A 1st-level cleric at the inn (`@bxvtt/web`):** The cleric's row said "none memorized" before the cleric could have any spells. It now shows only the level and class, with **Open sheet**.
@@ -83,13 +83,11 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
 - **Waiting for room on a grid (`@bxvtt/web`):** Between rounds, the sentence about a character who waits for room to join the battle said "A party member". It now names the character.
 - **The referee's avatar on the battle board (`@bxvtt/web`):** Beside **Waiting for**, the avatar showed "TR", for "the referee". It now has the same initials as in the top bar.
 - **Fight before a battle on a grid (`@bxvtt/web`):** The description of **Fight** said that everyone declares an action before each round, which is true only without a map. On a grid, it says that each character moves and acts.
-- **Choosing from a list with Enter (`@bxvtt/web`):** When a choice from a drop-down list opened a dialog, the same press of `Enter` also pressed the dialog's button. The dialog now stays open, and focus returns to the list when you close it.
 - **Fire trigger with a part the game refuses (`@bxvtt/web`):** When you fired a trigger by hand and the game refused one part of it, the rest didn't happen and the trigger stayed waiting. The rest now happens, the trigger is marked as fired, and the panel says why the part was refused.
 - **Talk with nobody to speak (`@bxvtt/web`):** **Talk** opened an empty list when nobody in the party could act. It's now unavailable with the reason.
 - **The latest marching order in the party panel (`@bxvtt/web`):** After you changed the order and someone else changed it back, your panel could keep showing your order.
 - **Several days in the feed (`@bxvtt/shared`):** When several days passed at once, the referee read a line for every dusk, every dawn, and each day's rations. In the open air, so did the players. Everyone now reads the days' rations together, with no line for each dusk and dawn.
 - **The arrow buttons in Change order (`@bxvtt/web`):** Each press dropped the keyboard focus. The button now keeps it, so you can press again. When the character reaches the first or the last place, focus goes to the other arrow.
-- **Long names on the receipt (`@bxvtt/web`):** On a phone, the receipt for settling up broke a long name inside a word. The amount is now under the name.
 - **One day without food (`@bxvtt/web`):** The party panel and the character sheet said "1 days without food".
 - **The sheet of someone who left (`@bxvtt/web`):** When someone left the party while their sheet was open, the sheet said "Character not in party". It now closes.
 - **Long names at the inn (`@bxvtt/web`):** A long character name ran under the button beside it, and on a phone the page scrolled sideways.
@@ -97,8 +95,8 @@ This release adds retainers, companions, and normal humans. It needs `bxapi` 0.2
 - **Choices in a screen reader (`@bxvtt/web`):** A screen reader now reads the text under a radio button, such as what a rule in the table settings does.
 - **Closed cards in a screen reader (`@bxvtt/web`):** After you closed the card for a new level or a journal entry, a screen reader still found its text on the page.
 - **Outfitter carts at another table (`@bxvtt/web`):** Items you added to a cart at one table no longer show in a character's cart at the next table or game you open.
-- **The strip at 640 pixels (`@bxvtt/web`):** In a window about 640 pixels wide, the playback strip took more height than its text needs.
-- **The battle board after the window narrows (`@bxvtt/web`):** When the window became as narrow as a phone while a round played, the battle board didn't fill the screen.
+- **Room for the playback strip (`@bxvtt/web`):** The battle board left an empty space for the playback strip before the first round, and in a window about 640 pixels wide the strip took more height than its text needs. The board now leaves no space for the strip before the first result, and the strip at that width is no taller than its text needs. On a phone, the strip between rounds is only as tall as its result, with **Replay** beside it. Closes [#139](https://github.com/mmacy/bxvtt/issues/139).
+- **The battle board after the window narrows (`@bxvtt/web`):** When the window became as narrow as a phone while a round played, the battle board didn't fill the screen. Closes [#136](https://github.com/mmacy/bxvtt/issues/136).
 - **Minus signs (`@bxvtt/web`, `@bxvtt/shared`):** Modifiers in the feed, the battle, and the rules reference have a minus sign in place of a hyphen, as they already had on the character sheet.
 - **Counts in panel headers (`@bxvtt/web`):** The count at the end of a panel's header now lines up with the rows below it.
 - **Names in "Recently in town" (`@bxvtt/web`):** A long player name no longer runs into the text beside it.
@@ -995,7 +993,8 @@ This release needs a `bxapi` built on `osrlib` 2.8, which is `bxapi` `main` from
 - **Bundled adventures, authoring builder, and automated verifier (`adventures/`):** Every server offers two original `osrlib` modules compiled from `adventures/src/*.mjs` (*The Drowned Bell*, a 3-level, 36-area campaign dungeon, and *The Toll at Crookback Bridge*, a 1-level, 13-area single-session module) alongside `bxapi`'s built-in *The Barrow of the Forgotten King*, plus per-table custom `.json` upload validation (up to 8 MiB) and live `adventures/` directory scanning. Zero-dependency scripts in `adventures/tools/` provide an ASCII grid compiler (`LevelBuilder` in `build.mjs`) and an automated static and live `bxapi` verifier (`check.mjs`) that checks schema validity, entrance reachability, level transitions, keyed encounters, triggers, and quests. See [Included and custom adventures](adventures/included-adventures.md) and [Author and validate adventures](adventures/authoring-and-checking.md).
 - **Design system, verification suites, and documentation site:** `@bxvtt/web` builds on a token-driven UI kit (`apps/web/src/ui`, with component galleries at `/kit` and `/kit/table`) using Radix UI primitives, self-hosted Fraunces, Atkinson Hyperlegible Next, and Rokkitt variable fonts, custom B/X class, equipment, and die SVGs, full keyboard navigation, code-split client bundles, and in-memory Brotli and gzip asset serving. Automated checks cover TypeScript, ESLint, Prettier, Vitest unit and live-`bxapi` server integration suites (including scans ensuring player responses never include referee data), multi-browser Playwright end-to-end game and `axe-core` accessibility suites (`e2e/`), GitHub Actions CI against production bundles, and a Docusaurus 3.10 documentation site (`website/` and `docs/`) with light and dark torch-ember themes.
 
-[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/mmacy/bxvtt/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/mmacy/bxvtt/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/mmacy/bxvtt/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/mmacy/bxvtt/compare/v0.19.0...v0.20.0
