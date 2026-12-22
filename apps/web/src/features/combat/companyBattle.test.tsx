@@ -16,7 +16,7 @@ function board(snapshot: Snapshot, preferences: { refereeLens?: boolean } = {}) 
   const api = createFakeApi();
   api.previewCandidates.mockImplementation(async (_tableId, candidates) => acceptAll(candidates));
   api.checkDeclaration.mockResolvedValue({ revision: 0, accepted: true, unavailable: false });
-  api.rules.mockImplementation(async () => ({ abilities: [], thief_skills: [] }) as never);
+  api.rules.mockImplementation(async () => ({ abilities: [], thief_skills: [], progression: [] }) as never);
   return Object.assign(renderWithTable(<BattleBoard />, { snapshot, api, preferences }), { api });
 }
 
@@ -81,6 +81,83 @@ describe('a companion whom the referee controls', () => {
     const mirel = row('Mirel');
     expect(mirel).not.toHaveTextContent(String(MIREL_HP.max));
     expect(within(mirel).getByRole('button', { name: /Actions/ })).toHaveAttribute('aria-disabled', 'true');
+  });
+});
+
+describe("a companion's spells", () => {
+  /** Mirel as a caster of a class, with one spell whose reverse has a name, and what the class's entry says. */
+  function caster(classId: string, tag: string) {
+    const snapshot = withCompany('battle', 'referee');
+    const view = snapshot.game?.view;
+    const sheet = snapshot.game?.referee?.party.members.find((member) => member.id === MIREL);
+    if (!view || !sheet) throw new Error('The fixture has no Mirel.');
+    Object.assign(sheet, { class_id: classId, level: 2, memorized_spells: [{ spell_id: 'light_c' }] });
+    view.spell_names = { ...view.spell_names, light_c: 'Light' };
+    view.spell_levels = { ...view.spell_levels, light_c: 1 };
+    view.reversed_spell_names = { ...view.reversed_spell_names, light_c: 'Darkness' };
+    const usage = (key: string, label: string) => ({
+      key,
+      label,
+      targeting: 'single',
+      target_group: 'none',
+      count: null,
+      budget: null,
+      eligibility: null,
+      feature_target: null,
+    });
+    view.spell_modes = { ...view.spell_modes, light_c: [usage('light', 'Light')] as never };
+    view.reversed_spell_modes = {
+      ...view.reversed_spell_modes,
+      light_c: [usage('darkness', 'Darkness')] as never,
+    };
+    const shown = board(snapshot);
+    shown.api.rules.mockImplementation(
+      async () =>
+        ({
+          abilities: [{ tag, params: {} }],
+          thief_skills: [],
+          progression: [{ level: 2, spell_slots: [1] }],
+        }) as never,
+    );
+    const form = (key: string) => ({
+      modes: [{ key, prose: `${key} fills the room.`, targeting: { mode: 'single' } }],
+    });
+    shown.api.fullCatalog.mockResolvedValue({
+      catalog: 'spells',
+      total: 1,
+      items: [
+        {
+          id: 'light_c',
+          name: 'Light',
+          ...form('light'),
+          reversed_form: { name: 'Darkness', ...form('darkness') },
+        },
+      ],
+    } as never);
+    return shown;
+  }
+
+  async function openCast(user: ReturnType<typeof board>['user']) {
+    await user.click(within(row('Mirel')).getByRole('button', { name: 'Actions' }));
+    const composer = within(screen.getByRole('region', { name: 'Declare for Mirel' }));
+    await user.click(composer.getByRole('radio', { name: 'Cast' }));
+    await composer.findByText(/light fills the room\./);
+    return composer;
+  }
+
+  it('offers the reverse to a cleric, who chooses the form as they cast', async () => {
+    const { user } = caster('cleric', 'divine_magic');
+    const composer = await openCast(user);
+    expect(
+      await composer.findByRole('checkbox', { name: 'Cast the reverse (Darkness)' }),
+    ).toBeInTheDocument();
+  });
+
+  it('offers no reverse to a magic-user, who chose the form when they memorized the spell', async () => {
+    const { api, user } = caster('magic_user', 'arcane_magic');
+    const composer = await openCast(user);
+    await waitFor(() => expect(api.rules).toHaveBeenCalledWith('classes/magic_user'));
+    expect(composer.queryByRole('checkbox', { name: /reverse/ })).not.toBeInTheDocument();
   });
 });
 

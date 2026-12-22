@@ -1,5 +1,12 @@
 import type { EncounterView } from '@bxvtt/shared/bxapi';
-import type { DeclarationBody, DeclarationsState, GameEntry } from '@bxvtt/shared/protocol';
+import { BxvttProblemError } from '@bxvtt/shared/client';
+import {
+  PROBLEM_CODES,
+  type DeclarationBody,
+  type DeclarationsState,
+  type GameEntry,
+  type ResolveFailure,
+} from '@bxvtt/shared/protocol';
 import {
   capitalizeFirst,
   conditionLabel,
@@ -20,6 +27,7 @@ import {
 } from 'react';
 import {
   battleRound,
+  describeProblem,
   kindPhrase,
   PersonToken,
   useCaller,
@@ -760,6 +768,7 @@ export function BattleBoard() {
           general={refusals.general}
           refused={blockingMembers(declarations?.refusals ?? [], declarers)}
           unchecked={declarations?.preview_unavailable === true}
+          failed={declarations?.resolve_failed ?? null}
           ctx={ctx}
           waiting={<WaitingSummary waiting={waiting} people={people} ctx={ctx} />}
           playing={playback.playing}
@@ -1279,8 +1288,11 @@ export function roundStartNote(facts: {
   caller: string | null;
   /** Whether a deserter hasn't declared, who flees when the round resolves without them. */
   deserter?: boolean;
-}): string {
-  const { auto, everyone, refused, canResolve, early, caller, deserter = false } = facts;
+  /** Whether the server tried to resolve the round and failed, so it waits for someone to try again. */
+  failed?: boolean;
+}): string | null {
+  const { everyone, refused, canResolve, early, caller, deserter = false, failed = false } = facts;
+  const auto = facts.auto && !failed;
   const resolver = caller ? `${caller} (the caller) or the referee` : 'the caller or the referee';
   let note: string;
   const names = Array.isArray(refused) ? refused : [];
@@ -1292,6 +1304,8 @@ export function roundStartNote(facts: {
     note = everyone
       ? 'Everyone has declared, so the round resolves now.'
       : 'The round resolves by itself as soon as everyone has declared.';
+  // The banner of the failure says what to do, beside Resolve now.
+  else if (failed && canResolve) return null;
   else if (everyone)
     note = canResolve
       ? "Everyone has declared. Resolve the round when you're ready."
@@ -1305,6 +1319,41 @@ export function roundStartNote(facts: {
     : note;
 }
 
+/**
+ * What the board says when the server couldn't resolve the round by itself. It scrolls into sight, because a phone's
+ * board can be longer than the screen while Resolve now sits in the action bar.
+ */
+function ResolveFailedBanner({ failure }: { failure: ResolveFailure }) {
+  const banner = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    banner.current?.scrollIntoView({ block: 'nearest' });
+  }, [failure]);
+  // Any other failure reads as it does to someone who resolves the round themselves.
+  const { title, detail } =
+    failure === 'bxapi_error'
+      ? {
+          title: undefined,
+          detail:
+            "The round didn't resolve, because the game server returned an unexpected response. Change someone's action or try again. If it keeps happening, contact the server host.",
+        }
+      : describeProblem(
+          new BxvttProblemError({
+            type: 'about:blank',
+            title: '',
+            status: PROBLEM_CODES[failure],
+            code: failure,
+            detail: '',
+          }),
+        );
+  return (
+    <div ref={banner}>
+      <Banner tone="danger" title={title} className={styles.footBanner}>
+        {detail}
+      </Banner>
+    </div>
+  );
+}
+
 function RoundFooter({
   round,
   declarers,
@@ -1313,6 +1362,7 @@ function RoundFooter({
   general,
   refused,
   unchecked,
+  failed,
   ctx,
   waiting,
   playing,
@@ -1334,6 +1384,8 @@ function RoundFooter({
   refused: string[];
   /** Whether the server couldn't check the declared actions with bxapi, so a refusal may come only on resolve. */
   unchecked: boolean;
+  /** Why the server couldn't resolve the round by itself, or `null`. */
+  failed: ResolveFailure | null;
   ctx: TextContext;
   waiting: React.ReactNode;
   /** Whether a resolved round is playing back, which dims the footer. */
@@ -1358,7 +1410,8 @@ function RoundFooter({
   const caller = useCaller();
   const missing = declarers.filter((id) => !declared.includes(id));
   const everyone = missing.length === 0 && declarers.length > 0;
-  const auto = settings?.auto_resolve ?? true;
+  // After a failure the round waits for someone to resolve it, as it does at a table that resolves by hand.
+  const auto = (settings?.auto_resolve ?? true) && failed === null;
   const offers = readyOffers(
     quicks,
     mine.filter((id) => !declared.includes(id)),
@@ -1366,6 +1419,16 @@ function RoundFooter({
   const flees = (id: string) => people.isDeserting(id) && !immobile.includes(id);
   const deserter = missing.some((id) => people.isDeserting(id));
   const early = !everyone && canResolveEarly.allowed && declarers.length > 0;
+  const note = roundStartNote({
+    auto,
+    everyone,
+    refused: refused.length > 0 ? refused.map((id) => memberName(id, ctx)) : general.length > 0,
+    canResolve: canResolve.allowed,
+    early,
+    caller: caller.isMe ? null : (caller.member?.name ?? null),
+    deserter,
+    failed: failed !== null,
+  });
   const refusedNames = refused.map((id) => memberName(id, ctx));
   // The round can't resolve while a declared action won't work. A hold for the members who haven't declared
   // never replaces one.
@@ -1395,6 +1458,7 @@ function RoundFooter({
           {general.join(' ')} Change an action and try again.
         </Banner>
       )}
+      {failed !== null && <ResolveFailedBanner failure={failed} />}
       <div className={styles.footRow}>
         <div className={styles.progressBlock}>
           {/* A status, not an alert: nothing is wrong yet, and the round can still resolve. It stays mounted
@@ -1420,19 +1484,7 @@ function RoundFooter({
               </span>
               {!phone && waiting}
             </div>
-            {!phone && (
-              <span className={styles.progressNote}>
-                {roundStartNote({
-                  auto,
-                  everyone,
-                  refused: refusedNames.length > 0 ? refusedNames : general.length > 0,
-                  canResolve: canResolve.allowed,
-                  early,
-                  caller: caller.isMe ? null : (caller.member?.name ?? null),
-                  deserter,
-                })}
-              </span>
-            )}
+            {!phone && note !== null && <span className={styles.progressNote}>{note}</span>}
           </div>
         </div>
         <div className={styles.footActions}>
@@ -1481,7 +1533,7 @@ function RoundFooter({
                 disabledReason={resolveBlocked}
                 onClick={() => void resolve()}
               >
-                Resolve round
+                {failed === null ? 'Resolve round' : 'Resolve now'}
               </Button>
             )}
         </div>

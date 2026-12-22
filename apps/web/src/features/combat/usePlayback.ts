@@ -241,12 +241,19 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
         // The entry's own names label each monster by its group, even after a reload or once the encounter
         // has closed. The round's attacks and spells, and those labels, place each monster's numbers on its group.
         const named = extendContextWithEntryNames(ctx, original.names);
-        // A referee with the lens off reads a monster's roll as a player does: the outcome, without the numbers.
+        // A referee with the lens off reads a roll of a monster, or of a companion the referee controls, as a player
+        // does: the outcome, without the numbers.
+        const companions = new Set(original.names?.companions);
         const entry: GameEntry = lens
           ? original
           : {
               ...original,
-              ...redactForPlayers(original.events, original.messages, memberTest(Object.keys(named.members))),
+              ...redactForPlayers(
+                original.events,
+                original.messages,
+                memberTest(Object.keys(named.members)),
+                (id) => companions.has(id),
+              ),
             };
         const events = entry.events as AnyEvent[];
         const snapshot = snapshotBefore(tableId, entry.revision);

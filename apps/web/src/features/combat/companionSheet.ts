@@ -36,6 +36,32 @@ export type ActingMember = Pick<
 
 type RefereeMember = RefereeState['party']['members'][number];
 
+/** The parts of a class's entry in the rules catalog, or of an adventure's own class, that a sheet is built from. */
+export interface ClassParts {
+  abilities: ReadonlyArray<{ tag: string }>;
+  thief_skills: ReadonlyArray<{ level: number }>;
+  progression: ReadonlyArray<{ level: number; spell_slots?: readonly number[] }>;
+}
+
+/**
+ * What a member's class says that the referee state doesn't: their thief skills and spell slots at their level, and when
+ * a caster chooses the form of a spell that reverses, as the player view says it for everyone else.
+ *
+ * @param member - The member, with the level to read.
+ * @param entry - The entry of the member's class.
+ */
+export function withClass(member: ActingMember, entry: ClassParts): ActingMember {
+  const skills = entry.thief_skills.find((row) => row.level === member.level);
+  const slots = entry.progression.find((row) => row.level === member.level)?.spell_slots;
+  const casts = (tag: string) => entry.abilities.some((ability) => ability.tag === tag);
+  return {
+    ...member,
+    ...(skills === undefined ? {} : { thief_skills: { ...skills } }),
+    ...(slots === undefined ? {} : { spell_slots: [...slots] }),
+    reverses_at: casts('divine_magic') ? 'cast' : casts('arcane_magic') ? 'memorize' : null,
+  };
+}
+
 /**
  * The sheet a referee plans a companion's action from, out of the companion's entry in the referee state. It holds the
  * true class and hit points, so pass it only to what a referee with the lens on sees.
@@ -55,7 +81,7 @@ export function companionSheet(sheet: RefereeMember, companion: CompanionView): 
   const items = (inventory?.items ?? []).map((item) =>
     item.instance_type === 'magic_item' ? { ...item, name: magicItemTemplateName(item.template_id) } : item,
   );
-  return {
+  const built: ActingMember = {
     id: companion.id,
     name: companion.name,
     class_id: sheet.class_id,
@@ -68,6 +94,8 @@ export function companionSheet(sheet: RefereeMember, companion: CompanionView): 
     memorized_spells: sheet.memorized_spells.map((spell) => ({ ...spell })),
     spell_book: [...sheet.spell_book],
   };
+  // The rules catalog has no entry for an adventure's own class. Its definition is on the sheet.
+  return sheet.custom_class == null ? built : withClass(built, sheet.custom_class);
 }
 
 /**

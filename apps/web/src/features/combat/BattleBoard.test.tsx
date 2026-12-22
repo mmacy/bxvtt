@@ -1,5 +1,5 @@
 import { contextFromPlayerView, describeRejection } from '@bxvtt/shared/text';
-import type { DeclarationsState, FeedEntry } from '@bxvtt/shared/protocol';
+import type { DeclarationsState, FeedEntry, ResolveFailure } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_PREFERENCES, ShortcutLayer, usePreferences } from '@/app';
@@ -77,6 +77,13 @@ function everyoneDeclared(role: 'player' | 'referee', autoResolve: boolean): Sna
   return snapshot;
 }
 
+/** The battle fixture after the server failed to resolve the round, which everyone has declared for. */
+function resolveFailed(role: 'player' | 'referee', failure: ResolveFailure): Snapshot {
+  const snapshot = everyoneDeclared(role, true);
+  (snapshot.declarations as DeclarationsState).resolve_failed = failure;
+  return snapshot;
+}
+
 /** The board's footer, which says who still has to declare and what starts the round. */
 function footer(): HTMLElement {
   return screen.getByRole('contentinfo');
@@ -132,6 +139,71 @@ function receiveRound(store: TableStore, snapshot: Snapshot, offset: number, rou
       });
   });
 }
+
+describe('a round that the server failed to resolve', () => {
+  const FAILED =
+    "The round didn't resolve, because the game server returned an unexpected response. Change someone's action or try again. If it keeps happening, contact the server host.";
+
+  function both(snapshot: Snapshot) {
+    const api = createFakeApi();
+    stubRules(api);
+    return Object.assign(
+      renderWithTable(
+        <>
+          <BattleBoard />
+          <ActionBar aria-label="Party actions">
+            <CombatActions />
+          </ActionBar>
+        </>,
+        { snapshot, api },
+      ),
+      { api },
+    );
+  }
+
+  it('says so, and gives a referee Resolve now to try again', async () => {
+    const { api, user, store } = both(resolveFailed('referee', 'bxapi_error'));
+    expect(within(footer()).getByText(FAILED)).toBeInTheDocument();
+    expect(screen.queryByText(/resolves now/)).not.toBeInTheDocument();
+    await user.click(within(footer()).getByRole('button', { name: 'Resolve now' }));
+    // Everyone has declared, so nobody is filled in and nothing asks for confirmation.
+    await waitFor(() => expect(api.resolveRound).toHaveBeenCalledWith(store.getState().tableId, false));
+    expect(
+      within(screen.getByRole('toolbar', { name: 'Party actions' })).getByRole('button', {
+        name: 'Resolve now',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('tells a player who may not resolve the round whom it waits for', () => {
+    const snapshot = resolveFailed('player', 'bxapi_error');
+    if (snapshot.table) snapshot.table.settings.caller_user_id = 'usr_someoneelse';
+    both(snapshot);
+    expect(within(footer()).getByText(FAILED)).toBeInTheDocument();
+    expect(footer()).toHaveTextContent(/Everyone has declared\. Waiting for .* to resolve the round\./);
+    expect(screen.queryByText(/resolves now/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Resolve/ })).not.toBeInTheDocument();
+  });
+
+  it('says that the game service is out of reach in the same words as everywhere else', () => {
+    both(resolveFailed('referee', 'bxapi_unavailable'));
+    expect(within(footer()).getByText("Can't reach the game service")).toBeInTheDocument();
+    expect(screen.queryByText(FAILED)).not.toBeInTheDocument();
+  });
+
+  it('claims that the round resolves again once the failure is gone', () => {
+    const { store } = both(resolveFailed('referee', 'bxapi_error'));
+    act(() => {
+      const { declarations } = store.getState();
+      if (declarations)
+        store
+          .getState()
+          .receive({ type: 'declarations', declarations: { ...declarations, resolve_failed: null } });
+    });
+    expect(screen.queryByText(FAILED)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Resolve now' })).not.toBeInTheDocument();
+  });
+});
 
 describe('BattleBoard', () => {
   it('shows a player each saved declaration, who the table waits for, and what starts the round', () => {

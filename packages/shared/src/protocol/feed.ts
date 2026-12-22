@@ -108,6 +108,13 @@ export const EntryNames = z.object({
    * line for a dismissed retainer says that the party leaves a statue behind. Missing when there are none.
    */
   petrified: z.array(z.string()).optional(),
+  /**
+   * The IDs of the members the events name whom the referee controlled when the command ran, before it or after it,
+   * from the player view's `companions`. The players' copy of an event leaves out what would say what is on such a
+   * member's sheet, so a client that shows a referee what the players read passes these to `redactForPlayers`. Missing
+   * when there are none.
+   */
+  companions: z.array(z.string()).optional(),
   /** Group labels by group ID. */
   groups: z.record(z.string(), EntryLabel),
   /** The label of each monster's group, by monster ID (`monster-0003`) or NPC ID (`npc-0001`). */

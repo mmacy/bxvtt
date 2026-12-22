@@ -40,7 +40,7 @@ import {
 import { spellUsages, toParamMap } from '@/app';
 import type { ActingMember } from './companionSheet';
 
-export { companionSheet, sheetOfCompanion, type ActingMember } from './companionSheet';
+export { companionSheet, sheetOfCompanion, withClass, type ActingMember } from './companionSheet';
 
 // Inventory ----------------------------------------------------------------------------------------------------
 

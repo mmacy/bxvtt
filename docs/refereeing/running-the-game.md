@@ -282,7 +282,7 @@ You control every character, with the lens on or off. Select a character in the 
 
 You give the orders of a companion unless you hand them to a player's character. Turn on the **Referee lens** (`Shift+L`) to declare for the companion and take their turn, because their choices show what the players mustn't know, such as a thief whom the party takes for a fighter. With the lens on, the companion has the same controls as anyone else. With it off, your screen shows what the players see and reminds you to turn it on.
 
-This works in a battle without a map too. There, the companion has a row with **Actions**, and the round waits for you to declare. The players see whether you have declared, but not what. On a grid, the players see what the companion declared once the round starts.
+This works in a battle without a map too. There, the companion has a row with **Actions**, and the round waits for you to declare. Both with and without a map, the players see whether you have declared, but not what. On a grid, they see what the companion declared once the round starts.
 
 ### Set the battlefield
 

@@ -78,6 +78,7 @@ import {
   readyTitle,
   usableItems,
   withAmmunition,
+  withClass,
   type ActingMember,
   type AmmunitionKind,
   type CarriedItem,
@@ -307,16 +308,13 @@ export function hasHideSkill(member: ActingMember): boolean {
 }
 
 /**
- * The member with their thief skills. The referee state has none for a companion, so theirs come from the entry of
- * their class in the rules catalog, at their level.
+ * The member with what their class gives them. The player view states it for a member, and the referee state doesn't for
+ * a companion, so a companion's comes from the entry of their class in the rules catalog.
  */
-function useThiefSkills(member: ActingMember): ActingMember {
-  const known = member.thief_skills !== undefined;
+function useClassParts(member: ActingMember): ActingMember {
+  const known = member.reverses_at !== undefined;
   const entry = useRulesEntry<ClassDetail>(known ? null : `classes/${member.class_id}`).data;
-  return useMemo(() => {
-    const row = entry?.thief_skills.find((skills) => skills.level === member.level);
-    return row === undefined ? member : { ...member, thief_skills: { ...row } };
-  }, [entry, member]);
+  return useMemo(() => (known || entry === null ? member : withClass(member, entry)), [known, entry, member]);
 }
 
 export interface ComposerProps {
@@ -348,7 +346,7 @@ export function Composer({
   onDeclared,
   onClose,
 }: ComposerProps) {
-  const member = useThiefSkills(declarer);
+  const member = useClassParts(declarer);
   const ctx = useTextContext();
   const { declare, pending } = useSendDeclaration();
   // bxapi's map says who can turn and why not, and a member whose class never turns gets no tab (spec 217, C-26).

@@ -8,7 +8,7 @@ import type { TacticalDeclarationBody } from '@bxvtt/shared/protocol';
 import { battleMoveLabel, itemNoun, spellFormName } from '@bxvtt/shared/text';
 import { useEffect, useRef, useState } from 'react';
 import { Accordion, Badge, Button, Field, IconButton, Select, cx, type SelectOption } from '@/ui';
-import { OrdersMark, PersonToken, useIsReferee, useTextContext, type CompanyEntry } from '@/app';
+import { PersonToken, useIsReferee, useTextContext, type CompanyEntry } from '@/app';
 import { useCombatPeople, type BattlePerson } from '../people';
 import { refusalTexts } from '../model';
 import { FULL_ROWS } from '../rowOrder';
@@ -247,15 +247,18 @@ function DeclareRow({
   );
 
   let status_: React.ReactNode;
-  if (refusal) {
-    status_ = <span className={styles.danger}>{`Won't work: ${refusal}`}</span>;
-  } else if (member.companion !== null && !yours) {
-    // Only a referee with the lens on sees what the companion can declare and what they declared.
+  if (member.companion !== null && !yours) {
+    // Only a referee with the lens on sees what the companion can declare and what they declared. Everyone else sees
+    // whether the referee has. A declaration that the game refuses waits for the referee to change it.
     status_ = isReferee ? (
       <span className={styles.hint}>Turn on the referee lens to declare for {member.name}.</span>
+    ) : state.declared.includes(member.id) && !refusal ? (
+      <Badge>Declared</Badge>
     ) : (
-      <OrdersMark id={member.id} person={member} />
+      <Badge appearance="outline">Waiting for the referee</Badge>
     );
+  } else if (refusal) {
+    status_ = <span className={styles.danger}>{`Won't work: ${refusal}`}</span>;
   } else if (!yours || short) {
     // Another person's member whose only choice is a guard shows the name alone until a guard is stored: "Nothing to
     // declare" is false, because the owner can still guard, and the starter needs nothing from that player.

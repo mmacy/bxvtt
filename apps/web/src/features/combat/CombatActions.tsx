@@ -301,7 +301,10 @@ function BattleActions() {
   );
   const everyone = declarers.length > 0 && declarers.every((id) => declared.includes(id));
   const waiting = declarers.filter((id) => !declared.includes(id));
-  const auto = settings?.auto_resolve ?? true;
+  // After the server failed to resolve the round, it waits for someone to, as at a table that resolves by hand.
+  const failed = declarations?.resolve_failed != null;
+  const auto = (settings?.auto_resolve ?? true) && !failed;
+  const resolveLabel = failed ? 'Resolve now' : 'Resolve round';
   const showResolve = canResolve.allowed && !auto;
   const refused = blockingMembers(declarations?.refusals ?? [], declarers).map((id) => memberName(id, ctx));
   const roundRefused = (declarations?.refusals ?? []).some((refusal) => refusal.member_id === null);
@@ -355,7 +358,7 @@ function BattleActions() {
   useShortcut({
     id: 'combat.resolve',
     keys: 'mod+enter',
-    label: 'Resolve round',
+    label: resolveLabel,
     group,
     enabled: showResolve,
     run: resolveRound,
@@ -366,7 +369,7 @@ function BattleActions() {
   };
   useAction({
     id: 'combat.resolve',
-    label: 'Resolve round',
+    label: resolveLabel,
     group,
     icon: 'play',
     shortcut: 'mod+enter',
@@ -434,7 +437,7 @@ function BattleActions() {
         <>
           <ActionBarDivider />
           <ActionButton
-            label="Resolve round"
+            label={resolveLabel}
             keys="mod+enter"
             icon="play"
             primary

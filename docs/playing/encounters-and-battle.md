@@ -76,7 +76,7 @@ When the round starts, the game rolls initiative, and the first turn begins. A s
 
 When more than 6 people are on the field, the rows for the people you order come first. Everyone else has one line, and so does a person of yours whose only choice is the guard against a gaze. Select the arrow at the end of a line to open its fields. A person of yours with nothing to choose has no row then.
 
-A retainer who deserts has a **Deserting** badge. Next to an enemy, their row has one button, **Retreat**, because they can't move away without it. Anywhere else they have nothing to declare. A companion whom the referee controls shows **Referee** in place of a status.
+A retainer who deserts has a **Deserting** badge. Next to an enemy, their row has one button, **Retreat**, because they can't move away without it. Anywhere else they have nothing to declare. A companion whom the referee controls shows **Waiting for the referee**, and **Declared** once the referee has declared for them.
 
 ### Take a turn
 
@@ -239,6 +239,8 @@ Once you have declared for all your characters, the action bar names the charact
 ## Resolve the round and watch playback
 
 A referee can also select **Resolve now** to resolve the round before everyone has declared. Every character without an action holds that round, except a deserter, who flees. An action that someone already chose is never replaced.
+
+If the game server fails while a round resolves by itself, the battle board says so and every action stays. The caller and the referee can select **Resolve now** to try again.
 
 ### See why an action won't work
 

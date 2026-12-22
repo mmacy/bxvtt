@@ -115,11 +115,29 @@ describe("a deserter's turn on the grid", () => {
 });
 
 describe('declaring on the grid', () => {
-  it('shows a player only that the referee orders the companion', () => {
-    screenOf(withCompany('tactical-declare', 'player'), null);
-    const mirel = within(declareRow('Mirel'));
-    expect(mirel.getByText('Referee')).toBeInTheDocument();
-    expect(mirel.queryByRole('button')).not.toBeInTheDocument();
+  it('tells a player whether the referee has declared for the companion, and gives them no choice', () => {
+    const snapshot = withCompany('tactical-declare', 'player');
+    const { unmount } = screenOf(snapshot, null);
+    expect(within(declareRow('Mirel')).getByText('Waiting for the referee')).toBeInTheDocument();
+    expect(within(declareRow('Mirel')).queryByRole('button')).not.toBeInTheDocument();
+    unmount();
+    snapshot.tactical?.declared.push(MIREL);
+    screenOf(snapshot, null);
+    expect(within(declareRow('Mirel')).getByText('Declared')).toBeInTheDocument();
+    expect(within(declareRow('Mirel')).queryByText('Waiting for the referee')).not.toBeInTheDocument();
+  });
+
+  it('waits for the referee again when the game refuses what they declared, and gives a player no reason', () => {
+    const snapshot = withCompany('tactical-declare', 'player');
+    snapshot.tactical?.declared.push(MIREL);
+    snapshot.tactical?.refusals.push({
+      member_id: MIREL,
+      code: 'party.control.referee_controls',
+      params: { character: MIREL },
+    });
+    screenOf(snapshot, null);
+    expect(within(declareRow('Mirel')).getByText('Waiting for the referee')).toBeInTheDocument();
+    expect(within(declareRow('Mirel')).queryByText(/Won't work/)).not.toBeInTheDocument();
   });
 
   it('gives a referee with the lens on the choices of the companion', () => {
