@@ -301,6 +301,31 @@ describe('the party panel', () => {
     expect(names()).toEqual(first);
   });
 
+  it('keeps focus on an arrow as it moves someone, and goes to the other arrow at the end', async () => {
+    const snapshot = party('player');
+    gameOf(snapshot).caller_user_id = snapshot.user.id;
+    const api = createFakeApi();
+    let answer: (result: CommandResult) => void = () => undefined;
+    api.sendCommand.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const { user } = open(snapshot, null, api);
+    await user.click(screen.getByRole('button', { name: 'Change order' }));
+    const arrow = (way: string) => screen.getByRole('button', { name: `Move Wren ${way}` });
+    const accept = (ids: string[]) =>
+      act(async () => answer(accepted(snapshot, (game) => (game.view.marching_order = ids))));
+    act(() => arrow('forward').focus());
+    await user.keyboard('{Enter}');
+    expect(arrow('forward')).toHaveFocus();
+    // A press while the move is on its way does nothing.
+    await user.keyboard('{Enter}');
+    expect(sent(api)).toHaveLength(1);
+    await accept([BRENNA, WREN, HILD, MIREL, OSRIC, TAMSIN, ALDOUS]);
+    expect(arrow('forward')).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await accept([WREN, BRENNA, HILD, MIREL, OSRIC, TAMSIN, ALDOUS]);
+    expect(sent(api)).toHaveLength(2);
+    expect(arrow('back')).toHaveFocus();
+  });
+
   it('gives each person a list of places when the party has more than 8 people', async () => {
     const snapshot = party('player');
     const game = gameOf(snapshot);
@@ -719,6 +744,22 @@ describe('Playing as a retainer', () => {
     act(() => store.setState({ game: left }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Marching order' })).toHaveFocus());
+  });
+
+  it('offers the retainer at the top of the panel to a player with no living character', async () => {
+    const snapshot = employerDead('player');
+    const game = gameOf(snapshot);
+    const mine = new Set(
+      game.seats.filter((seat) => seat.user_id === snapshot.user.id).map((seat) => seat.member_id),
+    );
+    for (const member of game.view.party) if (mine.has(member.id)) member.conditions = ['dead'];
+    const { user } = open(snapshot);
+    expect(screen.queryByText(/You have no living character/)).not.toBeInTheDocument();
+    const [top, inRow] = screen.getAllByRole('button', { name: 'Play as Hild' });
+    expect(order()).not.toContainElement(top ?? null);
+    expect(order()).toContainElement(inRow ?? null);
+    if (top !== undefined) await user.click(top);
+    expect(await screen.findByRole('dialog', { name: 'Play as Hild?' })).toBeInTheDocument();
   });
 
   it('shows nothing while bxapi refuses the promotion', () => {

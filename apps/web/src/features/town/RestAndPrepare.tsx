@@ -92,9 +92,16 @@ export function useRest(): { rest: (kind: string) => Promise<void>; pending: boo
   return { rest, pending };
 }
 
-/** Whether a member casts: spell slots, a spell book, or a memorized spell. The sheet's Spells tab uses this test. */
+/**
+ * Whether a member has spells to prepare: a spell slot, a spell book, or a memorized spell. A 1st-level cleric has
+ * spell levels with no slots yet, so their sheet has a Spells tab, but this page offers them no spells.
+ */
 function isCaster(member: MemberView): boolean {
-  return member.spell_slots.length > 0 || member.spell_book.length > 0 || member.memorized_spells.length > 0;
+  return (
+    member.spell_slots.some((slots) => slots > 0) ||
+    member.spell_book.length > 0 ||
+    member.memorized_spells.length > 0
+  );
 }
 
 /** ", 1 in spell book, none memorized" for a caster, and nothing for anyone else. */

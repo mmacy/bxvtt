@@ -578,6 +578,17 @@ interface WageTotal {
   paid: number;
 }
 
+/**
+ * What each retainer got, after "wages": `: 1 gp to Brenna and 1 sp to Odo.` An amount in two or more kinds of coin has
+ * an "and" and maybe commas of its own, so then each retainer has a sentence: `. Brenna: 1 gp. Odo: 1 gp and 5 sp.`
+ */
+function wageList(retainers: readonly WageTotal[], ctx: TextContext): string {
+  const paid = retainers.map(({ id, paid: cp }) => ({ name: memberName(id, ctx), amount: formatCopper(cp) }));
+  if (paid.some(({ amount }) => amount.includes(' and ')))
+    return `. ${paid.map(({ name, amount }) => `${capitalizeFirst(name)}: ${amount}.`).join(' ')}`;
+  return `: ${joinList(paid.map(({ name, amount }) => `${amount} to ${name}`))}.`;
+}
+
 /** The words for a retainer's wages, or for several retainers' wages over the same number of days. */
 function wageParts(events: readonly WageEvent[], ctx: TextContext): Parts {
   const totals = new Map<string, WageTotal>();
@@ -606,16 +617,12 @@ function wageParts(events: readonly WageEvent[], ctx: TextContext): Parts {
       tone: 'bad',
     };
   }
-  const days = first.days === 1 ? 'the day' : `${first.days} days`;
-  const list = joinList(
-    retainers.map((retainer) => `${formatCopper(retainer.paid)} to ${memberName(retainer.id, ctx)}`),
-  );
   return {
     ...base,
     text:
       retainers.length === 1
-        ? `The party pays ${name} ${formatCopper(first.paid)} for ${days}.`
-        : `The party pays ${first.days === 1 ? "the day's" : `${first.days} days'`} wages: ${list}.`,
+        ? `The party pays ${name} ${formatCopper(first.paid)} for ${first.days === 1 ? 'the day' : `${first.days} days`}.`
+        : `The party pays ${first.days === 1 ? "the day's" : `${first.days} days'`} wages${wageList(retainers, ctx)}`,
     tone: 'neutral',
     importance: 'minor',
   };

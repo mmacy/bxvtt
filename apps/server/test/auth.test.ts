@@ -1,7 +1,7 @@
 import { request as httpRequest } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BxvttClient, isProblem, TableConnection } from '@bxvtt/shared/client';
-import { WS_CLOSE_CODES } from '@bxvtt/shared/protocol';
+import { USER_COLORS, WS_CLOSE_CODES } from '@bxvtt/shared/protocol';
 import type { TestServer } from './helpers';
 import { createUser, startServer } from './helpers';
 
@@ -49,6 +49,23 @@ describe('users and authentication', () => {
 
   afterAll(async () => {
     await server.close();
+  });
+
+  it('gives people who sign up in a row colors that are far apart, and uses all of them before one repeats', async () => {
+    const fresh = await startServer();
+    try {
+      const client = new BxvttClient({ baseUrl: fresh.url });
+      const places: number[] = [];
+      for (let i = 0; i <= USER_COLORS.length; i += 1) {
+        const { user } = await client.createUser(`Player ${i + 1}`);
+        places.push(USER_COLORS.findIndex((color) => color === user.color));
+      }
+      expect(places.slice(0, 4)).toEqual([0, 5, 10, 3]);
+      expect(new Set(places.slice(0, -1)).size).toBe(USER_COLORS.length);
+      expect(places.at(-1)).toBe(places[0]);
+    } finally {
+      await fresh.close();
+    }
   });
 
   it('creates a user with a palette color and a token', async () => {

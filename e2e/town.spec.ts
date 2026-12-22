@@ -590,7 +590,7 @@ test.describe('town', () => {
 
   test('a caster’s button on the rest page opens the sheet at its Spells tab', async ({ crew }) => {
     // Mazpar is a magic-user with Sleep in her spell book. Clarence is a first-level cleric: bxapi lists spell
-    // levels for him with no slots yet, so he counts as a caster. Flarg casts nothing.
+    // levels for him with no slots yet, so he has no spells to open. Flarg casts nothing.
     const staged = await stagedTable(crew, 'town');
     const { page } = staged.ruth;
     await openTable(page, staged.path);
@@ -598,12 +598,8 @@ test.describe('town', () => {
     const rest = stage(page);
     await expect(rest.getByRole('button', { name: 'Open sheet for Flarg' })).toBeVisible();
     await expect(rest.getByText('Level 1 Magic-User, 1 in spell book, none memorized')).toBeVisible();
-    await rest.getByRole('button', { name: 'Open spells for Clarence' }).click();
-    const clarence = page.getByRole('dialog', { name: 'Clarence' });
-    await expect(clarence.getByRole('tab', { name: 'Spells' })).toHaveAttribute('aria-selected', 'true');
-    await expect(clarence.getByRole('tabpanel', { name: 'Spells' })).toContainText('No spell slots yet');
-    await clarence.getByRole('button', { name: 'Close' }).click();
-    await expect(clarence).toHaveCount(0);
+    await expect(rest.getByText('Level 1 Cleric', { exact: true })).toBeVisible();
+    await expect(rest.getByRole('button', { name: 'Open sheet for Clarence' })).toBeVisible();
     await rest.getByRole('button', { name: 'Open spells for Mazpar' }).click();
     const sheet = page.getByRole('dialog', { name: 'Mazpar' });
     await expect(sheet.getByRole('tab', { name: 'Spells' })).toHaveAttribute('aria-selected', 'true');

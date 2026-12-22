@@ -73,7 +73,10 @@ function RefusedBadge({ names }: { names: readonly string[] }) {
           content={all}
           className={styles.refusedShort}
         >
-          <span className={styles.refusedText}>{short}</span>
+          <span className={styles.refusedText}>
+            <span className={styles.refusedName}>Refused {first}</span>
+            {others.length > 0 && <span className={styles.refusedCount}> and {others.length} more</span>}
+          </span>
         </BadgePopover>
       )}
     </span>
