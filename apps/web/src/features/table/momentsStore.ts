@@ -16,6 +16,7 @@ import {
 import { create } from 'zustand';
 import type { CompanyEntry } from '@/app';
 import { fightHasSummary, isFightEntry } from '@/features/combat';
+import { changedPerson } from '@/features/feed';
 import { isOwnJournalEntry } from '@/features/journal';
 import { levelGains, type LevelGain } from '@/features/sheet';
 
@@ -109,22 +110,6 @@ const SAID_BY_SCREEN: ReadonlySet<string> = new Set([
   'promote_retainer',
   'dismiss_retainer',
 ]);
-
-type GameEvents = Extract<FeedEntry, { kind: 'game' }>['events'];
-
-/** The person an event moved into or out of the party, when the party card shows it, or `null`. */
-function changedPerson(event: GameEvents[number]): string | null {
-  switch (event.event_type) {
-    case 'member_added':
-      return event.kind === 'companion' ? event.character_id : null;
-    case 'member_removed':
-      return event.reason === 'deserted' || event.reason === 'quit' ? event.character_id : null;
-    case 'member_kind_changed':
-      return event.kind === 'player_character' ? event.character_id : null;
-    default:
-      return null;
-  }
-}
 
 /** The latest change of each person, in order. */
 function latest(changes: readonly PersonMoment[]): PersonMoment[] {

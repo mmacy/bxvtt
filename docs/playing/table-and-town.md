@@ -84,7 +84,7 @@ Every member of the table has a button under the marching order to bring in one 
 - **In any other mode,** the button reads **Offer a character**. Choose a character and select **Offer**. The character waits under **Waiting to join** at the top of the **Party** tab, where everyone can see it, until the referee adds it. Select **Withdraw** to take it back.
 - **After the game ends,** the button is unavailable.
 
-If the game refuses a character, a banner in the dialog says why, and the dialog stays open so you can choose another. A player whose characters are all dead, or who has none in the game, sees **Waiting to join** with a sentence that says so.
+If the game refuses a character, a banner in the dialog says why, and the dialog stays open so you can choose another. A player whose characters are all dead, or who has none in the game, sees **Waiting to join** with a sentence that says so. A player who can go on as a retainer of their dead character sees **Play as** at the top of the tab instead.
 
 To take a character out of the party, open its sheet and select **Retire** for a living character or **Remove from party** for a dead one. You can retire a character only in town, and you can remove a dead one in town or while exploring. In the dialog, choose who takes the character's belongings. With **No one**, everything the character carries leaves the party with them. A character's retainers leave with them, and the dialog names each one. To keep a retainer after your character dies, select **Play as** followed by their name before you remove the character. When the temple could raise a dead character, the dialog says so. If the game refuses, for example because the character carries an item the adventure needs, a banner says why and you can choose someone to take the belongings and try again. You can retire or remove only the characters in your seats, and you can also remove a dead retainer or companion who followed your orders.
 
@@ -151,7 +151,7 @@ Select **Visit** on the inn's card (`Shift+R`) and choose a rest:
 - **Rest for a night:** Sleep, so casters can prepare spells.
 - **Rest for a full day:** Sleep, so casters can prepare spells, and recover hit points.
 
-After a rest, the panel reports the game time that passed and the hit points each character recovered. Under **Spells and gear**, each character's row shows their level and class, and for a caster how many spells are in the spell book and how many are memorized, such as "Level 1 magic-user, 1 in spell book, none memorized". Select **Open spells** in a caster's row (or use the **Party** panel) to prepare spells on the character sheet. For anyone else, the button is **Open sheet**.
+After a rest, the panel reports the game time that passed and the hit points each character recovered. Under **Spells and gear**, each character's row shows their level and class, and for a character with spells to prepare how many spells are in the spell book and how many are memorized, such as "Level 1 magic-user, 1 in spell book, none memorized". Select **Open spells** in that row (or use the **Party** panel) to prepare spells on the character sheet. For anyone else, the button is **Open sheet**.
 
 ### Hire retainers
 

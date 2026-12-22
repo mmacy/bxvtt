@@ -743,16 +743,12 @@ describe('rest and preparation', () => {
     expect(screen.queryByText(/six turns|10 minutes\./)).not.toBeInTheDocument();
   });
 
-  it("counts a caster's spells and opens a 1st-level cleric's spells, though he has no slots yet", async () => {
+  it('offers no spells to a 1st-level cleric, whose spell levels have no slots yet', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('button', { name: VISIT.rest }));
-    // The line names the class as the sheet does. The fighters aren't casters, so their rows say nothing about
-    // spells.
-    expect(await screen.findAllByText(/, none memorized$/)).toHaveLength(1);
-    expect(screen.queryByText(/in spell book/)).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Open spells for Osric' }));
-    const { useTableUi } = await import('@/app');
-    expect(useTableUi.getState().sheetTab).toBe('spells');
+    expect(await screen.findByRole('button', { name: 'Open sheet for Osric' })).toBeInTheDocument();
+    expect(screen.queryByText(/none memorized/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Open spells/ })).not.toBeInTheDocument();
   });
 
   it('opens the character sheet from the party list', async () => {
@@ -773,6 +769,9 @@ describe('the rest panel caster line', () => {
     expect(
       await screen.findByText('Level 1 Magic-User, 1 in spell book, none memorized'),
     ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open spells for Tamsin' }));
+    const { useTableUi } = await import('@/app');
+    expect(useTableUi.getState().sheetTab).toBe('spells');
   });
 });
 

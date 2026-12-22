@@ -128,6 +128,32 @@ describe('announcing arrivals', () => {
     );
   });
 
+  it('leaves a promotion, a desertion, and a quitting to the card on the stage, except in a fight', () => {
+    const promoted = {
+      event_type: 'member_kind_changed',
+      code: 'session.member.kind_changed',
+      visibility: 'player',
+      character_id: 'character-0006',
+      previous_kind: 'retainer',
+      kind: 'player_character',
+    };
+    const leaves = (reason: string) => ({
+      event_type: 'member_removed',
+      code: 'session.member.removed',
+      visibility: 'player',
+      character_id: 'character-0007',
+      name: 'Kes',
+      reason,
+      removed_with: null,
+    });
+    for (const event of [promoted, leaves('deserted'), leaves('quit')]) {
+      expect(announcementFor(moved([event]), options)).toBeNull();
+      expect(announcementFor(moved([event]), { ...options, inFight: true })).not.toBeNull();
+    }
+    // The card doesn't show a dismissal, so the feed reads it.
+    expect(announcementFor(moved([leaves('dismissed')]), options)).toBe('The party dismisses Kes.');
+  });
+
   it('reads the party’s arrival in town, which has no scene panel', () => {
     expect(announcementFor(moved([entered('town')]), options)).toBe('The party arrives in Hollin Ferry.');
   });

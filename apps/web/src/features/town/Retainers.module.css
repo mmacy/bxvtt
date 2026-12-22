@@ -90,10 +90,23 @@
   max-width: 100%;
 }
 
+/* A long name gives way, so the count of the others always shows. The line is tall enough for a g or a y, which the
+   name's hidden overflow would cut off. */
 .refusedText {
+  display: flex;
+  min-width: 0;
+  line-height: var(--leading-snug);
+}
+
+.refusedName {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.refusedCount {
+  flex: none;
+  white-space: pre;
 }
 
 .refusedSize {
@@ -460,6 +473,21 @@
   .settleRow > .bonus,
   .settleRow > .asks {
     grid-column: 2;
+  }
+
+  /* The amount goes under the name, which has the rest of the width. */
+  .paidRow {
+    grid-template-columns: 40px minmax(0, 1fr);
+    row-gap: var(--space-0-5);
+  }
+
+  .paidRow > :first-child {
+    grid-row: 1 / span 2;
+  }
+
+  .paidRow > .amount {
+    grid-column: 2;
+    text-align: start;
   }
 
   .settleFoot {
