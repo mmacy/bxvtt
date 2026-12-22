@@ -40,7 +40,7 @@ In a battle on a grid, the map tools are hidden, and their keys do nothing. Thos
 
 | Keys | Action |
 | --- | --- |
-| `O`, `T`, `M` | In town: go to the outfitter, the temple, or the treasure buyers. |
+| `O`, `T`, `M`, `H` | In town: go to the outfitter, the temple, the treasure buyers, or the retainers. |
 | `Shift+R`, `G` | In town: go to the inn, or **Set out** for the dungeon. |
 | `Up` | While exploring: move the party forward. |
 | `Left`, `Right` | While exploring: turn the party left or right. |

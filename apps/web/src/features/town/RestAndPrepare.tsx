@@ -10,6 +10,8 @@ import {
 } from '@bxvtt/shared/text';
 import { useCallback, useMemo } from 'react';
 import {
+  PersonToken,
+  levelClassLine,
   useCommandSchema,
   useLegalCommands,
   useParty,
@@ -22,7 +24,7 @@ import { Accordion, Banner, Button, Icon, Panel, type IconName } from '@/ui';
 import { commandInfo, count } from '@bxvtt/shared/text';
 import { CommandForm } from './CommandForm';
 import { usePartyAccess, usePlaceTitle } from './hooks';
-import { MemberToken, PlaceHeader, levelClassLine } from './parts';
+import { PlaceHeader } from './parts';
 import { readFields } from './schemaForm';
 import { useTownUi } from './townUi';
 import styles from './RestAndPrepare.module.css';
@@ -116,6 +118,15 @@ const HANDLED = new Set([
   'prepare_spells',
   'learn_spell',
   'cast_spell',
+  // The Retainers page looks for people, makes offers, pays, and dismisses.
+  'seek_retainers',
+  'offer_retainer',
+  'settle_retainers',
+  'dismiss_retainer',
+  // The character sheet promotes a retainer, chooses a class, and hands a companion over.
+  'promote_retainer',
+  'choose_class',
+  'take_control',
 ]);
 
 function RestPanel() {
@@ -184,7 +195,7 @@ function SheetPanel() {
           const caster = isCaster(member);
           return (
             <li key={member.id} className={styles.member}>
-              <MemberToken member={member} size={32} />
+              <PersonToken id={member.id} size={32} />
               <div className={styles.memberText}>
                 <span className={styles.memberName}>{member.name}</span>
                 <span className={styles.memberMeta}>
