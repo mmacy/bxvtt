@@ -96,7 +96,7 @@ A referee sees each waiting character with **Add to party** and **Decline**. **A
 
 Between trips into the dungeon, each player buys and equips gear for their characters and prepares any spells, then the caller selects **Set out** (`G`) to travel to the dungeon.
 
-The town square's **Town services** card lists the places in town. Each place the adventure names has a card, and each service the party can use that the adventure doesn't name has a card with a plain name: **Outfitter**, **Temple**, **Treasure buyers**, or **Inn**. A town with two temples shows two cards. Select **Visit** on a card to open its page, and select **Town square** at the top of the page to return to the square. When the party comes back from the dungeon, everyone at the table arrives on the square, whatever page they left from. A place without a page, such as a guild hall, has no **Visit** button. When the party can't use a place the adventure names, its **Visit** button is unavailable, and hover or keyboard focus shows the reason. The keyboard shortcuts open the same pages: `O` for the outfitter, `T` for the temple, `M` for the treasure buyers, and `Shift+R` for the inn. The action bar is hidden in town.
+The town square's **Town services** card lists the places in town. Each place the adventure names has a card, and each service the party can use that the adventure doesn't name has a card with a plain name: **Outfitter**, **Temple**, **Treasure buyers**, **Inn**, or **Retainers**. A town with two temples shows two cards. Select **Visit** on a card to open its page, and select **Town square** at the top of the page to return to the square. When the party comes back from the dungeon, everyone at the table arrives on the square, whatever page they left from. A place without a page, such as a guild hall, has no **Visit** button. When the party can't use a place the adventure names, its **Visit** button is unavailable, and hover or keyboard focus shows the reason. The keyboard shortcuts open the same pages: `O` for the outfitter, `T` for the temple, `M` for the treasure buyers, `Shift+R` for the inn, and `H` for the retainers. The action bar is hidden in town.
 
 ![The town square of Hollin Ferry with the Town services cards for Ostler's store, the Temple of the Lantern, Widow Marl, and The Smoked Eel, each with a Visit button, beside the Leave town card with its Set out button, and no action bar below](../images/town-square.webp)
 
@@ -153,9 +153,48 @@ Select **Visit** on the inn's card (`Shift+R`) and choose a rest:
 
 After a rest, the panel reports the game time that passed and the hit points each character recovered. Under **Spells and gear**, each character's row shows their level and class, and for a caster how many spells are in the spell book and how many are memorized, such as "Level 1 magic-user, 1 in spell book, none memorized". Select **Open** followed by the caster's name (or use the **Party** panel) to prepare spells on the character sheet.
 
+### Hire retainers
+
+A retainer is someone a player character pays to join the party. The player of the character who hires them, their employer, gives their orders. Hiring, paying, and dismissing all happen on the **Retainers** page.
+
+1. Select **Visit** on the **Retainers** card (`H`).
+2. Select **Look for retainers**. The search takes a day, and the line beside the button gives the fee when the town charges one. Searching is a party action, so only the caller or a referee can do it, unless your referee lets anyone with a character act for the party. Everyone at the table sees who turns up under **For hire**. Another search can bring in new people, but some of those you haven't hired might leave.
+3. Select **Make an offer** beside someone. You can hire for the characters you play, and a referee can hire for any character.
+4. Under **Employer**, choose the character who hires them. Each button shows how many retainers the character has and the most their Charisma allows. When a character can't make the offer, their button is unavailable and gives the reason on hover and keyboard focus.
+5. Choose a **Wage** and a **Share of treasure**. Each starts at what the person asks for. Choose **Another wage** or **Another share** to enter a different amount. Offering more can help, and offering less can offend them.
+6. Select **Make offer**. The game rolls their answer, and the dialog shows it:
+   - **Hired:** They join at the back of the marching order. Select **Open sheet** to see what they can do.
+   - **Refused:** They won't consider another offer from that character. When another of your characters can still ask, select **Offer as** followed by the character's name to try again with the same terms.
+   - **Offended:** They leave, and people in this town become less willing to work for the party. A banner on the page says so for as long as that lasts.
+
+A **Refused** badge under **For hire** names the characters whom that person has turned down.
+
+The **Employers** card lists each player character with the retainers who work for them and the terms of each one. A **Bad reputation** or **Very bad reputation** badge marks a character whom people are less willing to work for. Select the badge to read why. When an employer dies, the card can offer **Play as** followed by the retainer's name, which opens the retainer's sheet.
+
+### Settle up with retainers
+
+A retainer earns their share of the treasure when the party returns to town, and the party can't leave again until it settles up. Until then, the town square shows **Settle up before you leave town** with who is owed what, and **Set out** is unavailable. You settle up even when the party owes nothing, because each retainer decides then whether to stay, unless the table turns that rule off.
+
+1. Select **Settle up** in the banner. The **Settle up** card lists each retainer with what they are owed and what it is for, such as **share of treasure** or **back pay**.
+2. If the party has gems or jewellery to sell, select **Sell treasure first** to open the treasure buyers' page. **Retainers** at the top of that page brings you back, with any bonuses you entered still there.
+3. To give someone a bonus, enter it in gold pieces beside their name. A bonus can make a retainer more loyal. Only a retainer who has come back from an adventure since you last settled up has a bonus field.
+4. Check **Party's coin**, **Owed**, **Bonuses**, and **Left over**, and then select **Pay** followed by the total, such as **Pay 58 gp**.
+
+The coins come from the whole party's purses. The **Settled up** card then shows what each retainer received and from whose purse. A retainer who quits has a **Quit** badge there and leaves the party.
+
+When the party has less coin than it owes, **Short by** takes the place of **Left over**, bonuses are unavailable, and the button reads **Pay what you can**. If the party can pay what it owes but not the bonuses, such as after someone spends coins while you enter them, **Pay** is unavailable until you lower a bonus. The party still owes the rest. Unpaid retainers become less loyal, and if one leaves while still owed, their employer's reputation gets worse.
+
+Only the caller or a referee can settle up, unless anyone with a character can act for the party. Other players see the same card with the amounts and who can pay.
+
+### Dismiss a retainer
+
+Select **Dismiss** beside a retainer on the **Employers** card. The dialog says what the party pays them first, or what happens if it can't pay. A dismissed retainer leaves for good with their own gear, and the party keeps any coins, treasure, and magic items they carry. You can dismiss the retainers of the characters you play, and a referee can dismiss any retainer.
+
 ### Leave for the dungeon
 
 Select **Set out** on the **Leave town** card (`G`), review any readiness reminders in the confirmation dialog, and select **Set out** again to travel to the dungeon entrance. The reminders name the lines of the **Ready for the dungeon?** card that aren't covered, such as **Rations** or **Waterskin**, and **Go to the outfitter** opens the outfitter's page instead.
+
+**Set out** is unavailable while the party has retainers to settle up with, or while someone in it carries too much to move. Hover or focus the button to read which.
 
 ## Use the character sheet
 

@@ -2,8 +2,9 @@
  * Hooks that only the town needs: the dungeons the party can travel to, who may lead the party out, and the
  * members the viewer can shop for.
  */
-import type { MemberView } from '@bxvtt/shared/bxapi';
-import { useEffect, useMemo, useState } from 'react';
+import type { MemberView, Rejection } from '@bxvtt/shared/bxapi';
+import { describeRejectionsText } from '@bxvtt/shared/text';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   getApi,
   useCanSend,
@@ -14,7 +15,9 @@ import {
   usePlayerView,
   useTableId,
   useTableStoreApi,
+  useTextContext,
 } from '@/app';
+import { eventsOf, waitingToSettle } from './hiring';
 import {
   GENERIC_PLACE,
   parseService,
@@ -110,12 +113,51 @@ export function useLeaveAccess(): { allowed: boolean; explanation: string } {
 }
 
 /**
- * The party members the viewer can shop for, in marching order: their seats, or everyone for a referee.
+ * Describes the first reason in a list of rejections from the player view, for a disabled control.
+ *
+ * @returns A function of the list and the command it's about. It returns `null` for an empty or a missing list.
+ */
+export function useFirstReason(): (
+  rejections: readonly Rejection[] | undefined,
+  command: string,
+) => string | null {
+  const ctx = useTextContext();
+  return useCallback(
+    (rejections, command) =>
+      rejections === undefined || rejections.length === 0
+        ? null
+        : describeRejectionsText(rejections.slice(0, 1), ctx, { command }),
+    [ctx],
+  );
+}
+
+/**
+ * Whether the party can set out now, and why it can't: the viewer may not send the command, or bxapi would refuse it,
+ * such as while the party hasn't settled up with its retainers.
+ */
+export function useSetOut(): { allowed: boolean; reason: string | null } {
+  const access = useLeaveAccess();
+  const services = useTownServices();
+  const rejections = usePlayerView()?.town_enter_dungeon_rejections;
+  const firstReason = useFirstReason();
+  if (!access.allowed) return { allowed: false, reason: access.explanation };
+  if (!services.leave) return { allowed: false, reason: services.reasons.leave };
+  const reason = firstReason(rejections, 'enter_dungeon');
+  return { allowed: reason === null, reason };
+}
+
+/**
+ * The party members the viewer can shop for: those whose orders they give, or everyone for a referee. The player
+ * characters come first and then the others, each in marching order.
  */
 export function useShoppers(): MemberView[] {
   const party = useParty();
   const controllable = useControllableMembers();
-  return useMemo(() => party.filter((member) => controllable.includes(member.id)), [party, controllable]);
+  return useMemo(() => {
+    const mine = party.filter((member) => controllable.includes(member.id));
+    const follows = (member: MemberView) => (member.kind ?? 'player_character') !== 'player_character';
+    return [...mine.filter((member) => !follows(member)), ...mine.filter(follows)];
+  }, [party, controllable]);
 }
 
 /** Which parts of the town the viewer can use now: a command that is legal and permitted for them. */
@@ -124,9 +166,11 @@ export interface TownServices {
   temple: boolean;
   treasure: boolean;
   rest: boolean;
+  /** Whether the party can look for, hire, pay, or dismiss retainers. bxapi allows it in every town. */
+  retainers: boolean;
   leave: boolean;
   /** Why each service is unavailable, or `null` while it is available. */
-  reasons: Record<'outfitter' | 'temple' | 'treasure' | 'rest' | 'leave', string | null>;
+  reasons: Record<ServiceSection | 'leave', string | null>;
 }
 
 /**
@@ -149,6 +193,8 @@ export function serviceReason(
   return offered ? null : townSentence;
 }
 
+const RETAINER_COMMANDS = ['seek_retainers', 'offer_retainer', 'settle_retainers', 'dismiss_retainer'];
+
 /**
  * Reads which services the town offers the viewer. A service shows only when its command is legal now and the
  * viewer's role may send it, and the temple also needs prices from the town.
@@ -161,6 +207,7 @@ export function useTownServices(): TownServices {
   const treasure = useCanSend('sell_treasure');
   const rest = useCanSend('rest');
   const leave = useCanSend('enter_dungeon');
+  const seek = useCanSend('seek_retainers');
   const prices = view?.town_healing_prices ?? {};
   const lines = view?.town_services ?? [];
   const town = view?.town_name || 'town';
@@ -168,11 +215,13 @@ export function useTownServices(): TownServices {
   const offersOutfitter = townListsService('outfitter', lines);
   const offersTemple = Object.keys(prices).length > 0 && townListsService('temple', lines);
   const offersTreasure = townListsService('treasure', lines);
+  const retainers = RETAINER_COMMANDS.some(has);
   return {
     outfitter: has('purchase_equipment') && offersOutfitter,
     temple: has('purchase_healing') && offersTemple,
     treasure: has('sell_treasure') && offersTreasure,
     rest: has('rest'),
+    retainers,
     leave: has('enter_dungeon'),
     reasons: {
       outfitter: serviceReason(
@@ -194,6 +243,7 @@ export function useTownServices(): TownServices {
         `Nobody in ${town} buys treasure.`,
       ),
       rest: has('rest') ? null : rest.reason,
+      retainers: retainers ? null : seek.reason,
       leave: has('enter_dungeon') ? null : leave.reason,
     },
   };
@@ -212,6 +262,40 @@ export function usePlaceTitle(section: ServiceSection): string {
   const lines = view?.town_services ?? [];
   const named = lines.some((line) => sectionOf(line) === section && parseService(line).name === opened);
   return (named ? opened : null) ?? placeName(section, lines) ?? GENERIC_PLACE[section].name;
+}
+
+/**
+ * Drops what the viewer filled in once it no longer applies: everything when the game changes, and the bonuses after
+ * any settlement, whoever paid it, and when the party leaves town. Mount it with the town.
+ */
+export function useDraftUpkeep(): void {
+  const store = useTableStoreApi();
+  const sessionId = useGame()?.session_id ?? null;
+  const settled = waitingToSettle(useParty()).length === 0;
+  // Before the browser paints, so another game's carts never show.
+  useLayoutEffect(() => {
+    if (sessionId !== null) useTownUi.getState().enterGame(sessionId);
+  }, [sessionId]);
+  useEffect(() => {
+    if (settled) useTownUi.getState().clearBonuses();
+  }, [settled]);
+  useEffect(() => {
+    // The party can settle up and come back from another adventure while this browser is offline. The feed then has
+    // the settlement, though people are waiting both before and after.
+    const unsubscribe = store.subscribe((state, previous) => {
+      if (state.feed === previous.feed) return;
+      const seen = previous.feed.at(-1)?.seq ?? 0;
+      const paid = state.feed.some(
+        (entry) =>
+          entry.seq > seen && entry.kind === 'game' && eventsOf(entry.events, 'retainers_settled').length > 0,
+      );
+      if (paid) useTownUi.getState().clearBonuses();
+    });
+    return () => {
+      unsubscribe();
+      useTownUi.getState().clearBonuses();
+    };
+  }, [store]);
 }
 
 /**

@@ -47,6 +47,7 @@ export type {
 export { Tabs, TabsList, TabsTrigger, TabsContent } from './components/Tabs';
 export type { TabsProps, TabsListProps, TabsTriggerProps, TabsContentProps } from './components/Tabs';
 export { Dialog, DialogClose, ConfirmDialog, Drawer } from './components/Dialog';
+export { useDialogOpen } from './components/dialogPresence';
 export type { DialogProps, ConfirmDialogProps, DrawerProps, InitialFocus } from './components/Dialog';
 export { Popover, Tooltip, TooltipProvider } from './components/Popover';
 export type { PopoverProps, TooltipProps } from './components/Popover';

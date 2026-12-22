@@ -1,11 +1,11 @@
 /** Leaving town: the dungeons the party can set out for, and the dialog that confirms the trip. */
 import { nameInSentence } from '@bxvtt/shared/text';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useFocusRescue, useHungerRule, useParty, usePlayerView, useSendCommand } from '@/app';
 import { Banner, Button, Dialog, EmptyState, Icon, RadioGroup, Skeleton } from '@/ui';
 import { gaps, readinessChecklist } from './checklist';
 import { SpellActions, hasSpellAdvice, spellsForChecklist, useSpellAdvice } from './SpellAdvice';
-import { useDungeons, useLeaveAccess, useTownServices, type Dungeon } from './hooks';
+import { useDungeons, useLeaveAccess, useSetOut, type Dungeon } from './hooks';
 import { OverloadNotice } from './OverloadNotice';
 import { useTownUi } from './townUi';
 import styles from './Road.module.css';
@@ -14,7 +14,7 @@ import styles from './Road.module.css';
 export function RoadPanel() {
   const { dungeons, failed, retry } = useDungeons();
   const access = useLeaveAccess();
-  const services = useTownServices();
+  const setOut = useSetOut();
   const setLeaveOpen = useTownUi((s) => s.setLeaveOpen);
   const setLeaveDungeonId = useTownUi((s) => s.setLeaveDungeonId);
   // When Lighten purse frees the last member, the notice goes and focus moves to the card's heading.
@@ -60,8 +60,8 @@ export function RoadPanel() {
               <Button
                 variant="secondary"
                 icon="door"
-                disabled={!access.allowed || !services.leave}
-                disabledReason={access.explanation || services.reasons.leave}
+                disabled={!setOut.allowed}
+                disabledReason={setOut.reason}
                 onClick={() => {
                   setLeaveDungeonId(dungeon.id);
                   setLeaveOpen(true);
@@ -103,7 +103,12 @@ export function LeaveDialog() {
     list[0] ??
     null;
   const advice = useSpellAdvice();
-  const supplies = usePlayerView()?.supplies ?? null;
+  const view = usePlayerView();
+  const supplies = view?.supplies ?? null;
+  const setOut = useSetOut();
+  const mustSettle =
+    view?.town_enter_dungeon_rejections?.some((rejection) => rejection.code === 'town.retainers.unsettled') ??
+    false;
   const hunger = useHungerRule();
   const missing = gaps(readinessChecklist(party, spellsForChecklist(advice), { supplies, hunger }));
 
@@ -115,6 +120,11 @@ export function LeaveDialog() {
       setStartedFrom(null);
     }
   };
+
+  // The square's banner says whom to settle up with, so the dialog gets out of its way.
+  useEffect(() => {
+    if (open && mustSettle) setOpen(false);
+  }, [open, mustSettle, setOpen]);
 
   const go = async () => {
     if (chosen === null) return;
@@ -145,8 +155,8 @@ export function LeaveDialog() {
             variant="primary"
             icon="door"
             loading={pending}
-            disabled={chosen === null || !access.allowed}
-            disabledReason={chosen === null ? 'This adventure has no dungeons to enter.' : access.explanation}
+            disabled={chosen === null || !setOut.allowed}
+            disabledReason={chosen === null ? 'This adventure has no dungeons to enter.' : setOut.reason}
             onClick={go}
           >
             Set out

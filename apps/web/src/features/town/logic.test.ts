@@ -1,12 +1,12 @@
 import type { MemberView, PlayerView, SuppliesView } from '@bxvtt/shared/bxapi';
 import { contextFromPlayerView } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
+import { shortClassLine } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { cartCount, cartLines, cartTotal, purchaseItemIds } from './cartLines';
 import { gaps, readinessChecklist } from './checklist';
 import { describeItem, lotSentence, type ShopItem } from './equipment';
 import { serviceReason } from './hooks';
-import { classLine } from './parts';
 import { describeChanges } from './RestAndPrepare';
 import { summarizeEntry } from './Glance';
 import { spellAdvice, spellAdviceStatus, spellAdviceText } from './SpellAdvice';
@@ -290,10 +290,10 @@ describe('members', () => {
   it('names a member’s class as the view states it, and from the catalog for an older view', () => {
     const brenna = structuredClone(fixtureSnapshot('town', 'player').game?.view.party[0]);
     if (!brenna) throw new Error('No Brenna.');
-    expect(classLine({ ...brenna, class_id: 'fighter', class_name: '', level: 3 })).toBe('Fighter 3');
-    expect(classLine({ ...brenna, class_id: 'hollow_knight', class_name: 'Hollow knight', level: 3 })).toBe(
-      'Hollow knight 3',
-    );
+    expect(shortClassLine({ ...brenna, class_id: 'fighter', class_name: '', level: 3 })).toBe('Fighter 3');
+    expect(
+      shortClassLine({ ...brenna, class_id: 'hollow_knight', class_name: 'Hollow knight', level: 3 }),
+    ).toBe('Hollow knight 3');
   });
 
   it('reads the purse, the worn gear, and the pack', () => {
@@ -573,7 +573,7 @@ describe('why a town service is unavailable', () => {
 });
 
 describe('the cards on the town square', () => {
-  const none = { outfitter: null, temple: null, treasure: null, rest: null };
+  const none = { outfitter: null, temple: null, treasure: null, rest: null, retainers: null };
 
   it('keeps a named place without a button when it is unavailable and there is no reason to give', () => {
     const cards = townCards(['The Smoked Eel: beds'], {
@@ -581,6 +581,7 @@ describe('the cards on the town square', () => {
       temple: false,
       treasure: false,
       rest: false,
+      retainers: false,
       reasons: none,
     });
     expect(cards).toEqual([
@@ -601,6 +602,7 @@ describe('the cards on the town square', () => {
       temple: false,
       treasure: true,
       rest: true,
+      retainers: true,
       reasons: { ...none, temple: 'Hollin Ferry has no temple that offers healing.' },
     });
     expect(cards.map((card) => [card.name, card.button])).toEqual([
@@ -608,6 +610,25 @@ describe('the cards on the town square', () => {
       ["Ostler's store", true],
       ['Treasure buyers', true],
       ['Inn', true],
+      ['Retainers', true],
+    ]);
+  });
+
+  it('matches a line about people for hire before any other place, and never lets it hide a shop', () => {
+    const line = 'The notice board: hirelings and help wanted, by the market';
+    expect(sectionOf(line)).toBe('retainers');
+    expect(townListsService('outfitter', [line])).toBe(true);
+    const cards = townCards([line, "Ostler's store: gear"], {
+      outfitter: true,
+      temple: false,
+      treasure: false,
+      rest: false,
+      retainers: true,
+      reasons: none,
+    });
+    expect(cards.map((card) => [card.name, card.section])).toEqual([
+      ['The notice board', 'retainers'],
+      ["Ostler's store", 'outfitter'],
     ]);
   });
 });
