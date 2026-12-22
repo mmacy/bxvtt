@@ -30,6 +30,7 @@ interface ActionBarContextValue {
 const ActionBarContext = createContext<ActionBarContextValue | null>(null);
 
 const OVERFLOWED = 'data-overflowed';
+const KEEP_LABEL = 'data-keep-label';
 const SLACK = 0.5;
 
 function isSeparator(element: Element): boolean {
@@ -44,8 +45,9 @@ function widthOf(elements: readonly HTMLElement[], gap: number): number {
 
 /**
  * Fits the bar's items into its width. It first shows every item in full, then hides the labels of buttons that
- * have an icon, and then moves items from the end into the "More" menu. It reads layout synchronously and
- * writes only attributes the components don't render, so nothing paints between the steps.
+ * have an icon, and then moves items from the end into the "More" menu. A button that keeps its label (`KEEP_LABEL`)
+ * goes last: only when it doesn't fit beside "More" does the bar hide its label too and start again. It reads layout
+ * synchronously and writes only attributes the components don't render, so nothing paints between the steps.
  *
  * @returns The items that moved into the overflow menu, in order.
  */
@@ -70,18 +72,22 @@ function fitItems(container: HTMLElement, more: HTMLElement | null): HTMLElement
   if (!more) return [];
   more.setAttribute('data-active', '');
   const moreWidth = more.getBoundingClientRect().width;
-  const hidden: HTMLElement[] = [];
-  while (shown.length > 0 && widthOf(shown, gap) + gap + moreWidth > available + SLACK) {
-    const last = shown.pop();
-    if (last) hidden.unshift(last);
+  const fits = (kept: readonly HTMLElement[]) =>
+    kept.length === 0 || widthOf(kept, gap) + gap + moreWidth <= available + SLACK;
+  let kept = shown;
+  if (shown.some((item) => item.hasAttribute(KEEP_LABEL))) {
+    kept = dropLast(shown, fits, (item) => !item.hasAttribute(KEEP_LABEL));
+    if (!fits(kept)) {
+      container.setAttribute('data-density', 'icons');
+      if (widthOf(shown, gap) <= available + SLACK) {
+        more.removeAttribute('data-active');
+        return [];
+      }
+      kept = shown;
+    }
   }
-  // A divider with nothing after it moves too.
-  while (shown.length > 0) {
-    const last = shown.at(-1);
-    if (!last || !isSeparator(last)) break;
-    shown.pop();
-    hidden.unshift(last);
-  }
+  kept = dropLast(kept, fits, () => true);
+  const hidden = shown.filter((item) => !kept.includes(item));
   for (const item of hidden) {
     item.setAttribute(OVERFLOWED, '');
     item.inert = true;
@@ -89,6 +95,29 @@ function fitItems(container: HTMLElement, more: HTMLElement | null): HTMLElement
   const moved = hidden.filter((item) => !isSeparator(item));
   if (moved.length === 0) more.removeAttribute('data-active');
   return moved;
+}
+
+/**
+ * Leaves out items from the end, among those that may go, until the rest fit. A divider with nothing before it or
+ * after it goes too.
+ */
+function dropLast(
+  items: readonly HTMLElement[],
+  fits: (kept: readonly HTMLElement[]) => boolean,
+  mayGo: (item: HTMLElement) => boolean,
+): HTMLElement[] {
+  const kept = [...items];
+  const trim = () => {
+    for (let last = kept.at(-1); last && isSeparator(last); last = kept.at(-1)) kept.pop();
+    for (let first = kept[0]; first && isSeparator(first); first = kept[0]) kept.shift();
+  };
+  while (!fits(kept)) {
+    const index = kept.findLastIndex((item) => !isSeparator(item) && mayGo(item));
+    if (index === -1) break;
+    kept.splice(index, 1);
+    trim();
+  }
+  return kept;
 }
 
 function sameElements(a: readonly HTMLElement[], b: readonly HTMLElement[]): boolean {
@@ -148,7 +177,7 @@ export interface ActionBarProps {
 /**
  * Contextual actions under the stage. Arrow keys move between actions. When the actions don't fit, the bar hides
  * the labels of buttons that have an icon (each keeps its accessible name), and then moves actions from the end
- * into a "More actions" menu.
+ * into a "More actions" menu. An `ActionBarItem` with `keepLabel` keeps its label the longest.
  */
 export function ActionBar({
   status,
@@ -256,9 +285,23 @@ export function ActionBar({
   );
 }
 
+export interface ActionBarItemProps {
+  /**
+   * Whether the button keeps its label when the bar runs out of room, for an action whose icon alone doesn't say what
+   * it does. The bar hides the other labels and moves the other actions into the overflow menu first.
+   */
+  keepLabel?: boolean;
+  /** The Button. */
+  children: ReactNode;
+}
+
 /** Wraps a Button so it joins the ActionBar's arrow-key navigation. */
-export function ActionBarItem({ children }: { children: ReactNode }) {
-  return <Toolbar.Button asChild>{children}</Toolbar.Button>;
+export function ActionBarItem({ keepLabel = false, children }: ActionBarItemProps) {
+  return (
+    <Toolbar.Button asChild {...(keepLabel && { [KEEP_LABEL]: '' })}>
+      {children}
+    </Toolbar.Button>
+  );
 }
 
 export function ActionBarDivider() {

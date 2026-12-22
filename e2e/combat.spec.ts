@@ -1073,6 +1073,21 @@ test.describe('a long beat folds in the playback strip (#94)', () => {
     expect(state?.lines.filter((line) => /closes in/.test(line))).toHaveLength(3);
   });
 
+  test('a resize across 640 px while a round plays gives the phone board the height of the stage (#136)', async ({
+    crew,
+  }) => {
+    const { sam, board } = await longNameBattle(crew, { width: 640, height: 900 });
+    const height = async () => Math.round((await board.boundingBox())?.height ?? 0);
+    await sam.page.setViewportSize({ width: 390, height: 844 });
+    await expect(board.getByRole('button', { name: 'Map', exact: true })).toBeVisible();
+    await expect.poll(height).toBeLessThan(844);
+    const playing = await height();
+    // At rest the board is as tall as it was while the round played.
+    await sam.page.keyboard.press('Escape');
+    await expect(board.getByRole('button', { name: 'Replay' })).toBeVisible();
+    expect(await height()).toBe(playing);
+  });
+
   for (const width of [640, 768, 900]) {
     test(`at ${width} px the strip's text keeps room beside the controls`, async ({ crew }) => {
       const { sam } = await longNameBattle(crew, { width, height: 900 });
@@ -1575,6 +1590,50 @@ test.describe('the label row under the track (spec 217, D-1 and D-2)', () => {
     expect((await board.boundingBox())?.height).toBe(height);
     await shot(sam.page, 'list-640-room');
   });
+});
+
+test('with a large party the board scrolls as one, and its footer stays in view', async ({ crew }) => {
+  const ruth = await crew.person('Ruth');
+  const sam = await crew.person('Sam');
+  const ann = await crew.person('Ann');
+  const names = ['Flarg', 'Tinks', 'Clarence', 'Mazpar', 'Huge', 'Doke', 'Wren', 'Osric'];
+  const setup = await setupTable({
+    name: 'Eight at the table',
+    referee: ruth,
+    players: [sam, ann],
+    party: names.map((name, index) => ({ owner: index < 4 ? sam : ann, name, classId: 'fighter' })),
+    seed: 5,
+    settings: { auto_resolve: true },
+  });
+  await enterDungeon(sam.client, setup.table.id, 'priory');
+  await meetGoblinsUpTheCorridor({ ruth, tableId: setup.table.id });
+  await send(sam.client, setup.table.id, { command_type: 'engage_battle' });
+  await sam.page.setViewportSize({ width: 1440, height: 800 });
+  await openTable(sam.page, setup.path);
+  const board = battleBoard(sam.page);
+  const list = board.getByRole('list', { name: 'Actions this round' });
+  await expect(list.getByRole('listitem')).toHaveCount(8);
+  const footer = board.getByRole('contentinfo').or(board.locator('footer')).first();
+  const footerInView = async () => {
+    const [outer, inner] = [await board.boundingBox(), await footer.boundingBox()];
+    if (!outer || !inner) return false;
+    return inner.y >= outer.y && inner.y + inner.height <= outer.y + outer.height + 1;
+  };
+  expect(await list.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(0);
+  expect(await footerInView()).toBe(true);
+  // One turn of the wheel over the list scrolls the board, and brings the last row above the footer.
+  await list.hover();
+  await sam.page.mouse.wheel(0, 2000);
+  await expect
+    .poll(async () => {
+      const [last, foot] = [
+        await list.getByRole('listitem').last().boundingBox(),
+        await footer.boundingBox(),
+      ];
+      return last !== null && foot !== null && last.y + last.height <= foot.y + 1;
+    })
+    .toBe(true);
+  expect(await footerInView()).toBe(true);
 });
 
 test.describe('each round starts paused (#87)', () => {

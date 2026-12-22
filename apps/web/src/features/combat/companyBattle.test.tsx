@@ -6,7 +6,7 @@ import type { Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { ShortcutLayer, useCombatStage, type TableStore } from '@/app';
 import { ActionBar, Dialog } from '@/ui';
-import { BattleBoard, resolveNowText, roundStartNote, waitingNames } from './BattleBoard';
+import { BattleBoard, resolveNowText, roundStartNote } from './BattleBoard';
 import { CombatActions } from './CombatActions';
 import { BRENNA, HILD, MIREL, MIREL_HP, WREN, withCompany } from './company.fixtures';
 import { resetJudgements } from './judge';
@@ -15,6 +15,7 @@ import { resetCombatMemory } from './memory';
 import { resetQuickActions } from './quick';
 import { resetRowOrder } from './rowOrder';
 import { resetCombatUi } from './state';
+import { waitingNames } from './waiting';
 
 function board(
   snapshot: Snapshot,
@@ -149,7 +150,8 @@ describe('a companion whom the referee controls', () => {
     const mirel = row('Mirel');
     expect(mirel).not.toHaveTextContent(String(MIREL_HP.max));
     expect(mirel).toHaveTextContent('Waiting for you');
-    expect(screen.getByRole('contentinfo')).toHaveTextContent('you (Mirel)');
+    // The referee's own characters and the companion wait for the same person.
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('you (Osric, Tamsin, and Mirel)');
     expect(within(mirel).getByRole('button', { name: /Actions/ })).toHaveAttribute('aria-disabled', 'true');
   });
 });
@@ -183,6 +185,35 @@ describe('a companion while a round plays back', () => {
     expect(useCombatStage.getState().memberStates?.[MIREL]).toMatchObject({ conditions: [], dead: false });
     await user.click(screen.getByRole('button', { name: 'Step forward' }));
     expect(useCombatStage.getState().memberStates?.[MIREL]?.conditions).toEqual(['paralysed']);
+  });
+});
+
+describe('the board of a table with people and companions', () => {
+  it('gives the referee the avatar of their own name, as the top bar does', () => {
+    board(withCompany('battle', 'player'));
+    // Ruth plays Osric and Tamsin, and referees Mirel.
+    expect(screen.getByRole('contentinfo')).toHaveTextContent(
+      /RRuth \(Osric and Tamsin\)Rthe referee \(Mirel\)/,
+    );
+  });
+
+  it('has no strip until a round has something to show', async () => {
+    const snapshot = withCompany('battle', 'player');
+    const { store } = board(snapshot, { motion: 'full', playbackSpeed: 'slow' });
+    expect(screen.queryByRole('group', { name: /round/i })).not.toBeInTheDocument();
+    expect(document.querySelector('[class*="stripSlot"]')).toBeNull();
+    resolveRound(store, snapshot, [], {});
+    await screen.findByText('Round 1 begins.');
+    expect(document.querySelector('[class*="stripSlot"]')).not.toBeNull();
+  });
+
+  it('says that a deserter flees, as the button does', () => {
+    const snapshot = withCompany('battle', 'player', { deserting: true });
+    const declarations = snapshot.declarations as DeclarationsState;
+    declarations.declared = [...new Set([...declarations.declared, HILD])];
+    declarations.declarations[HILD] = { action: 'move', move: 'retreat', character_id: HILD } as never;
+    board(snapshot);
+    expect(row('Hild')).toHaveTextContent('Declared: Flee');
   });
 });
 

@@ -249,29 +249,15 @@
   border-radius: var(--radius-md);
 }
 
-/* Someone another person orders, in a party too large for a card each. */
-.declareShort {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--space-8);
-  padding-inline: var(--space-2);
+/* The person's line at the top of their card. */
+.declareLine {
+  align-self: stretch;
+  padding: 0;
 }
 
-.declareShort > .declareHead {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-.shortName {
-  overflow: hidden;
-  font-size: var(--text-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.declareOpen {
-  flex: none;
+/* Someone who has one line and no card. */
+.declareShort > .member {
+  padding-block: var(--space-0-5);
 }
 
 .declareHead {

@@ -95,7 +95,7 @@ import {
 } from './model';
 import { useBattlePeople, useCombatPeople, type BattlePerson, type CombatPeople } from './people';
 import { useViewportWidth } from './phoneView';
-import { PlaybackStrip } from './PlaybackStrip';
+import { PlaybackStrip, stripHasContent } from './PlaybackStrip';
 import { trackFromView, type TrackMember } from './playback';
 import {
   deserterCandidates,
@@ -110,6 +110,7 @@ import { useRowOrder } from './rowOrder';
 import { MonsterRoster, RefereeActions } from './RefereeTools';
 import { useCombatUi } from './state';
 import { usePlayback, usePublishPlayback } from './usePlayback';
+import { useOrderGiver, useWaitingFor, waitingNames } from './waiting';
 import { useRecordSnapshots } from './useSnapshots';
 import styles from './combat.module.css';
 
@@ -454,6 +455,15 @@ export function BattleBoard() {
   useLayoutEffect(() => {
     const node = board.current;
     if (!node) return;
+    // On a phone the board fills the stage in every state, so there is no height to hold, and one from before a resize
+    // would make it taller than the stage (#136).
+    if (phone) {
+      node.style.minHeight = '';
+      held.current = null;
+      restHeight.current = null;
+      endHeight.current = null;
+      return;
+    }
     if (!playback.playing && !ended) {
       node.style.minHeight = '';
       held.current = null;
@@ -472,30 +482,6 @@ export function BattleBoard() {
     held.current = { height, key: holdKey };
     node.style.minHeight = `${height}px`;
     if (ended) endHeight.current = height;
-  });
-  // At 640 px and wider the list keeps room for three member rows, or every row of a smaller party, as they stand
-  // in the battle's first frame. When the lane, the strip, those rows, and the footer need more than the board's
-  // height, the board scrolls as one, as it does on a phone, and keeps its size: the stage clips anything taller
-  // (N-3). A new battle or a new window width measures again.
-  const list = useRef<HTMLUListElement>(null);
-  const listRoom = useRef<{ key: string; px: number } | null>(null);
-  useLayoutEffect(() => {
-    const node = list.current;
-    if (!node) return;
-    if (phone) {
-      node.style.minHeight = '';
-      return;
-    }
-    const key = `${battleStart}|${viewportWidth}`;
-    if (listRoom.current?.key !== key) {
-      const rows = [...node.children].slice(0, 3);
-      if (rows.length === 0) return;
-      const gap = Number.parseFloat(getComputedStyle(node).rowGap) || 0;
-      const px =
-        rows.reduce((sum, row) => sum + row.getBoundingClientRect().height, 0) + gap * (rows.length - 1);
-      listRoom.current = { key, px: Math.ceil(px) };
-    }
-    node.style.minHeight = `${listRoom.current.px}px`;
   });
   useLayoutEffect(() => {
     // A pursuit can turn back into a battle while the board is still up, and that battle ends on its own.
@@ -581,6 +567,31 @@ export function BattleBoard() {
   const people = useCombatPeople(heldParty);
   const fighters = useBattlePeople(heldParty);
   const { short, rows } = useRowOrder(fighters, people.isOwn, battleStart);
+  // At 640 px and wider the list keeps room for three member rows, or every row of a smaller party, as they stand
+  // in the battle's first frame. When the lane, the strip, those rows, and the footer need more than the board's
+  // height, the board scrolls as one, as it does on a phone, and keeps its size: the stage clips anything taller
+  // (N-3). A new battle or a new window width measures again. In a large party the board always scrolls as one, and
+  // its list shows every row.
+  const list = useRef<HTMLUListElement>(null);
+  const listRoom = useRef<{ key: string; px: number } | null>(null);
+  useLayoutEffect(() => {
+    const node = list.current;
+    if (!node) return;
+    if (phone || short) {
+      node.style.minHeight = '';
+      return;
+    }
+    const key = `${battleStart}|${viewportWidth}`;
+    if (listRoom.current?.key !== key) {
+      const rows = [...node.children].slice(0, 3);
+      if (rows.length === 0) return;
+      const gap = Number.parseFloat(getComputedStyle(node).rowGap) || 0;
+      const px =
+        rows.reduce((sum, row) => sum + row.getBoundingClientRect().height, 0) + gap * (rows.length - 1);
+      listRoom.current = { key, px: Math.ceil(px) };
+    }
+    node.style.minHeight = `${listRoom.current.px}px`;
+  });
   const playedScene = useMemo(() => {
     if (roundStart === null) return null;
     const startCtx = contextFromPlayerView(
@@ -635,6 +646,7 @@ export function BattleBoard() {
         phone && styles.boardPhone,
         phone && styles.boardFull,
         !phone && !collapsed && styles.boardFixed,
+        !phone && !collapsed && short && styles.boardLarge,
       )}
       aria-label={`Battle, round ${round}`}
       role="region"
@@ -715,12 +727,20 @@ export function BattleBoard() {
       )}
 
       {/* The strip stays while a composer is open, so the last round's result and Replay never leave the board. Its
-          slot keeps one height in every state, even when the strip has nothing to say, so the board never changes
-          size when a round arrives or ends. On a phone, during playback it sticks to the bottom of the view, so the
-          beat stays in sight wherever the player has scrolled. */}
-      <div className={cx(styles.stripSlot, phone && playback.playing && styles.stripStuck)}>
-        <PlaybackStrip playback={playback} ctx={ctx} />
-      </div>
+          slot keeps one height while a round plays, and with no result to show yet there is no slot. On a phone,
+          during playback it sticks to the bottom of the view, so the beat stays in sight wherever the player has
+          scrolled. */}
+      {stripHasContent(playback, ctx) && (
+        <div
+          className={cx(
+            styles.stripSlot,
+            !playback.playing && styles.stripRest,
+            phone && playback.playing && styles.stripStuck,
+          )}
+        >
+          <PlaybackStrip playback={playback} ctx={ctx} />
+        </div>
+      )}
 
       {!folded && (
         <>
@@ -787,7 +807,7 @@ export function BattleBoard() {
           unchecked={declarations?.preview_unavailable === true}
           failed={declarations?.resolve_failed ?? null}
           ctx={ctx}
-          waiting={<WaitingSummary waiting={waiting} people={people} ctx={ctx} />}
+          waiting={<WaitingSummary waiting={waiting} people={people} />}
           playing={playback.playing}
           playingRound={lockedRound}
           quicks={quicks}
@@ -833,49 +853,19 @@ export function outOfActionText(member: { conditions: readonly string[]; current
   return "Can't act this round";
 }
 
-/** The most names the waiting line gives for one person at the table. */
-const WAITING_NAMES = 3;
-
-/** The members one person hasn't declared for: every name, or the first 2 and how many more. */
-export function waitingNames(names: readonly string[]): string {
-  if (names.length <= WAITING_NAMES) return joinList([...names]);
-  return `${names[0] ?? ''}, ${names[1] ?? ''}, and ${names.length - 2} more`;
-}
-
-function WaitingSummary({
-  waiting,
-  people,
-  ctx,
-}: {
-  waiting: string[];
-  people: CombatPeople;
-  ctx: TextContext;
-}) {
-  const referee = useIsReferee();
+function WaitingSummary({ waiting, people }: { waiting: string[]; people: CombatPeople }) {
+  const groups = useWaitingFor(waiting, people);
   // The note under the progress line says when everyone has declared.
-  if (waiting.length === 0) return null;
-  // Group the members still to declare by the person who gives their orders.
-  const byOwner = new Map<string, { name: string; color: string; members: string[] }>();
-  for (const id of waiting) {
-    const owner = people.ownerOf(id);
-    const key = owner?.user_id ?? 'referee';
-    const entry = byOwner.get(key) ?? {
-      name: owner?.name ?? (referee ? 'you' : 'the referee'),
-      color: owner?.color ?? people.colors[id] ?? '',
-      members: [],
-    };
-    entry.members.push(memberName(id, ctx));
-    byOwner.set(key, entry);
-  }
+  if (groups.length === 0) return null;
   return (
     <span className={styles.waiting}>
       <span className={styles.waitingLabel}>Waiting for</span>
-      {[...byOwner.entries()].map(([key, owner]) => (
-        <span key={key} className={styles.waitingOwner}>
-          <Avatar name={owner.name} color={owner.color} size="xs" decorative />
+      {groups.map((group) => (
+        <span key={group.key} className={styles.waitingOwner}>
+          <Avatar name={group.name} color={group.color} size="xs" decorative />
           <span>
-            {key === people.userId ? 'you' : owner.name}
-            <span className={styles.waitingMembers}> ({waitingNames(owner.members)})</span>
+            {group.label}
+            <span className={styles.waitingMembers}> ({waitingNames(group.members)})</span>
           </span>
         </span>
       ))}
@@ -962,7 +952,13 @@ function MemberRow({
   const declarer = encounter.declarers.includes(member.id);
   const { view } = useSpellScene(member.id, ctx);
   const itemKinds = useCatalogItemKinds();
-  const scene = { fallen: fallenCreatures(encounter), view, memberId: member.id, itemKinds };
+  const scene = {
+    fallen: fallenCreatures(encounter),
+    view,
+    memberId: member.id,
+    deserting: member.deserting,
+    itemKinds,
+  };
   // On a phone every control in the battle view is at least the medium size, for touch (F-9).
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const controlSize = phone ? 'md' : 'sm';
@@ -972,6 +968,7 @@ function MemberRow({
   const declaration = lensOff ? undefined : declarations?.declarations[member.id];
   const refusals = lensOff ? NO_REFUSALS : given;
   const owner = people.ownerOf(member.id);
+  const giver = useOrderGiver(people)(member.id);
   const mine = people.isMine(member.id);
   const deserting = shown ? shown.deserting === true : member.deserting;
   const canAct = permission.allowed && declarer && !ended && !playedRound;
@@ -1084,20 +1081,8 @@ function MemberRow({
   } else {
     status = (
       <span className={styles.statusWaiting}>
-        <Avatar
-          name={owner?.name ?? 'Referee'}
-          color={owner?.color ?? people.colors[member.id]}
-          size="xs"
-          decorative
-        />
-        Waiting for{' '}
-        {owner === null
-          ? referee
-            ? 'you'
-            : 'the referee'
-          : owner.user_id === people.userId
-            ? 'you'
-            : owner.name}
+        <Avatar name={giver.name} color={giver.color} size="xs" decorative />
+        Waiting for {giver.label}
       </span>
     );
   }

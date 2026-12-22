@@ -50,6 +50,23 @@ describe('the pointer tip', () => {
     expect(lines).toContain('3 of 5 hit points');
   });
 
+  it('says whose retainer someone is on the line with their class', () => {
+    const member = {
+      id: 'character-0001',
+      name: 'Aldous',
+      class_id: 'fighter',
+      class_name: 'Fighter',
+      level: 1,
+      current_hp: 5,
+      max_hp: 6,
+      conditions: [],
+      kind: "Brannoch's retainer",
+    } as unknown as TipInput['member'];
+    const lines = tipLines(input({ token: { name: 'Aldous', side: 'party' }, member, choices: [move] }));
+    expect(lines).toContain("Level 1 Fighter, Brannoch's retainer");
+    expect(lines.length).toBeLessThanOrEqual(TIP_LINES);
+  });
+
   it('says a move, a hazard on the way, and what a touch does', () => {
     expect(tipLines(input({ choices: [move] }))).toEqual(['Move here', 'The way crosses a web.']);
     expect(tipLines(input({ choices: [move], touch: true }))[0]).toBe('Tap again to move here');

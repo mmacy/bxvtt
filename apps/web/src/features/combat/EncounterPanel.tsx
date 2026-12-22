@@ -24,6 +24,7 @@ import {
   useSendCommand,
   useSpellDetail,
   useTableId,
+  useTableStore,
   useTableStoreApi,
   useTextContext,
   toParamMap,
@@ -635,6 +636,7 @@ function PartyOptions({
   const undead = encounter.groups.some((g) => !g.fled && g.count > 0 && g.categories.includes('undead'));
   const busy = (type: string) => commands.pendingType === type;
   const [speaker] = commands.speakers;
+  const onGrid = useTableStore((s) => s.game?.ruleset?.combat_mode === 'tactical');
   const options: OptionProps[] = [];
 
   if (!commands.pursuit && commands.legal('parley')) {
@@ -709,7 +711,9 @@ function PartyOptions({
       label: commands.pursuit ? 'Turn and fight' : 'Fight',
       description: commands.pursuit
         ? 'Stop running and fight at the current distance.'
-        : 'Engage in battle. Everyone declares an action before each round resolves.',
+        : onGrid
+          ? 'Engage in battle. Each character moves and acts on the grid.'
+          : 'Engage in battle. Everyone declares an action before each round resolves.',
       disabledReason: reasonFor(commands, 'engage_battle') ?? engageReason(encounter, ctx),
       party: true,
       loading: busy('engage_battle'),

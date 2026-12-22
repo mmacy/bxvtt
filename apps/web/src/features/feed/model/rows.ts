@@ -388,15 +388,29 @@ export function estimateRowHeight(row: FeedRow, options: EstimateOptions = {}): 
 }
 
 /**
+ * Whether the referee gave the entry's command for a companion whom only they order. A player's copy of the entry names
+ * neither the command nor the companion, because the command can say what is on the companion's sheet. The temple's
+ * patient doesn't act, so a healing that the party buys isn't one.
+ */
+function isCompanionCommand(entry: GameEntry): boolean {
+  return (
+    entry.actor_id != null &&
+    entry.command_type !== 'purchase_healing' &&
+    (entry.names?.companions ?? []).includes(entry.actor_id)
+  );
+}
+
+/**
  * The command's label for a game entry's heading, such as "Open a door". The end of a turn on a grid names the member
  * whose turn ended or who delayed, or the party when the command ended every member's turn. A feature the party
  * worked names the act by the author's label, such as "Pull the lever".
  *
  * @param entry - The game entry.
  * @param ctx - The text context, which names the member from the entry's own recorded names first.
+ * @param lens - Whether the reader is a referee with the lens on. Without it, a referee reads what a player reads.
  */
-export function commandLabel(entry: GameEntry, ctx: TextContext): string | null {
-  if (entry.command_type === null) return null;
+export function commandLabel(entry: GameEntry, ctx: TextContext, lens: boolean): string | null {
+  if (entry.command_type === null || (!lens && isCompanionCommand(entry))) return null;
   if (isRound(entry)) return 'Battle round';
   if (entry.command_type === 'end_tactical_turn') {
     if (!entry.actor_id) return "End the party's turn";
@@ -412,9 +426,13 @@ export function commandLabel(entry: GameEntry, ctx: TextContext): string | null 
   return commandInfo(entry.command_type).label;
 }
 
-/** Whether a game entry came from a referee command. */
+/** Whether a game entry came from a referee command, or from what the referee did with a companion they control. */
 export function isRefereeCommand(entry: GameEntry): boolean {
-  return entry.command_type === null || commandInfo(entry.command_type).kind === 'referee';
+  return (
+    entry.command_type === null ||
+    commandInfo(entry.command_type).kind === 'referee' ||
+    isCompanionCommand(entry)
+  );
 }
 
 /** The `seq` of the newest entry in a row. */
