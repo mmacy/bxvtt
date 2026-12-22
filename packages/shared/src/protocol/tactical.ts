@@ -190,8 +190,10 @@ export const TacticalState = z.object({
    * While a round is open, the IDs of the confused members whose turns the session plays this round, because they
    * didn't make the round's saving throw, in marching order. Nobody gives them an order: they're never in
    * `encounter.tactical.acting`, and bxapi refuses a command that names one with `session.command.member_confused`.
-   * An ID stays in the list after the session has played the turn. A confused member who made the saving throw isn't
-   * in it, and acts as anyone does. Between rounds the list is empty, because nobody has made the next round's
+   * An ID stays in the list after the session has played the turn, and leaves it when the member can't act any more,
+   * such as one who dies or falls asleep. A confused member who made the saving throw isn't in it, and acts as anyone
+   * does. With individual initiative, a member who becomes confused in the middle of a round, before their turn, makes
+   * the saving throw when the turn comes. Until then they have the condition and aren't in the list. Between rounds the list is empty, because nobody has made the next round's
    * saving throw yet, so a confused member can still declare.
    */
   session_plays: z.array(z.string()),

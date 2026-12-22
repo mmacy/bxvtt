@@ -33,6 +33,7 @@ This version needs `bxapi` 0.24.0 or later, which runs `osrlib` 2.36.0 or later.
 ### Fixed
 
 - **Confusion in a battle on a grid:** The session plays the turn of a confused member who doesn't make the saving throw, and the round doesn't wait for their player.
+- **Slow weapons after a round that nobody could play:** When the whole party was confused for a round on a grid, a member's slow weapon stays declared for the next round.
 - **Turning undead at NPC adventurers:** The attempt fails and the battle goes on. It was an error in `bxapi` 0.23.0.
 
 ## [0.23.0] - 2026-12-22
