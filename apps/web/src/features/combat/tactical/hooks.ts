@@ -5,8 +5,10 @@
  * The tactical state arrives in a frame of its own after the game frame, so for a moment the game can be newer than
  * the state. {@link useTacticalSlice} says so with `fresh`, and the screen offers nothing from a state that isn't.
  *
- * While the board plays what a command did, these hooks read the game from before the command, so the panel, the action
- * bar, and the keys never run ahead of the board. The slice isn't `fresh` then, so nobody can act on that older game.
+ * While the board plays turns that the game takes, a monster's or a confused member's, these hooks read the game from
+ * before the command that ran them, so the panel, the action bar, and the keys don't run ahead of the board. The slice
+ * isn't `fresh` then, so nobody can act on that older game. After any other command they follow the game at once,
+ * whatever the board still plays, so nobody waits for an animation.
  */
 import type {
   EncounterGroupView,
@@ -40,44 +42,44 @@ import {
   type HeldParty,
 } from '../people';
 import type { Square } from './board';
-import { heldGame, useFrame, type SettledGame } from './frame';
+import { heldGame, useFrame, type GameMoment } from './frame';
 import { useTacticalUi } from './state';
 import { asPhase, nextMember, work, type Phase, type Work } from './tactics';
 
-/** The game from before what the board plays now, or `null` while the screen shows the table's own. */
-function useHeldGame(): SettledGame | null {
+/** The game from before the turns that the board plays, or `null` while the screen shows the table's own. */
+function useHeldGame(): GameMoment | null {
   const live = useTableStore((s) => s.game);
-  return useFrame((s) => heldGame(s.settled, live));
+  return useFrame((s) => heldGame(s.before, live));
 }
 
-/** The game that the board shows: the table's, or the one from before what the board plays now. */
+/** The game that the screen shows: the table's, or the one held from before the turns that the board plays. */
 export function useShownGame(): GameState | null {
   const held = useHeldGame();
   const live = useTableStore((s) => s.game);
   return held?.game ?? live;
 }
 
-/** The party as the board shows it, for the people hooks, or `null` while it's the table's own. */
+/** The party that the screen shows, for the people hooks, or `null` while it's the table's own. */
 function useHeldParty(): HeldParty | null {
   return useHeldGame()?.party ?? null;
 }
 
-/** Everyone in the party as the board shows them, as {@link useBattlePeople} lists them. */
+/** Everyone in the party as the screen shows them, as {@link useBattlePeople} lists them. */
 export function useShownFighters(): readonly BattlePerson[] {
   return useBattlePeople(useHeldParty());
 }
 
-/** Who gives each person's orders as the board shows them, as {@link useCombatPeople} says. */
+/** Who gives each person's orders as the screen shows them, as {@link useCombatPeople} says. */
 export function useShownPeople(): CombatPeople {
   return useCombatPeople(useHeldParty());
 }
 
-/** The encounter as the board shows it. */
+/** The encounter that the screen shows. */
 export function useShownEncounter(): EncounterView | null {
   return useShownGame()?.view.encounter ?? null;
 }
 
-/** The battle's tactical view as the board shows it, or `null` outside a battle on the grid. */
+/** The battle's tactical view that the screen shows, or `null` outside a battle on the grid. */
 export function useTacticalView(): TacticalView | null {
   return useShownEncounter()?.tactical ?? null;
 }
@@ -90,7 +92,7 @@ export function useLatestTacticalView(): TacticalView | null {
   return useTableStore((s) => s.game?.view.encounter?.tactical ?? null);
 }
 
-/** The encounter's groups as the board shows them. */
+/** The encounter's groups that the screen shows. */
 export function useEncounterGroups(): readonly EncounterGroupView[] | undefined {
   return useShownEncounter()?.groups;
 }
@@ -103,7 +105,7 @@ export interface TacticalSlice {
    * state that is older, and its controls wait. It's false while the state is `held`.
    */
   fresh: boolean;
-  /** Whether the state is the one from before what the board plays now. */
+  /** Whether the state is the one held from before the turns that the board plays. */
   held: boolean;
 }
 

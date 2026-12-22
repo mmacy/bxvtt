@@ -70,7 +70,7 @@ export function useStatusSentence(): string | null {
   )
     return actsWithoutOrders(memberName(selected, ctx));
   const preview = selected !== null && mine.includes(selected) ? state.turns[selected] : undefined;
-  // The hint stays while the board plays, so the line doesn't blink with every move.
+  // The hint stays while the panel holds, so the line doesn't blink.
   if (preview && (fresh || held)) {
     const hint =
       selected !== null && people.isDeserting(selected)

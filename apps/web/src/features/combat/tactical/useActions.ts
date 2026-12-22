@@ -146,8 +146,8 @@ export function usePickCommit(): {
       const now = store.getState();
       // A state older than the game's is not one to send from.
       if (now.tactical === null || now.game === null || now.tactical.revision < now.game.revision) return;
-      // Nor is one that the board hasn't shown yet.
-      if (heldGame(useFrame.getState().settled, now.game) !== null) return;
+      // Nor is one from which the board has yet to play a turn that the game took.
+      if (heldGame(useFrame.getState().before, now.game) !== null) return;
       if (!stillOffered(pick, now.tactical.turns[pick.memberId])) {
         cancelPick();
         return;

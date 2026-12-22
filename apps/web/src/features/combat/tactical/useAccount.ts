@@ -29,7 +29,7 @@ export function useMonstersAccount(playing: boolean, opening: GameEntry | null =
   const game = useGame();
   const lens = useRefereeLens();
   const ctx = useTextContext();
-  // The table's own round, because the account of the round that opens shows as the board settles.
+  // The table's own round, because the account of the round that opens shows as the panel stops holding.
   const view = useLatestTacticalView();
   const showAccount = useFrame((s) => s.showAccount);
   const closeAccount = useFrame((s) => s.closeAccount);

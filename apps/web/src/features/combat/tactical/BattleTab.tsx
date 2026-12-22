@@ -59,7 +59,7 @@ function MembersList({ fighters }: { fighters: readonly BattlePerson[] }) {
 export function BattleHeading({ withRound = true }: { withRound?: boolean }) {
   const view = useTacticalView();
   const { state, fresh, held } = useTacticalSlice();
-  // While the board plays, the choices wait for it and not for the server.
+  // While the panel holds, the choices wait for the board and not for the server.
   const updating = !fresh && !held;
   const lens = useRefereeLens();
   const ctx = useTextContext();

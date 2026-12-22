@@ -422,33 +422,43 @@ describe('tactical playback', () => {
   });
 
   describe('the panel while the board plays', () => {
-    const steps = [
-      moved('monster-0001', [
+    const step = (id: string) =>
+      moved(id, [
         [16, 18],
         [16, 19],
-      ]),
-    ];
+      ]);
+    const monsters = [step('character-0001'), step('monster-0001')];
+    const party = [step('character-0001')];
+    const turn = (id: string, code: string) => ({
+      visibility: 'player',
+      code: `tactical.turn.${code}`,
+      event_type: 'tactical_turn',
+      combatant_id: id,
+    });
     /** The next game, in which the first member has also lost a hit point. */
     const hurt = (game: GameState): GameState => {
       const next = advance(game);
-      const party = next.view.party.map((member, index) =>
+      const members = next.view.party.map((member, index) =>
         index === 0 ? { ...member, current_hp: member.current_hp - 1 } : member,
       );
-      return { ...next, view: { ...next.view, party } };
+      return { ...next, view: { ...next.view, party: members } };
     };
 
-    it('shows the game from before, which takes no command, and then the new one', async () => {
+    it('shows the game from before a command with a monster turn, which takes no command, until all of it has played', async () => {
       const { board, finish, current } = gatedBoard();
       const { game, send, receive, receiveTactical } = mount(board);
       const before = panel.at(-1);
       expect(before).toMatchObject({ fresh: true, held: false });
       const next = hurt(game);
+      send(entryAt(next, monsters));
       panel.length = 0;
       receive(next);
       receiveTactical(next.revision);
-      send(entryAt(next, steps));
+      await waitFor(() => expect(current()).toBe('walk'));
+      finish();
       await waitFor(() => expect(current()).toBe('walk'));
       // No render runs ahead of the board, not even the first one with the new game.
+      expect(panel.length).toBeGreaterThan(0);
       for (const shown of panel) expect(shown).toEqual({ ...before, fresh: false, held: true });
       finish();
       await waitFor(() => expect(panel.at(-1)?.held).toBe(false));
@@ -460,11 +470,98 @@ describe('tactical playback', () => {
       expect(panel.at(-1)?.square).not.toEqual(before?.square);
     });
 
+    it('goes back to that game when the entry arrives after its game', async () => {
+      const { board, current } = gatedBoard();
+      const { game, send, receive, receiveTactical } = mount(board);
+      const before = panel.at(-1);
+      const next = hurt(game);
+      receive(next);
+      receiveTactical(next.revision);
+      send(entryAt(next, monsters));
+      await waitFor(() => expect(current()).toBe('walk'));
+      expect(panel.at(-1)).toEqual({ ...before, fresh: false, held: true });
+    });
+
+    it.each([
+      ['an NPC adventurer', [step('npc-0001')], undefined],
+      [
+        'a confused member',
+        [turn('character-0002', 'started'), step('character-0002'), turn('character-0002', 'ended')],
+        ['character-0002'],
+      ],
+    ])('holds for the turn of %s', async (_, events, confused) => {
+      const { board, finish, current } = gatedBoard();
+      const { game, send, receive, receiveTactical } = mount(board);
+      const next = advance(game);
+      send({ ...entryAt(next, events), ...(confused && { confused_turns: confused }) } as never);
+      receive(next);
+      receiveTactical(next.revision);
+      await waitFor(() => expect(current()).toBe('walk'));
+      expect(panel.at(-1)).toMatchObject({ fresh: false, held: true });
+      finish();
+      await waitFor(() => expect(panel.at(-1)).toMatchObject({ fresh: true, held: false }));
+    });
+
+    it.each(['before', 'after'])(
+      "follows the game at once when a command has the party's actions alone, with its entry %s its game",
+      async (order) => {
+        const { board, current } = gatedBoard();
+        const { game, send, receive, receiveTactical } = mount(board);
+        const next = hurt(game);
+        const hp = (panel.at(-1)?.hp ?? 0) - 1;
+        if (order === 'before') send(entryAt(next, party));
+        receive(next);
+        receiveTactical(next.revision);
+        if (order === 'after') send(entryAt(next, party));
+        await waitFor(() => expect(current()).toBe('walk'));
+        // The board still plays the move, on the scene from before it.
+        expect(held()).toBe(true);
+        expect(panel.at(-1)).toMatchObject({ revision: next.revision, hp, fresh: true, held: false });
+        expect(panel.some((shown) => shown.held)).toBe(false);
+      },
+    );
+
+    it('never holds for a command with no entry', () => {
+      const { board } = gatedBoard();
+      const { game, receive, receiveTactical } = mount(board);
+      const next = advance(game);
+      receive(next);
+      receiveTactical(next.revision);
+      expect(panel.at(-1)).toMatchObject({ revision: next.revision, fresh: true, held: false });
+      expect(panel.some((shown) => shown.held)).toBe(false);
+    });
+
+    it("holds until the last monster turn that waits has played, and not for the party's action after it", async () => {
+      const { board, finish, current, calls } = gatedBoard();
+      const { game, send, receive, receiveTactical } = mount(board);
+      const first = advance(game);
+      const second = advance(first);
+      const third = advance(second);
+      send(entryAt(first, party));
+      receive(first);
+      receiveTactical(first.revision);
+      expect(panel.at(-1)).toMatchObject({ revision: first.revision, fresh: true });
+      send(entryAt(second, [step('monster-0001')]));
+      receive(second);
+      send(entryAt(third, [step('character-0002')]));
+      receive(third);
+      receiveTactical(third.revision);
+      await waitFor(() => expect(current()).toBe('walk'));
+      // The party's first move still plays, and the panel shows the game from before the monster's command.
+      expect(panel.at(-1)).toMatchObject({ revision: first.revision, held: true });
+      finish();
+      await waitFor(() => expect(calls).toHaveLength(2));
+      expect(panel.at(-1)).toMatchObject({ revision: first.revision, held: true });
+      finish();
+      await waitFor(() => expect(calls).toHaveLength(3));
+      expect(panel.at(-1)).toMatchObject({ revision: third.revision, fresh: true, held: false });
+    });
+
     it('moves on at once on Skip', async () => {
       const { board, current } = gatedBoard();
       const { game, send, receive, receiveTactical } = mount(board);
       const next = advance(game);
-      send(entryAt(next, steps));
+      send(entryAt(next, monsters));
       receive(next);
       receiveTactical(next.revision);
       await waitFor(() => expect(current()).toBe('walk'));
@@ -473,37 +570,17 @@ describe('tactical playback', () => {
       await waitFor(() => expect(panel.at(-1)).toMatchObject({ fresh: true, held: false }));
     });
 
-    it('holds nothing for a declaration, which changes no revision', () => {
-      const { board } = gatedBoard();
-      const { game, store } = mount(board);
-      act(() => {
-        const { tactical, receiveTactical: take } = store.getState();
-        if (tactical) take({ ...tactical, declared: ['character-0001'] });
-      });
-      expect(panel.at(-1)).toMatchObject({ revision: game.revision, fresh: true, held: false });
-    });
-
-    it('stays while the last round of the battle plays, and leaves with it', async () => {
+    it('stays while a monster turn that ends the battle plays, and leaves with it', async () => {
       const { board, finish, current } = gatedBoard();
       const { game, send, receive } = mount(board);
       const before = panel.at(-1);
       const last = ended(game);
+      send(entryAt(last, [step('monster-0001')]));
       receive(last);
-      expect(panel.at(-1)).toEqual({ ...before, fresh: false, held: true });
-      send(entryAt(last, steps));
       await waitFor(() => expect(current()).toBe('walk'));
       expect(panel.at(-1)).toEqual({ ...before, fresh: false, held: true });
       finish();
       await waitFor(() => expect(panel.at(-1)).toMatchObject({ square: undefined, held: false }));
-    });
-
-    it('leaves with a battle that ends with nothing to play', async () => {
-      const { board } = gatedBoard();
-      const { game, receive } = mount(board);
-      receive(ended(game));
-      expect(panel.at(-1)?.held).toBe(true);
-      await waitFor(() => expect(panel.at(-1)?.held).toBe(false), { timeout: HOLD_GRACE_MS + 1500 });
-      expect(panel.at(-1)?.square).toBeUndefined();
     });
   });
 

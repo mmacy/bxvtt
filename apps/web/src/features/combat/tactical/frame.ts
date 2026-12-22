@@ -1,7 +1,7 @@
 /**
  * Interface state of the frame around a battle on the grid: the monsters' account, the combatant whose turn is
- * playing, whether the phone's battle sheet is expanded, the last round's order for the strip, and the game as the
- * board last showed it settled. It lives apart from `state.ts` because it belongs to the order strip, the account, and
+ * playing, whether the phone's battle sheet is expanded, the last round's order for the strip, and the game from before
+ * the turns that the board plays. It lives apart from `state.ts` because it belongs to the order strip, the account, and
  * the sheet.
  */
 import type { GameEvent, GameState, TacticalState } from '@bxvtt/shared/protocol';
@@ -10,8 +10,8 @@ import { create } from 'zustand';
 import type { HeldParty } from '../people';
 import type { Strip } from './order';
 
-/** The game at a revision whose events the board has played, with the tactical state that belongs to it. */
-export interface SettledGame {
+/** The game at one revision, with the tactical state that belongs to it. */
+export interface GameMoment {
   game: GameState;
   tactical: TacticalState | null;
   /** The same game's party, as the people hooks read it. */
@@ -36,11 +36,11 @@ interface FrameState {
   lastStrip: Strip | null;
   setLastStrip: (strip: Strip | null) => void;
   /**
-   * The game as the board showed it when nothing was left to play, or `null` before any. While a newer game plays on
-   * the board, the panel and the action bar show this one, as {@link heldGame} says.
+   * The game from before a command whose monsters' or confused members' turns the board has yet to play, or `null` when
+   * no such turn is left. The panel and the action bar show it, as {@link heldGame} says.
    */
-  settled: SettledGame | null;
-  setSettled: (settled: SettledGame | null) => void;
+  before: GameMoment | null;
+  setBefore: (before: GameMoment | null) => void;
 }
 
 let counter = 0;
@@ -62,20 +62,17 @@ export const useFrame = create<FrameState>()((set) => ({
   setSheetExpanded: (sheetExpanded) => set({ sheetExpanded }),
   lastStrip: null,
   setLastStrip: (lastStrip) => set({ lastStrip }),
-  settled: null,
-  setSettled: (settled) => set({ settled }),
+  before: null,
+  setBefore: (before) => set({ before }),
 }));
 
 /**
- * The settled game when the table's game is newer, which is while the board plays what happened between them, or `null`
- * when the screen shows the table's own. It compares revisions as the game arrives, so nothing that reads it shows
- * the outcome before the board starts to play it.
+ * The game that the panel and the action bar hold while the board plays turns that the game takes, or `null` when they
+ * show the table's own. A game from another session, or from after a save that was restored, holds nothing.
  */
-export function heldGame(settled: SettledGame | null, live: GameState | null): SettledGame | null {
-  if (settled === null || live === null) return null;
-  return settled.game.session_id === live.session_id && settled.game.revision < live.revision
-    ? settled
-    : null;
+export function heldGame(before: GameMoment | null, live: GameState | null): GameMoment | null {
+  if (before === null || live === null) return null;
+  return before.game.session_id === live.session_id && before.game.revision <= live.revision ? before : null;
 }
 
 /** Resets the frame's state, when the stage mounts or unmounts, when the table or its session changes, and in tests. */
@@ -86,7 +83,7 @@ export function resetFrame(): void {
     confusedTurn: null,
     sheetExpanded: false,
     lastStrip: null,
-    settled: null,
+    before: null,
   });
 }
 

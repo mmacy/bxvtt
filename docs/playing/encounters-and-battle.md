@@ -164,15 +164,15 @@ With individual initiative, **Delay** (`D`) lets a character act after everyone 
 
 ### Watch the round
 
-The board plays each move and action, whoever takes it. Until the board is done, the **Battle** tab and the action bar show the battle as it was before, and their buttons wait. Select **Skip** (`Esc`) to go on at once.
+The board plays each move and action, whoever takes it. You don't have to wait for the party's own moves and actions: the **Battle** tab and the action bar are ready for the next one while the board still plays.
 
-After a command, the monsters take their turns, and the board plays them one at a time. The **Battle** tab shows a heading such as **The goblins are acting**, with no other controls, and the action bar shows only **Skip**.
+The game takes the turns of the monsters, of NPC adventurers, and of characters whom confusion controls. The board plays them one at a time, after the action that came before them. Until it's done, the **Battle** tab and the action bar show the battle as it was before that action, and you can't act. During each of these turns, the **Battle** tab shows only a heading, such as **The goblins are acting**, and the action bar shows only **Skip**. Select **Skip** (`Esc`) to go on at once.
 
 When the monsters finish, or when you skip, an account such as **What the goblins did** appears at the top of the **Battle** tab. It has one line for each fact that applies, such as "Goblin 2 attacked and missed.", "The goblins attacked 3 times and missed every time.", "Wren lost 4 hit points.", "Mazpar's spell was disrupted.", or "No one in the party was hurt." A screen reader announces it once. It stays until you select **Close**, the monsters act again, or the next round starts.
 
 ### Wait for other players
 
-While another player's character acts, the action bar says "Waiting for" the player and the character's name in parentheses, and the **Battle** tab shows the acting character's card without controls. For a seat the referee controls, it says "Waiting for the referee" and the character's name. The referee sees the same sentence when only players' characters are left to act. The board and the feed show every move and action as it happens, and the **Party** list follows when the board has played it.
+While another player's character acts, the action bar says "Waiting for" the player and the character's name in parentheses, and the **Battle** tab shows the acting character's card without controls. For a seat the referee controls, it says "Waiting for the referee" and the character's name. The referee sees the same sentence when only players' characters are left to act. The board, the feed, and the **Party** list show every move and action as it happens. When the game takes turns, the **Party** list follows once the board has played them.
 
 A player with no character in the battle sees "You don't have a character in this battle." in place of the turn panel, and watches.
 

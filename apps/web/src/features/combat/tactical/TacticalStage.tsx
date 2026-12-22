@@ -270,10 +270,9 @@ export function TacticalStage() {
     },
     [setBoard],
   );
-  // The reset comes first, because the playback then records the game that the board shows.
-  useResetFrame();
   const playback = useTacticalPlayback({ latest, boardRef, hitDiceOf });
   useTacticalSelection();
+  useResetFrame();
   useMonstersAccount(playback.playing, playback.opening);
 
   // When the battle ends and its last round has played, the board stays, and the summary takes the map's place over
