@@ -1,2 +1,4 @@
 export { TownStage } from './TownStage';
 export { useSquareOnArrival } from './hooks';
+export { DismissDialog } from './DismissDialog';
+export type { DismissDialogProps } from './DismissDialog';

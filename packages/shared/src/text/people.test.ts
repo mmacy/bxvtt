@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { emptyContext, type TextContext } from './context';
 import { describeEvents, describeGameEntry } from './events';
-import { formatCopper, sharePhrase, termsPhrase } from './format';
+import {
+  classAndLevel,
+  classLevelLabel,
+  classShortLabel,
+  formatCopper,
+  formatCopperSum,
+  sharePhrase,
+  shareShort,
+  termsPhrase,
+  wagePhrase,
+} from './format';
 import { describeRejection } from './rejections';
 import { describeRoll } from './rolls';
 import type { EventLine, LooseEvent } from './types';
@@ -114,6 +124,23 @@ describe('money and terms', () => {
     ]);
     expect(termsPhrase(100, 50)).toBe('1 gp a day and a half share of treasure');
     expect(termsPhrase(0, 50)).toBe('no wage and a half share of treasure');
+  });
+
+  it('has a short form of a share and a wage, and a 0 for a column of amounts', () => {
+    expect([0, 30, 50, 100].map(shareShort)).toEqual(['no share', '30% share', 'half share', 'full share']);
+    expect([0, 50].map(wagePhrase)).toEqual(['no wage', '5 sp a day']);
+    expect([0, 250].map(formatCopperSum)).toEqual(['0 gp', '2 gp and 5 sp']);
+  });
+});
+
+describe('a level and a class', () => {
+  it('leaves the level out for a normal human', () => {
+    expect(classLevelLabel(3, 'Fighter')).toBe('Level 3 Fighter');
+    expect(classLevelLabel(0, 'Normal Human')).toBe('Normal human');
+    expect(classShortLabel(3, 'hollow Knight')).toBe('Hollow Knight 3');
+    expect(classShortLabel(0, 'Normal Human')).toBe('Normal human');
+    expect(classAndLevel(1, 'fighter')).toBe('level 1 fighter');
+    expect(classAndLevel(0, 'normal human')).toBe('normal human');
   });
 });
 

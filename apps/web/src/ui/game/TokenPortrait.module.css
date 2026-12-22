@@ -31,16 +31,19 @@
 .tint {
   fill: var(--token-color);
   fill-opacity: 0.2;
+  transition: fill var(--duration-slower) var(--ease-standard);
 }
 
 .division {
   fill: var(--token-color);
   fill-opacity: 0.32;
+  transition: fill var(--duration-slower) var(--ease-standard);
 }
 
 .ring {
   fill: none;
   stroke: var(--token-color);
+  transition: stroke var(--duration-slower) var(--ease-standard);
 }
 
 .icon {
@@ -88,6 +91,29 @@
 
 .dead .icon {
   color: var(--palette-bone-300);
+}
+
+/* The coin of someone who works for pay. Set --token-surface when the token isn't on surface 1. */
+.coin {
+  position: absolute;
+  bottom: -3px;
+  left: 50%;
+  width: 30%;
+  height: 30%;
+  min-width: 8px;
+  min-height: 8px;
+  border-radius: 50%;
+  background: var(--coin-gp);
+  box-shadow: 0 0 0 2px var(--token-surface, var(--color-surface-1));
+  transform: translateX(-50%);
+  transition:
+    opacity var(--duration-slower) var(--ease-standard),
+    transform var(--duration-slower) var(--ease-standard);
+}
+
+.noCoin {
+  opacity: 0;
+  transform: translateX(-50%) scale(0);
 }
 
 .badge {

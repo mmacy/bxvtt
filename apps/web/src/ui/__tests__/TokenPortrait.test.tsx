@@ -73,6 +73,17 @@ describe('TokenPortrait', () => {
     expect(token.style.getPropertyValue('--token-color')).toBe(playerColorHex(colorIdForName('Goblin 2')));
   });
 
+  it('draws a coin for someone who works for pay, and none on a dead token', () => {
+    const { container, rerender } = render(<TokenPortrait name="Ysolde" characterClass="fighter" hired />);
+    const coin = () => container.querySelector('[data-hired="true"]');
+    expect(coin()).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Ysolde, fighter' })).toBeInTheDocument();
+    rerender(<TokenPortrait name="Ysolde" characterClass="fighter" hired={false} />);
+    expect(coin()).not.toBeInTheDocument();
+    rerender(<TokenPortrait name="Ysolde" characterClass="fighter" hired state="dead" />);
+    expect(coin()).not.toBeInTheDocument();
+  });
+
   it('renders nothing for assistive technology when decorative', () => {
     render(<TokenPortrait name="Wren" decorative />);
     expect(screen.queryByRole('img')).not.toBeInTheDocument();

@@ -19,6 +19,7 @@ import { toast } from '@/ui';
 import { AppKitProvider } from '../AppKitProvider';
 import { setApi } from '../api';
 import { useCombatStage } from '../combatStage';
+import { useRefereePerson } from '../company';
 import { useMapBus } from '../mapBus';
 import { DEFAULT_PREFERENCES, usePreferences, type Preferences } from '../preferences';
 import { resetCatalogCache } from '../rules';
@@ -87,6 +88,7 @@ export function resetAppState(): void {
   useMapBus.getState().reset();
   useTableUi.getState().reset();
   useCombatStage.getState().reset();
+  useRefereePerson.getState().done();
   resetCatalogCache();
   resetTableDefaults();
   resetServerVersions();

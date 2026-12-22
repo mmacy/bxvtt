@@ -89,6 +89,14 @@ export function GameSection() {
               <Caption>Dead</Caption>
             </div>
             <div className={styles.tokenCell}>
+              <TokenPortrait name="Wat Reedy" characterClass="normal-human" color="saffron" size={64} hired />
+              <Caption>Hired</Caption>
+            </div>
+            <div className={styles.tokenCell}>
+              <TokenPortrait name="Wat Reedy" characterClass="normal-human" color="saffron" size={24} hired />
+              <Caption>Hired, 24 px</Caption>
+            </div>
+            <div className={styles.tokenCell}>
               <TokenPortrait name="Goblin 1" kind="monster" size={64} />
               <Caption>Monster</Caption>
             </div>
